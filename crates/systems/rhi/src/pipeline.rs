@@ -147,6 +147,9 @@ pub enum Blend {
     /// Premultiplied by their alpha, over what is drawn (`src + dst·(1 − a)`, both): the ground's stack, composited
     /// by its shader
     Premultiplied,
+    /// Under what is drawn, where it leaves room (`src·(1 − dst.a) + dst`, both), for opaque colors: a background
+    /// behind what a page holds already
+    Under,
     /// Multiplied into what is drawn, its alpha kept (`src·dst`, alpha `dst`): the shadows and the night
     Multiply,
     /// Its alpha written, the target's colors kept (color `dst`, alpha `src`): a raster mask clearing a tile's texels,

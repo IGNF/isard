@@ -9,9 +9,11 @@ import {
   color,
   evaluate,
   filter,
+  flatExtrusion,
   isExpression,
   type Json,
   type StyleLayer,
+  styleRasters,
 } from '../../src/style/vectorstyle.ts';
 import { isRecord } from '../../src/util/guards.ts';
 import initVectorTiles from '../../src/wasm/isard_vector_tiles.js';
@@ -106,6 +108,69 @@ describe('evaluate', () => {
     expect(isExpression(['Source Sans Pro Regular'])).toBe(false);
     expect(isExpression(['get', 'name'])).toBe(true);
     expect(isExpression([1, 2])).toBe(false);
+  });
+});
+
+describe('a backdrop', () => {
+  test("flatExtrusion: a building's layer as a flat fill in its color and opacity, its height left out", () => {
+    const raised: StyleLayer = {
+      id: 'building-3d',
+      type: 'fill-extrusion',
+      'source-layer': 'building',
+      minzoom: 14,
+      paint: {
+        'fill-extrusion-color': '#d9d0c9',
+        'fill-extrusion-opacity': 0.8,
+        'fill-extrusion-height': ['get', 'render_height'],
+      },
+    };
+
+    expect(flatExtrusion(raised)).toEqual({
+      id: 'building-3d',
+      type: 'fill',
+      'source-layer': 'building',
+      minzoom: 14,
+      paint: { 'fill-color': '#d9d0c9', 'fill-opacity': 0.8 },
+    });
+
+    const water: StyleLayer = { id: 'water', type: 'fill' };
+
+    expect(flatExtrusion(water)).toBe(water);
+  });
+});
+
+describe('styleRasters', () => {
+  const shade = { tiles: 'https://example.org/shade/{z}/{x}/{y}.png', maxzoom: 6, tileSize: 256 };
+  const background: StyleLayer = { id: 'background', type: 'background', paint: { 'background-color': '#f8f4f0' } };
+  const relief: StyleLayer = {
+    id: 'natural_earth',
+    type: 'raster',
+    source: 'ne2_shaded',
+    maxzoom: 7,
+    paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.6, 6, 0.1] },
+  };
+  const water: StyleLayer = { id: 'water', type: 'fill', 'source-layer': 'water' };
+
+  test('a raster layer of the style: its source, its opacity at a zoom, none out of its zoom range', () => {
+    const { rasters, under } = styleRasters([background, relief, water], { ne2_shaded: shade });
+
+    expect(rasters.map((r) => r.source)).toEqual([shade]);
+    expect(rasters[0]?.opacityAt(0)).toBeCloseTo(0.6);
+    expect(rasters[0]?.opacityAt(3)).toBeCloseTo(0.35);
+    expect(rasters[0]?.opacityAt(7)).toBe(0);
+    // The background before it is drawn under it
+    expect(under).toBe(1);
+  });
+
+  test('a fill before the raster layer stays over it; a style without a raster layer, or with a hidden one: none', () => {
+    expect(styleRasters([background, water, relief], { ne2_shaded: shade }).under).toBe(0);
+    expect(styleRasters([background, water], { ne2_shaded: shade })).toEqual({ rasters: [], under: 0 });
+
+    const hidden = { ...relief, layout: { visibility: 'none' } };
+
+    expect(styleRasters([background, hidden, water], { ne2_shaded: shade })).toEqual({ rasters: [], under: 0 });
+    // A source the style does not have
+    expect(styleRasters([relief], {}).rasters).toEqual([]);
   });
 });
 

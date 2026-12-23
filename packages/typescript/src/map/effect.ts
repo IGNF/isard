@@ -26,8 +26,9 @@ export interface EffectOptions {
   values?: ArrayLike<number>;
   /** Reads the scene's depth (`depth_at`, `position_at`): the relief and the solid layers (default false) */
   depth?: boolean;
-  /** Reads the features' ids (`layer_at`, `feature_at`): the pickable layers and the fills drawn once more each frame,
-   * as the picking draws them (default false) */
+  /** Reads the features' ids (`layer_at`, `feature_at`): the pickable layers drawn once more each frame, as the
+   * picking draws them, a fill layer's fills on flat ground among them; not the fills and lines drawn into the
+   * ground's pages (a vector layer's, a fill or line layer's over the relief), nor the map's basemap (default false) */
   ids?: boolean;
   /** Its place among the effects, the lower first (default 0; the same, in the order added) */
   order?: number;

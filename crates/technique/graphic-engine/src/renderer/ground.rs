@@ -26,7 +26,7 @@ pub const OVERLAID_SIDE: u32 = 512;
 
 /// The pages of a ground no raster layer draws, under a vector style alone, at least: the tiles of a tilted view of
 /// the tests' hill are 40 to 60
-const OVERLAID_SLOTS: usize = 64;
+const OVERLAID_SLOTS: usize = 192;
 
 /// The uniforms of each draw lie this far apart in their buffer (the offset alignment of uniform bindings)
 pub const UNIFORM_STRIDE: u64 = isard_rhi::memory::UNIFORM_SLOT as u64;

@@ -515,6 +515,61 @@ export const vectorKind = (layer: StyleLayer): 'fill' | 'line' | 'extrusion' | '
   return layer.type === 'fill' || layer.type === 'background' ? 'fill' : undefined;
 };
 
+/** A style's `raster` layer as a raster layer of the map shows it: its source's tiles, and its opacity at a zoom */
+export interface StyleRaster {
+  source: RasterSource;
+  /** Its `raster-opacity` at `zoom` (1 without), 0 out of the style layer's zoom range or hidden */
+  opacityAt: (zoom: number) => number;
+}
+
+/**
+ * The `raster` layers of a style's `layers` (those drawn, in order) whose source is among `rasters`, as the raster
+ * layers of the map that show them under the style's vector layer, and `under`: how many of the layers the vector
+ * layer draws come before the first of them when they are all backgrounds. The vector layer draws these under the
+ * raster layers (a background, a hillshade or an ortho over it, then the fills and lines); a fill or a line before a
+ * raster layer in the style stays over it.
+ */
+export const styleRasters = (
+  layers: readonly StyleLayer[],
+  rasters: Readonly<Record<string, RasterSource>>,
+): { rasters: StyleRaster[]; under: number } => {
+  const shown = layers.flatMap((layer): StyleRaster[] => {
+    const source = layer.type === 'raster' && layer.source !== undefined ? rasters[layer.source] : undefined;
+
+    if (!source || layer.layout?.visibility === 'none') return [];
+
+    const opacityAt = (zoom: number): number => {
+      if (zoom < (layer.minzoom ?? 0) || zoom >= (layer.maxzoom ?? 24)) return 0;
+
+      const opacity = layer.paint?.['raster-opacity'];
+      const at = opacity === undefined ? 1 : evaluate(opacity, { zoom, properties: {}, type: '' });
+
+      return typeof at === 'number' ? Math.min(Math.max(at, 0), 1) : 1;
+    };
+
+    return [{ source, opacityAt }];
+  });
+  const first = layers.findIndex((layer) => layer.type === 'raster');
+  const before = layers.slice(0, Math.max(first, 0)).filter((layer) => vectorKind(layer) !== undefined);
+  const under = shown.length > 0 && before.every((layer) => layer.type === 'background') ? before.length : 0;
+
+  return { rasters: shown, under };
+};
+
+/** A `fill-extrusion` style layer as the flat fill a backdrop draws in its place (the map's basemap, which was an
+ * image of the style: its buildings in their color, not raised); any other layer as it is */
+export const flatExtrusion = (layer: StyleLayer): StyleLayer => {
+  if (layer.type !== 'fill-extrusion') return layer;
+
+  const paint = Object.entries(layer.paint ?? {}).flatMap(([name, value]): [string, Json][] => {
+    const flat = name.match(/^fill-extrusion-(color|opacity|pattern|translate|translate-anchor)$/)?.[1];
+
+    return flat ? [[`fill-${flat}`, value]] : [];
+  });
+
+  return { ...layer, type: 'fill', paint: Object.fromEntries(paint) };
+};
+
 /** Whether a filter (not `all`, `any`, `none`) is in the legacy form: `["==", "key", value]`, `["in", "key", a, b]`,
  * `["has", "key"]`; a key and literal values, as MapLibre tells them from expressions */
 const isLegacyLeaf = (f: Json[]): boolean => {

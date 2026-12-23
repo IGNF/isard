@@ -753,7 +753,9 @@ fn ground_under(
         now: 0.0,
         fade_ms: 0.0,
     };
-    let overlaid = layer.overlaid(camera.zoom).expect("its tiles over the ground");
+    let overlaid = layer
+        .overlaid(camera.zoom, camera.bearing)
+        .expect("its tiles over the ground");
     let mut own = isard_layers::xyz::ground::GroundTiles::default();
     let tiles = own.update(view, &ReliefTops::default());
     let mut sources: Vec<&mut RasterTiles> = raster.into_iter().collect();
@@ -857,7 +859,9 @@ fn vector_lines_over_relief() {
         fade_ms: 0.0,
     };
     // As the map's frame: what the layer draws into the ground's pages, the ground's draw, its pages given to the layer
-    let overlaid = layer.overlaid(camera.zoom).expect("its tile over the ground");
+    let overlaid = layer
+        .overlaid(camera.zoom, camera.bearing)
+        .expect("its tile over the ground");
     let index = ground
         .draw(
             gpu,

@@ -19,7 +19,7 @@ import type { BasemapWork, Sprite } from '../decoding/basemap/protocol.ts';
 import type { Layer } from '../layers/layers.ts';
 import { type BasemapWorkers, rendererKey, tilePriority } from '../map/workerpool.ts';
 import type { GeoMap } from '../map.ts';
-import type { Style, StyleLayer } from '../style/vectorstyle.ts';
+import { flatExtrusion, type Style, type StyleLayer } from '../style/vectorstyle.ts';
 import { clamp } from '../util/math.ts';
 import { GLYPHS_URL } from './glyphs.ts';
 import { type LoadedSprite, loadSprites, spriteSources } from './icons.ts';
@@ -74,6 +74,9 @@ export interface VectorTilesOptions {
   /** Credits of the tiles, shown while its vector layers are on the map (default: OpenFreeMap's for its styles, the
    * IGN's for PLAN.IGN's) */
   attribution?: string;
+  /** @internal The style's `fill-extrusion` layers drawn as flat fills in their color (`flatExtrusion`): the map's
+   * basemap, a backdrop */
+  flatBuildings?: boolean;
 }
 
 export class VectorTiles {
@@ -118,7 +121,12 @@ export class VectorTiles {
     const style = options.style ?? OPENFREEMAP_STYLES.positron;
 
     this.attribution = options.attribution ?? styleAttribution(style);
-    this.ready = loadStyle(style);
+    this.ready = options.flatBuildings
+      ? loadStyle(style).then((loaded) => ({
+          ...loaded,
+          style: { ...loaded.style, layers: loaded.style.layers.map(flatExtrusion) },
+        }))
+      : loadStyle(style);
     // Reported once here; `ready`, the raster tiles and the labels fail with it
     this.ready.catch((error: unknown) => {
       if (!this.destroyed) console.warn('isard: vector tiles', error);

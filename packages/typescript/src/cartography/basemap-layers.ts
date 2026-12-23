@@ -40,9 +40,12 @@ export class BasemapLayers {
       const tiles = new VectorTiles(map, {
         style: VECTOR_BASEMAPS[name],
         ...(this.workerUrl ? { workerUrl: this.workerUrl } : {}),
+        // A backdrop, as the image of the style it was: its buildings flat in their color
+        flatBuildings: true,
       });
 
-      const vectors = tiles.vectors({ layers: (layer) => layer.type !== 'fill-extrusion' });
+      // No street glowing at night: the basemap is lit as the ground is
+      const vectors = tiles.vectors({ streets: () => false });
 
       // A backdrop: the picking answers the application's layers, not the basemap's streets
       vectors.setPickable(false);

@@ -136,6 +136,15 @@ impl Engine {
         (self.redraw)();
     }
 
+    /// The first `under` style layers of a vector tile layer are drawn under the raster layers of the ground they
+    /// are over, not over them: the backgrounds of a style before its `raster` layers, which are raster layers of
+    /// the map placed under the vector layer
+    #[wasm_bindgen(js_name = setVectorLayerUnder)]
+    pub fn set_vector_layer_under(&mut self, id: u32, under: u32) {
+        self.map.set_vector_layer_under(id, under as usize);
+        (self.redraw)();
+    }
+
     /// Whether the picking answers a vector tile layer's features (`pickFeature`, `'hoverfeature'`): false for the
     /// map's basemap and the vector archives, which are a backdrop
     #[wasm_bindgen(js_name = setVectorLayerPickable)]

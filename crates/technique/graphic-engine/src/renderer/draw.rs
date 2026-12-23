@@ -83,8 +83,11 @@ pub enum Material {
         source: Blocks,
     },
     /// A vector style's polygons on the ground (`scene::shapes::Vertex`, through its indices), flat: into the ground's
-    /// pages (`draping`)
-    TileFills,
+    /// pages (`draping`); `under` what the page holds already (its raster layers), not over it
+    TileFills {
+        /// Under what the page holds
+        under: bool,
+    },
     /// A vector style's lines (`cartography::vector_tiles::TilePiece` instances, bent along the relief), or a fill
     /// sublayer's outlines; `translucent`, each pixel blended once
     TileLines {
@@ -306,7 +309,7 @@ impl Material {
             // Into the ground's composed pages (`draping`): a vector style's always, a fill or line layer's over the
             // relief, into the frame on flat ground
             // A line layer's lines on the ground and a fill layer's fills the same
-            Self::TileFills | Self::TileLines { .. } | Self::Fills | Self::Lines { lifted: false, .. } => {
+            Self::TileFills { .. } | Self::TileLines { .. } | Self::Fills | Self::Lines { lifted: false, .. } => {
                 Passes::NONE.with(Pass::Color).with(Pass::Pick).with(Pass::Offscreen)
             }
             Self::TileCircles

@@ -141,6 +141,8 @@ pub struct LayerAtZoom {
     pub lit: bool,
     /// Dash, gap, dash, gap (line widths, none negative); all 0: solid
     pub dash: [f32; 4],
+    /// Drawn under what the page holds already, not over it (a fill of a vector style before its raster layers)
+    pub under: bool,
 }
 
 impl LayerRule {
@@ -185,6 +187,7 @@ impl LayerRule {
                 _ => Join::Miter,
             },
             miter_limit: self.miter_limit.at(zoom).max(1.0),
+            under: false,
             translate: self.translate.each_ref().map(|c| c.at(zoom)),
             translate_viewport: self.translate_viewport,
             patterned: self.patterned,

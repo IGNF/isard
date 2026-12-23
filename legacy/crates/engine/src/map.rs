@@ -591,14 +591,14 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         // tiles again
         let on_ground = layers.layers().any(LayerState::draws_on_ground);
 
-        let at = (self.nav.camera.zoom, self.terrain.is_some());
+        let at = (self.nav.camera.zoom, self.nav.camera.bearing, self.terrain.is_some());
         // Under a vector style alone, on flat ground as over the relief: its pages, with no raster layer in them
         let first = overlaid_run(&layers, 0, at, None, |id| hooks.columns(id));
         // The layers before this one have their pages (`overlaid_run`), and whether the ground drew them
         let mut paged_to = first.as_ref().map_or(0, |run| run.end);
         let mut paged = false;
 
-        if (at.1 || on_ground || first.is_some()) && !first_rasters_on_ground(&layers) {
+        if (at.2 || on_ground || first.is_some()) && !first_rasters_on_ground(&layers) {
             let fog = hooks.fog(ctx.view);
             // Their pages are the ground's own draw when they show as the ground does (opaque, on the whole canvas):
             // else the ground alone first, their pages over it
@@ -606,7 +606,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             let own = whole.and_then(|run| self.draw_overlaid(memory, ctx, &run.overlaid, fog));
 
             paged = own.is_some();
-            if whole.is_some() || first.is_none() || at.1 || on_ground {
+            if whole.is_some() || first.is_none() || at.2 || on_ground {
                 let draw = own.unwrap_or_else(|| {
                     let clock = self.clock(ctx.now);
                     let tiles = self.ground_tiles.update(ctx.view, &ctx.relief_tops);
@@ -838,7 +838,7 @@ struct Run {
     end: usize,
 }
 
-/// The layers from `from` on that draw into the same pages of the ground at `zoom`, over the `relief` or not
+/// The layers from `from` on that draw into the same pages of the ground at `zoom` and `bearing`, over the `relief` or not
 /// (`LayerState::overlaid`), as one; none when the first of them draws into none. The run ends at the next raster
 /// layer, at a layer drawn into the frame (the layers after it are over it: pages of their own, drawn after it) and at
 /// a layer shown otherwise (`columns`: its columns of the canvas by its id; an opacity of its own is the ground's
@@ -848,7 +848,7 @@ struct Run {
 fn overlaid_run<L: LayerState + ?Sized, C>(
     layers: &[(u32, Slot<L, C>)],
     from: usize,
-    (zoom, relief): (f64, bool),
+    (zoom, bearing, relief): (f64, f64, bool),
     under: Option<[f32; 2]>,
     columns: impl Fn(u32) -> [f32; 2],
 ) -> Option<Run> {
@@ -859,7 +859,7 @@ fn overlaid_run<L: LayerState + ?Sized, C>(
         let Slot::Layer(layer) = slot else {
             break;
         };
-        let Some(overlaid) = layer.overlaid(zoom, relief) else {
+        let Some(overlaid) = layer.overlaid(zoom, bearing, relief) else {
             if layer.above_shadows() {
                 continue;
             }
@@ -935,7 +935,7 @@ mod tests {
     }
 
     impl LayerState for Tiles {
-        fn overlaid(&self, _zoom: f64, _relief: bool) -> Option<Overlaid> {
+        fn overlaid(&self, _zoom: f64, _bearing: f64, _relief: bool) -> Option<Overlaid> {
             self.paged.map(|opacity| Overlaid {
                 opacity,
                 ..Overlaid::default()
@@ -997,7 +997,7 @@ mod tests {
     ) -> Option<usize> {
         let place = |id: u32| layers.iter().position(|(i, _)| *i == id).unwrap_or(0);
 
-        overlaid_run(layers, from, (10.0, false), under, |id| columns[place(id)]).map(|run| run.end)
+        overlaid_run(layers, from, (10.0, 0.0, false), under, |id| columns[place(id)]).map(|run| run.end)
     }
 
     #[test]
@@ -1043,7 +1043,7 @@ mod tests {
         assert_eq!(run_end(&layers, 0, Some(UNCLIPPED), &[left, left]), None);
         assert_eq!(run_end(&layers, 0, Some(left), &[left, left]), Some(2));
 
-        let run = overlaid_run(&layers, 0, (10.0, false), None, |_| left).map(|run| run.overlaid.clip);
+        let run = overlaid_run(&layers, 0, (10.0, 0.0, false), None, |_| left).map(|run| run.overlaid.clip);
 
         assert_eq!(run, Some(left));
     }
@@ -1058,7 +1058,7 @@ mod tests {
         // Its opacity is its ground's draw's, not the raster layers' under it
         assert_eq!(run_end(&layers, 1, Some(UNCLIPPED), &all), None);
 
-        let opacity = overlaid_run(&layers, 1, (10.0, false), None, |_| UNCLIPPED).map(|run| run.overlaid.opacity);
+        let opacity = overlaid_run(&layers, 1, (10.0, 0.0, false), None, |_| UNCLIPPED).map(|run| run.overlaid.opacity);
 
         assert_eq!(opacity, Some(0.5));
     }

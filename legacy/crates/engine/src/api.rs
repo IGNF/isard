@@ -71,6 +71,14 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         }
     }
 
+    /// The first `under` style layers of vector tile layer `id`, its fills among them, are drawn under the raster
+    /// layers of the ground's pages (the style's backgrounds before its `raster` layers)
+    pub fn set_vector_layer_under(&mut self, id: u32, under: usize) {
+        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+            layer.under = under;
+        }
+    }
+
     /// Whether the picking answers the features of vector tile layer `id` (not a basemap's)
     pub fn set_vector_layer_pickable(&mut self, id: u32, pickable: bool) {
         if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {

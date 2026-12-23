@@ -7,6 +7,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `VectorLayer.setOpacity(opacity)`, `getOpacity()` and the `opacity` option of `tiles.vectors()`: the layer's opacity
+  as a whole, its fills and lines shown through as one image (what overlaps in it does not show through), as a raster
+  layer's. It is the opacity of the ground's draw of the layer's pages, so changing it draws no page again; the
+  layer's buildings and circles keep their own. `addPmtiles` and `addMbtiles` apply their `opacity` through it.
 - Natively, vector tiles of a source in another grid (an OGC API - Tiles tileset in Lambert-93, in a UTM zone…) are
   read as on the web: a layer whose tile URL is `isard_layers::vector_tiles::regrid::Regrid::template(tiles, &grid)`
   has each of its Web Mercator tiles made from the source's tiles by the tile's task (`task::download_and_run`).
@@ -107,6 +111,30 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   as sharp as a page's texel on the ground, no more exact to the screen's pixel, and a line is as wide on the ground
   all along (narrower far away in a tilted view). A vector style's lines are still picked in the frame; its fills are
   no longer in the features' ids the effects read.
+- The map's vector basemaps (`basemap: 'ign-plan-vector'`…), the vector archives (`addPmtiles`, `addMbtiles` of vector
+  tiles) and the viewer's style are a `VectorLayer` (`tiles.vectors()`), no longer a `RasterLayer` of images the
+  workers drew: `map.getLayers()` and `addPmtiles`'s `VectorTiles` hold a vector layer, which has no `setSaturation`,
+  no mask and cannot be the raster of a `Drape` or of a `RasterMask`; nothing else draws a vector style into images
+  to drape or to mask with. What they kept of the images: they are a backdrop the picking does not answer
+  (`pickFeature`, `pick`, `'hoverfeature'`), an archive's `opacity` applies to the whole layer, the basemap's
+  buildings are flat in their color and its streets do not glow at night. What changes: a vector archive's
+  `fill-extrusion` layers are raised (buildings in relief, as any `tiles.vectors()`; leave them out with
+  `map.vectorTiles({ style }).vectors({ layers })`), and its `vectors()` layer is credited with the archive's
+  `attribution` like its labels.
+- A style's `raster` layers (a hillshade or an ortho mixed with its vectors, an OGC API map tileset) are raster layers
+  of the map placed under the style's vector layer, one a style layer, at its `raster-opacity` at the camera's zoom and
+  within its `minzoom` and `maxzoom`, moved, hidden and removed with the vector layer; the style's backgrounds before
+  them are drawn under them (opaque ones), its fills and lines over them all, where the images held them in the
+  style's order: a fill or a line the style puts under a raster layer is over it now.
+- A layer drawn into the ground's pages keeps its place in the stack: after a layer drawn into the frame (circles,
+  buildings, models between a raster layer and a vector layer), on another side of a swipe than the raster layers
+  under it (`setSwipe({ layers: [vectorLayer] })`), or at an opacity of its own, it has pages of its own, drawn by a
+  draw of the ground at its place. The labels end no run of pages: they stay over them.
+- A fill or a line of a vector style moved by pixels of the screen (`fill-translate-anchor: viewport`) is drawn again
+  into its pages as the camera turns, a degree at a time.
+- A vector style's `line-dasharray` is read up to four lengths (dash, gap, dash, gap); the images drew any number.
+- A fill layer's fills over the relief are no longer in the features' ids the effects read (`ids: true`,
+  `feature_at`), as a vector layer's fills: on flat ground they still are.
 - `addMilitarySymbols` takes its symbols' images through a contract, `provider` (`MilitarySymbolProvider`: a symbol
   code, a size and the symbol's fields in; an RGBA image and its anchor out), asked once per symbol as MapLibre asks
   for a style's missing image, in place of `milsymbol`. milsymbol is its web implementation:
@@ -1454,11 +1482,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The vector tiles layer's `raster()` (a raster layer made of a vector style, drawn with Canvas 2D in the workers), its
   `VectorRasterOptions` and the React `<Raster>`, and the option `basemapTileSize`: a vector layer is already draped
   over the relief, its fills and lines drawn into the ground's pages by the engine at every quality. Add the layer
-  itself instead (`tiles.vectors({ layers, extraLayers })`, `<Geometry>`); its opacity and zoom range go in its
-  style layers (`fill-opacity`, `minzoom`). The draped raster tiles of the `'medium'` and `'low'` qualities are gone with it: those qualities keep
-  their other effects (resolution, shadows, tiles' reach, caches) and draw the style as `'high'` does. A style's `raster`
-  layers (an OGC API map tileset in a style) are no longer drawn by the vector basemap: add the tileset with
-  `addRaster(await ogcMapTiles(url))`. The Canvas 2D drawing stays for the masks of a raster layer made of vector tiles
+  itself instead (`tiles.vectors({ layers, extraLayers })`, `<Geometry>`); its opacity is the layer's (`opacity`, `setOpacity`), its zoom
+  range goes in its style layers (`minzoom`). The draped raster tiles of the `'medium'` and `'low'` qualities are gone with it: those qualities keep
+  their other effects (resolution, shadows, tiles' reach, caches) and draw the style as `'high'` does. The Canvas 2D drawing stays for the masks of a raster layer made of vector tiles
   (`RasterMask`).
 
 - `isard-react-native` (`packages/react-native`), its examples (`examples/react-native/`, the `.react-native` cases of

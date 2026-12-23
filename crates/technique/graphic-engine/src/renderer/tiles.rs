@@ -415,7 +415,7 @@ pub fn list_draws<'a>(
             (Kind::Fill, Some(_), Into::Page) => {
                 for tile in tiles.clone().filter(|t| t.shown.0) {
                     list.push(
-                        Material::TileFills,
+                        Material::TileFills { under: at.under },
                         (Handle(tile.node), own),
                         &[tile.uploaded.sublayer_fills(s)],
                     );

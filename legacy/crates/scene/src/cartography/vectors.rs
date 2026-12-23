@@ -73,6 +73,9 @@ pub struct VectorLayer {
     pub opacity: f32,
     /// Whether the picking answers its features (the application's basemap and archives are not picked)
     pub pickable: bool,
+    /// Its first fills drawn under the raster layers of the ground's pages, not over them (the backgrounds of a style
+    /// before its `raster` layers, which the application adds under it): how many sublayers from the first
+    pub under: usize,
     /// Per sublayer, its rule at this frame's zoom, the layer's own state folded into whether it shows
     at: Vec<LayerAtZoom>,
     /// What `at` was worked out for: the rules as set, the layer shown or not, the zoom's level (`page_level`). While
@@ -134,6 +137,7 @@ impl VectorLayer {
             shown: true,
             opacity: 1.0,
             pickable: true,
+            under: 0,
             at: Vec::new(),
             at_for: None,
             tiles_for: 0,
@@ -221,12 +225,12 @@ impl VectorLayer {
         (self.list, self.parts) = (list, parts);
     }
 
-    /// What it draws into the ground's pages at `zoom`, in place of the frame (its fills and lines:
+    /// What it draws into the ground's pages at `zoom`, the camera's `bearing` in degrees, in place of the frame (its fills and lines:
     /// `prepare` then lists them for the pages `take_pages` gives it): its tiles, each with its serial and its features' version, and
     /// what they are all drawn with (the zoom's step, the sublayers shown and their opacity). None while it
     /// draws none (hidden, no tile)
     #[must_use]
-    pub fn overlaid(&self, zoom: f64) -> Option<Overlaid> {
+    pub fn overlaid(&self, zoom: f64, bearing: f64) -> Option<Overlaid> {
         use std::hash::{Hash, Hasher};
 
         if !self.shown || self.opacity <= 0.0 || self.drawn.is_empty() {
@@ -239,12 +243,16 @@ impl VectorLayer {
         // Its fills and lines at the level: those of the frame before while they hold (`at_for`)
         let held = self.at_for == Some((self.rules_set, self.shown, level));
 
-        level.hash(&mut state);
+        (level, self.under).hash(&mut state);
         for (s, rule) in self.rules.iter().enumerate() {
             if matches!(rule.kind, Kind::Fill | Kind::Line) {
                 let at = if held { self.at[s] } else { self.rule_at(rule, zoom) };
 
                 (at.shows, at.opacity.to_bits()).hash(&mut state);
+                // Moved by pixels of the screen: drawn again as the camera turns, a degree at a time
+                if at.shows && at.translate_viewport && at.translate != [0.0; 2] {
+                    (bearing.round() as i64).hash(&mut state);
+                }
             }
         }
 
@@ -418,6 +426,9 @@ impl VectorLayer {
             at.extend(self.rules.iter().map(|r| self.rule_at(r, zoom)));
             self.at = at;
             self.at_for = at_for;
+        }
+        for (s, at) in self.at.iter_mut().enumerate() {
+            at.under = s < self.under && at.kind == Kind::Fill;
         }
         self.draw = !self.drawn.is_empty() && self.at.iter().any(|at| at.shows);
         if !self.draw {
@@ -762,7 +773,7 @@ impl Resources for VectorLayer {
                 more: None,
                 short: false,
             }),
-            Material::TileFills => Some(Mesh {
+            Material::TileFills { .. } => Some(Mesh {
                 vertices: Some(&tile.uploaded.fill_vertices),
                 indices: Some(&tile.uploaded.fill_indices),
                 instances: None,
@@ -835,7 +846,7 @@ impl Resources for VectorLayer {
         let slot = draw.bindings.0 as usize;
 
         // Its fills and lines are drawn into the ground's pages alone: their anchor there
-        let in_page = matches!(draw.material, Material::TileFills | Material::TileLines { .. });
+        let in_page = matches!(draw.material, Material::TileFills { .. } | Material::TileLines { .. });
         let overlay = if in_page { &tile.page_overlay } else { &tile.overlay };
 
         Some(Bindings::Tiles {

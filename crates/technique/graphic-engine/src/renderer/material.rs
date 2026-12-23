@@ -242,6 +242,14 @@ const FLAT_FILLS: [Step; 1] = [over(
     Stencil::None,
     Blend::Alpha,
 )];
+/// In a page of the ground, under what it holds already (its raster layers, composed first): a style's background
+/// before its raster layers
+const UNDER_FILLS: [Step; 1] = [over(
+    ("vertex", "fragment"),
+    Compare::Always,
+    Stencil::None,
+    Blend::Under,
+)];
 /// A fill layer's features' ids, the effects read (the picking's pass)
 const FILL_IDS: [Step; 1] = [over(
     ("vertex", "fragment_ids"),
@@ -1255,7 +1263,7 @@ impl Material {
             Self::Blocks {
                 source: Blocks::Tiles, ..
             } => Shader::VectorBlocks,
-            Self::TileFills => Shader::VectorFills,
+            Self::TileFills { .. } => Shader::VectorFills,
             Self::TileLines { .. } | Self::TilePickedLines | Self::TileGlow => Shader::VectorLines,
             Self::TileCircles => Shader::VectorCircles,
             Self::Ground { .. } => Shader::RasterCompose,
@@ -1329,12 +1337,14 @@ impl Material {
             // A pool's slot, its stencil
             // A composed page's slot too, for a vector style's fills and lines and a fill or line layer's drawn into
             // it (the stencil: a translucent line's pixels blended once)
-            Self::RasterMask { .. } | Self::TileFills | Self::TileLines { .. } | Self::Fills | Self::Lines { .. } => {
-                Offscreen {
-                    colors: &[TargetFormat::Colors],
-                    depth: Some(TargetFormat::Depth),
-                }
-            }
+            Self::RasterMask { .. }
+            | Self::TileFills { .. }
+            | Self::TileLines { .. }
+            | Self::Fills
+            | Self::Lines { .. } => Offscreen {
+                colors: &[TargetFormat::Colors],
+                depth: Some(TargetFormat::Depth),
+            },
             // A pool's slot alone, a composed page's slot
             // Colors; a viewshed's accumulation: seen and within reach
             Self::RasterReprojection | Self::ComposePage | Self::ViewshedCompare => Offscreen {
@@ -1382,7 +1392,7 @@ impl Material {
             Self::Custom(id) => super::custom::get(id).vertices,
             Self::Blocks { .. } => one(&BLOCK_BUFFER, Topology::Triangles),
             // A volume's vertex as a fill's (the city volumes' `VolumeVertex`): seen from inside as from outside
-            Self::TileFills | Self::Fills | Self::Volumes => one(&FILL_BUFFER, Topology::Triangles),
+            Self::TileFills { .. } | Self::Fills | Self::Volumes => one(&FILL_BUFFER, Topology::Triangles),
             Self::TileLines { .. } | Self::TilePickedLines | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
             Self::TileCircles | Self::Circles => one(&POINT_BUFFER, Topology::Strip),
             Self::Symbols { .. } => one(&QUAD_BUFFER, Topology::Strip),
@@ -1487,7 +1497,8 @@ impl Material {
             (Self::Blocks { .. }, Pass::Lights) => &LIGHTS,
             // A vector style's fills and a fill layer's into the frame, and into a composed page of the ground
             // (`draping`: the same step from the page's view)
-            (Self::TileFills | Self::Fills, Pass::Color | Pass::Offscreen) => &FLAT_FILLS,
+            (Self::TileFills { under: true }, Pass::Offscreen) => &UNDER_FILLS,
+            (Self::TileFills { .. } | Self::Fills, Pass::Color | Pass::Offscreen) => &FLAT_FILLS,
             // Its lines the same
             (Self::TileLines { translucent: false }, Pass::Color | Pass::Offscreen) => &LINES,
             (Self::TileLines { translucent: true }, Pass::Color | Pass::Offscreen) => &TRANSLUCENT_LINES,
@@ -1495,7 +1506,7 @@ impl Material {
             (Self::TileGlow, Pass::Lights) => &GLOW,
             (Self::TileCircles | Self::Circles, Pass::Color) => &CIRCLES,
             (Self::Lines { translucent, lifted }, _) => line_steps((translucent, lifted), pass),
-            (Self::TileFills | Self::Fills, Pass::Pick) => &FILL_IDS,
+            (Self::TileFills { .. } | Self::Fills, Pass::Pick) => &FILL_IDS,
             (Self::Volumes, Pass::Color) => &VOLUMES,
             (Self::Network { halo: false }, Pass::Color) => &NETWORK,
             (Self::Network { halo: false }, Pass::Pick) => &PICK_NETWORK,
@@ -1546,7 +1557,7 @@ impl Material {
                 _,
             ) => screen_steps(self, pass),
             (
-                Self::TileFills
+                Self::TileFills { .. }
                 | Self::TileLines { .. }
                 | Self::TilePickedLines
                 | Self::TileGlow
@@ -1612,7 +1623,7 @@ mod tests {
                 translucent: false,
                 source: Blocks::Batches,
             },
-            Material::TileFills,
+            Material::TileFills { under: false },
             Material::TileLines { translucent: false },
             Material::TileCircles,
             Material::Ground { lifted: true },
@@ -1679,7 +1690,7 @@ mod tests {
                 translucent: true,
                 source: Blocks::Tiles,
             },
-            Material::TileFills,
+            Material::TileFills { under: false },
             Material::TileLines { translucent: true },
             Material::TileGlow,
             Material::TileCircles,

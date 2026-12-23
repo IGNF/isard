@@ -71,6 +71,8 @@ export abstract class VectorLayerBase extends Layer {
   private shown = true;
   /** Whether the picking answers its features (`setPickable`) */
   private pickable = true;
+  /** How many of its first style layers are drawn under the raster layers it is over (`setUnder`) */
+  private under = 0;
 
   constructor(map: GeoMap, tiles: VectorTiles, options: VectorsOptions) {
     super(map);
@@ -264,6 +266,14 @@ export abstract class VectorLayerBase extends Layer {
     engine.setVectorLayerShown(id, this.shown);
   }
 
+  /** @internal Its first `under` style layers are drawn under the raster layers of the ground it is over, not over
+   * them: the backgrounds of a style before its `raster` layers (`styleRasters`), these being raster layers of the map
+   * placed under it */
+  setUnder(under: number): void {
+    this.under = under;
+    if (this.id >= 0) this.map.engine.setVectorLayerUnder(this.id, this.under);
+  }
+
   /** @internal Whether the picking answers its features (`pickFeature`, `pick`, `'hoverfeature'`): not for a backdrop
    * (the map's basemap, a vector archive), which was an image before it was a vector layer */
   setPickable(pickable: boolean): void {
@@ -278,6 +288,7 @@ export abstract class VectorLayerBase extends Layer {
     // Shown or not before its style
     this.sendShown(engine, id);
     if (!this.pickable) engine.setVectorLayerPickable(id, false);
+    if (this.under > 0) engine.setVectorLayerUnder(id, this.under);
     this.sendStyle(engine, id);
     // Its settings
     this.applySettings(engine, id);
