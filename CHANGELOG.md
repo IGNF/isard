@@ -110,7 +110,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   page again, the ground's tiles change level (held near the threshold by their hysteresis) and bring their pages, a
   line's width within 41 % of the style's, as a raster tile of it; in a tilted view the ground near the eye has finer
   tiles, its lines as wide and as sharp as the style says there (a fill layer's and a line layer's pages over the
-  relief are drawn at the camera's zoom, four times a level, within 9 %). On wgpu and on
+  relief are drawn at the camera's zoom, four times a level, within 9 %). A vector tile is styled at whole zooms, from
+  the level before its own to two past it (six for the source's deepest), its two colors at its level and the next,
+  so that a page reads the style's own stops. A dash of a vector style's line covers the share of a pixel it lies on
+  and carries its line's caps, as a canvas and MapLibre draw it (a thin dotted path had lost a third of its ink). A
+  vector style's circles still face the screen (`circle-pitch-alignment: viewport`, MapLibre's default; the former
+  drawn images laid them on the ground) and are now smaller further away in a tilted view, as MapLibre's
+  `circle-pitch-scale: map`, at the camera's zoom. On wgpu and on
   Metal alike (an off-frame list may be drawn from a view of its own: `Resources::offscreen_view`). A fill's edge is
   as sharp as a page's texel on the ground, no more exact to the screen's pixel, and a line is as wide on the ground
   as its page's level says (narrower far away in a tilted view). A vector style's lines are still picked in the frame; its fills are
