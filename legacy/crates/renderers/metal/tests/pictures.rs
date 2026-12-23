@@ -703,6 +703,8 @@ fn vector_tile_content(
         circle_ranges: Vec::new(),
         min: mesh.min,
         max: mesh.max,
+        fill_boxes: Vec::new(),
+        line_boxes: Vec::new(),
     };
     // The fills of sublayer 0, the blocks of the others, then the lines
     let styles = vector_tile_styles(

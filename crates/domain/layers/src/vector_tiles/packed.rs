@@ -65,7 +65,8 @@ pub struct Packed<'a> {
     pub block_indices: &'a [u32],
     /// Per sublayer, the first and end of its blocks' triangles
     pub block_ranges: &'a [u32],
-    /// The extent of its points: min x, min y, max x, max y
+    /// The extent of its points: min x, min y, max x, max y; then the box of each sublayer's fills, four numbers
+    /// each, and of each sublayer's lines, the same (`TileMesh::fill_boxes`, `line_boxes`)
     pub bounds: &'a [f64],
     /// The names of the tile's layers read, one after the other (UTF-8), their lengths in `layer_name_lengths`
     pub layer_names: &'a [u8],
@@ -124,6 +125,10 @@ pub fn pack(tile: &PreparedTile, labels: &TileLabels, source: Option<&[u8]>) -> 
     let name_lengths: Vec<u32> = tile.layer_names.iter().map(|n| n.len() as u32).collect();
     let lines = |names: &[String]| -> String { names.iter().flat_map(|n| [n.as_str(), "\n"]).collect() };
     let (fonts, icons) = (lines(&labels.fonts), lines(&labels.icons));
+    let bounds: Vec<f64> = [mesh.min.x, mesh.min.y, mesh.max.x, mesh.max.y]
+        .into_iter()
+        .chain(mesh.fill_boxes.iter().chain(&mesh.line_boxes).flatten().copied())
+        .collect();
 
     Packed {
         prism: mesh.prism,
@@ -148,7 +153,7 @@ pub fn pack(tile: &PreparedTile, labels: &TileLabels, source: Option<&[u8]>) -> 
         blocks: bytemuck::cast_slice(&mesh.blocks),
         block_indices: &mesh.block_indices,
         block_ranges: &pairs(&mesh.block_ranges),
-        bounds: &[mesh.min.x, mesh.min.y, mesh.max.x, mesh.max.y],
+        bounds: &bounds,
         layer_names: names.as_bytes(),
         layer_name_lengths: &name_lengths,
         label_layers: &labels.layers,
@@ -393,6 +398,19 @@ impl<'a> Packed<'a> {
                 self.bounds.get(k + 1).copied().unwrap_or(0.0),
             )
         };
+        // The sublayers' boxes after the extent: their fills' (`set` 0), then their lines' (1); none in a tile packed
+        // without them
+        let sublayers = self.fill_ranges.len() / 4;
+        let boxes = |set: usize| -> Vec<[DVec2; 2]> {
+            let first = 4 + 4 * sublayers * set;
+
+            self.bounds
+                .get(first..first + 4 * sublayers)
+                .unwrap_or_default()
+                .chunks_exact(4)
+                .map(|b| [DVec2::new(b[0], b[1]), DVec2::new(b[2], b[3])])
+                .collect()
+        };
         let clamped = |numbers: &[u32], count: u32| -> Vec<(u32, u32)> {
             ranges::<1>(numbers)
                 .into_iter()
@@ -423,6 +441,8 @@ impl<'a> Packed<'a> {
                 .collect(),
             min: corner(0),
             max: corner(2),
+            fill_boxes: boxes(0),
+            line_boxes: boxes(1),
         })
     }
 
@@ -498,9 +518,17 @@ mod tests {
         assert_eq!(packed.indices, &tile.mesh.indices[..]);
         assert_eq!(packed.fill_ranges.len(), 4 * tile.mesh.fill_ranges.len());
         assert_eq!(
-            packed.bounds,
+            packed.bounds[..4],
             [tile.mesh.min.x, tile.mesh.min.y, tile.mesh.max.x, tile.mesh.max.y]
         );
+        // Then each sublayer's box, of its fills and of its lines: the background's fill is the whole tile's
+        assert_eq!(packed.bounds.len(), 4 + 8 * tile.mesh.fill_ranges.len());
+        assert_eq!(packed.bounds[4..8], tile.mesh.fill_boxes[0]);
+
+        let ready = packed.ready().expect("a tile ready to upload");
+
+        assert_eq!(ready.fill_boxes.len(), tile.mesh.fill_ranges.len());
+        assert_eq!(ready.line_boxes.len(), tile.mesh.fill_ranges.len());
         assert_eq!(packed.layer_names(), Ok(tile.layer_names.clone()));
         assert_eq!(packed.source, Some(&b"mvt"[..]));
         assert_eq!(

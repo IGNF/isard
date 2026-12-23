@@ -106,6 +106,7 @@ impl Tile {
             node,
             uploaded: &self.uploaded,
             shown: self.shown,
+            within: None,
         }
     }
 

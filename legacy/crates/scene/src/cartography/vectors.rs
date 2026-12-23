@@ -295,6 +295,10 @@ impl VectorLayer {
             },
         );
         for ((min, max), list) in pages.pages() {
+            // A quarter of a page round it: what a line's width, its caps and its joins reach past its points (128
+            // texels of the page)
+            let margin = (max - min) / 4.0;
+            let within = Some((min - margin, max + margin));
             let over = self
                 .tiles()
                 .filter(|(_, tile)| {
@@ -304,6 +308,7 @@ impl VectorLayer {
                 })
                 .map(|(node, tile): (u32, &Tile)| tiles::DrawnTile {
                     shown: (true, true, false),
+                    within,
                     ..tile.drawn(node)
                 });
 

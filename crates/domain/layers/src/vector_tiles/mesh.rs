@@ -76,6 +76,26 @@ pub struct TileMesh {
     pub min: DVec2,
     /// Upper corner
     pub max: DVec2,
+    /// Per sublayer, the box of its fills' points (west, north, east, south: Mercator; `NOWHERE` without any): a page
+    /// of the ground it does not reach draws nothing of it
+    pub fill_boxes: Vec<[f64; 4]>,
+    /// Per sublayer, the box of its lines' points, the same
+    pub line_boxes: Vec<[f64; 4]>,
+}
+
+/// The box of no point: it reaches nowhere
+pub const NOWHERE: [f64; 4] = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+
+/// The box of `points` (`NOWHERE` without any)
+fn box_of(points: &[DVec2]) -> [f64; 4] {
+    bounds(points).map_or(NOWHERE, |(min, max)| [min.x, min.y, max.x, max.y])
+}
+
+/// The box of the points `starts[part.start]..starts[part.end]` (a sublayer's lines, each from its first point)
+fn part_box(points: &[DVec2], starts: &[u32], part: &Range<usize>) -> [f64; 4] {
+    let at = |k: usize| starts.get(k).map_or(points.len(), |&start| (start as usize).min(points.len()));
+
+    box_of(points.get(at(part.start)..at(part.end)).unwrap_or_default())
 }
 
 impl TileMesh {
@@ -273,6 +293,22 @@ pub fn tessellate(fills: &TileFills, lines: &TileLines, prism: bool) -> TileMesh
     let (pieces, line_table, line_ranges) = line_mesh(lines, (min + max) / 2.0);
     let polygon_count = fills.polygons.polygon_start.len().saturating_sub(1);
     let fill_parts = parts(fills.start, polygon_count);
+    let line_parts = parts(lines.start, lines.lines.start.len().saturating_sub(1));
+    // A polygon's first point, through its first ring's
+    let polygon_points: Vec<u32> = fills
+        .polygons
+        .polygon_start
+        .iter()
+        .map(|&ring| fills.polygons.ring_start.get(ring as usize).copied().unwrap_or(u32::MAX))
+        .collect();
+    let fill_boxes = fill_parts
+        .iter()
+        .map(|part| part_box(fills.polygons.points, &polygon_points, part))
+        .collect();
+    let line_boxes = line_parts
+        .iter()
+        .map(|part| part_box(&line_points, lines.lines.start, part))
+        .collect();
     let (vertices, indices, fill_ranges) = fill_mesh(&fills.polygons, fills.feature, &fill_parts, fills.raised, prism);
     let (blocks, block_indices, block_ranges) = block_mesh(
         &fills.polygons,
@@ -297,6 +333,8 @@ pub fn tessellate(fills: &TileFills, lines: &TileLines, prism: bool) -> TileMesh
         block_ranges,
         min,
         max,
+        fill_boxes,
+        line_boxes,
     }
 }
 
@@ -311,6 +349,17 @@ mod tests {
         assert_eq!(parts(&[0, 9, 3, 3], 4), vec![0..4, 4..4, 4..4]);
         assert_eq!(parts(&[], 3), Vec::<Range<usize>>::new());
         assert_eq!(parts(&[0], 3), Vec::<Range<usize>>::new());
+    }
+
+    #[test]
+    fn each_sublayer_has_the_box_of_its_own_points() {
+        let points = [DVec2::new(0.1, 0.1), DVec2::new(0.2, 0.3), DVec2::new(0.6, 0.7), DVec2::new(0.9, 0.8)];
+        // Three sublayers: the first two points, none, the last two
+        assert_eq!(part_box(&points, &[0, 2, 4], &(0..1)), [0.1, 0.1, 0.2, 0.3]);
+        assert_eq!(part_box(&points, &[0, 2, 4], &(1..1)), NOWHERE);
+        assert_eq!(part_box(&points, &[0, 2, 4], &(1..2)), [0.6, 0.7, 0.9, 0.8]);
+        // Starts past the points: clamped
+        assert_eq!(part_box(&points, &[0, 9], &(0..1)), [0.1, 0.1, 0.9, 0.8]);
     }
 
     #[test]

@@ -870,6 +870,28 @@ mod tests {
     }
 
     #[test]
+    fn layers_draw_into_pages_of_the_grounds_own_tiles_where_the_sources_stop_short() {
+        use crate::renderer::draping::Overlaid;
+
+        let (gpu, view) = (Numbers::default(), VIEW);
+        let overlaid = Overlaid::default();
+        let own = [(12, 2074, 1408), (12, 2075, 1408)];
+        // A shaded relief of six levels under a vector style seen at level 12: the pages are the ground's tiles'
+        let mut shallow = Source::new(256, 6, vec![(6, 32, 22)], 1.0);
+        let mut ground = Ground::default();
+
+        ground.draw(&gpu, &view, &mut [&mut shallow], None, CLOCK, None, Some((&overlaid, &own)));
+        assert_eq!(ground.draws()[0].ids, own);
+
+        // A source as deep as the view: its own tiles
+        let mut deep = Source::new(256, 19, vec![(12, 2074, 1408)], 1.0);
+        let mut ground = Ground::default();
+
+        ground.draw(&gpu, &view, &mut [&mut deep], None, CLOCK, None, Some((&overlaid, &own)));
+        assert_eq!(ground.draws()[0].ids, [(12, 2074, 1408)]);
+    }
+
+    #[test]
     fn a_single_layer_is_read_from_its_own_pool() {
         let (gpu, view) = (Numbers::default(), VIEW);
         let mut source = Source::new(256, 12, vec![(12, 2074, 1408)], 0.5);

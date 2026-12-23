@@ -75,6 +75,10 @@ pub struct ReadyTile<'a> {
     pub min: DVec2,
     /// Their north-east corner
     pub max: DVec2,
+    /// Per sublayer, the box of its fills (two corners, Mercator; inverted without any); empty: not known
+    pub fill_boxes: Vec<[DVec2; 2]>,
+    /// Per sublayer, the box of its lines, the same
+    pub line_boxes: Vec<[DVec2; 2]>,
 }
 
 impl ReadyTile<'_> {
@@ -117,6 +121,19 @@ pub struct UploadedTile {
     pub points: Buffer,
     /// Per sublayer, its circles
     pub circle_ranges: Vec<(u32, u32)>,
+    /// Per sublayer, the box of its fills (two corners, Mercator; inverted without any); empty: not known
+    pub fill_boxes: Vec<[DVec2; 2]>,
+    /// Per sublayer, the box of its lines, the same
+    pub line_boxes: Vec<[DVec2; 2]>,
+}
+
+/// Whether sublayer `s` reaches into `within` (two corners) by its box among `boxes`; a sublayer with no box known
+/// reaches everywhere
+fn reaches(boxes: &[[DVec2; 2]], s: usize, within: Option<(DVec2, DVec2)>) -> bool {
+    match (boxes.get(s), within) {
+        (Some([low, high]), Some((min, max))) => low.cmple(max).all() && high.cmpge(min).all(),
+        _ => true,
+    }
 }
 
 impl UploadedTile {
@@ -154,6 +171,8 @@ impl UploadedTile {
             block_ranges: ready.block_ranges.clone(),
             points: gpu.buffer(BufferUse::Vertices, bytemuck::cast_slice(&circles)),
             circle_ranges: ready.circle_ranges.clone(),
+            fill_boxes: ready.fill_boxes.clone(),
+            line_boxes: ready.line_boxes.clone(),
         })
     }
 
@@ -342,13 +361,25 @@ pub struct DrawnTile<'a> {
     pub uploaded: &'a UploadedTile,
     /// In view this frame: its fills, its lines, its blocks
     pub shown: (bool, bool, bool),
+    /// The extent its fills and lines are drawn for (a page of the ground's, with a margin for the lines' widths): a
+    /// sublayer with nothing of the tile in it is left out. None: all of them
+    pub within: Option<(DVec2, DVec2)>,
 }
 
 impl DrawnTile<'_> {
-    /// The pieces of sublayer `s` (first, end) if it has some and the tile's lines are in view
+    /// The pieces of sublayer `s` (first, end) if it has some and the tile's lines are in view, within the extent
+    /// drawn unless the sublayer is `moved` (a translation: its box is not where it shows)
     #[must_use]
-    fn lines_shown(&self, s: usize) -> Option<(u32, u32)> {
-        shown_range(&self.uploaded.line_ranges, s, self.shown.1)
+    fn lines_shown(&self, s: usize, moved: bool) -> Option<(u32, u32)> {
+        let reached = moved || reaches(&self.uploaded.line_boxes, s, self.within);
+
+        shown_range(&self.uploaded.line_ranges, s, self.shown.1 && reached)
+    }
+
+    /// Whether its fills of sublayer `s` are in view, within the extent drawn unless the sublayer is `moved`
+    #[must_use]
+    fn fills_shown(&self, s: usize, moved: bool) -> bool {
+        self.shown.0 && (moved || reaches(&self.uploaded.fill_boxes, s, self.within))
     }
 
     /// The points of sublayer `s` (first, end) if it has some and the tile's lines are in view
@@ -364,8 +395,8 @@ impl DrawnTile<'_> {
     }
 
     /// The span of its pieces of sublayer `s` in view, each drawn in one part
-    fn line_spans(&self, s: usize) -> impl Iterator<Item = Span> + use<> {
-        self.lines_shown(s)
+    fn line_spans(&self, s: usize, moved: bool) -> impl Iterator<Item = Span> + use<> {
+        self.lines_shown(s, moved)
             .map(|range| Span::instances(range, (0, 4)))
             .into_iter()
     }
@@ -404,16 +435,17 @@ pub fn list_draws<'a>(
             .filter(|&&(shows, _)| shows)
             .map(|&(_, translucent)| translucent);
         let (own, outline) = (Handle(2 * s as u32), Handle(2 * s as u32 + 1));
+        let moved = at.translate != [0.0; 2];
         let lines = |list: &mut DrawList, material, slot| {
             for tile in tiles.clone() {
-                list.push_spans(material, (Handle(tile.node), slot), tile.line_spans(s));
+                list.push_spans(material, (Handle(tile.node), slot), tile.line_spans(s, moved));
             }
         };
 
         match (at.kind, translucency, into) {
             (_, None, _) | (Kind::Fill, _, Into::Frame) | (Kind::Circle | Kind::Extrusion, _, Into::Page) => {}
             (Kind::Fill, Some(_), Into::Page) => {
-                for tile in tiles.clone().filter(|t| t.shown.0) {
+                for tile in tiles.clone().filter(|t| t.fills_shown(s, moved)) {
                     list.push(
                         Material::TileFills { under: at.under },
                         (Handle(tile.node), own),
@@ -491,7 +523,27 @@ mod tests {
             circle_ranges: Vec::new(),
             min,
             max,
+            fill_boxes: Vec::new(),
+            line_boxes: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_sublayer_reaches_a_page_by_its_box_alone() {
+        let boxes = [
+            [DVec2::new(0.1, 0.1), DVec2::new(0.2, 0.2)],
+            // No point: inverted
+            [DVec2::INFINITY, DVec2::NEG_INFINITY],
+        ];
+        let page = Some((DVec2::new(0.15, 0.15), DVec2::new(0.5, 0.5)));
+        let away = Some((DVec2::new(0.3, 0.3), DVec2::new(0.5, 0.5)));
+
+        assert!(reaches(&boxes, 0, page));
+        assert!(!reaches(&boxes, 0, away));
+        assert!(!reaches(&boxes, 1, page));
+        // No extent asked, or no box known (a tile made without them): everything
+        assert!(reaches(&boxes, 0, None));
+        assert!(reaches(&[], 0, away));
     }
 
     #[test]
