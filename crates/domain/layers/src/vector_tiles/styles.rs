@@ -592,10 +592,6 @@ mod tests {
         tile.styles.features.iter().map(|f| f.primitive).collect()
     }
 
-    fn near(a: [f32; 4], b: [f32; 4]) -> bool {
-        a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-5)
-    }
-
     #[test]
     fn a_tile_s_features_styled_layer_after_layer_a_background_once() {
         let road = Feature {
