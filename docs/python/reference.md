@@ -21,10 +21,6 @@ The `isard-map` package (2.38.1): what it defines itself. Every other method of 
 Adds a layer of a kind of `map.add` (`'circles'`, `'lines'`, `'fills'`, `'extrusions'`, `'tiles3d'`,
 `'models'`…) with its options; its id, given or made, is returned. A layer of the same id is replaced.
 
-### `add_tiles3d(url, **style)`
-
-A 3D Tiles tileset (`tileset.json`): `max_screen_space_error`, `opacity`
-
 ### `set_data(id, data)`
 
 A layer's data, given anew (the layer kept, its data set in place)
@@ -210,6 +206,307 @@ time: The features shown at the map's time only, by the dates of their propertie
     time)
 ramp: Colors of the values given by `set_values`: a feature with a value takes its color here, the others keep
     theirs
+
+### `add_flow(options=unset, fields=unset, time=unset, clock=unset, particles=unset, trail=unset, playing=unset, colors=unset, width=unset, opacity=unset, height=unset, speed=unset, density=unset, then=None, **more)`
+
+Particles carried by a field of velocities (a wind's, a current's east and north components on a grid of
+longitudes and latitudes, m/s), their trails drawn on the globe and the relief, animated and colored
+by speed: wind maps, currents. Its fields are a model's hours, the one shown at its time the mix of
+the two around it: its handle (`then=` gives it as plain data)
+
+fields: Its fields at their times, on one grid (a model's hours: `wind_fields`), or a field alone
+time: The time the fields are mixed at (default the first one's)
+clock: The fields mixed at the map's time (`GeoMap.setTime`, `play`), following it, rather than at `time`
+particles: Particles moving, rounded up to a multiple of 4096 (default 16384)
+trail: Positions of a trail, one each 60th of a second (default 24): longer trails, more to draw
+playing: Moving from the start (default true); `set_playing` and `step` after
+colors: The colors of the speeds (m/s), linear between them, up to 8 (default from calm blue to storm red)
+width: Width of a trail, CSS pixels (default 1.5)
+opacity: 0 to 1 (default 0.9)
+height: Metres over the ground (default 0)
+speed: Speed on screen: pixels a second for 10 m/s, whatever the zoom (default 60)
+density: Particles moving for each 100 × 100 CSS pixels of the view, the screen as dense at any zoom (default
+    60; at most `particles`)
+
+### `add_models(options=unset, url=unset, built_in=unset, colors=unset, data=unset, images=unset, format=unset, web_ifc=unset, altitude_reference=unset, instances=unset, storeys=unset, glow=unset, highlight=unset, drape=unset, animation=unset, then=None, **more)`
+
+A model (glTF, COLLADA, IFC) drawn at positions, in one instanced draw; `pick_feature` gives the feature's
+index (an IFC model's element, with its properties): its handle (`then=` gives it as plain data)
+
+url: URL of the model's file: a glTF binary (`.glb`: meshes, textures, Draco, meshopt, KTX2, as in 3D Tiles),
+    a COLLADA document (`.dae`, `format: 'collada'`) with its textures next to it, or an IFC file (`.ifc`,
+    `format: 'ifc'`); or its bytes (`data`)
+built_in: A model isard makes, in place of a file: a broadleaved tree or a conifer, about 10 and 11 metres
+    high (`'broadleaved'`, `'conifer'`; `'broadleaved-far'`, `'conifer-far'` simplified, for thousands far
+    away), a street lamp (`'lamp'`, its head from 4.6 metres up), a bus shelter, a waste basket, a post box, a
+    Wallace fountain, bicycle racks, a bench (`'shelter'`, `'bin'`, `'postbox'`, `'fountain'`, `'rack'`,
+    `'bench'`); low-poly and flat-shaded, as the basemap's trees, lamps and furniture
+colors: A built-in tree's colors in place of its own (linear RGBA): its trunk's, its crown's
+data: The bytes of the file, in place of a URL (a COLLADA document's textures then given by `images`)
+images: With `data` in `format: 'collada'`, the bytes of its textures by their paths as the document writes
+    them (a texture not given leaves its material its color)
+format: The file's format: `'glb'` (the default), `'collada'` (SketchUp's, Blender's, the BIM tools' exports:
+    their meshes in metres, their up axis turned, their materials' colors, transparencies and textures;
+    lights, cameras, animations and skins left out) or `'ifc'` (the BIM tools' own: Revit, ArchiCAD, Tekla,
+    Allplan, Bonsai; its geometry meshed by web-ifc in the decoding workers, on the web only; its storeys,
+    elements, properties and place read by isard: `get_ifc`, `storeys`, its elements picked with their
+    properties)
+web_ifc: With `format: 'ifc'`, the folder of web-ifc's `web-ifc-api.js` and `web-ifc.wasm` (ending with `/`;
+    default jsDelivr's web-ifc 0.0.78): self-hosted for offline or locked-down networks (`set_allowed_origins`
+    checks it)
+altitude_reference: What the altitudes are above: `'ground'` (the relief, the default) or `'sea'` (the
+    ellipsoid)
+instances: Where and how each instance stands (`set_instances`): or their numbers packed, seven each
+    (longitude, latitude, altitude, heading, pitch, roll, scale), as the layers placing thousands of trees
+    send them. None: one where the file places it (an IFC file's place: its heading, its elevation above the
+    sea with `altitudeReference: 'sea'`, else on the ground)
+storeys: An IFC model's storeys shown from the lowest up to this one (`set_storeys`); none: all
+glow: Its glow at night (`set_glow`)
+highlight: A feature highlighted (`set_highlight`)
+drape: A raster layer draped on the faces looking up (`set_drape`): an ortho on the roofs of a city's models
+animation: A clip of its animations played (`set_animation`); none: the model at rest
+
+### `add_network(options=unset, nodes=unset, edges=unset, lines=unset, costs=unset, edge_widths=unset, width=unset, max=unset, contour=unset, opacity=unset, halo=unset, halo_opacity=unset, ramp=unset, unreached_color=unset, fade=unset, then=None, **more)`
+
+Line network colored by a value per node (travel time, water depth…); `set_values` recolors it in one
+texture upload: its handle (`then=` gives it as plain data)
+
+nodes: Node coordinates in degrees: lon0, lat0, lon1, lat1…
+edges: Edges as node index pairs: a0, b0, a1, b1…
+lines: Line of each edge, from A to B: the points of edge e are `points[start[e] .. start[e + 1]]` (lon, lat
+    pairs, counted in points); with fewer than two points an edge is straight. Default: all straight
+costs: Per edge, the cost of travelling it from A to B then from B to A, in value units (Infinity: closed that
+    way; closed both ways: not drawn). A point along an edge then takes the quickest way there, min(value(A) +
+    cost from A, value(B) + cost from B), as a travel time does. Without costs, values are interpolated along
+    the edges
+edge_widths: Width factor of each edge (default 1): rail lines wider than streets
+width: Line width, CSS pixels, or zoom stops `[[zoom, width], …]` (default 2)
+max: Values above are drawn as unreached (default 1800)
+contour: Darker line every `contour` value units, 0 for none (default 0)
+opacity: Opacity of the lines, 0 to 1 (default 1)
+halo: Width of the halo drawn under the lines, CSS pixels or zoom stops, 0 for none (default 0): wide and
+    faint, the reached streets add up into a heat map that fills the blocks
+halo_opacity: Opacity of the halo at the middle of a line, fading quadratically to its sides (default 0.11)
+ramp: Colors from 0 to `max`: `[[fraction of max, color], …]` (default green to red)
+unreached_color: Color of the parts beyond `max` or unreached (default `rgba(140, 140, 140, 0.25)`)
+fade: Share of `max` over which the colors fade out before it, 0 to 1 (default 0)
+
+### `add_panoramas(options=unset, url=unset, orientations_url=unset, calibration_url=unset, crs=unset, geoid=unset, photos=unset, background_distance=unset, opacity=unset, then=None, **more)`
+
+Street-level panoramas projected onto the scene around the panorama shown: the oriented images of a
+vehicle's cameras around each of its positions (Stereopolis, the iTowns immersive examples: `url`,
+`orientations_url`, `calibration_url`), or 360° photos (`photos`, Panoramax's). Their files are read
+once added (`ready`), none shown until `show`, which projects one onto the scene around it, or
+`enter`, the walk from panorama to panorama at street level: its handle (`then=` gives it as plain
+data)
+
+url: URL of an image: `{cameraId}` and `{panoId}` replaced by a camera's id and a panorama's
+orientations_url: GeoJSON points: each panorama's position, and its `id`, `heading`, `pitch`, `roll` (degrees,
+    in the CRS's grid) in properties
+calibration_url: JSON array of the cameras: `id`, `rotation` (row-major), `position`, `projection`, `size`,
+    `distortion`
+crs: CRS of the positions (default the GeoJSON's `crs` member, else `EPSG:2154`)
+geoid: Altitudes above the geoid (NGF-IGN69), raised by the RAF20 geoid onto the IGN relief (default true in
+    Lambert-93)
+photos: 360° photos instead, in the order of their walk: one equirectangular image each, where it was taken
+    and the way its middle faces
+background_distance: Radius of the sphere around the panorama its images are a backdrop on, metres (default
+    1000)
+opacity: 0 to 1 (default 1)
+
+### `add_point_cloud(options=unset, url=unset, files=unset, min_zoom=unset, crs=unset, geoid=unset, vertical_scale=unset, vertical_offset=unset, requests_per_second=unset, color_by=unset, point_size=unset, max_point_size=unset, size_mode=unset, shape=unset, edl=unset, classifications=unset, elevation_range=unset, elevation_ramp=unset, intensity_range=unset, max_screen_space_error=unset, point_budget=unset, then=None, **more)`
+
+A point cloud: a COPC file (LAZ 1.4 with an octree, read by HTTP range requests, as the IGN distributes
+`LiDAR HD`), many of them (a survey cut in tiles, opened as the camera moves: `files`, or a Virtual
+Point Cloud listing them, `.vpc`), an EPT or a Potree (1.x, 2.0). `pick_feature` gives a point's
+attributes. A 3D Tiles point cloud (`.pnts`, glTF points) is a 3D Tiles layer: `add_tiles3d`: its
+handle (`then=` gives it as plain data)
+
+url: A COPC file (`.copc.laz`), an EPT (its `ept.json`: its nodes' LAZ files beside it), a Potree 2.0 (its
+    `metadata.json`, `hierarchy.bin` and `octree.bin` beside it), a Potree 1.x (its `cloud.js`), a Virtual
+    Point Cloud of COPC files (`.vpc`: its files in view opened as with `files`); relative to the page; or
+    `files`. A 3D Tiles `tileset.json` is refused: `add_tiles3d` draws its points
+files: A COPC point cloud cut in tiles (the IGN's `LiDAR HD`: `lidarHd()`, a VPC: `vpc_files`, or the page's
+    own): each file in view opened once its footprint counts on screen, as a node of the cloud's tree, all
+    traversed as one (one point budget, one rate of requests)
+min_zoom: With a `files` function: the zoom of the cells it is asked for (default 14)
+crs: The CRS of a COPC file without a WKT, or whose CRS is not built in (`proj4('EPSG:2992')`); else the one
+    its WKT's EPSG code names, registered (`register_crs`) or built in
+geoid: Its altitudes are above the geoid (NGF-IGN69), raised by the RAF20 geoid height; default for Lambert-93
+    and the CC zones
+vertical_scale: Metres of a unit of z; default the vertical unit of the WKT (a US survey foot…), else that of
+    x and y
+vertical_offset: Metres added to its altitudes where it stands (after `vertical_scale` and the geoid; default
+    0): a scan not georeferenced set on the ground, its floor's altitude taken away (`-2.5` for a floor at 2.5
+    m). Its colors by altitude (`elevation_range`) and `info()`'s altitudes stay the file's
+requests_per_second: Requests a second at most: 8 by default for the Géoplateforme (data.geopf.fr allows 10)
+    and a cloud cut in tiles, no limit elsewhere
+color_by: By RGB (files with colors), class (the ASPRS palette, `classifications`), altitude (`elevation_ramp`
+    over `elevation_range`) or intensity (grey over `intensity_range`). Default: RGB when the file has colors,
+    else class
+point_size: CSS pixels: the size of the points, or the smallest with `sizeMode: 'adaptive'` (default 2)
+max_point_size: CSS pixels: the largest adaptive size (default 4)
+size_mode: `'adaptive'` (default): the spacing of the points of the finest level drawn there, at their
+    distance (the nearer, the larger, no gap); `'fixed'`: `point_size` everywhere
+shape: `'circle'` (default) or `'square'`
+edl: Eye-Dome Lighting: points shaded by the depth of their neighbours on screen, their relief read without
+    normals nor colors (default false; `strength` 1, `radius` 1.4 CSS pixels)
+classifications: Colors and visibility by class code, over the defaults (ASPRS, and IGN's `LiDAR HD` classes
+    64 to 67; the noise 7 and 18 and the artefacts 65 hidden): `{ 2: { color: '#a0522d' }, 66: { visible:
+    false } }`
+elevation_range: Altitudes (metres, the file's vertical datum) mapped onto the ramp; default the file's lowest
+    and highest
+elevation_ramp: Colors from the lowest altitude to the highest: blue, green, yellow, orange, red by default
+intensity_range: Intensities mapped from black to white; default the bulk of the first node's (2nd to 98th
+    percentile)
+max_screen_space_error: CSS pixels: a node is refined while the spacing of its points covers more on screen
+    (default 1.5; lower is finer and heavier)
+point_budget: Points drawn at most, the nearest and the coarsest first (default 3 000 000)
+
+### `add_projected_image(options=unset, image=unset, camera=unset, opacity=unset, then=None, **more)`
+
+Throws a photo onto the scene from the camera that took it, as it saw it (an oblique aerial photo, a
+terrestrial one, a historical survey over today's model): on the relief, the 3D Tiles, the extrusions
+and the models within its angles of view and its range, hidden where it does not see, as a video from
+a camera (`add_video`). Several are laid in the order added, the last over the others. Shown once the
+photo is read (shrunk to 8192 pixels a side at most): its handle (`then=` gives it as plain data)
+
+image: The photo: a URL (from another origin, it must allow it: CORS), an image of the page, a file or an
+    image bitmap
+camera: The camera that took it: on the relief, the 3D Tiles, the extrusions and the models it sees, hidden
+    where it does not see
+opacity: 0 to 1 (default 1)
+
+### `add_raster(options=unset, url=unset, ramp=unset, crs=unset, grid=unset, corners=unset, min_zoom=unset, max_zoom=unset, opacity=unset, saturation=unset, size=unset, loader=unset, blank_tiles=unset, attribution=unset, ground=unset, mask=unset, time=unset, then=None, **more)`
+
+Raster tiles (basemaps, overlays): Web Mercator tiles of a URL, or reprojected from another `grid`
+(longitudes and latitudes, Lambert-93, UTM…), a Cloud-Optimized GeoTIFF, a PMTiles archive or an
+MBTiles file, or tiles the application draws (`loader`): its handle (`then=` gives it as plain data)
+
+url: Tile URL with {z}, {x} and {y} (256 px tiles), `{bbox}` (a WMS `GetMap` in EPSG:3857) or `{time}`
+    (`time`), a Cloud-Optimized GeoTIFF (`.tif`, `.tiff`: its overviews chosen by the view, its tiles read by
+    range requests and reprojected from its CRS), a PMTiles archive (`pmtiles://…`) or an MBTiles file
+    (`mbtiles://…`); unused with a `loader`
+ramp: The colors of a COG of one sample (elevations, a simulation's values): `[[value, color], …]` in its
+    units (default grey between the least and greatest values of its coarsest overview; bytes grey as they
+    are)
+crs: The CRS of a COG whose CRS is not built in, or of a `grid` whose CRS is not a name (`proj4('EPSG:2056')`,
+    or a name registered; default the grid's)
+grid: Tile grid of `url` (default 'mercator'); with 'equirectangular', `min_zoom` and `max_zoom` are levels of
+    that grid; with a `TileMatrixSet`, they are map zooms, by default those its matrices span
+corners: For a `grid` known by its corners alone (an image without a CRS, as a NITF image's): the longitudes
+    and latitudes of the corners of the grid's unit square (x from 0 to 1 across, y from 0 to -1 down), top
+    left, top right, bottom right then bottom left, the points between them placed bilinearly: the four
+    corners of MapLibre's image source (`coordinates`), flattened into eight numbers. The grid's `crs` is then
+    not read
+min_zoom: Shallowest zoom of its tiles (default 0)
+max_zoom: Deepest zoom of its tiles (default 19): a deeper view shows these stretched
+opacity: 1 by default
+saturation: 0 = greyscale, 1 = original colors (the default)
+size: Side of the tiles' textures, pixels (default 256): more for sharper tiles drawn by a `loader`
+loader: Draws each tile instead of fetching `url`: an image of `size` × `size`, null for nothing there; a
+    rejection is retried like a network error
+blank_tiles: The server's blank tiles: answers of 200 for a place without data (white images past an
+    orthophoto's border), each its byte length and the FNV-1a 64 of its bytes in hexadecimal; such an answer
+    counts as no tile (as a 404), the coarser tile standing in. Only a body of one of these lengths is hashed
+attribution: Credits of the tiles, HTML: shown by the attribution control while the layer is on the map
+ground: Drawn on the ground (default true); false: only on the 3D layers it is draped on
+    (`Tiles3dOptions.drape`), its tiles still loaded as the ground's would be: a solar potential on the roofs
+    only
+mask: Shown within polygons only, or outside them: on the ground and on what it is draped on (`set_mask`;
+    default everywhere)
+time: Follows the map's time (`set_time`, `play`): `{time}` in `url` replaced by the time it shows, its tiles
+    of the time before drawn until those of the new one replace them
+
+### `add_street_wind(options=unset, style_url=unset, layers=unset, wind=unset, size=unset, cell=unset, iterations=unset, min_zoom=unset, particles=unset, trail=unset, playing=unset, colors=unset, width=unset, opacity=unset, height=unset, speed=unset, density=unset, then=None, **more)`
+
+The wind through a city's streets around the view, as particles at street level between the buildings of a
+vector basemap: the air goes round the blocks and faster through the narrow streets (a potential flow
+round the buildings' footprints, without wake). The square of streets around the view is solved on a
+decoding worker from street level (`min_zoom`) and again once the view leaves its middle; a new wind
+far away (`set_wind`) turns the flow at once, nothing solved again. `ready` resolves once the first
+square is shown: its handle (`then=` gives it as plain data)
+
+style_url: The URL of the basemap's MapLibre style (`OPENFREEMAP_STYLES.liberty`): its first vector source
+    holds the buildings, read at its deepest level
+layers: The tiles' layers holding the buildings (default `['building', 'bati_surf']`: OpenMapTiles', the
+    IGN's)
+wind: The wind far away, `[u, v]`: m/s towards the east and towards the north (default `[3, 2]`)
+size: Side of the square solved around the view, metres (default 1200)
+cell: Side of a cell of its grid, metres (default 4): smaller, the narrow streets better seen, longer to solve
+iterations: The solver's sweeps (default 300)
+min_zoom: No wind below this zoom (default 15, street level)
+particles: Particles moving, rounded up to a multiple of 4096 (default 16384)
+trail: Positions of a trail, one each 60th of a second (default 24): longer trails, more to draw
+playing: Moving from the start (default true); `set_playing` and `step` after
+colors: The colors of the speeds (m/s), linear between them, up to 8 (default from calm blue to storm red)
+width: Width of a trail, CSS pixels (default 1.5)
+opacity: 0 to 1 (default 0.9)
+height: Metres over the ground (default 3)
+speed: Speed on screen: pixels a second for 10 m/s, whatever the zoom (default 60)
+density: Particles moving for each 100 × 100 CSS pixels of the view, the screen as dense at any zoom (default
+    60; at most `particles`)
+
+### `add_tiles3d(url, max_screen_space_error=unset, opacity=unset, point_size=unset, color=unset, feature_color=unset, time=unset, geoid=unset, facades=unset, compress_textures=unset, drape=unset, **more)`
+
+Textured meshes in 3D Tiles (photogrammetry, buildings), drawn with depth over the basemap
+
+url: URL of a `tileset.json` (3D Tiles 1.0 b3dm, i3dm, cmpt and pnts, 1.1 glb meshes and points, external
+    tilesets), relative to the page
+max_screen_space_error: Screen-space error (CSS pixels) above which a tile is refined: 16 by default, lower is
+    finer and heavier
+opacity: 1 by default
+point_size: Size of the points of point cloud tiles (`.pnts`, glTF points), CSS pixels: 2 by default
+color: A CSS color multiplying the textures of the meshes, the color of the untextured ones (buildings without
+    textures are light grey without it); none by default
+feature_color: Each feature's color from its properties, in place of `color` (`Tiles3dStyle.featureColor`)
+time: Its features shown at the map's time only, by the dates of their properties (`Tiles3dStyle.time`)
+geoid: Its heights are altitudes above the geoid (NGF-IGN69), as the IGN's Bâtiments 3D, rather than above the
+    ellipsoid (3D Tiles as specified): each tile raised by the French geoid, onto the IGN relief (default
+    false)
+facades: The walls of its untextured meshes show windows: glass by day, some lit at night (`set_facades`;
+    default false)
+compress_textures: Its opaque JPEG and PNG textures (a photomesh's) compressed for the GPU in the decoding
+    workers, BC1 or else ETC1: an eighth of their memory, a slight loss (default true; false keeps them RGBA8,
+    exactly as decoded)
+drape: A raster layer draped on its meshes (`set_drape`): an ortho or a solar potential on the roofs
+
+### `add_splats(options=unset, url=unset, position=unset, heading=unset, scale=unset, up=unset, radius=unset, opacity=unset, then=None, **more)`
+
+Gaussian splats of one file (a SOG), placed by hand (see `SplatsOptions`): a scene captured in its own axes
+set at a position on the globe, turned and scaled; drawn as the splats of 3D Tiles are, blended over
+the scene; under `before` if given. A layer of one tile, the file its content and the placement its
+transform (`city::splats`): its handle (`then=` gives it as plain data)
+
+url: URL of the file: SOG (`.sog`, version 2)
+position: Where the scene's origin stands: longitude, latitude (degrees), height over the ellipsoid (metres, 0
+    if left out)
+heading: Degrees the scene's x axis is turned by, clockwise as a compass turns (0: x east, 90: x south)
+scale: Metres a unit of the scene (1 by default)
+up: The scene's up axis: `'y'` (glTF's, PlayCanvas's: the default), `'-y'` (the 3DGS trainers' and COLMAP's, y
+    down) or `'z'`
+radius: The radius of the scene in its units, for the camera to know when it is in view (100 by default)
+opacity: 0 to 1
+
+### `add_video(options=unset, video=unset, camera=unset, corners=unset, klv=unset, opacity=unset, then=None, **more)`
+
+A video in the scene. From a `camera`, thrown onto the scene as it saw it (a street camera's stream on the
+buildings it sees, a drone's video on the relief, each frame from its camera of the video's KLV
+metadata: `klv`): on the relief, the 3D Tiles, the extrusions and the models within its angles of view
+and its range, hidden where it does not see: the relief within its range is loaded for it, wherever
+the view is (a camera off screen); the extrusions, 3D Tiles and models hide only as the map loaded
+them for its view. On `corners`, laid on a quad in space (a screen, a façade), hidden behind what
+stands before it. Its frames are copied as they come; its `element` is played, paused and sought as
+any video: its handle (`then=` gives it as plain data)
+
+video: The video: an element of the page (its source a file, an HLS or WebRTC stream), or a URL played muted
+    and looping. From another origin, it must allow it (CORS)
+camera: The camera it is thrown from: on the relief, the 3D Tiles, the extrusions and the models it sees,
+    hidden where it does not see
+corners: The quad it is laid on, hidden behind what stands before it
+klv: Its metadata (MISB ST 0601), each frame thrown from the camera it was taken from as the video plays: the
+    video's own MPEG-TS file or a stream of KLV packets: a URL, or their bytes
+opacity: 0 to 1 (default 1)
 
 ### `set_min_zoom(min_zoom)`
 
@@ -492,7 +789,7 @@ viewshed left as it was
 ### `m.<any_method>(*args, then=None, **options)`
 
 Any other method of isard's map (`GeoMap`), by its name in snake_case: `m.vector_tiles(style=...)`,
-`m.set_sun(date=...)`, `m.add_flow(...)`. It answers the handle of what the method gives; `then=fn` gives
+`m.add_control(...)`, `m.pick_feature(...)`. It answers the handle of what the method gives; `then=fn` gives
 `fn` that as plain data once the page has answered
 
 ## Functions

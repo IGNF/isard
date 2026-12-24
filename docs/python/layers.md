@@ -12,7 +12,10 @@ m.add_tiles3d("https://webimaging.lillemetropole.fr/externe/maillage/2020_mel_5c
 m.add("models", url="https://example.org/turbine.glb", instances=[{"lonLat": [2.8, 44.18], "heading": 225}])
 ```
 
-Shortcuts: `add_circles`, `add_lines`, `add_fills`, `add_extrusions`, `add_tiles3d`.
+Shortcuts: `add_circles`, `add_lines`, `add_fills`, `add_extrusions`, `add_tiles3d`. The map's other layers
+(`add_raster`, `add_models`, `add_point_cloud`, `add_network`, `add_flow`, `add_video`…) are made in the page and
+answer their handle; their options may also be given whole by position (`m.add_raster(wmts)`). Every shortcut's
+options are typed keywords, made from the Rust declarations (see the [reference](./reference)).
 
 ## The data
 

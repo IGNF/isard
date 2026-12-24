@@ -98,6 +98,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - Python: `Map.set_orthographic`, `set_sky`, `set_atmosphere`, `set_loading`, `set_collisions`, `project`, `unproject`
   and `surface_at`, as the JavaScript map has them (declared in Rust once, `crates/domain/map/src/map/api.rs`,
   `navigation/api.rs`).
+- Natively, military symbols are drawn as on the web: `isard-native --military JSON` takes `addMilitarySymbols`'
+  options (`data`, `sidc` and the `symbol` fields as MapLibre expressions, `size`, `height`, `overlap`) and draws the
+  points with isard's own symbols (`defense::symbols::DrawnSymbols`) through the page's `SymbolImages`, on wgpu and on
+  Metal.
+- Python: `add_raster`, `add_models`, `add_point_cloud`, `add_network`, `add_flow`, `add_street_wind`,
+  `add_panoramas`, `add_projected_image`, `add_video` and `add_splats` are `Map`'s methods made from the Rust declarations, each
+  option a typed keyword (its whole options still given by position: `m.add_raster(wmts)`); the same calls as the
+  map's methods taken by name before, an options object's keys now in the declaration's order.
 
 ### Changed
 
@@ -814,6 +822,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   declared settings now reach a new engine once the map adopts it (after its task host, before its camera and layers)
   rather than within its creation: the same calls, in another order (`tests/fixtures/map-engine-state.json`).
   `project`, `unproject` and `surfaceAt` are generated too. `map/engine-settings.ts` is folded into `settings.ts`.
+- Python: `Map.add_tiles3d` is made from the 3D Tiles layer's declaration: every option of `Tiles3dOptions` a typed
+  keyword (`max_screen_space_error`, `opacity`, `point_size`, `color`, `feature_color`, `time`, `geoid`, `facades`,
+  `compress_textures`, `drape`); the same layer added.
 
 ### Added
 
