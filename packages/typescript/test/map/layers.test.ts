@@ -1,7 +1,7 @@
 /** The layers on the map: lines in space, rasters draped, map.add, removal */
 import { describe, expect, test } from 'bun:test';
 import { VectorLayer } from '../../src/cartography/vectors.api.ts';
-import type { VectorTiles } from '../../src/cartography/vectortiles.ts';
+import { VectorTiles } from '../../src/cartography/vectortiles.ts';
 import type { Feature, FeatureCollection, Position } from '../../src/data/features.ts';
 import type { Drape } from '../../src/types.ts';
 import { mapHarness } from '../shared/map-harness.ts';
@@ -265,6 +265,53 @@ describe('layers', () => {
     expect(order(fills)).toBeLessThan(order(basemap));
     expect(order(basemap)).toBeLessThan(order(shops));
     expect(order(basemap)).toBeLessThan(order(names));
+  });
+
+  test('vector tiles: the labels brought by the tiles of a vector layer drawing them, each tile asked once; their own once it goes', async () => {
+    const { map, engine } = await create();
+    const style = {
+      version: 8 as const,
+      sources: { v: { type: 'vector' as const, tiles: ['https://t/{z}/{x}/{y}'] } },
+      layers: [{ id: 'names', type: 'symbol' as const, source: 'v', 'source-layer': 'place' }],
+    };
+    // The style as the engine loads it (the fake engine loads none)
+    const tiles = new VectorTiles(map, { style }, async () => ({
+      style,
+      tiles: 'https://t/{z}/{x}/{y}',
+      maxzoom: 14,
+      rasters: {},
+    }));
+    const ground = tiles.vectors();
+    const labels = tiles.labels();
+    const settled = () => new Promise((r) => setTimeout(r, 20));
+
+    await settled();
+    // One engine layer streams the tiles for both: its style sent with the labels, shown by the symbol layer
+    expect(engine.args('addVectorTiles').length).toBe(1);
+    expect(engine.last('setVectorTileLayer')?.[0]).toBe(ground.id);
+    expect(engine.last('setVectorTileLayer')?.[6]).toBeString();
+    expect(engine.last('setVectorTileLabels')?.slice(0, 2)).toEqual([ground.id, labels.id]);
+
+    // The vector layer removed, the labels keep: a layer of tiles of their own
+    ground.remove();
+    await settled();
+    expect(engine.args('addVectorTiles').length).toBe(2);
+
+    const own = engine.last('setVectorTileLabels')?.[0];
+
+    expect(own).not.toBe(ground.id);
+    expect(engine.last('setVectorTileLabels')?.[1]).toBe(labels.id);
+
+    // The labels removed, a vector layer that brought them keeps its tiles, cut without labels
+    const other = tiles.vectors();
+    const more = tiles.labels();
+
+    await settled();
+    expect(engine.last('setVectorTileLabels')?.slice(0, 2)).toEqual([other.id, more.id]);
+    more.remove();
+    expect(engine.last('setVectorTileLayer')?.[0]).toBe(other.id);
+    expect(engine.last('setVectorTileLayer')?.[6]).toBeUndefined();
+    expect(map.hasLayer(other)).toBe(true);
   });
 
   test('vector tiles: a removed labels layer is forgotten; destroy removes the layers still there', async () => {

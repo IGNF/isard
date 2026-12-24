@@ -303,6 +303,9 @@ impl<L: Layer + ?Sized, C> VectorTileMap for Map<L, C> {
                 entry.tiles = self.moved_labels.swap_remove(at).1;
             }
             entry.tiles.set_zooms(labels);
+        } else {
+            // Its labels taken away (their symbol layer removed, the layer kept): no labels asked of its tasks any more
+            self.vector_labels.remove(&id);
         }
 
         let Some(tasks) = self.vector_tasks.get_mut(&id) else {

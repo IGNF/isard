@@ -79,7 +79,8 @@ export abstract class Layer {
   readonly companions: Layer[] = [];
 
   /** @internal The layer this one only works for, which the map's lists (`memory`, `report`) show in its place: the
-   * vector layer whose tiles bring a basemap's labels works for their symbol layer */
+   * vector layer whose tiles bring a basemap's labels alone (no vector layer of the same tiles to bring them) works for
+   * their symbol layer */
   worksFor: Layer | undefined;
 
   /** @internal What stops once the layer is removed (a vector tiles' layer following the view) */

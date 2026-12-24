@@ -212,7 +212,12 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
 
     this.inFlight.set(id, controller);
     try {
-      await this.sprites;
+      const sent = this.vector.stylesSent;
+
+      // Its style's patterns, and the labels it is about to bring: the tile cut once, with them
+      await Promise.all([this.sprites, this.vector.labelsComing]);
+      // Its style sent again meanwhile (its labels given): the engine cancelled this task and asks for the tile again
+      if (sent > 0 && this.vector.stylesSent !== sent) return;
 
       const [z, x, y] = source;
       const covered = await this.coveredOver(source);

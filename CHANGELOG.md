@@ -1480,6 +1480,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- A vector basemap's labels (`VectorTiles.labels`) come with the tiles of the vector layer of the same tiles that draws
+  its fills and lines (`vectors()`), as MapLibre's layers share their source's tiles: each tile is asked of the workers
+  and cut once, where a second engine layer asked for every tile again for its labels alone (`models` 68 tasks for its
+  first image, now 36; `buildings` 24, now 13; `vector-3d` 25, now 13). The tiles' tasks wait for the labels'
+  sprites, as MapLibre's tiles wait for their glyphs and icons. Without such a vector layer (labels alone, or added
+  before it, or that layer removed), the labels keep a layer of tiles of their own.
 - The camera a map starts with is no longer a move: the first frame counted as one, so the vector tiles' requests
   waited the camera still (`MOVING_MS`, 100 ms) at the map's start, and for ever under a clock that does not go on (the visual
   tests' frozen cases: `models` drew no ground under its vector basemap).
