@@ -7,9 +7,12 @@
 
 import type { Output, Target } from 'wasm-facade';
 import { type Api, type Field, HEADER, pyDoc, pyType, snake, structOf, text, wrap } from '../model.ts';
-import { type MapMethod, type Model, outputsOf } from '../patterns.ts';
+import { type MapLayer, type MapMethod, type Model, outputsOf } from '../patterns.ts';
 
 const PATH = 'packages/python/src/isard_map/_map_api.py';
+
+/** A keyword's hint: its `py` when it says one */
+const keywordType = (api: Api, f: Field): string => text(f.api.py) ?? pyType(api, f.type);
 
 /** A docstring's lines at 8 spaces: its first line, then one line per option */
 const docstring = (summary: string, options: Field[]): string[] => {
@@ -52,6 +55,56 @@ const featureLayers = (api: Api, model: Model): string =>
     })
     .join('\n\n');
 
+/**
+ * A map layer (not a feature layer): its options as keywords. One added by its description (`python = "description"`)
+ * goes with the map's layers, its required options also by position (`m.add_tiles3d(url)`), its id returned; another
+ * calls the map's method, its options also given whole by position (a handle: `m.add_raster(wmts)`), its handle
+ * returned
+ */
+const mapLayer = (api: Api, layer: MapLayer): string => {
+  const fields = fieldsOf(api, layer.options.name);
+  const given = `        given = {${fields.map((f) => `"${f.name}": ${f.name}`).join(', ')}}`;
+  const kept = '{key: value for key, value in given.items() if value is not UNSET}';
+
+  if (layer.pythonDescribed) {
+    const required = fields.filter((f) => !f.type.startsWith('Option<'));
+    const optional = fields.filter((f) => f.type.startsWith('Option<'));
+
+    return [
+      `    def add_${snake(layer.description?.type ?? '')}(`,
+      '        self: _Map,',
+      ...required.map((f) => `        ${f.name}: ${keywordType(api, f)},`),
+      '        *,',
+      ...optional.map((f) => `        ${f.name}: ${keywordType(api, f)} | None = UNSET,`),
+      '        **more: Any,',
+      '    ) -> str:',
+      ...docstring(layer.doc, fields),
+      given,
+      `        options = ${kept}`,
+      `        return self.add("${layer.description?.type}", **options, **more)`,
+    ].join('\n');
+  }
+
+  return [
+    `    def ${snake(layer.method)}(`,
+    '        self: _Map,',
+    '        options: Any = UNSET,',
+    '        *,',
+    ...fields.map((f) => `        ${f.name}: ${keywordType(api, f)} | None = UNSET,`),
+    '        then: Callable[[Any], None] | None = None,',
+    '        **more: Any,',
+    '    ) -> JsObject:',
+    ...docstring(`${layer.doc}: its handle (\`then=\` gives it as plain data)`, fields),
+    given,
+    `        keywords = ${kept}`,
+    '        values = () if options is UNSET else (options,)',
+    `        return self._invoke("map", "${layer.method}", values, {**keywords, **more, "then": then})`,
+  ].join('\n');
+};
+
+const mapLayers = (api: Api, model: Model): string =>
+  model.mapLayers.map((layer) => mapLayer(api, layer)).join('\n\n');
+
 const settings = (api: Api, model: Model): string =>
   model.settings
     .map((s) => {
@@ -74,23 +127,22 @@ const settings = (api: Api, model: Model): string =>
     })
     .join('\n\n');
 
-/** A `keywords` struct's fields as Python's keywords, then its flattened ones'; none for another type */
-const keywordsOf = (api: Api, rust: string): Field[] => {
-  const declared = api.items.find((item) => item.kind === 'struct' && item.name === rust && item.api.keywords);
-
-  if (!declared) return [];
-
+/** A struct's fields as Python's keywords, then its flattened structs' */
+const fieldsOf = (api: Api, rust: string): Field[] => {
   const fields = structOf(api, rust).fields ?? [];
   // A field named otherwise in the page's object (`name = "loop"`) is that keyword too
   const own = fields
     .filter((f) => !f.api.flatten && f.api.python !== false)
     .map((f) => ({ ...f, name: text(f.api.name) ?? f.name }));
 
-  return [...own, ...fields.filter((f) => f.api.flatten).flatMap((f) => keywordsOf(api, f.type))];
+  return [...own, ...fields.filter((f) => f.api.flatten).flatMap((f) => fieldsOf(api, f.type))];
 };
 
-/** A keyword's hint: its `py` when it says one */
-const keywordType = (api: Api, f: Field): string => text(f.api.py) ?? pyType(api, f.type);
+/** A `keywords` struct's fields as Python's keywords; none for another type */
+const keywordsOf = (api: Api, rust: string): Field[] =>
+  api.items.some((item) => item.kind === 'struct' && item.name === rust && item.api.keywords)
+    ? fieldsOf(api, rust)
+    : [];
 
 /**
  * A map's method: a value that is an options object (a `keywords` struct) taken as its keywords, those of the first
@@ -158,7 +210,9 @@ const mapMethods = (api: Api, model: Model): string =>
 
 /** The mixin: the methods of both patterns, over what `Map` gives them (`add`, `_call`, `_invoke`) */
 const file = (api: Api, model: Model): string => {
-  const methods = [featureLayers(api, model), settings(api, model), mapMethods(api, model)].join('\n\n');
+  const methods = [featureLayers(api, model), mapLayers(api, model), settings(api, model), mapMethods(api, model)].join(
+    '\n\n',
+  );
   const typing = ['Any', ...(methods.includes('Literal[') ? ['Literal'] : []), 'Protocol'];
 
   return [

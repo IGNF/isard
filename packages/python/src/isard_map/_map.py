@@ -76,10 +76,6 @@ class Map(MapApi, anywidget.AnyWidget):
         self.layers = [*(layer for layer in self.layers if layer["id"] != key), spec]
         return key
 
-    def add_tiles3d(self, url: str, **style: Any) -> str:
-        """A 3D Tiles tileset (`tileset.json`): `max_screen_space_error`, `opacity`"""
-        return self.add("tiles3d", url=url, **style)
-
     def set_data(self, id: str, data: Any) -> None:
         """A layer's data, given anew (the layer kept, its data set in place)"""
         self.layers = [{**layer, "data": to_geojson(data)} if layer["id"] == id else layer for layer in self.layers]
