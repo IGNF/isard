@@ -29,6 +29,9 @@ pgrep -fl "rustc |wasm-opt|scripts/build/build.ts|vitepress build|scripts/perf/p
 rmdir $L
 ```
 
+Hold the lock around each run, never across a batch that waits for builds between runs (an agent once held it four
+hours that way, every other measurement waiting), and release it when a run fails (`trap 'rmdir $L' EXIT`).
+
 A measurement during which a build or another measurement started (watch for it during the run) is thrown away and
 redone. A measurement taken while another program loads the machine is "under load": redo it on a quiet machine.
 
