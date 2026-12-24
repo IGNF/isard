@@ -7,6 +7,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `isard/react` exports a component for every declared feature layer: `<Extrusions>`, `<Symbols>` and `<Volumes>` join
+  `<Circles>`, `<Fills>`, `<Lines>` (each `<Layer type="…">`); and `FirstPersonProps`, the props of `<FirstPerson>`.
+
 - Natively, vector tiles of a source in another grid (an OGC API - Tiles tileset in Lambert-93, in a UTM zone…) are
   read as on the web: a layer whose tile URL is `isard_layers::vector_tiles::regrid::Regrid::template(tiles, &grid)`
   has each of its Web Mercator tiles made from the source's tiles by the tile's task (`task::download_and_run`).
@@ -94,6 +97,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `addMilitarySymbols` still asks milsymbol: the module is not connected yet.
 
 ### Changed
+
+- React components and `<isard-map>`'s attributes generated from the Rust declarations: `<StreetWind>`
+  (`component` on its map layer), `<ClipVolume>` and `<FirstPerson>` (`component` on `setClipVolume`, `setFirstPerson`),
+  `LayerHandles`, `isard/react`'s entry, and the 15 attributes (`attribute` on the camera's fields, the map options'
+  and `setTerrain`'s value). `<FirstPerson>` with new props now sets the new view at once, no longer the camera
+  turning around a point in between (as `<ClipVolume>` did already). `FirstPerson`'s signature reads
+  `(view: FirstPersonProps)`.
 
 - What a map's description gives by layer type is generated from the Rust declarations (`description = "<type>"` on a
   map layer): `LayerSpec`, `map.add`'s dispatch, and the keys the bindings and `map.setSpec` compare (those `setStyle`
