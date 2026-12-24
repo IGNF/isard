@@ -95,25 +95,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
-- The engine's tasks on the web go through one host, one protocol and one worker script (slice 27.2a, MapLibre's
-  form). `isard_system::web::tasks::WebTasks` is the web `Tasks` host for the tasks of every kind, built with its
-  task's name; the engine takes the page's side once (`Engine.setTasks(host: TaskHost)`) and gets every result by
-  `taskArrived(task, id, words, attached, last)` or `taskFailed(task, id, error)`. The page's pool is
-  `decoding/task-pool.ts` (`TaskPool`: the least busy worker, the worker of an affinity key, cancellation, the page
-  itself without workers), its protocol `decoding/tasks.ts` (`start`, `cancel`, `forget`, `broadcast`, a result in
-  8-byte words), each task's function in its trade's `worker/` folder. Removed from the engine's module:
-  `setModelTasks`, `setTiles3dTasks`, `setPointCloudTasks`, `setGridTasks`, `setStreetWindTasks`, `modelArrived`,
-  `ifcStoreyArrived`, `modelFailed`, `tiles3dArrived`, `tiles3dFailed`, `pointCloudArrived`, `pointCloudFailed`,
-  `gridsArrived`, `gridsFailed`, `streetWindArrived`, `streetWindFailed` and the interfaces `ModelTaskHost`,
-  `Tiles3dTaskHost`, `PointCloudTaskHost`, `FieldTaskHost` (none was in the package's public entries). The built files
-  keep their names (`decoder.worker.js`, `decoder.page.js`) and the options theirs (`workers`, `workerUrl`). What
-  changes for a page: a wasm module that failed to load in a worker (the 3D Tiles, Draco, KTX2, COLLADA, IFC or SOG
-  module) is loaded again by the next task that needs it, as the point cloud and grid modules already were, instead of
-  failing every later task; a task's input is transferred to its worker, no longer copied a second time; a file of
-  grids, a street wind square, an IFC model and its elements' properties count in a worker's load like the others.
-  Each worker gets one `broadcast` message per kind of task when it starts (an empty state, which no task reads yet).
-  A model task whose input cannot be read now fails in its worker and comes back through `taskFailed`, instead of
-  failing on the page before the task is sent.
 - The clock, the tasks of the frame's thread and the console are `isard-system`'s, no longer the legacy engine's host
   (`isard_engine::host`): the `Clock` port reads the time too (`now`, milliseconds on a monotonic clock), natively
   `isard_system::native::local` holds what a thread that never waits asks (`spawn`, `run_tasks`, `Local`, `Abort`,
@@ -748,9 +729,42 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `LoadingMode` and `Quality` are declared in Rust (`isard_map`'s `navigation::api` and `map::api`): their optional
   fields take `undefined` too, as the other generated options do (an option given `undefined` keeps its default), and
   `GeoMap.getGestures()` answers `Filled<Gestures>` (new: every option given) in place of `Required<Gestures>`.
+- `GeoMapOptions`, the projections (`Projection`, `ConicProjection`, `TransverseProjection`, `PolarProjection`),
+  `CelestialBody`, `Basemap`, `BasemapName`, `Point`, `MapEvents`, `MapPointerEvent`, `MapHoverFeatureEvent`,
+  `PhotoOptions`, `FeatureTime`, `FeatureColor`, `RasterGrid` and `PngEncoding` are declared in Rust (`isard_map`'s
+  `map::api` and `navigation::api`, `isard_layers`' `imagery::api`, `xyz::api`, `relief::api`, `city::tiles3d::api`,
+  `feature_layers::style`). The optional fields of `GeoMapOptions` (and so `<IsardMap>`'s props), `PhotoOptions` and
+  `FeatureTime` take `undefined` too. Four types the public ones are made of are exported by name: `GeoMapSettings`
+  (what `GeoMapOptions` extends), `ClipVolumeBase` (what `ClipBox`, `ClipCylinder` and `ClipPolygon` extend),
+  `FeatureLayerType` and `FeatureLayerHandles` (the declared feature layers' types and handles). The names the
+  generated files keep for the SDK are marked `internal` in their Rust declarations in place of a list in the
+  entry's generator.
+- The entries `isard/projections`, `isard/formats`, `isard/geoplateforme` and `isard/military` are written by
+  `bun run api` too: a Rust declaration says the entry it belongs to (`entry = "projections"`), `defense/` is
+  `isard/military` whole; what they export of the hand-written host is in `<entry>.hand-written.ts`. Their exports are
+  unchanged.
 - The public surface of the packages is frozen: `tests/fixtures/public-surface.json` (each entry of `isard`: names,
   types, members; its subpaths; `<isard-map>`'s attributes; `bun scripts/test/public-surface.ts` records it) and
   `public-surface-python.json` (`isard-map`); a test fails on any difference not recorded.
+- The engine's tasks on the web go through one host, one protocol and one worker script (slice 27.2a, MapLibre's
+  form). `isard_system::web::tasks::WebTasks` is the web `Tasks` host for the tasks of every kind, built with its
+  task's name; the engine takes the page's side once (`Engine.setTasks(host: TaskHost)`) and gets every result by
+  `taskArrived(task, id, words, attached, last)` or `taskFailed(task, id, error)`. The page's pool is
+  `decoding/task-pool.ts` (`TaskPool`: the least busy worker, the worker of an affinity key, cancellation, the page
+  itself without workers), its protocol `decoding/tasks.ts` (`start`, `cancel`, `forget`, `broadcast`, a result in
+  8-byte words), each task's function in its trade's `worker/` folder. Removed from the engine's module:
+  `setModelTasks`, `setTiles3dTasks`, `setPointCloudTasks`, `setGridTasks`, `setStreetWindTasks`, `modelArrived`,
+  `ifcStoreyArrived`, `modelFailed`, `tiles3dArrived`, `tiles3dFailed`, `pointCloudArrived`, `pointCloudFailed`,
+  `gridsArrived`, `gridsFailed`, `streetWindArrived`, `streetWindFailed` and the interfaces `ModelTaskHost`,
+  `Tiles3dTaskHost`, `PointCloudTaskHost`, `FieldTaskHost` (none was in the package's public entries). The built files
+  keep their names (`decoder.worker.js`, `decoder.page.js`) and the options theirs (`workers`, `workerUrl`). What
+  changes for a page: a wasm module that failed to load in a worker (the 3D Tiles, Draco, KTX2, COLLADA, IFC or SOG
+  module) is loaded again by the next task that needs it, as the point cloud and grid modules already were, instead of
+  failing every later task; a task's input is transferred to its worker, no longer copied a second time; a file of
+  grids, a street wind square, an IFC model and its elements' properties count in a worker's load like the others.
+  Each worker gets one `broadcast` message per kind of task when it starts (an empty state, which no task reads yet).
+  A model task whose input cannot be read now fails in its worker and comes back through `taskFailed`, instead of
+  failing on the page before the task is sent.
 - A layer has one contract, `isard_map::map::layer::Layer` (Rust only): its update before a frame (`update`, given
   the frame and the map's budgets), its lists (`list`, `stages`, `dispatches`), what the map's memory budget asks it
   (`held`, `unloadable`, `unload`) and what it tells of itself. The legacy engine's `LayerState` and `SceneLayer` are

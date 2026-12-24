@@ -663,6 +663,80 @@
     },
     {
       "api": {
+        "union": true
+      },
+      "doc": "A basemap by name (see `BasemapName`)",
+      "kind": "enum",
+      "name": "Basemap",
+      "variants": [
+        {
+          "doc": "One of the named basemaps",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "BasemapName"
+            }
+          ],
+          "name": "Named"
+        }
+      ]
+    },
+    {
+      "api": {
+        "rename_all": "kebab-case",
+        "union": true
+      },
+      "doc": "The named basemaps. OpenFreeMap's vector styles, OpenStreetMap data worldwide, their labels above the other layers:\n`osm-positron` (light grey, quiet: data over it reads first), `osm-liberty` and `osm-bright` (in colour), `osm-dark`\n(near black: bright data over it, a wind's particles, lights). The\nGéoplateforme's (IGN, France): rasters (`ign-plan`, `ign-plan-grey`, `ign-ortho`, the aerial photographs) or vector\ntiles with their labels (`ign-plan-vector`, `ign-plan-grey-vector`, the PLAN.IGN styles).",
+      "kind": "enum",
+      "name": "BasemapName",
+      "variants": [
+        {
+          "doc": "OpenFreeMap's light grey style",
+          "name": "OsmPositron"
+        },
+        {
+          "doc": "OpenFreeMap's style in colour, as OpenStreetMap's",
+          "name": "OsmLiberty"
+        },
+        {
+          "doc": "OpenFreeMap's bright style in colour",
+          "name": "OsmBright"
+        },
+        {
+          "doc": "OpenFreeMap's near black style",
+          "name": "OsmDark"
+        },
+        {
+          "doc": "The Géoplateforme's PLAN.IGN raster",
+          "name": "IgnPlan"
+        },
+        {
+          "doc": "The Géoplateforme's PLAN.IGN raster in grey",
+          "name": "IgnPlanGrey"
+        },
+        {
+          "doc": "The Géoplateforme's aerial photographs",
+          "name": "IgnOrtho"
+        },
+        {
+          "doc": "The Géoplateforme's PLAN.IGN vector tiles with their labels",
+          "name": "IgnPlanVector"
+        },
+        {
+          "doc": "The Géoplateforme's PLAN.IGN vector tiles in grey",
+          "name": "IgnPlanGreyVector"
+        },
+        {
+          "doc": "No basemap",
+          "name": "None"
+        }
+      ]
+    },
+    {
+      "api": {
+        "entry": "geoplateforme",
         "options": "Tiles3dOptions",
         "preset": "batiments3d"
       },
@@ -842,6 +916,7 @@
     },
     {
       "api": {
+        "internal": true,
         "json": true,
         "module": "imagery",
         "record": true
@@ -891,6 +966,53 @@
       ],
       "kind": "struct",
       "name": "CameraCalibration"
+    },
+    {
+      "api": {
+        "events": true,
+        "host": "GeoMap"
+      },
+      "doc": "The map's events of its camera",
+      "kind": "enum",
+      "name": "CameraEvents",
+      "variants": [
+        {
+          "doc": "The camera started moving (a gesture, an animation or `setCamera`)",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "Camera"
+            }
+          ],
+          "name": "Movestart"
+        },
+        {
+          "doc": "The camera moved",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "Camera"
+            }
+          ],
+          "name": "Move"
+        },
+        {
+          "doc": "The camera stopped: no gesture held, no animation running",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "Camera"
+            }
+          ],
+          "name": "Moveend"
+        }
+      ]
     },
     {
       "api": {
@@ -1110,6 +1232,41 @@
         }
       ],
       "name": "CameraMethods"
+    },
+    {
+      "api": {
+        "rename_all": "lowercase",
+        "union": true
+      },
+      "doc": "The body the map is drawn on: 'earth' (WGS 84, the default), 'moon' (a sphere of 1 737 400 m, no atmosphere),\n'mars' (a sphere of 3 396 190 m, its equatorial radius, a thin dusty halo; planetocentric latitudes) or another\none. Zoom levels keep their meaning on screen (the Web Mercator tile pyramid), their metres follow the body:\naltitudes, relief, buildings, 3D Tiles. Off the Earth, the map has none of the Earth's defaults: no basemap, no\ncredits, and space for its background; the Moon and Mars have NASA's relief for `terrain: true`.",
+      "kind": "enum",
+      "name": "CelestialBody",
+      "variants": [
+        {
+          "doc": "WGS 84",
+          "name": "Earth"
+        },
+        {
+          "doc": "A sphere of 1 737 400 m, no atmosphere",
+          "name": "Moon"
+        },
+        {
+          "doc": "A sphere of 3 396 190 m, a thin dusty halo",
+          "name": "Mars"
+        },
+        {
+          "doc": "Another body, by its radius",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "BodyOptions"
+            }
+          ],
+          "name": "Other"
+        }
+      ]
     },
     {
       "api": {
@@ -1537,7 +1694,88 @@
     },
     {
       "api": {
+        "union": true
+      },
+      "doc": "A conic conformal projection of France the map can be drawn flat in: Lambert-93, the CC zones",
+      "kind": "enum",
+      "name": "ConicProjection",
+      "variants": [
+        {
+          "api": {
+            "ts": "'EPSG:2154'"
+          },
+          "doc": "Lambert-93",
+          "name": "Lambert93"
+        },
+        {
+          "api": {
+            "ts": "'EPSG:3942'"
+          },
+          "doc": "The conic conformal zone 1 (CC42)",
+          "name": "Cc42"
+        },
+        {
+          "api": {
+            "ts": "'EPSG:3943'"
+          },
+          "doc": "CC43",
+          "name": "Cc43"
+        },
+        {
+          "api": {
+            "ts": "'EPSG:3944'"
+          },
+          "doc": "CC44",
+          "name": "Cc44"
+        },
+        {
+          "api": {
+            "ts": "'EPSG:3945'"
+          },
+          "doc": "CC45",
+          "name": "Cc45"
+        },
+        {
+          "api": {
+            "ts": "'EPSG:3946'"
+          },
+          "doc": "CC46",
+          "name": "Cc46"
+        },
+        {
+          "api": {
+            "ts": "'EPSG:3947'"
+          },
+          "doc": "CC47",
+          "name": "Cc47"
+        },
+        {
+          "api": {
+            "ts": "'EPSG:3948'"
+          },
+          "doc": "CC48",
+          "name": "Cc48"
+        },
+        {
+          "api": {
+            "ts": "'EPSG:3949'"
+          },
+          "doc": "CC49",
+          "name": "Cc49"
+        },
+        {
+          "api": {
+            "ts": "'EPSG:3950'"
+          },
+          "doc": "CC50",
+          "name": "Cc50"
+        }
+      ]
+    },
+    {
+      "api": {
         "class": true,
+        "entry": "projections",
         "js_class": "GeodesyCrs",
         "like": "ApplicationCrs",
         "like_doc": "A CRS the application computes itself, such as proj4js's (`proj4('EPSG:27572')`): its point conversions",
@@ -1792,6 +2030,7 @@
     },
     {
       "api": {
+        "internal": true,
         "json": true,
         "module": "imagery",
         "name": "CameraDistortion",
@@ -2674,6 +2913,28 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "When a feature stands, by its properties (`time` of the feature layers, the extrusions and 3D Tiles): from the date\nin `start` on, until the one in `end` (excluded); shown at the map's time only (`setTime`, `play`). A date is a year\n(up to 9999), milliseconds since 1970 or a date in text (`'1889-03-31'`); a feature without one stands from always,\nor for ever",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The property of the date it stands from: a building's construction",
+          "name": "start",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "The property of the date it stands until: its demolition",
+          "name": "end",
+          "type": "Option<String>"
+        }
+      ],
+      "kind": "struct",
+      "name": "FeatureTime"
+    },
+    {
+      "api": {
         "class": true,
         "map_methods": true
       },
@@ -3527,6 +3788,251 @@
     {
       "api": {
         "interface": true,
+        "types": "map/layer-spec.ts: DescribedLayer; ui/control-spec.ts: ControlSpec; ui/controls.ts: AttributionOptions"
+      },
+      "doc": "The options of `GeoMap.create`: the camera, the settings (each one's setter changes it afterwards) and what is set\nat creation only",
+      "fields": [
+        {
+          "api": {
+            "flatten": true,
+            "ts": "Partial<Camera>"
+          },
+          "doc": "The camera the map starts with, what it leaves out the default's",
+          "name": "camera",
+          "type": "Camera"
+        },
+        {
+          "api": {
+            "flatten": true,
+            "ts": "GeoMapSettings"
+          },
+          "doc": "The settings, each one changed afterwards by its setter",
+          "name": "settings",
+          "type": "MapSettings"
+        },
+        {
+          "api": {},
+          "doc": "The body the map is drawn on (default 'earth'); set at creation",
+          "name": "body",
+          "type": "Option<CelestialBody>"
+        },
+        {
+          "api": {},
+          "doc": "Default 'globe'",
+          "name": "projection",
+          "type": "Option<Projection>"
+        },
+        {
+          "api": {},
+          "doc": "Default 'immediate'",
+          "name": "loading",
+          "type": "Option<LoadingMode>"
+        },
+        {
+          "api": {},
+          "doc": "The basemap (default 'osm-positron'; 'none' off the Earth)",
+          "name": "basemap",
+          "type": "Option<Basemap>"
+        },
+        {
+          "api": {},
+          "doc": "Opacity of the IGN hillshade over the basemap (France, Géoplateforme), 0 for none (default 0)",
+          "name": "hillshade",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Space behind the globe: stars and atmosphere halo, fading out as the globe turns flat (default true)",
+          "name": "sky",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "ts": "Quality | 'auto'"
+          },
+          "doc": "What the map draws less of on a device that cannot keep up (`setQuality`): `'high'` (the default) all of it;\n`'medium'` at most 1.5 device pixels a CSS pixel, the 3D Tiles coarser far away; `'low'` one device pixel a CSS\npixel, no sun's shadows, the 3D Tiles coarser still; `'auto'` high, a level lower each time the frames stay slow\nwhile the map moves (`'quality'` event)",
+          "name": "quality",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "The frames a second the map draws at most, as Cesium's (`setTargetFrameRate`); none by default: the display's rate. A map that keeps\nmoving (models along their paths, a flow, the clock playing) at 30 does half the GPU's work of 60, for a laptop on\nbattery or a phone that heats; the clock, flows and models' clips step in the frames drawn only. Drawn on the\ndisplay's refreshes that fall on its beat: on a 60 Hz display, 45 draws every other refresh at times",
+          "name": "target_frame_rate",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "ts": "number | 'auto'"
+          },
+          "doc": "The GPU memory, megabytes, the layers' tiles (3D Tiles, point clouds, vector tiles) and the rasters' tiles may\nhold all together: past it the tiles drawn least recently are unloaded, whichever their layer, the vector tiles\n(those of the view) kept (`GeoMap.memory`). `'auto'` (the default): 256 on a touch screen (a phone, a tablet: iOS\ncloses a page past about a gigabyte, the page's workers included), 1024 elsewhere. Set at creation",
+          "name": "memory",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "Multisampled antialiasing of the canvas (default true): the edges of the buildings, 3D Tiles and models smooth.\nFalse draws each pixel once (lines and halos antialias themselves): wide translucent layers, a network's halo over\na region, cost up to four times less on an integrated GPU (MapLibre's default). Set at creation",
+          "name": "antialias",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "What the camera does not go through (`Collisions`; default the relief, 2 m above it); `setCollisions` changes\nit",
+          "name": "collisions",
+          "type": "Option<Collisions>"
+        },
+        {
+          "api": {},
+          "doc": "Seen through parallel rays (an orthographic projection): a top view or a section without vanishing lines, at the\nscale the perspective has at the center (default false); on the plane only, the globe in perspective",
+          "name": "orthographic",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "Sky over the plane, seen when the camera is tilted towards the horizon, and the fog the ground fades into\n(MapLibre's `setSky`); default none: the background color",
+          "name": "atmosphere",
+          "type": "Option<AtmosphereOptions>"
+        },
+        {
+          "api": {},
+          "doc": "Mouse, touch and keyboard controls (default true): false for none, whatever `gestures` says",
+          "name": "interactive",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "Which gestures move the camera and how fast (`Gestures`; default all, at their speeds); `setGestures` changes\nthem",
+          "name": "gestures",
+          "type": "Option<Gestures>"
+        },
+        {
+          "api": {},
+          "doc": "Accessible name of the map, read by screen readers (default 'Map')",
+          "name": "aria_label",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "ts": "'ign' | 'ign-3d' | 'ign-ortho-3d'"
+          },
+          "doc": "A preset of map options (`IGN_PRESETS`: `'ign'`, `'ign-3d'`, `'ign-ortho-3d'`), the other options over it",
+          "name": "preset",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "string | URL"
+          },
+          "doc": "The folder isard's files are served from (its engine, `isard_webgpu_bg.wasm`, its modules, `isard_points_bg.wasm`,\n`isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`, `isard_draco_bg.wasm`, `isard_ktx2_bg.wasm`,\n`isard_collada_bg.wasm`, `isard_ifc_bg.wasm`, `isard_vector_tiles_bg.wasm`, `isard_archives_bg.wasm`, `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm`, `isard_grid_bg.wasm`, and its workers, `decoder.worker.js`, `basemap.worker.js`): one option for a bundler that moves them, the `…Url` options\nbelow for each one. `isard/vite` sets it for the whole page; default next to the module",
+          "name": "assets_url",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "string | URL"
+          },
+          "doc": "Where to load the engine on WebGPU from (`isard_webgpu_bg.wasm`), when a bundler does not resolve the default URL",
+          "name": "webgpu_wasm_url",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "string | URL"
+          },
+          "doc": "Where the decoding workers load the point cloud module from (`isard_points_bg.wasm`, the LAZ decoder of COPC),\nwhen a bundler does not resolve the default URL. Loaded with the first point cloud only",
+          "name": "points_wasm_url",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "string | URL"
+          },
+          "doc": "Where the decoding workers (or the page, without workers) load the 3D Tiles module from (`isard_tiles3d_bg.wasm`: a\ntile's content or a model's file decoded for the GPU), when a bundler does not resolve the default URL. Loaded with\nthe first tile or model",
+          "name": "tiles3d_wasm_url",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "string | URL"
+          },
+          "doc": "Where the basemap workers load the vector tiles module from (`isard_vector_tiles_bg.wasm`: the vector tiles read, and\nthose drawn as geometry, `vectorTiles().vectors()`, made ready for the GPU off the main thread), when a bundler\ndoes not resolve the default URL. Loaded with the first vector tile; without it, no vector tile is read. The archives\nmodule (`isard_archives_bg.wasm`: the tiles of `pmtiles://` and `mbtiles://` files) and the NITF module\n(`isard_nitf_bg.wasm`: a NITF file's images) are loaded from beside it",
+          "name": "vector_tiles_wasm_url",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "string | URL"
+          },
+          "doc": "Where the workers load the grid module from (`isard_grid_bg.wasm`: GRIB2 and NetCDF files read by\n`map.readGrids`), when a bundler does not resolve the default URL. Loaded with the first file",
+          "name": "grid_wasm_url",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "string | URL"
+          },
+          "doc": "Where to load the vector basemap worker from, when a bundler does not resolve the default URL",
+          "name": "basemap_worker_url",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "Texture size of the vector basemap's tiles, pixels (default 512: lines and edges sharp at every zoom on a screen\nof pixel ratio 1). 256: a quarter of the drawing in the workers, of the uploads and of the GPU memory, for lines\nand edges a little softer between two zoom levels (the tiles are shown 181 to 362 CSS pixels wide)",
+          "name": "basemap_tile_size",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Glyphs of the symbol layers: a URL with `{fontstack}` and `{range}` (MapLibre's glyph format; default\nOpenFreeMap's fonts, Noto Sans). A vector basemap's labels take the glyphs of its style",
+          "name": "glyphs",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "ts": "number | false"
+          },
+          "doc": "Workers decoding 3D Tiles and the model layers' files off the main thread: a count, or false to decode on the main\nthread (default: cores - 1, 1 to 4; without workers a model's file is decoded by the same jobs in the page, loaded\nwith the first model). False (or 0) also decodes the PNG relief and reprojects the equirectangular rasters on the main thread,\nelse done by the vector basemap's workers",
+          "name": "workers",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "string | URL"
+          },
+          "doc": "Where to load the decoding worker from, when a bundler does not resolve the default URL",
+          "name": "worker_url",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "boolean | AttributionOptions"
+          },
+          "doc": "Credits at the bottom right: false for none, or its options (default true: the credits of the basemap,\nhillshade and relief in use, compact on maps narrower than 640 px)",
+          "name": "attribution_control",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "readonly DescribedLayer[]"
+          },
+          "doc": "The layers added once the map is made, in this order, each by its type and the options of its `add…` method as\n`map.load` takes it (`{ type: 'raster', url }`, `{ type: 'lines', data, color }`, `{ type: 'pmtiles', url }`…):\nthe map's description in one object. A feature layer's `data` may be the URL of a GeoJSON file, downloaded first.\n`create` resolves with them added; each layer's `ready`, once it is drawn. An `id` keeps a layer across\n`map.setSpec`",
+          "name": "layers",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "readonly ControlSpec[]"
+          },
+          "doc": "The controls put in the map's corners once it is made, each by its type and the options of its class:\n`{ type: 'navigation', position: 'top-right', visualizePitch: true }`, `'scale'`, `'search'`, `'coordinates'`,\n`'minimap'`, `'time'`, `'attribution'` (one listed takes the place of `attributionControl`'s)",
+          "name": "controls",
+          "type": "Option<Page>"
+        }
+      ],
+      "kind": "struct",
+      "name": "GeoMapOptions"
+    },
+    {
+      "api": {
+        "interface": true,
         "types": "types.ts: Placement"
       },
       "doc": "What `map.addGeoPackage` takes",
@@ -3571,6 +4077,7 @@
     },
     {
       "api": {
+        "entry": "geoplateforme",
         "module": "services",
         "record": true
       },
@@ -3752,6 +4259,7 @@
     },
     {
       "api": {
+        "internal": true,
         "json": true,
         "module": "imagery",
         "record": true
@@ -4006,6 +4514,7 @@
     },
     {
       "api": {
+        "entry": "geoplateforme",
         "module": "services",
         "record": true
       },
@@ -4065,6 +4574,7 @@
     },
     {
       "api": {
+        "entry": "formats",
         "json": true,
         "module": "imagery",
         "record": true
@@ -4113,6 +4623,7 @@
     },
     {
       "api": {
+        "entry": "projections",
         "input": true,
         "module": "geodesy",
         "record": true
@@ -4173,6 +4684,7 @@
     },
     {
       "api": {
+        "entry": "geoplateforme",
         "options": "PointCloudOptions",
         "preset": "lidarHd"
       },
@@ -4429,6 +4941,209 @@
     },
     {
       "api": {
+        "events": true,
+        "host": "GeoMap",
+        "name": "MapEvents"
+      },
+      "doc": "The map's events (`map.on`): its size, its pointer, its frames, its quality, its GPU; its camera's and its time's\nare declared with them (`navigation::api::CameraEvents`, `TimeEvents`)",
+      "kind": "enum",
+      "name": "MapEvents",
+      "variants": [
+        {
+          "api": {
+            "ts": "{ width: number; height: number }"
+          },
+          "doc": "The map changed size (CSS pixels)",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "Page"
+            }
+          ],
+          "name": "Resize"
+        },
+        {
+          "doc": "The pointer moved over the map (at most once per frame, not while dragging)",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "MapPointerEvent"
+            }
+          ],
+          "name": "Hover"
+        },
+        {
+          "doc": "What is under the pointer, picked without stalling the GPU: a frame or two after 'hover', only while listened to\n(radius and layers in `GeoMap.hoverPicking`)",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "MapHoverFeatureEvent"
+            }
+          ],
+          "name": "Hoverfeature"
+        },
+        {
+          "doc": "Click without drag",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "MapPointerEvent"
+            }
+          ],
+          "name": "Click"
+        },
+        {
+          "api": {
+            "ts": "{ ms: number }"
+          },
+          "doc": "A frame was drawn; duration of the engine call in milliseconds",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "Page"
+            }
+          ],
+          "name": "Render"
+        },
+        {
+          "api": {
+            "ts": "{ quality: Quality }"
+          },
+          "doc": "The map's quality changed, by `setQuality` or stepped down by `'auto'`",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "Page"
+            }
+          ],
+          "name": "Quality"
+        },
+        {
+          "api": {
+            "ts": "{ reason: string; message: string; losses: number; restored: boolean }"
+          },
+          "doc": "The WebGPU device was lost (a phone taking its memory back, the GPU process gone) and the map made again at\nonce, lighter: the low quality, and the GPU memory budget halved at each loss. Once per loss, when the new device\nis there or refused: `restored` false when the browser gave none, the map then blank for good (the error\nreported, its `cause` the browser's). `losses`: how many so far",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "Page"
+            }
+          ],
+          "name": "Gpulost"
+        },
+        {
+          "api": {
+            "ts": "Record<string, never>"
+          },
+          "doc": "Everything in view is loaded and drawn, nothing moves: the end of a load, once after each change (as MapLibre's\n`idle`). Tiles requested by the first frame count, so it never fires before they arrive.",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "Page"
+            }
+          ],
+          "name": "Idle"
+        },
+        {
+          "api": {
+            "ts": "Record<string, never>"
+          },
+          "doc": "The pointer left the canvas (a mouse going out of the map, or onto a control or marker)",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "Page"
+            }
+          ],
+          "name": "Leave"
+        },
+        {
+          "doc": "The clipping volume moved or was sized by its handles (`ClipVolume.handles`): the volume now set",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "ClipVolume"
+            }
+          ],
+          "name": "Clipvolume"
+        }
+      ]
+    },
+    {
+      "api": {
+        "interface": true,
+        "types": "types.ts: FeatureHit"
+      },
+      "doc": "What 'hoverfeature' found under the pointer",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "Where the pointer is",
+          "name": "pointer",
+          "type": "MapPointerEvent"
+        },
+        {
+          "api": {
+            "required": true,
+            "ts": "FeatureHit | undefined"
+          },
+          "doc": "The feature under the pointer (see `GeoMap.pickFeature`), undefined if none",
+          "name": "hit",
+          "type": "Option<FeatureHit>"
+        }
+      ],
+      "kind": "struct",
+      "name": "MapHoverFeatureEvent"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "Where the pointer is on the map",
+      "fields": [
+        {
+          "api": {},
+          "doc": "On the canvas, CSS pixels",
+          "name": "point",
+          "type": "Point"
+        },
+        {
+          "api": {
+            "required": true,
+            "ts": "LonLat | undefined"
+          },
+          "doc": "Undefined above the horizon",
+          "name": "lon_lat",
+          "type": "Option<LonLat>"
+        }
+      ],
+      "kind": "struct",
+      "name": "MapPointerEvent"
+    },
+    {
+      "api": {
         "settings": true
       },
       "doc": "The color behind the map, as the map keeps it (its `settings`)",
@@ -4450,6 +5165,7 @@
     },
     {
       "api": {
+        "internal": true,
         "module": "map",
         "record": true
       },
@@ -4695,6 +5411,7 @@
     },
     {
       "api": {
+        "internal": true,
         "module": "map",
         "record": true
       },
@@ -5844,6 +6561,7 @@
     },
     {
       "api": {
+        "internal": true,
         "json": true,
         "module": "imagery",
         "record": true
@@ -6004,6 +6722,63 @@
       ],
       "kind": "struct",
       "name": "Photo"
+    },
+    {
+      "api": {
+        "interface": true,
+        "types": "types.ts: Placement; imagery/module.api.ts: PhotoShape"
+      },
+      "doc": "The options of `GeoMap.addPhoto`: a photo standing where it was taken, facing its way, its surface's shape\n(`PhotoShape`: flat or 360°, field of view, height, distance) made by isard's Rust (`isard-layers::imagery::photo`)",
+      "fields": [
+        {
+          "api": {
+            "flatten": true,
+            "ts": "Placement"
+          },
+          "doc": "Where the photo goes among the layers",
+          "name": "placement",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "flatten": true,
+            "ts": "Partial<PhotoShape>"
+          },
+          "doc": "Its surface's shape, what is left out the default's",
+          "name": "shape",
+          "type": "PhotoShape"
+        },
+        {
+          "api": {},
+          "doc": "The image (JPEG or PNG); or its bytes (`data`)",
+          "name": "url",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "ts": "ArrayBuffer | ArrayBufferView<ArrayBuffer>"
+          },
+          "doc": "",
+          "name": "data",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "Where it was taken",
+          "name": "lon_lat",
+          "type": "Page"
+        },
+        {
+          "api": {},
+          "doc": "Degrees clockwise from the north of the photo's middle (0 by default)",
+          "name": "heading",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "PhotoOptions"
     },
     {
       "api": {
@@ -6201,6 +6976,53 @@
       ],
       "kind": "struct",
       "name": "Platform"
+    },
+    {
+      "api": {
+        "union": true
+      },
+      "doc": "The encodings of altitudes in the colors of PNG tiles",
+      "kind": "enum",
+      "name": "PngEncoding",
+      "variants": [
+        {
+          "api": {
+            "ts": "Exclude<TerrainEncoding, 'float32'>"
+          },
+          "doc": "Every encoding but the raw floats",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "TerrainEncoding"
+            }
+          ],
+          "name": "Colors"
+        }
+      ]
+    },
+    {
+      "api": {
+        "alias": "[x: number, y: number]"
+      },
+      "doc": "A position on the map's canvas, CSS pixels from its top left corner",
+      "fields": [
+        {
+          "api": {},
+          "doc": "From the left",
+          "name": "x",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "From the top",
+          "name": "y",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "Point"
     },
     {
       "api": {
@@ -6547,6 +7369,52 @@
     },
     {
       "api": {
+        "union": true
+      },
+      "doc": "A polar stereographic projection the map can be drawn flat in: NSIDC's north (EPSG:3413), the Arctic's (3995), the\nAntarctic's (3031), the Universal Polar Stereographic's (32661 north, 32761 south). The data stays Web Mercator's: it\nreaches 85.05° of latitude, the poles beyond left blank",
+      "kind": "enum",
+      "name": "PolarProjection",
+      "variants": [
+        {
+          "api": {
+            "ts": "'EPSG:3413'"
+          },
+          "doc": "NSIDC's sea ice polar stereographic, north",
+          "name": "NsidcNorth"
+        },
+        {
+          "api": {
+            "ts": "'EPSG:3995'"
+          },
+          "doc": "The Arctic's polar stereographic",
+          "name": "Arctic"
+        },
+        {
+          "api": {
+            "ts": "'EPSG:3031'"
+          },
+          "doc": "The Antarctic's polar stereographic",
+          "name": "Antarctic"
+        },
+        {
+          "api": {
+            "ts": "'EPSG:32661'"
+          },
+          "doc": "The Universal Polar Stereographic, north",
+          "name": "UpsNorth"
+        },
+        {
+          "api": {
+            "ts": "'EPSG:32761'"
+          },
+          "doc": "The Universal Polar Stereographic, south",
+          "name": "UpsSouth"
+        }
+      ]
+    },
+    {
+      "api": {
+        "entry": "projections",
         "input": true,
         "module": "geodesy",
         "record": true
@@ -6728,6 +7596,61 @@
     },
     {
       "api": {
+        "rename_all": "lowercase",
+        "union": true
+      },
+      "doc": "'globe': a sphere at low zoom, blending into Web Mercator between zooms 5 and 7, up to three levels later under a\ntilted camera (it sees much farther than its center: the horizon stays curved). A `ConicProjection`\n(`'EPSG:2154'`, Lambert-93), a `TransverseProjection` (`'EPSG:5490'`, the Antilles' UTM 20 N) or a `PolarProjection`\n(`'EPSG:3413'`, the Arctic): a flat view in it,\nas iTowns' `PlanarView`, its north the grid's, a zoom level the metres per pixel of Web Mercator's at the\nprojection's latitude of origin (46.5° for Lambert-93, the equator for a UTM zone, a polar grid's standard parallel)\nwherever the view goes; the data\nplaced in it point by point",
+      "kind": "enum",
+      "name": "Projection",
+      "variants": [
+        {
+          "doc": "A sphere at low zoom, blending into Web Mercator",
+          "name": "Globe"
+        },
+        {
+          "doc": "Web Mercator, flat",
+          "name": "Mercator"
+        },
+        {
+          "doc": "A conic conformal projection of France",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "ConicProjection"
+            }
+          ],
+          "name": "Conic"
+        },
+        {
+          "doc": "A transverse Mercator projection",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "TransverseProjection"
+            }
+          ],
+          "name": "Transverse"
+        },
+        {
+          "doc": "A polar stereographic projection",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "PolarProjection"
+            }
+          ],
+          "name": "Polar"
+        }
+      ]
+    },
+    {
+      "api": {
         "json": true,
         "module": "imagery",
         "record": true
@@ -6821,6 +7744,7 @@
     },
     {
       "api": {
+        "internal": true,
         "module": "map",
         "record": true
       },
@@ -6850,6 +7774,40 @@
     },
     {
       "api": {
+        "rename_all": "lowercase",
+        "union": true
+      },
+      "doc": "Tile grid of a raster's URL. 'mercator': Web Mercator (XYZ, WMTS PM), the engine's own. 'equirectangular':\nlongitudes and latitudes (Plate Carrée, EPSG:4326-like), two 256 px tiles side by side at level 0, rows from the\nnorth (NASA's Trek WMTS, WorldCRS84Quad). A `TileMatrixSet`: the tile matrices of a WMTS in any CRS (Lambert-93…,\n`wmtsGrid`, `ogcMapTiles`, `parseTileMatrixSet`), or none for a WMS asked for each tile's box in its CRS. The last\ntwo are planned into Web Mercator tiles by the engine, their source tiles fetched together and drawn by the GPU.",
+      "kind": "enum",
+      "name": "RasterGrid",
+      "variants": [
+        {
+          "doc": "Web Mercator (XYZ, WMTS PM), the engine's own",
+          "name": "Mercator"
+        },
+        {
+          "doc": "Longitudes and latitudes, two tiles side by side at level 0",
+          "name": "Equirectangular"
+        },
+        {
+          "api": {
+            "ts": "TileMatrixSet"
+          },
+          "doc": "The tile matrices of a WMTS in any CRS",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "TileMatrixSet"
+            }
+          ],
+          "name": "Matrices"
+        }
+      ]
+    },
+    {
+      "api": {
         "base": "RasterLayerBase",
         "class": true,
         "converters": "./raster.ts",
@@ -6860,7 +7818,7 @@
         "map_layer": true,
         "method": "addRaster",
         "options": "RasterOptions",
-        "types": "types.ts: RasterGrid, RasterMask; util/color.ts: Ramp; geodesy/geodesy.api.ts: CrsLike; cartography/raster.ts: EngineSource",
+        "types": "types.ts: RasterMask; util/color.ts: Ramp; geodesy/geodesy.api.ts: CrsLike; cartography/raster.ts: EngineSource",
         "values": "engineValues"
       },
       "deps": [
@@ -7168,6 +8126,7 @@
     },
     {
       "api": {
+        "internal": true,
         "module": "map",
         "record": true
       },
@@ -7220,6 +8179,7 @@
     },
     {
       "api": {
+        "entry": "geoplateforme",
         "module": "services",
         "record": true
       },
@@ -7279,6 +8239,7 @@
     },
     {
       "api": {
+        "internal": true,
         "module": "map",
         "record": true
       },
@@ -8990,6 +9951,7 @@
     },
     {
       "api": {
+        "entry": "projections",
         "module": "services",
         "record": true
       },
@@ -9059,6 +10021,7 @@
     },
     {
       "api": {
+        "entry": "projections",
         "module": "services",
         "record": true
       },
@@ -9105,7 +10068,7 @@
         "map_layer": true,
         "method": "addTiles3d",
         "options": "Tiles3dOptions",
-        "types": "types.ts: FeatureColor, FeatureTime; wasm/isard_webgpu.js: Tiles3dStats",
+        "types": "wasm/isard_webgpu.js: Tiles3dStats",
         "values": "engineValues"
       },
       "deps": [
@@ -9399,8 +10362,7 @@
     },
     {
       "api": {
-        "interface": true,
-        "types": "types.ts: FeatureColor, FeatureTime"
+        "interface": true
       },
       "doc": "How a 3D Tiles layer's tiles are refined and drawn (`Tiles3dLayer.setStyle`)",
       "fields": [
@@ -9650,6 +10612,7 @@
     },
     {
       "api": {
+        "entry": "projections",
         "input": true,
         "module": "geodesy",
         "record": true
@@ -9695,6 +10658,72 @@
       ],
       "kind": "struct",
       "name": "TransverseMercatorParameters"
+    },
+    {
+      "api": {
+        "union": true
+      },
+      "doc": "A transverse Mercator projection the map can be drawn flat in: the UTM zones of WGS 84 (EPSG:32601 to 32660 north,\n32701 to 32760 south) and of ETRS89 (25828 to 25838), the French overseas territories' grids: the Antilles (RGAF09,\nEPSG:5490), French Guiana (RGFG95, 2972), Réunion (RGR92, 2975), Mayotte (RGM04, 4471), Saint Pierre and Miquelon\n(RGSPM06, 4467)",
+      "kind": "enum",
+      "name": "TransverseProjection",
+      "variants": [
+        {
+          "api": {
+            "ts": "'EPSG:5490'"
+          },
+          "doc": "The Antilles (RGAF09, UTM 20 N)",
+          "name": "Antilles"
+        },
+        {
+          "api": {
+            "ts": "'EPSG:2972'"
+          },
+          "doc": "French Guiana (RGFG95, UTM 22 N)",
+          "name": "Guiana"
+        },
+        {
+          "api": {
+            "ts": "'EPSG:2975'"
+          },
+          "doc": "Réunion (RGR92, UTM 40 S)",
+          "name": "Reunion"
+        },
+        {
+          "api": {
+            "ts": "'EPSG:4471'"
+          },
+          "doc": "Mayotte (RGM04, UTM 38 S)",
+          "name": "Mayotte"
+        },
+        {
+          "api": {
+            "ts": "'EPSG:4467'"
+          },
+          "doc": "Saint Pierre and Miquelon (RGSPM06, UTM 21 N)",
+          "name": "SaintPierreAndMiquelon"
+        },
+        {
+          "api": {
+            "ts": "`EPSG:326${number}`"
+          },
+          "doc": "A UTM zone of WGS 84, north: its number after 326",
+          "name": "UtmNorth"
+        },
+        {
+          "api": {
+            "ts": "`EPSG:327${number}`"
+          },
+          "doc": "A UTM zone of WGS 84, south: its number after 327",
+          "name": "UtmSouth"
+        },
+        {
+          "api": {
+            "ts": "`EPSG:258${number}`"
+          },
+          "doc": "A UTM zone of ETRS89: its number after 258",
+          "name": "UtmEtrs89"
+        }
+      ]
     },
     {
       "api": {
@@ -10629,6 +11658,7 @@
     },
     {
       "api": {
+        "internal": true,
         "module": "geodesy-texts",
         "record": true
       },
@@ -10935,6 +11965,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "geodesy"
       },
       "async": false,
@@ -11011,6 +12042,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "geodesy"
       },
       "async": false,
@@ -11026,6 +12058,31 @@
         }
       ],
       "returns": "Option<u32>"
+    },
+    {
+      "api": {
+        "callback": "FeatureColor"
+      },
+      "async": false,
+      "doc": "A feature's color from its properties and its index in its tile (`Tiles3dStyle.featureColor`)",
+      "export": "feature_color",
+      "flags": [],
+      "kind": "function",
+      "name": "feature_color",
+      "params": [
+        {
+          "api": {
+            "ts": "Record<string, unknown>"
+          },
+          "name": "properties",
+          "type": "Page"
+        },
+        {
+          "name": "feature",
+          "type": "u32"
+        }
+      ],
+      "returns": "Option<String>"
     },
     {
       "api": {
@@ -11302,6 +12359,7 @@
     },
     {
       "api": {
+        "entry": "projections",
         "function": true,
         "lookup": true,
         "module": "geodesy"
@@ -11323,6 +12381,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "geodesy"
       },
       "async": false,
@@ -11353,6 +12412,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "geodesy"
       },
       "async": false,
@@ -11372,6 +12432,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "geodesy"
       },
       "async": false,
@@ -11391,6 +12452,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "geodesy"
       },
       "async": false,
@@ -11409,6 +12471,7 @@
     },
     {
       "api": {
+        "entry": "formats",
         "function": true,
         "json": true,
         "module": "imagery",
@@ -11441,6 +12504,7 @@
     },
     {
       "api": {
+        "entry": "formats",
         "function": true,
         "json": true,
         "module": "imagery",
@@ -11499,6 +12563,7 @@
     {
       "api": {
         "default": "a = 6378137, f = 1 / 298.257222101",
+        "entry": "projections",
         "function": true,
         "module": "geodesy",
         "takes": "LambertConformalConicParameters"
@@ -12139,6 +13204,7 @@
     },
     {
       "api": {
+        "entry": "formats",
         "function": true,
         "json": true,
         "module": "imagery",
@@ -12163,6 +13229,7 @@
     },
     {
       "api": {
+        "entry": "projections",
         "function": true,
         "module": "services",
         "name": "parseTileMatrixSet",
@@ -12205,6 +13272,7 @@
     },
     {
       "api": {
+        "entry": "projections",
         "function": true,
         "module": "services",
         "name": "parseWmtsGrid",
@@ -12293,6 +13361,7 @@
     {
       "api": {
         "default": "a = 6378137, f = 1 / 298.257223563, k0 = 1",
+        "entry": "projections",
         "function": true,
         "module": "geodesy",
         "takes": "PolarStereographicParameters"
@@ -12383,6 +13452,7 @@
     {
       "api": {
         "ask": "geoplateformeElevationsUrls",
+        "entry": "geoplateforme",
         "function": true,
         "module": "services",
         "name": "geoplateformeElevations",
@@ -12405,6 +13475,7 @@
     {
       "api": {
         "ask": "geoplateformeGeocodeUrls",
+        "entry": "geoplateforme",
         "flat": true,
         "function": true,
         "module": "services",
@@ -12429,6 +13500,7 @@
     {
       "api": {
         "ask": "geoplateformeWfsUrls",
+        "entry": "geoplateforme",
         "function": true,
         "module": "services",
         "name": "geoplateformeWfs",
@@ -12460,6 +13532,7 @@
     {
       "api": {
         "ask": "geoplateformeIsochroneUrls",
+        "entry": "geoplateforme",
         "function": true,
         "module": "services",
         "name": "geoplateformeIsochrone",
@@ -12645,6 +13718,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "geodesy-texts"
       },
       "async": false,
@@ -12668,6 +13742,7 @@
     {
       "api": {
         "ask": "geoplateformeReverseGeocodeUrls",
+        "entry": "geoplateforme",
         "flat": true,
         "function": true,
         "module": "services",
@@ -12692,6 +13767,7 @@
     {
       "api": {
         "ask": "geoplateformeRouteUrls",
+        "entry": "geoplateforme",
         "flat": true,
         "function": true,
         "module": "services",
@@ -12715,6 +13791,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "geodesy-texts",
         "returns": "WktRead"
       },
@@ -12757,6 +13834,7 @@
     {
       "api": {
         "ask": "wmtsGridUrls",
+        "entry": "projections",
         "follows": true,
         "function": true,
         "module": "services",
@@ -12787,6 +13865,7 @@
     },
     {
       "api": {
+        "entry": "projections",
         "function": true,
         "module": "geodesy",
         "registers": true
@@ -13119,6 +14198,7 @@
     {
       "api": {
         "default": "a = 6378137, f = 1 / 298.257222101",
+        "entry": "projections",
         "function": true,
         "module": "geodesy",
         "takes": "TransverseMercatorParameters"

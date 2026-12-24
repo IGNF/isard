@@ -381,10 +381,16 @@ enum Keep {
     PerFeature(Vec<bool>),
 }
 
-/// The properties of the features that hold the dates they stand from and until (`time` of the style)
+/// When a feature stands, by its properties (`time` of the feature layers, the extrusions and 3D Tiles): from the date
+/// in `start` on, until the one in `end` (excluded); shown at the map's time only (`setTime`, `play`). A date is a year
+/// (up to 9999), milliseconds since 1970 or a date in text (`'1889-03-31'`); a feature without one stands from always,
+/// or for ever
 #[derive(Debug, Default, PartialEq, Eq)]
+#[cfg_attr(isard_api, api(interface))]
 struct FeatureTime {
+    /// The property of the date it stands from: a building's construction
     start: Option<String>,
+    /// The property of the date it stands until: its demolition
     end: Option<String>,
 }
 

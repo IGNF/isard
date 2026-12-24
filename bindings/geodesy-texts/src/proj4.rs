@@ -10,7 +10,7 @@ use wasm_bindgen::prelude::*;
 ///
 /// # Errors
 /// For a definition isard cannot read, naming the CRS and saying why
-#[cfg_attr(isard_api, api(function, module = "geodesy-texts"))]
+#[cfg_attr(isard_api, api(function, module = "geodesy-texts", internal))]
 #[wasm_bindgen(js_name = readProj4)]
 pub fn read_proj4(name: &str, definition: &str) -> Result<Vec<f64>, JsError> {
     parameters(definition)

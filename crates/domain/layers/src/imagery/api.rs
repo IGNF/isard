@@ -177,3 +177,24 @@ pub struct PanoramaOptions {
     /// 0 to 1 (default 1)
     pub opacity: Option<f32>,
 }
+
+/// The options of `GeoMap.addPhoto`: a photo standing where it was taken, facing its way, its surface's shape
+/// (`PhotoShape`: flat or 360°, field of view, height, distance) made by isard's Rust (`isard-layers::imagery::photo`)
+#[api(interface, types = "types.ts: Placement; imagery/module.api.ts: PhotoShape")]
+pub struct PhotoOptions {
+    /// Where the photo goes among the layers
+    #[api(flatten, ts = "Placement")]
+    pub placement: Page,
+    /// Its surface's shape, what is left out the default's
+    #[api(flatten, ts = "Partial<PhotoShape>")]
+    pub shape: PhotoShape,
+    /// The image (JPEG or PNG); or its bytes (`data`)
+    pub url: Option<String>,
+    #[api(ts = "ArrayBuffer | ArrayBufferView<ArrayBuffer>")]
+    pub data: Option<Page>,
+    /// Where it was taken
+    #[api(ts = "LonLat")]
+    pub lon_lat: Page,
+    /// Degrees clockwise from the north of the photo's middle (0 by default)
+    pub heading: Option<f64>,
+}

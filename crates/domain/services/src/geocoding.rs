@@ -8,7 +8,7 @@ use serde::Serialize;
 /// A place a geocoder found: its label, its position and its kind
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record, module = "services"))]
+#[cfg_attr(isard_api, api(record, entry = "geoplateforme", module = "services"))]
 pub struct GeocodedPlace {
     /// The full label (`10 Rue de Rivoli, 75004 Paris`)
     pub label: String,
