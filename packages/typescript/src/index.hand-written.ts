@@ -87,8 +87,8 @@ export { ShaderLayer } from './layers/shader.ts';
 export type { Effect, EffectOptions } from './map/effect.ts';
 export type { FollowedLayer, FollowedWfs } from './map/follow.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
-export type { HandWrittenLayerSpec } from './map/layer-descriptions.hand-written.ts';
 export type { InScene, SceneHost } from './map/in-scene.ts';
+export type { HandWrittenLayerSpec } from './map/layer-descriptions.hand-written.ts';
 export type {
   DescribedLayer,
   FeatureType,
