@@ -7,13 +7,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
-- `isard/react` exports a component for every declared feature layer: `<Extrusions>`, `<Symbols>` and `<Volumes>` join
-  `<Circles>`, `<Fills>`, `<Lines>` (each `<Layer type="…">`); and `FirstPersonProps`, the props of `<FirstPerson>`.
-
 - `VectorLayer.setOpacity(opacity)`, `getOpacity()` and the `opacity` option of `tiles.vectors()`: the layer's opacity
   as a whole, its fills and lines shown through as one image (what overlaps in it does not show through), as a raster
   layer's. It is the opacity of the ground's draw of the layer's pages, so changing it draws no page again; the
   layer's buildings and circles keep their own. `addPmtiles` and `addMbtiles` apply their `opacity` through it.
+
+- `isard/react` exports a component for every declared feature layer: `<Extrusions>`, `<Symbols>` and `<Volumes>` join
+  `<Circles>`, `<Fills>`, `<Lines>` (each `<Layer type="…">`); and `FirstPersonProps`, the props of `<FirstPerson>`.
+
 - Natively, vector tiles of a source in another grid (an OGC API - Tiles tileset in Lambert-93, in a UTM zone…) are
   read as on the web: a layer whose tile URL is `isard_layers::vector_tiles::regrid::Regrid::template(tiles, &grid)`
   has each of its Web Mercator tiles made from the source's tiles by the tile's task (`task::download_and_run`).
@@ -26,6 +27,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `isard_engine::host::native::cog_grid` gives `add_raster` and `set_terrain` a COG's grid, read from the file with
   its first tile; `gpkg://<file>/<table>/{z}/{x}/{y}` tiles are read by `isard_layers::xyz::archive`.
 - Python: `set_clip_volume`, made from the Rust declaration as `GeoMap.setClipVolume` is.
+- Python: `add_raster`, `add_models`, `add_point_cloud`, `add_network`, `add_flow`, `add_street_wind`,
+  `add_panoramas`, `add_projected_image`, `add_video` and `add_splats` are `Map`'s methods made from the Rust declarations, each
+  option a typed keyword (its whole options still given by position: `m.add_raster(wmts)`); the same calls as the
+  map's methods taken by name before, an options object's keys now in the declaration's order.
 
 - `isard-layers::defense::tactical`: a military plan's tactical graphics computed in Rust (a symbol code read, its
   lines, arrows, areas and labels from its control points), for the native applications as for the page.
@@ -102,16 +107,92 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - Python: `Map.set_orthographic`, `set_sky`, `set_atmosphere`, `set_loading`, `set_collisions`, `project`, `unproject`
   and `surface_at`, as the JavaScript map has them (declared in Rust once, `crates/domain/map/src/map/api.rs`,
   `navigation/api.rs`).
-- Python: `add_raster`, `add_models`, `add_point_cloud`, `add_network`, `add_flow`, `add_street_wind`,
-  `add_panoramas`, `add_projected_image`, `add_video` and `add_splats` are `Map`'s methods made from the Rust declarations, each
-  option a typed keyword (its whole options still given by position: `m.add_raster(wmts)`); the same calls as the
-  map's methods taken by name before, an options object's keys now in the declaration's order.
 - Natively, military symbols are drawn as on the web: `isard-native --military JSON` takes `addMilitarySymbols`'
   options (`data`, `sidc` and the `symbol` fields as MapLibre expressions, `size`, `height`, `overlap`) and draws the
   points with isard's own symbols (`defense::symbols::DrawnSymbols`) through the page's `SymbolImages`, on wgpu and on
   Metal.
 
 ### Changed
+
+- A vector style's fills and lines are drawn into the ground's composed pages, on flat ground as over the relief
+  (`isard_graphic_engine::renderer::draping`: a page of 512 texels a ground tile, the raster layers under them
+  composed first, the style drawn over them from the page's own view), in place of a draw a sublayer and a tile in
+  each frame and, over the relief, of prisms marked in the stencil, pixels colored off the frame from the ground under
+  them and line pieces sorted by their parts. The ground then reads one page a tile and the style costs nothing in a
+  frame where nothing changed; a page is drawn again when a vector tile over it arrives or changes and when the style
+  changes. Each page is drawn at the zoom of its own ground tile (the level before the tile's: `draping::tile_zoom`),
+  as MapLibre's terrain and Cesium's imagery choose a draped tile's level from its size on the screen: a zoom draws no
+  page again, the ground's tiles change level (held near the threshold by their hysteresis) and bring their pages, a
+  line's width within 41 % of the style's, as a raster tile of it; in a tilted view the ground near the eye has finer
+  tiles, its lines as wide and as sharp as the style says there (a fill layer's and a line layer's pages over the
+  relief are drawn at the camera's zoom, four times a level, within 9 %). A vector tile is styled at whole zooms, from
+  the level before its own to two past it (six for the source's deepest), its two colors at its level and the next,
+  so that a page reads the style's own stops. A dash of a vector style's line covers the share of a pixel it lies on
+  and carries its line's caps, as a canvas and MapLibre draw it (a thin dotted path had lost a third of its ink). A
+  vector style's circles still face the screen (`circle-pitch-alignment: viewport`, MapLibre's default; the former
+  drawn images laid them on the ground) and are now smaller further away in a tilted view, as MapLibre's
+  `circle-pitch-scale: map`, at the camera's zoom. On wgpu and on
+  Metal alike (an off-frame list may be drawn from a view of its own: `Resources::offscreen_view`). A fill's edge is
+  as sharp as a page's texel on the ground, no more exact to the screen's pixel, and a line is as wide on the ground
+  as its page's level says (narrower far away in a tilted view). A vector style's lines are still picked in the frame; its fills are
+  no longer in the features' ids the effects read. Drawn by the GPU where the workers' canvas drew the images, a
+  vector style over the relief takes a few more draws a frame while pages are drawn (a draw a tile for its sublayers
+  of lines, one for a page's consecutive fill sublayers of the same slots, and its upright circles in the frame):
+  some 12 more in Bâtiments 3D, some 28 in the flood example (52 before), for no more time measured.
+
+- The map's vector basemaps (`basemap: 'ign-plan-grey-vector'`…), the vector archives (`addPmtiles`, `addMbtiles` of vector
+  tiles) and the viewer's style are a `VectorLayer` (`tiles.vectors()`), no longer a `RasterLayer` of images the
+  workers drew: `map.getLayers()` and `addPmtiles`'s `VectorTiles` hold a vector layer, which has no `setSaturation`,
+  no mask and cannot be the raster of a `Drape` or of a `RasterMask`; nothing else draws a vector style into images
+  to drape or to mask with. What they kept of the images: they are a backdrop the picking does not answer
+  (`pickFeature`, `pick`, `'hoverfeature'`), an archive's `opacity` applies to the whole layer, the basemap's
+  buildings are flat in their color and its streets do not glow at night. What changes: a vector archive's
+  `fill-extrusion` layers are raised (buildings in relief, as any `tiles.vectors()`; leave them out with
+  `map.vectorTiles({ style }).vectors({ layers })`), and its `vectors()` layer is credited with the archive's
+  `attribution` like its labels.
+
+- A style's `raster` layers (a hillshade or an ortho mixed with its vectors: OpenFreeMap Liberty's shaded relief up to
+  zoom 7) are raster layers of the map placed under the style's vector layer by `tiles.vectors()` and by the vector
+  basemap, at their `raster-opacity` at the camera's zoom, moved and removed with it; the backgrounds before them in
+  the style are drawn under them. A fill or a line before a raster layer in a style stays over it.
+
+- Fills and lines drawn into the ground's pages over a raster layer whose source stops short of the view's level (an
+  ortho or a shaded relief of few levels under a vector style) are as sharp as over the others: the pages are then the
+  ground's own tiles', not the raster's enlarged ones.
+
+- A layer drawn into the ground's pages keeps its place in the stack: after a layer drawn into the frame (circles,
+  buildings, models between a raster layer and a vector layer), on another side of a swipe than the raster layers
+  under it (`setSwipe({ layers: [vectorLayer] })`), or at an opacity of its own, it has pages of its own, drawn by a
+  draw of the ground at its place. The labels end no run of pages: they stay over them.
+
+- A fill or a line of a vector style moved by pixels of the screen (`fill-translate-anchor: viewport`) is drawn again
+  into its pages as the camera turns, a degree at a time.
+
+- A vector style's `line-dasharray` is read up to four lengths (dash, gap, dash, gap); the images drew any number.
+
+- A vector tile's features are styled over a level either side of the tile's own (half a level before; from a level
+  under it for a tile of the deepest level, then at its own, two and six past it): a page of the ground or a frame a
+  level off the tile's, while either changes level first, draws its lines as wide as the style says there (a road was 8
+  to 9 pixels wide for 5 to 6.5 while zooming out past a level).
+
+- A dash of a vector style's line has its line's caps (`line-cap` round or square: half a width past each end, as a
+  canvas and MapLibre draw it), and a dashed line with a dash of no length and butt caps draws nothing. The dashes of
+  every line (a vector style's, a line layer's) cover the share of each pixel they lie over, where a smooth step two
+  pixels wide left a thin path's short dashes a third lighter.
+
+- A fill layer's fills over the relief are no longer in the features' ids the effects read (`ids: true`,
+  `feature_at`), as a vector layer's fills: on flat ground they still are.
+
+- Python: `Map`'s constructor is made from the Rust declaration of `GeoMapOptions`: every option of `GeoMap.create`
+  a typed keyword (the camera's, the settings', `terrain`, `time`, `sun`, then `body`, `projection`, `basemap`,
+  `quality`, `preset`…), then the widget's `height`; its keywords are keyword-only (`center` no longer by position,
+  which no example nor page of the docs did), `basemap`'s hint the names of `BasemapName`. The widget's start view
+  (all of France: `center=(2.35, 46.6)`, `zoom=5`) is declared in Rust (`py_default` on the camera's fields); the
+  same options sent to the page.
+
+- Python: `Map.add_tiles3d` is made from the 3D Tiles layer's declaration: every option of `Tiles3dOptions` a typed
+  keyword (`max_screen_space_error`, `opacity`, `point_size`, `color`, `feature_color`, `time`, `geoid`, `facades`,
+  `compress_textures`, `drape`); the same layer added.
 
 - React components and `<isard-map>`'s attributes generated from the Rust declarations: `<StreetWind>`
   (`component` on its map layer), `<ClipVolume>` and `<FirstPerson>` (`component` on `setClipVolume`, `setFirstPerson`),
@@ -160,65 +241,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   browser `web::console`. A native application imports `run_tasks`, `Abort`, `LocalFuture` and `LocalNetwork` from
   there. The host's own `block_on` is gone (`isard_system::native::block_on`).
 
-- A vector style's fills and lines are drawn into the ground's composed pages, on flat ground as over the relief
-  (`isard_graphic_engine::renderer::draping`: a page of 512 texels a ground tile, the raster layers under them
-  composed first, the style drawn over them from the page's own view), in place of a draw a sublayer and a tile in
-  each frame and, over the relief, of prisms marked in the stencil, pixels colored off the frame from the ground under
-  them and line pieces sorted by their parts. The ground then reads one page a tile and the style costs nothing in a
-  frame where nothing changed; a page is drawn again when a vector tile over it arrives or changes and when the style
-  changes. Each page is drawn at the zoom of its own ground tile (the level before the tile's: `draping::tile_zoom`),
-  as MapLibre's terrain and Cesium's imagery choose a draped tile's level from its size on the screen: a zoom draws no
-  page again, the ground's tiles change level (held near the threshold by their hysteresis) and bring their pages, a
-  line's width within 41 % of the style's, as a raster tile of it; in a tilted view the ground near the eye has finer
-  tiles, its lines as wide and as sharp as the style says there (a fill layer's and a line layer's pages over the
-  relief are drawn at the camera's zoom, four times a level, within 9 %). A vector tile is styled at whole zooms, from
-  the level before its own to two past it (six for the source's deepest), its two colors at its level and the next,
-  so that a page reads the style's own stops. A dash of a vector style's line covers the share of a pixel it lies on
-  and carries its line's caps, as a canvas and MapLibre draw it (a thin dotted path had lost a third of its ink). A
-  vector style's circles still face the screen (`circle-pitch-alignment: viewport`, MapLibre's default; the former
-  drawn images laid them on the ground) and are now smaller further away in a tilted view, as MapLibre's
-  `circle-pitch-scale: map`, at the camera's zoom. On wgpu and on
-  Metal alike (an off-frame list may be drawn from a view of its own: `Resources::offscreen_view`). A fill's edge is
-  as sharp as a page's texel on the ground, no more exact to the screen's pixel, and a line is as wide on the ground
-  as its page's level says (narrower far away in a tilted view). A vector style's lines are still picked in the frame; its fills are
-  no longer in the features' ids the effects read. Drawn by the GPU where the workers' canvas drew the images, a
-  vector style over the relief takes a few more draws a frame while pages are drawn (a draw a tile for its sublayers
-  of lines, one for a page's consecutive fill sublayers of the same slots, and its upright circles in the frame):
-  some 12 more in Bâtiments 3D, some 28 in the flood example (52 before), for no more time measured.
-- The map's vector basemaps (`basemap: 'ign-plan-grey-vector'`…), the vector archives (`addPmtiles`, `addMbtiles` of vector
-  tiles) and the viewer's style are a `VectorLayer` (`tiles.vectors()`), no longer a `RasterLayer` of images the
-  workers drew: `map.getLayers()` and `addPmtiles`'s `VectorTiles` hold a vector layer, which has no `setSaturation`,
-  no mask and cannot be the raster of a `Drape` or of a `RasterMask`; nothing else draws a vector style into images
-  to drape or to mask with. What they kept of the images: they are a backdrop the picking does not answer
-  (`pickFeature`, `pick`, `'hoverfeature'`), an archive's `opacity` applies to the whole layer, the basemap's
-  buildings are flat in their color and its streets do not glow at night. What changes: a vector archive's
-  `fill-extrusion` layers are raised (buildings in relief, as any `tiles.vectors()`; leave them out with
-  `map.vectorTiles({ style }).vectors({ layers })`), and its `vectors()` layer is credited with the archive's
-  `attribution` like its labels.
-- A style's `raster` layers (a hillshade or an ortho mixed with its vectors: OpenFreeMap Liberty's shaded relief up to
-  zoom 7) are raster layers of the map placed under the style's vector layer by `tiles.vectors()` and by the vector
-  basemap, at their `raster-opacity` at the camera's zoom, moved and removed with it; the backgrounds before them in
-  the style are drawn under them. A fill or a line before a raster layer in a style stays over it.
-- Fills and lines drawn into the ground's pages over a raster layer whose source stops short of the view's level (an
-  ortho or a shaded relief of few levels under a vector style) are as sharp as over the others: the pages are then the
-  ground's own tiles', not the raster's enlarged ones.
-- A layer drawn into the ground's pages keeps its place in the stack: after a layer drawn into the frame (circles,
-  buildings, models between a raster layer and a vector layer), on another side of a swipe than the raster layers
-  under it (`setSwipe({ layers: [vectorLayer] })`), or at an opacity of its own, it has pages of its own, drawn by a
-  draw of the ground at its place. The labels end no run of pages: they stay over them.
-- A fill or a line of a vector style moved by pixels of the screen (`fill-translate-anchor: viewport`) is drawn again
-  into its pages as the camera turns, a degree at a time.
-- A vector style's `line-dasharray` is read up to four lengths (dash, gap, dash, gap); the images drew any number.
-- A vector tile's features are styled over a level either side of the tile's own (half a level before; from a level
-  under it for a tile of the deepest level, then at its own, two and six past it): a page of the ground or a frame a
-  level off the tile's, while either changes level first, draws its lines as wide as the style says there (a road was 8
-  to 9 pixels wide for 5 to 6.5 while zooming out past a level).
-- A dash of a vector style's line has its line's caps (`line-cap` round or square: half a width past each end, as a
-  canvas and MapLibre draw it), and a dashed line with a dash of no length and butt caps draws nothing. The dashes of
-  every line (a vector style's, a line layer's) cover the share of each pixel they lie over, where a smooth step two
-  pixels wide left a thin path's short dashes a third lighter.
-- A fill layer's fills over the relief are no longer in the features' ids the effects read (`ids: true`,
-  `feature_at`), as a vector layer's fills: on flat ground they still are.
 - `addMilitarySymbols` takes its symbols' images through a contract, `provider` (`MilitarySymbolProvider`: a symbol
   code, a size and the symbol's fields in; an RGBA image and its anchor out), asked once per symbol as MapLibre asks
   for a style's missing image, in place of `milsymbol`. milsymbol is its web implementation:
@@ -885,15 +907,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   declared settings now reach a new engine once the map adopts it (after its task host, before its camera and layers)
   rather than within its creation: the same calls, in another order (`tests/fixtures/map-engine-state.json`).
   `project`, `unproject` and `surfaceAt` are generated too. `map/engine-settings.ts` is folded into `settings.ts`.
-- Python: `Map`'s constructor is made from the Rust declaration of `GeoMapOptions`: every option of `GeoMap.create`
-  a typed keyword (the camera's, the settings', `terrain`, `time`, `sun`, then `body`, `projection`, `basemap`,
-  `quality`, `preset`…), then the widget's `height`; its keywords are keyword-only (`center` no longer by position,
-  which no example nor page of the docs did), `basemap`'s hint the names of `BasemapName`. The widget's start view
-  (all of France: `center=(2.35, 46.6)`, `zoom=5`) is declared in Rust (`py_default` on the camera's fields); the
-  same options sent to the page.
-- Python: `Map.add_tiles3d` is made from the 3D Tiles layer's declaration: every option of `Tiles3dOptions` a typed
-  keyword (`max_screen_space_error`, `opacity`, `point_size`, `color`, `feature_color`, `time`, `geoid`, `facades`,
-  `compress_textures`, `drape`); the same layer added.
 
 ### Added
 
@@ -1503,12 +1516,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   first image, now 36; `buildings` 24, now 13; `vector-3d` 25, now 13). The tiles' tasks wait for the labels'
   sprites, as MapLibre's tiles wait for their glyphs and icons. Without such a vector layer (labels alone, or added
   before it, or that layer removed), the labels keep a layer of tiles of their own.
+
 - The camera a map starts with is no longer a move: the first frame counted as one, so the vector tiles' requests
   waited the camera still (`MOVING_MS`, 100 ms) at the map's start, and for ever under a clock that does not go on (the visual
   tests' frozen cases: `models` drew no ground under its vector basemap).
+
 - A first raster layer on the ground with nothing to show (its tiles all missing, as a style's `ne2sr` answering 404)
   no longer takes the place of the relief's ground: no draw of it, the ground drawn alone as when no raster layer is
   first.
+
 - A map without vector tiles (`basemap: 'none'`) reads the tiles of its files in its workers: each worker is told where
   the modules are as its pool starts it (the `modules` message), where only a vector basemap said it, so that a COG's
   or a NITF image's tiles failed and were asked again without end. The first tile of a file that cannot be read is now
