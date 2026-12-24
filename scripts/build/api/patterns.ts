@@ -30,7 +30,8 @@
  *   `options` made the class's by the converter `convert`: `addSplats`) and the module of its converters; a
  *   hand-written class of that module it extends (`base`, the raster layer's), whose method `values` makes the values
  *   of its creation each time it is created, its option of credits (`credits`), the types its options name from the
- *   SDK's modules (`types`)
+ *   SDK's modules (`types`), and how Python adds it (`python = "description"`: by its description, as `map.add` would,
+ *   its id returned; else by the map's method, its handle returned)
  * - layer group: a class with `layer_group = "<function>"` (a plan's tactical graphics, the military symbols): several
  *   feature layers added together by a function of an entry point, from one piece of data (`data = "<name>: <type>"`,
  *   a value the function takes after the map; else its options' `data`) and the group's options (a struct with
@@ -293,6 +294,9 @@ export interface MapLayer {
   description: MapLayerDescription | undefined;
   /** Its React component (`component = "StreetWind"`): `<Layer>` of its description's type */
   component: string | undefined;
+  /** How Python adds it: by its description, its id returned (`python = "description"`: `m.add_tiles3d(url)`), or
+   * else by the map's method, its handle returned */
+  pythonDescribed: boolean;
 }
 
 /** A layer of a group: the map's method adding it and the options it is added with */
@@ -833,6 +837,10 @@ const mapLayers = (api: Api): MapLayer[] =>
     .map((declared) => {
       const options = structOf(api, String(declared.api.options));
       const add = call(api, declared, 'engine_add');
+
+      if (declared.api.python === 'description' && !declared.api.description)
+        throw new Error(`api: ${declared.name} is added by its description in Python but has none`);
+
       const prepare = text(declared.api.creation);
       const values = text(declared.api.values);
       const creation = add.params.map((p) => {
@@ -879,6 +887,7 @@ const mapLayers = (api: Api): MapLayer[] =>
             .map((m) => ({ ...layerSetting(api, declared.name, m), rust: m.params?.[0]?.type ?? '' })),
         ),
         component: text(declared.api.component),
+        pythonDescribed: declared.api.python === 'description',
       };
     });
 

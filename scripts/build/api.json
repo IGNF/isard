@@ -941,12 +941,13 @@
       "api": {
         "keywords": true
       },
-      "doc": "Camera, with the conventions of `MapLibre` (the methods take a `Partial<Camera>`: what is left out stays; in Python\nits fields are keywords, `m.fly_to(center, zoom=16)`)",
+      "doc": "Camera, with the conventions of `MapLibre` (the methods take a `Partial<Camera>`: what is left out stays; in Python\nits fields are keywords, `m.fly_to(center, zoom=16)`). `py_default`: the Python widget's start view (`Map()`, all of\nFrance), not the TypeScript map's default",
       "fields": [
         {
           "api": {
             "attribute": true,
             "py": "Sequence[float]",
+            "py_default": "(2.35, 46.6)",
             "ts": "[lon: number, lat: number]"
           },
           "doc": "Longitude and latitude (degrees)",
@@ -956,6 +957,7 @@
         {
           "api": {
             "attribute": true,
+            "py_default": "5",
             "required": true
           },
           "doc": "Zoom level",
@@ -965,6 +967,7 @@
         {
           "api": {
             "attribute": true,
+            "py_default": "0",
             "required": true
           },
           "doc": "Degrees from straight down, 0 to the map's `maxPitch`",
@@ -974,6 +977,7 @@
         {
           "api": {
             "attribute": true,
+            "py_default": "0",
             "required": true
           },
           "doc": "Degrees clockwise from north",
@@ -10407,6 +10411,7 @@
         "map_layer": true,
         "method": "addTiles3d",
         "options": "Tiles3dOptions",
+        "python": "description",
         "types": "wasm/isard_webgpu.js: Tiles3dStats",
         "values": "engineValues"
       },
