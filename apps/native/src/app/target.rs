@@ -7,6 +7,7 @@
 use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::picking::Hit;
 use isard_layers::city::models::Glow;
+use isard_layers::labels::features::FeatureLabels;
 use isard_layers::labels::placement::SymbolStyle;
 use isard_map::camera::Camera;
 use isard_map::camera::Pose;
@@ -46,6 +47,18 @@ pub trait MapTarget {
 
     /// An empty symbol layer; its id
     fn add_symbols(&mut self) -> Result<u32, String>;
+
+    /// An icon of `width` × `height` RGBA pixels (not premultiplied) packed into the map's icon atlas
+    /// (`Engine::add_icon`, the page's `map.addImage`); its place, none once the atlas is full
+    fn add_icon(&mut self, width: u32, height: u32, rgba: &[u8]) -> Option<(u32, u32)>;
+
+    /// The labels of a GeoJSON symbol layer's features (`isard_layers::labels::features::label_features`), `features`
+    /// and `images` the JSON texts the page gives `Engine::label_features`; an error while their texts need glyph
+    /// ranges the map has not read
+    fn label_features(&mut self, features: &str, images: &str) -> Result<FeatureLabels, String>;
+
+    /// The labels of symbol layer `id` (`Engine::set_symbols`)
+    fn set_symbols(&mut self, id: u32, labels: &FeatureLabels) -> Result<(), String>;
 
     /// Keeps layer `id` over the layers added after it, under the application's labels (a basemap's labels,
     /// `isard_map::map::layers::Rank::KeptOnTop`), as the page does
@@ -105,6 +118,42 @@ impl MapTarget for Engine {
 
     fn add_symbols(&mut self) -> Result<u32, String> {
         Engine::add_symbols(self)
+    }
+
+    fn add_icon(&mut self, width: u32, height: u32, rgba: &[u8]) -> Option<(u32, u32)> {
+        match *Engine::add_icon(self, width, height, rgba) {
+            [x, y] => Some((x, y)),
+            _ => None,
+        }
+    }
+
+    fn label_features(&mut self, features: &str, images: &str) -> Result<FeatureLabels, String> {
+        // The JSON is the application's own, well formed: the error (made for JavaScript) is never built natively
+        let made = Engine::label_features(self, features, images).map_err(|_| "labels: JSON malformed")?;
+
+        if !made.missing_fonts().is_empty() {
+            return Err("labels: glyph ranges missing".to_owned());
+        }
+
+        Ok(FeatureLabels {
+            anchors: made.anchors().into_vec(),
+            boxes: made.boxes().into_vec(),
+            styles: made.styles().into_vec(),
+            quads: made.quads().into_vec(),
+            paths: made.paths().into_vec(),
+        })
+    }
+
+    fn set_symbols(&mut self, id: u32, labels: &FeatureLabels) -> Result<(), String> {
+        Engine::set_symbols(
+            self,
+            id,
+            &labels.anchors,
+            &labels.boxes,
+            &labels.styles,
+            &labels.quads,
+            &labels.paths,
+        )
     }
 
     fn keep_layer_on_top(&mut self, id: u32) {
