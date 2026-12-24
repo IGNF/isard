@@ -109,6 +109,20 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A 3D Tiles content's task and a model layer's glTF binary run in one call of the 3D Tiles module in the decoding
+  workers (slice 27.2c): `runTiles3dTask` downloads the content through the `Fetch` port, and both decode the file and
+  prepare its images for the GPU in Rust (`createImageBitmap` through `isard_system::web::images`, straight alpha and
+  no color space conversion as for raster tiles; an opaque image compressed in BC1 or ETC1; KTX2 transcoded). A model's
+  glTF binary is still downloaded by the worker while the module loads (a map's first model is the module's first
+  task). `isard_ktx2_bg.wasm` is now the 3D Tiles module built with basisu, loaded only when the 3D Tiles module hands
+  a file over to it (`TaskHandOver`), which then runs the same task on the same bytes; a file with KTX2 images is
+  recognized by the name `KHR_texture_basisu` in its bytes. `isard_draco_bg.wasm` stays the decoder alone: a file
+  with Draco geometry comes back with its Draco requests, decoded by it, and the same module runs the task again
+  with their geometry (a Draco build of the 3D Tiles module carried that module twice: the Draco example's first
+  image was 0.26 s later on Fast 4G). The worker's TypeScript image preparation, Draco orchestration and BC1/ETC1
+  canvas read are gone; the module exports `downloadTiles3dContent`, `dracoRequests`, `isSogFile`, `decodeModel`,
+  `compressImage` and `transcodeKtx2` are removed (internal, not in the package's entries).
+
 - Python: `Map`'s constructor is made from the Rust declaration of `GeoMapOptions`: every option of `GeoMap.create`
   a typed keyword (the camera's, the settings', `terrain`, `time`, `sun`, then `body`, `projection`, `basemap`,
   `quality`, `preset`…), then the widget's `height`; its keywords are keyword-only (`center` no longer by position,

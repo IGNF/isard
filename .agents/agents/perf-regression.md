@@ -55,6 +55,10 @@ each command.
   key's ancestors up in a `HashSet` instead (depth ≤ ~20).
 - **A token bucket that starts full**: a second's worth of requests at once plus the next second's refill goes past
   a server's rate (the Géoplateforme answered 429, slice 21.2); hold one token at most.
+- **Module bytes on a slow link**: a wasm module downloaded beside the map's other files shares the bandwidth;
+  on Fast 4G with ~14 requests in flight each gzip KB costs ~14 ms of first image (27.2c, `models`). A few KB of
+  wasm-bindgen glue add up: one `future_to_promise` per export, one future per item. Use one `async fn` behind several
+  exports and `Promise.all` over JS promises; a hand-over names every module it needs, so they load side by side.
 
 ## Report
 

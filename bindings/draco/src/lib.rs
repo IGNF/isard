@@ -1,7 +1,7 @@
 //! The Draco module (`isard_draco_bg.wasm`): Draco-compressed geometry decoded by
-//! `isard-graphic-engine::formats::draco` for the decoding workers, fetched with the first tile that has some. The 3D
-//! Tiles module lists a tile's Draco primitives (`dracoRequests`) and reads the tile with their geometry
-//! (`runTiles3dTask`); this module only decodes the geometry, as Cesium's `decodeDraco.js` and three.js's
+//! `isard-graphic-engine::formats::draco` for the decoding workers, fetched with the first file that has some. The 3D
+//! Tiles module hands a file back with its Draco primitives (`TaskHandOver.requests`) and runs its task again with their
+//! geometry (`runTiles3dTask`, `runModelTask`); this module only decodes the geometry, as Cesium's `decodeDraco.js` and three.js's
 //! `DRACOLoader` do. Only the JavaScript boundary is here.
 
 use isard_graphic_engine::formats::draco::{self, Geometry, Request};
@@ -13,7 +13,7 @@ use wasm_bindgen::prelude::*;
 const TYPES: &str = r#"
 /**
  * A Draco-compressed primitive of a tile (`KHR_draco_mesh_compression`), or its points
- * (`3DTILES_draco_point_compression`), as the 3D Tiles module's `dracoRequests` lists it
+ * (`3DTILES_draco_point_compression`), as the 3D Tiles module hands it over (`TaskHandOver.requests`)
  */
 export interface DracoRequest {
   mesh: number;
@@ -40,7 +40,7 @@ export interface DracoGeometry {
 }
 "#;
 
-/// The geometry of a Draco request (`DracoRequest`), for the 3D Tiles module's `runTiles3dTask`
+/// The geometry of a Draco request (`DracoRequest`), for the 3D Tiles module's `runTiles3dTask` and `runModelTask`
 ///
 /// # Errors
 ///
