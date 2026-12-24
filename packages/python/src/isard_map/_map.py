@@ -84,13 +84,11 @@ class Map(MapApi, anywidget.AnyWidget):
         """Takes a layer away"""
         self.layers = [layer for layer in self.layers if layer["id"] != id]
 
-    # Settings
-
     # isard's API
 
     def __getattr__(self, name: str) -> Callable[..., JsObject]:
         """Any other method of isard's map (`GeoMap`), by its name in snake_case: `m.vector_tiles(style=...)`,
-        `m.set_sun(date=...)`, `m.add_flow(...)`. It answers the handle of what the method gives; `then=fn` gives
+        `m.add_control(...)`, `m.pick_feature(...)`. It answers the handle of what the method gives; `then=fn` gives
         `fn` that as plain data once the page has answered"""
         if name.startswith("_"):
             raise AttributeError(name)
