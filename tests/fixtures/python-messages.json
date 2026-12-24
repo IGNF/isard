@@ -1,0 +1,830 @@
+{
+  "about": "What the isard-map widget tells the page for each call (its options, layers and messages), written by packages/python/tests/test_messages.py with ISARD_RECORD=1: never edited by hand.",
+  "cases": {
+    "defaults": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": []
+    },
+    "camera and basemap": {
+      "options": {
+        "center": [
+          2.35,
+          48.85
+        ],
+        "zoom": 15,
+        "pitch": 60,
+        "bearing": 20,
+        "basemap": "ign-plan"
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": []
+    },
+    "more options": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0,
+        "terrain": "ign",
+        "projection": "globe",
+        "maxPitch": 80,
+        "sun": {
+          "time": 3
+        }
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": []
+    },
+    "height": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "300px",
+      "messages": []
+    },
+    "add": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [
+        {
+          "id": "mesh",
+          "type": "tiles3d",
+          "url": "https://example.org/tileset.json"
+        }
+      ],
+      "height": "500px",
+      "messages": []
+    },
+    "add circles": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [
+        {
+          "id": "circles-1",
+          "type": "circles",
+          "color": "#e8590c",
+          "strokeWidth": 2,
+          "data": {
+            "type": "FeatureCollection",
+            "features": []
+          }
+        }
+      ],
+      "height": "500px",
+      "messages": []
+    },
+    "add tiles3d": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [
+        {
+          "id": "tiles3d-1",
+          "type": "tiles3d",
+          "url": "https://example.org/tileset.json"
+        }
+      ],
+      "height": "500px",
+      "messages": []
+    },
+    "add tiles3d styled": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [
+        {
+          "id": "tiles3d-1",
+          "type": "tiles3d",
+          "url": "https://example.org/tileset.json",
+          "maxScreenSpaceError": 8,
+          "opacity": 0.5,
+          "geoid": true
+        }
+      ],
+      "height": "500px",
+      "messages": []
+    },
+    "add tiles3d more": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [
+        {
+          "id": "tiles3d-1",
+          "type": "tiles3d",
+          "url": "https://example.org/tileset.json",
+          "featureColor": {
+            "property": "use"
+          }
+        }
+      ],
+      "height": "500px",
+      "messages": []
+    },
+    "set data": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [
+        {
+          "id": "lines-1",
+          "type": "lines",
+          "data": {
+            "type": "Point",
+            "coordinates": [
+              2,
+              48
+            ]
+          }
+        }
+      ],
+      "height": "500px",
+      "messages": []
+    },
+    "remove": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": []
+    },
+    "setter": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": [
+        {
+          "kind": "call",
+          "id": 1,
+          "method": "setMaxPitch",
+          "args": [
+            75
+          ]
+        }
+      ]
+    },
+    "getter": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": [
+        {
+          "kind": "invoke",
+          "id": 1,
+          "target": "map",
+          "method": "getMaxZoom",
+          "args": [],
+          "handle": "h1",
+          "answer": true
+        }
+      ]
+    },
+    "fly to": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": [
+        {
+          "kind": "call",
+          "id": 1,
+          "method": "flyTo",
+          "args": [
+            {
+              "center": [
+                2.35,
+                48.85
+              ],
+              "zoom": 16
+            },
+            {
+              "duration": 3000
+            }
+          ]
+        }
+      ]
+    },
+    "question": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": [
+        {
+          "kind": "invoke",
+          "id": 1,
+          "target": "map",
+          "method": "elevationAt",
+          "args": [
+            [
+              6.86,
+              45.83
+            ]
+          ],
+          "handle": "h1"
+        }
+      ]
+    },
+    "add raster": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": [
+        {
+          "kind": "invoke",
+          "id": 1,
+          "target": "map",
+          "method": "addRaster",
+          "args": [
+            {
+              "url": "https://example.org/{z}/{x}/{y}.png",
+              "opacity": 0.5
+            }
+          ],
+          "handle": "h1"
+        }
+      ]
+    },
+    "add raster handle": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": [
+        {
+          "kind": "invoke",
+          "id": 1,
+          "target": "module:isard",
+          "method": "geoplateformeWmts",
+          "args": [
+            "ORTHO"
+          ],
+          "handle": "h1"
+        },
+        {
+          "kind": "invoke",
+          "id": 2,
+          "target": "map",
+          "method": "addRaster",
+          "args": [
+            {
+              "$handle": "h1"
+            }
+          ],
+          "handle": "h2"
+        }
+      ]
+    },
+    "add raster handle and keywords": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": [
+        {
+          "kind": "invoke",
+          "id": 1,
+          "target": "module:isard",
+          "method": "x",
+          "args": [],
+          "handle": "h1"
+        },
+        {
+          "kind": "invoke",
+          "id": 2,
+          "target": "map",
+          "method": "addRaster",
+          "args": [
+            {
+              "$handle": "h1"
+            },
+            {
+              "opacity": 0.4,
+              "minZoom": 3
+            }
+          ],
+          "handle": "h2"
+        }
+      ]
+    },
+    "add raster answered": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": [
+        {
+          "kind": "invoke",
+          "id": 1,
+          "target": "map",
+          "method": "addRaster",
+          "args": [
+            {
+              "url": "u"
+            }
+          ],
+          "handle": "h1",
+          "answer": true
+        }
+      ]
+    },
+    "add models": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": [
+        {
+          "kind": "invoke",
+          "id": 1,
+          "target": "map",
+          "method": "addModels",
+          "args": [
+            {
+              "url": "m.glb",
+              "instances": [
+                {
+                  "lonLat": [
+                    2,
+                    48
+                  ],
+                  "heading": 36
+                }
+              ]
+            }
+          ],
+          "handle": "h1"
+        }
+      ]
+    },
+    "add point cloud": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": [
+        {
+          "kind": "invoke",
+          "id": 1,
+          "target": "map",
+          "method": "addPointCloud",
+          "args": [
+            {
+              "url": "c.copc.laz",
+              "style": {
+                "colorBy": "height"
+              }
+            }
+          ],
+          "handle": "h1"
+        }
+      ]
+    },
+    "add flow": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": [
+        {
+          "kind": "invoke",
+          "id": 1,
+          "target": "map",
+          "method": "windFields",
+          "args": [
+            "w.grib",
+            null
+          ],
+          "handle": "h1"
+        },
+        {
+          "kind": "invoke",
+          "id": 2,
+          "target": "map",
+          "method": "addFlow",
+          "args": [
+            {
+              "fields": {
+                "$handle": "h1"
+              },
+              "particles": 4000,
+              "playing": null
+            }
+          ],
+          "handle": "h2"
+        }
+      ]
+    },
+    "add network": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": [
+        {
+          "kind": "invoke",
+          "id": 1,
+          "target": "map",
+          "method": "addNetwork",
+          "args": [
+            {
+              "nodes": [
+                1,
+                2
+              ],
+              "edges": [
+                0,
+                1
+              ],
+              "style": {
+                "width": 2
+              }
+            }
+          ],
+          "handle": "h1"
+        }
+      ]
+    },
+    "add panoramas": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": [
+        {
+          "kind": "invoke",
+          "id": 1,
+          "target": "map",
+          "method": "addPanoramas",
+          "args": [
+            {
+              "url": "p.json",
+              "opacity": 0.8
+            }
+          ],
+          "handle": "h1"
+        }
+      ]
+    },
+    "add projected image": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": [
+        {
+          "kind": "invoke",
+          "id": 1,
+          "target": "map",
+          "method": "addProjectedImage",
+          "args": [
+            {
+              "image": "i.jpg",
+              "camera": {
+                "fov": 40
+              }
+            }
+          ],
+          "handle": "h1"
+        }
+      ]
+    },
+    "add street wind": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": [
+        {
+          "kind": "invoke",
+          "id": 1,
+          "target": "map",
+          "method": "addStreetWind",
+          "args": [
+            {
+              "styleUrl": "s.json",
+              "wind": [
+                5,
+                270
+              ]
+            }
+          ],
+          "handle": "h1"
+        }
+      ]
+    },
+    "add video": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": [
+        {
+          "kind": "invoke",
+          "id": 1,
+          "target": "map",
+          "method": "addVideo",
+          "args": [
+            {
+              "video": "t.mp4",
+              "klv": "t.klv"
+            }
+          ],
+          "handle": "h1"
+        }
+      ]
+    },
+    "any method": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": [
+        {
+          "kind": "invoke",
+          "id": 1,
+          "target": "map",
+          "method": "vectorTiles",
+          "args": [
+            {
+              "style": "s.json",
+              "roofs": "generated"
+            }
+          ],
+          "handle": "h1"
+        }
+      ]
+    },
+    "new": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": [
+        {
+          "kind": "invoke",
+          "id": 1,
+          "target": "module:isard",
+          "method": "Marker",
+          "args": [
+            {
+              "draggable": true
+            }
+          ],
+          "handle": "h1",
+          "construct": true
+        },
+        {
+          "kind": "invoke",
+          "id": 2,
+          "target": "h1",
+          "method": "setLonLat",
+          "args": [
+            [
+              2,
+              48
+            ]
+          ],
+          "handle": "h2"
+        },
+        {
+          "kind": "invoke",
+          "id": 3,
+          "target": "h2",
+          "method": "addTo",
+          "args": [
+            {
+              "$handle": "map"
+            }
+          ],
+          "handle": "h3"
+        }
+      ]
+    },
+    "js": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": [
+        {
+          "kind": "invoke",
+          "id": 1,
+          "target": "map",
+          "method": "hoverPicking",
+          "args": [
+            {
+              "layers": [],
+              "radius": 4
+            }
+          ],
+          "handle": "h1",
+          "access": "set"
+        }
+      ]
+    }
+  }
+}
