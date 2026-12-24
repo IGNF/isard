@@ -168,18 +168,23 @@ describe('decoding worker', () => {
     expect(answer?.transfer.length).toBe(1);
   });
 
-  test('a content with Draco geometry handed to the Draco module, which runs the same task on its bytes', async () => {
+  test('a content with Draco geometry: its requests decoded by the Draco module, the task run again with them', async () => {
     const content = new Uint8Array([7]);
+    const requests = [{ mesh: 0, primitive: 0 }];
 
-    tiles3dWasm.runTiles3dTask.mockImplementationOnce(async () => ({ module: 'draco', content }));
+    tiles3dWasm.runTiles3dTask.mockImplementationOnce(async () => ({ module: 'draco', content, requests }));
+    tiles3dWasm.runTiles3dTask.mockImplementationOnce(async () => taskOutput(3n));
     task(8);
 
     const [answer] = await answered(1);
+    const [input, , , handed, draco] = tiles3dWasm.runTiles3dTask.mock.calls.at(-1) ?? [];
 
     expect(dracoWasm.init).toHaveBeenCalledTimes(1);
     expect(fetches.map(({ url }) => url)).toContain('https://example.org/isard_draco_bg.wasm');
-    expect(dracoWasm.runTiles3dTask.mock.calls.at(-1)?.[0]).toEqual(new Uint8Array([8]));
-    expect(dracoWasm.runTiles3dTask.mock.calls.at(-1)?.[3]).toBe(content);
+    expect(dracoWasm.decodeDraco.mock.calls.at(-1)?.[0]).toBe(requests[0]);
+    expect(input).toEqual(new Uint8Array([8]));
+    expect(handed).toBe(content);
+    expect(draco).toEqual([{ mesh: 0, primitive: 0, positions: new Float32Array(3) }]);
     expect(answer?.message).toMatchObject({ type: 'result', task: 'tiles3d', id: 8, words: BigUint64Array.of(3n) });
     expect(ktx2Wasm.init).not.toHaveBeenCalled();
   });
@@ -228,13 +233,16 @@ describe('decoding worker', () => {
     expect((await answered(2))[1]?.message).toMatchObject({ id: 8, aborted: true });
   });
 
-  test("a model's glTF binary run in one call of the 3D Tiles module, its words and images transferred", async () => {
+  test("a model's glTF binary downloaded by the worker, run in one call of the 3D Tiles module", async () => {
     tiles3dWasm.runModelTask.mockImplementationOnce(async () => taskOutput(5n, [bitmap()]));
     load(4);
 
     const [answer] = await answered(1);
+    const [input, , content] = tiles3dWasm.runModelTask.mock.calls.at(-1) ?? [];
 
-    expect(new TextDecoder().decode(tiles3dWasm.runModelTask.mock.calls.at(-1)?.[0])).toBe('glb 4.glb');
+    expect(new TextDecoder().decode(input)).toBe('glb 4.glb');
+    expect(fetches.map(({ url }) => url)).toContain('4.glb');
+    expect(content).toEqual(new Uint8Array([1, 2, 3]));
     expect(answer?.message).toMatchObject({ type: 'result', task: 'model', id: 4, words: BigUint64Array.of(5n) });
     expect(answer?.transfer.length).toBe(2);
   });

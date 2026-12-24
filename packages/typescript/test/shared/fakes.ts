@@ -245,20 +245,28 @@ export const taskOutput = (word: bigint, images: object[] = []) => {
 /** A bitmap as a fake `createImageBitmap` gives it */
 export const bitmap = () => ({ close: () => undefined });
 
-/** A task of the 3D Tiles module or of one built with a decoder: its input, its signal, the GPU's formats, the file
- * handed over */
+/** What a task of the 3D Tiles module (or of one built with a decoder) gives: its output, or its file handed over */
+type ModuleOutput = Promise<
+  | ReturnType<typeof taskOutput>
+  | { module: 'ktx2' | 'sog'; content: Uint8Array }
+  | { module: 'draco'; content: Uint8Array; requests: unknown[] }
+>;
+/** A content's task: its input, its signal, the GPU's formats, the file handed over, its Draco geometry */
 type ModuleTask = (
   input: Uint8Array,
   signal: AbortSignal,
   formats: unknown,
   content?: Uint8Array,
-) => Promise<ReturnType<typeof taskOutput> | { module: 'draco' | 'ktx2' | 'sog'; content: Uint8Array }>;
+  draco?: unknown[],
+) => ModuleOutput;
+/** A model's task: its input, the GPU's formats, the file the worker downloaded, its Draco geometry */
+type ModelTask = (input: Uint8Array, formats: unknown, content: Uint8Array, draco?: unknown[]) => ModuleOutput;
 
 /** The 3D Tiles module of the workers (`isard_tiles3d.js`), configurable per test */
 export const tiles3dWasm = {
   init: mock(async (_input?: unknown) => ({})),
   runTiles3dTask: mock<ModuleTask>(async () => taskOutput(1n)),
-  runModelTask: mock<ModuleTask>(async () => taskOutput(5n)),
+  runModelTask: mock<ModelTask>(async () => taskOutput(5n)),
   setRequestHeaders: mock((_prefixes: string[], _counts: Uint32Array, _pairs: string[]) => undefined),
   setUrlCheck: mock((_check?: ((url: string) => boolean) | null) => undefined),
 };
@@ -270,7 +278,7 @@ const bindings = (Engine: typeof FakeEngine) => () => ({
 mock.module('../../src/wasm/isard_tiles3d.js', () => ({
   default: (input?: unknown) => tiles3dWasm.init(input),
   runTiles3dTask: (...args: Parameters<ModuleTask>) => tiles3dWasm.runTiles3dTask(...args),
-  runModelTask: (...args: Parameters<ModuleTask>) => tiles3dWasm.runModelTask(...args),
+  runModelTask: (...args: Parameters<ModelTask>) => tiles3dWasm.runModelTask(...args),
   setRequestHeaders: (...args: Parameters<typeof tiles3dWasm.setRequestHeaders>) =>
     tiles3dWasm.setRequestHeaders(...args),
   setUrlCheck: (check?: ((url: string) => boolean) | null) => tiles3dWasm.setUrlCheck(check),
@@ -278,14 +286,22 @@ mock.module('../../src/wasm/isard_tiles3d.js', () => ({
 
 mock.module('../../src/wasm/isard_webgpu.js', bindings(GpuFakeEngine));
 
-/** The 3D Tiles module built with a decoder (`isard_draco.js`, `isard_ktx2.js`, `isard_sog.js`), configurable per
- * test: what it gives for a file handed over */
+/** The Draco module (`isard_draco.js`, the decoder alone): a request's geometry, one point */
+export const dracoWasm = {
+  init: mock(async (_input?: unknown) => ({})),
+  decodeDraco: mock((_request: unknown) => ({ mesh: 0, primitive: 0, positions: new Float32Array(3) })),
+};
+mock.module('../../src/wasm/isard_draco.js', () => ({
+  default: (input?: unknown) => dracoWasm.init(input),
+  decodeDraco: (request: unknown) => dracoWasm.decodeDraco(request),
+}));
+/** The 3D Tiles module built with a decoder (`isard_ktx2.js`, `isard_sog.js`), configurable per test: what it gives
+ * for a file handed over */
 const withDecoder = (output: () => ReturnType<typeof taskOutput>) => ({
   init: mock(async (_input?: unknown) => ({})),
   runTiles3dTask: mock<ModuleTask>(async () => output()),
-  runModelTask: mock<ModuleTask>(async () => output()),
+  runModelTask: mock<ModelTask>(async () => output()),
 });
-export const dracoWasm = withDecoder(() => taskOutput(3n));
 export const ktx2Wasm = withDecoder(() =>
   taskOutput(1n, [{ format: 0x83f0, levels: [{ width: 4, height: 4, data: new Uint8Array(8) }] }]),
 );
@@ -293,9 +309,8 @@ export const sogWasm = withDecoder(() => taskOutput(4n));
 const decoderModule = (fake: ReturnType<typeof withDecoder>) => () => ({
   default: (input?: unknown) => fake.init(input),
   runTiles3dTask: (...args: Parameters<ModuleTask>) => fake.runTiles3dTask(...args),
-  runModelTask: (...args: Parameters<ModuleTask>) => fake.runModelTask(...args),
+  runModelTask: (...args: Parameters<ModelTask>) => fake.runModelTask(...args),
 });
-mock.module('../../src/wasm/isard_draco.js', decoderModule(dracoWasm));
 mock.module('../../src/wasm/isard_ktx2.js', decoderModule(ktx2Wasm));
 mock.module('../../src/wasm/isard_sog.js', decoderModule(sogWasm));
 /** The COLLADA module of the workers, configurable per test: a document without textures, decoded into two words */

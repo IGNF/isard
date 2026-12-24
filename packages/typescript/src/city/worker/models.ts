@@ -9,7 +9,7 @@ import { type ModelGiven, readModelInput, WEB_IFC } from '../../decoding/tasks.t
 import { fetchOk, request } from '../../util/fetch.ts';
 import initCollada, { colladaImages, decodeCollada } from '../../wasm/isard_collada.js';
 import { runIfc } from './ifc.ts';
-import { runTiles3dModule } from './tiles3d.ts';
+import { runModelInModules, tiles3dReady } from './tiles3d.ts';
 
 /** A model's request: at rest, urgent (Fetch Priority: not yet in TypeScript's lib) */
 const urgent = (signal: AbortSignal): RequestInit & { priority: 'high' } => ({ signal, priority: 'high' });
@@ -17,9 +17,15 @@ const urgent = (signal: AbortSignal): RequestInit & { priority: 'high' } => ({ s
 /** A COLLADA document's place: none, its layer places it */
 const IDENTITY = Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
 
-/** A model layer's glTF binary (`input`: its format and URL), by the 3D Tiles module: its words and images transferred */
-const runGlb = async (input: Uint8Array, { signal }: Running): Promise<Answer> => {
-  const { words, images, transfer } = await runTiles3dModule('runModelTask', input, signal);
+/**
+ * A model layer's glTF binary (`input`: its format and URL) by the 3D Tiles module, downloaded while the module loads
+ * (a map's first model is the module's first task: downloaded after it, the model would wait for both, one after the
+ * other): its words and images transferred
+ */
+const runGlb = async (input: Uint8Array, url: string, { signal }: Running): Promise<Answer> => {
+  const [response] = await Promise.all([fetchOk(url, urgent(signal)), tiles3dReady()]);
+  const content = new Uint8Array(await response.arrayBuffer());
+  const { words, images, transfer } = await runModelInModules(input, content);
 
   return [{ task: 'model', words, attached: images }, transfer];
 };
@@ -66,5 +72,5 @@ export const runModel = (input: Uint8Array, given: ModelGiven, running: Running)
   if (format === 'collada') return runCollada(url, given.images ?? {}, running);
   if (format === 'ifc') return runIfc(url, given.webIfc ?? WEB_IFC, running);
 
-  return runGlb(input, running);
+  return runGlb(input, url, running);
 };

@@ -71,13 +71,13 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     name: 'isard_draco',
     crate: 'isard_bindings_draco',
     cargo: ['-p', 'isard-bindings-draco'],
-    why: "the 3D Tiles module with Draco geometry decoded (isard-graphic-engine's draco-core, through bindings/draco), in the decoding workers, with the first file the 3D Tiles module hands over for it",
+    why: "Draco geometry decoded (isard-graphic-engine's draco-core, through bindings/draco), in the decoding workers, with the first file the 3D Tiles module hands over with Draco requests",
   },
   {
     name: 'isard_ktx2',
     crate: 'isard_bindings_ktx2',
     cargo: ['-p', 'isard-bindings-ktx2'],
-    why: "the 3D Tiles module with KTX2 images transcoded for the GPU (isard-graphic-engine's basisu) and Draco geometry decoded (through bindings/ktx2), in the decoding workers, with the first file the 3D Tiles module hands over for its KTX2 images",
+    why: "the 3D Tiles module with KTX2 images transcoded for the GPU (isard-graphic-engine's basisu, through bindings/ktx2), in the decoding workers, with the first file the 3D Tiles module hands over for its KTX2 images",
   },
   {
     name: 'isard_collada',

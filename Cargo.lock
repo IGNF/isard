@@ -891,7 +891,9 @@ dependencies = [
 name = "isard-bindings-draco"
 version = "2.38.1"
 dependencies = [
- "isard-bindings-tiles3d",
+ "isard-graphic-engine",
+ "js-sys",
+ "wasm-bindgen",
 ]
 
 [[package]]

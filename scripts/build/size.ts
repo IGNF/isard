@@ -233,16 +233,19 @@ export const BUDGETS = {
   // 175.8 the 3D Tiles module's glTF reading moved to isard-graphic-engine::formats (167.4 KB measured)       +12.9
   // 224.3 bindings/sog: the 3D Tiles module's task with SOG read, as above (213.6 KB measured)                   +48.5
   'isard_sog_bg.wasm': 224.3,
-  /** The Draco module (bindings/draco: the 3D Tiles module with Draco geometry decoded by draco-core), loaded by the
-   * decoding workers with the first file the 3D Tiles module hands over for it, in place of Google's decoder
+  /** The Draco module (bindings/draco: Draco geometry decoded by draco-core, the decoder alone), loaded by the decoding
+   * workers with the first file the 3D Tiles module hands over with Draco requests, in place of Google's decoder
    * (gstatic.com) */
   // 199.1 set with the module: 189.6 KB measured, the 3D Tiles module's 99.4 and draco-core's
   // 109.5 the decoder alone (bindings/draco), the 3D Tiles module reading the tile with its geometry (104.3 KB
   //       measured)                                                                                      -89.6
   // 267  the 3D Tiles module built with draco-core (slice 27.2c: Draco decoded in the format's worker, the task one
   //      call; 254.3 KB measured)                                                                       +157.5
-  'isard_draco_bg.wasm': 267,
-  /** The KTX2 module (bindings/ktx2: the 3D Tiles module with KTX2 images transcoded by basisu and Draco geometry),
+  // 112.5 the decoder alone again, the 3D Tiles module running the task again with its geometry (slice 27.2c: the
+  //       Draco page's first image 0.26 s later on Fast 4G with the 3D Tiles module carried twice; 107.1 KB
+  //       measured)                                                                                     -154.5
+  'isard_draco_bg.wasm': 112.5,
+  /** The KTX2 module (bindings/ktx2: the 3D Tiles module with KTX2 images transcoded by basisu),
    * loaded by the decoding workers with the first file the 3D Tiles module hands over for its KTX2 images, in place of
    * three.js's Basis transcoder (jsDelivr) */
   // 633.9 set with the module: 603.7 KB measured, the 3D Tiles module's 99.4 and basisu's, all its sources and targets
@@ -253,7 +256,8 @@ export const BUDGETS = {
   //      measured)                                                                                       -93.0
   // 587.6 the 3D Tiles module built with basisu and draco-core (slice 27.2c, as the Draco module; 559.6 KB
   //       measured)                                                                                     +260.6
-  'isard_ktx2_bg.wasm': 587.6,
+  // 484  without draco-core, Draco geometry decoded by the Draco module (460.9 KB measured)              -103.6
+  'isard_ktx2_bg.wasm': 484,
   /** The COLLADA module (bindings/collada: COLLADA models read by quick-xml and isard-graphic-engine), loaded by the
    * decoding workers with the first COLLADA model */
   // 70.5 set with the module: 67.1 KB measured, most of it the COLLADA reader (formats::collada), then quick-xml's

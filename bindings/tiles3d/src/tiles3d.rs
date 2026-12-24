@@ -1,26 +1,26 @@
 //! The 3D Tiles module (`isard_tiles3d_bg.wasm`): what the decoding workers run of a 3D tile's content task
 //! (`isard-layers::city::tiles3d::task`), and of a model layer's glTF binary, each in one call: the file downloaded
-//! through the `Fetch` port of `isard-system::web`, decoded, its images prepared for the GPU (decoded by the browser's
+//! (a content through the `Fetch` port of `isard-system::web`; a model's by the worker while this module loads, as it
+//! is the first task that needs it), decoded, its images prepared for the GPU (decoded by the browser's
 //! `createImageBitmap`, the `ImageDecode` port; an opaque one compressed in BC1 or ETC1 where the task asks for it; a
 //! KTX2 one transcoded), the words the engine reads back and the images beside them.
 //!
-//! Draco geometry and KTX2 images are decoded here only in the modules built with them, loaded with the first file
-//! that has some, as the SOG module reads SOG files: the Draco module (`bindings/draco`, feature `draco`), the KTX2
-//! module (`bindings/ktx2`, features `ktx2` and `draco`). A file this module cannot decode is handed back with the
-//! name of the module that can (`TaskHandOver`), for the worker to run the same task there on the same bytes. Only the
-//! JavaScript boundary is here.
+//! KTX2 images and SOG files are read only in the modules built with their decoders, loaded with the first file that
+//! has some: the KTX2 module (`bindings/ktx2`, feature `ktx2`), the SOG module (`bindings/sog`, feature `sog`). A file
+//! this module cannot read is handed back with the name of the module that can (`TaskHandOver`), for the worker to run
+//! the same task there on the same bytes. Draco geometry is decoded by the Draco module (`bindings/draco`, the decoder
+//! alone, as Cesium's `decodeDraco.js` and three.js's `DRACOLoader`): a file that has some is handed back with its
+//! Draco requests, and the worker runs the same task again with their geometry. Only the JavaScript boundary is here.
 
-#[cfg(feature = "draco")]
-use isard_graphic_engine::formats::draco;
 #[cfg(feature = "ktx2")]
 use isard_graphic_engine::formats::ktx2;
-use isard_graphic_engine::formats::texture;
-use isard_layers::city::models::file::{self, ModelFormat};
+use isard_graphic_engine::formats::{draco, gltf, texture};
+use isard_layers::city::models::file::ModelFormat;
 use isard_layers::city::tiles3d::task::{self, Loaded, Tiles3dTask};
 use isard_system::web::images::{self, Images};
 use isard_system::web::{Browser, rules};
-use isard_system::{DecodeSize, Decoded, Fetch, FetchError, ImageDecode, Priority, Request};
-use js_sys::{Array, BigUint64Array, Object, Promise, Reflect, Uint8Array};
+use isard_system::{DecodeSize, Decoded, FetchError, ImageDecode};
+use js_sys::{Array, BigUint64Array, Float32Array, Object, Promise, Reflect, Uint8Array, Uint32Array};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, future_to_promise};
@@ -54,16 +54,21 @@ export interface TaskOutput {
   transfer: Transferable[];
 }
 
-/** A file this module does not decode (Draco geometry, KTX2 images, a SOG file), downloaded: run the same task in
- * module `module` with it */
-export interface TaskHandOver {
-  module: 'draco' | 'ktx2' | 'sog';
-  content: Uint8Array<ArrayBuffer>;
-}
+/** A file this module does not read (KTX2 images, a SOG file), downloaded: run the same task in module `module` with
+ * it; or its Draco primitives (`requests`), for the Draco module to decode: run the same task again in this module with
+ * the file and their geometry */
+export type TaskHandOver =
+  | { module: 'ktx2' | 'sog'; content: Uint8Array<ArrayBuffer> }
+  | {
+      module: 'draco';
+      content: Uint8Array<ArrayBuffer>;
+      requests: import('./isard_draco.js').DracoRequest[];
+    };
 "#;
 
 /// A 3D tile's task (`input`: `Tiles3dTask::to_bytes`) run: its content downloaded (or `content`, handed over by
-/// another module), the tile's children or the tile decoded, its images prepared for the GPU in `formats`
+/// another module, with the geometry of its Draco primitives in `draco`), the tile's children or the tile decoded, its
+/// images prepared for the GPU in `formats`
 /// (`TextureFormats`, the opaque ones compressed where `Tiles3dTask::compress`); nothing at its URL or a URL the
 /// page's rules refuse said in the words. A content with what this module does not decode is handed back
 /// (`TaskHandOver`)
@@ -78,6 +83,7 @@ pub async fn run_tiles3d_task(
     signal: web_sys::AbortSignal,
     #[wasm_bindgen(unchecked_param_type = "TextureFormats")] formats: JsValue,
     content: Option<Uint8Array>,
+    #[wasm_bindgen(unchecked_param_type = "import('./isard_draco.js').DracoGeometry[] | undefined")] draco: JsValue,
 ) -> Result<JsValue, JsValue> {
     let task = Tiles3dTask::from_bytes(&input).map_err(|e| JsError::new(&e))?;
     let content = match content {
@@ -91,11 +97,21 @@ pub async fn run_tiles3d_task(
     };
     let bytes = content.to_vec();
 
-    if let Some(module) = decoders_missing(&bytes).map_err(|e| JsError::new(&e))? {
+    if let Some(module) = decoders_missing(&bytes) {
         return hand_over(module, &content);
     }
 
-    let mut loaded = task::run(&task, &bytes, &draco_geometries(&bytes)?).map_err(|e| JsError::new(&e))?;
+    let requests = if draco.is_undefined() {
+        task::draco_requests(&bytes).map_err(|e| JsError::new(&e))?
+    } else {
+        Vec::new()
+    };
+
+    if !requests.is_empty() {
+        return hand_over_draco(&content, &requests);
+    }
+
+    let mut loaded = task::run(&task, &bytes, &draco_geometries(&draco)?).map_err(|e| JsError::new(&e))?;
     let images = match &mut loaded {
         Loaded::Tile(mesh) => take_images(&mut mesh.images),
         Loaded::Children(_) | Loaded::Missing | Loaded::Refused => Vec::new(),
@@ -104,54 +120,45 @@ pub async fn run_tiles3d_task(
     output(&loaded.to_words(), images, &formats, task.compress).await
 }
 
-/// A model layer's glTF binary (`input`: `ModelFormat::task_input`) run: downloaded at a high priority (or `content`,
-/// handed over by another module), decoded at rest, y-up turned to z-up (as natively, `city::models::file::decode`),
-/// its images prepared for the GPU (never compressed). A file with what this module does not decode is handed back
-/// (`TaskHandOver`)
+/// A model layer's glTF binary (`input`: `ModelFormat::task_input`, its URL) run: `content`, the file the worker
+/// downloaded while this module loaded (and the geometry of its Draco primitives in `draco`, once decoded), decoded at
+/// rest, y-up turned to z-up (as natively, `city::models::file::decode`), its images prepared for the GPU (never
+/// compressed). A file with what this module does not decode is handed back (`TaskHandOver`)
 ///
 /// # Errors
 ///
-/// `input` is not a glTF binary's, the download failed or found nothing, or the file or one of its images does not
-/// decode
+/// `input` is not a glTF binary's, or the file or one of its images does not decode
 #[wasm_bindgen(js_name = runModelTask, unchecked_return_type = "TaskOutput | TaskHandOver")]
 pub async fn run_model_task(
     input: Vec<u8>,
-    signal: web_sys::AbortSignal,
     #[wasm_bindgen(unchecked_param_type = "TextureFormats")] formats: JsValue,
-    content: Option<Uint8Array>,
+    content: Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "import('./isard_draco.js').DracoGeometry[] | undefined")] draco: JsValue,
 ) -> Result<JsValue, JsValue> {
     let (ModelFormat::Glb, url) = ModelFormat::read_task_input(&input).map_err(|e| JsError::new(&e))? else {
         return Err(JsError::new("runModelTask: a glTF binary only").into());
     };
-    let content = if let Some(content) = content {
-        content
-    } else {
-        download_model(url, signal).await?
-    };
     let bytes = content.to_vec();
 
-    if let Some(module) = decoders_missing(&bytes).map_err(|e| JsError::new(&e))? {
+    if let Some(module) = decoders_missing(&bytes) {
         return hand_over(module, &content);
     }
 
-    let mut mesh = file::decode(&bytes).map_err(|e| JsError::new(&format!("{url}: {e}")))?;
+    let requests = if draco.is_undefined() {
+        task::draco_requests(&bytes).map_err(|e| JsError::new(&e))?
+    } else {
+        Vec::new()
+    };
+
+    if !requests.is_empty() {
+        return hand_over_draco(&content, &requests);
+    }
+
+    let mut mesh = gltf::decode(&bytes, &gltf::y_up_to_z_up(), &draco_geometries(&draco)?, &[])
+        .map_err(|e| JsError::new(&format!("{url}: {e}")))?;
     let images = take_images(&mut mesh.images);
 
     output(&mesh.to_words(), images, &formats, false).await
-}
-
-/// A model's file downloaded at a high priority, through the page's request rules
-async fn download_model(url: &str, signal: web_sys::AbortSignal) -> Result<Uint8Array, JsValue> {
-    let request = Request {
-        priority: Priority::High,
-        ..Request::new(url)
-    };
-
-    Browser::new(Some(signal))
-        .fetch(&request)
-        .await
-        .map_err(|e| JsError::new(&format!("isard: {url}: {e}")))?
-        .ok_or_else(|| JsError::new(&format!("isard: {url}: not found")).into())
 }
 
 /// The headers the page adds to its requests by URL prefix (`setRequestHeaders`): `prefixes[i]` with `counts[i]` name
@@ -167,21 +174,18 @@ pub fn set_url_check(check: Option<js_sys::Function>) {
     rules::set_url_check(check);
 }
 
-/// The module that decodes what this one leaves out of a file, None where this one decodes all of it: a SOG file, KTX2
+/// The module built with what this one leaves out of a file, None where this one reads all of it: a SOG file, KTX2
 /// images (`KHR_texture_basisu`, listed in its glTF's `extensionsUsed`: the name searched in the bytes, never a
-/// second reading of its JSON), Draco geometry
-fn decoders_missing(bytes: &[u8]) -> Result<Option<&'static str>, String> {
+/// second reading of its JSON). Draco geometry is the Draco module's (`hand_over_draco`)
+fn decoders_missing(bytes: &[u8]) -> Option<&'static str> {
     if !cfg!(feature = "sog") && task::is_zip(bytes) {
-        return Ok(Some("sog"));
+        return Some("sog");
     }
     if !cfg!(feature = "ktx2") && uses_ktx2(bytes) {
-        return Ok(Some("ktx2"));
-    }
-    if !cfg!(feature = "draco") && !task::draco_requests(bytes)?.is_empty() {
-        return Ok(Some("draco"));
+        return Some("ktx2");
     }
 
-    Ok(None)
+    None
 }
 
 /// Whether a content or a glTF binary names `KHR_texture_basisu` (a JSON document never has images)
@@ -201,19 +205,78 @@ fn hand_over(module: &str, content: &Uint8Array) -> Result<JsValue, JsValue> {
     Ok(out.into())
 }
 
-/// The geometry of a content's Draco primitives, decoded here (`formats::draco`)
-#[cfg(feature = "draco")]
-fn draco_geometries(bytes: &[u8]) -> Result<Vec<draco::Geometry>, JsValue> {
-    task::draco_requests(bytes)
-        .and_then(|requests| requests.iter().map(draco::decode).collect())
-        .map_err(|e| JsError::new(&e).into())
+/// A file handed back with its Draco primitives (`TaskHandOver`, module `draco`), for the Draco module to decode
+fn hand_over_draco(content: &Uint8Array, requests: &[draco::Request]) -> Result<JsValue, JsValue> {
+    let (out, list) = (Object::new(), Array::new());
+
+    set(&out, "module", &"draco".into())?;
+    set(&out, "content", content)?;
+
+    for request in requests {
+        let object = Object::new();
+
+        set(&object, "mesh", &(request.mesh as u32).into())?;
+        set(&object, "primitive", &(request.primitive as u32).into())?;
+        set(&object, "data", &Uint8Array::from(&request.data[..]))?;
+        set(&object, "position", &request.position.into())?;
+        for (key, value) in [("uv", request.uv), ("color", request.color), ("normal", request.normal)] {
+            if let Some(id) = value {
+                set(&object, key, &id.into())?;
+            }
+        }
+        if request.points {
+            set(&object, "points", &true.into())?;
+        }
+        list.push(&object);
+    }
+    set(&out, "requests", &list)?;
+
+    Ok(out.into())
 }
 
-/// None without the Draco decoder: a content that has some is handed over first (`decoders_missing`)
-#[cfg(not(feature = "draco"))]
-#[expect(clippy::unnecessary_wraps, reason = "the same signature as with the Draco decoder")]
-fn draco_geometries(_bytes: &[u8]) -> Result<Vec<isard_graphic_engine::formats::draco::Geometry>, JsValue> {
-    Ok(Vec::new())
+/// The Draco geometries the worker gives back (`DracoGeometry`, from the Draco module), none when undefined
+fn draco_geometries(value: &JsValue) -> Result<Vec<draco::Geometry>, JsValue> {
+    if value.is_undefined() {
+        return Ok(Vec::new());
+    }
+
+    Array::from(value)
+        .iter()
+        .map(|geometry| {
+            let get = |key: &str| Reflect::get(&geometry, &key.into());
+            let index = |key: &str| -> Result<usize, JsValue> {
+                get(key)?
+                    .as_f64()
+                    .map(|v| v as usize)
+                    .ok_or_else(|| JsError::new(&format!("DracoGeometry without {key}")).into())
+            };
+            let floats = |key: &str| -> Result<Vec<f32>, JsValue> {
+                let value = get(key)?;
+
+                if value.is_undefined() {
+                    return Ok(Vec::new());
+                }
+
+                Ok(value.dyn_into::<Float32Array>()?.to_vec())
+            };
+            // Points have no triangles
+            let indices = get("indices")?;
+
+            Ok(draco::Geometry {
+                mesh: index("mesh")?,
+                primitive: index("primitive")?,
+                positions: floats("positions")?,
+                uvs: floats("uvs")?,
+                indices: if indices.is_undefined() {
+                    Vec::new()
+                } else {
+                    indices.dyn_into::<Uint32Array>()?.to_vec()
+                },
+                colors: floats("colors")?,
+                normals: floats("normals")?,
+            })
+        })
+        .collect()
 }
 
 /// A mesh's encoded images taken out, their places left empty (the words then carry their media types only)

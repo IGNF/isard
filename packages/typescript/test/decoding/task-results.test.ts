@@ -14,7 +14,6 @@ import type { TaskReply, TaskRequest } from '../../src/decoding/tasks.ts';
 import {
   bitmap,
   colladaWasm,
-  dracoWasm,
   ktx2Wasm,
   pointsWasm,
   potreeWasm,
@@ -221,8 +220,12 @@ test('each kind of task gives what it gave before the two protocols became one',
     run({ kind: 'tiles3d', input: Uint8Array.of(6) }),
   );
 
-  tiles3dWasm.runModelTask.mockImplementationOnce(async () => ({ module: 'draco', content: Uint8Array.of(1) }));
-  dracoWasm.runModelTask.mockImplementationOnce(async () => words(1n, 6n));
+  tiles3dWasm.runModelTask.mockImplementationOnce(async () => ({
+    module: 'draco',
+    content: Uint8Array.of(1),
+    requests: [{}],
+  }));
+  tiles3dWasm.runModelTask.mockImplementationOnce(async () => words(1n, 6n));
   await record(
     'a glTF binary model with Draco geometry',
     run({ kind: 'model', format: 'glb', url: 'https://example.org/d.glb' }),

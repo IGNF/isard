@@ -1,19 +1,21 @@
 /**
  * The 3D Tiles contents' task as a task worker runs it (`decoding/task-runner.ts`): one call of the 3D Tiles module,
- * which downloads the content, decodes it and prepares its images for the GPU; a content with Draco geometry, KTX2
- * images or a SOG file is handed to the module built with their decoder (loaded with the first such content), which
- * runs the same task on the same bytes. A model's glTF binary goes the same way (`city/worker/models.ts`).
+ * which downloads the content, decodes it and prepares its images for the GPU; a content with KTX2 images or a SOG file
+ * is handed to the module built with their decoder (loaded with the first such content), which runs the same task on
+ * the same bytes; one with Draco geometry comes back with its Draco requests, decoded by the Draco module (the decoder
+ * alone), and the same module runs the task again with their geometry. A model's glTF binary goes the same way
+ * (`city/worker/models.ts`).
  */
 
 import { type Answer, moduleReady, type Running, setModules, textureFormats } from '../../decoding/task-modules.ts';
-import initDraco, * as dracoModule from '../../wasm/isard_draco.js';
+import initDraco, { type DracoGeometry, decodeDraco } from '../../wasm/isard_draco.js';
 import initKtx2, * as ktx2Module from '../../wasm/isard_ktx2.js';
 import initSog, * as sogModule from '../../wasm/isard_sog.js';
-import type { TaskOutput } from '../../wasm/isard_tiles3d.js';
+import type { TaskHandOver, TaskOutput } from '../../wasm/isard_tiles3d.js';
 import initTiles3d, * as tiles3dModule from '../../wasm/isard_tiles3d.js';
 
 /** The 3D Tiles and glTF module, loaded once, given the page's request rules for its downloads */
-const tiles3dReady = (): Promise<unknown> => moduleReady('tiles3d', initTiles3d, tiles3dModule);
+export const tiles3dReady = (): Promise<unknown> => moduleReady('tiles3d', initTiles3d, tiles3dModule);
 
 /** The 3D Tiles module at `url` compiled ahead of the first task (`prepare`) */
 export const prepareTiles3d = (url: string | URL): void => {
@@ -23,33 +25,52 @@ export const prepareTiles3d = (url: string | URL): void => {
 
 /** The 3D Tiles module built with a decoder, by the name a hand-over gives (`TaskHandOver.module`); none downloads */
 const WITH_DECODER = {
-  draco: [initDraco, dracoModule],
   ktx2: [initKtx2, ktx2Module],
   sog: [initSog, sogModule],
 } as const;
 
-/** Task `run` of the 3D Tiles module, run again by the module with the decoder its file needs when handed over */
-export const runTiles3dModule = async (
-  run: 'runTiles3dTask' | 'runModelTask',
-  input: Uint8Array,
-  signal: AbortSignal,
-): Promise<TaskOutput> => {
+/** One run of a task in a build of the 3D Tiles module: `content` handed over, `draco` its Draco geometry */
+type Run = (
+  module: typeof tiles3dModule,
+  content?: Uint8Array,
+  draco?: DracoGeometry[],
+) => Promise<TaskOutput | TaskHandOver>;
+
+/**
+ * Task `run` in the 3D Tiles module, then as its hand-overs ask: in the module with the decoder its file needs, or
+ * again in the same module with the geometry of its Draco requests, decoded by the Draco module
+ */
+const runInModules = async (run: Run): Promise<TaskOutput> => {
   await tiles3dReady();
 
-  const output = await tiles3dModule[run](input, signal, textureFormats());
+  let module = tiles3dModule;
+  let output = await run(module);
 
-  if (!('module' in output)) return output;
+  while ('module' in output) {
+    if (output.module === 'draco') {
+      await moduleReady('draco', initDraco);
+      output = await run(module, output.content, output.requests.map(decodeDraco));
+    } else {
+      const [init, built] = WITH_DECODER[output.module];
 
-  const [init, module] = WITH_DECODER[output.module];
+      await moduleReady(output.module, init);
+      module = built;
+      output = await run(module, output.content);
+    }
+  }
 
-  await moduleReady(output.module, init);
-
-  return (await module[run](input, signal, textureFormats(), output.content)) as TaskOutput;
+  return output;
 };
+
+/** A model's glTF binary (`input`: its format and URL, `content`: the file) in the 3D Tiles module */
+export const runModelInModules = (input: Uint8Array, content: Uint8Array): Promise<TaskOutput> =>
+  runInModules((module, _, draco) => module.runModelTask(input, textureFormats(), content, draco));
 
 /** A 3D Tiles content's task (`Tiles3dTask`): its words and its tile's images, transferred */
 export const runTiles3d = async (input: Uint8Array<ArrayBuffer>, { signal }: Running): Promise<Answer> => {
-  const { words, images, transfer } = await runTiles3dModule('runTiles3dTask', input, signal);
+  const { words, images, transfer } = await runInModules((module, content, draco) =>
+    module.runTiles3dTask(input, signal, textureFormats(), content, draco),
+  );
 
   return [{ task: 'tiles3d', words, attached: images }, transfer];
 };

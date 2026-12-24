@@ -10,7 +10,7 @@ repository.workspace = true
 description = "The 3D Tiles module (isard_tiles3d_bg.wasm): a 3D tile's content task and a model's glTF binary run in the decoding workers in one call, downloaded, decoded and their images prepared for the GPU"
 
 # One WebAssembly file, built by scripts/build/build.ts and loaded by the decoding workers with their first tile; the
-# Draco, KTX2 and SOG modules (`bindings/{draco,ktx2,sog}`) are this one with their decoders, its rlib
+# KTX2 and SOG modules (`bindings/{ktx2,sog}`) are this one with their decoders, its rlib
 [lib]
 crate-type = ["cdylib", "rlib"]
 path = "src/tiles3d.rs"
@@ -32,10 +32,8 @@ wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3.106", features = ["AbortSignal", "Blob", "BlobPropertyBag", "ImageBitmap"] }
 
 [features]
-# Draco geometry decoded (draco-core): the Draco module's
-draco = ["isard-layers/draco"]
-# KTX2 images transcoded (basisu), with Draco geometry: the KTX2 module's
-ktx2 = ["draco", "isard-graphic-engine/ktx2", "dep:isard-rhi"]
+# KTX2 images transcoded (basisu): the KTX2 module's (Draco geometry is the Draco module's, `bindings/draco`)
+ktx2 = ["isard-graphic-engine/ktx2", "dep:isard-rhi"]
 # SOG files of Gaussian splats read (their WebP images decoded): the SOG module's only
 sog = ["isard-layers/sog"]
 

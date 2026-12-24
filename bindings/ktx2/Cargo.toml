@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "The KTX2 module (isard_ktx2_bg.wasm): the 3D Tiles module with KTX2 images transcoded (basisu) and Draco geometry decoded, loaded by the decoding workers with the first file that has KTX2 images"
+description = "The KTX2 module (isard_ktx2_bg.wasm): the 3D Tiles module with KTX2 images transcoded (basisu), loaded by the decoding workers with the first file that has KTX2 images"
 
 [lib]
 crate-type = ["cdylib"]

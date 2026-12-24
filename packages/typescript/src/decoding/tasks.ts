@@ -53,10 +53,10 @@ export interface DecodedImage {
 export interface TaskModules {
   /** `isard_tiles3d_bg.wasm`: 3D Tiles contents, glTF binaries, downloaded, decoded, their images prepared */
   tiles3d: string;
-  /** `isard_draco_bg.wasm`: the 3D Tiles module with Draco geometry decoded, for the files it hands over */
+  /** `isard_draco_bg.wasm`: Draco geometry decoded (the decoder alone), for the Draco requests the 3D Tiles module
+   * hands over */
   draco: string;
-  /** `isard_ktx2_bg.wasm`: the 3D Tiles module with KTX2 images transcoded and Draco geometry, for the files it hands
-   * over */
+  /** `isard_ktx2_bg.wasm`: the 3D Tiles module with KTX2 images transcoded, for the files it hands over */
   ktx2: string;
   /** `isard_collada_bg.wasm`: a COLLADA model */
   collada: string;
