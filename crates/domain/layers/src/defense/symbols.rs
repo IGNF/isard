@@ -121,9 +121,18 @@ fn layout(sidc: &str, fields: &Fields, fault: Option<Fault>) -> Option<Layout> {
         Sidc::Digits(code) => digit_parts(tables, &code)?,
     };
     // The fields are placed by the frame's box (milsymbol's base geometry), its middle when there is no frame
-    let frame = parts[0].as_ref().map_or([None; 4], |frame| frame.bounds).map(|side| side.unwrap_or(100.0));
+    let frame = parts[0]
+        .as_ref()
+        .map_or([None; 4], |frame| frame.bounds)
+        .map(|side| side.unwrap_or(100.0));
     let [frame_part, icon, modifier, letter] = parts;
-    let mut parts = [frame_part, icon, modifier, letter, amplifiers::part(fields, kind, frame)];
+    let mut parts = [
+        frame_part,
+        icon,
+        modifier,
+        letter,
+        amplifiers::part(fields, kind, frame),
+    ];
 
     if let Some(fault) = fault {
         fault.spoil(&mut parts)?;

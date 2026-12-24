@@ -9,9 +9,13 @@
 //! what the other image shows within one pixel around it (`apart`); what is left is counted, and a symbol passes
 //! with very few pixels left (`STRONG_TOLERANCE`, `FAINT_TOLERANCE`).
 //!
+//! Some cases carry fields (designation, higher formation, quantity…), written around the frame: the image is
+//! wider for them, its anchor the same point of the symbol, and their letters are compared as the rest.
+//!
 //! The second test shows what this comparison catches: it draws the same codes with a fault made on purpose (a
 //! shape of the icon left out, a letter, the modifier, a fill of another affiliation's color, the frame of another
-//! affiliation or of another status) and requires each to be refused.
+//! affiliation or of another status, a field left out or written on the next line) and requires each to be
+//! refused.
 
 use isard_layers::defense::symbols::{self, Fault, SymbolImage};
 use serde::Deserialize;
@@ -117,8 +121,9 @@ const FAINT: f64 = 32.0;
 /// rasterizers' difference: 3 of the 1 054 shapes of the recorded icons are that small (and 4 are hidden)
 const STRONG_TOLERANCE: usize = 13;
 
-/// The pixels of a symbol allowed a faint difference: 18 at worst on the recorded codes (the outline of letters
-/// that are stroked), 508 at least for a fill of another affiliation's color
+/// The pixels of a symbol allowed a faint difference: 19 at worst on the recorded codes (the edges of the fields'
+/// letters, 18 for the outline of an icon's letters that are stroked), 508 at least for a fill of another
+/// affiliation's color. A field left out leaves 240 strong pixels at least, a field on the next line 280
 const FAINT_TOLERANCE: usize = 27;
 
 /// The mean difference of a symbol's pixels allowed, over its four channels premultiplied, out of 255, without
@@ -348,8 +353,8 @@ fn faulty(case: &Case, size: f64) -> Vec<(&'static str, SymbolImage)> {
 }
 
 /// The faults are made on one recorded code in this many, in turn through the affiliations, the statuses and the
-/// modifiers as the codes were recorded: 163 codes and 1 082 faults, 20 s unoptimized. With 1, every code and 3 191
-/// faults, three times as long: the figures given with the tolerances are those, none let through either
+/// modifiers as the codes were recorded, and on every code with fields: 1 295 faults, 40 s unoptimized. With 1,
+/// every code, three times as long: the figures given with the tolerances are those, none let through either
 const ONE_CODE_IN: usize = 3;
 
 /// What became of a kind of fault over the recorded codes
@@ -374,7 +379,10 @@ fn a_symbol_drawn_with_a_fault_is_refused() {
     let mut tallies: BTreeMap<&str, Tally> = BTreeMap::new();
 
     // Every case with fields, and one code in `ONE_CODE_IN` of the others
-    let cases = reference.drawn().enumerate().filter(|(index, case)| index % ONE_CODE_IN == 0 || !case.fields.is_empty());
+    let cases = reference
+        .drawn()
+        .enumerate()
+        .filter(|(index, case)| index % ONE_CODE_IN == 0 || !case.fields.is_empty());
 
     for (_, case) in cases {
         let ours = symbols::image(&case.sidc, reference.size, &case.fields()).unwrap();

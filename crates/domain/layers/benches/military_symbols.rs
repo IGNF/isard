@@ -16,7 +16,8 @@ const PLATOON: &str = "SFGPUCI----D---";
 const WITH_LETTERS: &str = "SHGPUUP---AH---";
 
 /// A platoon's fields: its designation, its higher formation, a comment and a date and time
-const FIELDS: &str = r#"{"uniqueDesignation":"1-2","higherFormation":"3/7 INF","staffComments":"RELIEF","dtg":"241200ZDEC26"}"#;
+const FIELDS: &str =
+    r#"{"uniqueDesignation":"1-2","higherFormation":"3/7 INF","staffComments":"RELIEF","dtg":"241200ZDEC26"}"#;
 
 /// The symbols' size: 30 CSS pixels on a screen of ratio 2
 const SIZE: f64 = 60.0;

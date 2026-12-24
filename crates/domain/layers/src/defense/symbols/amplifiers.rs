@@ -135,7 +135,11 @@ type Lines = [String; 5];
 fn lines(fields: &Fields, kind: Kind) -> (Lines, Lines) {
     let (mut left, mut right) = (Lines::default(), Lines::default());
     let one = |name| fields.get(name).to_owned();
-    let dimension = if kind.letters { Dimension::Ground } else { kind.dimension };
+    let dimension = if kind.letters {
+        Dimension::Ground
+    } else {
+        kind.dimension
+    };
 
     match dimension {
         Dimension::Ground => {
