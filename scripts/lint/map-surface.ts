@@ -1,5 +1,5 @@
 /**
- * `map.ts` a thin hand-written shell (decision D2, `.claude/notes/2026-12-23-slice-27-table.md`): what is a
+ * `map.ts` a thin hand-written shell (`docs/contribute/target.md`): what is a
  * declaration (a setting, a camera call, a reading, an event) is declared in Rust and generated into `GeoMapApi`
  * (`map.api.ts`); `GeoMap` keeps only what has no Rust equivalent. A public method of `GeoMap` (neither `private` nor
  * `protected`) outside the list below fails, and so does a name of the list `map.ts` no longer has: the list only
