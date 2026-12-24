@@ -59,7 +59,8 @@ import { type FollowedLayer, type FollowedWfs, WfsFollow } from './map/follow.ts
 import { FrameLoop, type Step } from './map/frame-loop.ts';
 import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import type { InScene, SceneHost } from './map/in-scene.ts';
-import { addSpec, type DescribedLayer, type LayerSpec, type Loaded, loadAll, loadSpec } from './map/layer-spec.ts';
+import { addSpec, type LayerSpec } from './map/layer-descriptions.api.ts';
+import { type DescribedLayer, type Loaded, loadAll, loadSpec } from './map/layer-spec.ts';
 import { mapModule } from './map/module.ts';
 import { OverlayHost } from './map/overlay-host.ts';
 import { type QualitySettings, QualityWatch, qualitySettings, startLevel } from './map/quality.ts';
@@ -117,7 +118,7 @@ import { onRequestRules, sendRules } from './util/requests.ts';
 import { LayerRank, MapChange, MapModel } from './wasm/isard_map.js';
 import type { Camera, Engine, LabelAtlases, PickHit, RasterLayerStats } from './wasm/isard_webgpu.js';
 
-export type { LayerSpec } from './map/layer-spec.ts';
+export type { LayerSpec } from './map/layer-descriptions.api.ts';
 
 /** Where a map of the Earth opens without a camera given: Saint-Mandé, the IGN's home, its streets in view; of another
  * body, all of it */

@@ -391,6 +391,7 @@
       "api": {
         "class": true,
         "map_layer": true,
+        "description": "pins",
         "method": "addPins",
         "options": "PinOptions",
         "deps": "owner: GeoMap",

@@ -9,6 +9,7 @@
     class,
     map_layer,
     method = "addModels",
+    description = "models",
     options = "ModelOptions",
     deps = "map: GeoMap",
     engine_add = "addModels",

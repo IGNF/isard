@@ -12,6 +12,7 @@
     class,
     map_layer,
     method = "addPointCloud",
+    description = "pointcloud",
     options = "PointCloudOptions",
     deps = "map: GeoMap",
     engine_add = "addPointCloud",

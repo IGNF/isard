@@ -9,6 +9,7 @@
     class,
     map_layer,
     method = "addTiles3d",
+    description = "tiles3d",
     options = "Tiles3dOptions",
     deps = "map: GeoMap",
     engine_add = "addTiles3d",
@@ -38,7 +39,7 @@ impl Tiles3dLayer {
     /// Gaussian splats of one file (a SOG), placed by hand (see `SplatsOptions`): a scene captured in its own axes set
     /// at a position on the globe, turned and scaled; drawn as the splats of 3D Tiles are, blended over the scene; under
     /// `before` if given. A layer of one tile, the file its content and the placement its transform (`city::splats`)
-    #[api(adds, options = "SplatsOptions", convert = "splatsOptions")]
+    #[api(adds, options = "SplatsOptions", convert = "splatsOptions", description = "splats")]
     fn add_splats(options: SplatsOptions) {}
 
     /// A raster layer draped on its meshes, its roofs by default (see `Drape`); undefined: none

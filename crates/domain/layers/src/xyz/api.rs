@@ -10,6 +10,7 @@
     class,
     map_layer,
     method = "addRaster",
+    description = "raster",
     options = "RasterOptions",
     deps = "map: GeoMap",
     engine_add = "addRaster",

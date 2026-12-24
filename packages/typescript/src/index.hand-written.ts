@@ -88,6 +88,7 @@ export type { Effect, EffectOptions } from './map/effect.ts';
 export type { FollowedLayer, FollowedWfs } from './map/follow.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
 export type { InScene, SceneHost } from './map/in-scene.ts';
+export type { HandWrittenLayerSpec } from './map/layer-descriptions.hand-written.ts';
 export type {
   DescribedLayer,
   FeatureType,
@@ -97,7 +98,7 @@ export type {
   WithDataUrl,
 } from './map/layer-spec.ts';
 export type { MapXRSession, XROptions, XRPlacement, XRSelectEvent } from './map/xr.ts';
-export { GeoMap, type LayerSpec } from './map.ts';
+export { GeoMap } from './map.ts';
 export type { GroundOptions, GroundTexture, GroundUniform } from './relief/ground.ts';
 export { GroundLayer } from './relief/ground.ts';
 export { interpolate } from './style/feature-values.ts';

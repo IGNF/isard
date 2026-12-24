@@ -5,61 +5,17 @@
  */
 
 import type { Layer } from '../layers/layers.ts';
-import {
-  FEATURE_LAYER_CREATION_KEYS,
-  FEATURE_LAYER_OWN_SETTERS,
-  FEATURE_LAYER_STYLE_KEYS,
-} from '../map/feature-layers.api.ts';
+import { LAYER_CREATION_KEYS, LAYER_OWN_SETTERS, LAYER_STYLE_KEYS } from '../map/layer-descriptions.api.ts';
+import { HAND_WRITTEN_OWN_KEYS, setHandWritten } from '../map/layer-descriptions.hand-written.ts';
 import type { GeoMap, LayerSpec } from '../map.ts';
 
 /** A layer as a binding describes it: the options of `map.add`, and the values of its features or nodes
  * (`setValues`: what colors them by a ramp) */
 export type BoundLayerSpec<P = Record<string, unknown>> = LayerSpec<P> & { values?: Float32Array };
 
-/** The keys `setStyle` takes, by layer type; `'all'`: every key but the data (the feature layers) */
-const STYLE_KEYS: Record<LayerSpec['type'], 'all' | ReadonlySet<string>> = {
-  ...FEATURE_LAYER_STYLE_KEYS,
-  raster: new Set(['opacity', 'saturation']),
-  network: new Set(['width', 'max', 'contour', 'opacity', 'halo', 'haloOpacity', 'ramp', 'unreachedColor', 'fade']),
-  tiles3d: new Set(['maxScreenSpaceError', 'opacity', 'pointSize', 'color', 'featureColor', 'time']),
-  pointcloud: new Set([
-    'colorBy',
-    'pointSize',
-    'maxPointSize',
-    'sizeMode',
-    'shape',
-    'edl',
-    'classifications',
-    'elevationRange',
-    'elevationRamp',
-    'intensityRange',
-    'maxScreenSpaceError',
-    'pointBudget',
-  ]),
-  models: new Set(),
-  trees: new Set(),
-  splats: new Set(),
-  ground: new Set(),
-  shader: new Set(),
-  flow: new Set(['colors', 'width', 'opacity', 'height', 'speed', 'density']),
-  streetWind: new Set(['colors', 'width', 'opacity', 'height', 'speed', 'density']),
-};
-
-/** Keys a layer takes at its creation only, by layer type: a change makes it anew (whatever its style keys say) */
-const CREATION_KEYS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = { ...FEATURE_LAYER_CREATION_KEYS };
-
-/** Keys a layer takes by a method of its own, by layer type */
-const OWN_SETTERS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
-  ...FEATURE_LAYER_OWN_SETTERS,
-  raster: new Set(['mask']),
-  network: new Set(['costs', 'edgeWidths', 'values']),
-  tiles3d: new Set(['facades', 'drape']),
-  models: new Set(['instances', 'altitudeReference', 'drape', 'animation']),
-  ground: new Set(['uniforms', 'textures']),
-  shader: new Set(['uniforms', 'textures', 'attributes', 'indices', 'vertices', 'instances', 'anchor', 'altitude']),
-  flow: new Set(['field', 'fields', 'time', 'playing']),
-  streetWind: new Set(['wind', 'playing']),
-};
+/** Whether a layer of a type takes a key by a setter of its own */
+const isOwn = (type: LayerSpec['type'], key: string): boolean =>
+  LAYER_OWN_SETTERS[type]?.[key] !== undefined || HAND_WRITTEN_OWN_KEYS[type]?.has(key) === true;
 
 /** The keys of a description and their values */
 const fields = (spec: BoundLayerSpec): Map<string, unknown> => new Map(Object.entries(spec));
@@ -88,8 +44,7 @@ export const layerChange = (
 
   const before = fields(prev);
   const after = fields(next);
-  const styleKeys = STYLE_KEYS[next.type];
-  const own = OWN_SETTERS[next.type];
+  const styleKeys = LAYER_STYLE_KEYS[next.type];
   const change: Extract<LayerChange, { rebuild: false }> = { rebuild: false, style: {}, own: {} };
   const keys = [...new Set([...before.keys(), ...after.keys()])].filter(
     (key) => key !== 'type' && !same(before.get(key), after.get(key)),
@@ -97,98 +52,42 @@ export const layerChange = (
 
   if (keys.length === 0) return undefined;
 
-  const creation = CREATION_KEYS[next.type];
+  const creation = LAYER_CREATION_KEYS[next.type];
   const isStyle = (key: string) =>
     key !== 'before' && !creation?.has(key) && (styleKeys === 'all' || styleKeys.has(key));
 
   // A style or setting taken away: the layer goes back to its defaults, as made anew
-  if (keys.some((key) => !after.has(key) || !(own?.has(key) || isStyle(key)))) return { rebuild: true };
+  if (keys.some((key) => !after.has(key) || !(isOwn(next.type, key) || isStyle(key)))) return { rebuild: true };
   keys.forEach((key) => {
-    if (own?.has(key)) change.own[key] = after.get(key);
+    if (isOwn(next.type, key)) change.own[key] = after.get(key);
     else change.style[key] = after.get(key);
   });
 
   return change;
 };
 
-/** The methods a change calls on a layer, those of its type */
-type Setter =
-  | 'setStyle'
-  | 'setFacades'
-  | 'setDrape'
-  | 'setMask'
-  | 'setAnimation'
-  | 'setData'
-  | 'setFilter'
-  | 'setValues'
-  | 'setCosts'
-  | 'setEdgeWidths'
-  | 'setInstances'
-  | 'setUniform'
-  | 'setTexture'
-  | 'setAttribute'
-  | 'setIndices'
-  | 'setCounts'
-  | 'setAnchor'
-  | 'setField'
-  | 'setFields'
-  | 'setTime'
-  | 'setPlaying'
-  | 'setWind';
-
-/** Calls a setter of the layer, if its type has it */
-const set = (layer: Layer, setter: Setter, ...args: unknown[]): void => {
+/** Calls a setter of the layer, if its class has it */
+const set = (layer: Layer, setter: string, ...args: unknown[]): void => {
   const method: unknown = Reflect.get(layer, setter);
 
   if (typeof method === 'function') method.apply(layer, args);
 };
 
-/** Applies a change that keeps the layer (`rebuild: false`) */
+/** Applies a change that keeps the layer (`rebuild: false`): each key by its setter (a value given undefined by the
+ * setter's fallback), then the style */
 export const applyLayerChange = (
   layer: Layer,
   next: BoundLayerSpec,
   change: Extract<LayerChange, { rebuild: false }>,
 ): void => {
-  const spec = fields(next);
-  const own = change.own;
+  const setters = LAYER_OWN_SETTERS[next.type] ?? {};
 
-  if ('data' in own) set(layer, 'setData', own.data);
-  if ('filter' in own) set(layer, 'setFilter', own.filter);
-  if ('values' in own) set(layer, 'setValues', own.values);
-  if ('field' in own) set(layer, 'setField', own.field);
-  if ('fields' in own) set(layer, 'setFields', own.fields, spec.get('time'));
-  else if ('time' in own) set(layer, 'setTime', own.time);
-  if ('playing' in own) set(layer, 'setPlaying', own.playing ?? true);
-  if ('wind' in own) set(layer, 'setWind', own.wind ?? [3, 2]);
-  if ('costs' in own) set(layer, 'setCosts', own.costs);
-  if ('edgeWidths' in own) set(layer, 'setEdgeWidths', own.edgeWidths);
-  if ('instances' in own || 'altitudeReference' in own) {
-    set(layer, 'setInstances', spec.get('instances'), spec.get('altitudeReference'));
-  }
-  if ('uniforms' in own) {
-    Object.entries(own.uniforms ?? {}).forEach(([name, value]) => {
-      set(layer, 'setUniform', name, value);
-    });
-  }
-  if ('textures' in own) {
-    Object.entries(own.textures ?? {}).forEach(([name, texture]) => {
-      set(layer, 'setTexture', name, texture);
-    });
-  }
-  if ('attributes' in own) {
-    Object.entries(own.attributes ?? {}).forEach(([name, attribute]) => {
-      set(layer, 'setAttribute', name, attribute);
-    });
-  }
-  if ('indices' in own) set(layer, 'setIndices', own.indices);
-  if ('vertices' in own || 'instances' in own) {
-    set(layer, 'setCounts', { vertices: spec.get('vertices'), instances: spec.get('instances') });
-  }
-  if ('anchor' in own || 'altitude' in own) set(layer, 'setAnchor', spec.get('anchor'), spec.get('altitude'));
-  if ('facades' in own) set(layer, 'setFacades', own.facades ?? false);
-  if ('drape' in own) set(layer, 'setDrape', own.drape);
-  if ('mask' in own) set(layer, 'setMask', own.mask);
-  if ('animation' in own) set(layer, 'setAnimation', own.animation);
+  Object.entries(change.own).forEach(([key, value]) => {
+    const [setter, fallback] = setters[key] ?? [];
+
+    if (setter) set(layer, setter, value ?? fallback);
+  });
+  if (HAND_WRITTEN_OWN_KEYS[next.type]) setHandWritten(layer, fields(next), change.own);
   if (Object.keys(change.style).length > 0) set(layer, 'setStyle', change.style);
 };
 
