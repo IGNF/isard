@@ -47,23 +47,22 @@
   },
   "a COLLADA model": {
     "words": ["0", "0"],
+    "attached": [],
     "transferred": 1
+  },
+  "a COLLADA model with textures, its module given": {
+    "url": "https://example.org/models/a.dae",
+    "content": [1, 2, 3],
+    "images": {
+      "a.png": "blob:https://example.org/given"
+    }
   },
   "a COLLADA model with textures": {
     "words": ["4", "2"],
+    "attached": [],
     "transferred": 1
   },
-  "a COLLADA model with textures, fetched": [
-    "blob:https://example.org/given",
-    "https://example.org/models/a.dae",
-    "https://example.org/models/missing.png",
-    "https://example.org/models/tex/b.png"
-  ],
-  "a COLLADA model with textures, its textures": {
-    "a.png": [7],
-    "tex/b.png": [8, 9],
-    "missing.png": []
-  },
+  "a COLLADA model with textures, fetched": ["https://example.org/models/a.dae"],
   "a point cloud's node": {
     "words": ["5"],
     "transferred": 1

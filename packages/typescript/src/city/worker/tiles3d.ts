@@ -63,7 +63,7 @@ const runInModules = async (run: Run): Promise<TaskOutput> => {
   return output;
 };
 
-/** A model's glTF binary (`input`: its format and URL, `content`: the file) in the 3D Tiles module */
+/** A model's glTF binary (`input`: its URL, `content`: the file) in the 3D Tiles module */
 export const runModelInModules = (input: Uint8Array, content: Uint8Array): Promise<TaskOutput> =>
   runInModules((module, _, draco) => module.runModelTask(input, textureFormats(), content, draco));
 

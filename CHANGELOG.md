@@ -100,6 +100,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A COLLADA model runs in one call of the COLLADA module in the decoding workers (slice 27.2d), as natively
+  (`city::models::file::decode_collada`, one implementation): the module downloads its textures through the `Fetch`
+  port, side by side (each at the URL the page gave for its path, else next to the document; one that fails is left
+  out, its material taking its color), decodes the document and decodes its images by `createImageBitmap` in the
+  worker (before: by the page, one after the other, on the main thread); a texture that does not decode is null,
+  said in the console. The document itself is still downloaded by the worker while the module loads. The module's
+  exports `colladaImages` and `decodeCollada` become `runColladaTask` (internal). A model layer's task is now named
+  by its file's format (`glb`, `collada`, `ifc`, `ModelFormat::name`) and its input is the file's URL: the worker
+  picks the module from the name, and `readModelInput` is gone.
 - A 3D Tiles content's task and a model layer's glTF binary run in one call of the 3D Tiles module in the decoding
   workers (slice 27.2c): `runTiles3dTask` downloads the content through the `Fetch` port, and both decode the file and
   prepare its images for the GPU in Rust (`createImageBitmap` through `isard_system::web::images`, straight alpha and

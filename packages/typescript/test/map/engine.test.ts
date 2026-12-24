@@ -12,7 +12,8 @@ const { frames, downloads, fetchMock, gpu, create, loseDevice, restoreDevice } =
 const { TaskPool } = await import('../../src/decoding/task-pool.ts');
 
 /** A model task's input as the engine writes it (`ModelFormat::task_input`) */
-const modelInput = (format: string, url: string) => new TextEncoder().encode(`${format} ${url}`);
+/** A model task's input: its file's URL */
+const modelInput = (url: string) => new TextEncoder().encode(url);
 
 describe('loading the engine', () => {
   // First in the file: a successful load is kept for the page
@@ -72,9 +73,9 @@ describe('loading the engine', () => {
     const host = engine.last('setTasks')?.[0] as TaskHost;
 
     tiles3dWasm.runModelTask.mockImplementationOnce(async () => taskOutput(3n));
-    host.start('model', 7, modelInput('glb', 'https://example.org/model.glb'));
+    host.start('glb', 7, modelInput('https://example.org/model.glb'));
     for (let i = 0; i < 100 && !engine.last('taskArrived'); i += 1) await new Promise((r) => setTimeout(r, 0));
-    expect(engine.last('taskArrived')).toEqual(['model', 7, BigUint64Array.of(3n), [], true]);
+    expect(engine.last('taskArrived')).toEqual(['glb', 7, BigUint64Array.of(3n), [], true]);
     expect(engine.args('taskFailed')).toEqual([]);
   });
 
@@ -86,7 +87,7 @@ describe('loading the engine', () => {
       .mockImplementationOnce(async () => taskOutput(1n))
       .mockImplementationOnce(async () => taskOutput(2n));
     hosts.forEach((host, i) => {
-      host.start('model', 5, modelInput('glb', `https://example.org/${i}.glb`));
+      host.start('glb', 5, modelInput(`https://example.org/${i}.glb`));
     });
     for (let i = 0; i < 100 && maps.some(({ engine }) => !engine.last('taskArrived')); i += 1) {
       await new Promise((r) => setTimeout(r, 0));
@@ -104,12 +105,12 @@ describe('loading the engine', () => {
 
     // Cancelled while its file is decoded: the decoded model arrives all the same
     tiles3dWasm.runModelTask.mockImplementationOnce(async () => {
-      host.cancel('model', 3);
+      host.cancel('glb', 3);
       decoded = true;
 
       return taskOutput(0n);
     });
-    host.start('model', 3, modelInput('glb', 'https://example.org/gone.glb'));
+    host.start('glb', 3, modelInput('https://example.org/gone.glb'));
     for (let i = 0; i < 100 && !decoded; i += 1) await new Promise((r) => setTimeout(r, 0));
     await new Promise((r) => setTimeout(r, 0));
     expect(decoded).toBe(true);
@@ -162,17 +163,17 @@ describe('loading the engine', () => {
       engines: { ifcProperties: (layer: number, element: number) => Promise<unknown> };
     };
 
-    host.start('model', 8, modelInput('ifc', url));
+    host.start('ifc', 8, modelInput(url));
     for (let i = 0; i < 100 && engine.args('taskArrived').length < 2; i += 1) {
       await new Promise((r) => setTimeout(r, 0));
     }
     expect(engine.args('taskArrived')).toEqual([
-      ['model', 8, new BigUint64Array(2), { storey: 0, summary: '{"storeys":[],"elements":[]}' }, false],
-      ['model', 8, new BigUint64Array(2), { storey: 1 }, true],
+      ['ifc', 8, new BigUint64Array(2), { storey: 0, summary: '{"storeys":[],"elements":[]}' }, false],
+      ['ifc', 8, new BigUint64Array(2), { storey: 1 }, true],
     ]);
     expect(await engines.ifcProperties(8, 3)).toEqual({ Attributes: { Name: 'element 3' } });
     expect(await engines.ifcProperties(9, 3)).toEqual({});
-    host.forget('model', 8);
+    host.forget('ifc', 8);
     for (let i = 0; i < 100 && ifcWasm.free.mock.calls.length === 0; i += 1) await new Promise((r) => setTimeout(r, 0));
     expect(ifcWasm.free).toHaveBeenCalledTimes(1);
     expect(await engines.ifcProperties(8, 3)).toEqual({});
