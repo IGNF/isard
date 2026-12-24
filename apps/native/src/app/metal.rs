@@ -2228,7 +2228,12 @@ mod tests {
                 .frame(((WIDTH, HEIGHT), 1.0), Output::ReadBack(&mut pixels))
                 .expect("a frame");
         }
-        compare_with(&pixels, "tactical.png", "Metal");
+        compare_with(
+            &pixels,
+            "tactical.png",
+            "Metal",
+            super::super::tactical::tests::TACTICAL_MAX_DIFF,
+        );
     }
 
     /// The same events through the same controls (`super::controls`) move the camera on Metal as on wgpu: a drag, a

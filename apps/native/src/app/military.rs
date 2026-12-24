@@ -222,11 +222,12 @@ pub(crate) mod tests {
     /// Compares a frame (`WIDTH` × `HEIGHT` RGBA pixels) with `data/military.png` as the engine's native pictures are
     /// (pixelmatch's color distance, the same threshold and share of pixels)
     pub(crate) fn compare(pixels: &[u8], backend: &str) {
-        compare_with(pixels, "military.png", backend);
+        compare_with(pixels, "military.png", backend, MAX_DIFF);
     }
 
-    /// Compares a frame (`WIDTH` × `HEIGHT` RGBA pixels) with the picture `name` of `data/`, as `compare` does
-    pub(crate) fn compare_with(pixels: &[u8], name: &str, backend: &str) {
+    /// Compares a frame (`WIDTH` × `HEIGHT` RGBA pixels) with the picture `name` of `data/`, as `compare` does, past
+    /// `max_diff` of its pixels apart
+    pub(crate) fn compare_with(pixels: &[u8], name: &str, backend: &str, max_diff: f64) {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data").join(name);
         let baseline = image::open(&path)
             .unwrap_or_else(|_| panic!("data/{name} (ISARD_NATIVE_UPDATE=1)"))
@@ -243,7 +244,7 @@ pub(crate) mod tests {
         assert_eq!(baseline.dimensions(), (WIDTH, HEIGHT));
         assert_eq!(pixels.len(), baseline.as_raw().len(), "{backend}: the frame's size");
         assert!(
-            differing as f64 / f64::from(WIDTH * HEIGHT) <= MAX_DIFF,
+            differing as f64 / f64::from(WIDTH * HEIGHT) <= max_diff,
             "{backend}: {differing} pixels differ from data/{name}"
         );
     }

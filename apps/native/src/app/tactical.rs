@@ -217,6 +217,11 @@ fn feature_of_parts(offsets: &[u32]) -> Vec<u32> {
 pub(crate) mod tests {
     use super::*;
     use crate::app::military::tests::compare_with;
+
+    /// The share of pixels apart past which the tactical picture differs: its labels' glyph edges and its dashes are
+    /// drawn a little differently by the Linux runners' Vulkan than by the Mac that recorded it (0.51 % apart there,
+    /// #785), above the scenes' 0.5 %; a missing graphic or label leaves several percent
+    pub(crate) const TACTICAL_MAX_DIFF: f64 = 0.01;
     use isard_map::camera::Pose;
     use isard_map::navigation::Movement;
     use isard_test_scenes::{CENTER, HEIGHT, WIDTH};
@@ -331,6 +336,6 @@ pub(crate) mod tests {
 
             return;
         }
-        compare_with(frame.pixels(), "tactical.png", "wgpu");
+        compare_with(frame.pixels(), "tactical.png", "wgpu", TACTICAL_MAX_DIFF);
     }
 }
