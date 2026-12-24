@@ -438,6 +438,10 @@ pub fn list_draws<'a>(
         Into::Page { first } => first,
     };
 
+    let layers = at;
+    // In a page, the sublayers past `s` whose fills went into sublayer `s`'s draws (`fill_run`)
+    let mut merged_until = 0;
+
     for (s, at) in at.iter().enumerate() {
         // Each part of a sublayer its own runs: its stencil prepared anew (`DrawList::split`)
         list.split();
@@ -459,13 +463,34 @@ pub fn list_draws<'a>(
 
         match (at.kind, translucency, into) {
             (_, None, _) | (Kind::Fill, _, Into::Frame) | (Kind::Circle | Kind::Extrusion, _, Into::Page { .. }) => {}
+            // Drawn with the first sublayer's draws, its slot the same
+            (Kind::Fill, Some(_), Into::Page { .. }) if s < merged_until => {}
+            // With the fills of the sublayers after it drawn with the same slots, a draw a tile for all of them where
+            // their triangles follow each other (fills are cut to their tile: no tile's covers another's)
             (Kind::Fill, Some(_), Into::Page { .. }) => {
-                for tile in tiles.clone().filter(|t| t.fills_shown(s, moved)) {
-                    list.push(
-                        Material::TileFills { under: at.under },
-                        (Handle(tile.node), own),
-                        &[tile.uploaded.sublayer_fills(s)],
-                    );
+                merged_until = fill_run((layers, shows), tiles, s);
+
+                for tile in tiles.clone() {
+                    let mut span: Option<(u32, u32)> = None;
+
+                    for k in s..merged_until {
+                        let range = tile.uploaded.sublayer_fills(k);
+
+                        if range.1 <= range.0 || !tile.fills_shown(k, moved) {
+                            continue;
+                        }
+                        span = match span {
+                            Some((first, end)) if end == range.0 => Some((first, range.1)),
+                            Some(done) => {
+                                list.push(Material::TileFills { under: at.under }, (Handle(tile.node), own), &[done]);
+                                Some(range)
+                            }
+                            None => Some(range),
+                        };
+                    }
+                    if let Some(done) = span {
+                        list.push(Material::TileFills { under: at.under }, (Handle(tile.node), own), &[done]);
+                    }
                 }
             }
             (Kind::Line, Some(translucent), Into::Page { .. }) => lines(list, Material::TileLines { translucent }, own),
@@ -517,6 +542,38 @@ pub fn list_draws<'a>(
             .filter(|&pass| list.runs().any(|(material, _)| material.passes().has(pass)))
             .fold(Passes::NONE, Passes::with);
     }
+}
+
+/// The end of the run of fill sublayers from `s` drawn into a page with sublayer `s`'s slots: shown, at the same
+/// opacity, over the raster layers' features or not alike (`under`), none moved (`own_slots`: a fill's slot is then the
+/// frame's alone, its feature slot its opacity's), and none but the last with outlines in a tile (drawn after its
+/// fills, under the next sublayer's)
+fn fill_run<'a>(
+    (at, shows): (&[LayerAtZoom], &[(bool, bool)]),
+    tiles: &(impl Iterator<Item = DrawnTile<'a>> + Clone),
+    s: usize,
+) -> usize {
+    let still = [0.0_f32.to_bits(); 2];
+    let same = |k: usize| {
+        at[k].kind == Kind::Fill
+            && shows.get(k).is_some_and(|&(shows, _)| shows)
+            && at[k].under == at[s].under
+            && at[k].opacity.to_bits() == at[s].opacity.to_bits()
+            && at[k].translate.map(f32::to_bits) == still
+    };
+    let outlined = |k: usize| tiles.clone().any(|tile| tile.lines_shown(k, false).is_some());
+
+    if !same(s) {
+        return s + 1;
+    }
+
+    let mut end = s + 1;
+
+    while end < at.len() && same(end) && !outlined(end - 1) {
+        end += 1;
+    }
+
+    end
 }
 
 #[cfg(test)]
