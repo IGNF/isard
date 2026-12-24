@@ -59,7 +59,8 @@ const featureLayers = (api: Api, model: Model): string =>
 const KEPT = '{key: value for key, value in given.items() if value is not UNSET}';
 
 /** The keywords given, by name */
-const givenOf = (fields: Field[]): string => `        given = {${fields.map((f) => `"${f.name}": ${f.name}`).join(', ')}}`;
+const givenOf = (fields: Field[]): string =>
+  `        given = {${fields.map((f) => `"${f.name}": ${f.name}`).join(', ')}}`;
 
 /**
  * A map's method adding a layer from an options object (`addRaster`, `addSplats`): its options as keywords, or given
