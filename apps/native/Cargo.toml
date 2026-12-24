@@ -28,8 +28,8 @@ isard-core = { path = "../../legacy/crates/core" }
 # The relief round the projectors (`visibility::viewshed::relief_tiles`)
 isard-analysis = { path = "../../crates/domain/analysis" }
 # The vector tiles read: the buildings and the place labels; the 3D Tiles' contents decoded on its threads, their
-# Draco geometry and SOG splats included
-isard-layers = { path = "../../crates/domain/layers", features = ["draco", "sog", "laz", "brotli", "fields"] }
+# Draco geometry and SOG splats included; the military symbols drawn from their codes (`defense::symbols`)
+isard-layers = { path = "../../crates/domain/layers", features = ["draco", "sog", "laz", "brotli", "fields", "military-symbols"] }
 # The sun where it stands at a date over the map (`isard_map::time::sun`)
 isard-map = { path = "../../crates/domain/map" }
 # A vector tile's features' styles (`isard_data::style::TileStyles`), as `isard-layers` evaluates them
@@ -61,6 +61,10 @@ objc2 = "0.6.5"
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
 objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLPixelFormat"] }
 objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "objc2-core-foundation", "objc2-metal"] }
+
+[dev-dependencies]
+# The scenes the engine's native pictures are drawn round, and how they are compared (`legacy/crates/renderers/scenes`)
+isard-test-scenes = { path = "../../legacy/crates/renderers/scenes" }
 
 [lints]
 workspace = true
