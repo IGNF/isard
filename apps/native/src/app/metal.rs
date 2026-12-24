@@ -847,11 +847,7 @@ impl Drawing {
             Ok(labels) => drawing.labels = Some(labels),
             Err(error) => eprintln!("isard-native: the labels: {error}"),
         }
-        for json in &options.military {
-            if let Err(error) = super::military::add_military_symbols(&mut drawing, json) {
-                eprintln!("isard-native: {error}");
-            }
-        }
+        add_military(&mut drawing, &options.military);
         // The 3D Tiles layers asked for, the engine's (`isard_engine::tiles3d`), through the GPU's memory
         if let Some(threads) = tiles3d {
             drawing.map.tiles3d_tasks.borrow_mut().set_host(Box::new(threads));
@@ -2009,6 +2005,15 @@ fn add_point_clouds(drawing: &mut Drawing, urls: &[String], http: isard_system::
             .add_point_cloud(gpu, Some(url.clone()), crs, &drawing.redraw, |layer| Box::new(layer))
         {
             eprintln!("isard-native: the point cloud {url}: {error}");
+        }
+    }
+}
+
+/// The military symbols asked for (`--military`), each layer's error printed
+fn add_military(drawing: &mut Drawing, layers: &[String]) {
+    for json in layers {
+        if let Err(error) = super::military::add_military_symbols(drawing, json) {
+            eprintln!("isard-native: {error}");
         }
     }
 }
