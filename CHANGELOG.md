@@ -105,6 +105,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- Python: `Map`'s constructor is made from the Rust declaration of `GeoMapOptions`: every option of `GeoMap.create`
+  a typed keyword (the camera's, the settings', `terrain`, `time`, `sun`, then `body`, `projection`, `basemap`,
+  `quality`, `preset`…), then the widget's `height`; its keywords are keyword-only (`center` no longer by position,
+  which no example nor page of the docs did), `basemap`'s hint the names of `BasemapName`. The widget's start view
+  (all of France: `center=(2.35, 46.6)`, `zoom=5`) is declared in Rust (`py_default` on the camera's fields); the
+  same options sent to the page.
+
 - Python: `Map.add_tiles3d` is made from the 3D Tiles layer's declaration: every option of `Tiles3dOptions` a typed
   keyword (`max_screen_space_error`, `opacity`, `point_size`, `color`, `feature_color`, `time`, `geoid`, `facades`,
   `compress_textures`, `drape`); the same layer added.

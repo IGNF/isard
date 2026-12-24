@@ -1,7 +1,8 @@
 """The package's public surface, frozen in `tests/fixtures/public-surface-python.json`: what `isard_map` exports,
-each function's signature, `Map`'s constructor and methods (its own and those generated in `_map_api.py`), properties and traits. A
-difference is an API change: when it is meant, `ISARD_RECORD=1 uv run pytest tests/test_surface.py` records it, and
-the CHANGELOG says it. The TypeScript package's surface is frozen the same way (`scripts/test/public-surface.ts`).
+each function's signature, `Map`'s constructor and methods (its own and those generated in `_map_api.py`), properties
+and traits. A difference is an API change: when it is meant, `ISARD_RECORD=1 uv run pytest tests/test_surface.py`
+records it, and the CHANGELOG says it. The TypeScript package's surface is frozen the same way
+(`scripts/test/public-surface.ts`).
 """
 
 import inspect

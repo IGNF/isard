@@ -40,6 +40,38 @@ class _Map(Protocol):
 class MapApi:
     """The feature and map layers', the settings' and the camera's methods of `Map`"""
 
+    def __init__(
+        self,
+        *,
+        center: Sequence[float] = (2.35, 46.6),
+        zoom: float | None = UNSET,
+        pitch: float | None = UNSET,
+        bearing: float | None = UNSET,
+        max_tilt: float | None = UNSET,
+        ink: str | None = UNSET,
+        time: Any = UNSET,
+        body: str | None = UNSET,
+        height: str = "500px",
+        **more: Any,
+    ) -> None:
+        """The map made with the options of `GeoMap.create` (its camera, its settings, what is set at creation only),
+        all of France when no camera is given; `height`: the map's in the notebook (CSS); `more`: another
+        option, in snake_case or camelCase
+
+        center: Longitude and latitude (degrees)
+        zoom: Zoom level
+        pitch: Degrees from straight down
+        bearing: Degrees clockwise from north
+        max_tilt: Highest tilt (default 60)
+        ink: The ink
+        time: The map's time: what the layers that follow it show (rasters by `{time}`, features and 3D Tiles by their
+            dates, winds and the sun with `clock`), held within the clock's range when it has one; a `'time'` event
+        body: The body it is drawn on
+        """
+        super().__init__(height=height)
+        given = {"center": center, "zoom": zoom, "pitch": pitch, "bearing": bearing, "max_tilt": max_tilt, "ink": ink, "time": time, "body": body}
+        self._start({**{key: value for key, value in given.items() if value is not UNSET}, **more})
+
     def add_dots(
         self: _Map,
         data: Any,
