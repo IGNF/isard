@@ -19,8 +19,9 @@ m
 
 ## The map
 
-`Map(center, zoom, pitch, bearing, basemap, height="500px", **options)`: `options` are those of isard's
-`GeoMap.create`, in snake_case or camelCase (`terrain={"model": "ign"}`, `projection="globe"`, `quality="medium"`…).
+`Map(*, center, zoom, pitch, bearing, basemap, …, height="500px", **more)`: its keywords are the options of isard's
+`GeoMap.create`, in snake_case (`terrain={"model": "ign"}`, `projection="globe"`, `quality="medium"`…), each typed;
+`more` takes another one, in snake_case or camelCase. Without a camera it starts on all of France.
 `m.camera` tells where the map stopped last.
 
 ## Layers
