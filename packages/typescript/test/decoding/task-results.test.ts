@@ -207,7 +207,11 @@ test('each kind of task gives what it gave before the two protocols became one',
 
   // Draco geometry, a KTX2 image, an opaque image to compress: in the 3D Tiles module since slice 27.2c, a content
   // with Draco or KTX2 handed to the module built with them
-  tiles3dWasm.runTiles3dTask.mockImplementationOnce(async () => ({ module: 'ktx2', content: Uint8Array.of(1) }));
+  tiles3dWasm.runTiles3dTask.mockImplementationOnce(async () => ({
+    module: 'ktx2',
+    content: Uint8Array.of(1),
+    requests: [],
+  }));
   ktx2Wasm.runTiles3dTask.mockImplementationOnce(async () => withImages(words(1n, 9n), [texture]));
   await record(
     'a 3D Tiles content with Draco geometry and a KTX2 image',

@@ -53,14 +53,9 @@ impl ImageDecode for Images<'_> {
             return Ok(decoded);
         }
 
-        let options = bitmap_options(size.dimensions());
-
-        // Colors read as data: the nearest pixel, never a blend of two
-        if let DecodeSize::Pixels(_) = size {
-            options.set_resize_quality(web_sys::ResizeQuality::Pixelated);
-        }
-        let promise = create_image_bitmap(&blob, &options).map_err(|e| unreadable(&e))?;
-        let image = JsFuture::from(promise).await.map_err(|e| unreadable(&e))?;
+        let image = JsFuture::from(decoding(&blob, size)?)
+            .await
+            .map_err(|e| unreadable(&e))?;
 
         Ok(Decoded {
             image: image.unchecked_into(),
@@ -81,6 +76,24 @@ impl ImageDecode for Images<'_> {
         image.close();
         pixels
     }
+}
+
+/// The browser's decoding of `blob` at `size` started (`createImageBitmap`, the options `ImageDecode::decode` gives
+/// it): its promise, resolving with the `ImageBitmap`. Several started at once decode side by side, awaited together
+/// (`Promise.all`, a 3D tile's images) without a future each
+///
+/// # Errors
+///
+/// The browser refuses the image at once (no `createImageBitmap` here)
+pub fn decoding(blob: &web_sys::Blob, size: DecodeSize) -> Result<js_sys::Promise, DecodeError> {
+    let options = bitmap_options(size.dimensions());
+
+    // Colors read as data: the nearest pixel, never a blend of two
+    if let DecodeSize::Pixels(_) = size {
+        options.set_resize_quality(web_sys::ResizeQuality::Pixelated);
+    }
+
+    create_image_bitmap(blob, &options).map_err(|e| unreadable(&e))
 }
 
 /// The pixels (RGBA8, rows from the top) of an image of `width` × `height`, read back from a canvas of the page or the
@@ -209,7 +222,8 @@ async fn decoded_with_edges(
     }))
 }
 
-/// The error of an image the browser could not decode, with its message
-fn unreadable(error: &JsValue) -> DecodeError {
+/// The error of an image the browser could not decode, with its message (a rejection of `decoding`'s promise)
+#[must_use]
+pub fn unreadable(error: &JsValue) -> DecodeError {
     DecodeError::Unreadable(super::message(error))
 }

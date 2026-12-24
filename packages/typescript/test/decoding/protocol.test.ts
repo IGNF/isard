@@ -190,7 +190,11 @@ describe('decoding worker', () => {
   });
 
   test('a content with KTX2 images handed to the KTX2 module, its images and levels transferred', async () => {
-    tiles3dWasm.runTiles3dTask.mockImplementationOnce(async () => ({ module: 'ktx2', content: new Uint8Array([9]) }));
+    tiles3dWasm.runTiles3dTask.mockImplementationOnce(async () => ({
+      module: 'ktx2',
+      content: new Uint8Array([9]),
+      requests: [],
+    }));
     task(9);
 
     const [answer] = await answered(1);
@@ -199,6 +203,25 @@ describe('decoding worker', () => {
     expect(fetches.map(({ url }) => url)).toContain('https://example.org/isard_ktx2_bg.wasm');
     expect(answer?.message).toMatchObject({ type: 'result', task: 'tiles3d', id: 9, attached: [{ format: 0x83f0 }] });
     expect(answer?.transfer.length).toBe(2);
+  });
+
+  test('a content with KTX2 images and Draco geometry: run once in the KTX2 module with its decoded geometry', async () => {
+    const content = new Uint8Array([9]);
+    const requests = [{ mesh: 0, primitive: 0 }];
+
+    tiles3dWasm.runTiles3dTask.mockImplementationOnce(async () => ({ module: 'ktx2', content, requests }));
+    ktx2Wasm.runTiles3dTask.mockClear();
+    task(10);
+
+    const [answer] = await answered(1);
+    const [, , , handed, draco] = ktx2Wasm.runTiles3dTask.mock.calls.at(-1) ?? [];
+
+    expect(dracoWasm.decodeDraco.mock.calls.at(-1)?.[0]).toBe(requests[0]);
+    expect(handed).toBe(content);
+    expect(draco).toEqual([{ mesh: 0, primitive: 0, positions: new Float32Array(3) }]);
+    expect(tiles3dWasm.runTiles3dTask).toHaveBeenCalledTimes(1);
+    expect(ktx2Wasm.runTiles3dTask).toHaveBeenCalledTimes(1);
+    expect(answer?.message).toMatchObject({ type: 'result', task: 'tiles3d', id: 10, attached: [{ format: 0x83f0 }] });
   });
 
   test('a failed download is answered as an error, not aborted', async () => {

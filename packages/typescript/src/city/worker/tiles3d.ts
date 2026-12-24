@@ -3,7 +3,8 @@
  * which downloads the content, decodes it and prepares its images for the GPU; a content with KTX2 images or a SOG file
  * is handed to the module built with their decoder (loaded with the first such content), which runs the same task on
  * the same bytes; one with Draco geometry comes back with its Draco requests, decoded by the Draco module (the decoder
- * alone), and the same module runs the task again with their geometry. A model's glTF binary goes the same way
+ * alone, loaded beside the KTX2 build when a file has both), and the module runs the task again with their geometry.
+ * A model's glTF binary goes the same way
  * (`city/worker/models.ts`).
  */
 
@@ -38,7 +39,8 @@ type Run = (
 
 /**
  * Task `run` in the 3D Tiles module, then as its hand-overs ask: in the module with the decoder its file needs, or
- * again in the same module with the geometry of its Draco requests, decoded by the Draco module
+ * again in the same module, with the geometry of its Draco requests decoded by the Draco module (a KTX2 file's come
+ * with its hand-over: both modules load side by side)
  */
 const runInModules = async (run: Run): Promise<TaskOutput> => {
   await tiles3dReady();
@@ -47,16 +49,15 @@ const runInModules = async (run: Run): Promise<TaskOutput> => {
   let output = await run(module);
 
   while ('module' in output) {
-    if (output.module === 'draco') {
-      await moduleReady('draco', initDraco);
-      output = await run(module, output.content, output.requests.map(decodeDraco));
-    } else {
-      const [init, built] = WITH_DECODER[output.module];
+    const { content, requests } = output;
+    const decoder = output.module === 'draco' ? undefined : WITH_DECODER[output.module];
 
-      await moduleReady(output.module, init);
-      module = built;
-      output = await run(module, output.content);
-    }
+    await Promise.all([
+      decoder && moduleReady(output.module, decoder[0]),
+      requests?.length && moduleReady('draco', initDraco),
+    ]);
+    module = decoder?.[1] ?? module;
+    output = await run(module, content, requests?.map(decodeDraco));
   }
 
   return output;

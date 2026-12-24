@@ -248,8 +248,8 @@ export const bitmap = () => ({ close: () => undefined });
 /** What a task of the 3D Tiles module (or of one built with a decoder) gives: its output, or its file handed over */
 type ModuleOutput = Promise<
   | ReturnType<typeof taskOutput>
-  | { module: 'ktx2' | 'sog'; content: Uint8Array }
-  | { module: 'draco'; content: Uint8Array; requests: unknown[] }
+  | { module: 'sog'; content: Uint8Array; requests?: undefined }
+  | { module: 'ktx2' | 'draco'; content: Uint8Array; requests: unknown[] }
 >;
 /** A content's task: its input, its signal, the GPU's formats, the file handed over, its Draco geometry */
 type ModuleTask = (
