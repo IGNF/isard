@@ -241,7 +241,7 @@ mod tests {
         // Smooth: 60 frames a second
         let (steps, t) = frames(&mut watch, 0.0, 200, 16.7, true, 0.0);
 
-        assert!(steps.is_empty());
+        assert_eq!(steps, Vec::<Quality>::new());
         // 30 a second: medium
         let (steps, t) = frames(&mut watch, t, 100, 33.0, true, 0.0);
 
@@ -250,7 +250,7 @@ mod tests {
         let (steps, t) = frames(&mut watch, t, 300, 33.0, true, 0.0);
 
         assert_eq!(steps, [Quality::Low]);
-        assert!(frames(&mut watch, t, 600, 33.0, true, 0.0).0.is_empty());
+        assert_eq!(frames(&mut watch, t, 600, 33.0, true, 0.0).0, Vec::<Quality>::new());
     }
 
     #[test]
@@ -266,7 +266,7 @@ mod tests {
         let mut watch = QualityWatch::new(Quality::High);
         let (steps, t) = frames(&mut watch, 0.0, 200, 1000.0 / 30.0, true, 1000.0 / 30.0);
 
-        assert!(steps.is_empty());
+        assert_eq!(steps, Vec::<Quality>::new());
         // 15 a second
         assert_eq!(
             frames(&mut watch, t, 100, 1000.0 / 15.0, true, 1000.0 / 30.0).0,
@@ -278,8 +278,11 @@ mod tests {
     fn slow_frames_of_a_still_map_or_far_apart_do_not_count() {
         let mut watch = QualityWatch::new(Quality::High);
 
-        assert!(frames(&mut watch, 0.0, 300, 40.0, false, 0.0).0.is_empty());
-        assert!(frames(&mut watch, 20_000.0, 300, 800.0, true, 0.0).0.is_empty());
+        assert_eq!(frames(&mut watch, 0.0, 300, 40.0, false, 0.0).0, Vec::<Quality>::new());
+        assert_eq!(
+            frames(&mut watch, 20_000.0, 300, 800.0, true, 0.0).0,
+            Vec::<Quality>::new()
+        );
     }
 
     #[test]
