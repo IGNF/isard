@@ -267,6 +267,15 @@
         }
       ]
     },
+    "setAtmosphere": {
+      "doc": "Sky over the plane (`MapLibre`'s `setSky`): colors of the sky, the horizon and the fog (RGB 0-1, 9 numbers),\nthen the sky-horizon, horizon-fog and fog-ground blends; `undefined` for none (the background color shows)",
+      "params": [
+        {
+          "name": "settings",
+          "type": "Option<Box<[f32]>>"
+        }
+      ]
+    },
     "setBackground": {
       "doc": "Color the canvas is cleared to (RGB 0-1), where neither ground nor sky is drawn",
       "params": [
@@ -327,6 +336,23 @@
         }
       ]
     },
+    "setCollisions": {
+      "doc": "Keeps the eye `clearance` metres above the relief (`ground`, on by default) and above what stands round it\n(`buildings`: 3D Tiles, extrusions, models, off by default), 2 m by default: tilted towards a hill or a tower,\nor zoomed in close, the camera tilts up rather than go into it",
+      "params": [
+        {
+          "name": "ground",
+          "type": "bool"
+        },
+        {
+          "name": "buildings",
+          "type": "bool"
+        },
+        {
+          "name": "clearance",
+          "type": "f64"
+        }
+      ]
+    },
     "setFills": {
       "doc": "New polygons for a fill layer (same arguments as `addFills`, the same features)",
       "params": [
@@ -349,6 +375,15 @@
         {
           "name": "feature",
           "type": "&[u32]"
+        }
+      ]
+    },
+    "setImmediateLoading": {
+      "doc": "How tiles load and show: `true`, immediately (everything visible loads, no fade, the default); `false`,\nsmoothly (levels skipped during flights, off-center tiles waiting while the camera moves, fade-in)",
+      "params": [
+        {
+          "name": "immediate",
+          "type": "bool"
         }
       ]
     },
@@ -404,6 +439,24 @@
         {
           "name": "max",
           "type": "f64"
+        }
+      ]
+    },
+    "setOrthographic": {
+      "doc": "Seen through parallel rays (an orthographic projection) on the plane, at the scale the perspective has at the\ncenter; the perspective on the globe",
+      "params": [
+        {
+          "name": "orthographic",
+          "type": "bool"
+        }
+      ]
+    },
+    "setSky": {
+      "doc": "Space behind the globe (stars, atmosphere halo), in the globe projection",
+      "params": [
+        {
+          "name": "enabled",
+          "type": "bool"
         }
       ]
     },
@@ -1226,6 +1279,84 @@
               },
               "name": "view",
               "type": "FirstPersonView"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "project",
+            "returns": "Point | undefined"
+          },
+          "async": false,
+          "doc": "Screen point (CSS pixels) of a position on the ground (the relief), or `height` metres above it, undefined\nbehind the camera",
+          "export": "project",
+          "flags": [],
+          "name": "project",
+          "params": [
+            {
+              "api": {
+                "py": "Sequence[float]",
+                "spread": true,
+                "ts": "LonLat"
+              },
+              "name": "lon_lat",
+              "type": "LonLat"
+            },
+            {
+              "api": {
+                "default": "0",
+                "py": "float",
+                "ts": "number"
+              },
+              "name": "height",
+              "type": "f64"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "ground",
+            "returns": "LonLat | undefined"
+          },
+          "async": false,
+          "doc": "Position under a screen point (CSS pixels), undefined above the horizon",
+          "export": "unproject",
+          "flags": [],
+          "name": "unproject",
+          "params": [
+            {
+              "api": {
+                "py": "Sequence[float]",
+                "spread": true,
+                "ts": "Point"
+              },
+              "name": "point",
+              "type": "Point"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "surfaceAt",
+            "returns": "number | undefined"
+          },
+          "async": false,
+          "doc": "The height above the relief, in metres, of the top of what stands at a position: a roof, a mesh, 0 on the bare\nground; undefined where nothing of the last frame is there, or until measured: the scene is drawn looking down\nat it after a frame and read back a frame or two later, the answer kept and measured again every 250 ms at most\n(ask again on the next `render` event)",
+          "export": "surface_at",
+          "flags": [],
+          "name": "surface_at",
+          "params": [
+            {
+              "api": {
+                "py": "Sequence[float]",
+                "spread": true,
+                "ts": "LonLat"
+              },
+              "name": "lon_lat",
+              "type": "LonLat"
             }
           ],
           "returns": null
@@ -3825,12 +3956,6 @@
         },
         {
           "api": {},
-          "doc": "Default 'immediate'",
-          "name": "loading",
-          "type": "Option<LoadingMode>"
-        },
-        {
-          "api": {},
           "doc": "The basemap (default 'osm-positron'; 'none' off the Earth)",
           "name": "basemap",
           "type": "Option<Basemap>"
@@ -3840,12 +3965,6 @@
           "doc": "Opacity of the IGN hillshade over the basemap (France, Géoplateforme), 0 for none (default 0)",
           "name": "hillshade",
           "type": "Option<f64>"
-        },
-        {
-          "api": {},
-          "doc": "Space behind the globe: stars and atmosphere halo, fading out as the globe turns flat (default true)",
-          "name": "sky",
-          "type": "Option<bool>"
         },
         {
           "api": {
@@ -3874,24 +3993,6 @@
           "doc": "Multisampled antialiasing of the canvas (default true): the edges of the buildings, 3D Tiles and models smooth.\nFalse draws each pixel once (lines and halos antialias themselves): wide translucent layers, a network's halo over\na region, cost up to four times less on an integrated GPU (MapLibre's default). Set at creation",
           "name": "antialias",
           "type": "Option<bool>"
-        },
-        {
-          "api": {},
-          "doc": "What the camera does not go through (`Collisions`; default the relief, 2 m above it); `setCollisions` changes\nit",
-          "name": "collisions",
-          "type": "Option<Collisions>"
-        },
-        {
-          "api": {},
-          "doc": "Seen through parallel rays (an orthographic projection): a top view or a section without vanishing lines, at the\nscale the perspective has at the center (default false); on the plane only, the globe in perspective",
-          "name": "orthographic",
-          "type": "Option<bool>"
-        },
-        {
-          "api": {},
-          "doc": "Sky over the plane, seen when the camera is tilted towards the horizon, and the fog the ground fades into\n(MapLibre's `setSky`); default none: the background color",
-          "name": "atmosphere",
-          "type": "Option<AtmosphereOptions>"
         },
         {
           "api": {},
@@ -5159,6 +5260,66 @@
           "doc": "Color behind the map (sky of tilted flat views), a CSS color (default `#f2f2f0`; black off the Earth)",
           "name": "background",
           "type": "Color"
+        },
+        {
+          "api": {
+            "attribute": false,
+            "default": "false",
+            "engine": "setOrthographic",
+            "store": "orthographic"
+          },
+          "doc": "Seen through parallel rays (an orthographic projection): a top view or a section without vanishing lines, at the\nscale the perspective has at the center (default false); on the plane only, the globe in perspective",
+          "name": "orthographic",
+          "type": "bool"
+        },
+        {
+          "api": {
+            "attribute": false,
+            "default": "true",
+            "engine": "setSky",
+            "store": "sky"
+          },
+          "doc": "Space behind the globe: stars and atmosphere halo, fading out as the globe turns flat (default true)",
+          "name": "sky",
+          "type": "bool"
+        },
+        {
+          "api": {
+            "attribute": false,
+            "convert": "atmosphereSettings",
+            "engine": "setAtmosphere",
+            "py": "dict[str, Any] | None",
+            "store": "atmosphere",
+            "ts": "AtmosphereOptions | undefined"
+          },
+          "doc": "Sky over the plane, seen when the camera is tilted towards the horizon, and the fog the ground fades into\n(`MapLibre`'s `setSky`); default none: the background color; undefined removes them",
+          "name": "atmosphere",
+          "type": "Option<AtmosphereOptions>"
+        },
+        {
+          "api": {
+            "args": "immediateLoading",
+            "attribute": false,
+            "default": "'immediate'",
+            "engine": "setImmediateLoading",
+            "store": "loading"
+          },
+          "doc": "How tiles load and show (`LoadingMode`, default 'immediate')",
+          "name": "loading",
+          "type": "LoadingMode"
+        },
+        {
+          "api": {
+            "args": "collisionArgs",
+            "attribute": false,
+            "convert": "collisionSettings",
+            "default": "{}",
+            "engine": "setCollisions",
+            "store": "collisions"
+          },
+          "doc": "What the camera does not go through (`Collisions`), the defaults for what is left out: the relief, 2 m above\nit (`{}`)",
+          "name": "collisions",
+          "type": "Collisions"
         }
       ],
       "kind": "struct",

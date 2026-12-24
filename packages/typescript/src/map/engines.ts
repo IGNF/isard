@@ -15,9 +15,9 @@ import type { TaskPool } from '../decoding/task-pool.ts';
 import { readModelInput } from '../decoding/tasks.ts';
 import { type EngineClass, startTaskPool } from '../engine-loader.ts';
 import type { Settings } from '../settings.ts';
+import { applySettings, type NitfTiles } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
 import type { Engine, TaskHost } from '../wasm/isard_webgpu.js';
-import { applySettings, type NitfTiles } from './engine-settings.ts';
 import { withXrAdapters } from './xr.ts';
 
 /** What making the engine and its workers needs */

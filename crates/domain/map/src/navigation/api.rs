@@ -63,6 +63,26 @@ impl CameraMethods {
     /// around a point, above where the eye stood, facing the same way
     #[api(engine = "setFirstPerson")]
     fn set_first_person(#[api(ts = "FirstPersonView | undefined")] view: FirstPersonView) {}
+
+    /// Screen point (CSS pixels) of a position on the ground (the relief), or `height` metres above it, undefined
+    /// behind the camera
+    #[api(engine = "project", returns = "Point | undefined")]
+    fn project(
+        #[api(ts = "LonLat", py = "Sequence[float]", spread)] lon_lat: LonLat,
+        #[api(ts = "number", py = "float", default = "0")] height: f64,
+    ) {
+    }
+
+    /// Position under a screen point (CSS pixels), undefined above the horizon
+    #[api(engine = "ground", returns = "LonLat | undefined")]
+    fn unproject(#[api(ts = "Point", py = "Sequence[float]", spread)] point: Point) {}
+
+    /// The height above the relief, in metres, of the top of what stands at a position: a roof, a mesh, 0 on the bare
+    /// ground; undefined where nothing of the last frame is there, or until measured: the scene is drawn looking down
+    /// at it after a frame and read back a frame or two later, the answer kept and measured again every 250 ms at most
+    /// (ask again on the next `render` event)
+    #[api(engine = "surfaceAt", returns = "number | undefined")]
+    fn surface_at(#[api(ts = "LonLat", py = "Sequence[float]", spread)] lon_lat: LonLat) {}
 }
 
 /// Camera, with the conventions of `MapLibre` (the methods take a `Partial<Camera>`: what is left out stays; in Python

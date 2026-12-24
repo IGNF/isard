@@ -18,12 +18,12 @@ const file = (model: Model): string =>
     '',
     "/** Each setting's attribute and the option it gives */",
     'export const SETTING_ATTRIBUTES = {',
-    ...model.settings.map((s) => `  '${kebab(s.name)}': '${s.name}',`),
+    ...model.settings.filter((s) => s.attribute).map((s) => `  '${kebab(s.name)}': '${s.name}',`),
     '} as const;',
     '',
     "/** The settings' attributes read as numbers */",
     'export const SETTING_NUMBERS = [',
-    ...model.settings.filter((s) => NUMERIC.has(s.field.type)).map((s) => `  '${kebab(s.name)}',`),
+    ...model.settings.filter((s) => s.attribute && NUMERIC.has(s.field.type)).map((s) => `  '${kebab(s.name)}',`),
     '] as const;',
   ]);
 

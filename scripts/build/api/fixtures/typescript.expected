@@ -331,6 +331,12 @@ export abstract class GeoMapApi {
   /** @internal The map itself, as a GeoMap: what the layers it makes take first (their `deps`) */
   protected abstract get host(): GeoMap;
 
+  /** @internal Gives a new engine the settings kept: at its creation, after a GPU loss */
+  protected sendSettings(): void {
+    this.engine.setMaxTilt(this.settings.maxTilt);
+    this.engine.setInk(...this.settings.ink);
+  }
+
   /** Dots from GeoJSON points */
   addDots<P = Record<string, unknown>>(options: DotOptions<P>): DotLayer<P> {
     return this.place(new DotLayer<P>(this.host, options), options.before);
@@ -421,9 +427,9 @@ export const LIVE_SETTINGS: { [K in keyof GeoMapSettings]: (map: GeoMap, options
 
 export interface GeoMapSettings {
   /** Highest tilt (default 60) */
-  maxTilt?: number;
+  maxTilt?: number | undefined;
   /** The ink */
-  ink?: string;
+  ink?: string | undefined;
   /** At creation, then each time it changes in the bindings: `setTime` */
   time?: Date | number;
 }
