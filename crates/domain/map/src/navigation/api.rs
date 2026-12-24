@@ -83,6 +83,17 @@ impl CameraMethods {
     /// (ask again on the next `render` event)
     #[api(engine = "surfaceAt", returns = "number | undefined")]
     fn surface_at(#[api(ts = "LonLat", py = "Sequence[float]", spread)] lon_lat: LonLat) {}
+
+    /// What is drawn under a screen point (CSS pixels), on the relief or standing on it (a roof, a wall, a mesh): its
+    /// position and its height above the relief, in metres; undefined where nothing was drawn. Read from the last copy
+    /// of the scene's depth (taken once the camera stops, a pixel every 4 CSS pixels): at once, without waiting for the
+    /// GPU
+    #[api(
+        engine = "surface",
+        returns = "{ lonLat: LonLat; height: number } | undefined",
+        convert = "surfaceHit"
+    )]
+    fn pick_surface(#[api(ts = "Point", py = "Sequence[float]", spread)] point: Point) {}
 }
 
 /// Camera, with the conventions of `MapLibre` (the methods take a `Partial<Camera>`: what is left out stays; in Python

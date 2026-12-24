@@ -263,6 +263,10 @@ How tiles load and show (`LoadingMode`, default 'immediate')
 What the camera does not go through (`Collisions`), the defaults for what is left out: the relief, 2 m
 above it (`{}`)
 
+### `set_projection(projection)`
+
+The globe, Web Mercator's plane (`'mercator'`) or a projected CRS's (`'EPSG:2154'`…), default 'globe'
+
 ### `get_camera(then=None)`
 
 The camera as set or moved: center (degrees), zoom, pitch and bearing (degrees); while the collisions hold
@@ -360,6 +364,13 @@ looking down at it after a frame and read back a frame or two later, the answer 
 again every 250 ms at most (ask again on the next `render` event): as a handle (`then=` gives it as
 plain data)
 
+### `pick_surface(point, then=None)`
+
+What is drawn under a screen point (CSS pixels), on the relief or standing on it (a roof, a wall, a mesh):
+its position and its height above the relief, in metres; undefined where nothing was drawn. Read from
+the last copy of the scene's depth (taken once the camera stops, a pixel every 4 CSS pixels): at once,
+without waiting for the GPU: as a handle (`then=` gives it as plain data)
+
 ### `read_grids(source, options=None, then=None)`
 
 The grids of a GRIB2 or classic NetCDF file (its URL, or its bytes): a weather or ocean model's fields on
@@ -382,6 +393,19 @@ The wind at a place and a time (east and north, m/s) from a model's fields (`win
 its hours, the mix of the two; undefined outside the fields or where they have none. The wind far away
 of a city's streets (`StreetWindLayer.setWind`), as a clock runs: as a handle (`then=` gives it as
 plain data)
+
+### `get_quality(then=None)`
+
+The map's quality: `'high'`, `'medium'` or `'low'` (as `GeoMapOptions.quality` says; `'auto'` the level it
+stepped down to): as a handle (`then=` gives it as plain data)
+
+### `set_quality(quality)`
+
+Sets the map's quality (`GeoMapOptions.quality`); `'auto'` starts again from `'high'`
+
+### `set_target_frame_rate(rate)`
+
+The frames a second the map draws at most (`GeoMapOptions.targetFrameRate`); undefined: the display's rate
 
 ### `set_terrain(terrain)`
 

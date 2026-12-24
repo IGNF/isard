@@ -4,9 +4,10 @@
  */
 
 import { TaskPool } from './decoding/task-pool.ts';
-import { qualitySettings, startLevel } from './map/quality.ts';
+import { qualitySettings } from './map/module.api.ts';
 import { defaultWorkerCount } from './map/workerpool.ts';
 import type { GeoMapOptions } from './types.ts';
+import { touchScreen } from './util/device.ts';
 import { request } from './util/fetch.ts';
 import type {
   Camera,
@@ -336,7 +337,7 @@ export const servicesUrl = (options: Pick<GeoMapOptions, 'assetsUrl'>): string |
 /** How many decoding workers the map runs: none when turned off (`workers: false` or 0) or when this environment has
  * no workers; without a count, as many as the map's starting quality allows */
 const decodingWorkers = (options: Pick<GeoMapOptions, 'workers' | 'quality'>): number => {
-  const count = options.workers ?? defaultWorkerCount(qualitySettings(startLevel(options.quality)).workers);
+  const count = options.workers ?? defaultWorkerCount(qualitySettings(options.quality ?? 'high', touchScreen()).workers);
 
   return count === false || count <= 0 || typeof Worker === 'undefined' ? 0 : count;
 };

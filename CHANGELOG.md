@@ -101,6 +101,20 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- `setQuality`, `getQuality` and `setTargetFrameRate` declared in Rust and generated (`map.api.ts`, Python's
+  `get_quality`, `set_quality`, `set_target_frame_rate` added); the quality's levels and 'auto' stepping down are
+  `isard_graphic_engine::streaming::quality`, kept by the map module's `MapModel` (`map/quality.ts` removed). The
+  frame loop asks the map module once a frame whatever the quality (before: only under 'auto').
+- `setProjection` declared as a setting (`projection` moved from `GeoMapOptions` to `GeoMapSettings`, same flattened
+  field): one engine call `setProjection(globe, plane)` in place of `setGlobe` and `setPlane`, sent with the other
+  declared settings once the map adopts a new engine.
+- `pickSurface` declared in Rust and generated: a map method's result can be made by a converter (`convert`, from
+  `map/readings.ts`).
+- A followed WFS (`followWfs`): its defaults (the Géoplateforme, level 15, 5000 features, 64 tiles kept) and whether
+  the layer's features are to be set again are the engine's follow's (`isard_layers::feature_layers::follow`); the
+  engine's `addFollow` takes undefined for a default, `followShown` gives undefined while the layer has its tiles.
+- Lint: a public method of `GeoMap` (`map.ts`) outside the list of `scripts/lint/map-surface.ts` fails (decision D2).
+
 - React components and `<isard-map>`'s attributes generated from the Rust declarations: `<StreetWind>`
   (`component` on its map layer), `<ClipVolume>` and `<FirstPerson>` (`component` on `setClipVolume`, `setFirstPerson`),
   `LayerHandles`, `isard/react`'s entry, and the 15 attributes (`attribute` on the camera's fields, the map options'

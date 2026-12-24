@@ -62,7 +62,7 @@ import { addSpec, type LayerSpec } from './map/layer-descriptions.api.ts';
 import { type DescribedLayer, type Loaded, loadAll, loadSpec } from './map/layer-spec.ts';
 import { mapModule } from './map/module.ts';
 import { OverlayHost } from './map/overlay-host.ts';
-import { type QualitySettings, QualityWatch, qualitySettings, startLevel } from './map/quality.ts';
+import { type QualitySettings, qualitySettings } from './map/module.api.ts';
 import { record } from './map/report.ts';
 import { type BasemapWorkers, defaultWorkerUrl } from './map/workerpool.ts';
 import { MapWorkers } from './map/workers.ts';
@@ -97,7 +97,6 @@ import type {
   PhotoOptions,
   PickOptions,
   Point,
-  Projection,
   Quality,
   SwipeOptions,
   TerrainModel,
@@ -107,6 +106,7 @@ import { controlOf } from './ui/control-spec.ts';
 import { AttributionControl, type Control, type ControlPosition } from './ui/controls.ts';
 import { DEFAULT_GESTURES, Interaction, NO_GESTURES } from './ui/interaction.ts';
 import type { Positioned } from './ui/overlay.ts';
+import { touchScreen } from './util/device.ts';
 import { fetchOk } from './util/fetch.ts';
 import { RAD } from './util/geo.ts';
 import { imagePixels } from './util/image-pixels.ts';
@@ -260,6 +260,8 @@ export class GeoMap extends GeoMapApi {
     super();
     mapModule();
     this.model = new MapModel(Number(options.time ?? Date.now()));
+    this.model.setQuality(options.quality ?? 'high');
+    this.#quality = qualitySettings(this.model.quality(), touchScreen());
     this.engines = new MapEngines(engineClass, options);
 
     const workerUrl = options.basemapWorkerUrl ?? defaultWorkerUrl(options.assetsUrl);
@@ -296,7 +298,9 @@ export class GeoMap extends GeoMapApi {
         interacting: () => this.interaction?.active === true,
         working: () => this.#working > 0,
         drawn: (hovered) => {
-          this.qualityWatch?.frame(performance.now(), this.movingNow, this.frames.interval);
+          const lower = this.model.qualityFrame(performance.now(), this.movingNow, this.frames.interval);
+
+          if (lower !== undefined) this.applyQuality();
           // The picking pass sees the frame just drawn; its answer comes on a later frame
           if (hovered && this.listeners.has('hoverfeature')) this.hoverPick.request(hovered, this.hoverPicking);
           // Overlays follow the frame just drawn
@@ -328,9 +332,7 @@ export class GeoMap extends GeoMapApi {
     if (options.sun) this.setSun(options.sun);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
-    this.#quality = startLevel(options.quality);
     if (options.quality === 'auto') {
-      this.qualityWatch = new QualityWatch('high', (level) => this.applyQuality(level));
       // The frames measured are those of a move
       this.on('movestart', () => {
         this.movingNow = true;
@@ -495,8 +497,7 @@ export class GeoMap extends GeoMapApi {
   private lighten(): void {
     this.#losses += 1;
     this.settings.memory = Math.max(MIN_MEMORY, this.settings.memory / 2);
-    this.qualityWatch = undefined;
-    this.applyQuality('low');
+    if (this.model.setQuality('low')) this.applyQuality();
   }
 
   /**
@@ -730,37 +731,31 @@ export class GeoMap extends GeoMapApi {
 
   // ── Camera ──
 
-  #quality: Quality = 'high';
-  /** 'auto': the frames watched, the map stepped down while they stay slow */
-  private qualityWatch: QualityWatch | undefined;
+  /** What its quality draws (the level the map module's `MapModel` keeps, `setQuality`) */
+  #quality: QualitySettings;
   private movingNow = false;
-
-  /** The map's quality: `'high'`, `'medium'` or `'low'` (as `GeoMapOptions.quality` says; `'auto'` the level it
-   * stepped down to) */
-  getQuality(): Quality {
-    return this.#quality;
-  }
 
   /** @internal What its quality draws */
   get quality(): QualitySettings {
-    return qualitySettings(this.#quality);
+    return this.#quality;
   }
 
-  /** Sets the map's quality (`GeoMapOptions.quality`); `'auto'` starts again from `'high'` */
-  setQuality(quality: Quality | 'auto'): void {
-    this.qualityWatch = quality === 'auto' ? new QualityWatch('high', (level) => this.applyQuality(level)) : undefined;
-    this.applyQuality(quality === 'auto' ? 'high' : quality);
+  /** @internal What `setQuality` does: the level kept by the map module, the page following a change */
+  protected sendQuality(quality: Quality | 'auto'): void {
+    if (this.model.setQuality(quality)) this.applyQuality();
   }
 
-  /** The frames a second the map draws at most (`GeoMapOptions.targetFrameRate`); undefined: the display's rate */
-  setTargetFrameRate(rate: number | undefined): void {
+  /** @internal What `setTargetFrameRate` does */
+  protected sendTargetFrameRate(rate: number | undefined): void {
     this.frames.setTargetFrameRate(rate);
     this.requestRender();
   }
 
-  private applyQuality(quality: Quality): void {
-    if (quality === this.#quality) return;
-    this.#quality = quality;
+  /** The page following the level of quality the map module now keeps */
+  private applyQuality(): void {
+    const quality = this.model.quality();
+
+    this.#quality = qualitySettings(quality, touchScreen());
     // The canvas at its pixel ratio, the sun's shadows, the layers' detail
     this.resize();
     this.applySun();
@@ -802,14 +797,6 @@ export class GeoMap extends GeoMapApi {
    * altitude (NGF-IGN69: the BD TOPO's, the RGE ALTI's) into a height above the ellipsoid (`fitBounds`, `refine`) */
   geoidHeight([lon, lat]: LonLat): number {
     return this.engines.geoidHeight(lon, lat);
-  }
-
-  setProjection(projection: Projection): void {
-    this.settings.globe = projection === 'globe';
-    this.settings.plane = planeCode(projection);
-    this.engine.setGlobe(this.settings.globe);
-    this.engine.setPlane(this.settings.plane);
-    this.requestRender();
   }
 
   // ── Time ──
@@ -1105,7 +1092,7 @@ export class GeoMap extends GeoMapApi {
    * above the horizon */
   projected(point: Point, crs?: CrsLike): [x: number, y: number] | undefined {
     const lonLat = this.unproject(point);
-    const code = this.settings.plane;
+    const code = planeCode(this.settings.projection);
 
     if (!lonLat) return undefined;
 
@@ -1141,15 +1128,6 @@ export class GeoMap extends GeoMapApi {
     this.interaction?.setGestures(gestures);
     // Reached with Tab while the keys move it
     labelCanvas(this.canvas, this.getGestures().keyboard, this.ariaLabel);
-  }
-
-  /** What is drawn under a screen point (CSS pixels), on the relief or standing on it (a roof, a wall, a mesh): its
-   * position and its height above the relief, in metres; undefined where nothing was drawn. Read from the last copy of
-   * the scene's depth (taken once the camera stops, a pixel every 4 CSS pixels): at once, without waiting for the GPU */
-  pickSurface(point: Point): { lonLat: LonLat; height: number } | undefined {
-    const hit = this.engine.surface(point[0], point[1]);
-
-    return hit && { lonLat: [hit[0], hit[1]], height: hit[2] };
   }
 
   // ── Overlays and controls ──

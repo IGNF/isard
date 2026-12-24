@@ -408,7 +408,9 @@ export const BUDGETS = {
   //      module, not here (107.2 KB with them and serde_json), so that the first map compiles no more than before
   // 45.8 the minimap's view and outline there (slice 25.6, `isard_widgets::minimap`): 43.6 KB measured, +0.5 KB (two
   //      functions and their records; the coordinates' text went to the geodesy texts module instead)        +2.5
-  isard_map: 45.8,
+  // 49.0 the map's quality there (slice 27.7f, `isard_graphic_engine::streaming::quality`: its levels and 'auto'
+  //      kept by `MapModel`): 46.7 KB measured, +0.9 KB, budget measured + 5 %
+  isard_map: 49.0,
   /** The imagery module (bindings/imagery on crates/domain/layers' imagery: a drone video's KLV metadata read and its
    * cameras, the panoramas' walk), embedded in base64 in a module of the package and compiled at its first call, with
    * its bindings */
