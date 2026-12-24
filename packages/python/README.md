@@ -29,6 +29,8 @@ m
 `"extrusions"`, `"tiles3d"`, `"models"`…) and returns its id; the same id replaces it. `data` is GeoJSON: a dict, a
 JSON string, or anything with `__geo_interface__` (a GeoDataFrame, a GeoSeries, a shapely geometry), a frame with a
 CRS brought to WGS 84 first. Shortcuts: `add_circles`, `add_lines`, `add_fills`, `add_extrusions`, `add_tiles3d`.
+The map's other layers (`add_raster`, `add_models`, `add_point_cloud`…) are added in the page, their handle returned.
+Every shortcut's options are typed keywords, made from the Rust declarations.
 `m.set_data(id, data)` sets a layer's data anew (in place on the map), `m.remove(id)` takes it away.
 
 ```python
