@@ -39,7 +39,10 @@ pub fn add_military_symbols(engine: &mut impl MapTarget, options: &str) -> Resul
     let mut compiler = Compiler::default();
     let sidc = compiler.value(options.get("sidc").ok_or("--military: its sidc")?);
     let fields: Vec<(String, Expression)> = match options.get("symbol") {
-        Some(Json::Object(fields)) => fields.iter().map(|(name, value)| (name.clone(), compiler.value(value))).collect(),
+        Some(Json::Object(fields)) => fields
+            .iter()
+            .map(|(name, value)| (name.clone(), compiler.value(value)))
+            .collect(),
         _ => Vec::new(),
     };
     let height = options.get("height").map(|h| compiler.value(h));
@@ -87,7 +90,8 @@ pub fn add_military_symbols(engine: &mut impl MapTarget, options: &str) -> Resul
         }
     });
 
-    // Each symbol's label: its icon alone, its anchor on the point, as the layer's preset (`MilitarySymbolIcons`)
+    // Each symbol's label: its icon alone, its anchor on the point, as the layer's preset (`MilitarySymbolIcons`), the
+    // icon's color and opacity the symbol layer's defaults (`#000`, 1: an image not a distance field keeps its own)
     let labels: Vec<JsonValue> = points
         .iter()
         .zip(&icons)
@@ -97,13 +101,22 @@ pub fn add_military_symbols(engine: &mut impl MapTarget, options: &str) -> Resul
                 "points": places,
                 "parts": [],
                 "height": height,
-                "icon": { "image": icon.image, "offset": icon.offset, "overlap": overlap },
+                "icon": {
+                    "image": icon.image,
+                    "offset": icon.offset,
+                    "overlap": overlap,
+                    "color": [0, 0, 0, 1],
+                    "opacity": 1,
+                },
             })
         })
         .collect();
 
     let id = engine.add_symbols()?;
-    let made = engine.label_features(&JsonValue::Array(labels).to_string(), &JsonValue::Object(index).to_string())?;
+    let made = engine.label_features(
+        &JsonValue::Array(labels).to_string(),
+        &JsonValue::Object(index).to_string(),
+    )?;
 
     engine.set_symbol_style(id, &isard_layers::labels::placement::SymbolStyle::default());
     engine.set_symbols(id, &made)?;
@@ -145,4 +158,113 @@ fn json_of(value: &Value<'_>) -> JsonValue {
 /// A value of the options written as it is (the symbols' `overlap`: `true`, `"allow"`, `"ignore"`)
 fn json_of_style(value: &Json) -> JsonValue {
     serde_json::from_str(&value.to_string()).unwrap_or(JsonValue::Null)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use isard_map::camera::Pose;
+    use isard_map::navigation::Movement;
+    use isard_test_scenes::{CENTER, HEIGHT, MAX_DIFF, THRESHOLD, WIDTH, color_delta};
+    use isard_wgpu::Engine;
+    use std::path::PathBuf;
+    use std::rc::Rc;
+    use std::time::{Duration, Instant};
+
+    /// The web example's units (`examples/shared/military.ts`) moved round the scenes' center: friendly in both
+    /// forms of code, a hostile one, a code not drawn
+    pub(crate) fn options() -> String {
+        let (lon, lat) = CENTER;
+        let unit = |sidc: &str, name: &str, (x, y): (f64, f64)| {
+            json!({
+                "type": "Feature",
+                "properties": { "sidc": sidc, "name": name },
+                "geometry": { "type": "Point", "coordinates": [lon + x, lat + y] },
+            })
+        };
+
+        json!({
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    unit("10031000151211000000", "A/1", (-0.012, 0.004)),
+                    unit("SFGPUCA----F---", "2", (0.0, 0.004)),
+                    unit("10031000151303000000", "B/3", (0.012, 0.004)),
+                    unit("SFGPUCIM---E---", "C/4", (-0.006, -0.004)),
+                    unit("SHGPUCA----E---", "", (0.006, -0.004)),
+                    unit("unknown", "", (0.0, 0.0)),
+                ],
+            },
+            "sidc": ["get", "sidc"],
+            "symbol": { "uniqueDesignation": ["get", "name"] },
+            "size": 28,
+        })
+        .to_string()
+    }
+
+    /// Where the tests look: straight down on the scenes' center
+    pub(crate) const VIEW: Pose = Pose {
+        lon: CENTER.0,
+        lat: CENTER.1,
+        zoom: 14.0,
+        pitch: 0.0,
+        bearing: 0.0,
+    };
+
+    /// How long the frames are drawn: until loaded, then through the symbols' fade in, on the clock
+    pub(crate) const DRAWN: Duration = Duration::from_millis(800);
+
+    /// Compares a frame (`WIDTH` × `HEIGHT` RGBA pixels) with `data/military.png` as the engine's native pictures are
+    /// (pixelmatch's color distance, the same threshold and share of pixels)
+    pub(crate) fn compare(pixels: &[u8], backend: &str) {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/military.png");
+        let baseline = image::open(&path)
+            .expect("data/military.png (ISARD_NATIVE_UPDATE=1)")
+            .into_rgba8();
+        let max = 35_215.0 * THRESHOLD * THRESHOLD;
+        let differing = pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(baseline.as_raw().as_chunks::<4>().0)
+            .filter(|(a, b)| color_delta(**a, **b) > max)
+            .count();
+
+        assert_eq!(baseline.dimensions(), (WIDTH, HEIGHT));
+        assert_eq!(pixels.len(), baseline.as_raw().len(), "{backend}: the frame's size");
+        assert!(
+            differing as f64 / f64::from(WIDTH * HEIGHT) <= MAX_DIFF,
+            "{backend}: {differing} pixels differ from data/military.png"
+        );
+    }
+
+    /// The units drawn headless through wgpu as the application draws them (`--military`), compared with
+    /// `data/military.png`; `ISARD_NATIVE_UPDATE=1` writes it. Without an adapter the test says so and passes
+    #[test]
+    fn military_symbols_drawn_by_isard() {
+        let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+            Ok(engine) => engine,
+            Err(error) => return eprintln!("skipped: no adapter to draw natively ({error})"),
+        };
+
+        add_military_symbols(&mut engine, &options()).expect("the symbols");
+        engine.move_to(VIEW, Movement::Jump);
+
+        let start = Instant::now();
+
+        while start.elapsed() < DRAWN {
+            engine.render();
+        }
+
+        let frame = engine.read_frame().expect("a headless frame read back");
+
+        if std::env::var_os("ISARD_NATIVE_UPDATE").is_some() {
+            let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/military.png");
+
+            image::save_buffer(&path, frame.pixels(), WIDTH, HEIGHT, image::ColorType::Rgba8).expect("written");
+
+            return;
+        }
+        compare(frame.pixels(), "wgpu");
+    }
 }

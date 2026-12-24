@@ -5,9 +5,9 @@
 mod controls;
 mod imagery;
 mod map;
-mod military;
 #[cfg(target_vendor = "apple")]
 mod metal;
+mod military;
 mod network;
 mod picking;
 mod placed;
@@ -254,7 +254,9 @@ impl Options {
                     .push(args.next().ok_or("--projected-image: its options as JSON")?),
                 "--panoramas" => options.panoramas = Some(args.next().ok_or("--panoramas: their options as JSON")?),
                 "--video" => options.videos.push(args.next().ok_or("--video: its options as JSON")?),
-                "--military" => options.military.push(args.next().ok_or("--military: its options as JSON")?),
+                "--military" => options
+                    .military
+                    .push(args.next().ok_or("--military: its options as JSON")?),
                 "--profile" => options.profile = Some(PROFILE_WAIT_MS),
                 "--help" | "-h" => return Err(HELP.into()),
                 other => match other.strip_prefix("--profile=") {

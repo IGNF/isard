@@ -62,5 +62,9 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLPixelFormat"] }
 objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "objc2-core-foundation", "objc2-metal"] }
 
+[dev-dependencies]
+# The scenes the engine's native pictures are drawn round, and how they are compared (`legacy/crates/renderers/scenes`)
+isard-test-scenes = { path = "../../legacy/crates/renderers/scenes" }
+
 [lints]
 workspace = true

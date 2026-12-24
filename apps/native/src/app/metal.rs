@@ -35,8 +35,8 @@ use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
 use isard_layers::imagery::klv;
 use isard_layers::labels::features::{FeatureLabels, Labelling, label_features};
 use isard_layers::labels::layer::SymbolLayer;
-use isard_layers::maplibre_style::json::Json;
 use isard_layers::labels::placement::SymbolStyle;
+use isard_layers::maplibre_style::json::Json;
 use isard_layers::xyz::ground::ground_view;
 use isard_map::camera::Pose;
 use isard_map::camera::View as CameraView;
@@ -2098,6 +2098,32 @@ mod tests {
                 "{step}, {what}: wgpu {a}, Metal {b}"
             );
         }
+    }
+
+    /// The military symbols on Metal as the application adds them (`--military`), drawn to the picture wgpu draws
+    /// (`military::tests`, `data/military.png`)
+    #[test]
+    fn military_symbols_as_on_wgpu() {
+        use super::super::military::{add_military_symbols, tests as military};
+        use isard_test_scenes::{HEIGHT, WIDTH};
+
+        let Some(renderer) = Renderer::new() else {
+            return eprintln!("no Metal device: skipped");
+        };
+        let mut drawing = bare(renderer);
+        let mut pixels = Vec::new();
+
+        add_military_symbols(&mut drawing, &military::options()).expect("the symbols");
+        drawing.move_to(military::VIEW, Movement::Jump);
+
+        let start = Instant::now();
+
+        while start.elapsed() < military::DRAWN {
+            drawing
+                .frame(((WIDTH, HEIGHT), 1.0), Output::ReadBack(&mut pixels))
+                .expect("a frame");
+        }
+        military::compare(&pixels, "Metal");
     }
 
     /// The same events through the same controls (`super::controls`) move the camera on Metal as on wgpu: a drag, a
