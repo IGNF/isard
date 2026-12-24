@@ -34,20 +34,9 @@ class Map(MapApi, anywidget.AnyWidget):
     #: The height of the map in the notebook (CSS)
     height = traitlets.Unicode("500px").tag(sync=True)
 
-    def __init__(
-        self,
-        center: Sequence[float] = (2.35, 46.6),
-        zoom: float = 5,
-        pitch: float = 0,
-        bearing: float = 0,
-        basemap: str | None = None,
-        height: str = "500px",
-        **more: Any,
-    ) -> None:
-        """`basemap`: a name of isard's (`'ign-plan'`, `'ign-ortho'`, `'osm-liberty'`…); `more`: other options of
-        `GeoMap.create` (`terrain`, `projection`, `sun`, `quality`…), in snake_case or camelCase"""
-        settings = {"center": list(center), "zoom": zoom, "pitch": pitch, "bearing": bearing, "basemap": basemap}
-        super().__init__(height=height)
+    def _start(self, settings: dict[str, Any]) -> None:
+        """The widget's state, once made by the constructor (`MapApi.__init__`, from isard's `GeoMapOptions`): the
+        options it was given, those left as None out"""
         self._clicks: list[Callable[[dict[str, Any]], None]] = []
         self._ids = 0
         # The calls made before the map is shown, sent once it is there
@@ -57,7 +46,7 @@ class Map(MapApi, anywidget.AnyWidget):
         self._callbacks: dict[int, Callable[..., Any]] = {}
         self._answers: dict[int, Callable[[Any], Any]] = {}
         # Dates, isard's exports and the like as the page reads them (`sun={"date": datetime(...)}`)
-        self.options = to_js(self, options({**settings, **more}))
+        self.options = to_js(self, options(settings))
         self.on_msg(self._message)
 
     # Layers

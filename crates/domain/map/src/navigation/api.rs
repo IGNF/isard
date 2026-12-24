@@ -86,20 +86,26 @@ impl CameraMethods {
 }
 
 /// Camera, with the conventions of `MapLibre` (the methods take a `Partial<Camera>`: what is left out stays; in Python
-/// its fields are keywords, `m.fly_to(center, zoom=16)`)
+/// its fields are keywords, `m.fly_to(center, zoom=16)`). `py_default`: the Python widget's start view (`Map()`, all of
+/// France), not the TypeScript map's default
 #[api(keywords)]
 pub struct Camera {
     /// Longitude and latitude (degrees)
-    #[api(attribute, py = "Sequence[float]", ts = "[lon: number, lat: number]")]
+    #[api(
+        attribute,
+        py = "Sequence[float]",
+        py_default = "(2.35, 46.6)",
+        ts = "[lon: number, lat: number]"
+    )]
     pub center: [f64; 2],
     /// Zoom level
-    #[api(required, attribute)]
+    #[api(required, attribute, py_default = "5")]
     pub zoom: Option<f64>,
     /// Degrees from straight down, 0 to the map's `maxPitch`
-    #[api(required, attribute)]
+    #[api(required, attribute, py_default = "0")]
     pub pitch: Option<f64>,
     /// Degrees clockwise from north
-    #[api(required, attribute)]
+    #[api(required, attribute, py_default = "0")]
     pub bearing: Option<f64>,
 }
 

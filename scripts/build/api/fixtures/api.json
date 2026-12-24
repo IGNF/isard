@@ -1,5 +1,5 @@
 {
-  "$comment": "A small API for the generator's tests: one feature layer (its class taking the map first) with a shared style and what every feature layer does (a merged setting, a field of it, a method of its base), one layer made by another object (a setting, properties by key, its companions), one setting with a getter, one without, two map methods of the map module's object (one taken again as an option), one event, one layer the map adds that is not a feature layer (a setting, a query, its creation's option), one feature layer over a base of its own with its own settings",
+  "$comment": "A small API for the generator's tests: one feature layer (its class taking the map first) with a shared style and what every feature layer does (a merged setting, a field of it, a method of its base), one layer made by another object (a setting, properties by key, its companions), one setting with a getter, one without, two map methods of the map module's object (one taken again as an option), one event, one layer the map adds that is not a feature layer (a setting, a query, its creation's option), one feature layer over a base of its own with its own settings, the map's options at its creation (its camera, the Python widget's start center, its settings)",
   "schema": 1,
   "items": [
     {
@@ -442,7 +442,8 @@
         {
           "api": {
             "py": "Sequence[float]",
-            "attribute": true
+            "attribute": true,
+            "py_default": "(2.35, 46.6)"
           },
           "doc": "Longitude and latitude (degrees)",
           "name": "center",
@@ -471,6 +472,40 @@
       ],
       "kind": "struct",
       "name": "Camera"
+    },
+    {
+      "kind": "struct",
+      "name": "GeoMapOptions",
+      "doc": "The map's options at its creation",
+      "api": {
+        "interface": true
+      },
+      "fields": [
+        {
+          "name": "camera",
+          "type": "Camera",
+          "doc": "Its camera",
+          "api": {
+            "flatten": true,
+            "ts": "Partial<Camera>"
+          }
+        },
+        {
+          "name": "settings",
+          "type": "Limits",
+          "doc": "Its settings",
+          "api": {
+            "flatten": true,
+            "ts": "GeoMapSettings"
+          }
+        },
+        {
+          "name": "body",
+          "type": "Option<String>",
+          "doc": "The body it is drawn on",
+          "api": {}
+        }
+      ]
     },
     {
       "api": {

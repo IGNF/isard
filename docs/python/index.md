@@ -27,9 +27,10 @@ its options, layers and calls replayed by the widget's own script.
 <LiveExample slug="python/live/basic" height="420px" />
 
 <<< @/../examples/python/basic.py [Python]
- `Map(center, zoom, pitch, bearing, basemap, height="500px", **options)`:
-the options are those of [`GeoMap.create`](../api), in snake_case or camelCase (`terrain={"model": "ign"}`,
-`projection="globe"`, `quality="medium"`…).
+ `Map(*, center, zoom, pitch, bearing, basemap, …, height="500px", **more)`:
+its keywords are the options of [`GeoMap.create`](../api), in snake_case (`terrain={"model": "ign"}`,
+`projection="globe"`, `quality="medium"`…), each typed; `more` takes another one, in snake_case or camelCase. Without
+a camera it starts on all of France.
 
 The examples show their Python beside their TypeScript and React when the widget can draw them: see
 [the examples](../examples/).

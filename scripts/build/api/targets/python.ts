@@ -1,9 +1,10 @@
 /**
- * Python (`isard-map`): `add_<kind>` per feature layer, its options as typed keywords in snake_case; the map layers'
- * methods (`add_raster`, `add_tiles3d`), their options as typed keywords too; `set_<setting>`
- * and `get_<setting>` per setting; the map's methods (its camera: `fly_to`, `fit_bounds`…), an options object taken as
- * keywords; their docstrings in snake_case. A whole file, `_map_api.py`: the mixin `MapApi` that `_map.py`'s `Map`
- * inherits. An option not given is left out, `None` given is passed on, as `**options` did
+ * Python (`isard-map`): `Map`'s constructor, `GeoMapOptions` as keywords; `add_<kind>` per feature layer, its options
+ * as typed keywords in snake_case; the map layers' methods (`add_raster`, `add_tiles3d`), their options as typed
+ * keywords too; `set_<setting>` and `get_<setting>` per setting; the map's methods (its camera: `fly_to`,
+ * `fit_bounds`…), an options object taken as keywords; their docstrings in snake_case. A whole file, `_map_api.py`:
+ * the mixin `MapApi` that `_map.py`'s `Map` inherits. An option not given is left out, `None` given is passed on, as
+ * `**options` did
  */
 
 import type { Output, Target } from 'wasm-facade';
@@ -222,11 +223,65 @@ const mapMethods = (api: Api, model: Model): string =>
     .map((method) => mapMethod(api, method))
     .join('\n\n');
 
+/**
+ * The widget's constructor: `GeoMapOptions` as keyword-only parameters, as `GeoMap.create` takes them (its camera,
+ * the settings and the options of the settings' methods, `terrain`, `sun`…, then what is set at creation only); a
+ * camera field's `py_default` is the widget's start view. The widget's own `height` after them, then `more` (an
+ * option in camelCase). The widget is made (`super().__init__`), then `Map._start` given the options passed on
+ */
+const widgetConstructor = (api: Api, model: Model): string => {
+  const options = structOf(api, 'GeoMapOptions');
+  const camera = (options.fields ?? []).find((f) => f.name === 'camera');
+  const startView = camera ? fieldsOf(api, camera.type) : [];
+  // A setting's method taken as an option (`setTerrain`'s `terrain`): its value as a field
+  const optionFields = model.mapMethods.flatMap((m): Field[] =>
+    m.option && m.params[0]
+      ? [{ name: snake(m.option), doc: m.doc, type: m.params[0].rust, api: { py: m.params[0].py } }]
+      : [],
+  );
+  const settings = [...model.settings.map((s) => s.field), ...optionFields];
+  // What is set at creation only: its own fields, not the camera and the settings it flattens
+  const created = (options.fields ?? []).filter((f) => !f.api.flatten && f.api.python !== false);
+  const fields = [...startView, ...settings, ...created];
+  const keyword = (f: Field): string => {
+    const start = text(f.api.py_default);
+    const hint = keywordType(api, f);
+
+    if (start) return `        ${f.name}: ${hint} = ${start},`;
+
+    // `None` given is passed on (then left out): a hint without it says it, but for any
+    const given = hint === 'Any' || hint.endsWith('| None') ? hint : `${hint} | None`;
+
+    return `        ${f.name}: ${given} = UNSET,`;
+  };
+
+  return [
+    '    def __init__(',
+    '        self,',
+    '        *,',
+    ...fields.map(keyword),
+    '        height: str = "500px",',
+    '        **more: Any,',
+    '    ) -> None:',
+    ...docstring(
+      "The map made with the options of `GeoMap.create` (its camera, its settings, what is set at creation only), all of France when no camera is given; `height`: the map's in the notebook (CSS); `more`: another option, in snake_case or camelCase",
+      fields,
+    ),
+    '        super().__init__(height=height)',
+    givenOf(fields),
+    `        self._start({**${KEPT}, **more})`,
+  ].join('\n');
+};
+
 /** The mixin: the methods of both patterns, over what `Map` gives them (`add`, `_call`, `_invoke`) */
 const file = (api: Api, model: Model): string => {
-  const methods = [featureLayers(api, model), mapLayers(api, model), settings(api, model), mapMethods(api, model)].join(
-    '\n\n',
-  );
+  const methods = [
+    widgetConstructor(api, model),
+    featureLayers(api, model),
+    mapLayers(api, model),
+    settings(api, model),
+    mapMethods(api, model),
+  ].join('\n\n');
   const typing = ['Any', ...(methods.includes('Literal[') ? ['Literal'] : []), 'Protocol'];
 
   return [
