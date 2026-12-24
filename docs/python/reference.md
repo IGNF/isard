@@ -239,6 +239,30 @@ Highest pitch, degrees, up to 85 (default 70): the map's, as a handle (`then=` g
 
 Color behind the map (sky of tilted flat views), a CSS color (default `#f2f2f0`; black off the Earth)
 
+### `set_orthographic(orthographic)`
+
+Seen through parallel rays (an orthographic projection): a top view or a section without vanishing lines,
+at the scale the perspective has at the center (default false); on the plane only, the globe in
+perspective
+
+### `set_sky(sky)`
+
+Space behind the globe: stars and atmosphere halo, fading out as the globe turns flat (default true)
+
+### `set_atmosphere(atmosphere)`
+
+Sky over the plane, seen when the camera is tilted towards the horizon, and the fog the ground fades into
+(`MapLibre`'s `set_sky`); default none: the background color; undefined removes them
+
+### `set_loading(loading)`
+
+How tiles load and show (`LoadingMode`, default 'immediate')
+
+### `set_collisions(collisions)`
+
+What the camera does not go through (`Collisions`), the defaults for what is left out: the relief, 2 m
+above it (`{}`)
+
 ### `get_camera(then=None)`
 
 The camera as set or moved: center (degrees), zoom, pitch and bearing (degrees); while the collisions hold
@@ -317,6 +341,24 @@ height: Metres above the ground (default 1.7)
 bearing: Degrees clockwise from north it looks to
 pitch: Degrees from straight down: 90 level (the default), 180 straight up; 1 to 179
 fov: Vertical field of view, degrees (default 75; 10 to 140)
+
+### `project(lon_lat, height=0, then=None)`
+
+Screen point (CSS pixels) of a position on the ground (the relief), or `height` metres above it, undefined
+behind the camera: as a handle (`then=` gives it as plain data)
+
+### `unproject(point, then=None)`
+
+Position under a screen point (CSS pixels), undefined above the horizon: as a handle (`then=` gives it as
+plain data)
+
+### `surface_at(lon_lat, then=None)`
+
+The height above the relief, in metres, of the top of what stands at a position: a roof, a mesh, 0 on the
+bare ground; undefined where nothing of the last frame is there, or until measured: the scene is drawn
+looking down at it after a frame and read back a frame or two later, the answer kept and measured
+again every 250 ms at most (ask again on the next `render` event): as a handle (`then=` gives it as
+plain data)
 
 ### `read_grids(source, options=None, then=None)`
 

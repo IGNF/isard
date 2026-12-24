@@ -163,8 +163,8 @@ describe('<isard-map>', () => {
   });
 
   test("each attribute's text read as its option takes it: a number, a position, a flag or a name, text", async () => {
-    const { GeoMap: Map } = await import('../src/map.ts');
-    const create = spyOn(Map, 'create').mockRejectedValue(new Error('not made'));
+    const { GeoMap: MapClass } = await import('../src/map.ts');
+    const create = spyOn(MapClass, 'create').mockRejectedValue(new Error('not made'));
     const element = new IsardMapElement();
     const texts: Record<string, string> = {
       center: '2.35,48.85',

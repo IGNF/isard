@@ -104,10 +104,11 @@ const life = async (component: unknown, ...steps: object[]): Promise<unknown[][]
   const root = createRoot(container());
   const log: unknown[][][] = [];
   const render = (props: object): ReactNode =>
-    createElement(MapContext.Provider, {
-      value: binding,
-      children: createElement(component as FunctionComponent<object>, props),
-    });
+    createElement(
+      MapContext.Provider,
+      { value: binding },
+      createElement(component as FunctionComponent<object>, props),
+    );
 
   // React's DOM reads the window's current event: there for the test only
   Reflect.set(globalThis, 'window', page);

@@ -1124,12 +1124,22 @@ const addMapLayers = (layers: MapLayer[]): string[] =>
 
 // ── Settings
 
+/** A setting's TypeScript type: its `ts`, else its Rust type's */
+const settingType = (api: Api, s: Setting): string => s.ts ?? tsType(api, s.field.type);
+
+/** A setting's engine call with the value kept: as it is, its elements (`spread`), or what `args` makes of it */
+const settingCall = (s: Setting): string => {
+  if (s.args) return `this.engine.${s.engine}(...${s.args}(this.settings.${s.store}))`;
+  if (s.spread) return `this.engine.${s.engine}(...this.settings.${s.spread})`;
+
+  return `this.engine.${s.engine}(this.settings.${s.store})`;
+};
+
 /** GeoMap's setters and getters of the settings */
 const settingMethods = (api: Api, settings: Setting[]): string[] =>
   settings.flatMap((s) => {
-    const type = tsType(api, s.field.type);
+    const type = settingType(api, s);
     const kept = s.convert ? `${s.convert}(${s.name})` : s.name;
-    const sent = s.spread ? `...this.settings.${s.spread}` : `this.settings.${s.store}`;
     const getter = s.getter
       ? [tsDoc(s.field.doc, '  '), `  ${s.getter}(): ${type} {`, `    return this.settings.${s.store};`, '  }', '']
       : [];
@@ -1138,13 +1148,26 @@ const settingMethods = (api: Api, settings: Setting[]): string[] =>
       tsDoc(s.field.doc, '  '),
       `  ${s.setter}(${s.name}: ${type}): void {`,
       `    this.settings.${s.store} = ${kept};`,
-      `    this.engine.${s.engine}(${sent});`,
+      `    ${settingCall(s)};`,
       '    this.requestRender();',
       '  }',
       '',
       ...getter,
     ];
   });
+
+/** The settings given again to a new engine (at its creation, after a GPU loss), each engine call once */
+const settingsSent = (settings: Setting[]): string[] => {
+  const calls = [...new Set(settings.map(settingCall))];
+
+  return [
+    '  /** @internal Gives a new engine the settings kept: at its creation, after a GPU loss */',
+    '  protected sendSettings(): void {',
+    ...calls.map((call) => `    ${call};`),
+    '  }',
+    '',
+  ];
+};
 
 /** A map method's call: an SDK's function given the map first, the map's own method, or the engine's or model's */
 const mapMethodCall = (m: MapMethod): string => {
@@ -1163,7 +1186,9 @@ const mapMethodsOf = (methods: MapMethod[]): string[] =>
   methods.flatMap((m) => {
     if (m.kept) return keptMethod(m, m.kept);
 
-    const params = m.params.map((p) => `${p.name}${p.optional ? '?' : ''}: ${p.type}`).join(', ');
+    const params = m.params
+      .map((p) => (p.default ? `${p.name} = ${p.default}` : `${p.name}${p.optional ? '?' : ''}: ${p.type}`))
+      .join(', ');
     const call = mapMethodCall(m);
     const change = m.on === 'model' ? `this.changed(${call})` : call;
     const body = m.returns ? `return ${call}` : change;
@@ -1263,7 +1288,9 @@ const companionsOf = (methods: MapMethod[]): string[] =>
 /** GeoMap's base: the methods of both patterns, over the few members of the map they use (`map.ts` extends it) */
 const mapFile = (model: Model, imports: Record<string, string>): string => {
   const layers = model.featureLayers;
-  const converters = [...new Set(model.settings.map((s) => s.convert).filter((c) => c !== undefined))];
+  const converters = [
+    ...new Set(model.settings.flatMap((s) => [s.convert, s.args]).filter((c) => c !== undefined)),
+  ].sort();
   const methods = [
     ...addMethods(layers),
     ...addMapLayers(model.mapLayers),
@@ -1345,9 +1372,19 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
     ...companionsOf(model.mapMethods),
     '',
     ...keptValues(model.mapMethods),
+    ...settingsSent(model.settings),
     ...methods,
     '}',
   ]);
+};
+
+/** A setting's live option: given as it is when it may be undefined (removed then), else its default when left out */
+const liveSetting = (s: Setting): string => {
+  if (s.ts?.endsWith('| undefined')) return `  ${s.name}: (map, o) => map.${s.setter}(o.${s.name}),`;
+  if (s.default === undefined)
+    return `  ${s.name}: (map, o) => {\n    if (o.${s.name} !== undefined) map.${s.setter}(o.${s.name});\n  },`;
+
+  return `  ${s.name}: (map, o) => map.${s.setter}(o.${s.name} ?? ${s.default}),`;
 };
 
 /** The options the bindings take again: each setting's setter, its default when the option is left out; each map
@@ -1362,11 +1399,7 @@ const liveOptionsFile = (settings: Setting[], methods: MapMethod[]): string =>
     "import type { GeoMapSettings } from '../types.api.ts';",
     '',
     'export const LIVE_SETTINGS: { [K in keyof GeoMapSettings]: (map: GeoMap, options: GeoMapOptions) => void } = {',
-    ...settings.map((s) =>
-      s.default === undefined
-        ? `  ${s.name}: (map, o) => {\n    if (o.${s.name} !== undefined) map.${s.setter}(o.${s.name});\n  },`
-        : `  ${s.name}: (map, o) => map.${s.setter}(o.${s.name} ?? ${s.default}),`,
-    ),
+    ...settings.map((s) => liveSetting(s)),
     ...optionMethods(methods).map(({ m, option }) =>
       m.params[0]?.type.includes('undefined')
         ? `  ${option}: (map, o) => map.${m.name}(o.${option}),`
@@ -1696,7 +1729,14 @@ const typesFile = (api: Api, model: Model): string => {
     ...others,
     '',
     'export interface GeoMapSettings {',
-    ...model.settings.flatMap((s) => [tsDoc(s.field.doc, '  '), `  ${s.name}?: ${tsType(api, s.field.type)};`]),
+    ...model.settings.flatMap((s) => {
+      const type = settingType(api, s);
+
+      return [
+        tsDoc(s.field.doc, '  '),
+        `  ${s.name}?: ${type.endsWith('| undefined') ? type : `${type} | undefined`};`,
+      ];
+    }),
     ...optionMethods(model.mapMethods).flatMap(({ m, option }) => [
       tsDoc(`At creation, then each time it changes in the bindings: \`${m.name}\``, '  '),
       `  ${option}?: ${(m.params[0]?.type ?? 'never').replace(' | undefined', '')};`,

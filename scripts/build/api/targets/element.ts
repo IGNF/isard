@@ -15,12 +15,14 @@ const NUMERIC = new Set(['f64', 'f32', 'u32']);
 const file = (model: Model): string => {
   const attributes = [
     ...model.attributes.filter((a) => a.camera),
-    ...model.settings.map((s) => ({
-      name: kebab(s.name),
-      option: s.name,
-      read: NUMERIC.has(s.field.type) ? 'number' : 'text',
-      camera: false,
-    })),
+    ...model.settings
+      .filter((s) => s.attribute)
+      .map((s) => ({
+        name: kebab(s.name),
+        option: s.name,
+        read: NUMERIC.has(s.field.type) ? 'number' : 'text',
+        camera: false,
+      })),
     ...model.attributes.filter((a) => !a.camera),
   ];
 

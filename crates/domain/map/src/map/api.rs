@@ -1,4 +1,4 @@
-//! The map's settings, its methods of time (`map.setTime`, `play`, `setSun`…) and its description's keys in the
+//! The map's settings (sent again to each new engine), its methods of time (`map.setTime`, `play`, `setSun`…) and its description's keys in the
 //! public API, declared once for every binding. Never compiled: wasm-facade reads it (`wasm-facade.toml`). A method's
 //! `map = "<jsName>"` is the call of the map module's object behind it (`MapModel`, `bindings/map`), which keeps the
 //! map across the page's engines; `option` the map's option that the bindings take again through it (`<isard-map>`'s
@@ -15,6 +15,49 @@ pub struct MapSettings {
         spread = "background"
     )]
     pub background: Color,
+    /// Seen through parallel rays (an orthographic projection): a top view or a section without vanishing lines, at the
+    /// scale the perspective has at the center (default false); on the plane only, the globe in perspective
+    #[api(
+        store = "orthographic",
+        engine = "setOrthographic",
+        default = "false",
+        attribute = false
+    )]
+    pub orthographic: bool,
+    /// Space behind the globe: stars and atmosphere halo, fading out as the globe turns flat (default true)
+    #[api(store = "sky", engine = "setSky", default = "true", attribute = false)]
+    pub sky: bool,
+    /// Sky over the plane, seen when the camera is tilted towards the horizon, and the fog the ground fades into
+    /// (`MapLibre`'s `setSky`); default none: the background color; undefined removes them
+    #[api(
+        store = "atmosphere",
+        convert = "atmosphereSettings",
+        engine = "setAtmosphere",
+        ts = "AtmosphereOptions | undefined",
+        py = "dict[str, Any] | None",
+        attribute = false
+    )]
+    pub atmosphere: Option<AtmosphereOptions>,
+    /// How tiles load and show (`LoadingMode`, default 'immediate')
+    #[api(
+        store = "loading",
+        engine = "setImmediateLoading",
+        args = "immediateLoading",
+        default = "'immediate'",
+        attribute = false
+    )]
+    pub loading: LoadingMode,
+    /// What the camera does not go through (`Collisions`), the defaults for what is left out: the relief, 2 m above
+    /// it (`{}`)
+    #[api(
+        store = "collisions",
+        convert = "collisionSettings",
+        engine = "setCollisions",
+        args = "collisionArgs",
+        default = "{}",
+        attribute = false
+    )]
+    pub collisions: Collisions,
 }
 
 /// `GeoMap`'s time and sun
@@ -421,16 +464,12 @@ pub struct GeoMapOptions {
     /// Default 'globe'
     #[api(attribute)]
     pub projection: Option<Projection>,
-    /// Default 'immediate'
-    pub loading: Option<LoadingMode>,
     /// The basemap (default 'osm-positron'; 'none' off the Earth)
     #[api(attribute)]
     pub basemap: Option<Basemap>,
     /// Opacity of the IGN hillshade over the basemap (France, Géoplateforme), 0 for none (default 0)
     #[api(attribute)]
     pub hillshade: Option<f64>,
-    /// Space behind the globe: stars and atmosphere halo, fading out as the globe turns flat (default true)
-    pub sky: Option<bool>,
     /// What the map draws less of on a device that cannot keep up (`setQuality`): `'high'` (the default) all of it;
     /// `'medium'` at most 1.5 device pixels a CSS pixel, the 3D Tiles coarser far away; `'low'` one device pixel a CSS
     /// pixel, no sun's shadows, the 3D Tiles coarser still; `'auto'` high, a level lower each time the frames stay slow
@@ -453,15 +492,6 @@ pub struct GeoMapOptions {
     /// False draws each pixel once (lines and halos antialias themselves): wide translucent layers, a network's halo over
     /// a region, cost up to four times less on an integrated GPU (MapLibre's default). Set at creation
     pub antialias: Option<bool>,
-    /// What the camera does not go through (`Collisions`; default the relief, 2 m above it); `setCollisions` changes
-    /// it
-    pub collisions: Option<Collisions>,
-    /// Seen through parallel rays (an orthographic projection): a top view or a section without vanishing lines, at the
-    /// scale the perspective has at the center (default false); on the plane only, the globe in perspective
-    pub orthographic: Option<bool>,
-    /// Sky over the plane, seen when the camera is tilted towards the horizon, and the fog the ground fades into
-    /// (MapLibre's `setSky`); default none: the background color
-    pub atmosphere: Option<AtmosphereOptions>,
     /// Mouse, touch and keyboard controls (default true): false for none, whatever `gestures` says
     pub interactive: Option<bool>,
     /// Which gestures move the camera and how fast (`Gestures`; default all, at their speeds); `setGestures` changes

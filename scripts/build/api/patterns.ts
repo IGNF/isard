@@ -348,7 +348,16 @@ export interface MapMethod {
   name: string;
   /** Its values: name, TypeScript type, Python hint if it says one, whether optional, the Rust type declared (a `keywords` struct for Python), and
    * whether the call takes its elements one by one (`spread`: a `[lon, lat]` given as two numbers) */
-  params: { name: string; type: string; py: string | undefined; optional: boolean; rust: string; spread: boolean }[];
+  params: {
+    name: string;
+    type: string;
+    py: string | undefined;
+    optional: boolean;
+    rust: string;
+    spread: boolean;
+    /** Its value when left out (`default = "0"`), as written in TypeScript and Python */
+    default: string | undefined;
+  }[];
   /** What it returns, in TypeScript; undefined: nothing */
   returns: string | undefined;
   /** The object called and its method: the engine, the map module's object, a function of the SDK (`function`, its
@@ -396,10 +405,16 @@ export interface Setting {
   name: string;
   setter: string;
   getter: string | undefined;
-  /** Where the map keeps it (`settings.<store>`), the engine's call and the settings it takes (`spread`) */
+  /** Where the map keeps it (`settings.<store>`), the engine's call and the settings it takes (`spread`), or the
+   * function making the call's values from the value kept (`args`: a projection's code from its name) */
   store: string;
   engine: string;
   spread: string | undefined;
+  args: string | undefined;
+  /** Its TypeScript type when the Rust one does not say it (`ts`) */
+  ts: string | undefined;
+  /** Whether `<isard-map>` has an attribute for it (`attribute = false`: an object, a boolean) */
+  attribute: boolean;
   /** The converter of the value kept (`rgb`), its default as the bindings take the option again */
   convert: string | undefined;
   default: string | undefined;
@@ -884,6 +899,9 @@ const settings = (api: Api): Setting[] =>
         store,
         engine,
         spread: text(field.api.spread),
+        args: text(field.api.args),
+        ts: text(field.api.ts),
+        attribute: field.api.attribute !== false,
         convert: text(field.api.convert),
         default: text(field.api.default),
       };
@@ -924,6 +942,7 @@ const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
       optional: p.api?.optional === true,
       rust: p.type,
       spread: p.api?.spread === true,
+      default: text(p.api?.default),
     })),
     returns: text(method.api.returns),
     on: callTarget(engine, model, fn),
