@@ -124,7 +124,7 @@
     }
   },
   "devDependencies": {
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.1.0",
     "@types/three": "0.187.0",
     "apache-arrow": "21.2.0",
