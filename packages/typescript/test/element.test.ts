@@ -162,6 +162,63 @@ describe('<isard-map>', () => {
     await removed(element);
   });
 
+  test("each attribute's text read as its option takes it: a number, a position, a flag or a name, text", async () => {
+    const { GeoMap: MapClass } = await import('../src/map.ts');
+    const create = spyOn(MapClass, 'create').mockRejectedValue(new Error('not made'));
+    const element = new IsardMapElement();
+    const texts: Record<string, string> = {
+      center: '2.35,48.85',
+      zoom: '12',
+      pitch: 'not a number',
+      bearing: ' ',
+      'min-zoom': '3',
+      'max-zoom': '18',
+      'max-pitch': '80',
+      background: '#123456',
+      basemap: 'none',
+      hillshade: '0.5',
+      terrain: '',
+      projection: 'mercator',
+      quality: 'auto',
+      'target-frame-rate': '30',
+      preset: 'ign-3d',
+    };
+
+    Object.entries(texts).forEach(([name, value]) => {
+      element.setAttribute(name, value);
+    });
+    element.addEventListener('isard-error', (event) => event.preventDefault());
+    page.append(element as unknown as FakeElement);
+    element.connectedCallback();
+    await expect(element.ready).rejects.toThrow('not made');
+    expect(create.mock.calls[0]?.[1]).toEqual({
+      center: [2.35, 48.85],
+      zoom: 12,
+      minZoom: 3,
+      maxZoom: 18,
+      maxPitch: 80,
+      background: '#123456',
+      basemap: 'none',
+      hillshade: 0.5,
+      terrain: true,
+      projection: 'mercator',
+      quality: 'auto',
+      targetFrameRate: 30,
+      preset: 'ign-3d',
+    });
+    element.setAttribute('terrain', 'ign');
+    element.setAttribute('center', '2.35');
+    create.mockClear();
+    (element as unknown as FakeElement).remove();
+    page.append(element as unknown as FakeElement);
+    element.connectedCallback();
+    await expect(element.ready).rejects.toThrow('not made');
+    expect(create.mock.calls[0]?.[1]).toMatchObject({ terrain: 'ign' });
+    expect(create.mock.calls[0]?.[1]).not.toHaveProperty('center');
+    create.mockRestore();
+    (element as unknown as FakeElement).remove();
+  });
+
   test('a map that fails: isard-error, ready rejected', async () => {
     const errors: unknown[] = [];
     const element = new IsardMapElement();

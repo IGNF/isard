@@ -24,6 +24,9 @@ languages.
 | a map layer's options holding a style's fields (`addPointCloud({ colorBy })`) | a field `flatten` of the style's struct | `PointCloudOptions extends Partial<PointCloudStyle>, Placement`; its presets may name the style's fields |
 | a map layer's setting | method with `setting = "<field>"`, `convert = "<converter>"` (the converters' module sends it), `relink` to send it again once a new engine's layers are all there | the field, setter, getter, its sending in `create` (and `relink`) |
 | a question to the engine about a map layer | method with `query = "<jsName>"`, `convert = "<converter>"` reading the answer, `returns = "…"` | the method, undefined while the layer has no id |
+| a map layer's React component (`<StreetWind>`) | `component = "<Name>"` on its `map_layer` block (it needs its `description` type) | `<Name>` = `<Layer type="…">`, `<Name>Props`, in `react/components.api.tsx`; each description type's handle in `LayerHandles` |
+| a map value set while a component is mounted (`<ClipVolume>`, `<FirstPerson>`) | `component = "<Name>"` on a map method taking one object (an `interface`/`keywords` struct or a tagged enum); `changed = "<event>"` for the map's own change told back | `<Name>` (props: the object's fields, compared by value; undefined once unmounted; `onChange` from the event), `<Name>Props` |
+| an attribute of `<isard-map>` | `attribute` on a field of `Camera` (moves the camera) or of `GeoMapOptions`, or on a map method's value taken again from its `option` (`setTerrain`); read as a number or a position `lon,lat` from its Rust type, `attribute = "flag"` for present/`true`/`false`/a name | `ATTRIBUTES` in `element.api.ts` (`observedAttributes`, reading, camera or option) |
 | event | enum with `api(events, host = "…")`, one variant per event | `interface …Events`, `on(type, listener)` that returns the stop, protected `emit` |
 | callback | `js_sys::Function` parameter with `callback = "(…) => …"` | the typed parameter |
 | a function an option takes (a point cloud's files over a box, a CRS's inverse) | a free `fn` never compiled with `api(callback = "<its type>")`, `async` for a promise; the option's type that name. A list of numbers is a typed array (`&[f64]` → `Float64Array`): the page called once per batch, never per point | `type PointCloudFiles = (bbox: …, signal: AbortSignal) => Promise<PointCloudFile[]>` in `types.api.ts` (or its `file`), imported where named; `option` passes it to the engine call as a `js_sys::Function` |
@@ -45,7 +48,9 @@ The package's entry, `packages/typescript/src/index.ts`, is generated too (`targ
 generated file exports is public unless its documentation starts with `@internal`; the hand-written host's public
 names are listed in `index.hand-written.ts`. The other entries are generated the same way, from the declarations
 that name them (`entry = "…"`) and the files they take whole (`ENTRIES` in `targets/index.ts`: `defense/` is
-`isard/military`). The public surface is frozen in `tests/fixtures/public-surface.json`
+`isard/military`). `isard/react` (`react/index.ts`) is written by the React target: the generated components and
+`react/index.hand-written.ts` (the root `<IsardMap>`, its context and hooks, markers, popups, panels, and the components
+of what is not declared yet: vector tiles, effects, custom layers, swipe, viewsheds, photos, panoramas). The public surface is frozen in `tests/fixtures/public-surface.json`
 (`bun scripts/test/public-surface.ts` records a change made on purpose; `bun test scripts/test` fails on any other).
 
 ## What stays hand-written

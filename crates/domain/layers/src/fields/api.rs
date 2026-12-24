@@ -107,6 +107,7 @@ pub struct FlowOptions {
     map_layer,
     method = "addStreetWind",
     description = "streetWind",
+    component = "StreetWind",
     options = "StreetWindOptions",
     deps = "map: GeoMap",
     engine_add = "addStreetWind",

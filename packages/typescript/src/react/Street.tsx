@@ -1,10 +1,10 @@
 /** Street level in React: a photo standing where it was taken (`<Photo>`), panoramas to walk through (`<Panoramas>`),
- * the eye at street level (`<FirstPerson>`), each while mounted */
+ * each while mounted (the eye at street level, `<FirstPerson>`, is generated: `components.api.tsx`) */
 
 import { type ReactNode, useContext, useEffect } from 'react';
 import type { ModelLayer } from '../city/models.api.ts';
 import type { PanoramaOptions, Panoramas as PanoramasHandle } from '../imagery/panoramas.api.ts';
-import type { FirstPersonView, LonLat, PhotoOptions } from '../types.ts';
+import type { LonLat, PhotoOptions } from '../types.ts';
 import { SwipeContext, useMap, useStableOptions } from './context.ts';
 import { useLoaded, useLoadedEvent } from './sources.ts';
 
@@ -63,22 +63,6 @@ export const Panoramas = ({ enter, onLoad, ...options }: PanoramasProps): ReactN
   );
 
   useLoadedEvent(panoramas, onLoad);
-
-  return null;
-};
-
-/** The eye at street level while mounted (`map.setFirstPerson`), a drag turning it; turning around a point again when
- * unmounted */
-export const FirstPerson = (view: FirstPersonView): ReactNode => {
-  const map = useMap();
-  const stable = useStableOptions(view);
-
-  useEffect(() => {
-    if (!map) return;
-    map.setFirstPerson(stable);
-
-    return () => map.setFirstPerson(undefined);
-  }, [map, stable]);
 
   return null;
 };

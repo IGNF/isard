@@ -61,7 +61,7 @@ impl CameraMethods {
     /// Puts the camera at street level: an eye `height` metres above the ground, looking `bearing` and `pitch`, the
     /// drag turning it around (the wheel narrows or widens its field of view); undefined gives back the camera turning
     /// around a point, above where the eye stood, facing the same way
-    #[api(engine = "setFirstPerson")]
+    #[api(engine = "setFirstPerson", component = "FirstPerson")]
     fn set_first_person(#[api(ts = "FirstPersonView | undefined")] view: FirstPersonView) {}
 
     /// Screen point (CSS pixels) of a position on the ground (the relief), or `height` metres above it, undefined
@@ -90,16 +90,16 @@ impl CameraMethods {
 #[api(keywords)]
 pub struct Camera {
     /// Longitude and latitude (degrees)
-    #[api(py = "Sequence[float]", ts = "[lon: number, lat: number]")]
+    #[api(attribute, py = "Sequence[float]", ts = "[lon: number, lat: number]")]
     pub center: [f64; 2],
     /// Zoom level
-    #[api(required)]
+    #[api(required, attribute)]
     pub zoom: Option<f64>,
     /// Degrees from straight down, 0 to the map's `maxPitch`
-    #[api(required)]
+    #[api(required, attribute)]
     pub pitch: Option<f64>,
     /// Degrees clockwise from north
-    #[api(required)]
+    #[api(required, attribute)]
     pub bearing: Option<f64>,
 }
 

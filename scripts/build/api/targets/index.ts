@@ -162,7 +162,7 @@ export const publicNames = (text: string): Exported[] =>
       type: kind !== 'class' ? kind === 'interface' || kind === 'type' : HANDLES.includes(name ?? ''),
     }));
 
-const exportsOf = (file: string, names: Exported[]): string[] => {
+export const exportsOf = (file: string, names: Exported[]): string[] => {
   const listed = (type: boolean): string =>
     names
       .filter((e) => e.type === type)

@@ -6,60 +6,37 @@
  * whole API; its events are DOM events, `isard-<event>` (`isard-load`, `isard-moveend`, `isard-click`…).
  */
 
-import { SETTING_ATTRIBUTES, SETTING_NUMBERS } from './element.api.ts';
+import { ATTRIBUTES } from './element.api.ts';
 import { isLiveOption, LIVE_OPTIONS } from './map/live-options.ts';
 import { GeoMap } from './map.ts';
 import type { GeoMapOptions, LonLat, MapEvents } from './types.ts';
 import { addStyle } from './ui/style.ts';
 import type { Camera } from './wasm/isard_webgpu.js';
 
-/** The element's attributes and the options they give, read as numbers, a position, a flag or text */
-const ATTRIBUTES = {
-  center: 'center',
-  zoom: 'zoom',
-  pitch: 'pitch',
-  bearing: 'bearing',
-  ...SETTING_ATTRIBUTES,
-  basemap: 'basemap',
-  hillshade: 'hillshade',
-  terrain: 'terrain',
-  projection: 'projection',
-  quality: 'quality',
-  'target-frame-rate': 'targetFrameRate',
-  preset: 'preset',
-} as const satisfies Record<string, keyof GeoMapOptions>;
-
 type Attribute = keyof typeof ATTRIBUTES;
-
-const NUMBERS: readonly Attribute[] = [
-  'zoom',
-  'pitch',
-  'bearing',
-  ...SETTING_NUMBERS,
-  'hillshade',
-  'target-frame-rate',
-];
-const CAMERA: readonly Attribute[] = ['center', 'zoom', 'pitch', 'bearing'];
 
 const isAttribute = (name: string): name is Attribute => name in ATTRIBUTES;
 
-/** An attribute's value as its option takes it; undefined when absent or not readable */
+/** An attribute's value as its option takes it (`ATTRIBUTES`' `read`); undefined when absent or not readable */
 const attributeValue = (name: Attribute, text: string | null): unknown => {
   if (text === null) return undefined;
-  if (NUMBERS.includes(name)) {
+
+  const { read } = ATTRIBUTES[name];
+
+  if (read === 'number') {
     const n = Number(text);
 
     return text.trim() !== '' && Number.isFinite(n) ? n : undefined;
   }
-  if (name === 'center') {
+  if (read === 'position') {
     const [lon, lat] = text.split(',').map(Number);
 
     return lon !== undefined && lat !== undefined && Number.isFinite(lon) && Number.isFinite(lat)
       ? ([lon, lat] satisfies LonLat)
       : undefined;
   }
-  // The relief: on (present, empty or "true"), off ("false"), or a model by name ("ign")
-  if (name === 'terrain') {
+  // On (present, empty or "true"), off ("false"), or a name (the relief: "ign")
+  if (read === 'flag') {
     if (text === '' || text === 'true') return true;
 
     return text === 'false' ? false : text;
@@ -232,10 +209,10 @@ export class IsardMapElement extends Base {
 
     if (!map || before === after || !isAttribute(name)) return;
 
-    const option = ATTRIBUTES[name];
+    const { option, camera } = ATTRIBUTES[name];
     const value = attributeValue(name, after);
 
-    if (CAMERA.includes(name)) {
+    if (camera) {
       if (value !== undefined) map.setCamera({ [option]: value });
 
       return;
@@ -284,7 +261,7 @@ export class IsardMapElement extends Base {
     return Object.fromEntries(
       Object.keys(ATTRIBUTES)
         .filter(isAttribute)
-        .map((name) => [ATTRIBUTES[name], attributeValue(name, this.getAttribute(name))] as const)
+        .map((name) => [ATTRIBUTES[name].option, attributeValue(name, this.getAttribute(name))] as const)
         .filter(([, value]) => value !== undefined),
     ) as GeoMapOptions;
   }

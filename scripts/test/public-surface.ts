@@ -231,14 +231,14 @@ const unexportedProps = (checker: ts.TypeChecker, exported: ts.Symbol[]): Record
   return found;
 };
 
-/** The keys of `ATTRIBUTES` in `element.ts`: what `observedAttributes` lists */
+/** The keys of `ATTRIBUTES` (`element.api.ts`, generated): what `observedAttributes` lists */
 const attributesOf = (checker: ts.TypeChecker, source: ts.SourceFile): string[] => {
   const table = source.statements
     .filter(ts.isVariableStatement)
     .flatMap((s) => [...s.declarationList.declarations])
     .find((d) => d.name.getText() === 'ATTRIBUTES');
 
-  if (!table) throw new Error('element.ts no longer has its ATTRIBUTES table: say here where the attributes are');
+  if (!table) throw new Error('element.api.ts no longer has its ATTRIBUTES table: say here where the attributes are');
 
   return checker
     .getPropertiesOfType(checker.getTypeAtLocation(table))
@@ -272,7 +272,7 @@ export const surface = (): Surface => {
   return {
     about: ABOUT,
     subpaths,
-    attributes: attributesOf(checker, sourceOf(join(PACKAGE, 'src/element.ts'))),
+    attributes: attributesOf(checker, sourceOf(join(PACKAGE, 'src/element.api.ts'))),
     entries,
   };
 };

@@ -277,6 +277,14 @@ describe('patterns', () => {
   });
 });
 
+test("a map method's component sets an object, its props the object's fields", () => {
+  const timed = structuredClone(api);
+  const time = timed.items.find((item) => item.name === 'TimeMethods')?.methods?.find((m) => m.name === 'set_time');
+
+  if (time) time.api.component = 'Clock';
+  expect(() => modelOf(timed)).toThrow('set_time: a component sets one value, an object its props are the fields of');
+});
+
 test('a region replaced between its markers, the rest kept', () => {
   const file = 'a\n  // <api:x> made\n  old\n  // </api:x>\nb\n';
 
