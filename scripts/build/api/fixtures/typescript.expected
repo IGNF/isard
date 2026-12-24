@@ -468,6 +468,12 @@ export interface Camera {
   bearing?: number | undefined;
 }
 
+/** The map's options at its creation */
+export interface GeoMapOptions extends Partial<Camera>, GeoMapSettings {
+  /** The body it is drawn on */
+  body?: string | undefined;
+}
+
 /** How a flight goes, its TypeScript type `FlyToOptions` */
 export interface FlyToOptions extends AnimationOptions {
   /** How far the flight zooms out on its way, as `MapLibre`'s `curve` (default 1.42) */
