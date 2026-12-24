@@ -33,6 +33,16 @@ struct Case {
     height: usize,
     #[serde(default)]
     anchor: [f64; 2],
+    /// Its fields, milsymbol's options (`uniqueDesignation`…); most cases have none
+    #[serde(default)]
+    fields: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Case {
+    /// Its fields as JSON text, as the layer's provider is given them
+    fn fields(&self) -> String {
+        serde_json::Value::Object(self.fields.clone()).to_string()
+    }
 }
 
 /// The recorded symbols: their codes and places, and the image that holds them all
@@ -242,7 +252,7 @@ fn the_symbols_are_milsymbols_within_the_tolerance() {
     };
 
     for case in &reference.cases {
-        let ours = symbols::image(&case.sidc, reference.size);
+        let ours = symbols::image(&case.sidc, reference.size, &case.fields());
 
         if !case.drawn {
             assert!(ours.is_none(), "{}: recorded as not drawn", case.sidc);
@@ -295,13 +305,18 @@ fn exchanged(sidc: &str, at: usize, pairs: &[(u8, u8)]) -> Option<String> {
 }
 
 /// A case's symbol drawn with each fault it can have, under the fault's kind
-fn faulty(sidc: &str, size: f64) -> Vec<(&'static str, SymbolImage)> {
-    let with = |fault| symbols::image_with_fault(sidc, size, fault);
-    let other = |at, pairs: &[(u8, u8)]| exchanged(sidc, at, pairs).and_then(|code| symbols::image(&code, size));
+fn faulty(case: &Case, size: f64) -> Vec<(&'static str, SymbolImage)> {
+    let (sidc, fields) = (case.sidc.as_str(), case.fields());
+    let with = |fault| symbols::image_with_fault(sidc, size, &fields, fault);
+    let other =
+        |at, pairs: &[(u8, u8)]| exchanged(sidc, at, pairs).and_then(|code| symbols::image(&code, size, &fields));
     // Each shape of the icon in turn, each of its texts, and the frame's fill in the next affiliation's color
     let shapes = (0..).map_while(|rank| with(Fault::IconShapeMissing(rank)));
     let letters = (0..).map_while(|rank| with(Fault::LetterMissing(rank)));
     let fills = (0..4).filter_map(|from| with(Fault::Fill(FILLS[from], FILLS[(from + 1) % 4])));
+    // Each field in turn left out, then written a line lower
+    let missing = (0..).map_while(|rank| with(Fault::FieldMissing(rank)));
+    let misplaced = (0..).map_while(|rank| with(Fault::FieldMisplaced(rank)));
     // Another code's symbol for this one: friend for hostile and neutral for unknown, then the assumed friend,
     // suspect and pending whose frames are the same ones dashed, then present for planned. Letters, then digits
     let codes = if sidc.len() == 15 {
@@ -327,6 +342,8 @@ fn faulty(sidc: &str, size: f64) -> Vec<(&'static str, SymbolImage)> {
         .chain(affiliation.map(|image| ("the frame of the opposite affiliation", image)))
         .chain(assumed.map(|image| ("the frame of the assumed affiliation", image)))
         .chain(status.map(|image| ("the frame of the other status", image)))
+        .chain(missing.map(|image| ("a field missing", image)))
+        .chain(misplaced.map(|image| ("a field on the next line", image)))
         .collect()
 }
 
@@ -356,11 +373,14 @@ fn a_symbol_drawn_with_a_fault_is_refused() {
     let reference = Reference::read();
     let mut tallies: BTreeMap<&str, Tally> = BTreeMap::new();
 
-    for case in reference.drawn().step_by(ONE_CODE_IN) {
-        let ours = symbols::image(&case.sidc, reference.size).unwrap();
+    // Every case with fields, and one code in `ONE_CODE_IN` of the others
+    let cases = reference.drawn().enumerate().filter(|(index, case)| index % ONE_CODE_IN == 0 || !case.fields.is_empty());
+
+    for (_, case) in cases {
+        let ours = symbols::image(&case.sidc, reference.size, &case.fields()).unwrap();
         let theirs = reference.image(case);
 
-        for (kind, image) in faulty(&case.sidc, reference.size) {
+        for (kind, image) in faulty(case, reference.size) {
             let tally = tallies.entry(kind).or_default();
 
             if !placed_as(&image, case) {
@@ -404,7 +424,7 @@ fn a_symbol_drawn_with_a_fault_is_refused() {
         );
     }
 
-    assert_eq!(tallies.len(), 7, "every kind of fault is made");
+    assert_eq!(tallies.len(), 9, "every kind of fault is made");
     for (kind, tally) in &tallies {
         assert!(tally.by_place + tally.by_pixels > 0, "{kind}: never made");
         assert!(tally.missed.is_empty(), "{kind}, let through: {:#?}", tally.missed);

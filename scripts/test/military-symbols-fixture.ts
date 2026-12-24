@@ -15,7 +15,10 @@
  * with the tables by scripts/dev/military-symbols.ts), one function
  * or entity in every few, turning through the affiliations, the statuses and the modifiers, so that each frame, each
  * echelon and each kind of modifier is met: MIL-STD-2525C's letter codes of the warfighting scheme, MIL-STD-2525D's
- * numeric codes of each symbol set. A few codes isard does not draw yet are recorded as such (`drawn: false`).
+ * numeric codes of each symbol set. Then a few symbols with fields (`fields`, milsymbol's options: designation,
+ * higher formation, quantity…), so that every line the fields take around a frame is met, for each layout milsymbol
+ * has (letter codes, land units, equipment, installations, activities, air, sea, under the sea). A few codes isard
+ * does not draw yet are recorded as such (`drawn: false`).
  */
 
 import { createHash } from 'node:crypto';
@@ -75,6 +78,92 @@ const numbers = Object.keys(codes.sets)
     });
   });
 
+// With fields: each line on each side, for each of milsymbol's layouts; the quantity above, a headquarters element
+// below, a special headquarters in the frame (its three sizes); a pair of letters kerned, accents
+const GROUND = {
+  dtg: '241200ZDEC26',
+  altitudeDepth: '120M',
+  location: '31UDQ4821',
+  type: 'MECH',
+  uniqueDesignation: 'A/1-7',
+  speed: '30KPH',
+  reinforcedReduced: '(+)',
+  staffComments: 'RELIEF',
+  additionalInformation: 'ATTACK',
+  higherFormation: '3/7 INF',
+  evaluationRating: 'A1',
+  combatEffectiveness: 'GREEN',
+  iffSif: 'M1',
+};
+const WITH_FIELDS: { sidc: string; fields: Record<string, string> }[] = [
+  { sidc: 'SFGPUCI----D---', fields: GROUND },
+  { sidc: 'SFGPUCI--------', fields: { uniqueDesignation: 'A' } },
+  { sidc: 'SHGPUCA---AH---', fields: { uniqueDesignation: 'AVA', higherFormation: 'TAW', headquartersElement: 'TOC' } },
+  { sidc: 'SNGPUCR----E---', fields: { specialHeadquarters: 'AV', quantity: '12' } },
+  { sidc: 'SUGAUCI--------', fields: { specialHeadquarters: 'ABC', staffComments: "Équipe à l'été" } },
+  { sidc: 'SFGPUCI--------', fields: { specialHeadquarters: 'LONGWORD', quantity: '1200 PAX WITH WAGONS' } },
+  { sidc: 'SFAPMF---------', fields: { uniqueDesignation: 'VIPER 1', speed: '450KT', higherFormation: 'AVIATION' } },
+  { sidc: 'OFOPA----------', fields: { country: 'FR', reinforcedReduced: '(+)', dtg: '0800Z' } },
+  { sidc: '10031000001211000000', fields: GROUND },
+  {
+    sidc: '10061002001211000000',
+    fields: { quantity: '40', headquartersElement: 'MAIN', uniqueDesignation: '2', higherFormation: '15 MR' },
+  },
+  {
+    sidc: '10031500001101000000',
+    fields: {
+      type: 'T-72',
+      platformType: 'ELNOT',
+      commonIdentifier: 'TANK',
+      country: 'RU',
+      additionalInformation: 'NEW',
+      equipmentTeardownTime: '15M',
+      reinforcedReduced: '(-)',
+    },
+  },
+  {
+    sidc: '10032000001100000000',
+    fields: { installationComposition: 'MIL', uniqueDesignation: 'BASE 7', type: 'DEPOT', country: 'DE' },
+  },
+  { sidc: '10034000001100000000', fields: { country: 'US', reinforcedReduced: '(+)', additionalInformation: 'OPEN' } },
+  {
+    sidc: '10030100001101000000',
+    fields: {
+      uniqueDesignation: 'EAGLE 2',
+      iffSif: 'M3 5421',
+      type: 'F-16',
+      speed: '420KT',
+      altitudeDepth: 'FL250',
+      staffComments: 'CAP',
+      additionalInformation: 'TANKED',
+    },
+  },
+  {
+    sidc: '10063000001200000000',
+    fields: {
+      guardedUnit: 'CVN',
+      specialDesignator: 'SD',
+      uniqueDesignation: 'KIROV',
+      type: 'CGN',
+      iffSif: 'M2',
+      staffComments: 'NORTH',
+      location: '45N 012E',
+      speed: '18KT',
+    },
+  },
+  {
+    sidc: '10033500001101000000',
+    fields: {
+      specialDesignator: 'SSN',
+      uniqueDesignation: 'RUBIS',
+      type: 'S604',
+      altitudeDepth: '-200M',
+      staffComments: 'QUIET',
+      additionalInformation: 'TOWED ARRAY',
+    },
+  },
+];
+
 // Not drawn yet: a unit damaged, destroyed, at full capacity; a numeric code's conditions; MIL-STD-2525E's version;
 // a function and an entity no table has; a tactical point; a weather symbol
 const NOT_DRAWN = [
@@ -107,20 +196,21 @@ const page = await browser.newPage();
 await page.addScriptTag({ path: sdk.resolve('milsymbol') });
 
 const drawn = await page.evaluate(
-  async (sidcs: string[], size: number, atlasWidth: number, fonts: string) => {
+  async (cases: { sidc: string; fields?: Record<string, string> }[], size: number, atlasWidth: number, fonts: string) => {
     // The page's own names: these scripts are typed without a browser's
     // biome-ignore lint/suspicious/noExplicitAny: milsymbol and the DOM on the page
     const { ms, document, Image } = globalThis as any;
-    const symbols = sidcs.map((sidc) => {
+    const symbols = cases.map(({ sidc, fields }) => {
       // Each symbol from a milsymbol that starts afresh: making an equipment's icon smaller leaves its stroke width
       // in the icons milsymbol keeps, and the symbols drawn after would depend on those drawn before
       ms._iconCache = {};
 
-      const symbol = new ms.Symbol(sidc, { size });
+      const symbol = new ms.Symbol(sidc, { ...fields, size });
       const anchor = symbol.getAnchor();
 
       return {
         sidc,
+        ...(fields ? { fields } : {}),
         // The fonts only where there are letters: they are a megabyte
         svg: symbol.asSVG().replace(/(?=<text)/, `<style>${fonts}</style>`),
         width: Math.ceil(symbol.width),
@@ -164,7 +254,7 @@ const drawn = await page.evaluate(
 
     return { png: canvas.toDataURL('image/png'), cases: symbols.map(({ svg: _, ...symbol }) => symbol) };
   },
-  [...letters, ...numbers],
+  [...[...letters, ...numbers].map((sidc) => ({ sidc })), ...WITH_FIELDS],
   SIZE,
   WIDTH,
   fonts,
@@ -184,4 +274,6 @@ const fixture = {
 
 writeFileSync(join(root, 'tests/fixtures/military-symbols.png'), Buffer.from(drawn.png.split(',')[1], 'base64'));
 writeFileSync(join(root, 'tests/fixtures/military-symbols.json'), `${JSON.stringify(fixture)}\n`);
-console.log(`${letters.length} letter codes, ${numbers.length} numeric codes, ${NOT_DRAWN.length} not drawn`);
+console.log(
+  `${letters.length} letter codes, ${numbers.length} numeric codes, ${WITH_FIELDS.length} with fields, ${NOT_DRAWN.length} not drawn`,
+);
