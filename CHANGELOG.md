@@ -1567,6 +1567,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A label's glyph packed at the top or left edge of the glyph atlas had its border smeared outwards (the sampler
   clamped at the edge read the glyph's own texels instead of the blank around it), thickening its halo by up to half
   a texel: the atlas keeps a blank row and column along those edges, as between its glyphs
+- Without relief, the camera settles on the 3D Tiles floor under its center before the map is idle: a floor
+  measured while tiles loaded, asked again once they were all there, is no longer dropped while the first measure is
+  on its way back, and `whenIdle` and `'idle'` wait for that measure (as MapLibre's `idle` waits for every tile).
+  Before, a quiet map stopped on the floor of coarser tiles and moved later, at the next frame anything drew.
 
 ### Removed
 

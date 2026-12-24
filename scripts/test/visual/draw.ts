@@ -17,6 +17,8 @@ export const TIMEOUT_MS = 90_000;
 const WORKER_JOB_MS = 10_000;
 /** How often the page is asked whether it is done */
 const POLL_MS = 250;
+/** A map not idle this long after the page went quiet: the page polled again */
+const IDLE_MS = 5000;
 
 /** What a case drew, and what went wrong on the way */
 export interface Drawn {
@@ -35,9 +37,10 @@ export interface Drawn {
 }
 
 /**
- * Run in the page before its scripts: counts the frames asked for (`__frames`) and those not drawn yet (`__waiting()`),
- * pins the clock of a frozen case, counts the jobs sent to workers until their answer (`__jobs()`), records what the
- * Content Security Policy refused (`__csp`), hides everything but the map's canvas
+ * Run in the page before its scripts: keeps its maps once made (`__isardMaps`, isard's profiling hook), counts the
+ * frames asked for (`__frames`) and those not drawn yet (`__waiting()`), pins the clock of a frozen case, counts the
+ * jobs sent to workers until their answer (`__jobs()`), records what the Content Security Policy refused (`__csp`),
+ * hides everything but the map's canvas
  */
 export const instrument = (frozen: boolean) => `(() => {
   const raf = window.requestAnimationFrame.bind(window);
@@ -45,6 +48,7 @@ export const instrument = (frozen: boolean) => `(() => {
   document.addEventListener('securitypolicyviolation', (e) => {
     window.__csp.push(e.effectiveDirective + ' ' + e.blockedURI);
   });
+  window.__isardProfile = true;
   window.__frames = 0;
   ${frozen ? 'const t = performance.now(); performance.now = () => t;' : ''}
   // A frame asked for and not drawn yet: on SwiftShader, the browser holds the frames for seconds while the GPU
@@ -119,11 +123,42 @@ const leakedFrom = (traffic: Traffic, origin: string, allowed: readonly string[]
     : [];
 
 /**
- * Waits until the map of `frame` is done: no request for QUIET_MS, no worker job unanswered and, unless frozen, no
- * frame asked for during the last second nor one still to be drawn. A poll held up by the page's main thread (a long
- * task: thousands of buildings extruded), or a tile still in a worker, is no quiet time: what the page does next (the
- * basemap's label tiles) has not been asked for yet. Gives up TIMEOUT_MS after `start`: the picture is then taken as it
- * is
+ * Whether the maps of `frame`'s page, in any of its frames, are made and idle (`whenIdle`: everything in view loaded
+ * and drawn, the camera settled on what it stands on), within IDLE_MS; a frozen case's only made (it asks for a frame
+ * every frame, never idle). None made yet: under load, the GPU device and the engine take longer than the quiet time
+ */
+const mapsIdle = async (frame: Frame, frozen: boolean) => {
+  const counts = await Promise.all(
+    frame
+      .page()
+      .frames()
+      .map((f) =>
+        f.evaluate(
+          `(async () => {
+            const maps = window.__isardMaps ?? [];
+            const idle = ${frozen} || (await Promise.race([
+              Promise.all(maps.map((map) => map.whenIdle())).then(() => true),
+              new Promise((resolve) => setTimeout(() => resolve(false), ${IDLE_MS})),
+            ]));
+
+            return idle ? maps.length : -1e9;
+          })()`,
+        ),
+      )
+      // A frame gone meanwhile (a page replacing an iframe) holds no map
+      .map((count) => count.catch(() => 0)),
+  );
+  const made = counts.reduce((sum: number, n) => sum + Number(n), 0);
+
+  return made > 0;
+};
+
+/**
+ * Waits until the map of `frame` is done: no request for QUIET_MS, no worker job unanswered, unless frozen no frame
+ * asked for during the last second nor one still to be drawn, then its maps made and idle (`mapsIdle`). A poll held
+ * up by the page's main thread (a long task: thousands of buildings extruded), or a tile still in a worker, is no
+ * quiet time: what the page does next (the basemap's label tiles) has not been asked for yet. Gives up TIMEOUT_MS
+ * after `start`: the picture is then taken as it is
  */
 export const waitUntilDone = async (frame: Frame, traffic: Traffic, frozen: boolean, start: number) => {
   let frames: unknown = -1;
@@ -141,7 +176,12 @@ export const waitUntilDone = async (frame: Frame, traffic: Traffic, frozen: bool
     if (busy) traffic.lastActivity = Date.now();
     still = now === frames && waiting === 0 && !busy ? still + POLL_MS : 0;
     frames = now;
-    if (traffic.pending === 0 && Date.now() - traffic.lastActivity >= QUIET_MS && (frozen || still >= 1000)) break;
+    if (traffic.pending === 0 && Date.now() - traffic.lastActivity >= QUIET_MS && (frozen || still >= 1000)) {
+      if (await mapsIdle(frame, frozen)) break;
+      // Waited on, or not made yet: quiet again from now on (whenIdle drew a frame)
+      frames = await frame.evaluate('window.__frames');
+      still = 0;
+    }
   }
   if (frozen) await sleep(1000);
   // Two more frames, the last one composited
