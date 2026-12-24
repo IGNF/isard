@@ -110,17 +110,20 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
         );
 
         self.map.tiles_loading = self.render_view(&view, size, None, Placing::Camera);
-        // The floor under the center last measured while tiles loaded: measured again in a frame once all are there
-        if !self.map.tiles_loading
-            && self
-                .probe
-                .as_ref()
-                .is_some_and(isard_engine::probe::Probe::floor_measured_loading)
-        {
+
+        // The floor under the center not settled (asked, on its way back, measured while tiles loaded): the map not
+        // idle until it is, the camera's height following it; a frame asked for once the tiles are all there (while
+        // they load, those that arrive ask for theirs, a probe on its way back for its own)
+        let floor_settled = self
+            .probe
+            .as_ref()
+            .is_none_or(isard_engine::probe::Probe::floor_settled);
+
+        if !floor_settled && !self.map.tiles_loading {
             (self.redraw)();
         }
 
-        Ok(self.map.tiles_loading)
+        Ok(self.map.tiles_loading || !floor_settled)
     }
 
     fn purge(&mut self) {

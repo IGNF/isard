@@ -12,6 +12,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   layer's. It is the opacity of the ground's draw of the layer's pages, so changing it draws no page again; the
   layer's buildings and circles keep their own. `addPmtiles` and `addMbtiles` apply their `opacity` through it.
 
+- Natively, tactical graphics are drawn as on the web: `isard-native --tactical JSON` takes `addTacticalGraphics`'
+  options (`width`, `fillOpacity`, `textSize`) with the graphics the page gives `tacticalGraphic` (`sidc`, `points`,
+  `options`), made by the same `defense::tactical` and drawn as the page's four layers (filled arrows, solid and dashed
+  lines, labels) on wgpu and on Metal.
+
 - `isard/react` exports a component for every declared feature layer: `<Extrusions>`, `<Symbols>` and `<Volumes>` join
   `<Circles>`, `<Fills>`, `<Lines>` (each `<Layer type="…">`); and `FirstPersonProps`, the props of `<FirstPerson>`.
 
@@ -118,6 +123,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   network's edges are no longer drawn 8 pixels wider in the picking pass, so a point 4 pixels beside a thin line no
   longer picks it (MapLibre's `queryRenderedFeatures` tests a point against the drawn width). A tolerance is the pick's
   `radius` (`GeoMap.hoverPicking.radius` for the hover).
+
 - A vector style's fills and lines are drawn into the ground's composed pages, on flat ground as over the relief
   (`isard_graphic_engine::renderer::draping`: a page of 512 texels a ground tile, the raster layers under them
   composed first, the style drawn over them from the page's own view), in place of a draw a sublayer and a tile in
@@ -186,6 +192,20 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - A fill layer's fills over the relief are no longer in the features' ids the effects read (`ids: true`,
   `feature_at`), as a vector layer's fills: on flat ground they still are.
+
+- A 3D Tiles content's task and a model layer's glTF binary run in one call of the 3D Tiles module in the decoding
+  workers (slice 27.2c): `runTiles3dTask` downloads the content through the `Fetch` port, and both decode the file and
+  prepare its images for the GPU in Rust (`createImageBitmap` through `isard_system::web::images`, straight alpha and
+  no color space conversion as for raster tiles; an opaque image compressed in BC1 or ETC1; KTX2 transcoded). A model's
+  glTF binary is still downloaded by the worker while the module loads (a map's first model is the module's first
+  task). `isard_ktx2_bg.wasm` is now the 3D Tiles module built with basisu, loaded only when the 3D Tiles module hands
+  a file over to it (`TaskHandOver`), which then runs the same task on the same bytes; a file with KTX2 images is
+  recognized by the name `KHR_texture_basisu` in its bytes. `isard_draco_bg.wasm` stays the decoder alone: a file
+  with Draco geometry comes back with its Draco requests, decoded by it, and the same module runs the task again
+  with their geometry (a Draco build of the 3D Tiles module carried that module twice: the Draco example's first
+  image was 0.26 s later on Fast 4G). The worker's TypeScript image preparation, Draco orchestration and BC1/ETC1
+  canvas read are gone; the module exports `downloadTiles3dContent`, `dracoRequests`, `isSogFile`, `decodeModel`,
+  `compressImage` and `transcodeKtx2` are removed (internal, not in the package's entries).
 
 - Python: `Map`'s constructor is made from the Rust declaration of `GeoMapOptions`: every option of `GeoMap.create`
   a typed keyword (the camera's, the settings', `terrain`, `time`, `sun`, then `body`, `projection`, `basemap`,
@@ -1528,6 +1548,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A first raster layer on the ground with nothing to show (its tiles all missing, as a style's `ne2sr` answering 404)
   no longer takes the place of the relief's ground: no draw of it, the ground drawn alone as when no raster layer is
   first.
+
+- Without relief, the camera settles on the 3D Tiles floor under its center before the map is idle: a floor
+  measured while tiles loaded, asked again once they were all there, is no longer dropped while the first measure is
+  on its way back, and `whenIdle` and `'idle'` wait for that measure (as MapLibre's `idle` waits for every tile).
+  Before, a quiet map stopped on the floor of coarser tiles and moved later, at the next frame anything drew.
 
 - A map without vector tiles (`basemap: 'none'`) reads the tiles of its files in its workers: each worker is told where
   the modules are as its pool starts it (the `modules` message), where only a vector basemap said it, so that a COG's

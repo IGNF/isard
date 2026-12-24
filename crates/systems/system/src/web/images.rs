@@ -53,14 +53,9 @@ impl ImageDecode for Images<'_> {
             return Ok(decoded);
         }
 
-        let options = bitmap_options(size.dimensions());
-
-        // Colors read as data: the nearest pixel, never a blend of two
-        if let DecodeSize::Pixels(_) = size {
-            options.set_resize_quality(web_sys::ResizeQuality::Pixelated);
-        }
-        let promise = create_image_bitmap(&blob, &options).map_err(|e| unreadable(&e))?;
-        let image = JsFuture::from(promise).await.map_err(|e| unreadable(&e))?;
+        let image = JsFuture::from(decoding(&blob, size)?)
+            .await
+            .map_err(|e| unreadable(&e))?;
 
         Ok(Decoded {
             image: image.unchecked_into(),
@@ -76,19 +71,47 @@ impl ImageDecode for Images<'_> {
         }
 
         let Decoded { image, .. } = self.decode(blob, DecodeSize::Pixels(side)).await?;
-        let pixels = pixels_of(&image, side);
+        let pixels = pixels(&image, side, side);
 
         image.close();
         pixels
     }
 }
 
-/// The pixels of an image of `side` × `side`, read back from a canvas of the page
-fn pixels_of(image: &web_sys::ImageBitmap, side: u32) -> Result<Vec<u8>, DecodeError> {
+/// The browser's decoding of `blob` at `size` started (`createImageBitmap`, the options `ImageDecode::decode` gives
+/// it): its promise, resolving with the `ImageBitmap`. Several started at once decode side by side, awaited together
+/// (`Promise.all`, a 3D tile's images) without a future each
+///
+/// # Errors
+///
+/// The browser refuses the image at once (no `createImageBitmap` here)
+pub fn decoding(blob: &web_sys::Blob, size: DecodeSize) -> Result<js_sys::Promise, DecodeError> {
+    let options = bitmap_options(size.dimensions());
+
+    // Colors read as data: the nearest pixel, never a blend of two
+    if let DecodeSize::Pixels(_) = size {
+        options.set_resize_quality(web_sys::ResizeQuality::Pixelated);
+    }
+
+    create_image_bitmap(blob, &options).map_err(|e| unreadable(&e))
+}
+
+/// The pixels (RGBA8, rows from the top) of an image of `width` × `height`, read back from a canvas of the page or the
+/// worker, made for reading (`willReadFrequently`: kept in memory, no read back from the GPU): a relief's altitudes, a
+/// 3D tile's opaque image to compress
+///
+/// # Errors
+///
+/// No 2D canvas here, or the image cannot be drawn
+pub fn pixels(image: &web_sys::ImageBitmap, width: u32, height: u32) -> Result<Vec<u8>, DecodeError> {
     let failed = |e: JsValue| unreadable(&e);
-    let canvas = web_sys::OffscreenCanvas::new(side, side).map_err(failed)?;
+    let canvas = web_sys::OffscreenCanvas::new(width, height).map_err(failed)?;
+    let options = js_sys::Object::new();
+
+    js_sys::Reflect::set(&options, &JsValue::from_str("willReadFrequently"), &JsValue::TRUE).map_err(failed)?;
+
     let context: web_sys::OffscreenCanvasRenderingContext2d = canvas
-        .get_context("2d")
+        .get_context_with_context_options("2d", &options)
         .map_err(failed)?
         .ok_or_else(|| DecodeError::Unreadable("no 2D context".into()))?
         .unchecked_into();
@@ -96,7 +119,7 @@ fn pixels_of(image: &web_sys::ImageBitmap, side: u32) -> Result<Vec<u8>, DecodeE
     context.draw_image_with_image_bitmap(image, 0.0, 0.0).map_err(failed)?;
 
     let data = context
-        .get_image_data(0.0, 0.0, f64::from(side), f64::from(side))
+        .get_image_data(0.0, 0.0, f64::from(width), f64::from(height))
         .map_err(failed)?;
 
     Ok(data.data().0)
@@ -199,7 +222,8 @@ async fn decoded_with_edges(
     }))
 }
 
-/// The error of an image the browser could not decode, with its message
-fn unreadable(error: &JsValue) -> DecodeError {
+/// The error of an image the browser could not decode, with its message (a rejection of `decoding`'s promise)
+#[must_use]
+pub fn unreadable(error: &JsValue) -> DecodeError {
     DecodeError::Unreadable(super::message(error))
 }

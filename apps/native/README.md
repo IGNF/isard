@@ -95,6 +95,24 @@ cargo run --release -p isard-native -- --basemap plan --center 4.35,49.11 --zoom
   {"type": "Feature", "properties": {"sidc": "SHGPUCA----E---", "name": ""}, "geometry": {"type": "Point", "coordinates": [4.43, 49.195]}}]}}'
 ```
 
+`--tactical JSON` draws a plan's tactical graphics (`isard/military`), on either backend, taking `addTacticalGraphics`'
+options (`width`, `fillOpacity`, `textSize`) and, under `graphics`, the graphics the page gives `tacticalGraphic` (a
+list of `{"sidc", "points": [[lon, lat], …], "options": {"name", "echelon", "width"}}`, or a file's path holding one).
+They are made by the same Rust as on the page (`isard_layers::defense::tactical`), merged, and drawn as the page's four
+layers: the arrows filled, the current lines solid, the planned lines dashed, the labels (their glyphs fetched from
+OpenFreeMap's fonts, as the SDK's). The `military` example's plan, with its units:
+
+```sh
+cargo run --release -p isard-native -- --basemap plan --center 4.35,49.11 --zoom 10.2 --pitch 35 --bearing 0 \
+  --tactical '{"graphics": [
+  {"sidc": "10032500181101000000", "points": [[4.36, 49.0], [4.355, 49.12], [4.37, 49.25]]},
+  {"sidc": "GFGPGLP----KUSX", "points": [[4.18, 49.14], [4.35, 49.15], [4.52, 49.14]], "options": {"name": "BLUE"}},
+  {"sidc": "10032500001514030000", "points": [[4.26, 49.075], [4.275, 49.13], [4.295, 49.18]], "options": {"name": "GOLD", "width": 2500}},
+  {"sidc": "GFGPOLAGS------", "points": [[4.45, 49.08], [4.44, 49.175]], "options": {"width": 1800}},
+  {"sidc": "10032500001517000000", "points": [[4.27, 49.19], [4.33, 49.19], [4.34, 49.215], [4.28, 49.22]], "options": {"name": "EAGLE"}},
+  {"sidc": "GFGAGAA--------", "points": [[4.4, 49.015], [4.47, 49.015], [4.47, 49.045], [4.4, 49.045]], "options": {"name": "OAK"}}]}'
+```
+
 On macOS, `--backend metal` draws the map on Metal without wgpu (#528): the engine without a GPU (`isard-engine`'s
 `Map`, its frame prepared there) drawn by `isard-metal` from the frame's graph into the window's `CAMetalLayer`: the
 same map as through wgpu (the basemap over the relief, the sky and the globe, the buildings, the sun and its shadows,

@@ -7,10 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "The 3D Tiles module (isard_tiles3d_bg.wasm): a 3D tile's content task run in the decoding workers, a model's glTF binary decoded, the computations isard-layers'"
+description = "The 3D Tiles module (isard_tiles3d_bg.wasm): a 3D tile's content task and a model's glTF binary run in the decoding workers in one call, downloaded, decoded and their images prepared for the GPU"
 
-# One WebAssembly file, built by scripts/build/build.ts and loaded by the decoding workers with their first tile; the SOG
-# module (`bindings/sog`) is this one with SOG files read, its rlib
+# One WebAssembly file, built by scripts/build/build.ts and loaded by the decoding workers with their first tile; the
+# KTX2 and SOG modules (`bindings/{ktx2,sog}`) are this one with their decoders, its rlib
 [lib]
 crate-type = ["cdylib", "rlib"]
 path = "src/tiles3d.rs"
@@ -19,16 +19,21 @@ path = "src/tiles3d.rs"
 # The glTF read (`formats::gltf`, its animations: a model's rig), its images compressed (`formats::texture`)
 isard-graphic-engine = { path = "../../crates/technique/graphic-engine", features = ["animation"] }
 isard-layers = { path = "../../crates/domain/layers", features = ["tiles3d", "instanced"] }
-# The contents downloaded by the worker's `fetch`, with the page's request rules
+# The block format of a transcoded KTX2 image, written as the WebGL constant the page uploads (feature `ktx2`)
+isard-rhi = { path = "../../crates/systems/rhi", optional = true }
+# The contents downloaded by the worker's `fetch`, with the page's request rules; their images decoded by its
+# `createImageBitmap` (`ImageDecode`)
 isard-system = { path = "../../crates/systems/system", features = ["web"] }
 js-sys.workspace = true
 wasm-bindgen.workspace = true
 # The downloads' promises
 wasm-bindgen-futures = "0.4"
-# The downloads' abort, the page's
-web-sys = { version = "0.3.106", features = ["AbortSignal"] }
+# The downloads' abort, the page's; an encoded image handed to the browser as a `Blob`, decoded as an `ImageBitmap`
+web-sys = { version = "0.3.106", features = ["AbortSignal", "Blob", "BlobPropertyBag", "ImageBitmap"] }
 
 [features]
+# KTX2 images transcoded (basisu): the KTX2 module's (Draco geometry is the Draco module's, `bindings/draco`)
+ktx2 = ["isard-graphic-engine/ktx2", "dep:isard-rhi"]
 # SOG files of Gaussian splats read (their WebP images decoded): the SOG module's only
 sog = ["isard-layers/sog"]
 
