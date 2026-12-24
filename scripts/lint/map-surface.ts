@@ -96,7 +96,8 @@ const HAND_WRITTEN: Record<string, readonly string[]> = {
 };
 
 /** A member of the class at its indentation: its modifiers and its name, a method or an accessor */
-const MEMBER = /^ {2}((?:(?:static|async|get|set|private|protected|public|override)\s+)*)(#?[A-Za-z_]\w*)\s*(?:<[^>]*>)?\(/;
+const MEMBER =
+  /^ {2}((?:(?:static|async|get|set|private|protected|public|override)\s+)*)(#?[A-Za-z_]\w*)\s*(?:<[^>]*>)?\(/;
 
 const publicMethods = (source: string): string[] => {
   const start = source.indexOf('export class GeoMap ');

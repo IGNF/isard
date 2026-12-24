@@ -9,7 +9,6 @@ import { seaOf } from './cartography/basemaps.ts';
 import { isNitfTile } from './cartography/nitf.ts';
 import type { Priority } from './decoding/basemap/protocol.ts';
 import type { TerrainModel, TerrainOptions, TerrainSource } from './types.api.ts';
-import { touchScreen } from './util/device.ts';
 import type {
   AtmosphereOptions,
   BodyOptions,
@@ -22,6 +21,7 @@ import type {
 } from './types.ts';
 import { parseCssColor } from './util/color.ts';
 import { defined } from './util/defined.ts';
+import { touchScreen } from './util/device.ts';
 import { requestRules, sendRules } from './util/requests.ts';
 import type { Engine } from './wasm/isard_webgpu.js';
 

@@ -337,7 +337,8 @@ export const servicesUrl = (options: Pick<GeoMapOptions, 'assetsUrl'>): string |
 /** How many decoding workers the map runs: none when turned off (`workers: false` or 0) or when this environment has
  * no workers; without a count, as many as the map's starting quality allows */
 const decodingWorkers = (options: Pick<GeoMapOptions, 'workers' | 'quality'>): number => {
-  const count = options.workers ?? defaultWorkerCount(qualitySettings(options.quality ?? 'high', touchScreen()).workers);
+  const count =
+    options.workers ?? defaultWorkerCount(qualitySettings(options.quality ?? 'high', touchScreen()).workers);
 
   return count === false || count <= 0 || typeof Worker === 'undefined' ? 0 : count;
 };
