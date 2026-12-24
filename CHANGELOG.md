@@ -86,14 +86,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`viewshed`). `isard-rhi` blends by maximum (`Blend::Max`). The shaders publish a first hook, `filter_color`
   (`shaders/shared/filter.wgsl`): a filter over the frame whose color a module fills, the viewshed's tint and volume
   the first two.
-- Military symbols drawn in Rust, without milsymbol: `isard_layers::defense::symbols::image(sidc, size)` gives a
+- Military symbols drawn in Rust, without milsymbol: `isard_layers::defense::symbols::image(sidc, size, fields)` gives a
   symbol of MIL-STD-2525 or APP-6 as an image (RGBA and its anchor) from its code, natively and, through the new
   module `isard_military_symbols_bg.wasm` (`symbolImage`), in a browser. The frames, icons and modifiers are tables
   written from milsymbol (MIT) by `scripts/dev/military-symbols.ts`, the icons' letters Arimo's outlines, the
   rasterizer `tiny-skia`. First increment: MIL-STD-2525C's letter codes and MIL-STD-2525D and APP-6D's 20-digit
   codes of the units, equipment, installations, air, sea and subsurface symbols, their affiliations, the present and
-  planned statuses, the echelons, headquarters, task force, feint and mobility; the text fields come later
-  (`crates/domain/layers/README.md`). Checked against milsymbol's rendering of 487 codes. The SDK's
+  planned statuses, the echelons, headquarters, task force, feint and mobility, and the text fields around the frame
+  (designation, higher formation, date and time, quantity…: milsymbol's options, the image widened as milsymbol's).
+  Checked against milsymbol's rendering of 503 codes, 16 of them with fields. The SDK's
   `addMilitarySymbols` still asks milsymbol: the module is not connected yet.
 - Python: `Map.set_orthographic`, `set_sky`, `set_atmosphere`, `set_loading`, `set_collisions`, `project`, `unproject`
   and `surface_at`, as the JavaScript map has them (declared in Rust once, `crates/domain/map/src/map/api.rs`,
