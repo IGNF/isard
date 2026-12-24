@@ -9,7 +9,7 @@ import { camel, kebab, pyDoc, pyType, snake, tsType } from './model.ts';
 import { modelOf } from './patterns.ts';
 import { element } from './targets/element.ts';
 import { embeddedModules } from './targets/embedded.ts';
-import { indexFile, publicNames } from './targets/index.ts';
+import { entryFile, indexFile, publicNames } from './targets/index.ts';
 import { python } from './targets/python.ts';
 import { react } from './targets/react.ts';
 import { typescript } from './targets/typescript.ts';
@@ -215,9 +215,58 @@ describe('patterns', () => {
 
     halo?.variants?.[1]?.fields?.push({ name: '1', type: 'f64', doc: '', api: {} });
 
-    expect(() => typescript.outputs({ api: broken, config, options: {} })).toThrow(
-      'needs its type (`ts`) or one value',
+    expect(() => typescript.outputs({ api: broken, config, options: {} })).toThrow('carries more than one value');
+  });
+
+  test("the declared types: a union of names and types, a type named as another, a host's events from two modules", () => {
+    const declared = structuredClone(api);
+    const none = { doc: '', api: {} };
+
+    declared.items.push(
+      {
+        ...none,
+        kind: 'enum',
+        name: 'Zone',
+        api: { union: true, rename_all: 'lowercase' },
+        variants: [
+          { ...none, name: 'World' },
+          { ...none, name: 'Lambert93', api: { ts: "'EPSG:2154'" } },
+          { ...none, name: 'Custom', fields: [{ ...none, name: '0', type: 'Pixel' }] },
+        ],
+      },
+      { ...none, kind: 'struct', name: 'Pixel', api: { alias: '[x: number, y: number]' }, fields: [] },
+      {
+        ...none,
+        kind: 'struct',
+        name: 'Click',
+        api: { interface: true },
+        fields: [{ ...none, name: 'pixel', type: 'Pixel', api: { flatten: true, ts: 'Partial<Pixel>' } }],
+      },
+      {
+        ...none,
+        kind: 'enum',
+        name: 'PointerEvents',
+        api: { events: true, host: 'Board', name: 'BoardEvents' },
+        variants: [{ ...none, name: 'Click', fields: [{ ...none, name: '0', type: 'Click' }] }],
+      },
+      {
+        ...none,
+        kind: 'enum',
+        name: 'SizeEvents',
+        api: { events: true, host: 'Board' },
+        variants: [{ ...none, name: 'Resize', api: { ts: '{ width: number }' } }],
+      },
     );
+
+    const written = typescript
+      .outputs({ api: declared, config, options: {} })
+      .find((o) => o.path.endsWith('/types.api.ts'));
+    const text = (written?.text ?? '').replace(/\s+/g, ' ');
+
+    expect(text).toContain("export type Zone = 'world' | 'EPSG:2154' | Pixel;");
+    expect(text).toContain('export type Pixel = [x: number, y: number];');
+    expect(text).toContain('export interface Click extends Partial<Pixel> {');
+    expect(text).toContain('export interface BoardEvents { click: Click; resize: { width: number }; }');
   });
 
   test('an engine call the declarations name and the engine does not have', () => {
@@ -374,14 +423,30 @@ describe("the package's entry", () => {
     'export async function readPins(): Promise<void> {}',
   ].join('\n');
 
-  test('a generated file exports its declarations, but those said @internal and those kept out by name', () => {
-    expect(publicNames('city/pins.api.ts', text)).toEqual([
+  test('a generated file exports its declarations, but those said @internal and the generated base classes', () => {
+    expect(publicNames(text)).toEqual([
       { name: 'PinLayer', type: false },
       { name: 'PinOptions', type: true },
       { name: 'readPins', type: false },
     ]);
-    expect(publicNames('types.api.ts', 'export interface GeoMapSettings {}\nexport interface Camera {}')).toEqual([
+    expect(
+      publicNames('export abstract class PinsApi {}\nexport abstract class PinLayer {}\nexport interface Camera {}'),
+    ).toEqual([
+      { name: 'PinLayer', type: false },
       { name: 'Camera', type: true },
+    ]);
+  });
+
+  test('another entry names what the declarations give it, then its hand-written part', () => {
+    const pins = structuredClone(api);
+
+    pins.items.push({ kind: 'function', name: 'read_pins', doc: '', api: { function: true, entry: 'formats' } });
+
+    const entry = entryFile(pins, 'formats', [{ path: 'packages/typescript/src/city/pins.api.ts', text }]);
+
+    expect(entry.split('\n').filter((line) => line.startsWith('export'))).toEqual([
+      "export { readPins } from './city/pins.api.ts';",
+      "export * from './formats.hand-written.ts';",
     ]);
   });
 

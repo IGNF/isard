@@ -106,6 +106,7 @@ pub fn geoplateforme_geocode_urls(
     isard_api,
     api(
         function,
+        entry = "geoplateforme",
         module = "services",
         name = "geoplateformeGeocode",
         ask = "geoplateformeGeocodeUrls",
@@ -145,6 +146,7 @@ pub fn geoplateforme_reverse_geocode_urls(
     isard_api,
     api(
         function,
+        entry = "geoplateforme",
         module = "services",
         name = "geoplateformeReverseGeocode",
         ask = "geoplateformeReverseGeocodeUrls",
@@ -194,6 +196,7 @@ pub fn geoplateforme_route_urls(
     isard_api,
     api(
         function,
+        entry = "geoplateforme",
         module = "services",
         name = "geoplateformeRoute",
         ask = "geoplateformeRouteUrls",
@@ -251,6 +254,7 @@ pub fn geoplateforme_isochrone_urls(
     isard_api,
     api(
         function,
+        entry = "geoplateforme",
         module = "services",
         name = "geoplateformeIsochrone",
         ask = "geoplateformeIsochroneUrls",
@@ -286,6 +290,7 @@ pub fn geoplateforme_elevations_urls(
     isard_api,
     api(
         function,
+        entry = "geoplateforme",
         module = "services",
         name = "geoplateformeElevations",
         ask = "geoplateformeElevationsUrls",
@@ -500,6 +505,7 @@ pub fn wmts_grid_urls(
     isard_api,
     api(
         function,
+        entry = "projections",
         module = "services",
         name = "wmtsGrid",
         ask = "wmtsGridUrls",
@@ -524,7 +530,13 @@ pub fn read_wmts_grid(answer: &[u8], asked: &str, carry: &str) -> Result<String,
 /// The document is not XML, or the layer or the set is missing
 #[cfg_attr(
     isard_api,
-    api(function, module = "services", name = "parseWmtsGrid", returns = "TileMatrixSet")
+    api(
+        function,
+        entry = "projections",
+        module = "services",
+        name = "parseWmtsGrid",
+        returns = "TileMatrixSet"
+    )
 )]
 #[wasm_bindgen(js_name = parseWmtsGrid)]
 #[expect(clippy::needless_pass_by_value, reason = "wasm-bindgen takes an optional text owned")]
@@ -549,6 +561,7 @@ pub fn parse_wmts_grid(
     isard_api,
     api(
         function,
+        entry = "projections",
         module = "services",
         name = "parseTileMatrixSet",
         returns = "TileMatrixSet"

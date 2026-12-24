@@ -244,3 +244,14 @@ pub struct FollowOptions {
     /// the center
     pub turn: Option<bool>,
 }
+
+/// The map's events of its camera
+#[api(events, host = "GeoMap")]
+pub enum CameraEvents {
+    /// The camera started moving (a gesture, an animation or `setCamera`)
+    Movestart(Camera),
+    /// The camera moved
+    Move(Camera),
+    /// The camera stopped: no gesture held, no animation running
+    Moveend(Camera),
+}

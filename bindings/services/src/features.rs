@@ -125,6 +125,7 @@ pub fn geoplateforme_wfs_urls(
     isard_api,
     api(
         function,
+        entry = "geoplateforme",
         module = "services",
         name = "geoplateformeWfs",
         ask = "geoplateformeWfsUrls",

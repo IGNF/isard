@@ -21,3 +21,11 @@ impl ReliefMethods {
     #[api(engine = "elevationAt", returns = "number | undefined")]
     fn elevation_at(#[api(ts = "LonLat", py = "Sequence[float]", spread)] lon_lat: LonLat) {}
 }
+
+/// The encodings of altitudes in the colors of PNG tiles
+#[api(union)]
+pub enum PngEncoding {
+    /// Every encoding but the raw floats
+    #[api(ts = "Exclude<TerrainEncoding, 'float32'>")]
+    Colors(TerrainEncoding),
+}

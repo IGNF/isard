@@ -24,7 +24,7 @@ pub enum Id {
 
 /// A camera of the vehicle, as its calibration file gives it (pixels and metres)
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-#[cfg_attr(isard_api, api(record, module = "imagery", json))]
+#[cfg_attr(isard_api, api(record, module = "imagery", internal, json))]
 pub struct CameraCalibration {
     /// Its id in the images' URLs (`{cameraId}`)
     #[cfg_attr(isard_api, api(ts = "number | string"))]
@@ -46,7 +46,10 @@ pub struct CameraCalibration {
 
 /// `MicMac`'s radial distortion: its principal point, its r³, r⁵, r⁷ coefficients, the radius it holds to (pixels)
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
-#[cfg_attr(isard_api, api(record, module = "imagery", json, name = "CameraDistortion"))]
+#[cfg_attr(
+    isard_api,
+    api(record, module = "imagery", internal, json, name = "CameraDistortion")
+)]
 pub struct Distortion {
     /// The principal point of the distortion (pixels)
     pub pps: [f64; 2],
@@ -102,7 +105,7 @@ impl CameraCalibration {
 
 /// A panorama of the orientations file as the file gives it: its position and the vehicle's attitude in the CRS's grid
 #[derive(Clone, Debug, PartialEq, Serialize)]
-#[cfg_attr(isard_api, api(record, module = "imagery", json))]
+#[cfg_attr(isard_api, api(record, module = "imagery", internal, json))]
 pub struct GridPanorama {
     /// Its id in the images' URLs (`{panoId}`), its order in the file without one
     #[cfg_attr(isard_api, api(ts = "number | string"))]
@@ -117,7 +120,7 @@ pub struct GridPanorama {
 
 /// The panoramas of an orientations file, and the CRS it names
 #[derive(Clone, Debug, PartialEq, Serialize)]
-#[cfg_attr(isard_api, api(record, module = "imagery", json))]
+#[cfg_attr(isard_api, api(record, module = "imagery", internal, json))]
 pub struct PanoramaOrientations {
     /// The GeoJSON's `crs` member, else `EPSG:2154`
     pub crs: String,

@@ -9,7 +9,7 @@
 
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { events, type Output, type Target } from 'wasm-facade';
+import { events, type HostEvents, type Output, type Target } from 'wasm-facade';
 import {
   type Api,
   callbacks,
@@ -98,7 +98,7 @@ const interfaces = (api: Api, layers: FeatureLayer[], shared = true): string[] =
     const defaults = text(base.api.defaults);
 
     if (defaults) {
-      out.push(tsDoc(base.doc), `export const ${defaults} = {`);
+      out.push(tsDoc(`@internal ${base.doc}`), `export const ${defaults} = {`);
       base.fields?.forEach((field) => {
         out.push(`  ${camel(field.name)}: ${field.api.default},`);
       });
@@ -135,7 +135,7 @@ const styleFunctions = (layers: FeatureLayer[]): string[] =>
     const defaults = layer.own.map((f) => `${camel(f.name)}: ${f.api.default}`).join(', ');
 
     return [
-      `/** ${layer.options.name} as the layer's style: its defaults, then the options given */`,
+      `/** @internal ${layer.options.name} as the layer's style: its defaults, then the options given */`,
       `export const ${lowerFirst(layer.style.name)} = <P>(options: ${layer.options.name}<P>): ${layer.style.name}<P> => {`,
       '  const { data: _, before: __, ...rest } = options;',
       '',
@@ -1272,10 +1272,12 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
   ];
   const body = methods.join('\n');
   // The objects and unions its methods take or return: those of the layers' files are theirs
+  // A type is named by the code: a documentation's word is not one (`Point`)
+  const code = body.replace(/\/\*[\s\S]*?\*\//g, '');
   const objects = declaredTypes(model.api, model)
     .filter((i) => fileOf(i) === TYPES)
     .map(typeName)
-    .filter((name) => new RegExp(`\\b${name}\\b`).test(body))
+    .filter((name) => new RegExp(`\\b${name}\\b`).test(code))
     .sort();
   // The map's own methods the generated ones call (`send`), written in map.ts
   const sent = model.mapMethods
@@ -1395,7 +1397,8 @@ const tagOf = (api: Api, declared: Interface): { field: string; value: string } 
 const interfaceOf = (api: Api, declared: Interface): string[] => {
   const fields = declared.fields ?? [];
   const tag = tagOf(api, declared);
-  const parents = fields.filter((f) => f.api.flatten).map((f) => f.type);
+  // A flattened struct is extended: as its `ts` says where it is not taken whole (`Partial<Camera>`)
+  const parents = fields.filter((f) => f.api.flatten).map((f) => text(f.api.ts) ?? f.type);
   // A field `internal` is the page's to the engine (a COG source's loader), not the user's
   const own = fields.filter((f) => !f.api.flatten && f.api.internal !== true);
 
@@ -1462,25 +1465,25 @@ const interfaceImports = (from: string, interfaces: Interface[]): string[] => {
   );
 };
 
-/** A named union: its variants' types where they say one (`ts`: GeoJSON, a GeoArrow table or a file) or carry one value
- * (`Enabled(bool)`: `boolean`), else their names as strings */
+/** A named union: its variants' types where they say one (`ts`: GeoJSON, a GeoArrow table, a template of texts as
+ * `\`EPSG:326\${number}\``) or carry one value (`Enabled(bool)`: `boolean`), else their names as strings (`Globe` beside
+ * `Conic(ConicProjection)`: `'globe' | ConicProjection`) */
 const unionOf = (api: Api, declared: Declared): string => {
   const variants = declared.variants ?? [];
 
-  if (isTypedUnion(declared))
+  if (isTypedUnion(declared)) {
+    const names = variantsOf(declared);
+
     return variants
-      .map((v) => {
+      .map((v, at) => {
         const [value, ...more] = v.fields ?? [];
-        const type = text(v.api?.ts) ?? (value && more.length === 0 ? tsType(api, value.type) : undefined);
 
-        if (!type)
-          throw new Error(
-            `api: ${declared.name}::${v.name} needs its type (\`ts\`) or one value, as its other variants`,
-          );
+        if (more.length > 0) throw new Error(`api: ${declared.name}::${v.name} carries more than one value`);
 
-        return type;
+        return text(v.api?.ts) ?? (value ? tsType(api, value.type) : `'${names[at]}'`);
       })
       .join(' | ');
+  }
 
   return variantsOf(declared)
     .map((name) => `'${name}'`)
@@ -1498,6 +1501,7 @@ const HAND_WRITTEN_TYPES: Record<string, string> = {
   Ramp: './util/color.ts',
   Size: './data/features.ts',
   SightPoint: './analysis/sight.ts',
+  TileMatrixSet: './services/services.api.ts',
 };
 
 /** A path under the SDK's sources (`./data/files.ts`) as a module at `from` (a generated file's path) imports it */
@@ -1563,6 +1567,17 @@ const callbackType = (api: Api, declared: Declared): string[] => {
   ];
 };
 
+/** The structs named in TypeScript as another type (`api(alias = "[x: number, y: number]")`: a pair of numbers the
+ * page gives as an array) */
+const aliases = (api: Api): Declared[] =>
+  api.items.filter((item) => item.kind === 'struct' && typeof item.api.alias === 'string');
+
+const aliasType = (declared: Declared): string[] => [
+  '',
+  tsDoc(declared.doc),
+  `export type ${declared.name} = ${String(declared.api.alias)};`,
+];
+
 /** The name of a declared type: a callback's its `callback`, the others' their Rust name */
 const typeName = (declared: Declared): string =>
   declared.kind === 'function' ? String(declared.api.callback) : declared.name;
@@ -1570,6 +1585,7 @@ const typeName = (declared: Declared): string =>
 /** The types declared, wherever they are written: the named unions, the callbacks, the interfaces */
 const declaredTypes = (api: Api, model: Model): Declared[] => [
   ...namedUnions(api),
+  ...aliases(api),
   ...callbacks(api),
   ...model.interfaces,
 ];
@@ -1582,6 +1598,9 @@ const typesIn = (api: Api, model: Model, path: string): { handWritten: string[];
   const interfaces = model.interfaces.filter((d) => fileOf(d) === path);
   const body = [
     ...unions.flatMap((d) => unionType(api, d)),
+    ...aliases(api)
+      .filter((d) => fileOf(d) === path)
+      .flatMap(aliasType),
     ...functions.flatMap((d) => callbackType(api, d)),
     ...interfaces.flatMap((d) => ['', ...interfaceOf(api, d)]),
   ];
@@ -1600,8 +1619,11 @@ const typesIn = (api: Api, model: Model, path: string): { handWritten: string[];
 const otherFileImports = (from: string, declared: Declared[], body: string): string[] => {
   const byFile = new Map<string, string[]>();
 
+  // A type is named by the code: a documentation's word is not one (`Point`)
+  const code = body.replace(/\/\*[\s\S]*?\*\//g, '');
+
   declared
-    .filter((d) => fileOf(d) !== from && new RegExp(`\\b${typeName(d)}\\b`).test(body))
+    .filter((d) => fileOf(d) !== from && new RegExp(`\\b${typeName(d)}\\b`).test(code))
     .forEach((d) => {
       byFile.set(fileOf(d), [...(byFile.get(fileOf(d)) ?? []), typeName(d)]);
     });
@@ -1635,6 +1657,31 @@ const ownTypeFiles = (api: Api, model: Model): Output[] => {
   });
 };
 
+/** A host's events, whichever modules declare them (the map's: its time's, its camera's, its pointer's), as one
+ * interface: named by the first declaration that says so (`name = "MapEvents"`), documented by it */
+const hostEvents = (api: Api): HostEvents[] => {
+  const byHost = new Map<string, HostEvents>();
+
+  events(api).forEach((declared) => {
+    const kept = byHost.get(declared.host);
+    const named = text(api.items.find((item) => item.kind === 'enum' && item.name === declared.enum)?.api.name);
+
+    byHost.set(
+      declared.host,
+      kept
+        ? {
+            ...kept,
+            name: named ?? kept.name,
+            doc: named ? declared.doc : kept.doc,
+            events: [...kept.events, ...declared.events],
+          }
+        : { ...declared, name: named ?? declared.name },
+    );
+  });
+
+  return [...byHost.values()];
+};
+
 /** The map's options of the settings (`GeoMapOptions` extends them), the objects its methods take (the camera's), the
  * enums named as types (`api(union)`), the functions the page gives (`api(callback)`) */
 const typesFile = (api: Api, model: Model): string => {
@@ -1646,7 +1693,6 @@ const typesFile = (api: Api, model: Model): string => {
     " * objects the map's methods take and return (its camera's), a map's description */",
     '',
     ...handWritten,
-    "import type { GeoMapOptions } from './types.ts';",
     ...others,
     '',
     'export interface GeoMapSettings {',
@@ -1658,11 +1704,14 @@ const typesFile = (api: Api, model: Model): string => {
     '}',
     ...descriptionOf(api),
     ...body,
-    ...events(api).flatMap((host) => [
+    ...hostEvents(api).flatMap((host) => [
       '',
       tsDoc(host.doc),
       `export interface ${host.name} {`,
-      ...host.events.flatMap((e) => [tsDoc(e.doc, '  '), `  ${e.name}: ${e.ts ?? 'undefined'};`]),
+      ...host.events.flatMap((e) => [
+        tsDoc(e.doc, '  '),
+        `  ${e.name}: ${e.ts ?? (e.payload ? tsType(api, e.payload) : 'undefined')};`,
+      ]),
       '}',
     ]),
   ]);

@@ -9,7 +9,7 @@ use wasm_bindgen::prelude::*;
 /// Conic or a Transverse Mercator, angles in degrees, lengths in metres), and whether its axes put the latitude first;
 /// no code and no method for a CRS isard cannot place
 #[cfg(isard_api)]
-#[api(record, module = "geodesy-texts")]
+#[api(record, module = "geodesy-texts", internal)]
 pub struct WktRead {
     /// The EPSG code it names; undefined for a projection of its parameters, or a CRS not placed
     code: Option<u32>,
@@ -35,7 +35,7 @@ pub struct WktRead {
 }
 
 /// What a `.prj` (any WKT CRS) says (`WktRead`), its text read once
-#[cfg_attr(isard_api, api(function, module = "geodesy-texts", returns = "WktRead"))]
+#[cfg_attr(isard_api, api(function, module = "geodesy-texts", internal, returns = "WktRead"))]
 #[wasm_bindgen(js_name = readWkt)]
 #[must_use]
 pub fn read_wkt(text: &str) -> Vec<f64> {

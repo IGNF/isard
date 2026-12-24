@@ -105,8 +105,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   anew; a flow layer's `field` and a model layer's `altitudeReference`, which no setter takes and whose change was
   dropped, now make the layer anew. The diff itself stays in TypeScript, an exception written in
   `docs/contribute/target.md` (a JSON crossing writes out the data the page compares by identity: 31–37 ms for 5,000
-  polygons against 0.02 ms). Public surface, text only: `LayerSpec` lists its types in the declarations' order and
-  names `HandWrittenLayerSpec`, `FeatureType` is `FeatureLayerType` (the same six types), `<Layer>`'s default type
+  polygons against 0.02 ms). Public surface: `LayerSpec` lists its types in the declarations' order and
+  names `HandWrittenLayerSpec` (now exported: the ground, shader and trees layers' descriptions, not declared in Rust yet), `FeatureType` is `FeatureLayerType` (the same six types), `<Layer>`'s default type
   parameter follows.
 
 - The engine's tasks on the web go through one host, one protocol and one worker script (slice 27.2a, MapLibre's
@@ -779,6 +779,20 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   no longer `isard_core::loading`, `isard_engine::loading` and `isard_engine::map`'s constants; what the map tells
   its layers before a frame (`FrameLoading`) and the tiles it unloads past its budget (`keep_to_budget`) are
   `isard_map::map::update`. Nothing changes for a page or an application: same numbers, same order of unloading.
+- `GeoMapOptions`, the projections (`Projection`, `ConicProjection`, `TransverseProjection`, `PolarProjection`),
+  `CelestialBody`, `Basemap`, `BasemapName`, `Point`, `MapEvents`, `MapPointerEvent`, `MapHoverFeatureEvent`,
+  `PhotoOptions`, `FeatureTime`, `FeatureColor`, `RasterGrid` and `PngEncoding` are declared in Rust (`isard_map`'s
+  `map::api` and `navigation::api`, `isard_layers`' `imagery::api`, `xyz::api`, `relief::api`, `city::tiles3d::api`,
+  `feature_layers::style`). The optional fields of `GeoMapOptions` (and so `<IsardMap>`'s props), `PhotoOptions` and
+  `FeatureTime` take `undefined` too. Four types the public ones are made of are exported by name: `GeoMapSettings`
+  (what `GeoMapOptions` extends), `ClipVolumeBase` (what `ClipBox`, `ClipCylinder` and `ClipPolygon` extend),
+  `FeatureLayerType` and `FeatureLayerHandles` (the declared feature layers' types and handles). The names the
+  generated files keep for the SDK are marked `internal` in their Rust declarations in place of a list in the
+  entry's generator.
+- The entries `isard/projections`, `isard/formats`, `isard/geoplateforme` and `isard/military` are written by
+  `bun run api` too: a Rust declaration says the entry it belongs to (`entry = "projections"`), `defense/` is
+  `isard/military` whole; what they export of the hand-written host is in `<entry>.hand-written.ts`. Their exports are
+  unchanged.
 
 ### Added
 
