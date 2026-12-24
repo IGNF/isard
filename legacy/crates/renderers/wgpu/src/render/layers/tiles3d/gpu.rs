@@ -127,7 +127,7 @@ fn bitmap_texture(up: &mut Upload, bitmap: web_sys::ImageBitmap) -> (wgpu::Textu
     (texture, bytes)
 }
 
-/// The format of a WebGL internal format the KTX2 module transcodes to (`bindings/ktx2`'s `gl_format`: RGBA8, BC1,
+/// The format of a WebGL internal format the KTX2 module transcodes to (`bindings/tiles3d`'s `gl_format`: RGBA8, BC1,
 /// BC3, BC7, ETC2 RGB, ETC2 RGBA, ASTC 4×4)
 #[cfg(target_arch = "wasm32")]
 const fn block_format_of(gl: u32) -> Option<BlockFormat> {

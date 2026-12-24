@@ -233,21 +233,31 @@ export const BUDGETS = {
   // 175.8 the 3D Tiles module's glTF reading moved to isard-graphic-engine::formats (167.4 KB measured)       +12.9
   // 224.3 bindings/sog: the 3D Tiles module's task with SOG read, as above (213.6 KB measured)                   +48.5
   'isard_sog_bg.wasm': 224.3,
-  /** The Draco module (bindings/draco: Draco geometry decoded by draco-core), loaded by the decoding workers with the
-   * first tile of Draco geometry, in place of Google's decoder (gstatic.com) */
+  /** The Draco module (bindings/draco: Draco geometry decoded by draco-core, the decoder alone), loaded by the decoding
+   * workers with the first file the 3D Tiles module hands over with Draco requests, in place of Google's decoder
+   * (gstatic.com) */
   // 199.1 set with the module: 189.6 KB measured, the 3D Tiles module's 99.4 and draco-core's
   // 109.5 the decoder alone (bindings/draco), the 3D Tiles module reading the tile with its geometry (104.3 KB
   //       measured)                                                                                      -89.6
-  'isard_draco_bg.wasm': 109.5,
-  /** The KTX2 module (bindings/ktx2: KTX2 images transcoded by basisu), loaded by the decoding workers with the first
-   * KTX2 image, in place of three.js's Basis transcoder (jsDelivr) */
+  // 267  the 3D Tiles module built with draco-core (slice 27.2c: Draco decoded in the format's worker, the task one
+  //      call; 254.3 KB measured)                                                                       +157.5
+  // 112.5 the decoder alone again, the 3D Tiles module running the task again with its geometry (slice 27.2c: the
+  //       Draco page's first image 0.26 s later on Fast 4G with the 3D Tiles module carried twice; 107.1 KB
+  //       measured)                                                                                     -154.5
+  'isard_draco_bg.wasm': 112.5,
+  /** The KTX2 module (bindings/ktx2: the 3D Tiles module with KTX2 images transcoded by basisu),
+   * loaded by the decoding workers with the first file the 3D Tiles module hands over for its KTX2 images, in place of
+   * three.js's Basis transcoder (jsDelivr) */
   // 633.9 set with the module: 603.7 KB measured, the 3D Tiles module's 99.4 and basisu's, all its sources and targets
   //       (three.js's C++ transcoder was about 220 KB, but its embind needed `'unsafe-eval'` and a CDN)
   // 420.0 basisu trimmed to glTF's sources (ETC1S, UASTC LDR: `KHR_texture_basisu`) and the targets read: its HDR and
   //       XUASTC sources, its PVRTC, ATC and FXT1 targets behind features left off (vendor/basisu)       -213.9
   // 327  the transcoder alone (bindings/ktx2, `isard_ktx2_bg.wasm`), without the 3D Tiles module (315.1 KB
   //      measured)                                                                                       -93.0
-  'isard_ktx2_bg.wasm': 327,
+  // 587.6 the 3D Tiles module built with basisu and draco-core (slice 27.2c, as the Draco module; 559.6 KB
+  //       measured)                                                                                     +260.6
+  // 484  without draco-core, Draco geometry decoded by the Draco module (460.9 KB measured)              -103.6
+  'isard_ktx2_bg.wasm': 484,
   /** The COLLADA module (bindings/collada: COLLADA models read by quick-xml and isard-graphic-engine), loaded by the
    * decoding workers with the first COLLADA model */
   // 70.5 set with the module: 67.1 KB measured, most of it the COLLADA reader (formats::collada), then quick-xml's
@@ -521,7 +531,9 @@ export const BUDGETS = {
   //      again after a trap, slice 13.6; 62.8 KB measured)                                                    +6.0
   // 71.7 the regrid module's glue (`isard_regrid.js`: `regriddedTile`, its promise, its instance made again after a
   //      trap) and the services module's `regriddedSource` (slice 13.5; 68.3 KB measured)                    +5.8
-  'other bindings': 71.7,
+  // 80.3 the Draco and KTX2 modules' glue now the 3D Tiles module's (`runTiles3dTask`, `runModelTask`, their
+  //      promises; slice 27.2c, 76.5 KB measured)                                                            +8.6
+  'other bindings': 80.3,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
@@ -547,7 +559,9 @@ export const BUDGETS = {
   //      rules (15.4 KB measured)                                                                            +1.5
   // 17.8 the grids' task job, the grid module loaded and given the request rules (slice 22.4; 16.9 KB
   //      measured)                                                                                         +1.6
-  'decoder.worker.js': 17.8,
+  // 19   the Draco and KTX2 modules' glue now the 3D Tiles module's, its TypeScript image preparation and Draco
+  //      calls gone (slice 27.2c; 18.1 KB measured)                                                         +1.2
+  'decoder.worker.js': 19,
   /** The basemap worker (vector tiles rasterized, cut and styled; labels, trees, relief) */
   // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
   // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3
@@ -596,7 +610,8 @@ export const BUDGETS = {
   // 14.4 a feature layer's file read, as in `decoder.worker.js` (13.7 KB measured)                         +3.4
   // 16   as decoder.worker.js (15.2 KB measured)                                                               +1.6
   // 17.4 as decoder.worker.js (16.6 KB measured)                                                              +1.4
-  'decoder.page.js': 17.4,
+  // 18.7 as `decoder.worker.js` (slice 27.2c; 17.8 KB measured)                                            +1.3
+  'decoder.page.js': 18.7,
 } as const;
 
 const root = join(import.meta.dir, '../..');

@@ -11,7 +11,7 @@
 import type { GeometryKind } from '../data/columns.ts';
 import type { FeatureFileRead, FeatureFileSource } from '../data/files.ts';
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
-import type { TextureFormats } from '../wasm/isard_ktx2.js';
+import type { TextureFormats } from '../wasm/isard_tiles3d.js';
 import type { TileLoaderLike } from '../wasm/isard_webgpu.js';
 import {
   closeBitmaps,
