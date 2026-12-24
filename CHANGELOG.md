@@ -7,11 +7,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
-- Natively, military symbols are drawn as on the web: `isard-native --military JSON` takes `addMilitarySymbols`'
-  options (`data`, `sidc` and the `symbol` fields as MapLibre expressions, `size`, `height`, `overlap`) and draws the
-  points with isard's own symbols (`defense::symbols::DrawnSymbols`) through the page's `SymbolImages`, on wgpu and on
-  Metal.
-
 - Natively, tactical graphics are drawn as on the web: `isard-native --tactical JSON` takes `addTacticalGraphics`'
   options (`width`, `fillOpacity`, `textSize`) with the graphics the page gives `tacticalGraphic` (`sidc`, `points`,
   `options`), made by the same `defense::tactical` and drawn as the page's four layers (filled arrows, solid and dashed
@@ -32,6 +27,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `isard_engine::host::native::cog_grid` gives `add_raster` and `set_terrain` a COG's grid, read from the file with
   its first tile; `gpkg://<file>/<table>/{z}/{x}/{y}` tiles are read by `isard_layers::xyz::archive`.
 - Python: `set_clip_volume`, made from the Rust declaration as `GeoMap.setClipVolume` is.
+- Python: `add_raster`, `add_models`, `add_point_cloud`, `add_network`, `add_flow`, `add_street_wind`,
+  `add_panoramas`, `add_projected_image`, `add_video` and `add_splats` are `Map`'s methods made from the Rust declarations, each
+  option a typed keyword (its whole options still given by position: `m.add_raster(wmts)`); the same calls as the
+  map's methods taken by name before, an options object's keys now in the declaration's order.
 
 - `isard-layers::defense::tactical`: a military plan's tactical graphics computed in Rust (a symbol code read, its
   lines, arrows, areas and labels from its control points), for the native applications as for the page.
@@ -108,12 +107,23 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - Python: `Map.set_orthographic`, `set_sky`, `set_atmosphere`, `set_loading`, `set_collisions`, `project`, `unproject`
   and `surface_at`, as the JavaScript map has them (declared in Rust once, `crates/domain/map/src/map/api.rs`,
   `navigation/api.rs`).
-- Python: `add_raster`, `add_models`, `add_point_cloud`, `add_network`, `add_flow`, `add_street_wind`,
-  `add_panoramas`, `add_projected_image`, `add_video` and `add_splats` are `Map`'s methods made from the Rust declarations, each
-  option a typed keyword (its whole options still given by position: `m.add_raster(wmts)`); the same calls as the
-  map's methods taken by name before, an options object's keys now in the declaration's order.
+- Natively, military symbols are drawn as on the web: `isard-native --military JSON` takes `addMilitarySymbols`'
+  options (`data`, `sidc` and the `symbol` fields as MapLibre expressions, `size`, `height`, `overlap`) and draws the
+  points with isard's own symbols (`defense::symbols::DrawnSymbols`) through the page's `SymbolImages`, on wgpu and on
+  Metal.
 
 ### Changed
+
+- Python: `Map`'s constructor is made from the Rust declaration of `GeoMapOptions`: every option of `GeoMap.create`
+  a typed keyword (the camera's, the settings', `terrain`, `time`, `sun`, then `body`, `projection`, `basemap`,
+  `quality`, `preset`…), then the widget's `height`; its keywords are keyword-only (`center` no longer by position,
+  which no example nor page of the docs did), `basemap`'s hint the names of `BasemapName`. The widget's start view
+  (all of France: `center=(2.35, 46.6)`, `zoom=5`) is declared in Rust (`py_default` on the camera's fields); the
+  same options sent to the page.
+
+- Python: `Map.add_tiles3d` is made from the 3D Tiles layer's declaration: every option of `Tiles3dOptions` a typed
+  keyword (`max_screen_space_error`, `opacity`, `point_size`, `color`, `feature_color`, `time`, `geoid`, `facades`,
+  `compress_textures`, `drape`); the same layer added.
 
 - React components and `<isard-map>`'s attributes generated from the Rust declarations: `<StreetWind>`
   (`component` on its map layer), `<ClipVolume>` and `<FirstPerson>` (`component` on `setClipVolume`, `setFirstPerson`),
@@ -828,15 +838,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   declared settings now reach a new engine once the map adopts it (after its task host, before its camera and layers)
   rather than within its creation: the same calls, in another order (`tests/fixtures/map-engine-state.json`).
   `project`, `unproject` and `surfaceAt` are generated too. `map/engine-settings.ts` is folded into `settings.ts`.
-- Python: `Map`'s constructor is made from the Rust declaration of `GeoMapOptions`: every option of `GeoMap.create`
-  a typed keyword (the camera's, the settings', `terrain`, `time`, `sun`, then `body`, `projection`, `basemap`,
-  `quality`, `preset`…), then the widget's `height`; its keywords are keyword-only (`center` no longer by position,
-  which no example nor page of the docs did), `basemap`'s hint the names of `BasemapName`. The widget's start view
-  (all of France: `center=(2.35, 46.6)`, `zoom=5`) is declared in Rust (`py_default` on the camera's fields); the
-  same options sent to the page.
-- Python: `Map.add_tiles3d` is made from the 3D Tiles layer's declaration: every option of `Tiles3dOptions` a typed
-  keyword (`max_screen_space_error`, `opacity`, `point_size`, `color`, `feature_color`, `time`, `geoid`, `facades`,
-  `compress_textures`, `drape`); the same layer added.
 
 ### Added
 
@@ -1440,6 +1441,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Without relief, the camera settles on the 3D Tiles floor under its center before the map is idle: a floor
+  measured while tiles loaded, asked again once they were all there, is no longer dropped while the first measure is
+  on its way back, and `whenIdle` and `'idle'` wait for that measure (as MapLibre's `idle` waits for every tile).
+  Before, a quiet map stopped on the floor of coarser tiles and moved later, at the next frame anything drew.
+
 - A map without vector tiles (`basemap: 'none'`) reads the tiles of its files in its workers: each worker is told where
   the modules are as its pool starts it (the `modules` message), where only a vector basemap said it, so that a COG's
   or a NITF image's tiles failed and were asked again without end. The first tile of a file that cannot be read is now
@@ -1557,10 +1563,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A label's glyph packed at the top or left edge of the glyph atlas had its border smeared outwards (the sampler
   clamped at the edge read the glyph's own texels instead of the blank around it), thickening its halo by up to half
   a texel: the atlas keeps a blank row and column along those edges, as between its glyphs
-- Without relief, the camera settles on the 3D Tiles floor under its center before the map is idle: a floor
-  measured while tiles loaded, asked again once they were all there, is no longer dropped while the first measure is
-  on its way back, and `whenIdle` and `'idle'` wait for that measure (as MapLibre's `idle` waits for every tile).
-  Before, a quiet map stopped on the floor of coarser tiles and moved later, at the next frame anything drew.
 
 ### Removed
 
