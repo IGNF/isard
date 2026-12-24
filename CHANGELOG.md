@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Natively, tactical graphics are drawn as on the web: `isard-native --tactical JSON` takes `addTacticalGraphics`'
+  options (`width`, `fillOpacity`, `textSize`) with the graphics the page gives `tacticalGraphic` (`sidc`, `points`,
+  `options`), made by the same `defense::tactical` and drawn as the page's four layers (filled arrows, solid and dashed
+  lines, labels) on wgpu and on Metal.
+
 - `isard/react` exports a component for every declared feature layer: `<Extrusions>`, `<Symbols>` and `<Volumes>` join
   `<Circles>`, `<Fills>`, `<Lines>` (each `<Layer type="…">`); and `FirstPersonProps`, the props of `<FirstPerson>`.
 
