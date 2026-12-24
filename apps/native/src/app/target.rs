@@ -6,8 +6,10 @@
 
 use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::picking::Hit;
+use isard_graphic_engine::scene::polylines::Polylines;
 use isard_layers::city::models::Glow;
-use isard_layers::labels::features::FeatureLabels;
+use isard_layers::feature_layers::style::FeatureStyle;
+use isard_layers::labels::features::{FeatureLabels, Labelling};
 use isard_layers::labels::placement::SymbolStyle;
 use isard_map::camera::Camera;
 use isard_map::camera::Pose;
@@ -53,9 +55,34 @@ pub trait MapTarget {
     fn add_icon(&mut self, width: u32, height: u32, rgba: &[u8]) -> Option<(u32, u32)>;
 
     /// The labels of a GeoJSON symbol layer's features (`isard_layers::labels::features::label_features`), `features`
-    /// and `images` the JSON texts the page gives `Engine::label_features`; an error while their texts need glyph
-    /// ranges the map has not read
-    fn label_features(&mut self, features: &str, images: &str) -> Result<FeatureLabels, String>;
+    /// and `images` the JSON texts the page gives `Engine::label_features`; or the glyph ranges their texts need and
+    /// the map has not read (`add_glyph_range`, then again)
+    fn label_features(&mut self, features: &str, images: &str) -> Result<Labelling, String>;
+
+    /// A glyph range of a font (its first code point `start`) for the symbol layers' texts, the bytes of its file
+    /// (`MapLibre`'s glyph protobuf), none for a range not found: its characters stay blank (`Engine::add_glyph_range`)
+    fn add_glyph_range(&mut self, font: &str, start: u32, bytes: Option<&[u8]>);
+
+    /// A line layer of `feature_count` features: polylines in Mercator, on the ground (`Engine::add_lines`); its id
+    fn add_lines(&mut self, lines: &Polylines, feature_count: usize) -> Result<u32, String>;
+
+    /// The dashes of line layer `id`, in line widths (`Engine::set_line_dash`)
+    fn set_line_dash(&mut self, id: u32, dash: f32, gap: f32);
+
+    /// A fill layer of `feature_count` features (`Engine::add_fills`): polygons by their points (Mercator,
+    /// interleaved), the first point of each ring and the first ring of each polygon (one more entry each), the
+    /// feature of each polygon; its id
+    fn add_fills(
+        &mut self,
+        points: &[f64],
+        starts: (&[u32], &[u32]),
+        feature: &[u32],
+        feature_count: usize,
+    ) -> Result<u32, String>;
+
+    /// The style of the features of line or fill layer `id`, `kind` the layer's (`lines`, `fills`) and `style` the
+    /// public API's as JSON (`Engine::style_features`)
+    fn style_features(&mut self, id: u32, kind: &str, style: &str) -> Result<(), String>;
 
     /// The labels of symbol layer `id` (`Engine::set_symbols`)
     fn set_symbols(&mut self, id: u32, labels: &FeatureLabels) -> Result<(), String>;
@@ -89,6 +116,36 @@ pub trait MapTarget {
     /// Things placed as `options` says into the model layers `models`, their tasks run by `host`
     /// (`isard_engine::map::Map::add_placed`)
     fn add_placed(&mut self, models: Vec<u32>, options: &str, host: Box<dyn Tasks>) -> Result<(), String>;
+}
+
+/// Where the glyph ranges the labels' texts need are read: a font's name and a range's first code point, the bytes of
+/// its file (none for a range not found)
+pub type GlyphSource<'a> = &'a mut dyn FnMut(&str, u32) -> Option<Vec<u8>>;
+
+/// The labels of a GeoJSON symbol layer's features (`MapTarget::label_features`), the glyph ranges their texts need
+/// read from `glyphs` first, as the page fetches them (`Glyphs::load`): at most twice, a range not found not asked for
+/// again
+///
+/// # Errors
+///
+/// When the JSON is malformed, or the ranges still missing after they were read
+pub fn label_features(
+    map: &mut impl MapTarget,
+    (features, images): (&str, &str),
+    glyphs: GlyphSource<'_>,
+) -> Result<FeatureLabels, String> {
+    for _ in 0..2 {
+        match map.label_features(features, images)? {
+            Labelling::Labelled(labels) => return Ok(labels),
+            Labelling::GlyphsMissing(ranges) => {
+                for (font, start) in ranges {
+                    map.add_glyph_range(&font, start, glyphs(&font, start).as_deref());
+                }
+            }
+        }
+    }
+
+    Err("labels: glyph ranges missing".to_owned())
 }
 
 impl MapTarget for Engine {
@@ -127,21 +184,61 @@ impl MapTarget for Engine {
         }
     }
 
-    fn label_features(&mut self, features: &str, images: &str) -> Result<FeatureLabels, String> {
+    fn label_features(&mut self, features: &str, images: &str) -> Result<Labelling, String> {
         // The JSON is the application's own, well formed: the error (made for JavaScript) is never built natively
         let made = Engine::label_features(self, features, images).map_err(|_| "labels: JSON malformed")?;
 
-        if !made.missing_fonts().is_empty() {
-            return Err("labels: glyph ranges missing".to_owned());
+        let missing = made.missing_fonts();
+
+        if !missing.is_empty() {
+            return Ok(Labelling::GlyphsMissing(
+                missing.into_iter().zip(made.missing_starts()).collect(),
+            ));
         }
 
-        Ok(FeatureLabels {
+        Ok(Labelling::Labelled(FeatureLabels {
             anchors: made.anchors().into_vec(),
             boxes: made.boxes().into_vec(),
             styles: made.styles().into_vec(),
             quads: made.quads().into_vec(),
             paths: made.paths().into_vec(),
-        })
+        }))
+    }
+
+    fn add_glyph_range(&mut self, font: &str, start: u32, bytes: Option<&[u8]>) {
+        Engine::add_glyph_range(self, font.to_owned(), start, bytes.map(<[u8]>::to_vec));
+    }
+
+    fn add_lines(&mut self, lines: &Polylines, feature_count: usize) -> Result<u32, String> {
+        Engine::add_lines(
+            self,
+            lines.points,
+            lines.start,
+            lines.feature,
+            feature_count,
+            None,
+            None,
+        )
+    }
+
+    fn set_line_dash(&mut self, id: u32, dash: f32, gap: f32) {
+        Engine::set_line_dash(self, id, dash, gap);
+    }
+
+    fn add_fills(
+        &mut self,
+        points: &[f64],
+        (ring_start, polygon_start): (&[u32], &[u32]),
+        feature: &[u32],
+        feature_count: usize,
+    ) -> Result<u32, String> {
+        Engine::add_fills(self, points, ring_start, polygon_start, feature, feature_count)
+    }
+
+    fn style_features(&mut self, id: u32, kind: &str, style: &str) -> Result<(), String> {
+        // Read here first: the engine's error is made for JavaScript, never built natively
+        FeatureStyle::parse(kind, style)?;
+        Engine::style_features(self, id, kind, style, 0.0, None).map_err(|_| "a feature style not read".to_owned())
     }
 
     fn set_symbols(&mut self, id: u32, labels: &FeatureLabels) -> Result<(), String> {

@@ -5,7 +5,7 @@
 //! images missing are asked of the provider once each and their offsets kept (`defense::symbol_images::SymbolImages`),
 //! the images packed into the map's icons, and the points labelled by a symbol layer of their own with those icons.
 
-use super::target::MapTarget;
+use super::target::{MapTarget, label_features};
 use isard_layers::defense::symbol_images::{Symbol, SymbolImages};
 use isard_layers::defense::symbols::DrawnSymbols;
 use isard_layers::maplibre_style::expression::{Compiler, Context, Expression};
@@ -113,9 +113,14 @@ pub fn add_military_symbols(engine: &mut impl MapTarget, options: &str) -> Resul
         .collect();
 
     let id = engine.add_symbols()?;
-    let made = engine.label_features(
-        &JsonValue::Array(labels).to_string(),
-        &JsonValue::Object(index).to_string(),
+    // No text: no glyph range to read
+    let made = label_features(
+        engine,
+        (
+            &JsonValue::Array(labels).to_string(),
+            &JsonValue::Object(index).to_string(),
+        ),
+        &mut |_, _| None,
     )?;
 
     engine.set_symbol_style(id, &isard_layers::labels::placement::SymbolStyle::default());
@@ -217,9 +222,14 @@ pub(crate) mod tests {
     /// Compares a frame (`WIDTH` × `HEIGHT` RGBA pixels) with `data/military.png` as the engine's native pictures are
     /// (pixelmatch's color distance, the same threshold and share of pixels)
     pub(crate) fn compare(pixels: &[u8], backend: &str) {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/military.png");
+        compare_with(pixels, "military.png", backend);
+    }
+
+    /// Compares a frame (`WIDTH` × `HEIGHT` RGBA pixels) with the picture `name` of `data/`, as `compare` does
+    pub(crate) fn compare_with(pixels: &[u8], name: &str, backend: &str) {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data").join(name);
         let baseline = image::open(&path)
-            .expect("data/military.png (ISARD_NATIVE_UPDATE=1)")
+            .unwrap_or_else(|_| panic!("data/{name} (ISARD_NATIVE_UPDATE=1)"))
             .into_rgba8();
         let max = 35_215.0 * THRESHOLD * THRESHOLD;
         let differing = pixels
@@ -234,7 +244,7 @@ pub(crate) mod tests {
         assert_eq!(pixels.len(), baseline.as_raw().len(), "{backend}: the frame's size");
         assert!(
             differing as f64 / f64::from(WIDTH * HEIGHT) <= MAX_DIFF,
-            "{backend}: {differing} pixels differ from data/military.png"
+            "{backend}: {differing} pixels differ from data/{name}"
         );
     }
 
