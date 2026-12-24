@@ -1480,6 +1480,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- The camera a map starts with is no longer a move: the first frame counted as one, so the vector tiles' requests
+  waited the camera still (`MOVING_MS`, 100 ms) at the map's start, and for ever under a clock that does not go on (the visual
+  tests' frozen cases: `models` drew no ground under its vector basemap).
+- A first raster layer on the ground with nothing to show (its tiles all missing, as a style's `ne2sr` answering 404)
+  no longer takes the place of the relief's ground: no draw of it, the ground drawn alone as when no raster layer is
+  first.
 - A map without vector tiles (`basemap: 'none'`) reads the tiles of its files in its workers: each worker is told where
   the modules are as its pool starts it (the `modules` message), where only a vector basemap said it, so that a COG's
   or a NITF image's tiles failed and were asked again without end. The first tile of a file that cannot be read is now

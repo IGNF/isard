@@ -455,7 +455,7 @@ impl Ground {
     /// where what they show changed. `fog`: color and range of the atmosphere's fog. `overlaid`: what the layers after
     /// the group draw into its pages (a vector style's fills and lines), and the ground's own tiles, drawn when no
     /// source has any: a page a tile then, even for one source or none. Returns the draw's index, None when there is
-    /// no tile to draw
+    /// no tile to draw, or nothing of the sources to show and no page (their tiles all missing)
     #[expect(
         clippy::too_many_arguments,
         reason = "the ground's draw: what it reads, each its own"
@@ -502,6 +502,13 @@ impl Ground {
             (None, Some(source)) => tiles.iter().map(|&tile| source.sample(tile, clock)).collect(),
             (None, None) => Vec::new(),
         };
+
+        // Nothing of the sources to show (none of their tiles there yet, or none at all: a source whose tiles fail)
+        // and no page of layers: no draw, the caller draws the ground alone in its place
+        if over.is_none() && samples.iter().all(|sample| *sample == Sample::NONE) {
+            return None;
+        }
+
         let first = (self.data.len() / INSTANCE) as u32;
         let lifted = self.write_instances(view, &tiles, &samples, terrain.as_mut().map(|(s, _)| &mut **s), clock);
         let relief = terrain.as_ref().map_or(0.0, |(_, exaggeration)| *exaggeration);
@@ -763,6 +770,8 @@ mod tests {
         max_z: u8,
         pool: Pool,
         opacity: f32,
+        /// Its tiles all missing (a source answering 404): nothing to sample
+        missing: bool,
     }
 
     impl Source {
@@ -772,6 +781,7 @@ mod tests {
                 max_z,
                 pool: Pool::new(&Numbers::default(), ArrayFormat::Rgba8, side, 4).expect("a pool"),
                 opacity,
+                missing: false,
             }
         }
     }
@@ -798,6 +808,10 @@ mod tests {
         }
 
         fn sample(&mut self, _: Tile, _: Clock) -> Sample {
+            if self.missing {
+                return Sample::NONE;
+            }
+
             Sample {
                 front: Some((0, [0.0, 0.0, 1.0, 1.0])),
                 back: None,
@@ -847,6 +861,31 @@ mod tests {
         ground.begin_frame();
         ground.draw(&gpu, &view, &mut [&mut plan, &mut photos], None, CLOCK, None, None);
         assert_eq!(ground.compositions(0).len(), 0);
+    }
+
+    #[test]
+    fn a_source_with_nothing_to_show_records_no_draw() {
+        let (gpu, view) = (Numbers::default(), VIEW);
+        let mut failing = Source {
+            missing: true,
+            ..Source::new(256, 6, vec![(6, 32, 22), (6, 32, 23)], 1.0)
+        };
+        let mut ground = Ground::default();
+
+        // Its tiles all missing: no draw, the caller draws the ground alone in its place
+        assert_eq!(
+            ground.draw(&gpu, &view, &mut [&mut failing], None, CLOCK, None, None),
+            None
+        );
+        assert_eq!(ground.draws().len(), 0);
+        assert_eq!(ground.instances().len(), 0);
+
+        // Its tiles there: drawn
+        failing.missing = false;
+        assert_eq!(
+            ground.draw(&gpu, &view, &mut [&mut failing], None, CLOCK, None, None),
+            Some(0)
+        );
     }
 
     #[test]

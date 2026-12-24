@@ -595,13 +595,7 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
 
             paged = own.is_some();
             if whole.is_some() || first.is_none() || at.2 || on_ground {
-                let draw = own.unwrap_or_else(|| {
-                    let clock = self.clock(ctx.now);
-                    let tiles = self.ground_tiles.update(ctx.view, &ctx.relief_tops);
-                    let terrain = self.terrain.as_mut().map(|(source, e)| (source, *e));
-
-                    self.ground.draw_ground(&ground_view(ctx.view), tiles, terrain, clock)
-                });
+                let draw = own.unwrap_or_else(|| self.draw_ground_alone(ctx));
 
                 steps.push(Step::Rasters(draw));
             }
@@ -663,6 +657,10 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
 
                 paged = over.is_some();
                 steps.extend(over.map(Step::Rasters));
+            } else if draws.is_empty() && (at.2 || on_ground) && self.ground.draws().is_empty() {
+                // First on the ground and nothing of them to show (their tiles missing): the relief's ground alone,
+                // as when no raster layer draws it first
+                steps.push(Step::Rasters(self.draw_ground_alone(ctx)));
             }
             steps.extend(draws.into_iter().map(Step::Rasters));
             paged_to = run.map_or(j, |run| run.end);
@@ -693,6 +691,16 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
         }
 
         (steps, loading)
+    }
+
+    /// Records the relief's ground alone over its own tiles (`Ground::draw_ground`: its depth, its color left as it
+    /// is): its index
+    fn draw_ground_alone(&mut self, ctx: &DrawContext) -> usize {
+        let clock = self.clock(ctx.now);
+        let tiles = self.ground_tiles.update(ctx.view, &ctx.relief_tops);
+        let terrain = self.terrain.as_mut().map(|(source, e)| (source, *e));
+
+        self.ground.draw_ground(&ground_view(ctx.view), tiles, terrain, clock)
     }
 
     /// Records the ground's draw over its own tiles with the pages of what the layers draw into them (`overlaid`), no
