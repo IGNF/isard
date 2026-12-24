@@ -72,6 +72,7 @@ import {
   type Declared,
   type Field,
   fieldType,
+  kebab,
   lowerFirst,
   type Param,
   type Signature,
@@ -290,6 +291,8 @@ export interface MapLayer {
   presets: MapLayerPreset[];
   /** How a map's description gives it, if one does */
   description: MapLayerDescription | undefined;
+  /** Its React component (`component = "StreetWind"`): `<Layer>` of its description's type */
+  component: string | undefined;
 }
 
 /** A layer of a group: the map's method adding it and the options it is added with */
@@ -368,6 +371,19 @@ export interface MapMethod {
   /** The map's own method told the value once the engine has it (`companion`: the page's side, the handles of a
    * clipping volume); undefined: none */
   companion: string | undefined;
+  /** Its React component (`component = "ClipVolume"`): the value set while it is mounted, its props the value's
+   * fields; the type of that value, and the map's event telling the value changed by the map itself (`changed`) */
+  component: { name: string; value: string; changed: string | undefined } | undefined;
+}
+
+/** An attribute of `<isard-map>` (`attribute` on a field of the map's options or on a map method's value): its name,
+ * the option it gives, how its text is read (`attribute = "flag"`: present, `true` or `false`, else a name), and whether
+ * it moves the camera (a field of `Camera`) rather than an option taken again */
+export interface ElementAttribute {
+  name: string;
+  option: string;
+  read: 'number' | 'position' | 'flag' | 'text';
+  camera: boolean;
 }
 
 /** A struct the methods take or return as an object (`keywords`: Python's keywords too; `interface`), its
@@ -425,6 +441,8 @@ export interface Model {
   mapLayers: MapLayer[];
   settings: Setting[];
   mapMethods: MapMethod[];
+  /** `<isard-map>`'s attributes but the settings' (each setting is one) */
+  attributes: ElementAttribute[];
   interfaces: Interface[];
   /** The services, and the declarations of their module (`module = "services"`) */
   moduleFunctions: ModuleFunction[];
@@ -842,6 +860,7 @@ const mapLayers = (api: Api): MapLayer[] =>
             .filter((m) => m.api.setting)
             .map((m) => ({ ...layerSetting(api, declared.name, m), rust: m.params?.[0]?.type ?? '' })),
         ),
+        component: text(declared.api.component),
       };
     });
 
@@ -917,8 +936,60 @@ const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
     kept: text(method.api.kept),
     getter: method.api.getter === true,
     companion: text(method.api.companion),
+    component: componentOf(api, block, method),
   };
 };
+
+const componentOf = (api: Api, block: string, method: Signature): MapMethod['component'] => {
+  const name = text(method.api.component);
+  const value = method.params?.[0];
+
+  if (!name) return undefined;
+  const declared = api.items.find((item) => item.name === value?.type);
+  const object = declared?.kind === 'struct' ? declared.api.interface || declared.api.keywords : declared?.api.tag;
+
+  if (!value || method.params?.length !== 1 || !object)
+    throw new Error(`api: ${block}.${method.name}: a component sets one value, an object its props are the fields of`);
+
+  return { name, value: tsType(api, value.type), changed: text(method.api.changed) };
+};
+
+/** How an attribute's text is read: as its option's number or position, else as text, unless it says `flag` */
+const attributeRead = (rust: string, said: unknown): ElementAttribute['read'] => {
+  if (said === 'flag') return 'flag';
+  if (/^(Option<)?(f64|f32|u32)>?$/.test(rust)) return 'number';
+
+  return rust.replace(/\s/g, '') === '[f64;2]' ? 'position' : 'text';
+};
+
+/** The attributes of `<isard-map>` its declarations mark (`attribute`): the camera's and the map options' fields, the
+ * value of a map method taken again from an option (`setTerrain`, `option = "terrain"`) */
+const attributes = (api: Api): ElementAttribute[] => [
+  ...api.items
+    .filter((item) => item.kind === 'struct')
+    .flatMap((item) =>
+      (item.fields ?? [])
+        .filter((field) => field.api.attribute)
+        .map((field) => ({
+          name: kebab(camel(field.name)),
+          option: camel(field.name),
+          read: attributeRead(field.type, field.api.attribute),
+          camera: item.name === 'Camera',
+        })),
+    ),
+  ...api.items
+    .filter((item) => item.kind === 'class' && item.api.map_methods)
+    .flatMap((block) => block.methods ?? [])
+    .flatMap((method) => {
+      const value = method.params?.find((p) => p.api?.attribute);
+      const option = text(method.api.option);
+
+      if (!value) return [];
+      if (!option) throw new Error(`api: ${method.name}'s attribute needs the option it is taken again from`);
+
+      return [{ name: kebab(option), option, read: attributeRead(value.type, value.api?.attribute), camera: false }];
+    }),
+];
 
 const mapMethods = (api: Api): MapMethod[] =>
   api.items
@@ -968,6 +1039,7 @@ export const modelOf = (api: Api): Model => {
     mapLayers: mapLayers(api),
     settings: settings(api),
     mapMethods: mapMethods(api),
+    attributes: attributes(api),
     interfaces: interfaces(api),
     moduleFunctions: moduleFunctions(services),
     services,

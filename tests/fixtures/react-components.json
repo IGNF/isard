@@ -141,7 +141,6 @@
     ],
     [],
     [
-      ["map", "setFirstPerson", null],
       [
         "map",
         "setFirstPerson",

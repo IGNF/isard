@@ -12,7 +12,7 @@ impl ReliefMethods {
     /// (undefined) for none; on another body, its options with a `url`. Network layers are draped on it
     #[api(send = "sendTerrain", option = "terrain")]
     fn set_terrain(
-        #[api(ts = "boolean | TerrainModel | TerrainOptions | undefined", py = "Any")] terrain: TerrainOptions,
+        #[api(attribute = "flag", ts = "boolean | TerrainModel | TerrainOptions | undefined", py = "Any")] terrain: TerrainOptions,
     ) {
     }
 

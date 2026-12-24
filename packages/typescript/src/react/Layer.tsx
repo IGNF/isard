@@ -18,34 +18,10 @@ import {
   layerChange,
   rebuildBoundLayer,
 } from '../bind/layers.ts';
-import type { RasterLayer } from '../cartography/raster.api.ts';
-import type { ModelLayer } from '../city/models.api.ts';
-import type { Tiles3dLayer } from '../city/tiles3d.api.ts';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
-import type { ShaderLayer } from '../layers/shader.ts';
-import type { PointCloudLayer } from '../lidar/pointclouds.api.ts';
-import type { FeatureLayerHandles } from '../map/feature-layers.api.ts';
 import type { LayerSpec } from '../map.ts';
-import type { NetworkLayer } from '../networks/network.api.ts';
-import type { GroundLayer } from '../relief/ground.ts';
-import type { FlowLayer } from '../weather/flow.api.ts';
-import type { StreetWindLayer } from '../weather/street-wind.api.ts';
+import type { LayerHandles } from './components.api.tsx';
 import { MapContext, SwipeContext, useRank } from './context.ts';
-
-/** The handle of a layer by its type */
-export interface LayerHandles<P = Record<string, unknown>> extends FeatureLayerHandles<P> {
-  raster: RasterLayer;
-  ground: GroundLayer;
-  shader: ShaderLayer;
-  network: NetworkLayer;
-  tiles3d: Tiles3dLayer;
-  pointcloud: PointCloudLayer;
-  models: ModelLayer;
-  trees: ModelLayer;
-  flow: FlowLayer;
-  streetWind: StreetWindLayer;
-  splats: Tiles3dLayer;
-}
 
 export type LayerType = LayerSpec['type'];
 

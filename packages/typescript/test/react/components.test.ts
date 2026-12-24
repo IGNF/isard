@@ -98,13 +98,16 @@ const container = (): Element =>
   }) as unknown as Element;
 
 /** A component's calls through its life: mounted with each props in turn, then unmounted */
-const life = async (component: FunctionComponent<never>, ...steps: object[]): Promise<unknown[][][]> => {
+const life = async (component: unknown, ...steps: object[]): Promise<unknown[][][]> => {
   const map = fakeMap();
   const binding: Binding = { map, order: new LayerOrder(), viewsheds: new Map(), applyViewsheds: () => undefined };
   const root = createRoot(container());
   const log: unknown[][][] = [];
   const render = (props: object): ReactNode =>
-    createElement(MapContext.Provider, { value: binding }, createElement(component, props as never));
+    createElement(MapContext.Provider, {
+      value: binding,
+      children: createElement(component as FunctionComponent<object>, props),
+    });
 
   // React's DOM reads the window's current event: there for the test only
   Reflect.set(globalThis, 'window', page);
@@ -131,54 +134,28 @@ const custom = { id: 'mine', render: () => undefined };
 const CASES: Record<string, () => Promise<unknown[][][]>> = {
   Layer: () =>
     life(
-      components.Layer as FunctionComponent<never>,
+      components.Layer,
       { type: 'circles', data, color: '#f00' },
       { type: 'circles', data, color: '#00f', order: 2 },
       { type: 'lines', data, color: '#00f' },
     ),
-  Circles: () =>
-    life(components.Circles as FunctionComponent<never>, { data, radius: 3 }, { data, radius: 4, values: [1] }),
+  Circles: () => life(components.Circles, { data, radius: 3 }, { data, radius: 4, values: [1] }),
   StreetWind: () =>
-    life(
-      components.StreetWind as FunctionComponent<never>,
-      { wind: [3, 1] },
-      { wind: [4, 1], opacity: 0.5 },
-      { wind: [4, 1], source: 'other' },
-    ),
+    life(components.StreetWind, { wind: [3, 1] }, { wind: [4, 1], opacity: 0.5 }, { wind: [4, 1], source: 'other' }),
   ClipVolume: () =>
     life(
-      components.ClipVolume as FunctionComponent<never>,
+      components.ClipVolume,
       { kind: 'box', center: [2, 48], size: [10, 10, 10] },
       { kind: 'box', center: [2, 48], size: [10, 10, 10] },
       { kind: 'box', center: [2, 48], size: [20, 10, 10], onChange: () => undefined },
     ),
   FirstPerson: () =>
-    life(
-      components.FirstPerson as FunctionComponent<never>,
-      { position: [2, 48] },
-      { position: [2, 48] },
-      { position: [2, 48.1], heading: 30 },
-    ),
-  Viewshed: () =>
-    life(
-      components.Viewshed as FunctionComponent<never>,
-      { position: [2, 48, 10] },
-      { position: [2, 48, 12], radius: 500 },
-    ),
+    life(components.FirstPerson, { position: [2, 48] }, { position: [2, 48] }, { position: [2, 48.1], heading: 30 }),
+  Viewshed: () => life(components.Viewshed, { position: [2, 48, 10] }, { position: [2, 48, 12], radius: 500 }),
   Effect: () =>
-    life(
-      components.Effect as FunctionComponent<never>,
-      { wgsl, values: [1] },
-      { wgsl, values: [2], enabled: false },
-      { wgsl, depth: true },
-    ),
+    life(components.Effect, { wgsl, values: [1] }, { wgsl, values: [2], enabled: false }, { wgsl, depth: true }),
   CustomLayer: () =>
-    life(
-      components.CustomLayer as FunctionComponent<never>,
-      { layer: custom },
-      { layer: custom, order: 3 },
-      { layer: { ...custom } },
-    ),
+    life(components.CustomLayer, { layer: custom }, { layer: custom, order: 3 }, { layer: { ...custom } }),
 };
 
 const recorded = async (): Promise<Record<string, unknown>> =>

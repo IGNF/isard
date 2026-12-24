@@ -419,12 +419,15 @@ pub struct GeoMapOptions {
     /// The body the map is drawn on (default 'earth'); set at creation
     pub body: Option<CelestialBody>,
     /// Default 'globe'
+    #[api(attribute)]
     pub projection: Option<Projection>,
     /// Default 'immediate'
     pub loading: Option<LoadingMode>,
     /// The basemap (default 'osm-positron'; 'none' off the Earth)
+    #[api(attribute)]
     pub basemap: Option<Basemap>,
     /// Opacity of the IGN hillshade over the basemap (France, Géoplateforme), 0 for none (default 0)
+    #[api(attribute)]
     pub hillshade: Option<f64>,
     /// Space behind the globe: stars and atmosphere halo, fading out as the globe turns flat (default true)
     pub sky: Option<bool>,
@@ -432,12 +435,13 @@ pub struct GeoMapOptions {
     /// `'medium'` at most 1.5 device pixels a CSS pixel, the 3D Tiles coarser far away; `'low'` one device pixel a CSS
     /// pixel, no sun's shadows, the 3D Tiles coarser still; `'auto'` high, a level lower each time the frames stay slow
     /// while the map moves (`'quality'` event)
-    #[api(ts = "Quality | 'auto'")]
+    #[api(attribute, ts = "Quality | 'auto'")]
     pub quality: Option<Page>,
     /// The frames a second the map draws at most, as Cesium's (`setTargetFrameRate`); none by default: the display's rate. A map that keeps
     /// moving (models along their paths, a flow, the clock playing) at 30 does half the GPU's work of 60, for a laptop on
     /// battery or a phone that heats; the clock, flows and models' clips step in the frames drawn only. Drawn on the
     /// display's refreshes that fall on its beat: on a 60 Hz display, 45 draws every other refresh at times
+    #[api(attribute)]
     pub target_frame_rate: Option<f64>,
     /// The GPU memory, megabytes, the layers' tiles (3D Tiles, point clouds, vector tiles) and the rasters' tiles may
     /// hold all together: past it the tiles drawn least recently are unloaded, whichever their layer, the vector tiles
@@ -466,7 +470,7 @@ pub struct GeoMapOptions {
     /// Accessible name of the map, read by screen readers (default 'Map')
     pub aria_label: Option<String>,
     /// A preset of map options (`IGN_PRESETS`: `'ign'`, `'ign-3d'`, `'ign-ortho-3d'`), the other options over it
-    #[api(ts = "'ign' | 'ign-3d' | 'ign-ortho-3d'")]
+    #[api(attribute, ts = "'ign' | 'ign-3d' | 'ign-ortho-3d'")]
     pub preset: Option<Page>,
     /// The folder isard's files are served from (its engine, `isard_webgpu_bg.wasm`, its modules, `isard_points_bg.wasm`,
     /// `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`, `isard_draco_bg.wasm`, `isard_ktx2_bg.wasm`,

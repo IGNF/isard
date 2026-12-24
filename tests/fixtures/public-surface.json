@@ -3525,8 +3525,9 @@
         "values?": "ArrayLike<number>",
         "wgsl": "string"
       },
+      "Extrusions": "const: <P = Record<string, unknown>>(props: Omit<LayerProps<P, 'extrusions'>, 'type'>) => ReactNode",
       "Fills": "const: <P = Record<string, unknown>>(props: Omit<LayerProps<P, 'fills'>, 'type'>) => ReactNode",
-      "FirstPerson": "const: (view: FirstPersonView) => ReactNode",
+      "FirstPerson": "const: (view: FirstPersonProps) => ReactNode",
       "FirstPerson(view: FirstPersonView)": {
         "bearing": "number",
         "fov?": "number | undefined",
@@ -3534,6 +3535,7 @@
         "lonLat": "[ lon: number, lat: number ]",
         "pitch?": "number | undefined"
       },
+      "FirstPersonProps": "type = FirstPersonOptions",
       "Furniture": "const: (props: PartProps<FurnitureOptions, ModelLayer>) => ReactNode",
       "Furniture(props: PartProps)": {
         "before?": "Layer",
@@ -3988,6 +3990,7 @@
         "position": "number",
         "side?": "'left' | 'right'"
       },
+      "Symbols": "const: <P = Record<string, unknown>>(props: Omit<LayerProps<P, 'symbols'>, 'type'>) => ReactNode",
       "Trees": "const: (props: PartProps<TreesOptions, ModelLayer>) => ReactNode",
       "Trees(props: PartProps)": {
         "before?": "Layer",
@@ -4047,6 +4050,7 @@
         "visibleColor?": "string | undefined",
         "volume?": "boolean | undefined"
       },
+      "Volumes": "const: <P = Record<string, unknown>>(props: Omit<LayerProps<P, 'volumes'>, 'type'>) => ReactNode",
       "geojson": "const: <P = Properties>(url: string) => Source<FeatureCollection<P>>",
       "gpx": "const: (url: string) => Source<FeatureFile>",
       "ogcFeatures": "const: <P = Properties>(url: string, collection: string, options?: Omit<NonNullable<Parameters<typeof ogcFeaturesOf>[2]>, 'signal'>) => Source<FeatureCollection<P>>",

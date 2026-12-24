@@ -5,17 +5,25 @@
  * (`map/layer-descriptions.api.ts`); these go there once their classes are declared in Rust.
  */
 
+import type { ModelLayer } from '../city/models.api.ts';
 import type { TreeOptions } from '../city/trees.ts';
 import type { Layer } from '../layers/layers.ts';
-import type { ShaderLayerOptions } from '../layers/shader.ts';
+import type { ShaderLayer, ShaderLayerOptions } from '../layers/shader.ts';
 import type { GeoMap } from '../map.ts';
-import type { GroundOptions } from '../relief/ground.ts';
+import type { GroundLayer, GroundOptions } from '../relief/ground.ts';
 
 /** The hand-written layers by their type and the options of their `add…` method */
 export type HandWrittenLayerSpec<P = Record<string, unknown>> =
   | ({ type: 'ground' } & GroundOptions)
   | ({ type: 'shader' } & ShaderLayerOptions)
   | ({ type: 'trees' } & TreeOptions<P>);
+
+/** Their handles by type */
+export interface HandWrittenLayerHandles {
+  ground: GroundLayer;
+  shader: ShaderLayer;
+  trees: ModelLayer;
+}
 
 type HandWrittenType = HandWrittenLayerSpec['type'];
 
