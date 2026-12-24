@@ -7,6 +7,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Python: `Map.set_orthographic`, `set_sky`, `set_atmosphere`, `set_loading`, `set_collisions`, `project`, `unproject`
+  and `surface_at`, as the JavaScript map has them (declared in Rust once, `crates/domain/map/src/map/api.rs`,
+  `navigation/api.rs`).
+
 - Natively, vector tiles of a source in another grid (an OGC API - Tiles tileset in Lambert-93, in a UTM zone…) are
   read as on the web: a layer whose tile URL is `isard_layers::vector_tiles::regrid::Regrid::template(tiles, &grid)`
   has each of its Web Mercator tiles made from the source's tiles by the tile's task (`task::download_and_run`).
@@ -94,6 +98,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `addMilitarySymbols` still asks milsymbol: the module is not connected yet.
 
 ### Changed
+
+- The map's scene settings `orthographic`, `sky`, `atmosphere`, `loading` and `collisions` are declared in Rust as the
+  zoom range and the background were: their setters, their live options (`<IsardMap>`'s props) and their sending to a
+  new engine (`GeoMapApi.sendSettings`, after a GPU loss) are generated. Their options move from `GeoMapOptions` to
+  `GeoMapSettings` (which it extends: same fields); the settings' optional fields accept `undefined` (`minZoom`,
+  `maxZoom`, `maxPitch`, `background` too), the setters' parameter is named after the setting (`setSky(sky)`). The
+  declared settings now reach a new engine once the map adopts it (after its task host, before its camera and layers)
+  rather than within its creation: the same calls, in another order (`tests/fixtures/map-engine-state.json`).
+  `project`, `unproject` and `surfaceAt` are generated too. `map/engine-settings.ts` is folded into `settings.ts`.
 
 - What a map's description gives by layer type is generated from the Rust declarations (`description = "<type>"` on a
   map layer): `LayerSpec`, `map.add`'s dispatch, and the keys the bindings and `map.setSpec` compare (those `setStyle`
