@@ -157,10 +157,33 @@ pub struct Probe {
 }
 
 impl Probe {
-    /// The floor under the center was last asked while tiles loaded: maybe on coarser tiles than those drawn now
+    /// Whether the floor under the center is settled: its answer back, and measured with every tile there. Until
+    /// then the map is not idle and a frame is wanted: one asked or on its way back is drawn or read by the next
+    /// frame, one measured while tiles loaded is measured again once all are there (as MapLibre's `idle` waits for
+    /// every tile, Cesium's `tilesLoaded`, the camera's ground is part of what is drawn)
     #[must_use]
-    pub fn floor_measured_loading(&self) -> bool {
-        self.floor.is_some_and(|(_, _, loading)| loading)
+    pub fn floor_settled(&self) -> bool {
+        let asked = self.asked.contains(&Ask::Floor) || self.pending.as_ref().is_some_and(|p| p.ask == Ask::Floor);
+
+        !asked && self.floor.is_none_or(|(_, _, loading)| !loading)
+    }
+
+    /// The floor under the camera's `center` (`CameraProbes::under_center`, at `now`, ms; `loading`: tiles still
+    /// load): asked again once the center moved, while nothing was found, or after an answer measured while tiles
+    /// loaded, at once when they are all there (the frame the backend asked for); the last one measured
+    fn floor_under(&mut self, center: DVec2, now: f64, loading: bool) -> Option<f64> {
+        let due = self.floor.is_none_or(|(at, when, was_loading)| {
+            (was_loading && !loading)
+                || now - when >= PROBE_MS
+                    && (self.floor_altitude.is_none() || was_loading || (at - center).length() >= 1e-10)
+        });
+
+        // Not while the same is on its way back, drawn on older tiles: asked again by the frame that reads it back
+        if due && self.ask(Ask::Floor) {
+            self.floor = Some((center, now, loading));
+        }
+
+        self.floor_altitude
     }
 
     /// Whether a probe is on its way back (a frame reads it)
@@ -650,21 +673,8 @@ impl isard_map::navigation::Probes for CameraProbes<'_> {
         }
 
         let (now, loading) = (self.now, self.tiles_loading);
-        let probe = self.probe_mut()?;
-        // Again once the center moved, while nothing was found, or after an answer measured while tiles loaded: at
-        // once when they are all there (the frame the backend asked for)
-        let due = probe.floor.is_none_or(|(at, when, was_loading)| {
-            (was_loading && !loading)
-                || now - when >= PROBE_MS
-                    && (probe.floor_altitude.is_none() || was_loading || (at - center).length() >= 1e-10)
-        });
 
-        if due {
-            probe.floor = Some((center, now, loading));
-            probe.ask(Ask::Floor);
-        }
-
-        probe.floor_altitude
+        Some(self.probe_mut()?.floor_under(center, now, loading)).flatten()
     }
 
     /// The first layer's surface on the camera's arm from `ends` (longitudes, latitudes, altitudes in metres: the
@@ -776,6 +786,62 @@ mod tests {
         assert!(answered(&mut probe, Ask::At(key), &nothing));
         assert!(!answered(&mut probe, Ask::At(key), &nothing));
         assert_eq!(probe.tops.get(&key).map(|(_, top)| *top), Some(None));
+    }
+
+    #[test]
+    fn the_floor_settles_once_measured_again_with_every_tile_there() {
+        let mut probe = Probe::default();
+        let center = glam::DVec2::new(0.5, 0.5);
+        let camera = Camera::new(2.35, 48.85, 15.0);
+        let floor = |metres: f64| {
+            let middle = (BLOCK * BLOCK / 2) as usize;
+
+            (0..(BLOCK * BLOCK) as usize)
+                .map(|k| (k == middle).then_some(metres))
+                .collect::<Vec<_>>()
+        };
+        // The probe asked for drawn after the frame: on its way back
+        let send = |probe: &mut Probe| {
+            let look = probe
+                .next((&camera.view(), center), &Flat, 0.0)
+                .expect("the floor asked for");
+
+            probe.sent(
+                look,
+                camera.view(),
+                isard_rhi::memory::Read::new(0, std::rc::Rc::default()),
+            );
+        };
+
+        assert!(probe.floor_settled());
+
+        // Asked while tiles load, then on its way back: not settled
+        assert_eq!(probe.floor_under(center, 0.0, true), None);
+        assert!(!probe.floor_settled());
+        send(&mut probe);
+        assert!(!probe.floor_settled());
+
+        // The tiles all there while it is on its way back: asked again only once it is back, not lost
+        probe.floor_under(center, 10.0, false);
+        assert!(probe.pending());
+        assert_eq!(probe.asked, Vec::new());
+        let pending = probe.pending.take().expect("on its way back");
+
+        probe.answer(&pending, &floor(0.5), 20.0);
+        assert!(!probe.floor_settled(), "measured while tiles loaded");
+
+        // Asked again, with every tile there, and answered: settled
+        probe.floor_under(center, 30.0, false);
+        assert!(!probe.floor_settled());
+        send(&mut probe);
+        let pending = probe.pending.take().expect("on its way back");
+
+        probe.answer(&pending, &floor(0.5), 40.0);
+        assert!(probe.floor_settled());
+
+        // Nothing to measure again while the camera stays
+        probe.floor_under(center, 1000.0, false);
+        assert!(probe.floor_settled());
     }
 
     #[test]
