@@ -114,8 +114,8 @@ fn vertex_bent(b: Bent) -> BentOut {
   let perspective = clamp(view.eye.w / max(0.5 * (c0.w + c1.w), 1e-6), 0.0, 8.0);
   // How near the camera the piece is (the glow narrower far away)
   let near = min(perspective, 1.0);
-  // Widened by the glow (`params.z`, narrower far away) or the picking's slop
-  let width = feature_size(f, 0u) * pixel_ratio() * perspective + line.params.z * near + select(0.0, PICK_SLOP, picking());
+  // Widened by the glow (`params.z`, narrower far away); the picking pass as wide as the frame (`features/lines.wgsl`)
+  let width = feature_size(f, 0u) * pixel_ratio() * perspective + line.params.z * near;
   var color = feature_color(f, 0u);
 
   color.a *= layer_opacity();
@@ -265,7 +265,7 @@ fn fragment_bent(in: BentOut) -> @location(0) vec4<f32> {
   return vec4<f32>(in.color.rgb, in.color.a * alpha);
 }
 
-// The picking pass: the feature's color where the line (widened) covers the pixel, its joins round
+// The picking pass: the feature's color where the line covers the pixel, its joins round
 @fragment
 fn fragment_pick_bent(in: BentOut) -> @location(0) vec4<f32> {
   let half = in.shape.x * 0.5;

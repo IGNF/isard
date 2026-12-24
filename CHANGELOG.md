@@ -114,6 +114,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A pick at a point (`pickFeature`, `pick`, `'hoverfeature'`) answers what is drawn there: lines, circles and a
+  network's edges are no longer drawn 8 pixels wider in the picking pass, so a point 4 pixels beside a thin line no
+  longer picks it (MapLibre's `queryRenderedFeatures` tests a point against the drawn width). A tolerance is the pick's
+  `radius` (`GeoMap.hoverPicking.radius` for the hover).
 - A vector style's fills and lines are drawn into the ground's composed pages, on flat ground as over the relief
   (`isard_graphic_engine::renderer::draping`: a page of 512 texels a ground tile, the raster layers under them
   composed first, the style drawn over them from the page's own view), in place of a draw a sublayer and a tile in

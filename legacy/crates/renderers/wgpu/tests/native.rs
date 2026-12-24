@@ -3017,6 +3017,90 @@ fn a_vector_pick_keeps_its_tile_when_another_arrives_before_the_answer() {
     assert_eq!(answer.hit, None);
 }
 
+/// A pick at a point with no radius answers what the frame draws there, no more: a street of a vector style 4 pixels
+/// wide through the center, north to south, drawn into the ground's pages, picked across it pixel after pixel. The
+/// picking pass once drew lines 8 pixels wider than the frame, and a point 4 pixels beside a thin river picked it
+#[test]
+fn a_vector_line_is_picked_where_it_is_drawn() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let center = mercator_center();
+    let unit = squares(center, &[]).unit;
+    let street = [center.x, center.y - 300.0 * unit, center.x, center.y + 300.0 * unit];
+
+    set_vector_style(&mut engine, id, &style_layers(&[1]));
+
+    let nodes = asked_vector_tiles(&mut engine, id, (17.0, 0.0, 0.0)).1;
+
+    give_empty_tiles(&mut engine, id, &nodes[1..]);
+    set_vector_tile(
+        &mut engine,
+        (id, nodes[0]),
+        &[1],
+        (&[], &[0], &[0], &[], &[0, 0]),
+        (&street, &[0, 2], &[0], &[0, 1]),
+        &[0],
+        1.0 / unit,
+    );
+    set_vector_tile_styles(
+        &mut engine,
+        id,
+        nodes[0],
+        &vector_tile_styles([vector_line([1.0, 0.0, 0.0, 1.0], 4.0)]).to_floats(),
+        &[],
+    );
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+    let (x0, y) = (WIDTH / 2, HEIGHT / 2);
+    let pixel = |x: u32| {
+        let i = ((y * WIDTH + x) * 4) as usize;
+
+        [frame.pixels()[i], frame.pixels()[i + 1], frame.pixels()[i + 2]]
+    };
+    let background = pixel(x0 - 40);
+    // Drawn at a pixel: half the line's red over the background at least (its antialiased edge's middle)
+    let drawn = |x: u32| {
+        let (red, under) = (f32::from(pixel(x)[0]), f32::from(background[0]));
+        let (green, under_green) = (f32::from(pixel(x)[1]), f32::from(background[1]));
+
+        red - under >= 0.4 * (255.0 - under) || under_green - green >= 0.4 * under_green
+    };
+    let picked: Vec<(u32, bool)> = (x0 - 12..=x0 + 12)
+        .map(|x| {
+            let pick = engine.request_pick(f64::from(x) + 0.5, f64::from(y) + 0.5, Some(0.0), None);
+            let answer = (0..FRAMES)
+                .find_map(|_| {
+                    engine.render();
+                    engine.take_pick(pick)
+                })
+                .expect("the pick answered");
+
+            (x, answer.hit.is_some_and(|hit| hit.layer == id))
+        })
+        .collect();
+
+    assert!(drawn(x0), "the street drawn at the center");
+    assert!(
+        picked.iter().any(|&(x, hit)| x == x0 && hit),
+        "the street picked at the center"
+    );
+    for (x, hit) in picked {
+        assert!(
+            !hit || drawn(x),
+            "picked {} pixels from the street's middle, where nothing is drawn",
+            i64::from(x) - i64::from(x0)
+        );
+    }
+}
+
 /// The page's effects over the frame: `blocks_alone`'s blocks, greyed, then warmed by the scene's depth (`EFFECTS`):
 /// the picture `isard-metal` draws from the scene's effects too
 #[test]

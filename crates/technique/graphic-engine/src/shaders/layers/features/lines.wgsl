@@ -27,9 +27,6 @@ struct LineOut {
   @location(3) @interpolate(flat) feature: u32,
 }
 
-// Device pixels a line is widened by in the picking pass: a thin line is easy to hit
-const PICK_SLOP: f32 = 8.0;
-
 // How far (metres) the relief may stray from a part of a piece in relief, between its ends: a piece as straight as its
 // ground in fewer parts than `segments`, one on flat ground (a GPU draws thin triangles of a few pixels at a high cost)
 const PART_TOLERANCE: f32 = 0.25;
@@ -134,7 +131,9 @@ fn line_vertex(p: Piece, lift: vec2<f32>, lifted: bool) -> LineOut {
   }
   // In a page of the ground (`params.z`), a size of the style at the page's scale (`view.eye.w`: `draping`'s view)
   let scale = select(1.0, view.eye.w, line.params.z > 0.5);
-  let width = feature_size(f, 0u) * pixel_ratio() * scale + select(0.0, PICK_SLOP, picking());
+  // The picking pass as wide as the frame: a pick at a point answers what is drawn there, a tolerance being the
+  // pick's radius (MapLibre's `queryRenderedFeatures` tests a point against the drawn width)
+  let width = feature_size(f, 0u) * pixel_ratio() * scale;
   var color = feature_color(f, 0u);
 
   color.a *= layer_opacity();
@@ -263,7 +262,7 @@ fn fragment(in: LineOut) -> @location(0) vec4<f32> {
   return vec4<f32>(in.color.rgb, in.color.a * alpha);
 }
 
-// The picking pass: the feature's color where the line (widened) covers the pixel, dashes or not
+// The picking pass: the feature's color where the line covers the pixel, dashes or not
 @fragment
 fn fragment_pick(in: LineOut) -> @location(0) vec4<f32> {
   let half = in.shape.x * 0.5;
