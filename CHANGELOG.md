@@ -1417,6 +1417,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Without relief, the camera settles on the 3D Tiles floor under its center before the map is idle: a floor
+  measured while tiles loaded, asked again once they were all there, is no longer dropped while the first measure is
+  on its way back, and `whenIdle` and `'idle'` wait for that measure (as MapLibre's `idle` waits for every tile).
+  Before, a quiet map stopped on the floor of coarser tiles and moved later, at the next frame anything drew.
+
 - A map without vector tiles (`basemap: 'none'`) reads the tiles of its files in its workers: each worker is told where
   the modules are as its pool starts it (the `modules` message), where only a vector basemap said it, so that a COG's
   or a NITF image's tiles failed and were asked again without end. The first tile of a file that cannot be read is now

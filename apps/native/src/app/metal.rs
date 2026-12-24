@@ -1049,7 +1049,15 @@ impl Drawing {
 
         self.release_tiles(loading);
 
-        Ok(loading)
+        // The floor under the center not settled (asked, on its way back, measured while tiles loaded): the map not
+        // loaded until it is, a frame asked for once the tiles are all there
+        let floor_settled = self.probe.as_ref().is_none_or(Probe::floor_settled);
+
+        if !floor_settled && !loading {
+            (self.redraw)();
+        }
+
+        Ok(loading || !floor_settled)
     }
 }
 
