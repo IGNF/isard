@@ -173,7 +173,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   Metal alike (an off-frame list may be drawn from a view of its own: `Resources::offscreen_view`). A fill's edge is
   as sharp as a page's texel on the ground, no more exact to the screen's pixel, and a line is as wide on the ground
   as its page's level says (narrower far away in a tilted view). A vector style's lines are still picked in the frame; its fills are
-  no longer in the features' ids the effects read.
+  no longer in the features' ids the effects read. Drawn by the GPU where the workers' canvas drew the images, a
+  vector style over the relief takes a few more draws a frame while pages are drawn (a draw a tile for its sublayers
+  of lines, one for a page's consecutive fill sublayers of the same slots, and its upright circles in the frame):
+  some 12 more in Bâtiments 3D, some 28 in the flood example (52 before), for no more time measured.
 - The map's vector basemaps (`basemap: 'ign-plan-grey-vector'`…), the vector archives (`addPmtiles`, `addMbtiles` of vector
   tiles) and the viewer's style are a `VectorLayer` (`tiles.vectors()`), no longer a `RasterLayer` of images the
   workers drew: `map.getLayers()` and `addPmtiles`'s `VectorTiles` hold a vector layer, which has no `setSaturation`,

@@ -469,29 +469,13 @@ pub fn list_draws<'a>(
             // their triangles follow each other (fills are cut to their tile: no tile's covers another's)
             (Kind::Fill, Some(_), Into::Page { .. }) => {
                 merged_until = fill_run((layers, shows), tiles, s);
-
-                for tile in tiles.clone() {
-                    let mut span: Option<(u32, u32)> = None;
-
-                    for k in s..merged_until {
-                        let range = tile.uploaded.sublayer_fills(k);
-
-                        if range.1 <= range.0 || !tile.fills_shown(k, moved) {
-                            continue;
-                        }
-                        span = match span {
-                            Some((first, end)) if end == range.0 => Some((first, range.1)),
-                            Some(done) => {
-                                list.push(Material::TileFills { under: at.under }, (Handle(tile.node), own), &[done]);
-                                Some(range)
-                            }
-                            None => Some(range),
-                        };
-                    }
-                    if let Some(done) = span {
-                        list.push(Material::TileFills { under: at.under }, (Handle(tile.node), own), &[done]);
-                    }
-                }
+                push_fills(
+                    list,
+                    (Material::TileFills { under: at.under }, own),
+                    tiles,
+                    s..merged_until,
+                    moved,
+                );
             }
             (Kind::Line, Some(translucent), Into::Page { .. }) => lines(list, Material::TileLines { translucent }, own),
             (Kind::Line, Some(_), Into::Frame) => lines(list, Material::TilePickedLines, own),
@@ -541,6 +525,39 @@ pub fn list_draws<'a>(
             .into_iter()
             .filter(|&pass| list.runs().any(|(material, _)| material.passes().has(pass)))
             .fold(Passes::NONE, Passes::with);
+    }
+}
+
+/// The fills of sublayers `run` (drawn with the first's slot `own`), a draw a tile where their triangles follow each
+/// other
+fn push_fills<'a>(
+    list: &mut DrawList,
+    (material, own): (Material, Handle),
+    tiles: &(impl Iterator<Item = DrawnTile<'a>> + Clone),
+    run: Range<usize>,
+    moved: bool,
+) {
+    for tile in tiles.clone() {
+        let mut span: Option<(u32, u32)> = None;
+
+        for k in run.clone() {
+            let range = tile.uploaded.sublayer_fills(k);
+
+            if range.1 <= range.0 || !tile.fills_shown(k, moved) {
+                continue;
+            }
+            span = match span {
+                Some((first, end)) if end == range.0 => Some((first, range.1)),
+                Some(done) => {
+                    list.push(material, (Handle(tile.node), own), &[done]);
+                    Some(range)
+                }
+                None => Some(range),
+            };
+        }
+        if let Some(done) = span {
+            list.push(material, (Handle(tile.node), own), &[done]);
+        }
     }
 }
 
