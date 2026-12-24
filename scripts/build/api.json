@@ -10253,6 +10253,7 @@
         "map_layer": true,
         "method": "addTiles3d",
         "options": "Tiles3dOptions",
+        "python": "description",
         "types": "wasm/isard_webgpu.js: Tiles3dStats",
         "values": "engineValues"
       },
