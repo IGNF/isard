@@ -23,7 +23,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   its first tile; `gpkg://<file>/<table>/{z}/{x}/{y}` tiles are read by `isard_layers::xyz::archive`.
 - Python: `set_clip_volume`, made from the Rust declaration as `GeoMap.setClipVolume` is.
 - Python: `add_raster`, `add_models`, `add_point_cloud`, `add_network`, `add_flow`, `add_street_wind`,
-  `add_panoramas`, `add_projected_image` and `add_video` are `Map`'s methods made from the Rust declarations, each
+  `add_panoramas`, `add_projected_image`, `add_video` and `add_splats` are `Map`'s methods made from the Rust declarations, each
   option a typed keyword (its whole options still given by position: `m.add_raster(wmts)`); the same calls as the
   map's methods taken by name before, an options object's keys now in the declaration's order.
 

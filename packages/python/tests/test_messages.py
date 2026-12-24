@@ -52,6 +52,7 @@ CASES: dict[str, tuple[dict[str, Any], Callable[[Map], Any]]] = {
     "add projected image": ({}, lambda m: m.add_projected_image(image="i.jpg", camera={"fov": 40})),
     "add street wind": ({}, lambda m: m.add_street_wind(style_url="s.json", wind=(5, 270))),
     "add video": ({}, lambda m: m.add_video(video="t.mp4", klv="t.klv")),
+    "add splats": ({}, lambda m: m.add_splats(url="s.sog", position=(2, 48, 0), before="x")),
     "any method": ({}, lambda m: m.vector_tiles(style="s.json", roofs="generated")),
     "new": ({}, lambda m: m.new("Marker", draggable=True).set_lon_lat((2, 48)).add_to(m)),
     "js": ({}, lambda m: m.js.set("hover_picking", {"layers": [], "radius": 4})),

@@ -418,8 +418,8 @@
               "$handle": "h1"
             },
             {
-              "opacity": 0.4,
-              "minZoom": 3
+              "minZoom": 3,
+              "opacity": 0.4
             }
           ],
           "handle": "h2"
@@ -710,6 +710,39 @@
             {
               "video": "t.mp4",
               "klv": "t.klv"
+            }
+          ],
+          "handle": "h1"
+        }
+      ]
+    },
+    "add splats": {
+      "options": {
+        "center": [
+          2.35,
+          46.6
+        ],
+        "zoom": 5,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "layers": [],
+      "height": "500px",
+      "messages": [
+        {
+          "kind": "invoke",
+          "id": 1,
+          "target": "map",
+          "method": "addSplats",
+          "args": [
+            {
+              "url": "s.sog",
+              "position": [
+                2,
+                48,
+                0
+              ],
+              "before": "x"
             }
           ],
           "handle": "h1"

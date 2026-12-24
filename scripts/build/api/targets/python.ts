@@ -1,5 +1,6 @@
 /**
- * Python (`isard-map`): `add_<kind>` per feature layer, its options as typed keywords in snake_case; `set_<setting>`
+ * Python (`isard-map`): `add_<kind>` per feature layer, its options as typed keywords in snake_case; the map layers'
+ * methods (`add_raster`, `add_tiles3d`), their options as typed keywords too; `set_<setting>`
  * and `get_<setting>` per setting; the map's methods (its camera: `fly_to`, `fit_bounds`…), an options object taken as
  * keywords; their docstrings in snake_case. A whole file, `_map_api.py`: the mixin `MapApi` that `_map.py`'s `Map`
  * inherits. An option not given is left out, `None` given is passed on, as `**options` did
@@ -55,38 +56,20 @@ const featureLayers = (api: Api, model: Model): string =>
     })
     .join('\n\n');
 
+const KEPT = '{key: value for key, value in given.items() if value is not UNSET}';
+
+/** The keywords given, by name */
+const givenOf = (fields: Field[]): string => `        given = {${fields.map((f) => `"${f.name}": ${f.name}`).join(', ')}}`;
+
 /**
- * A map layer (not a feature layer): its options as keywords. One added by its description (`python = "description"`)
- * goes with the map's layers, its required options also by position (`m.add_tiles3d(url)`), its id returned; another
- * calls the map's method, its options also given whole by position (a handle: `m.add_raster(wmts)`), its handle
- * returned
+ * A map's method adding a layer from an options object (`addRaster`, `addSplats`): its options as keywords, or given
+ * whole by position (a handle: `m.add_raster(wmts)`); the layer's handle returned
  */
-const mapLayer = (api: Api, layer: MapLayer): string => {
-  const fields = fieldsOf(api, layer.options.name);
-  const given = `        given = {${fields.map((f) => `"${f.name}": ${f.name}`).join(', ')}}`;
-  const kept = '{key: value for key, value in given.items() if value is not UNSET}';
-
-  if (layer.pythonDescribed) {
-    const required = fields.filter((f) => !f.type.startsWith('Option<'));
-    const optional = fields.filter((f) => f.type.startsWith('Option<'));
-
-    return [
-      `    def add_${snake(layer.description?.type ?? '')}(`,
-      '        self: _Map,',
-      ...required.map((f) => `        ${f.name}: ${keywordType(api, f)},`),
-      '        *,',
-      ...optional.map((f) => `        ${f.name}: ${keywordType(api, f)} | None = UNSET,`),
-      '        **more: Any,',
-      '    ) -> str:',
-      ...docstring(layer.doc, fields),
-      given,
-      `        options = ${kept}`,
-      `        return self.add("${layer.description?.type}", **options, **more)`,
-    ].join('\n');
-  }
+const adding = (api: Api, method: string, doc: string, options: string): string => {
+  const fields = fieldsOf(api, options);
 
   return [
-    `    def ${snake(layer.method)}(`,
+    `    def ${snake(method)}(`,
     '        self: _Map,',
     '        options: Any = UNSET,',
     '        *,',
@@ -94,16 +77,46 @@ const mapLayer = (api: Api, layer: MapLayer): string => {
     '        then: Callable[[Any], None] | None = None,',
     '        **more: Any,',
     '    ) -> JsObject:',
-    ...docstring(`${layer.doc}: its handle (\`then=\` gives it as plain data)`, fields),
-    given,
-    `        keywords = ${kept}`,
+    ...docstring(`${doc}: its handle (\`then=\` gives it as plain data)`, fields),
+    givenOf(fields),
+    `        keywords = ${KEPT}`,
     '        values = () if options is UNSET else (options,)',
-    `        return self._invoke("map", "${layer.method}", values, {**keywords, **more, "then": then})`,
+    `        return self._invoke("map", "${method}", values, {**keywords, **more, "then": then})`,
   ].join('\n');
 };
 
+/** A map layer added with the map's layers, by its description (`python = "description"`): its required options also
+ * by position (`m.add_tiles3d(url)`), its id returned */
+const described = (api: Api, layer: MapLayer, type: string): string => {
+  const fields = fieldsOf(api, layer.options.name);
+  const required = fields.filter((f) => !f.type.startsWith('Option<'));
+  const optional = fields.filter((f) => f.type.startsWith('Option<'));
+
+  return [
+    `    def add_${snake(type)}(`,
+    '        self: _Map,',
+    ...required.map((f) => `        ${f.name}: ${keywordType(api, f)},`),
+    '        *,',
+    ...optional.map((f) => `        ${f.name}: ${keywordType(api, f)} | None = UNSET,`),
+    '        **more: Any,',
+    '    ) -> str:',
+    ...docstring(layer.doc, fields),
+    givenOf(fields),
+    `        options = ${KEPT}`,
+    `        return self.add("${type}", **options, **more)`,
+  ].join('\n');
+};
+
+/** The map layers (not feature layers), and the map's other methods adding them (`addSplats`) */
 const mapLayers = (api: Api, model: Model): string =>
-  model.mapLayers.map((layer) => mapLayer(api, layer)).join('\n\n');
+  model.mapLayers
+    .flatMap((layer) => [
+      layer.pythonDescribed && layer.description
+        ? described(api, layer, layer.description.type)
+        : adding(api, layer.method, layer.doc, layer.options.name),
+      ...layer.adds.map((add) => adding(api, add.method, add.doc, add.options.name)),
+    ])
+    .join('\n\n');
 
 const settings = (api: Api, model: Model): string =>
   model.settings
@@ -217,8 +230,8 @@ const file = (api: Api, model: Model): string => {
 
   return [
     `# ${HEADER}`,
-    `"""The map's methods made from the Rust declarations: the feature layers it adds, its settings' setters and getters,`,
-    'its camera\'s methods (`Map` inherits them)"""',
+    `"""The map's methods made from the Rust declarations: the feature and map layers it adds, its settings' setters and`,
+    'getters, its camera\'s methods (`Map` inherits them)"""',
     '',
     'from __future__ import annotations',
     '',
@@ -255,7 +268,7 @@ const file = (api: Api, model: Model): string => {
     '',
     '',
     'class MapApi:',
-    `    """The feature layers', the settings' and the camera's methods of \`Map\`"""`,
+    `    """The feature and map layers', the settings' and the camera's methods of \`Map\`"""`,
     '',
     methods,
     '',

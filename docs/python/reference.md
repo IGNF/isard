@@ -21,10 +21,6 @@ The `isard-map` package (2.38.1): what it defines itself. Every other method of 
 Adds a layer of a kind of `map.add` (`'circles'`, `'lines'`, `'fills'`, `'extrusions'`, `'tiles3d'`,
 `'models'`…) with its options; its id, given or made, is returned. A layer of the same id is replaced.
 
-### `add_tiles3d(url, **style)`
-
-A 3D Tiles tileset (`tileset.json`): `max_screen_space_error`, `opacity`
-
 ### `set_data(id, data)`
 
 A layer's data, given anew (the layer kept, its data set in place)
@@ -474,6 +470,23 @@ compress_textures: Its opaque JPEG and PNG textures (a photomesh's) compressed f
     workers, BC1 or else ETC1: an eighth of their memory, a slight loss (default true; false keeps them RGBA8,
     exactly as decoded)
 drape: A raster layer draped on its meshes (`set_drape`): an ortho or a solar potential on the roofs
+
+### `add_splats(options=unset, url=unset, position=unset, heading=unset, scale=unset, up=unset, radius=unset, opacity=unset, then=None, **more)`
+
+Gaussian splats of one file (a SOG), placed by hand (see `SplatsOptions`): a scene captured in its own axes
+set at a position on the globe, turned and scaled; drawn as the splats of 3D Tiles are, blended over
+the scene; under `before` if given. A layer of one tile, the file its content and the placement its
+transform (`city::splats`): its handle (`then=` gives it as plain data)
+
+url: URL of the file: SOG (`.sog`, version 2)
+position: Where the scene's origin stands: longitude, latitude (degrees), height over the ellipsoid (metres, 0
+    if left out)
+heading: Degrees the scene's x axis is turned by, clockwise as a compass turns (0: x east, 90: x south)
+scale: Metres a unit of the scene (1 by default)
+up: The scene's up axis: `'y'` (glTF's, PlayCanvas's: the default), `'-y'` (the 3DGS trainers' and COLMAP's, y
+    down) or `'z'`
+radius: The radius of the scene in its units, for the camera to know when it is in view (100 by default)
+opacity: 0 to 1
 
 ### `add_video(options=unset, video=unset, camera=unset, corners=unset, klv=unset, opacity=unset, then=None, **more)`
 

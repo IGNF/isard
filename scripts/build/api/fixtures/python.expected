@@ -1,7 +1,7 @@
 ── packages/python/src/isard_map/_map_api.py
 # Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
-"""The map's methods made from the Rust declarations: the feature layers it adds, its settings' setters and getters,
-its camera's methods (`Map` inherits them)"""
+"""The map's methods made from the Rust declarations: the feature and map layers it adds, its settings' setters and
+getters, its camera's methods (`Map` inherits them)"""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ class _Map(Protocol):
 
 
 class MapApi:
-    """The feature layers', the settings' and the camera's methods of `Map`"""
+    """The feature and map layers', the settings' and the camera's methods of `Map`"""
 
     def add_dots(
         self: _Map,
@@ -110,6 +110,23 @@ class MapApi:
         keywords = {key: value for key, value in given.items() if value is not UNSET}
         values = () if options is UNSET else (options,)
         return self._invoke("map", "addPins", values, {**keywords, **more, "then": then})
+
+    def add_flag(
+        self: _Map,
+        options: Any = UNSET,
+        *,
+        color: str | None = UNSET,
+        then: Callable[[Any], None] | None = None,
+        **more: Any,
+    ) -> JsObject:
+        """A pin of one flag: its handle (`then=` gives it as plain data)
+
+        color: Its flag's color
+        """
+        given = {"color": color}
+        keywords = {key: value for key, value in given.items() if value is not UNSET}
+        values = () if options is UNSET else (options,)
+        return self._invoke("map", "addFlag", values, {**keywords, **more, "then": then})
 
     def set_max_tilt(self: _Map, max_tilt: float) -> None:
         """Highest tilt (default 60)"""
