@@ -270,10 +270,9 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
         Some(follow.update(&view, &self.nav.relief_tops, now))
     }
 
-    /// Follow `id`'s tiles shown, loaded
-    #[must_use]
-    pub fn follow_shown(&self, id: u32) -> &[u32] {
-        self.follows.get(&id).map_or(&[], |follow| follow.shown())
+    /// Follow `id`'s tiles shown, loaded, when the layer's features are to be set again (`Follow::take_shown`)
+    pub fn follow_shown(&mut self, id: u32) -> Option<Vec<u32>> {
+        self.follows.get_mut(&id)?.take_shown()
     }
 
     /// Follow `id`'s tile `node` arrived (`arrived`) or failed at `now` (ms); true when it arrived and is still wanted,
