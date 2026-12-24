@@ -1,6 +1,7 @@
 /**
  * What each kind of task gives back, recorded on the decoding workers' former protocol (before slice 27.2a made the
- * workers' protocols one) and compared since: a task's words, what comes with them (images prepared for the GPU, an image's edges, pixels), how
+ * workers' protocols one; the Draco, KTX2 and compression cases before slice 27.2c moved them into the 3D Tiles module)
+ * and compared since: a task's words, what comes with them (images prepared for the GPU, an image's edges, pixels), how
  * many buffers are transferred, a failure and whether it is an abort. The wasm modules are the shared fakes: what is
  * compared is everything around them (the order of the calls, what is transferred, what an abort answers).
  *
@@ -10,7 +11,16 @@ import { afterAll, expect, mock, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { handleMessage } from '../../src/decoding/task-runner.ts';
 import type { TaskReply, TaskRequest } from '../../src/decoding/tasks.ts';
-import { colladaWasm, pointsWasm, potreeWasm, setGlobals, tiles3dWasm } from '../shared/fakes.ts';
+import {
+  bitmap,
+  colladaWasm,
+  ktx2Wasm,
+  pointsWasm,
+  potreeWasm,
+  setGlobals,
+  taskOutput,
+  tiles3dWasm,
+} from '../shared/fakes.ts';
 
 const FIXTURE = new URL('../../../../tests/fixtures/task-results.json', import.meta.url).pathname;
 
@@ -169,31 +179,64 @@ test('each kind of task gives what it gave before the two protocols became one',
 
   init();
 
-  tiles3dWasm.downloadTiles3dContent.mockImplementation(async () => new Uint8Array([1, 2, 3]));
-  tiles3dWasm.runTiles3dTask.mockImplementation(() => ({
-    words: BigUint64Array.of(7n, 8n),
-    images: [{ data: new Uint8Array([1]), mime: 'image/png' }],
-    compress: false,
-  }));
+  const texture = { format: 0x83f0, levels: [{ width: 4, height: 4, data: new Uint8Array(8) }] };
+  const words = (...values: bigint[]) => {
+    const output = taskOutput(0n);
+
+    output.words = BigUint64Array.from(values);
+    output.transfer = [output.words.buffer];
+
+    return output;
+  };
+  const withImages = (output: ReturnType<typeof taskOutput>, images: object[]) => {
+    const withThem = taskOutput(0n, images);
+
+    return { ...withThem, words: output.words, transfer: [output.words.buffer, ...withThem.transfer.slice(1)] };
+  };
+
+  tiles3dWasm.runTiles3dTask.mockImplementationOnce(async () => withImages(words(7n, 8n), [bitmap()]));
   await record("a 3D Tiles content, its tile's image a bitmap", run({ kind: 'tiles3d', input: Uint8Array.of(1) }));
 
-  tiles3dWasm.downloadTiles3dContent.mockImplementation(async () => BigUint64Array.of(3n));
+  tiles3dWasm.runTiles3dTask.mockImplementationOnce(async () => words(3n));
   await record('a 3D Tiles content with nothing at its URL', run({ kind: 'tiles3d', input: Uint8Array.of(2) }));
 
-  tiles3dWasm.downloadTiles3dContent.mockImplementation(async () => {
+  tiles3dWasm.runTiles3dTask.mockImplementationOnce(async () => {
     throw new Error('HTTP 500');
   });
   await record('a 3D Tiles content whose download fails', run({ kind: 'tiles3d', input: Uint8Array.of(3) }));
-  tiles3dWasm.downloadTiles3dContent.mockImplementation(async () => new Uint8Array([1, 2, 3]));
-  tiles3dWasm.runTiles3dTask.mockImplementation(() => ({ words: BigUint64Array.of(1n), images: [], compress: false }));
 
-  tiles3dWasm.decodeModel.mockImplementation(() => ({
-    words: BigUint64Array.of(5n),
-    images: [{ data: new Uint8Array([2]), mime: 'image/jpeg' }],
-    compress: false,
+  // Draco geometry, a KTX2 image, an opaque image to compress: in the 3D Tiles module since slice 27.2c, a content
+  // with Draco or KTX2 handed to the module built with them
+  tiles3dWasm.runTiles3dTask.mockImplementationOnce(async () => ({
+    module: 'ktx2',
+    content: Uint8Array.of(1),
+    requests: [],
   }));
+  ktx2Wasm.runTiles3dTask.mockImplementationOnce(async () => withImages(words(1n, 9n), [texture]));
+  await record(
+    'a 3D Tiles content with Draco geometry and a KTX2 image',
+    run({ kind: 'tiles3d', input: Uint8Array.of(5) }),
+  );
+
+  tiles3dWasm.runTiles3dTask.mockImplementationOnce(async () => withImages(words(10n), [bitmap()]));
+  await record(
+    "a 3D Tiles content asking for compression, its image's sides not multiples of 4: a bitmap",
+    run({ kind: 'tiles3d', input: Uint8Array.of(6) }),
+  );
+
+  tiles3dWasm.runModelTask.mockImplementationOnce(async () => ({
+    module: 'draco',
+    content: Uint8Array.of(1),
+    requests: [{}],
+  }));
+  tiles3dWasm.runModelTask.mockImplementationOnce(async () => words(1n, 6n));
+  await record(
+    'a glTF binary model with Draco geometry',
+    run({ kind: 'model', format: 'glb', url: 'https://example.org/d.glb' }),
+  );
+
+  tiles3dWasm.runModelTask.mockImplementationOnce(async () => withImages(words(5n), [bitmap()]));
   await record('a glTF binary model', run({ kind: 'model', format: 'glb', url: 'https://example.org/a.glb' }));
-  tiles3dWasm.decodeModel.mockImplementation(() => ({ words: BigUint64Array.of(5n), images: [], compress: false }));
 
   colladaWasm.colladaImages.mockImplementation(() => []);
   await record('a COLLADA model', run({ kind: 'model', format: 'collada', url: 'https://example.org/a.dae' }));

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Feature } from '../../src/data/features.ts';
 import type { TaskHost } from '../../src/wasm/isard_webgpu.js';
-import { type FakeEngine, FakeResizeObserver, ifcWasm, tiles3dWasm, wasm } from '../shared/fakes.ts';
+import { type FakeEngine, FakeResizeObserver, ifcWasm, taskOutput, tiles3dWasm, wasm } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { frames, downloads, fetchMock, gpu, create, loseDevice, restoreDevice } = await mapHarness();
@@ -71,11 +71,7 @@ describe('loading the engine', () => {
     const { engine } = await create({ workers: false });
     const host = engine.last('setTasks')?.[0] as TaskHost;
 
-    tiles3dWasm.decodeModel.mockImplementationOnce(() => ({
-      words: BigUint64Array.of(3n),
-      images: [],
-      compress: false,
-    }));
+    tiles3dWasm.runModelTask.mockImplementationOnce(async () => taskOutput(3n));
     host.start('model', 7, modelInput('glb', 'https://example.org/model.glb'));
     for (let i = 0; i < 100 && !engine.last('taskArrived'); i += 1) await new Promise((r) => setTimeout(r, 0));
     expect(engine.last('taskArrived')).toEqual(['model', 7, BigUint64Array.of(3n), [], true]);
@@ -86,9 +82,9 @@ describe('loading the engine', () => {
     const maps = [await create({ workers: false }), await create({ workers: false })];
     const hosts = maps.map(({ engine }) => engine.last('setTasks')?.[0] as TaskHost);
 
-    tiles3dWasm.decodeModel
-      .mockImplementationOnce(() => ({ words: BigUint64Array.of(1n), images: [], compress: false }))
-      .mockImplementationOnce(() => ({ words: BigUint64Array.of(2n), images: [], compress: false }));
+    tiles3dWasm.runModelTask
+      .mockImplementationOnce(async () => taskOutput(1n))
+      .mockImplementationOnce(async () => taskOutput(2n));
     hosts.forEach((host, i) => {
       host.start('model', 5, modelInput('glb', `https://example.org/${i}.glb`));
     });
@@ -107,11 +103,11 @@ describe('loading the engine', () => {
     let decoded = false;
 
     // Cancelled while its file is decoded: the decoded model arrives all the same
-    tiles3dWasm.decodeModel.mockImplementationOnce(() => {
+    tiles3dWasm.runModelTask.mockImplementationOnce(async () => {
       host.cancel('model', 3);
       decoded = true;
 
-      return { words: BigUint64Array.of(0n), images: [], compress: false };
+      return taskOutput(0n);
     });
     host.start('model', 3, modelInput('glb', 'https://example.org/gone.glb'));
     for (let i = 0; i < 100 && !decoded; i += 1) await new Promise((r) => setTimeout(r, 0));
