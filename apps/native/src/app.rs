@@ -7,6 +7,7 @@ mod imagery;
 mod map;
 #[cfg(target_vendor = "apple")]
 mod metal;
+mod military;
 mod network;
 mod picking;
 mod placed;
@@ -82,6 +83,10 @@ Usage: isard-native [options]
                            for a drone's video thrown from its metadata's cameras, or with a \"camera\" or \"corners\";
                            again for more), playing on the map's clock and looping, its first frame in a
                            screenshot, on either backend (macOS)
+  --military JSON          points drawn as their military symbols, addMilitarySymbols' options ({\"data\": a
+                           GeoJSON feature collection or a file's path, \"sidc\": [\"get\", \"sidc\"], \"symbol\":
+                           {\"uniqueDesignation\": [\"get\", \"name\"]}, \"size\": 28}; again for more), isard's own
+                           symbols, on either backend
   --trees --lamps --furniture   the trees, the street lamps, the street furniture placed in the basemap's tiles
                            around the view, as the SDK's `trees()`, `lamps()`, `furniture()`, on either backend
 
@@ -133,6 +138,8 @@ struct Options {
     panoramas: Option<String>,
     /// Videos in the scene, `map.addVideo`'s options as JSON (`--video`)
     videos: Vec<String>,
+    /// Military symbols, `addMilitarySymbols`' options as JSON (`--military`)
+    military: Vec<String>,
 }
 
 impl Options {
@@ -160,6 +167,7 @@ impl Options {
             projected_images: Vec::new(),
             panoramas: None,
             videos: Vec::new(),
+            military: Vec::new(),
         };
         let number = |value: Option<String>, name: &str| {
             value
@@ -246,6 +254,9 @@ impl Options {
                     .push(args.next().ok_or("--projected-image: its options as JSON")?),
                 "--panoramas" => options.panoramas = Some(args.next().ok_or("--panoramas: their options as JSON")?),
                 "--video" => options.videos.push(args.next().ok_or("--video: its options as JSON")?),
+                "--military" => options
+                    .military
+                    .push(args.next().ok_or("--military: its options as JSON")?),
                 "--profile" => options.profile = Some(PROFILE_WAIT_MS),
                 "--help" | "-h" => return Err(HELP.into()),
                 other => match other.strip_prefix("--profile=") {
@@ -638,6 +649,10 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
         }
         map.videos.push((id, video));
     }
+    // The military symbols asked for, drawn by isard's own symbols
+    for json in &options.military {
+        military::add_military_symbols(engine, json)?;
+    }
 
     Ok(map)
 }
@@ -890,6 +905,7 @@ pub fn main() {
             projected_images: options.projected_images.clone(),
             panoramas: options.panoramas.clone(),
             videos: options.videos.clone(),
+            military: options.military.clone(),
         };
 
         if let Err(error) = metal::run(metal) {

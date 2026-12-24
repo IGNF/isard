@@ -1247,6 +1247,7 @@ dependencies = [
  "isard-rhi",
  "isard-scene",
  "isard-system",
+ "isard-test-scenes",
  "isard-wgpu",
  "objc2 0.6.5",
  "objc2-core-foundation",

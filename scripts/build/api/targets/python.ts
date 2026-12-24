@@ -1,15 +1,20 @@
 /**
- * Python (`isard-map`): `add_<kind>` per feature layer, its options as typed keywords in snake_case; `set_<setting>`
- * and `get_<setting>` per setting; the map's methods (its camera: `fly_to`, `fit_bounds`…), an options object taken as
- * keywords; their docstrings in snake_case. A whole file, `_map_api.py`: the mixin `MapApi` that `_map.py`'s `Map`
- * inherits. An option not given is left out, `None` given is passed on, as `**options` did
+ * Python (`isard-map`): `Map`'s constructor, `GeoMapOptions` as keywords; `add_<kind>` per feature layer, its options
+ * as typed keywords in snake_case; the map layers' methods (`add_raster`, `add_tiles3d`), their options as typed
+ * keywords too; `set_<setting>` and `get_<setting>` per setting; the map's methods (its camera: `fly_to`,
+ * `fit_bounds`…), an options object taken as keywords; their docstrings in snake_case. A whole file, `_map_api.py`:
+ * the mixin `MapApi` that `_map.py`'s `Map` inherits. An option not given is left out, `None` given is passed on, as
+ * `**options` did
  */
 
 import type { Output, Target } from 'wasm-facade';
 import { type Api, type Field, HEADER, pyDoc, pyType, snake, structOf, text, wrap } from '../model.ts';
-import { type MapMethod, type Model, outputsOf } from '../patterns.ts';
+import { type MapLayer, type MapMethod, type Model, outputsOf } from '../patterns.ts';
 
 const PATH = 'packages/python/src/isard_map/_map_api.py';
+
+/** A keyword's hint: its `py` when it says one */
+const keywordType = (api: Api, f: Field): string => text(f.api.py) ?? pyType(api, f.type);
 
 /** A docstring's lines at 8 spaces: its first line, then one line per option */
 const docstring = (summary: string, options: Field[]): string[] => {
@@ -52,6 +57,69 @@ const featureLayers = (api: Api, model: Model): string =>
     })
     .join('\n\n');
 
+const KEPT = '{key: value for key, value in given.items() if value is not UNSET}';
+
+/** The keywords given, by name */
+const givenOf = (fields: Field[]): string =>
+  `        given = {${fields.map((f) => `"${f.name}": ${f.name}`).join(', ')}}`;
+
+/**
+ * A map's method adding a layer from an options object (`addRaster`, `addSplats`): its options as keywords, or given
+ * whole by position (a handle: `m.add_raster(wmts)`); the layer's handle returned
+ */
+const adding = (api: Api, method: string, doc: string, options: string): string => {
+  const fields = fieldsOf(api, options);
+
+  return [
+    `    def ${snake(method)}(`,
+    '        self: _Map,',
+    '        options: Any = UNSET,',
+    '        *,',
+    ...fields.map((f) => `        ${f.name}: ${keywordType(api, f)} | None = UNSET,`),
+    '        then: Callable[[Any], None] | None = None,',
+    '        **more: Any,',
+    '    ) -> JsObject:',
+    ...docstring(`${doc}: its handle (\`then=\` gives it as plain data)`, fields),
+    givenOf(fields),
+    `        keywords = ${KEPT}`,
+    '        values = () if options is UNSET else (options,)',
+    `        return self._invoke("map", "${method}", values, {**keywords, **more, "then": then})`,
+  ].join('\n');
+};
+
+/** A map layer added with the map's layers, by its description (`python = "description"`): its required options also
+ * by position (`m.add_tiles3d(url)`), its id returned */
+const described = (api: Api, layer: MapLayer, type: string): string => {
+  const fields = fieldsOf(api, layer.options.name);
+  const required = fields.filter((f) => !f.type.startsWith('Option<'));
+  const optional = fields.filter((f) => f.type.startsWith('Option<'));
+
+  return [
+    `    def add_${snake(type)}(`,
+    '        self: _Map,',
+    ...required.map((f) => `        ${f.name}: ${keywordType(api, f)},`),
+    '        *,',
+    ...optional.map((f) => `        ${f.name}: ${keywordType(api, f)} | None = UNSET,`),
+    '        **more: Any,',
+    '    ) -> str:',
+    ...docstring(layer.doc, fields),
+    givenOf(fields),
+    `        options = ${KEPT}`,
+    `        return self.add("${type}", **options, **more)`,
+  ].join('\n');
+};
+
+/** The map layers (not feature layers), and the map's other methods adding them (`addSplats`) */
+const mapLayers = (api: Api, model: Model): string =>
+  model.mapLayers
+    .flatMap((layer) => [
+      layer.pythonDescribed && layer.description
+        ? described(api, layer, layer.description.type)
+        : adding(api, layer.method, layer.doc, layer.options.name),
+      ...layer.adds.map((add) => adding(api, add.method, add.doc, add.options.name)),
+    ])
+    .join('\n\n');
+
 const settings = (api: Api, model: Model): string =>
   model.settings
     .map((s) => {
@@ -74,23 +142,22 @@ const settings = (api: Api, model: Model): string =>
     })
     .join('\n\n');
 
-/** A `keywords` struct's fields as Python's keywords, then its flattened ones'; none for another type */
-const keywordsOf = (api: Api, rust: string): Field[] => {
-  const declared = api.items.find((item) => item.kind === 'struct' && item.name === rust && item.api.keywords);
-
-  if (!declared) return [];
-
+/** A struct's fields as Python's keywords, then its flattened structs' */
+const fieldsOf = (api: Api, rust: string): Field[] => {
   const fields = structOf(api, rust).fields ?? [];
   // A field named otherwise in the page's object (`name = "loop"`) is that keyword too
   const own = fields
     .filter((f) => !f.api.flatten && f.api.python !== false)
     .map((f) => ({ ...f, name: text(f.api.name) ?? f.name }));
 
-  return [...own, ...fields.filter((f) => f.api.flatten).flatMap((f) => keywordsOf(api, f.type))];
+  return [...own, ...fields.filter((f) => f.api.flatten).flatMap((f) => fieldsOf(api, f.type))];
 };
 
-/** A keyword's hint: its `py` when it says one */
-const keywordType = (api: Api, f: Field): string => text(f.api.py) ?? pyType(api, f.type);
+/** A `keywords` struct's fields as Python's keywords; none for another type */
+const keywordsOf = (api: Api, rust: string): Field[] =>
+  api.items.some((item) => item.kind === 'struct' && item.name === rust && item.api.keywords)
+    ? fieldsOf(api, rust)
+    : [];
 
 /**
  * A map's method: a value that is an options object (a `keywords` struct) taken as its keywords, those of the first
@@ -156,15 +223,71 @@ const mapMethods = (api: Api, model: Model): string =>
     .map((method) => mapMethod(api, method))
     .join('\n\n');
 
+/**
+ * The widget's constructor: `GeoMapOptions` as keyword-only parameters, as `GeoMap.create` takes them (its camera,
+ * the settings and the options of the settings' methods, `terrain`, `sun`…, then what is set at creation only); a
+ * camera field's `py_default` is the widget's start view. The widget's own `height` after them, then `more` (an
+ * option in camelCase). The widget is made (`super().__init__`), then `Map._start` given the options passed on
+ */
+const widgetConstructor = (api: Api, model: Model): string => {
+  const options = structOf(api, 'GeoMapOptions');
+  const camera = (options.fields ?? []).find((f) => f.name === 'camera');
+  const startView = camera ? fieldsOf(api, camera.type) : [];
+  // A setting's method taken as an option (`setTerrain`'s `terrain`): its value as a field
+  const optionFields = model.mapMethods.flatMap((m): Field[] =>
+    m.option && m.params[0]
+      ? [{ name: snake(m.option), doc: m.doc, type: m.params[0].rust, api: { py: m.params[0].py } }]
+      : [],
+  );
+  const settings = [...model.settings.map((s) => s.field), ...optionFields];
+  // What is set at creation only: its own fields, not the camera and the settings it flattens
+  const created = (options.fields ?? []).filter((f) => !f.api.flatten && f.api.python !== false);
+  const fields = [...startView, ...settings, ...created];
+  const keyword = (f: Field): string => {
+    const start = text(f.api.py_default);
+    const hint = keywordType(api, f);
+
+    if (start) return `        ${f.name}: ${hint} = ${start},`;
+
+    // `None` given is passed on (then left out): a hint without it says it, but for any
+    const given = hint === 'Any' || hint.endsWith('| None') ? hint : `${hint} | None`;
+
+    return `        ${f.name}: ${given} = UNSET,`;
+  };
+
+  return [
+    '    def __init__(',
+    '        self,',
+    '        *,',
+    ...fields.map(keyword),
+    '        height: str = "500px",',
+    '        **more: Any,',
+    '    ) -> None:',
+    ...docstring(
+      "The map made with the options of `GeoMap.create` (its camera, its settings, what is set at creation only), all of France when no camera is given; `height`: the map's in the notebook (CSS); `more`: another option, in snake_case or camelCase",
+      fields,
+    ),
+    '        super().__init__(height=height)',
+    givenOf(fields),
+    `        self._start({**${KEPT}, **more})`,
+  ].join('\n');
+};
+
 /** The mixin: the methods of both patterns, over what `Map` gives them (`add`, `_call`, `_invoke`) */
 const file = (api: Api, model: Model): string => {
-  const methods = [featureLayers(api, model), settings(api, model), mapMethods(api, model)].join('\n\n');
+  const methods = [
+    widgetConstructor(api, model),
+    featureLayers(api, model),
+    mapLayers(api, model),
+    settings(api, model),
+    mapMethods(api, model),
+  ].join('\n\n');
   const typing = ['Any', ...(methods.includes('Literal[') ? ['Literal'] : []), 'Protocol'];
 
   return [
     `# ${HEADER}`,
-    `"""The map's methods made from the Rust declarations: the feature layers it adds, its settings' setters and getters,`,
-    'its camera\'s methods (`Map` inherits them)"""',
+    `"""The map's methods made from the Rust declarations: the feature and map layers it adds, its settings' setters and`,
+    'getters, its camera\'s methods (`Map` inherits them)"""',
     '',
     'from __future__ import annotations',
     '',
@@ -201,7 +324,7 @@ const file = (api: Api, model: Model): string => {
     '',
     '',
     'class MapApi:',
-    `    """The feature layers', the settings' and the camera's methods of \`Map\`"""`,
+    `    """The feature and map layers', the settings' and the camera's methods of \`Map\`"""`,
     '',
     methods,
     '',

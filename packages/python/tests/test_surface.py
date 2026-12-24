@@ -1,7 +1,8 @@
 """The package's public surface, frozen in `tests/fixtures/public-surface-python.json`: what `isard_map` exports,
-each function's signature, `Map`'s methods (its own and those generated in `_map_api.py`), properties and traits. A
-difference is an API change: when it is meant, `ISARD_RECORD=1 uv run pytest tests/test_surface.py` records it, and
-the CHANGELOG says it. The TypeScript package's surface is frozen the same way (`scripts/test/public-surface.ts`).
+each function's signature, `Map`'s constructor and methods (its own and those generated in `_map_api.py`), properties
+and traits. A difference is an API change: when it is meant, `ISARD_RECORD=1 uv run pytest tests/test_surface.py`
+records it, and the CHANGELOG says it. The TypeScript package's surface is frozen the same way
+(`scripts/test/public-surface.ts`).
 """
 
 import inspect
@@ -34,9 +35,12 @@ def described(member: object) -> str:
 
 
 def members(cls: type) -> dict[str, str]:
-    """The public members the package declares for `cls`: its own and its generated base's, not anywidget's"""
+    """The public members the package declares for `cls`: its own and its generated base's, not anywidget's, and its
+    constructor's keywords when it declares one"""
     declared = [base for base in cls.__mro__ if base.__module__.startswith("isard_map")]
-    names = sorted({name for base in declared for name in vars(base) if not name.startswith("_")})
+    public = {name for base in declared for name in vars(base) if not name.startswith("_")}
+    constructor = {"__init__"} & {name for base in declared for name in vars(base)}
+    names = sorted(public | constructor)
     return {name: described(inspect.getattr_static(cls, name)) for name in names}
 
 

@@ -10,6 +10,7 @@
     map_layer,
     method = "addTiles3d",
     description = "tiles3d",
+    python = "description",
     options = "Tiles3dOptions",
     deps = "map: GeoMap",
     engine_add = "addTiles3d",
