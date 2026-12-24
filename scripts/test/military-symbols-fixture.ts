@@ -196,7 +196,12 @@ const page = await browser.newPage();
 await page.addScriptTag({ path: sdk.resolve('milsymbol') });
 
 const drawn = await page.evaluate(
-  async (cases: { sidc: string; fields?: Record<string, string> }[], size: number, atlasWidth: number, fonts: string) => {
+  async (
+    cases: { sidc: string; fields?: Record<string, string> }[],
+    size: number,
+    atlasWidth: number,
+    fonts: string,
+  ) => {
     // The page's own names: these scripts are typed without a browser's
     // biome-ignore lint/suspicious/noExplicitAny: milsymbol and the DOM on the page
     const { ms, document, Image } = globalThis as any;

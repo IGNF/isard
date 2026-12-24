@@ -651,7 +651,7 @@ const numberModifiers = modifiersOf(AMPLIFIERS);
 const widthOf = (character: string): number => {
   const { bbox } = TEXT_FIELDS.call(new ms.Symbol('SFGPUCI--------', { size: 100, uniqueDesignation: character }), ms);
 
-  return Math.round(((25 - 20 - bbox.x1) * 30) / 40 * 1000) / 1000;
+  return Math.round((((25 - 20 - bbox.x1) * 30) / 40) * 1000) / 1000;
 };
 /** A character milsymbol does not know (a CJK ideograph): the width it counts for any other */
 const unknownWidth = widthOf('\u4e00');
