@@ -1,0 +1,242 @@
+{
+  "Layer": [
+    [
+      [
+        "map",
+        "add",
+        {
+          "type": "circles",
+          "data": {
+            "type": "FeatureCollection",
+            "features": []
+          },
+          "color": "#f00"
+        }
+      ]
+    ],
+    [
+      [
+        "layer#1",
+        "setStyle",
+        {
+          "color": "#00f"
+        }
+      ]
+    ],
+    [
+      [
+        "map",
+        "rebuildLayer",
+        "layer#1",
+        {
+          "type": "lines",
+          "data": {
+            "type": "FeatureCollection",
+            "features": []
+          },
+          "color": "#00f"
+        }
+      ]
+    ],
+    [["map", "hasLayer", "layer#2"], ["layer#2", "remove"]]
+  ],
+  "Circles": [
+    [
+      [
+        "map",
+        "add",
+        {
+          "data": {
+            "type": "FeatureCollection",
+            "features": []
+          },
+          "radius": 3,
+          "type": "circles"
+        }
+      ]
+    ],
+    [
+      ["layer#1", "setValues", [1]],
+      [
+        "layer#1",
+        "setStyle",
+        {
+          "radius": 4
+        }
+      ]
+    ],
+    [["map", "hasLayer", "layer#1"], ["layer#1", "remove"]]
+  ],
+  "StreetWind": [
+    [
+      [
+        "map",
+        "add",
+        {
+          "type": "streetWind",
+          "wind": [3, 1]
+        }
+      ]
+    ],
+    [
+      ["layer#1", "setWind", [4, 1]],
+      [
+        "layer#1",
+        "setStyle",
+        {
+          "opacity": 0.5
+        }
+      ]
+    ],
+    [
+      [
+        "map",
+        "rebuildLayer",
+        "layer#1",
+        {
+          "type": "streetWind",
+          "wind": [4, 1],
+          "source": "other"
+        }
+      ]
+    ],
+    [["map", "hasLayer", "layer#2"], ["layer#2", "remove"]]
+  ],
+  "ClipVolume": [
+    [
+      [
+        "map",
+        "setClipVolume",
+        {
+          "kind": "box",
+          "center": [2, 48],
+          "size": [10, 10, 10]
+        }
+      ],
+      ["map", "on", "clipvolume", "function"]
+    ],
+    [],
+    [
+      [
+        "map",
+        "setClipVolume",
+        {
+          "kind": "box",
+          "center": [2, 48],
+          "size": [20, 10, 10]
+        }
+      ]
+    ],
+    [["map", "setClipVolume", null], ["map", "off", "clipvolume"]]
+  ],
+  "FirstPerson": [
+    [
+      [
+        "map",
+        "setFirstPerson",
+        {
+          "position": [2, 48]
+        }
+      ]
+    ],
+    [],
+    [
+      [
+        "map",
+        "setFirstPerson",
+        {
+          "position": [2, 48.1],
+          "heading": 30
+        }
+      ]
+    ],
+    [["map", "setFirstPerson", null]]
+  ],
+  "Viewshed": [
+    [
+      [
+        "map",
+        "setViewshed",
+        [
+          {
+            "position": [2, 48, 10]
+          }
+        ]
+      ]
+    ],
+    [
+      [
+        "map",
+        "setViewshed",
+        [
+          {
+            "position": [2, 48, 12],
+            "radius": 500
+          }
+        ]
+      ]
+    ],
+    [["map", "setViewshed", []]]
+  ],
+  "Effect": [
+    [
+      [
+        "map",
+        "addEffect",
+        {
+          "wgsl": "fn effect() {}",
+          "depth": false,
+          "ids": false,
+          "order": 0
+        }
+      ],
+      ["effect#1", "setValues", [1]],
+      ["effect#1", "setEnabled", true]
+    ],
+    [["effect#1", "setValues", [2]], ["effect#1", "setEnabled", false]],
+    [
+      ["effect#1", "remove"],
+      [
+        "map",
+        "addEffect",
+        {
+          "wgsl": "fn effect() {}",
+          "depth": true,
+          "ids": false,
+          "order": 0
+        }
+      ],
+      ["effect#1", "setValues", []],
+      ["effect#1", "setEnabled", true],
+      ["effect#2", "setValues", []],
+      ["effect#2", "setEnabled", true]
+    ],
+    [["effect#2", "remove"]]
+  ],
+  "CustomLayer": [
+    [
+      [
+        "map",
+        "addCustomLayer",
+        {
+          "id": "mine",
+          "render": "function"
+        }
+      ]
+    ],
+    [],
+    [
+      ["map", "hasLayer", "custom#1"],
+      ["custom#1", "remove"],
+      [
+        "map",
+        "addCustomLayer",
+        {
+          "id": "mine",
+          "render": "function"
+        }
+      ]
+    ],
+    [["map", "hasLayer", "custom#2"], ["custom#2", "remove"]]
+  ]
+}

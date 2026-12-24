@@ -8,7 +8,7 @@ use wasm_bindgen::prelude::*;
 
 /// What a scale bar shows (`scaleBar`)
 #[cfg(isard_api)]
-#[api(record, module = "map")]
+#[api(record, module = "map", internal)]
 pub struct ScaleBarShown {
     /// Metres, 1, 2 or 5 times a power of ten; NaN where the view sees no ground
     length: f64,
@@ -44,7 +44,7 @@ pub fn length_label(metres: f64) -> String {
 
 /// What the minimap looks at (`minimapView`), a camera for its map
 #[cfg(isard_api)]
-#[api(record, module = "map")]
+#[api(record, module = "map", internal)]
 pub struct MinimapCamera {
     /// The map's centre
     #[api(ts = "LonLat")]

@@ -72,6 +72,7 @@ import {
   type Declared,
   type Field,
   fieldType,
+  kebab,
   lowerFirst,
   type Param,
   type Signature,
@@ -225,6 +226,18 @@ export interface MapLayerAdd {
   method: string;
   options: Declared;
   convert: string;
+  /** Its type in a map's description (`description`): such a layer is made anew whatever changed */
+  description: string | undefined;
+}
+
+/** A map layer as a map's description gives it (`description = "<type>"`: `{ type: 'raster', …its options }`): its type,
+ * the keys `setStyle` takes (the fields of its merged setting's struct), and its options a setting of its own sets
+ * (`mask`: `setMask`; `values` too, which a binding's description adds), each with the value its setter is given for
+ * undefined (its setting's default, when a literal) */
+export interface MapLayerDescription {
+  type: string;
+  styleKeys: string[];
+  own: { key: string; setter: string; default: string | undefined }[];
 }
 
 /** A ready-made set of a map layer's options (a struct with `preset = "<function>"`, `options = "<its options>"`: the
@@ -276,6 +289,10 @@ export interface MapLayer {
   adds: MapLayerAdd[];
   /** Its options ready-made (`preset`) */
   presets: MapLayerPreset[];
+  /** How a map's description gives it, if one does */
+  description: MapLayerDescription | undefined;
+  /** Its React component (`component = "StreetWind"`): `<Layer>` of its description's type */
+  component: string | undefined;
 }
 
 /** A layer of a group: the map's method adding it and the options it is added with */
@@ -331,7 +348,16 @@ export interface MapMethod {
   name: string;
   /** Its values: name, TypeScript type, Python hint if it says one, whether optional, the Rust type declared (a `keywords` struct for Python), and
    * whether the call takes its elements one by one (`spread`: a `[lon, lat]` given as two numbers) */
-  params: { name: string; type: string; py: string | undefined; optional: boolean; rust: string; spread: boolean }[];
+  params: {
+    name: string;
+    type: string;
+    py: string | undefined;
+    optional: boolean;
+    rust: string;
+    spread: boolean;
+    /** Its value when left out (`default = "0"`), as written in TypeScript and Python */
+    default: string | undefined;
+  }[];
   /** What it returns, in TypeScript; undefined: nothing */
   returns: string | undefined;
   /** The object called and its method: the engine, the map module's object, a function of the SDK (`function`, its
@@ -354,6 +380,19 @@ export interface MapMethod {
   /** The map's own method told the value once the engine has it (`companion`: the page's side, the handles of a
    * clipping volume); undefined: none */
   companion: string | undefined;
+  /** Its React component (`component = "ClipVolume"`): the value set while it is mounted, its props the value's
+   * fields; the type of that value, and the map's event telling the value changed by the map itself (`changed`) */
+  component: { name: string; value: string; changed: string | undefined } | undefined;
+}
+
+/** An attribute of `<isard-map>` (`attribute` on a field of the map's options or on a map method's value): its name,
+ * the option it gives, how its text is read (`attribute = "flag"`: present, `true` or `false`, else a name), and whether
+ * it moves the camera (a field of `Camera`) rather than an option taken again */
+export interface ElementAttribute {
+  name: string;
+  option: string;
+  read: 'number' | 'position' | 'flag' | 'text';
+  camera: boolean;
 }
 
 /** A struct the methods take or return as an object (`keywords`: Python's keywords too; `interface`), its
@@ -366,10 +405,16 @@ export interface Setting {
   name: string;
   setter: string;
   getter: string | undefined;
-  /** Where the map keeps it (`settings.<store>`), the engine's call and the settings it takes (`spread`) */
+  /** Where the map keeps it (`settings.<store>`), the engine's call and the settings it takes (`spread`), or the
+   * function making the call's values from the value kept (`args`: a projection's code from its name) */
   store: string;
   engine: string;
   spread: string | undefined;
+  args: string | undefined;
+  /** Its TypeScript type when the Rust one does not say it (`ts`) */
+  ts: string | undefined;
+  /** Whether `<isard-map>` has an attribute for it (`attribute = false`: an object, a boolean) */
+  attribute: boolean;
   /** The converter of the value kept (`rgb`), its default as the bindings take the option again */
   convert: string | undefined;
   default: string | undefined;
@@ -411,6 +456,8 @@ export interface Model {
   mapLayers: MapLayer[];
   settings: Setting[];
   mapMethods: MapMethod[];
+  /** `<isard-map>`'s attributes but the settings' (each setting is one) */
+  attributes: ElementAttribute[];
   interfaces: Interface[];
   /** The services, and the declarations of their module (`module = "services"`) */
   moduleFunctions: ModuleFunction[];
@@ -696,6 +743,47 @@ const mapLayerAdd = (api: Api, layer: string, method: Signature): MapLayerAdd =>
     method: camel(method.name),
     options: structOf(api, String(method.api.options)),
     convert,
+    description: text(method.api.description),
+  };
+};
+
+/** The value a setting's setter is given for undefined: its default when it is a literal, or the literal its option
+ * falls back on (`options.playing ?? true`: `true`) */
+const literalDefault = (setting: LayerSetting): string | undefined => {
+  const fallback = new RegExp(`^options\\.${setting.name} \\?\\? (.+)$`).exec(setting.default ?? '');
+
+  if (fallback?.[1]) return fallback[1];
+
+  return setting.default === undefined || setting.default === 'undefined' || setting.default.includes('options.')
+    ? undefined
+    : setting.default;
+};
+
+/** How a map's description gives a map layer (`description`): the fields of its merged setting's struct are its style
+ * keys, its other settings named as one of its options are set by their setter */
+const descriptionOf = (
+  api: Api,
+  declared: Declared,
+  options: Declared,
+  settings: (LayerSetting & { rust: string })[],
+): MapLayerDescription | undefined => {
+  const type = text(declared.api.description);
+
+  if (!type) return undefined;
+
+  const style = settings.find((s) => s.merge);
+  // Its struct: the setting's Rust type, or the struct its TypeScript type names (`{ [K in keyof FlowStyle]?: … }`)
+  const styleStruct = [style?.rust.replace(/^Option<(.*)>$/, '$1'), ...(style?.type.match(/\w+/g) ?? [])].find((name) =>
+    api.items.some((item) => item.kind === 'struct' && item.name === name),
+  );
+  const optionNames = new Set(optionFields(api, options).map((f) => camel(f.name)));
+
+  return {
+    type,
+    styleKeys: styleStruct ? (structOf(api, styleStruct).fields ?? []).map((f) => camel(f.name)) : [],
+    own: settings
+      .filter((s) => !s.merge && (optionNames.has(s.name) || s.name === 'values'))
+      .map((s) => ({ key: s.name, setter: s.setter, default: literalDefault(s) })),
   };
 };
 
@@ -753,6 +841,9 @@ const mapLayers = (api: Api): MapLayer[] =>
         return { name: camel(p.name), convert: text(option?.api.convert) };
       });
       const methods = declared.methods ?? [];
+      const settings = methods
+        .filter((m) => m.api.setting)
+        .map((m) => ({ ...layerSetting(api, declared.name, m), relink: m.api.relink === true }));
 
       return {
         name: declared.name,
@@ -769,15 +860,22 @@ const mapLayers = (api: Api): MapLayer[] =>
         values,
         credits: text(declared.api.credits),
         types: typesOf(declared),
-        settings: methods
-          .filter((m) => m.api.setting)
-          .map((m) => ({ ...layerSetting(api, declared.name, m), relink: m.api.relink === true })),
+        settings,
         queries: methods.filter((m) => m.api.query).map((m) => layerQuery(api, declared.name, m)),
         waits: methods
           .filter((m) => m.api.wait && !m.api.setting)
           .map((m) => layerWait(declared.name, m, methodParams(api, m))),
         adds: methods.filter((m) => m.api.adds).map((m) => mapLayerAdd(api, declared.name, m)),
         presets: presetsOf(api, options),
+        description: descriptionOf(
+          api,
+          declared,
+          options,
+          methods
+            .filter((m) => m.api.setting)
+            .map((m) => ({ ...layerSetting(api, declared.name, m), rust: m.params?.[0]?.type ?? '' })),
+        ),
+        component: text(declared.api.component),
       };
     });
 
@@ -801,6 +899,9 @@ const settings = (api: Api): Setting[] =>
         store,
         engine,
         spread: text(field.api.spread),
+        args: text(field.api.args),
+        ts: text(field.api.ts),
+        attribute: field.api.attribute !== false,
         convert: text(field.api.convert),
         default: text(field.api.default),
       };
@@ -841,6 +942,7 @@ const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
       optional: p.api?.optional === true,
       rust: p.type,
       spread: p.api?.spread === true,
+      default: text(p.api?.default),
     })),
     returns: text(method.api.returns),
     on: callTarget(engine, model, fn),
@@ -853,8 +955,60 @@ const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
     kept: text(method.api.kept),
     getter: method.api.getter === true,
     companion: text(method.api.companion),
+    component: componentOf(api, block, method),
   };
 };
+
+const componentOf = (api: Api, block: string, method: Signature): MapMethod['component'] => {
+  const name = text(method.api.component);
+  const value = method.params?.[0];
+
+  if (!name) return undefined;
+  const declared = api.items.find((item) => item.name === value?.type);
+  const object = declared?.kind === 'struct' ? declared.api.interface || declared.api.keywords : declared?.api.tag;
+
+  if (!value || method.params?.length !== 1 || !object)
+    throw new Error(`api: ${block}.${method.name}: a component sets one value, an object its props are the fields of`);
+
+  return { name, value: tsType(api, value.type), changed: text(method.api.changed) };
+};
+
+/** How an attribute's text is read: as its option's number or position, else as text, unless it says `flag` */
+const attributeRead = (rust: string, said: unknown): ElementAttribute['read'] => {
+  if (said === 'flag') return 'flag';
+  if (/^(Option<)?(f64|f32|u32)>?$/.test(rust)) return 'number';
+
+  return rust.replace(/\s/g, '') === '[f64;2]' ? 'position' : 'text';
+};
+
+/** The attributes of `<isard-map>` its declarations mark (`attribute`): the camera's and the map options' fields, the
+ * value of a map method taken again from an option (`setTerrain`, `option = "terrain"`) */
+const attributes = (api: Api): ElementAttribute[] => [
+  ...api.items
+    .filter((item) => item.kind === 'struct')
+    .flatMap((item) =>
+      (item.fields ?? [])
+        .filter((field) => field.api.attribute)
+        .map((field) => ({
+          name: kebab(camel(field.name)),
+          option: camel(field.name),
+          read: attributeRead(field.type, field.api.attribute),
+          camera: item.name === 'Camera',
+        })),
+    ),
+  ...api.items
+    .filter((item) => item.kind === 'class' && item.api.map_methods)
+    .flatMap((block) => block.methods ?? [])
+    .flatMap((method) => {
+      const value = method.params?.find((p) => p.api?.attribute);
+      const option = text(method.api.option);
+
+      if (!value) return [];
+      if (!option) throw new Error(`api: ${method.name}'s attribute needs the option it is taken again from`);
+
+      return [{ name: kebab(option), option, read: attributeRead(value.type, value.api?.attribute), camera: false }];
+    }),
+];
 
 const mapMethods = (api: Api): MapMethod[] =>
   api.items
@@ -904,6 +1058,7 @@ export const modelOf = (api: Api): Model => {
     mapLayers: mapLayers(api),
     settings: settings(api),
     mapMethods: mapMethods(api),
+    attributes: attributes(api),
     interfaces: interfaces(api),
     moduleFunctions: moduleFunctions(services),
     services,

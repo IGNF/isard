@@ -61,8 +61,28 @@ impl CameraMethods {
     /// Puts the camera at street level: an eye `height` metres above the ground, looking `bearing` and `pitch`, the
     /// drag turning it around (the wheel narrows or widens its field of view); undefined gives back the camera turning
     /// around a point, above where the eye stood, facing the same way
-    #[api(engine = "setFirstPerson")]
+    #[api(engine = "setFirstPerson", component = "FirstPerson")]
     fn set_first_person(#[api(ts = "FirstPersonView | undefined")] view: FirstPersonView) {}
+
+    /// Screen point (CSS pixels) of a position on the ground (the relief), or `height` metres above it, undefined
+    /// behind the camera
+    #[api(engine = "project", returns = "Point | undefined")]
+    fn project(
+        #[api(ts = "LonLat", py = "Sequence[float]", spread)] lon_lat: LonLat,
+        #[api(ts = "number", py = "float", default = "0")] height: f64,
+    ) {
+    }
+
+    /// Position under a screen point (CSS pixels), undefined above the horizon
+    #[api(engine = "ground", returns = "LonLat | undefined")]
+    fn unproject(#[api(ts = "Point", py = "Sequence[float]", spread)] point: Point) {}
+
+    /// The height above the relief, in metres, of the top of what stands at a position: a roof, a mesh, 0 on the bare
+    /// ground; undefined where nothing of the last frame is there, or until measured: the scene is drawn looking down
+    /// at it after a frame and read back a frame or two later, the answer kept and measured again every 250 ms at most
+    /// (ask again on the next `render` event)
+    #[api(engine = "surfaceAt", returns = "number | undefined")]
+    fn surface_at(#[api(ts = "LonLat", py = "Sequence[float]", spread)] lon_lat: LonLat) {}
 }
 
 /// Camera, with the conventions of `MapLibre` (the methods take a `Partial<Camera>`: what is left out stays; in Python
@@ -70,16 +90,16 @@ impl CameraMethods {
 #[api(keywords)]
 pub struct Camera {
     /// Longitude and latitude (degrees)
-    #[api(py = "Sequence[float]", ts = "[lon: number, lat: number]")]
+    #[api(attribute, py = "Sequence[float]", ts = "[lon: number, lat: number]")]
     pub center: [f64; 2],
     /// Zoom level
-    #[api(required)]
+    #[api(required, attribute)]
     pub zoom: Option<f64>,
     /// Degrees from straight down, 0 to the map's `maxPitch`
-    #[api(required)]
+    #[api(required, attribute)]
     pub pitch: Option<f64>,
     /// Degrees clockwise from north
-    #[api(required)]
+    #[api(required, attribute)]
     pub bearing: Option<f64>,
 }
 
@@ -243,4 +263,15 @@ pub struct FollowOptions {
     /// Turned with the instance, from behind it (default true); false: the camera's bearing kept, the instance in
     /// the center
     pub turn: Option<bool>,
+}
+
+/// The map's events of its camera
+#[api(events, host = "GeoMap")]
+pub enum CameraEvents {
+    /// The camera started moving (a gesture, an animation or `setCamera`)
+    Movestart(Camera),
+    /// The camera moved
+    Move(Camera),
+    /// The camera stopped: no gesture held, no animation running
+    Moveend(Camera),
 }

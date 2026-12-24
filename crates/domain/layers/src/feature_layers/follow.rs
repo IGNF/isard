@@ -23,8 +23,8 @@ pub const FOLLOW_REACH: f64 = 3.0;
 /// Tiles held at most, those asked for counted: a view to the horizon has hundreds, the nearest are asked
 pub const MAX_TILES: usize = 48;
 /// The size on screen a tile of the level followed must come near to be asked (CSS pixels): a tile far down a tilted
-/// view, which would show under half of it, is left out (`TileMeasure::reaches_first_level`), as the SDK's selection
-/// of the followed tiles did (`select_lifted` at twice `RASTER_PIXELS`)
+/// view, which would show under half of it, is left out (`TileMeasure::reaches_first_level`): twice the size a raster
+/// tile is refined at (`RASTER_PIXELS`)
 const FOLLOW_PIXELS: f64 = 2.0 * RASTER_PIXELS;
 
 /// A WFS followed: its requests, the tiles' tree as the view streams it

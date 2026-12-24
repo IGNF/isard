@@ -47,11 +47,12 @@ plugin = "scripts/build/api/targets/services.ts"
 [targets.isard-index]
 plugin = "scripts/build/api/targets/index.ts"
 
-# A React component per feature layer (react/features.api.tsx)
+# React: a component per feature layer, per map layer or map method marked `component`, the handles by type
+# (react/components.api.tsx), and the entry isard/react (react/index.ts, with react/index.hand-written.ts)
 [targets.isard-react]
 plugin = "scripts/build/api/targets/react.ts"
 
-# <isard-map>'s attributes of the settings
+# <isard-map>'s attributes: the settings and the fields and values marked `attribute` (element.api.ts)
 [targets.isard-element]
 plugin = "scripts/build/api/targets/element.ts"
 

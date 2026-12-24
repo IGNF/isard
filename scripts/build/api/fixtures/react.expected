@@ -1,9 +1,17 @@
-── packages/typescript/src/react/features.api.tsx
+── packages/typescript/src/react/components.api.tsx
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
-/** The declared feature layers as components: `<Circles data={…} color="…" />` is `<Layer type="circles" …>` */
+/** The declared layers and the map's values set while mounted, as components; each layer type's handle */
 
-import type { ReactNode } from 'react';
+import { type ReactNode } from 'react';
+import type { PinLayer } from '../city/pins.api.ts';
+import type { FeatureLayerHandles } from '../map/feature-layers.api.ts';
+import type { HandWrittenLayerHandles } from '../map/layer-descriptions.hand-written.ts';
 import { Layer, type LayerProps } from './Layer.tsx';
+
+/** The handle of a layer by its type */
+export interface LayerHandles<P = Record<string, unknown>> extends FeatureLayerHandles<P>, HandWrittenLayerHandles {
+  pins: PinLayer;
+}
 
 /** Dots from GeoJSON points (`<Layer type="dots">`) */
 export const Dots = <P = Record<string, unknown>>(
@@ -23,3 +31,32 @@ export const Marks = <P = Record<string, unknown>>(
   return <Layer<P, 'marks'> {...all} />;
 };
 
+/** The props of `<Pins>`: the options of `map.addPins` */
+export type PinsProps = Omit<LayerProps<Record<string, unknown>, 'pins'>, 'type'>;
+
+/** Pins at places, a layer the map adds (`map.addPins`: its options as props) */
+export const Pins = (props: PinsProps): ReactNode => <Layer type="pins" {...props} />;
+
+
+── packages/typescript/src/react/index.ts
+// Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
+/**
+ * Isard in React: the map, its layers, markers, popups, panels and effects as components, created when they mount,
+ * updated by the least their props need and removed when they unmount.
+ *
+ * ```tsx
+ * <IsardMap preset="ign-3d" center={[2.35, 48.85]} zoom={15} style={{ height: 400 }}>
+ *   <VectorTiles style={OPENFREEMAP_STYLES.liberty}>
+ *     <Geometry roofs="generated" />
+ *     <Trees />
+ *     <Labels />
+ *   </VectorTiles>
+ *   <Layer type="lines" data={routes} color="#0057b8" width={3} />
+ *   <Marker lonLat={[2.35, 48.85]}><Popup>Here</Popup></Marker>
+ * </IsardMap>
+ * ```
+ */
+
+export type { LayerHandles, PinsProps } from './components.api.tsx';
+export { Dots, Marks, Pins } from './components.api.tsx';
+export * from './index.hand-written.ts';

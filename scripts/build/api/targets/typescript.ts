@@ -9,7 +9,7 @@
 
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { events, type Output, type Target } from 'wasm-facade';
+import { events, type HostEvents, type Output, type Target } from 'wasm-facade';
 import {
   type Api,
   callbacks,
@@ -98,7 +98,7 @@ const interfaces = (api: Api, layers: FeatureLayer[], shared = true): string[] =
     const defaults = text(base.api.defaults);
 
     if (defaults) {
-      out.push(tsDoc(base.doc), `export const ${defaults} = {`);
+      out.push(tsDoc(`@internal ${base.doc}`), `export const ${defaults} = {`);
       base.fields?.forEach((field) => {
         out.push(`  ${camel(field.name)}: ${field.api.default},`);
       });
@@ -135,7 +135,7 @@ const styleFunctions = (layers: FeatureLayer[]): string[] =>
     const defaults = layer.own.map((f) => `${camel(f.name)}: ${f.api.default}`).join(', ');
 
     return [
-      `/** ${layer.options.name} as the layer's style: its defaults, then the options given */`,
+      `/** @internal ${layer.options.name} as the layer's style: its defaults, then the options given */`,
       `export const ${lowerFirst(layer.style.name)} = <P>(options: ${layer.options.name}<P>): ${layer.style.name}<P> => {`,
       '  const { data: _, before: __, ...rest } = options;',
       '',
@@ -337,34 +337,6 @@ const tables = (layers: FeatureLayer[]): string[] => [
   ...layers.map((f) => `  ${f.kind}: ${f.layer}<P>;`),
   '}',
   '',
-  '/** @internal The keys `setStyle` takes, by type: all of them but the data */',
-  "export const FEATURE_LAYER_STYLE_KEYS: Record<FeatureLayerType, 'all'> = {",
-  ...layers.map((f) => `  ${f.kind}: 'all',`),
-  '};',
-  '',
-  '/** @internal The keys a layer takes at its creation only, by type: a change makes it anew */',
-  'export const FEATURE_LAYER_CREATION_KEYS: Partial<Record<FeatureLayerType, ReadonlySet<string>>> = {',
-  ...layers
-    .filter((f) => rebuilt(f).length > 0)
-    .map(
-      (f) =>
-        `  ${f.kind}: new Set([${rebuilt(f)
-          .map((x) => `'${x}'`)
-          .join(', ')}]),`,
-    ),
-  '};',
-  '',
-  "/** @internal The keys a layer takes by a method of its own, by type (the feature layers' `setData`, `setFilter`,",
-  ' * `setValues`) */',
-  'export const FEATURE_LAYER_OWN_SETTERS: Record<FeatureLayerType, ReadonlySet<string>> = {',
-  ...layers.map(
-    (f) =>
-      `  ${f.kind}: new Set([${ownSetters(f)
-        .map((k) => `'${k}'`)
-        .join(', ')}]),`,
-  ),
-  '};',
-  '',
   `const FEATURE_LAYER_TYPES: ReadonlySet<string> = new Set<FeatureLayerType>([${layers.map((f) => `'${f.kind}'`).join(', ')}]);`,
   '',
   "/** @internal Whether a description is a declared feature layer's */",
@@ -467,6 +439,111 @@ const featureTablesFile = (layers: FeatureLayer[]): string => {
     "import type { Properties } from '../util/geojson.ts';",
     '',
     ...tables(layers),
+  ]);
+};
+
+const DESCRIPTIONS = `${T}/map/layer-descriptions.api.ts`;
+
+/** A set of keys written out */
+const keySet = (keys: string[]): string =>
+  keys.length ? `new Set([${keys.map((k) => `'${k}'`).join(', ')}])` : 'new Set()';
+
+/** A type's keys set by a setter of their own: each its setter, and the value given for undefined if it has one */
+const ownTable = (own: { key: string; setter: string; default?: string | undefined }[]): string =>
+  `{ ${own.map((o) => `${o.key}: ['${o.setter}'${o.default ? `, ${o.default}` : ''}]`).join(', ')} }`;
+
+/**
+ * The layers a map's description names (`{ type, …options }`), by type: the declared feature layers, the declared map
+ * layers (`description`), the hand-written layers (`map/layer-descriptions.hand-written.ts`); `map.add`'s dispatch, and
+ * the keys the bindings and `map.setSpec` compare: those `setStyle` takes, those taken at creation only, those a setter
+ * of the layer's own takes
+ */
+const descriptionsFile = (features: FeatureLayer[], mapLayers: MapLayer[]): string => {
+  const described = mapLayers.flatMap((layer) => [
+    ...(layer.description
+      ? [
+          {
+            type: layer.description.type,
+            layer,
+            options: layer.options.name,
+            method: layer.method,
+            description: layer.description,
+          },
+        ]
+      : []),
+    ...layer.adds.flatMap((add) =>
+      add.description
+        ? [{ type: add.description, layer, options: add.options.name, method: add.method, description: undefined }]
+        : [],
+    ),
+  ]);
+  const fromHere = (module: string): string => {
+    const path = relative(dirname(DESCRIPTIONS), `${T}/${module}`);
+
+    return path.startsWith('.') ? path : `./${path}`;
+  };
+  const modules = [...new Set(described.map((d) => d.layer.file))].sort();
+
+  return joined([
+    `// ${HEADER}`,
+    "/** The layers a map's description names, by type: `map.add`'s dispatch, the keys the bindings and `map.setSpec`",
+    ' * compare */',
+    '',
+    ...modules.map((module) => {
+      const names = [...new Set(described.filter((d) => d.layer.file === module).map((d) => d.options))].sort();
+
+      return `import type { ${names.join(', ')} } from '${fromHere(module)}';`;
+    }),
+    "import type { Layer } from '../layers/layers.ts';",
+    "import type { GeoMap } from '../map.ts';",
+    "import { addFeatureLayer, type FeatureLayerSpec, isFeatureLayerSpec } from './feature-layers.api.ts';",
+    'import {',
+    '  addHandWritten,',
+    '  HAND_WRITTEN_STYLE_KEYS,',
+    '  type HandWrittenLayerSpec,',
+    "} from './layer-descriptions.hand-written.ts';",
+    '',
+    '/** A layer by its type and the options of its `add…` method (`GeoMap.add`) */',
+    'export type LayerSpec<P = Record<string, unknown>> =',
+    '  | FeatureLayerSpec<P>',
+    ...described.map((d) => `  | ({ type: '${d.type}' } & ${d.options})`),
+    '  | HandWrittenLayerSpec<P>;',
+    '',
+    "/** @internal The keys `setStyle` takes, by type; `'all'`: every key but the data (the feature layers) */",
+    "export const LAYER_STYLE_KEYS: Record<LayerSpec['type'], 'all' | ReadonlySet<string>> = {",
+    ...features.map((f) => `  ${f.kind}: 'all',`),
+    ...described.map((d) => `  ${d.type}: ${keySet(d.description?.styleKeys ?? [])},`),
+    '  ...HAND_WRITTEN_STYLE_KEYS,',
+    '};',
+    '',
+    '/** @internal The keys a layer takes at its creation only, by type: a change makes it anew (whatever its style keys',
+    ' * say) */',
+    "export const LAYER_CREATION_KEYS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {",
+    ...features.filter((f) => rebuilt(f).length > 0).map((f) => `  ${f.kind}: ${keySet(rebuilt(f))},`),
+    '};',
+    '',
+    '/** @internal The keys a layer takes by a setter of its own, by type: the setter, and the value it is given for',
+    " * undefined (a hand-written layer's: `HAND_WRITTEN_OWN_KEYS`) */",
+    'export const LAYER_OWN_SETTERS: Partial<',
+    "  Record<LayerSpec['type'], Readonly<Record<string, readonly [setter: string, fallback?: unknown]>>>",
+    '> = {',
+    ...features.map(
+      (f) => `  ${f.kind}: ${ownTable(ownSetters(f).map((key) => ({ key, setter: `set${upperFirst(key)}` })))},`,
+    ),
+    ...described
+      .filter((d) => d.description?.own.length)
+      .map((d) => `  ${d.type}: ${ownTable(d.description?.own ?? [])},`),
+    '};',
+    '',
+    '/** @internal Adds the layer a description gives with the `add…` method of its type; an unknown type throws */',
+    'export const addSpec = <P = Record<string, unknown>>(map: GeoMap, spec: LayerSpec<P>): Layer => {',
+    '  if (isFeatureLayerSpec<P>(spec)) return addFeatureLayer<P>(map, spec);',
+    '  switch (spec.type) {',
+    ...described.flatMap((d) => [`    case '${d.type}':`, `      return map.${d.method}(spec);`]),
+    '    default:',
+    '      return addHandWritten<P>(map, spec);',
+    '  }',
+    '};',
   ]);
 };
 
@@ -1047,12 +1124,22 @@ const addMapLayers = (layers: MapLayer[]): string[] =>
 
 // ── Settings
 
+/** A setting's TypeScript type: its `ts`, else its Rust type's */
+const settingType = (api: Api, s: Setting): string => s.ts ?? tsType(api, s.field.type);
+
+/** A setting's engine call with the value kept: as it is, its elements (`spread`), or what `args` makes of it */
+const settingCall = (s: Setting): string => {
+  if (s.args) return `this.engine.${s.engine}(...${s.args}(this.settings.${s.store}))`;
+  if (s.spread) return `this.engine.${s.engine}(...this.settings.${s.spread})`;
+
+  return `this.engine.${s.engine}(this.settings.${s.store})`;
+};
+
 /** GeoMap's setters and getters of the settings */
 const settingMethods = (api: Api, settings: Setting[]): string[] =>
   settings.flatMap((s) => {
-    const type = tsType(api, s.field.type);
+    const type = settingType(api, s);
     const kept = s.convert ? `${s.convert}(${s.name})` : s.name;
-    const sent = s.spread ? `...this.settings.${s.spread}` : `this.settings.${s.store}`;
     const getter = s.getter
       ? [tsDoc(s.field.doc, '  '), `  ${s.getter}(): ${type} {`, `    return this.settings.${s.store};`, '  }', '']
       : [];
@@ -1061,13 +1148,26 @@ const settingMethods = (api: Api, settings: Setting[]): string[] =>
       tsDoc(s.field.doc, '  '),
       `  ${s.setter}(${s.name}: ${type}): void {`,
       `    this.settings.${s.store} = ${kept};`,
-      `    this.engine.${s.engine}(${sent});`,
+      `    ${settingCall(s)};`,
       '    this.requestRender();',
       '  }',
       '',
       ...getter,
     ];
   });
+
+/** The settings given again to a new engine (at its creation, after a GPU loss), each engine call once */
+const settingsSent = (settings: Setting[]): string[] => {
+  const calls = [...new Set(settings.map(settingCall))];
+
+  return [
+    '  /** @internal Gives a new engine the settings kept: at its creation, after a GPU loss */',
+    '  protected sendSettings(): void {',
+    ...calls.map((call) => `    ${call};`),
+    '  }',
+    '',
+  ];
+};
 
 /** A map method's call: an SDK's function given the map first, the map's own method, or the engine's or model's */
 const mapMethodCall = (m: MapMethod): string => {
@@ -1086,7 +1186,9 @@ const mapMethodsOf = (methods: MapMethod[]): string[] =>
   methods.flatMap((m) => {
     if (m.kept) return keptMethod(m, m.kept);
 
-    const params = m.params.map((p) => `${p.name}${p.optional ? '?' : ''}: ${p.type}`).join(', ');
+    const params = m.params
+      .map((p) => (p.default ? `${p.name} = ${p.default}` : `${p.name}${p.optional ? '?' : ''}: ${p.type}`))
+      .join(', ');
     const call = mapMethodCall(m);
     const change = m.on === 'model' ? `this.changed(${call})` : call;
     const body = m.returns ? `return ${call}` : change;
@@ -1186,7 +1288,9 @@ const companionsOf = (methods: MapMethod[]): string[] =>
 /** GeoMap's base: the methods of both patterns, over the few members of the map they use (`map.ts` extends it) */
 const mapFile = (model: Model, imports: Record<string, string>): string => {
   const layers = model.featureLayers;
-  const converters = [...new Set(model.settings.map((s) => s.convert).filter((c) => c !== undefined))];
+  const converters = [
+    ...new Set(model.settings.flatMap((s) => [s.convert, s.args]).filter((c) => c !== undefined)),
+  ].sort();
   const methods = [
     ...addMethods(layers),
     ...addMapLayers(model.mapLayers),
@@ -1195,10 +1299,12 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
   ];
   const body = methods.join('\n');
   // The objects and unions its methods take or return: those of the layers' files are theirs
+  // A type is named by the code: a documentation's word is not one (`Point`)
+  const code = body.replace(/\/\*[\s\S]*?\*\//g, '');
   const objects = declaredTypes(model.api, model)
     .filter((i) => fileOf(i) === TYPES)
     .map(typeName)
-    .filter((name) => new RegExp(`\\b${name}\\b`).test(body))
+    .filter((name) => new RegExp(`\\b${name}\\b`).test(code))
     .sort();
   // The map's own methods the generated ones call (`send`), written in map.ts
   const sent = model.mapMethods
@@ -1266,9 +1372,19 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
     ...companionsOf(model.mapMethods),
     '',
     ...keptValues(model.mapMethods),
+    ...settingsSent(model.settings),
     ...methods,
     '}',
   ]);
+};
+
+/** A setting's live option: given as it is when it may be undefined (removed then), else its default when left out */
+const liveSetting = (s: Setting): string => {
+  if (s.ts?.endsWith('| undefined')) return `  ${s.name}: (map, o) => map.${s.setter}(o.${s.name}),`;
+  if (s.default === undefined)
+    return `  ${s.name}: (map, o) => {\n    if (o.${s.name} !== undefined) map.${s.setter}(o.${s.name});\n  },`;
+
+  return `  ${s.name}: (map, o) => map.${s.setter}(o.${s.name} ?? ${s.default}),`;
 };
 
 /** The options the bindings take again: each setting's setter, its default when the option is left out; each map
@@ -1283,11 +1399,7 @@ const liveOptionsFile = (settings: Setting[], methods: MapMethod[]): string =>
     "import type { GeoMapSettings } from '../types.api.ts';",
     '',
     'export const LIVE_SETTINGS: { [K in keyof GeoMapSettings]: (map: GeoMap, options: GeoMapOptions) => void } = {',
-    ...settings.map((s) =>
-      s.default === undefined
-        ? `  ${s.name}: (map, o) => {\n    if (o.${s.name} !== undefined) map.${s.setter}(o.${s.name});\n  },`
-        : `  ${s.name}: (map, o) => map.${s.setter}(o.${s.name} ?? ${s.default}),`,
-    ),
+    ...settings.map((s) => liveSetting(s)),
     ...optionMethods(methods).map(({ m, option }) =>
       m.params[0]?.type.includes('undefined')
         ? `  ${option}: (map, o) => map.${m.name}(o.${option}),`
@@ -1318,7 +1430,8 @@ const tagOf = (api: Api, declared: Interface): { field: string; value: string } 
 const interfaceOf = (api: Api, declared: Interface): string[] => {
   const fields = declared.fields ?? [];
   const tag = tagOf(api, declared);
-  const parents = fields.filter((f) => f.api.flatten).map((f) => f.type);
+  // A flattened struct is extended: as its `ts` says where it is not taken whole (`Partial<Camera>`)
+  const parents = fields.filter((f) => f.api.flatten).map((f) => text(f.api.ts) ?? f.type);
   // A field `internal` is the page's to the engine (a COG source's loader), not the user's
   const own = fields.filter((f) => !f.api.flatten && f.api.internal !== true);
 
@@ -1385,25 +1498,25 @@ const interfaceImports = (from: string, interfaces: Interface[]): string[] => {
   );
 };
 
-/** A named union: its variants' types where they say one (`ts`: GeoJSON, a GeoArrow table or a file) or carry one value
- * (`Enabled(bool)`: `boolean`), else their names as strings */
+/** A named union: its variants' types where they say one (`ts`: GeoJSON, a GeoArrow table, a template of texts as
+ * `\`EPSG:326\${number}\``) or carry one value (`Enabled(bool)`: `boolean`), else their names as strings (`Globe` beside
+ * `Conic(ConicProjection)`: `'globe' | ConicProjection`) */
 const unionOf = (api: Api, declared: Declared): string => {
   const variants = declared.variants ?? [];
 
-  if (isTypedUnion(declared))
+  if (isTypedUnion(declared)) {
+    const names = variantsOf(declared);
+
     return variants
-      .map((v) => {
+      .map((v, at) => {
         const [value, ...more] = v.fields ?? [];
-        const type = text(v.api?.ts) ?? (value && more.length === 0 ? tsType(api, value.type) : undefined);
 
-        if (!type)
-          throw new Error(
-            `api: ${declared.name}::${v.name} needs its type (\`ts\`) or one value, as its other variants`,
-          );
+        if (more.length > 0) throw new Error(`api: ${declared.name}::${v.name} carries more than one value`);
 
-        return type;
+        return text(v.api?.ts) ?? (value ? tsType(api, value.type) : `'${names[at]}'`);
       })
       .join(' | ');
+  }
 
   return variantsOf(declared)
     .map((name) => `'${name}'`)
@@ -1421,6 +1534,7 @@ const HAND_WRITTEN_TYPES: Record<string, string> = {
   Ramp: './util/color.ts',
   Size: './data/features.ts',
   SightPoint: './analysis/sight.ts',
+  TileMatrixSet: './services/services.api.ts',
 };
 
 /** A path under the SDK's sources (`./data/files.ts`) as a module at `from` (a generated file's path) imports it */
@@ -1486,6 +1600,17 @@ const callbackType = (api: Api, declared: Declared): string[] => {
   ];
 };
 
+/** The structs named in TypeScript as another type (`api(alias = "[x: number, y: number]")`: a pair of numbers the
+ * page gives as an array) */
+const aliases = (api: Api): Declared[] =>
+  api.items.filter((item) => item.kind === 'struct' && typeof item.api.alias === 'string');
+
+const aliasType = (declared: Declared): string[] => [
+  '',
+  tsDoc(declared.doc),
+  `export type ${declared.name} = ${String(declared.api.alias)};`,
+];
+
 /** The name of a declared type: a callback's its `callback`, the others' their Rust name */
 const typeName = (declared: Declared): string =>
   declared.kind === 'function' ? String(declared.api.callback) : declared.name;
@@ -1493,6 +1618,7 @@ const typeName = (declared: Declared): string =>
 /** The types declared, wherever they are written: the named unions, the callbacks, the interfaces */
 const declaredTypes = (api: Api, model: Model): Declared[] => [
   ...namedUnions(api),
+  ...aliases(api),
   ...callbacks(api),
   ...model.interfaces,
 ];
@@ -1505,6 +1631,9 @@ const typesIn = (api: Api, model: Model, path: string): { handWritten: string[];
   const interfaces = model.interfaces.filter((d) => fileOf(d) === path);
   const body = [
     ...unions.flatMap((d) => unionType(api, d)),
+    ...aliases(api)
+      .filter((d) => fileOf(d) === path)
+      .flatMap(aliasType),
     ...functions.flatMap((d) => callbackType(api, d)),
     ...interfaces.flatMap((d) => ['', ...interfaceOf(api, d)]),
   ];
@@ -1523,8 +1652,11 @@ const typesIn = (api: Api, model: Model, path: string): { handWritten: string[];
 const otherFileImports = (from: string, declared: Declared[], body: string): string[] => {
   const byFile = new Map<string, string[]>();
 
+  // A type is named by the code: a documentation's word is not one (`Point`)
+  const code = body.replace(/\/\*[\s\S]*?\*\//g, '');
+
   declared
-    .filter((d) => fileOf(d) !== from && new RegExp(`\\b${typeName(d)}\\b`).test(body))
+    .filter((d) => fileOf(d) !== from && new RegExp(`\\b${typeName(d)}\\b`).test(code))
     .forEach((d) => {
       byFile.set(fileOf(d), [...(byFile.get(fileOf(d)) ?? []), typeName(d)]);
     });
@@ -1558,6 +1690,31 @@ const ownTypeFiles = (api: Api, model: Model): Output[] => {
   });
 };
 
+/** A host's events, whichever modules declare them (the map's: its time's, its camera's, its pointer's), as one
+ * interface: named by the first declaration that says so (`name = "MapEvents"`), documented by it */
+const hostEvents = (api: Api): HostEvents[] => {
+  const byHost = new Map<string, HostEvents>();
+
+  events(api).forEach((declared) => {
+    const kept = byHost.get(declared.host);
+    const named = text(api.items.find((item) => item.kind === 'enum' && item.name === declared.enum)?.api.name);
+
+    byHost.set(
+      declared.host,
+      kept
+        ? {
+            ...kept,
+            name: named ?? kept.name,
+            doc: named ? declared.doc : kept.doc,
+            events: [...kept.events, ...declared.events],
+          }
+        : { ...declared, name: named ?? declared.name },
+    );
+  });
+
+  return [...byHost.values()];
+};
+
 /** The map's options of the settings (`GeoMapOptions` extends them), the objects its methods take (the camera's), the
  * enums named as types (`api(union)`), the functions the page gives (`api(callback)`) */
 const typesFile = (api: Api, model: Model): string => {
@@ -1569,11 +1726,17 @@ const typesFile = (api: Api, model: Model): string => {
     " * objects the map's methods take and return (its camera's), a map's description */",
     '',
     ...handWritten,
-    "import type { GeoMapOptions } from './types.ts';",
     ...others,
     '',
     'export interface GeoMapSettings {',
-    ...model.settings.flatMap((s) => [tsDoc(s.field.doc, '  '), `  ${s.name}?: ${tsType(api, s.field.type)};`]),
+    ...model.settings.flatMap((s) => {
+      const type = settingType(api, s);
+
+      return [
+        tsDoc(s.field.doc, '  '),
+        `  ${s.name}?: ${type.endsWith('| undefined') ? type : `${type} | undefined`};`,
+      ];
+    }),
     ...optionMethods(model.mapMethods).flatMap(({ m, option }) => [
       tsDoc(`At creation, then each time it changes in the bindings: \`${m.name}\``, '  '),
       `  ${option}?: ${(m.params[0]?.type ?? 'never').replace(' | undefined', '')};`,
@@ -1581,11 +1744,14 @@ const typesFile = (api: Api, model: Model): string => {
     '}',
     ...descriptionOf(api),
     ...body,
-    ...events(api).flatMap((host) => [
+    ...hostEvents(api).flatMap((host) => [
       '',
       tsDoc(host.doc),
       `export interface ${host.name} {`,
-      ...host.events.flatMap((e) => [tsDoc(e.doc, '  '), `  ${e.name}: ${e.ts ?? 'undefined'};`]),
+      ...host.events.flatMap((e) => [
+        tsDoc(e.doc, '  '),
+        `  ${e.name}: ${e.ts ?? (e.payload ? tsType(api, e.payload) : 'undefined')};`,
+      ]),
       '}',
     ]),
   ]);
@@ -1648,6 +1814,7 @@ export const typescript: Target = {
     return [
       { path: FEATURES, text: featuresFile(api, model.featureLayers, model.featureLayerMethods, config.imports) },
       { path: FEATURE_TABLES, text: featureTablesFile(model.featureLayers) },
+      { path: DESCRIPTIONS, text: descriptionsFile(model.featureLayers, model.mapLayers) },
       ...model.featureLayers
         .filter((l) => l.file)
         .map((l) => ({ path: `${T}/${l.file}`, text: ownFeatureLayerFile(api, model, l, config.imports) })),

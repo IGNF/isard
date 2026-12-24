@@ -589,6 +589,23 @@ only computations. The code agrees: `addNetwork` draws a graph whose values the 
 agrees too: a data type displayed continuously goes to `isard-layers`. None of the engines read has a network module
 or military symbols (milsymbol is a library of its own), so the literature does not weigh here.
 
+### A map's description compared on the page
+
+**An exception (decided 23 December 2026, D6 of slice 27).** What changes from one map description to the next
+(`map.setSpec`, `packages/typescript/src/map/description-state.ts`, and the bindings' `bind/layers.ts`) stays in the
+SDK's TypeScript; what it compares is generated: each layer type, its `add…` method, the keys its `setStyle` takes and
+those its own setters take, from the Rust declarations (`description = "<type>"` on a map layer,
+`map/layer-descriptions.api.ts`), the description's keys from `isard_map::map::api::DescriptionKey`.
+
+The rule was to move the diff into `isard_map::map::description` only if `setSpec` was not slower, the description
+crossing once as a JSON text. It is slower by construction: the page compares a layer's data by identity (the same
+GeoJSON object, typed array or function is the same at once), and a JSON text has to write it out whole each time.
+Measured on the map harness (`bun test`, under load): `setSpec` restyling a fills layer of 5,000 polygons 0.02 ms,
+`JSON.stringify` of that description alone 31–37 ms, before any parsing in Rust; reordering 100 described layers
+0.2 ms. MapLibre does the same (`diffStyles` in JavaScript, nothing crossing), and deck.gl compares its props in
+JavaScript at each `setProps`. Slice 8b.3 had already measured the other way across (reading the page's objects
+through js-sys): three times slower.
+
 ## The transition rule
 
 **Decided (26 November 2026).** While `legacy/` and `crates/` live side by side, a change goes to one place:

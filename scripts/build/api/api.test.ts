@@ -9,7 +9,7 @@ import { camel, kebab, pyDoc, pyType, snake, tsType } from './model.ts';
 import { modelOf } from './patterns.ts';
 import { element } from './targets/element.ts';
 import { embeddedModules } from './targets/embedded.ts';
-import { indexFile, publicNames } from './targets/index.ts';
+import { entryFile, indexFile, publicNames } from './targets/index.ts';
 import { python } from './targets/python.ts';
 import { react } from './targets/react.ts';
 import { typescript } from './targets/typescript.ts';
@@ -87,6 +87,14 @@ describe('patterns', () => {
       ['setMaxTilt', 'getMaxTilt'],
       ['setInk', undefined],
     ]);
+  });
+
+  test("a map layer in a map's description: its type, its options a setting of its own sets", () => {
+    const pins = model.mapLayers.find((l) => l.name === 'PinLayer');
+    const options = new Set((pins?.options.fields ?? []).map((f) => camel(f.name)));
+
+    expect(pins?.description?.type).toBe('pins');
+    expect(pins?.description?.own.every((o) => options.has(o.key))).toBe(true);
   });
 
   test('a preset taking a value: its parameter, an option of its name passed on, a converter making another', () => {
@@ -207,9 +215,58 @@ describe('patterns', () => {
 
     halo?.variants?.[1]?.fields?.push({ name: '1', type: 'f64', doc: '', api: {} });
 
-    expect(() => typescript.outputs({ api: broken, config, options: {} })).toThrow(
-      'needs its type (`ts`) or one value',
+    expect(() => typescript.outputs({ api: broken, config, options: {} })).toThrow('carries more than one value');
+  });
+
+  test("the declared types: a union of names and types, a type named as another, a host's events from two modules", () => {
+    const declared = structuredClone(api);
+    const none = { doc: '', api: {} };
+
+    declared.items.push(
+      {
+        ...none,
+        kind: 'enum',
+        name: 'Zone',
+        api: { union: true, rename_all: 'lowercase' },
+        variants: [
+          { ...none, name: 'World' },
+          { ...none, name: 'Lambert93', api: { ts: "'EPSG:2154'" } },
+          { ...none, name: 'Custom', fields: [{ ...none, name: '0', type: 'Pixel' }] },
+        ],
+      },
+      { ...none, kind: 'struct', name: 'Pixel', api: { alias: '[x: number, y: number]' }, fields: [] },
+      {
+        ...none,
+        kind: 'struct',
+        name: 'Click',
+        api: { interface: true },
+        fields: [{ ...none, name: 'pixel', type: 'Pixel', api: { flatten: true, ts: 'Partial<Pixel>' } }],
+      },
+      {
+        ...none,
+        kind: 'enum',
+        name: 'PointerEvents',
+        api: { events: true, host: 'Board', name: 'BoardEvents' },
+        variants: [{ ...none, name: 'Click', fields: [{ ...none, name: '0', type: 'Click' }] }],
+      },
+      {
+        ...none,
+        kind: 'enum',
+        name: 'SizeEvents',
+        api: { events: true, host: 'Board' },
+        variants: [{ ...none, name: 'Resize', api: { ts: '{ width: number }' } }],
+      },
     );
+
+    const written = typescript
+      .outputs({ api: declared, config, options: {} })
+      .find((o) => o.path.endsWith('/types.api.ts'));
+    const text = (written?.text ?? '').replace(/\s+/g, ' ');
+
+    expect(text).toContain("export type Zone = 'world' | 'EPSG:2154' | Pixel;");
+    expect(text).toContain('export type Pixel = [x: number, y: number];');
+    expect(text).toContain('export interface Click extends Partial<Pixel> {');
+    expect(text).toContain('export interface BoardEvents { click: Click; resize: { width: number }; }');
   });
 
   test('an engine call the declarations name and the engine does not have', () => {
@@ -218,6 +275,14 @@ describe('patterns', () => {
 
     expect(() => modelOf(broken)).toThrow('no engine call setDots');
   });
+});
+
+test("a map method's component sets an object, its props the object's fields", () => {
+  const timed = structuredClone(api);
+  const time = timed.items.find((item) => item.name === 'TimeMethods')?.methods?.find((m) => m.name === 'set_time');
+
+  if (time) time.api.component = 'Clock';
+  expect(() => modelOf(timed)).toThrow('set_time: a component sets one value, an object its props are the fields of');
 });
 
 test('a region replaced between its markers, the rest kept', () => {
@@ -266,6 +331,30 @@ test("Python's handle method of a map method that returns a value takes its valu
     'def get_camera(self: _Map, at: Any, *, then: Callable[[Any], None] | None = None) -> JsObject:',
   );
   expect(written?.text).toContain('return self._invoke("map", "getCamera", (at,), {"then": then})');
+});
+
+test("a setting's engine values made by a function, without an attribute; sent again to a new engine; a parameter's default", () => {
+  const changed = structuredClone(api);
+  const settings = changed.items.find((item) => item.kind === 'struct' && item.api.settings);
+  const ink = settings?.fields?.find((f) => f.name === 'ink');
+  const camera = changed.items.find((item) => item.kind === 'class' && item.api.map_methods);
+  const getter = camera?.methods?.find((m) => m.name === 'get_camera');
+
+  if (ink) ink.api = { ...ink.api, args: 'inkValues', attribute: false };
+  getter?.params?.push({ name: 'at', type: 'f64', api: { ts: 'number', py: 'float', default: '0' } });
+
+  const outputs = (target: Target) =>
+    target
+      .outputs({ api: changed, config, options: {} })
+      .map((o) => o.text)
+      .join('\n');
+  const ts = outputs(typescript);
+
+  expect(ts).toMatch(/this\.engine\.\w+\(\.\.\.inkValues\(this\.settings\.\w+\)\);/);
+  expect(ts).toContain('protected sendSettings(): void {');
+  expect(ts).toContain('getCamera(at = 0)');
+  expect(outputs(element)).not.toContain("'ink'");
+  expect(outputs(python)).toContain('at: float = 0, *, then');
 });
 
 /** A target's outputs as one text: each path (and region) before its text */
@@ -366,14 +455,30 @@ describe("the package's entry", () => {
     'export async function readPins(): Promise<void> {}',
   ].join('\n');
 
-  test('a generated file exports its declarations, but those said @internal and those kept out by name', () => {
-    expect(publicNames('city/pins.api.ts', text)).toEqual([
+  test('a generated file exports its declarations, but those said @internal and the generated base classes', () => {
+    expect(publicNames(text)).toEqual([
       { name: 'PinLayer', type: false },
       { name: 'PinOptions', type: true },
       { name: 'readPins', type: false },
     ]);
-    expect(publicNames('types.api.ts', 'export interface GeoMapSettings {}\nexport interface Camera {}')).toEqual([
+    expect(
+      publicNames('export abstract class PinsApi {}\nexport abstract class PinLayer {}\nexport interface Camera {}'),
+    ).toEqual([
+      { name: 'PinLayer', type: false },
       { name: 'Camera', type: true },
+    ]);
+  });
+
+  test('another entry names what the declarations give it, then its hand-written part', () => {
+    const pins = structuredClone(api);
+
+    pins.items.push({ kind: 'function', name: 'read_pins', doc: '', api: { function: true, entry: 'formats' } });
+
+    const entry = entryFile(pins, 'formats', [{ path: 'packages/typescript/src/city/pins.api.ts', text }]);
+
+    expect(entry.split('\n').filter((line) => line.startsWith('export'))).toEqual([
+      "export { readPins } from './city/pins.api.ts';",
+      "export * from './formats.hand-written.ts';",
     ]);
   });
 

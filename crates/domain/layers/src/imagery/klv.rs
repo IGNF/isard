@@ -12,7 +12,7 @@ use std::collections::HashMap;
 /// does not say)
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record, module = "imagery", json))]
+#[cfg_attr(isard_api, api(record, entry = "formats", module = "imagery", json))]
 pub struct KlvFrame {
     /// Seconds from the video's start (its first frame's time stamp), or from the first packet's without the video's
     pub time: f64,

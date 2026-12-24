@@ -74,6 +74,7 @@ export { reproject } from './data/reproject.ts';
 export { type ReadBytes, type SchemaEntry, SqliteFile, type SqlRow, type SqlValue } from './data/sqlite.ts';
 export { parseGeoPackageGeometry, parseWkb } from './data/wkb.ts';
 export { WEB_IFC } from './decoding/tasks.ts';
+export type { LonLat } from './geodesy/lon-lat.ts';
 export { crsOfWkt } from './geodesy/wkt.ts';
 export type { Panorama } from './imagery/panoramas.ts';
 export { panoramaxStyle } from './imagery/panoramax.ts';
@@ -87,6 +88,7 @@ export type { Effect, EffectOptions } from './map/effect.ts';
 export type { FollowedLayer, FollowedWfs } from './map/follow.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
 export type { InScene, SceneHost } from './map/in-scene.ts';
+export type { HandWrittenLayerSpec } from './map/layer-descriptions.hand-written.ts';
 export type {
   DescribedLayer,
   FeatureType,
@@ -96,7 +98,7 @@ export type {
   WithDataUrl,
 } from './map/layer-spec.ts';
 export type { MapXRSession, XROptions, XRPlacement, XRSelectEvent } from './map/xr.ts';
-export { GeoMap, type LayerSpec } from './map.ts';
+export { GeoMap } from './map.ts';
 export type { GroundOptions, GroundTexture, GroundUniform } from './relief/ground.ts';
 export { GroundLayer } from './relief/ground.ts';
 export { interpolate } from './style/feature-values.ts';
@@ -107,32 +109,11 @@ export type {
   StyleLayer,
 } from './style/vectorstyle.ts';
 export type {
-  AnimationOptions,
-  Basemap,
-  BasemapName,
-  CelestialBody,
-  ClipBox,
-  ClipCylinder,
-  ClipPolygon,
-  ClipVolume,
-  ClockOptions,
-  ConicProjection,
   Drape,
-  FeatureColor,
   FeatureHit,
-  FeatureTime,
   Filled,
-  FirstPersonView,
-  FitBoundsOptions,
-  FitBox,
-  FlyToOptions,
-  GeoMapOptions,
-  LonLat,
-  MapEvents,
   MapGpuTimings,
-  MapHoverFeatureEvent,
   MapMemory,
-  MapPointerEvent,
   MapReport,
   MapReportCause,
   MapReportHost,
@@ -140,25 +121,10 @@ export type {
   MapReportLimit,
   MapReportOptions,
   MapReportSpread,
-  PhotoOptions,
   PickOptions,
   Placement,
-  PngEncoding,
-  Point,
-  PolarProjection,
-  Projection,
-  RasterGrid,
   RasterMask,
-  SunOptions,
   SwipeOptions,
-  TerrainEncoding,
-  TerrainFormat,
-  TerrainMode,
-  TerrainModel,
-  TerrainOptions,
-  TerrainSource,
-  TransverseProjection,
-  ViewshedOptions,
 } from './types.ts';
 export { type ControlSpec, controlOf } from './ui/control-spec.ts';
 export {

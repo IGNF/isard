@@ -24,6 +24,9 @@ languages.
 | a map layer's options holding a style's fields (`addPointCloud({ colorBy })`) | a field `flatten` of the style's struct | `PointCloudOptions extends Partial<PointCloudStyle>, Placement`; its presets may name the style's fields |
 | a map layer's setting | method with `setting = "<field>"`, `convert = "<converter>"` (the converters' module sends it), `relink` to send it again once a new engine's layers are all there | the field, setter, getter, its sending in `create` (and `relink`) |
 | a question to the engine about a map layer | method with `query = "<jsName>"`, `convert = "<converter>"` reading the answer, `returns = "…"` | the method, undefined while the layer has no id |
+| a map layer's React component (`<StreetWind>`) | `component = "<Name>"` on its `map_layer` block (it needs its `description` type) | `<Name>` = `<Layer type="…">`, `<Name>Props`, in `react/components.api.tsx`; each description type's handle in `LayerHandles` |
+| a map value set while a component is mounted (`<ClipVolume>`, `<FirstPerson>`) | `component = "<Name>"` on a map method taking one object (an `interface`/`keywords` struct or a tagged enum); `changed = "<event>"` for the map's own change told back | `<Name>` (props: the object's fields, compared by value; undefined once unmounted; `onChange` from the event), `<Name>Props` |
+| an attribute of `<isard-map>` | `attribute` on a field of `Camera` (moves the camera) or of `GeoMapOptions`, or on a map method's value taken again from its `option` (`setTerrain`); read as a number or a position `lon,lat` from its Rust type, `attribute = "flag"` for present/`true`/`false`/a name | `ATTRIBUTES` in `element.api.ts` (`observedAttributes`, reading, camera or option) |
 | event | enum with `api(events, host = "…")`, one variant per event | `interface …Events`, `on(type, listener)` that returns the stop, protected `emit` |
 | callback | `js_sys::Function` parameter with `callback = "(…) => …"` | the typed parameter |
 | a function an option takes (a point cloud's files over a box, a CRS's inverse) | a free `fn` never compiled with `api(callback = "<its type>")`, `async` for a promise; the option's type that name. A list of numbers is a typed array (`&[f64]` → `Float64Array`): the page called once per batch, never per point | `type PointCloudFiles = (bbox: …, signal: AbortSignal) => Promise<PointCloudFile[]>` in `types.api.ts` (or its `file`), imported where named; `option` passes it to the engine call as a `js_sys::Function` |
@@ -31,6 +34,10 @@ languages.
 | an option by integer keys (a class code) | `BTreeMap<u8, ClassStyle>` | `Record<number, ClassStyle>`; Python `dict[int, …]` (JSON's keys are texts: the reader takes them back as numbers) |
 | a map layer's options ready-made (`batiments3d()`, `vpcFiles(url)`) | struct with `api(preset = "<function>", options = "<its options>")`, its fields `value = "<TypeScript literal>"` (`constant = "<NAME>"` exported too), `param` for a value the function takes (passed on where an option has its name), `convert = "<converter>"` for what the layer's converter makes of those values | `vpcFiles(url, options = {})`, the options given over its values, the converter imported |
 | feature layers an entry point adds together from one piece of data (`addTacticalGraphics`, `addMilitarySymbols`) | `impl` block with `api(class, layer_group = "<function>", options = "…", file = "…")`, a method `layer = "<class>", method = "<the map's>", preset = "…"` per layer; its options a struct `api(group_options)`, each layer's ready-made options a struct `api(layer_preset)` with `value` fields; `prepare` + `converters` for what the page prepares from each data | the options' interface, the group's interface (its layers, `setData`, `remove`), the function |
+| a type named as another (`Point`, a pair the page gives as an array) | struct with `api(alias = "[x: number, y: number]")` | `type Point = [x: number, y: number]` in `types.api.ts` |
+| a union of names and types (`'globe' \| ConicProjection`, a template of texts) | enum with `api(union)`: a variant without a value its name, one with a value its type, `ts` on a variant for what Rust has no type of (`` `EPSG:326${number}` ``) | `type Projection = …` |
+| what a package entry other than `isard` exports (`isard/projections`, `isard/formats`, `isard/geoplateforme`) | `entry = "projections"` on the function, record, class or preset | the entry's file (`projections.ts`), with its hand-written part `projections.hand-written.ts` |
+| what the SDK calls for itself | `internal` on the function or the record | `@internal`: out of the entry, the declarations and the reference |
 | call to the engine | `js_name` method of a `#[wasm_bindgen] impl Engine` block | its signature in `scripts/build/api.json`, checked by `wasm-facade check` |
 
 Full reference of the attributes: the wasm-facade README (`~/dev/wasm-facade/README.md`, or the npm package
@@ -39,7 +46,11 @@ files (`*.api.ts`, `*.api.tsx`, `_map_api.py`) are not in git; `scripts/build/ap
 
 The package's entry, `packages/typescript/src/index.ts`, is generated too (`targets/index.ts`): every declaration a
 generated file exports is public unless its documentation starts with `@internal`; the hand-written host's public
-names are listed in `index.hand-written.ts`. The public surface is frozen in `tests/fixtures/public-surface.json`
+names are listed in `index.hand-written.ts`. The other entries are generated the same way, from the declarations
+that name them (`entry = "…"`) and the files they take whole (`ENTRIES` in `targets/index.ts`: `defense/` is
+`isard/military`). `isard/react` (`react/index.ts`) is written by the React target: the generated components and
+`react/index.hand-written.ts` (the root `<IsardMap>`, its context and hooks, markers, popups, panels, and the components
+of what is not declared yet: vector tiles, effects, custom layers, swipe, viewsheds, photos, panoramas). The public surface is frozen in `tests/fixtures/public-surface.json`
 (`bun scripts/test/public-surface.ts` records a change made on purpose; `bun test scripts/test` fails on any other).
 
 ## What stays hand-written

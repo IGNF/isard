@@ -230,16 +230,17 @@ ships no shader parser. The view's uniforms are the renderer's too (`isard_graph
 | `engines.ts`                      | the engine class, made asynchronously (its WebGPU device asked for), and the decoding workers                                                           |
 | `frame-loop.ts`                   | frames on demand: a frame is drawn only when something asked for it (a move, a tile, an animation)                                                      |
 | `clock.ts`                        | only the frame glue over the page's `MapModel` (bindings/map: the layers' order, the clock and the sun, kept across the page's engines)                 |
-| `description-state.ts`            | what changes from one map description to the next (`setSpec`), found and applied on the page until the layers' and the scene's options are held in Rust |
+| `description-state.ts`            | what changes from one map description to the next (`setSpec`), found and applied on the page (an exception of the target: `docs/contribute/target.md`)  |
 | `overlay-host.ts`                 | markers, popups, panels and controls positioned over the canvas after each frame                                                                        |
 | `hover-pick.ts`                   | what is under the pointer, read back a frame or two later without stalling the GPU                                                                      |
 | `workers.ts`                      | the shared pools of workers                                                                                                                             |
 | `events.ts`                       | the map's listeners and the events they hear                                                                                                            |
 | `canvas.ts`                       | the canvas, its pixel ratio, the label canvas                                                                                                           |
 | `workerpool.ts`                   | the basemap workers the vector tiles, the relief and the files of tiles share                                                                          |
-| `layer-spec.ts`                   | `map.add({ type, … })`: a layer by its description                                                                                                      |
+| `layer-spec.ts`                   | a described layer loaded: its data downloaded, an archive or a file read, then added                                                                    |
+| `layer-descriptions.api.ts`       | generated: `map.add({ type, … })` by type, the keys `setStyle` and each setter take (`.hand-written.ts`: ground, shader, trees)                         |
 | `credits.ts`                      | the credits of the layers shown                                                                                                                         |
-| `engine-settings.ts`, `checks.ts` | the options sent to an engine; the checks of a basemap and a network                                                                                    |
+| `checks.ts`                       | the checks of a basemap and a network                                                                                                                      |
 
 The map's parts that serve one trade are in its folder: the basemap's layers, a raster's source and the symbols'
 glyphs and icons in `cartography/` (`basemap-layers.ts`, `raster.ts`, `glyphs.ts`, `icons.ts`; their atlases packed by

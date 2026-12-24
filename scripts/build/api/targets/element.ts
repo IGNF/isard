@@ -1,6 +1,7 @@
 /**
- * The web component `<isard-map>`: an attribute per setting (`max-pitch="60"`), read as a number where the setting is
- * one, taken again when it changes (through the options the TypeScript target writes). It exposes no layers: they
+ * The web component `<isard-map>`: an attribute per setting (`max-pitch="60"`) and per field or value marked
+ * `attribute` (the camera's, the map options' `basemap`…, `setTerrain`'s `terrain`), read as a number, a position or a
+ * flag where its type is one, taken again when it changes (through the options the TypeScript target writes). It exposes no layers: they
  * are the map's (`element.map`). A whole file, `element.api.ts`, that `element.ts` takes in
  */
 
@@ -11,21 +12,36 @@ import { type Model, outputsOf } from '../patterns.ts';
 const PATH = 'packages/typescript/src/element.api.ts';
 const NUMERIC = new Set(['f64', 'f32', 'u32']);
 
-const file = (model: Model): string =>
-  joined([
+const file = (model: Model): string => {
+  const attributes = [
+    ...model.attributes.filter((a) => a.camera),
+    ...model.settings
+      .filter((s) => s.attribute)
+      .map((s) => ({
+        name: kebab(s.name),
+        option: s.name,
+        read: NUMERIC.has(s.field.type) ? 'number' : 'text',
+        camera: false,
+      })),
+    ...model.attributes.filter((a) => !a.camera),
+  ];
+
+  return joined([
     `// ${HEADER}`,
-    "/** `<isard-map>`'s attributes of the settings, and those read as numbers (`element.ts` takes them in) */",
+    "/** `<isard-map>`'s attributes (`element.ts` takes them in) */",
     '',
-    "/** Each setting's attribute and the option it gives */",
-    'export const SETTING_ATTRIBUTES = {',
-    ...model.settings.map((s) => `  '${kebab(s.name)}': '${s.name}',`),
-    '} as const;',
+    "import type { GeoMapOptions } from './types.api.ts';",
     '',
-    "/** The settings' attributes read as numbers */",
-    'export const SETTING_NUMBERS = [',
-    ...model.settings.filter((s) => NUMERIC.has(s.field.type)).map((s) => `  '${kebab(s.name)}',`),
-    '] as const;',
+    '/** Each attribute: the option it gives, how its text is read (a number, a position `lon,lat`, a flag that may be a',
+    ' * name, text), and whether a change moves the camera rather than gives the option again */',
+    'export const ATTRIBUTES = {',
+    ...attributes.map(
+      (a) =>
+        `  ${/^[a-z]+$/.test(a.name) ? a.name : `'${a.name}'`}: { option: '${a.option}', read: '${a.read}', camera: ${a.camera} },`,
+    ),
+    "} as const satisfies Record<string, { option: keyof GeoMapOptions; read: 'number' | 'position' | 'flag' | 'text'; camera: boolean }>;",
   ]);
+};
 
 export const element: Target = {
   name: 'element',

@@ -12,7 +12,12 @@ impl ReliefMethods {
     /// (undefined) for none; on another body, its options with a `url`. Network layers are draped on it
     #[api(send = "sendTerrain", option = "terrain")]
     fn set_terrain(
-        #[api(ts = "boolean | TerrainModel | TerrainOptions | undefined", py = "Any")] terrain: TerrainOptions,
+        #[api(
+            attribute = "flag",
+            ts = "boolean | TerrainModel | TerrainOptions | undefined",
+            py = "Any"
+        )]
+        terrain: TerrainOptions,
     ) {
     }
 
@@ -20,4 +25,12 @@ impl ReliefMethods {
     /// keeps, as fine as the tiles loaded there; undefined without relief or where none is loaded yet
     #[api(engine = "elevationAt", returns = "number | undefined")]
     fn elevation_at(#[api(ts = "LonLat", py = "Sequence[float]", spread)] lon_lat: LonLat) {}
+}
+
+/// The encodings of altitudes in the colors of PNG tiles
+#[api(union)]
+pub enum PngEncoding {
+    /// Every encoding but the raw floats
+    #[api(ts = "Exclude<TerrainEncoding, 'float32'>")]
+    Colors(TerrainEncoding),
 }

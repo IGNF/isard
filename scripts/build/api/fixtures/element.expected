@@ -1,14 +1,14 @@
 ── packages/typescript/src/element.api.ts
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
-/** `<isard-map>`'s attributes of the settings, and those read as numbers (`element.ts` takes them in) */
+/** `<isard-map>`'s attributes (`element.ts` takes them in) */
 
-/** Each setting's attribute and the option it gives */
-export const SETTING_ATTRIBUTES = {
-  'max-tilt': 'maxTilt',
-  'ink': 'ink',
-} as const;
+import type { GeoMapOptions } from './types.api.ts';
 
-/** The settings' attributes read as numbers */
-export const SETTING_NUMBERS = [
-  'max-tilt',
-] as const;
+/** Each attribute: the option it gives, how its text is read (a number, a position `lon,lat`, a flag that may be a
+ * name, text), and whether a change moves the camera rather than gives the option again */
+export const ATTRIBUTES = {
+  center: { option: 'center', read: 'position', camera: true },
+  zoom: { option: 'zoom', read: 'number', camera: true },
+  'max-tilt': { option: 'maxTilt', read: 'number', camera: false },
+  ink: { option: 'ink', read: 'text', camera: false },
+} as const satisfies Record<string, { option: keyof GeoMapOptions; read: 'number' | 'position' | 'flag' | 'text'; camera: boolean }>;

@@ -92,6 +92,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   planned statuses, the echelons, headquarters, task force, feint and mobility; the text fields come later
   (`crates/domain/layers/README.md`). Checked against milsymbol's rendering of 487 codes. The SDK's
   `addMilitarySymbols` still asks milsymbol: the module is not connected yet.
+- `isard/react` exports a component for every declared feature layer: `<Extrusions>`, `<Symbols>` and `<Volumes>` join
+  `<Circles>`, `<Fills>`, `<Lines>` (each `<Layer type="…">`); and `FirstPersonProps`, the props of `<FirstPerson>`.
+- Python: `Map.set_orthographic`, `set_sky`, `set_atmosphere`, `set_loading`, `set_collisions`, `project`, `unproject`
+  and `surface_at`, as the JavaScript map has them (declared in Rust once, `crates/domain/map/src/map/api.rs`,
+  `navigation/api.rs`).
 
 ### Changed
 
@@ -778,6 +783,47 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   no longer `isard_core::loading`, `isard_engine::loading` and `isard_engine::map`'s constants; what the map tells
   its layers before a frame (`FrameLoading`) and the tiles it unloads past its budget (`keep_to_budget`) are
   `isard_map::map::update`. Nothing changes for a page or an application: same numbers, same order of unloading.
+- React components and `<isard-map>`'s attributes generated from the Rust declarations: `<StreetWind>`
+  (`component` on its map layer), `<ClipVolume>` and `<FirstPerson>` (`component` on `setClipVolume`, `setFirstPerson`),
+  `LayerHandles`, `isard/react`'s entry, and the 15 attributes (`attribute` on the camera's fields, the map options'
+  and `setTerrain`'s value). `<FirstPerson>` with new props now sets the new view at once, no longer the camera
+  turning around a point in between (as `<ClipVolume>` did already). `FirstPerson`'s signature reads
+  `(view: FirstPersonProps)`.
+- What a map's description gives by layer type is generated from the Rust declarations (`description = "<type>"` on a
+  map layer): `LayerSpec`, `map.add`'s dispatch, and the keys the bindings and `map.setSpec` compare (those `setStyle`
+  takes, those set at creation only, those a setter of the layer's own takes, with the value given for undefined), in
+  `map/layer-descriptions.api.ts`; the ground, shader and trees layers, whose classes are still hand-written, in
+  `map/layer-descriptions.hand-written.ts`. Characterized first (`tests/fixtures/layer-changes.json`: every key of
+  every type, and `setSpec`'s engine calls), identical but for what the declarations say better: a flow layer's
+  `clock` and a model layer's `storeys`, `glow` and `highlight` are set by their setters instead of the layer made
+  anew; a flow layer's `field` and a model layer's `altitudeReference`, which no setter takes and whose change was
+  dropped, now make the layer anew. The diff itself stays in TypeScript, an exception written in
+  `docs/contribute/target.md` (a JSON crossing writes out the data the page compares by identity: 31–37 ms for 5,000
+  polygons against 0.02 ms). Public surface: `LayerSpec` lists its types in the declarations' order and
+  names `HandWrittenLayerSpec` (now exported: the ground, shader and trees layers' descriptions, not declared in Rust yet), `FeatureType` is `FeatureLayerType` (the same six types), `<Layer>`'s default type
+  parameter follows.
+- `GeoMapOptions`, the projections (`Projection`, `ConicProjection`, `TransverseProjection`, `PolarProjection`),
+  `CelestialBody`, `Basemap`, `BasemapName`, `Point`, `MapEvents`, `MapPointerEvent`, `MapHoverFeatureEvent`,
+  `PhotoOptions`, `FeatureTime`, `FeatureColor`, `RasterGrid` and `PngEncoding` are declared in Rust (`isard_map`'s
+  `map::api` and `navigation::api`, `isard_layers`' `imagery::api`, `xyz::api`, `relief::api`, `city::tiles3d::api`,
+  `feature_layers::style`). The optional fields of `GeoMapOptions` (and so `<IsardMap>`'s props), `PhotoOptions` and
+  `FeatureTime` take `undefined` too. Four types the public ones are made of are exported by name: `GeoMapSettings`
+  (what `GeoMapOptions` extends), `ClipVolumeBase` (what `ClipBox`, `ClipCylinder` and `ClipPolygon` extend),
+  `FeatureLayerType` and `FeatureLayerHandles` (the declared feature layers' types and handles). The names the
+  generated files keep for the SDK are marked `internal` in their Rust declarations in place of a list in the
+  entry's generator.
+- The entries `isard/projections`, `isard/formats`, `isard/geoplateforme` and `isard/military` are written by
+  `bun run api` too: a Rust declaration says the entry it belongs to (`entry = "projections"`), `defense/` is
+  `isard/military` whole; what they export of the hand-written host is in `<entry>.hand-written.ts`. Their exports are
+  unchanged.
+- The map's scene settings `orthographic`, `sky`, `atmosphere`, `loading` and `collisions` are declared in Rust as the
+  zoom range and the background were: their setters, their live options (`<IsardMap>`'s props) and their sending to a
+  new engine (`GeoMapApi.sendSettings`, after a GPU loss) are generated. Their options move from `GeoMapOptions` to
+  `GeoMapSettings` (which it extends: same fields); the settings' optional fields accept `undefined` (`minZoom`,
+  `maxZoom`, `maxPitch`, `background` too), the setters' parameter is named after the setting (`setSky(sky)`). The
+  declared settings now reach a new engine once the map adopts it (after its task host, before its camera and layers)
+  rather than within its creation: the same calls, in another order (`tests/fixtures/map-engine-state.json`).
+  `project`, `unproject` and `surfaceAt` are generated too. `map/engine-settings.ts` is folded into `settings.ts`.
 
 ### Added
 

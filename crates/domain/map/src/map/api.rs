@@ -1,4 +1,4 @@
-//! The map's settings, its methods of time (`map.setTime`, `play`, `setSun`…) and its description's keys in the
+//! The map's settings (sent again to each new engine), its methods of time (`map.setTime`, `play`, `setSun`…) and its description's keys in the
 //! public API, declared once for every binding. Never compiled: wasm-facade reads it (`wasm-facade.toml`). A method's
 //! `map = "<jsName>"` is the call of the map module's object behind it (`MapModel`, `bindings/map`), which keeps the
 //! map across the page's engines; `option` the map's option that the bindings take again through it (`<isard-map>`'s
@@ -15,6 +15,49 @@ pub struct MapSettings {
         spread = "background"
     )]
     pub background: Color,
+    /// Seen through parallel rays (an orthographic projection): a top view or a section without vanishing lines, at the
+    /// scale the perspective has at the center (default false); on the plane only, the globe in perspective
+    #[api(
+        store = "orthographic",
+        engine = "setOrthographic",
+        default = "false",
+        attribute = false
+    )]
+    pub orthographic: bool,
+    /// Space behind the globe: stars and atmosphere halo, fading out as the globe turns flat (default true)
+    #[api(store = "sky", engine = "setSky", default = "true", attribute = false)]
+    pub sky: bool,
+    /// Sky over the plane, seen when the camera is tilted towards the horizon, and the fog the ground fades into
+    /// (`MapLibre`'s `setSky`); default none: the background color; undefined removes them
+    #[api(
+        store = "atmosphere",
+        convert = "atmosphereSettings",
+        engine = "setAtmosphere",
+        ts = "AtmosphereOptions | undefined",
+        py = "dict[str, Any] | None",
+        attribute = false
+    )]
+    pub atmosphere: Option<AtmosphereOptions>,
+    /// How tiles load and show (`LoadingMode`, default 'immediate')
+    #[api(
+        store = "loading",
+        engine = "setImmediateLoading",
+        args = "immediateLoading",
+        default = "'immediate'",
+        attribute = false
+    )]
+    pub loading: LoadingMode,
+    /// What the camera does not go through (`Collisions`), the defaults for what is left out: the relief, 2 m above
+    /// it (`{}`)
+    #[api(
+        store = "collisions",
+        convert = "collisionSettings",
+        engine = "setCollisions",
+        args = "collisionArgs",
+        default = "{}",
+        attribute = false
+    )]
+    pub collisions: Collisions,
 }
 
 /// `GeoMap`'s time and sun
@@ -228,4 +271,357 @@ pub struct AtmosphereOptions {
     pub horizon_fog_blend: Option<f64>,
     /// Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4)
     pub fog_ground_blend: Option<f64>,
+}
+
+/// A position on the map's canvas, CSS pixels from its top left corner
+#[api(alias = "[x: number, y: number]")]
+pub struct Point {
+    /// From the left
+    pub x: f64,
+    /// From the top
+    pub y: f64,
+}
+
+/// The named basemaps. OpenFreeMap's vector styles, OpenStreetMap data worldwide, their labels above the other layers:
+/// `osm-positron` (light grey, quiet: data over it reads first), `osm-liberty` and `osm-bright` (in colour), `osm-dark`
+/// (near black: bright data over it, a wind's particles, lights). The
+/// Géoplateforme's (IGN, France): rasters (`ign-plan`, `ign-plan-grey`, `ign-ortho`, the aerial photographs) or vector
+/// tiles with their labels (`ign-plan-vector`, `ign-plan-grey-vector`, the PLAN.IGN styles).
+#[api(union, rename_all = "kebab-case")]
+pub enum BasemapName {
+    /// OpenFreeMap's light grey style
+    OsmPositron,
+    /// OpenFreeMap's style in colour, as OpenStreetMap's
+    OsmLiberty,
+    /// OpenFreeMap's bright style in colour
+    OsmBright,
+    /// OpenFreeMap's near black style
+    OsmDark,
+    /// The Géoplateforme's PLAN.IGN raster
+    IgnPlan,
+    /// The Géoplateforme's PLAN.IGN raster in grey
+    IgnPlanGrey,
+    /// The Géoplateforme's aerial photographs
+    IgnOrtho,
+    /// The Géoplateforme's PLAN.IGN vector tiles with their labels
+    IgnPlanVector,
+    /// The Géoplateforme's PLAN.IGN vector tiles in grey
+    IgnPlanGreyVector,
+    /// No basemap
+    None,
+}
+
+/// A basemap by name (see `BasemapName`)
+#[api(union)]
+pub enum Basemap {
+    /// One of the named basemaps
+    Named(BasemapName),
+}
+
+/// A conic conformal projection of France the map can be drawn flat in: Lambert-93, the CC zones
+#[api(union)]
+pub enum ConicProjection {
+    /// Lambert-93
+    #[api(ts = "'EPSG:2154'")]
+    Lambert93,
+    /// The conic conformal zone 1 (CC42)
+    #[api(ts = "'EPSG:3942'")]
+    Cc42,
+    /// CC43
+    #[api(ts = "'EPSG:3943'")]
+    Cc43,
+    /// CC44
+    #[api(ts = "'EPSG:3944'")]
+    Cc44,
+    /// CC45
+    #[api(ts = "'EPSG:3945'")]
+    Cc45,
+    /// CC46
+    #[api(ts = "'EPSG:3946'")]
+    Cc46,
+    /// CC47
+    #[api(ts = "'EPSG:3947'")]
+    Cc47,
+    /// CC48
+    #[api(ts = "'EPSG:3948'")]
+    Cc48,
+    /// CC49
+    #[api(ts = "'EPSG:3949'")]
+    Cc49,
+    /// CC50
+    #[api(ts = "'EPSG:3950'")]
+    Cc50,
+}
+
+/// A transverse Mercator projection the map can be drawn flat in: the UTM zones of WGS 84 (EPSG:32601 to 32660 north,
+/// 32701 to 32760 south) and of ETRS89 (25828 to 25838), the French overseas territories' grids: the Antilles (RGAF09,
+/// EPSG:5490), French Guiana (RGFG95, 2972), Réunion (RGR92, 2975), Mayotte (RGM04, 4471), Saint Pierre and Miquelon
+/// (RGSPM06, 4467)
+#[api(union)]
+pub enum TransverseProjection {
+    /// The Antilles (RGAF09, UTM 20 N)
+    #[api(ts = "'EPSG:5490'")]
+    Antilles,
+    /// French Guiana (RGFG95, UTM 22 N)
+    #[api(ts = "'EPSG:2972'")]
+    Guiana,
+    /// Réunion (RGR92, UTM 40 S)
+    #[api(ts = "'EPSG:2975'")]
+    Reunion,
+    /// Mayotte (RGM04, UTM 38 S)
+    #[api(ts = "'EPSG:4471'")]
+    Mayotte,
+    /// Saint Pierre and Miquelon (RGSPM06, UTM 21 N)
+    #[api(ts = "'EPSG:4467'")]
+    SaintPierreAndMiquelon,
+    /// A UTM zone of WGS 84, north: its number after 326
+    #[api(ts = "`EPSG:326${number}`")]
+    UtmNorth,
+    /// A UTM zone of WGS 84, south: its number after 327
+    #[api(ts = "`EPSG:327${number}`")]
+    UtmSouth,
+    /// A UTM zone of ETRS89: its number after 258
+    #[api(ts = "`EPSG:258${number}`")]
+    UtmEtrs89,
+}
+
+/// A polar stereographic projection the map can be drawn flat in: NSIDC's north (EPSG:3413), the Arctic's (3995), the
+/// Antarctic's (3031), the Universal Polar Stereographic's (32661 north, 32761 south). The data stays Web Mercator's: it
+/// reaches 85.05° of latitude, the poles beyond left blank
+#[api(union)]
+pub enum PolarProjection {
+    /// NSIDC's sea ice polar stereographic, north
+    #[api(ts = "'EPSG:3413'")]
+    NsidcNorth,
+    /// The Arctic's polar stereographic
+    #[api(ts = "'EPSG:3995'")]
+    Arctic,
+    /// The Antarctic's polar stereographic
+    #[api(ts = "'EPSG:3031'")]
+    Antarctic,
+    /// The Universal Polar Stereographic, north
+    #[api(ts = "'EPSG:32661'")]
+    UpsNorth,
+    /// The Universal Polar Stereographic, south
+    #[api(ts = "'EPSG:32761'")]
+    UpsSouth,
+}
+
+/// 'globe': a sphere at low zoom, blending into Web Mercator between zooms 5 and 7, up to three levels later under a
+/// tilted camera (it sees much farther than its center: the horizon stays curved). A `ConicProjection`
+/// (`'EPSG:2154'`, Lambert-93), a `TransverseProjection` (`'EPSG:5490'`, the Antilles' UTM 20 N) or a `PolarProjection`
+/// (`'EPSG:3413'`, the Arctic): a flat view in it,
+/// as iTowns' `PlanarView`, its north the grid's, a zoom level the metres per pixel of Web Mercator's at the
+/// projection's latitude of origin (46.5° for Lambert-93, the equator for a UTM zone, a polar grid's standard parallel)
+/// wherever the view goes; the data
+/// placed in it point by point
+#[api(union, rename_all = "lowercase")]
+pub enum Projection {
+    /// A sphere at low zoom, blending into Web Mercator
+    Globe,
+    /// Web Mercator, flat
+    Mercator,
+    /// A conic conformal projection of France
+    Conic(ConicProjection),
+    /// A transverse Mercator projection
+    Transverse(TransverseProjection),
+    /// A polar stereographic projection
+    Polar(PolarProjection),
+}
+
+/// The body the map is drawn on: 'earth' (WGS 84, the default), 'moon' (a sphere of 1 737 400 m, no atmosphere),
+/// 'mars' (a sphere of 3 396 190 m, its equatorial radius, a thin dusty halo; planetocentric latitudes) or another
+/// one. Zoom levels keep their meaning on screen (the Web Mercator tile pyramid), their metres follow the body:
+/// altitudes, relief, buildings, 3D Tiles. Off the Earth, the map has none of the Earth's defaults: no basemap, no
+/// credits, and space for its background; the Moon and Mars have NASA's relief for `terrain: true`.
+#[api(union, rename_all = "lowercase")]
+pub enum CelestialBody {
+    /// WGS 84
+    Earth,
+    /// A sphere of 1 737 400 m, no atmosphere
+    Moon,
+    /// A sphere of 3 396 190 m, a thin dusty halo
+    Mars,
+    /// Another body, by its radius
+    Other(BodyOptions),
+}
+
+/// The options of `GeoMap.create`: the camera, the settings (each one's setter changes it afterwards) and what is set
+/// at creation only
+#[api(
+    interface,
+    types = "map/layer-spec.ts: DescribedLayer; ui/control-spec.ts: ControlSpec; ui/controls.ts: AttributionOptions"
+)]
+pub struct GeoMapOptions {
+    /// The camera the map starts with, what it leaves out the default's
+    #[api(flatten, ts = "Partial<Camera>")]
+    pub camera: Camera,
+    /// The settings, each one changed afterwards by its setter
+    #[api(flatten, ts = "GeoMapSettings")]
+    pub settings: MapSettings,
+    /// The body the map is drawn on (default 'earth'); set at creation
+    pub body: Option<CelestialBody>,
+    /// Default 'globe'
+    #[api(attribute)]
+    pub projection: Option<Projection>,
+    /// The basemap (default 'osm-positron'; 'none' off the Earth)
+    #[api(attribute)]
+    pub basemap: Option<Basemap>,
+    /// Opacity of the IGN hillshade over the basemap (France, Géoplateforme), 0 for none (default 0)
+    #[api(attribute)]
+    pub hillshade: Option<f64>,
+    /// What the map draws less of on a device that cannot keep up (`setQuality`): `'high'` (the default) all of it;
+    /// `'medium'` at most 1.5 device pixels a CSS pixel, the 3D Tiles coarser far away; `'low'` one device pixel a CSS
+    /// pixel, no sun's shadows, the 3D Tiles coarser still; `'auto'` high, a level lower each time the frames stay slow
+    /// while the map moves (`'quality'` event)
+    #[api(attribute, ts = "Quality | 'auto'")]
+    pub quality: Option<Page>,
+    /// The frames a second the map draws at most, as Cesium's (`setTargetFrameRate`); none by default: the display's rate. A map that keeps
+    /// moving (models along their paths, a flow, the clock playing) at 30 does half the GPU's work of 60, for a laptop on
+    /// battery or a phone that heats; the clock, flows and models' clips step in the frames drawn only. Drawn on the
+    /// display's refreshes that fall on its beat: on a 60 Hz display, 45 draws every other refresh at times
+    #[api(attribute)]
+    pub target_frame_rate: Option<f64>,
+    /// The GPU memory, megabytes, the layers' tiles (3D Tiles, point clouds, vector tiles) and the rasters' tiles may
+    /// hold all together: past it the tiles drawn least recently are unloaded, whichever their layer, the vector tiles
+    /// (those of the view) kept (`GeoMap.memory`). `'auto'` (the default): 256 on a touch screen (a phone, a tablet: iOS
+    /// closes a page past about a gigabyte, the page's workers included), 1024 elsewhere. Set at creation
+    #[api(ts = "number | 'auto'")]
+    pub memory: Option<Page>,
+    /// Multisampled antialiasing of the canvas (default true): the edges of the buildings, 3D Tiles and models smooth.
+    /// False draws each pixel once (lines and halos antialias themselves): wide translucent layers, a network's halo over
+    /// a region, cost up to four times less on an integrated GPU (MapLibre's default). Set at creation
+    pub antialias: Option<bool>,
+    /// Mouse, touch and keyboard controls (default true): false for none, whatever `gestures` says
+    pub interactive: Option<bool>,
+    /// Which gestures move the camera and how fast (`Gestures`; default all, at their speeds); `setGestures` changes
+    /// them
+    pub gestures: Option<Gestures>,
+    /// Accessible name of the map, read by screen readers (default 'Map')
+    pub aria_label: Option<String>,
+    /// A preset of map options (`IGN_PRESETS`: `'ign'`, `'ign-3d'`, `'ign-ortho-3d'`), the other options over it
+    #[api(attribute, ts = "'ign' | 'ign-3d' | 'ign-ortho-3d'")]
+    pub preset: Option<Page>,
+    /// The folder isard's files are served from (its engine, `isard_webgpu_bg.wasm`, its modules, `isard_points_bg.wasm`,
+    /// `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`, `isard_draco_bg.wasm`, `isard_ktx2_bg.wasm`,
+    /// `isard_collada_bg.wasm`, `isard_ifc_bg.wasm`, `isard_vector_tiles_bg.wasm`, `isard_archives_bg.wasm`, `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm`, `isard_grid_bg.wasm`, and its workers, `decoder.worker.js`, `basemap.worker.js`): one option for a bundler that moves them, the `…Url` options
+    /// below for each one. `isard/vite` sets it for the whole page; default next to the module
+    #[api(ts = "string | URL")]
+    pub assets_url: Option<Page>,
+    /// Where to load the engine on WebGPU from (`isard_webgpu_bg.wasm`), when a bundler does not resolve the default URL
+    #[api(ts = "string | URL")]
+    pub webgpu_wasm_url: Option<Page>,
+    /// Where the decoding workers load the point cloud module from (`isard_points_bg.wasm`, the LAZ decoder of COPC),
+    /// when a bundler does not resolve the default URL. Loaded with the first point cloud only
+    #[api(ts = "string | URL")]
+    pub points_wasm_url: Option<Page>,
+    /// Where the decoding workers (or the page, without workers) load the 3D Tiles module from (`isard_tiles3d_bg.wasm`: a
+    /// tile's content or a model's file decoded for the GPU), when a bundler does not resolve the default URL. Loaded with
+    /// the first tile or model
+    #[api(ts = "string | URL")]
+    pub tiles3d_wasm_url: Option<Page>,
+    /// Where the basemap workers load the vector tiles module from (`isard_vector_tiles_bg.wasm`: the vector tiles read, and
+    /// those drawn as geometry, `vectorTiles().vectors()`, made ready for the GPU off the main thread), when a bundler
+    /// does not resolve the default URL. Loaded with the first vector tile; without it, no vector tile is read. The archives
+    /// module (`isard_archives_bg.wasm`: the tiles of `pmtiles://` and `mbtiles://` files) and the NITF module
+    /// (`isard_nitf_bg.wasm`: a NITF file's images) are loaded from beside it
+    #[api(ts = "string | URL")]
+    pub vector_tiles_wasm_url: Option<Page>,
+    /// Where the workers load the grid module from (`isard_grid_bg.wasm`: GRIB2 and NetCDF files read by
+    /// `map.readGrids`), when a bundler does not resolve the default URL. Loaded with the first file
+    #[api(ts = "string | URL")]
+    pub grid_wasm_url: Option<Page>,
+    /// Where to load the vector basemap worker from, when a bundler does not resolve the default URL
+    #[api(ts = "string | URL")]
+    pub basemap_worker_url: Option<Page>,
+    /// Texture size of the vector basemap's tiles, pixels (default 512: lines and edges sharp at every zoom on a screen
+    /// of pixel ratio 1). 256: a quarter of the drawing in the workers, of the uploads and of the GPU memory, for lines
+    /// and edges a little softer between two zoom levels (the tiles are shown 181 to 362 CSS pixels wide)
+    pub basemap_tile_size: Option<f64>,
+    /// Glyphs of the symbol layers: a URL with `{fontstack}` and `{range}` (MapLibre's glyph format; default
+    /// OpenFreeMap's fonts, Noto Sans). A vector basemap's labels take the glyphs of its style
+    pub glyphs: Option<String>,
+    /// Workers decoding 3D Tiles and the model layers' files off the main thread: a count, or false to decode on the main
+    /// thread (default: cores - 1, 1 to 4; without workers a model's file is decoded by the same jobs in the page, loaded
+    /// with the first model). False (or 0) also decodes the PNG relief and reprojects the equirectangular rasters on the main thread,
+    /// else done by the vector basemap's workers
+    #[api(ts = "number | false")]
+    pub workers: Option<Page>,
+    /// Where to load the decoding worker from, when a bundler does not resolve the default URL
+    #[api(ts = "string | URL")]
+    pub worker_url: Option<Page>,
+    /// Credits at the bottom right: false for none, or its options (default true: the credits of the basemap,
+    /// hillshade and relief in use, compact on maps narrower than 640 px)
+    #[api(ts = "boolean | AttributionOptions")]
+    pub attribution_control: Option<Page>,
+    /// The layers added once the map is made, in this order, each by its type and the options of its `add…` method as
+    /// `map.load` takes it (`{ type: 'raster', url }`, `{ type: 'lines', data, color }`, `{ type: 'pmtiles', url }`…):
+    /// the map's description in one object. A feature layer's `data` may be the URL of a GeoJSON file, downloaded first.
+    /// `create` resolves with them added; each layer's `ready`, once it is drawn. An `id` keeps a layer across
+    /// `map.setSpec`
+    #[api(ts = "readonly DescribedLayer[]")]
+    pub layers: Option<Page>,
+    /// The controls put in the map's corners once it is made, each by its type and the options of its class:
+    /// `{ type: 'navigation', position: 'top-right', visualizePitch: true }`, `'scale'`, `'search'`, `'coordinates'`,
+    /// `'minimap'`, `'time'`, `'attribution'` (one listed takes the place of `attributionControl`'s)
+    #[api(ts = "readonly ControlSpec[]")]
+    pub controls: Option<Page>,
+}
+
+/// Where the pointer is on the map
+#[api(interface)]
+pub struct MapPointerEvent {
+    /// On the canvas, CSS pixels
+    pub point: Point,
+    /// Undefined above the horizon
+    #[api(required, ts = "LonLat | undefined")]
+    pub lon_lat: Option<LonLat>,
+}
+
+/// What 'hoverfeature' found under the pointer
+#[api(interface, types = "types.ts: FeatureHit")]
+pub struct MapHoverFeatureEvent {
+    /// Where the pointer is
+    #[api(flatten)]
+    pub pointer: MapPointerEvent,
+    /// The feature under the pointer (see `GeoMap.pickFeature`), undefined if none
+    #[api(required, ts = "FeatureHit | undefined")]
+    pub hit: Option<FeatureHit>,
+}
+
+/// The map's events (`map.on`): its size, its pointer, its frames, its quality, its GPU; its camera's and its time's
+/// are declared with them (`navigation::api::CameraEvents`, `TimeEvents`)
+#[api(events, host = "GeoMap", name = "MapEvents")]
+pub enum MapEvents {
+    /// The map changed size (CSS pixels)
+    #[api(ts = "{ width: number; height: number }")]
+    Resize(Page),
+    /// The pointer moved over the map (at most once per frame, not while dragging)
+    Hover(MapPointerEvent),
+    /// What is under the pointer, picked without stalling the GPU: a frame or two after 'hover', only while listened to
+    /// (radius and layers in `GeoMap.hoverPicking`)
+    Hoverfeature(MapHoverFeatureEvent),
+    /// Click without drag
+    Click(MapPointerEvent),
+    /// A frame was drawn; duration of the engine call in milliseconds
+    #[api(ts = "{ ms: number }")]
+    Render(Page),
+    /// The map's quality changed, by `setQuality` or stepped down by `'auto'`
+    #[api(ts = "{ quality: Quality }")]
+    Quality(Page),
+    /// The WebGPU device was lost (a phone taking its memory back, the GPU process gone) and the map made again at
+    /// once, lighter: the low quality, and the GPU memory budget halved at each loss. Once per loss, when the new device
+    /// is there or refused: `restored` false when the browser gave none, the map then blank for good (the error
+    /// reported, its `cause` the browser's). `losses`: how many so far
+    #[api(ts = "{ reason: string; message: string; losses: number; restored: boolean }")]
+    Gpulost(Page),
+    /// Everything in view is loaded and drawn, nothing moves: the end of a load, once after each change (as MapLibre's
+    /// `idle`). Tiles requested by the first frame count, so it never fires before they arrive.
+    #[api(ts = "Record<string, never>")]
+    Idle(Page),
+    /// The pointer left the canvas (a mouse going out of the map, or onto a control or marker)
+    #[api(ts = "Record<string, never>")]
+    Leave(Page),
+    /// The clipping volume moved or was sized by its handles (`ClipVolume.handles`): the volume now set
+    Clipvolume(ClipVolume),
 }
