@@ -4,7 +4,7 @@
 
 The `isard-map` package (2.38.1): what it defines itself. Every other method of isard's map and of the objects it gives is called as [the whole API](./api) says, by its name in snake_case.
 
-## `Map(center=(2.35, 46.6), zoom=5, pitch=0, bearing=0, min_zoom=unset, max_zoom=unset, max_pitch=unset, background=unset, orthographic=unset, sky=unset, atmosphere=unset, loading=unset, collisions=unset, terrain=unset, time=unset, sun=unset, body=unset, projection=unset, basemap=unset, hillshade=unset, quality=unset, target_frame_rate=unset, memory=unset, antialias=unset, interactive=unset, gestures=unset, aria_label=unset, preset=unset, assets_url=unset, webgpu_wasm_url=unset, points_wasm_url=unset, tiles3d_wasm_url=unset, vector_tiles_wasm_url=unset, grid_wasm_url=unset, basemap_worker_url=unset, basemap_tile_size=unset, glyphs=unset, workers=unset, worker_url=unset, attribution_control=unset, layers=unset, controls=unset, height='500px', **more)`
+## `Map(center=(2.35, 46.6), zoom=5, pitch=0, bearing=0, min_zoom=unset, max_zoom=unset, max_pitch=unset, background=unset, orthographic=unset, sky=unset, atmosphere=unset, loading=unset, collisions=unset, terrain=unset, time=unset, sun=unset, body=unset, projection=unset, basemap=unset, hillshade=unset, quality=unset, target_frame_rate=unset, memory=unset, antialias=unset, interactive=unset, gestures=unset, aria_label=unset, preset=unset, assets_url=unset, webgpu_wasm_url=unset, points_wasm_url=unset, tiles3d_wasm_url=unset, vector_tiles_wasm_url=unset, grid_wasm_url=unset, basemap_worker_url=unset, glyphs=unset, workers=unset, worker_url=unset, attribution_control=unset, layers=unset, controls=unset, height='500px', **more)`
 
 The map made with the options of `GeoMap.create` (its camera, its settings, what is set at creation only),
 all of France when no camera is given; `height`: the map's in the notebook (CSS); `more`: another
@@ -93,10 +93,6 @@ grid_wasm_url: Where the workers load the grid module from (`isard_grid_bg.wasm`
     by `map.readGrids`), when a bundler does not resolve the default URL. Loaded with the first file
 basemap_worker_url: Where to load the vector basemap worker from, when a bundler does not resolve the default
     URL
-basemap_tile_size: Texture size of the vector basemap's tiles, pixels (default 512: lines and edges sharp at
-    every zoom on a screen of pixel ratio 1). 256: a quarter of the drawing in the workers, of the uploads and
-    of the GPU memory, for lines and edges a little softer between two zoom levels (the tiles are shown 181 to
-    362 CSS pixels wide)
 glyphs: Glyphs of the symbol layers: a URL with `{fontstack}` and `{range}` (MapLibre's glyph format; default
     OpenFreeMap's fonts, Noto Sans). A vector basemap's labels take the glyphs of its style
 workers: Workers decoding 3D Tiles and the model layers' files off the main thread: a count, or false to
