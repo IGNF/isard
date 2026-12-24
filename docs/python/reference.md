@@ -4,7 +4,7 @@
 
 The `isard-map` package (2.38.1): what it defines itself. Every other method of isard's map and of the objects it gives is called as [the whole API](./api) says, by its name in snake_case.
 
-## `Map(center=(2.35, 46.6), zoom=5, pitch=0, bearing=0, min_zoom=unset, max_zoom=unset, max_pitch=unset, background=unset, orthographic=unset, sky=unset, atmosphere=unset, loading=unset, collisions=unset, terrain=unset, time=unset, sun=unset, body=unset, projection=unset, basemap=unset, hillshade=unset, quality=unset, target_frame_rate=unset, memory=unset, antialias=unset, interactive=unset, gestures=unset, aria_label=unset, preset=unset, assets_url=unset, webgpu_wasm_url=unset, points_wasm_url=unset, tiles3d_wasm_url=unset, vector_tiles_wasm_url=unset, grid_wasm_url=unset, basemap_worker_url=unset, basemap_tile_size=unset, glyphs=unset, workers=unset, worker_url=unset, attribution_control=unset, layers=unset, controls=unset, height='500px', **more)`
+## `Map(center=(2.35, 46.6), zoom=5, pitch=0, bearing=0, min_zoom=unset, max_zoom=unset, max_pitch=unset, background=unset, orthographic=unset, sky=unset, atmosphere=unset, loading=unset, collisions=unset, projection=unset, terrain=unset, time=unset, sun=unset, body=unset, basemap=unset, hillshade=unset, quality=unset, target_frame_rate=unset, memory=unset, antialias=unset, interactive=unset, gestures=unset, aria_label=unset, preset=unset, assets_url=unset, webgpu_wasm_url=unset, points_wasm_url=unset, tiles3d_wasm_url=unset, vector_tiles_wasm_url=unset, grid_wasm_url=unset, basemap_worker_url=unset, basemap_tile_size=unset, glyphs=unset, workers=unset, worker_url=unset, attribution_control=unset, layers=unset, controls=unset, height='500px', **more)`
 
 The map made with the options of `GeoMap.create` (its camera, its settings, what is set at creation only),
 all of France when no camera is given; `height`: the map's in the notebook (CSS); `more`: another
@@ -28,6 +28,8 @@ atmosphere: Sky over the plane, seen when the camera is tilted towards the horiz
 loading: How tiles load and show (`LoadingMode`, default 'immediate')
 collisions: What the camera does not go through (`Collisions`), the defaults for what is left out: the relief,
     2 m above it (`{}`)
+projection: The globe, Web Mercator's plane (`'mercator'`) or a projected CRS's (`'EPSG:2154'`…), default
+    'globe'
 terrain: Relief under the basemap: true for the body's terrain model (on the Earth the worldwide Terrain
     Tiles, NASA's on the Moon and Mars), one of the Earth's models by name (`'ign'`: France, RGE ALTI), its
     options, or false (undefined) for none; on another body, its options with a `url`. Network layers are
@@ -42,7 +44,6 @@ sun: The sun casting shadows: the buildings, trees, models, 3D Tiles and the rel
     view's center, fading out away from it, and cost two more depth passes of the solid scene each frame.
     Undefined removes them
 body: The body the map is drawn on (default 'earth'); set at creation
-projection: Default 'globe'
 basemap: The basemap (default 'osm-positron'; 'none' off the Earth)
 hillshade: Opacity of the IGN hillshade over the basemap (France, Géoplateforme), 0 for none (default 0)
 quality: What the map draws less of on a device that cannot keep up (`set_quality`): `'high'` (the default)
