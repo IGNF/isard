@@ -1,13 +1,12 @@
 //! The engine's requests on a pool of threads, through isard's native network (`isard_system::native::Network`: HTTPS,
-//! a cache on disk), answered through the former engine's `Network` port: a request the engine aborts before a thread
+//! a cache on disk), answered as a thread that never waits asks them (`isard_system::native::local::LocalNetwork`): a request the engine aborts before a thread
 //! takes it is never made; each answer wakes the event loop. And the vector tiles' answers shared by the threads that
 //! ask for the same tile at once (`Shared`, a `Fetch` port).
 
 use isard_system::Answer;
 use isard_system::native::Network;
+use isard_system::native::local::{Abort, LocalFuture, LocalNetwork};
 use isard_system::{Fetch, FetchError, Request};
-use isard_wgpu::host::Aborts;
-use isard_wgpu::host::native::{Abort, LocalFuture, Network as EngineNetwork};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -98,7 +97,7 @@ impl Drop for Pending {
     }
 }
 
-impl EngineNetwork for Requests {
+impl LocalNetwork for Requests {
     fn get(
         &self,
         url: &str,

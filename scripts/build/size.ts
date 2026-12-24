@@ -65,7 +65,7 @@ export const BUDGETS = {
   // 716.5 a flat view in a UTM zone: the transverse Mercator, its series around the center (#252)       +3.7
   // 724   shader layers: the page's geometry and WGSL through the engine's pipelines, solid and picked (#254) +7.3
   // 724.6 the WebGL2 fallback's splats sorted in the decoding workers (the order kept in their tile)                       +0.5
-  // 726.8 tiles lifted to the relief's top under them (`select_lifted`): summits rising from under the screen   +2.2
+  // 726.8 tiles lifted to the relief's top under them (the old tile selection): summits rising from under the screen   +2.2
   // 726.9 the vector tiles' lines in the ground's perspective (wider near the eye, narrower far)         +0.1
   // 727.5 labels matched across tiles of other levels (their boxes, their anchors near): no blinking         +0.5
   // 728.4 a view drawn into another target than the canvas (`render_view`: an immersive session's eyes)          +0.7

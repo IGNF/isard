@@ -115,7 +115,7 @@ pub struct Navigation {
     preload: Option<(u64, Camera)>,
     /// The last preload's generation
     preload_generation: u64,
-    /// The highest ground of the relief loaded per tile, what the tiles' selection lifts them to (`select_lifted`)
+    /// The highest ground of the relief loaded per tile, what the tiles' traversal lifts them to
     pub relief_tops: ReliefTops,
     /// The relief's generation the camera last followed (`follow_relief`): finer relief arrived since asks a frame
     relief_followed: u64,

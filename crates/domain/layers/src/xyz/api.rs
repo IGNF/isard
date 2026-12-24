@@ -10,6 +10,7 @@
     class,
     map_layer,
     method = "addRaster",
+    description = "raster",
     options = "RasterOptions",
     deps = "map: GeoMap",
     engine_add = "addRaster",
@@ -18,7 +19,7 @@
     credits = "attribution",
     file = "cartography/raster.api.ts",
     converters = "./raster.ts",
-    types = "types.ts: RasterGrid, RasterMask; util/color.ts: Ramp; geodesy/geodesy.api.ts: CrsLike; cartography/raster.ts: EngineSource"
+    types = "types.ts: RasterMask; util/color.ts: Ramp; geodesy/geodesy.api.ts: CrsLike; cartography/raster.ts: EngineSource"
 )]
 impl RasterLayer {
     /// Its opacity and saturation; a change gives one or both, the other kept
@@ -233,4 +234,20 @@ pub struct NitfOptions {
     pub opacity: Option<f32>,
     /// Credits, HTML
     pub attribution: Option<String>,
+}
+
+/// Tile grid of a raster's URL. 'mercator': Web Mercator (XYZ, WMTS PM), the engine's own. 'equirectangular':
+/// longitudes and latitudes (Plate Carrée, EPSG:4326-like), two 256 px tiles side by side at level 0, rows from the
+/// north (NASA's Trek WMTS, WorldCRS84Quad). A `TileMatrixSet`: the tile matrices of a WMTS in any CRS (Lambert-93…,
+/// `wmtsGrid`, `ogcMapTiles`, `parseTileMatrixSet`), or none for a WMS asked for each tile's box in its CRS. The last
+/// two are planned into Web Mercator tiles by the engine, their source tiles fetched together and drawn by the GPU.
+#[api(union, rename_all = "lowercase")]
+pub enum RasterGrid {
+    /// Web Mercator (XYZ, WMTS PM), the engine's own
+    Mercator,
+    /// Longitudes and latitudes, two tiles side by side at level 0
+    Equirectangular,
+    /// The tile matrices of a WMTS in any CRS
+    #[api(ts = "TileMatrixSet")]
+    Matrices(TileMatrixSet),
 }

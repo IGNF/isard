@@ -9,6 +9,7 @@
     class,
     map_layer,
     method = "addTiles3d",
+    description = "tiles3d",
     options = "Tiles3dOptions",
     deps = "map: GeoMap",
     engine_add = "addTiles3d",
@@ -16,7 +17,7 @@
     values = "engineValues",
     file = "city/tiles3d.api.ts",
     converters = "./tiles3d.ts",
-    types = "types.ts: FeatureColor, FeatureTime; wasm/isard_webgpu.js: Tiles3dStats"
+    types = "wasm/isard_webgpu.js: Tiles3dStats"
 )]
 impl Tiles3dLayer {
     /// How its tiles are refined and drawn; a change gives some of it, the rest kept. Its features are colored again
@@ -38,7 +39,7 @@ impl Tiles3dLayer {
     /// Gaussian splats of one file (a SOG), placed by hand (see `SplatsOptions`): a scene captured in its own axes set
     /// at a position on the globe, turned and scaled; drawn as the splats of 3D Tiles are, blended over the scene; under
     /// `before` if given. A layer of one tile, the file its content and the placement its transform (`city::splats`)
-    #[api(adds, options = "SplatsOptions", convert = "splatsOptions")]
+    #[api(adds, options = "SplatsOptions", convert = "splatsOptions", description = "splats")]
     fn add_splats(options: SplatsOptions) {}
 
     /// A raster layer draped on its meshes, its roofs by default (see `Drape`); undefined: none
@@ -131,7 +132,7 @@ pub struct Tiles3dOptions {
 }
 
 /// How a 3D Tiles layer's tiles are refined and drawn (`Tiles3dLayer.setStyle`)
-#[api(interface, types = "types.ts: FeatureColor, FeatureTime")]
+#[api(interface)]
 pub struct Tiles3dStyle {
     /// Screen-space error (CSS pixels) above which a tile is refined: 16 by default, lower is finer and heavier
     pub max_screen_space_error: f64,
@@ -160,7 +161,7 @@ pub struct Tiles3dStyle {
 /// it); untextured, colored and shaded; picked with their BD TOPO attributes (`cleabs`, `hauteur`, `nature`,
 /// `usage_1`…). A beta: its server answers the pages of a few origins only (the IGN's sites, isard's documentation);
 /// from another, through a proxy (`url`)
-#[api(preset = "batiments3d", options = "Tiles3dOptions")]
+#[api(preset = "batiments3d", entry = "geoplateforme", options = "Tiles3dOptions")]
 pub struct Batiments3d {
     /// The IGN's Bâtiments 3D (France, 3D Tiles 1.1): its tileset
     #[api(
@@ -175,3 +176,7 @@ pub struct Batiments3d {
     #[api(value = "16")]
     pub max_screen_space_error: f64,
 }
+
+/// A feature's color from its properties and its index in its tile (`Tiles3dStyle.featureColor`)
+#[api(callback = "FeatureColor")]
+fn feature_color(#[api(ts = "Record<string, unknown>")] properties: Page, feature: u32) -> Option<String> {}

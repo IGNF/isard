@@ -52,14 +52,14 @@ import { Clock } from './map/clock.ts';
 import { Credits } from './map/credits.ts';
 import { DescriptionState } from './map/description-state.ts';
 import { Effect, type EffectOptions } from './map/effect.ts';
-import { collisionSettings, mapSettings, planeCode } from './map/engine-settings.ts';
 import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
 import { type FollowedLayer, type FollowedWfs, WfsFollow } from './map/follow.ts';
 import { FrameLoop, type Step } from './map/frame-loop.ts';
 import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import type { InScene, SceneHost } from './map/in-scene.ts';
-import { addSpec, type DescribedLayer, type LayerSpec, type Loaded, loadAll, loadSpec } from './map/layer-spec.ts';
+import { addSpec, type LayerSpec } from './map/layer-descriptions.api.ts';
+import { type DescribedLayer, type Loaded, loadAll, loadSpec } from './map/layer-spec.ts';
 import { mapModule } from './map/module.ts';
 import { OverlayHost } from './map/overlay-host.ts';
 import { type QualitySettings, QualityWatch, qualitySettings, startLevel } from './map/quality.ts';
@@ -70,7 +70,7 @@ import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/x
 import { GeoMapApi } from './map.api.ts';
 import { GroundLayer, type GroundOptions } from './relief/ground.ts';
 import { setServicesUrl } from './services/module.ts';
-import { atmosphereSettings, type Settings, terrainSettings } from './settings.ts';
+import { mapSettings, planeCode, type Settings, terrainSettings } from './settings.ts';
 import type {
   FlowField,
   FollowWfsOptions,
@@ -81,15 +81,13 @@ import type {
   MapDescription,
 } from './types.api.ts';
 import type {
-  AtmosphereOptions,
   Basemap,
   ClipVolume,
-  Collisions,
   FeatureHit,
+  Filled,
   FollowOptions,
   GeoMapOptions,
   Gestures,
-  LoadingMode,
   LonLat,
   MapEvents,
   MapGpuTimings,
@@ -116,7 +114,7 @@ import { onRequestRules, sendRules } from './util/requests.ts';
 import { LayerRank, MapChange, MapModel } from './wasm/isard_map.js';
 import type { Camera, Engine, LabelAtlases, PickHit, RasterLayerStats } from './wasm/isard_webgpu.js';
 
-export type { LayerSpec } from './map/layer-spec.ts';
+export type { LayerSpec } from './map/layer-descriptions.api.ts';
 
 /** Where a map of the Earth opens without a camera given: Saint-Mandé, the IGN's home, its streets in view; of another
  * body, all of it */
@@ -563,6 +561,7 @@ export class GeoMap extends GeoMapApi {
     this.lostAtlases = undefined;
     this.#engine.free();
     this.#engine = engine;
+    this.sendSettings();
     if (atlases) engine.adoptAtlases(atlases);
     // The vector basemaps' sprites, after the atlases: those the old engine handed over keep their places
     this.icons.attach(engine);
@@ -805,49 +804,11 @@ export class GeoMap extends GeoMapApi {
     return this.engines.geoidHeight(lon, lat);
   }
 
-  /** Sky over the plane and the fog of the ground (see `GeoMapOptions.atmosphere`); undefined to remove them */
-  setAtmosphere(options: AtmosphereOptions | undefined): void {
-    this.settings.atmosphere = atmosphereSettings(options);
-    this.engine.setAtmosphere(this.settings.atmosphere);
-    this.requestRender();
-  }
-
   setProjection(projection: Projection): void {
     this.settings.globe = projection === 'globe';
     this.settings.plane = planeCode(projection);
     this.engine.setGlobe(this.settings.globe);
     this.engine.setPlane(this.settings.plane);
-    this.requestRender();
-  }
-
-  /** What the camera does not go through (see `GeoMapOptions.collisions`), the defaults for what is left out: `{}`
-   * for the relief alone, 2 m under the eye */
-  setCollisions(collisions: Collisions): void {
-    const { ground, buildings, clearance } = collisionSettings(collisions);
-
-    this.settings.collisions = { ground, buildings, clearance };
-    this.engine.setCollisions(ground, buildings, clearance);
-    this.requestRender();
-  }
-
-  /** Seen through parallel rays, or in perspective (see `GeoMapOptions.orthographic`) */
-  setOrthographic(orthographic: boolean): void {
-    this.settings.orthographic = orthographic;
-    this.engine.setOrthographic(orthographic);
-    this.requestRender();
-  }
-
-  /** How tiles load and show (see `LoadingMode`) */
-  setLoading(mode: LoadingMode): void {
-    this.settings.loading = mode;
-    this.engine.setImmediateLoading(mode === 'immediate');
-    this.requestRender();
-  }
-
-  /** Space behind the globe (stars, atmosphere halo) */
-  setSky(enabled: boolean): void {
-    this.settings.sky = enabled;
-    this.engine.setSky(enabled);
     this.requestRender();
   }
 
@@ -1131,17 +1092,6 @@ export class GeoMap extends GeoMapApi {
     return { layer, index: hit.index, ...(hit.node !== undefined && { node: hit.node }), feature };
   }
 
-  /** Screen point (CSS pixels) of a position on the ground (the relief), or `height` metres above it, undefined
-   * behind the camera */
-  project(lonLat: LonLat, height = 0): Point | undefined {
-    return this.engine.project(lonLat[0], lonLat[1], height);
-  }
-
-  /** Position under a screen point (CSS pixels), undefined above the horizon */
-  unproject(point: Point): LonLat | undefined {
-    return this.engine.ground(point[0], point[1]);
-  }
-
   /** Coordinates in `crs` (metres of a projected CRS: easting, northing) under a screen point (CSS pixels), by default
    * in the map's own projection (`projection: 'EPSG:2154'`, `'EPSG:5490'`), else Web Mercator's (EPSG:3857); undefined
    * above the horizon */
@@ -1173,7 +1123,7 @@ export class GeoMap extends GeoMapApi {
   }
 
   /** The camera's gestures now (`Gestures`): each one on or off, their speeds */
-  getGestures(): Required<Gestures> {
+  getGestures(): Filled<Gestures> {
     return this.interaction?.gestures ?? { ...DEFAULT_GESTURES, ...NO_GESTURES };
   }
 
@@ -1192,14 +1142,6 @@ export class GeoMap extends GeoMapApi {
     const hit = this.engine.surface(point[0], point[1]);
 
     return hit && { lonLat: [hit[0], hit[1]], height: hit[2] };
-  }
-
-  /** The height above the relief, in metres, of the top of what stands at a position: a roof, a mesh, 0 on the bare
-   * ground; undefined where nothing of the last frame is there, or until measured: the scene is drawn looking down at
-   * it after a frame and read back a frame or two later, the answer kept and measured again every 250 ms at most (ask
-   * again on the next `render` event) */
-  surfaceAt(lonLat: LonLat): number | undefined {
-    return this.engine.surfaceAt(lonLat[0], lonLat[1]);
   }
 
   // ── Overlays and controls ──

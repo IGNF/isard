@@ -392,7 +392,7 @@ const moduleOf = (fakes: typeof pointsWasm) => ({
 });
 mock.module('../../src/wasm/isard_potree.js', () => moduleOf(potreeWasm));
 
-// The decoding jobs a page without workers loads by URL (`decoder.page.js`, a file the build makes beside the module):
+// The tasks a page without workers loads by URL (`decoder.page.js`, a file the build makes beside the module):
 // here, their source
 Bun.plugin({
   name: 'decoder.page.js',

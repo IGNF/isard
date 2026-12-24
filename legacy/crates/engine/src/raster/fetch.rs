@@ -265,7 +265,7 @@ impl Downloads for HostDownloads<'_> {
     }
 
     fn unreadable(&self, why: String) -> Fetch {
-        host::Platform::warn(&format!("isard: the relief: {why}"));
+        host::warn(&format!("isard: the relief: {why}"));
         Fetch::Transient
     }
 }

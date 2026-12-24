@@ -581,7 +581,33 @@ impl StreetWindLayer {
     }
 }
 
-impl isard_map::map::layers::Layer for StreetWindLayer {}
+impl isard_map::map::layer::Layer for StreetWindLayer {
+    type Altitudes = crate::relief::kept::KeptAltitudes;
+
+    // Its flow's trails; a square being solved keeps the map from idling
+    fn update(&mut self, frame: &crate::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
+        self.flow.trails.prepare(frame);
+
+        self.solving()
+    }
+
+    fn list(
+        &self,
+    ) -> Option<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    )> {
+        Some((self.flow.trails.list(), &self.flow.trails))
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+}
 
 /// A field of no value at Mercator (`x`, `y`): no particle is born there nor moves (the map idles)
 fn no_field(x: f64, y: f64) -> FlowField {

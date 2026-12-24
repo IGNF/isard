@@ -5,7 +5,6 @@
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use isard_engine::layer::SceneLayer;
 use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::draw::DrawList;
 use isard_layers::labels::features::{Labelling, label_features};
@@ -13,6 +12,7 @@ use isard_layers::labels::glyphs;
 pub use isard_layers::labels::layer::SymbolLayer as SceneSymbols;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::sprites::{Sheet, Sprite};
+use isard_map::map::layer::Layer as MapLayer;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
@@ -41,7 +41,7 @@ isard_engine::delegate_state!(SymbolLayer, scene);
 impl Layer for SymbolLayer {
     // Its labels fading: a frame asked for through the page
     fn prepare(&mut self, frame: &Frame) -> bool {
-        if SceneLayer::prepare(&mut self.scene, &frame.scene()) {
+        if MapLayer::update(&mut self.scene, &frame.scene(), &frame.loading()) {
             (self.redraw)();
         }
 
@@ -49,15 +49,15 @@ impl Layer for SymbolLayer {
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        Some((SceneLayer::list(&self.scene).0, &self.scene))
+        MapLayer::list(&self.scene)
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        Some(SceneLayer::list(&self.scene))
+        MapLayer::list(&self.scene)
     }
 
     fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        SceneLayer::stages(&self.scene)
+        MapLayer::stages(&self.scene)
     }
 }
 

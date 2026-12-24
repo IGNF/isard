@@ -13,8 +13,9 @@ import { LayerOrder } from '../bind/layers.ts';
 import { isLiveOption, LIVE_OPTIONS } from '../map/live-options.ts';
 import { GeoMap } from '../map.ts';
 import type { GeoMapOptions, LonLat, MapEvents, ViewshedOptions } from '../types.ts';
+import { defined } from '../util/defined.ts';
 import type { Camera } from '../wasm/isard_webgpu.js';
-import { type Binding, defined, MapContext } from './context.ts';
+import { type Binding, MapContext } from './context.ts';
 
 /** The props of the map's events: `onClick` for 'click', `onMoveEnd` for 'moveend'… */
 export interface MapEventProps {

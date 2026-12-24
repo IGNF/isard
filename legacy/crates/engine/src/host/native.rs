@@ -1,9 +1,8 @@
-//! The native host: a monotonic clock (`Instant`), the engine's tasks run on the application's thread when it calls
-//! `run_tasks` (in its event loop, or until the map is loaded), its messages on the standard error, the network the
-//! application gives (`set_network`: it answers later, so that an application can run it on threads of its own), the
-//! images decoded on isard's decoding threads (`isard_system::native::images`, given with the application's wake by
-//! `set_images`), the tiles it draws itself (`Tiles`, `Caps`). The renderer draws the map into a window or headless
-//! (`isard-wgpu`'s `Engine::windowed`, `Engine::headless`).
+//! The native host of a raster source: the network the application gives (`set_network`: an
+//! `isard_system::native::local::LocalNetwork`, which answers later), the images decoded on isard's decoding threads
+//! (`isard_system::native::images`, given with the application's wake by `set_images`), the tiles it draws itself
+//! (`Tiles`, `Caps`), the files read in place through the network (archives, NITF, COG). The tasks, the clock and
+//! the console are `isard_system`'s (`native::local`, `native::console`).
 
 use super::{Aborts, DecodedImage, DrawsTiles, Fetch, GivesGrid, Host, TileRequest};
 use isard_layers::relief::SIDE;
@@ -11,19 +10,13 @@ use isard_layers::xyz::archive::{self, ArchivedTile};
 use isard_layers::xyz::nitf::{self, NitfTile};
 pub use isard_map::camera::tiles::TileId;
 pub use isard_system::native::images::{Image, Images};
+use isard_system::native::local::{Abort, LocalFetch, LocalFuture, LocalNetwork};
 use isard_system::{Answer, DecodeSize, Decoded, ImageDecode};
-use std::cell::{Cell, RefCell};
-use std::io::Write;
-use std::pin::Pin;
+use std::cell::RefCell;
 use std::rc::Rc;
-use std::task::{Context, Poll, Waker};
-use std::time::Instant;
 
 /// The native host
 pub struct Native;
-
-/// A task or an answer on its way, on this thread
-pub type LocalFuture<T> = Pin<Box<dyn Future<Output = T>>>;
 
 impl DecodedImage for Image {
     fn size(&self) -> (u32, u32) {
@@ -37,21 +30,17 @@ impl DecodedImage for Image {
     }
 }
 
-/// The abort of a request: its future checks it (`Aborts::aborted`)
-#[derive(Clone, Default)]
-pub struct Abort(Rc<Cell<bool>>);
-
 impl Aborts for Abort {
     fn start() -> Option<Self> {
         Some(Self::default())
     }
 
     fn abort(&self) {
-        self.0.set(true);
+        Self::abort(self);
     }
 
     fn aborted(&self) -> bool {
-        self.0.get()
+        Self::aborted(self)
     }
 }
 
@@ -107,32 +96,15 @@ fn sized(image: Image, size: u32) -> Result<Image, Fetch> {
     }
 }
 
-/// The network: what a request by URL gets, a whole answer (`isard_system::Answer`: its status, its body, a 429's
-/// `Retry-After`)
-pub trait Network {
-    /// The answer to a GET of `url`, its status and body; None for a network error. `range`: its bytes from the
-    /// start to the end of the range only (an HTTP range request, 206 when the server takes it: a point cloud's head,
-    /// pages and nodes); `reload`: past any cache
-    fn get(
-        &self,
-        url: &str,
-        range: Option<std::ops::Range<u64>>,
-        reload: bool,
-        abort: &Abort,
-    ) -> LocalFuture<Option<Answer>>;
-}
-
 thread_local! {
     /// The application's network (`set_network`)
-    static NETWORK: RefCell<Option<Rc<dyn Network>>> = const { RefCell::new(None) };
+    static NETWORK: RefCell<Option<Rc<dyn LocalNetwork>>> = const { RefCell::new(None) };
     /// The images' decoding threads (`set_images`)
     static IMAGES: RefCell<Option<Images>> = const { RefCell::new(None) };
-    /// The engine's tasks on this thread (`spawn`), run by `run_tasks`
-    static TASKS: RefCell<Vec<LocalFuture<()>>> = const { RefCell::new(Vec::new()) };
 }
 
 /// The network the requests by URL go through; none: such tiles are missing
-pub fn set_network(network: Option<Rc<dyn Network>>) {
+pub fn set_network(network: Option<Rc<dyn LocalNetwork>>) {
     NETWORK.with(|n| *n.borrow_mut() = network);
 }
 
@@ -147,23 +119,6 @@ fn images() -> Option<Images> {
     IMAGES.with(|i| i.borrow().clone())
 }
 
-/// Runs the engine's tasks as far as they go now (tiles arrived, timers due), each task polled once: tasks they
-/// started run at the next call. The tasks left
-pub fn run_tasks() -> usize {
-    let mut tasks = TASKS.with(RefCell::take);
-    let mut context = Context::from_waker(Waker::noop());
-
-    tasks.retain_mut(|task| task.as_mut().poll(&mut context).is_pending());
-    TASKS.with(|t| {
-        let mut started = t.borrow_mut();
-
-        tasks.append(&mut started);
-        *started = tasks;
-
-        started.len()
-    })
-}
-
 /// An image of a file (a model's texture: PNG, JPEG…) decoded at its own size, straight alpha; None if it cannot be
 /// read
 pub async fn decode_file_image(bytes: Vec<u8>) -> Option<Image> {
@@ -172,32 +127,11 @@ pub async fn decode_file_image(bytes: Vec<u8>) -> Option<Image> {
     Some(decoded.image)
 }
 
-/// The application's network as the `Fetch` port, its requests given up with `abort`: what reads a tile of a file
-/// (`isard_layers::xyz::archive`) asks the ranges of the file through it
-struct NetworkFetch<'a> {
-    network: Rc<dyn Network>,
-    abort: &'a Abort,
-}
-
-impl isard_system::Fetch for NetworkFetch<'_> {
-    type Body = Vec<u8>;
-
-    async fn fetch(&self, request: &isard_system::Request) -> Result<Option<Vec<u8>>, isard_system::FetchError> {
-        let Answer { status, body, .. } = self
-            .network
-            .get(&request.url, request.range.clone(), request.reload, self.abort)
-            .await
-            .ok_or_else(|| isard_system::FetchError::Network("no answer".to_owned()))?;
-
-        Ok(isard_system::ports::fetch::has_body(status)?.then_some(body))
-    }
-}
-
 /// What a tile's file is read through: the application's network given up with the tile's abort, at the tile's
 /// priority
-fn file_fetch<'a>(request: &'a TileRequest<'_>) -> Result<(NetworkFetch<'a>, isard_system::Priority), Fetch> {
+fn file_fetch<'a>(request: &'a TileRequest<'_>) -> Result<(LocalFetch<'a>, isard_system::Priority), Fetch> {
     let network = NETWORK.with(|n| n.borrow().clone()).ok_or(Fetch::Missing)?;
-    let fetch = NetworkFetch {
+    let fetch = LocalFetch {
         network,
         abort: request.abort,
     };
@@ -235,7 +169,7 @@ async fn nitf_tile(request: &TileRequest<'_>, tile: &NitfTile<'_>) -> Result<Vec
 
 /// A file that could not be read: said, and worth a retry
 fn unreadable(url: &str, error: &str) -> Fetch {
-    <Native as Host>::warn(&format!("isard: {url}: {error}"));
+    super::warn(&format!("isard: {url}: {error}"));
     Fetch::Transient
 }
 
@@ -262,7 +196,7 @@ async fn open_cog(
     use isard_layers::xyz::cog;
 
     let abort = <Abort as Aborts>::start().ok_or(Fetch::Transient)?;
-    let fetch = NetworkFetch {
+    let fetch = LocalFetch {
         network: NETWORK.with(|n| n.borrow().clone()).ok_or(Fetch::Missing)?,
         abort: &abort,
     };
@@ -317,38 +251,6 @@ impl Host for Native {
     type TileLoader = TileLoader;
     type SourceGrid = crate::raster::GridSource;
     type Decoders = ();
-
-    fn now() -> f64 {
-        thread_local! {
-            static START: Instant = Instant::now();
-        }
-
-        START.with(|start| start.elapsed().as_secs_f64() * 1000.0)
-    }
-
-    fn sleep(ms: f64) -> impl Future<Output = ()> + 'static {
-        let until = Self::now() + ms;
-
-        std::future::poll_fn(move |_| {
-            if Self::now() >= until {
-                Poll::Ready(())
-            } else {
-                Poll::Pending
-            }
-        })
-    }
-
-    fn spawn(task: impl Future<Output = ()> + 'static) {
-        TASKS.with(|t| t.borrow_mut().push(Box::pin(task)));
-    }
-
-    fn warn(message: &str) {
-        let _ = writeln!(std::io::stderr(), "warning: {message}");
-    }
-
-    fn error(message: &str) {
-        let _ = writeln!(std::io::stderr(), "error: {message}");
-    }
 
     async fn fetch_encoded_image(request: &TileRequest<'_>, blank: &[(u32, u64)]) -> Result<Vec<u8>, Fetch> {
         let body = if let Some(tile) = ArchivedTile::of_url(request.url) {
@@ -451,18 +353,5 @@ impl Host for Native {
 
     async fn fetch_bytes(request: &TileRequest<'_>) -> Result<Vec<u8>, Fetch> {
         get(request).await
-    }
-}
-
-/// Runs a future to its end on this thread: the device's requests, which a native backend answers at once
-pub fn block_on<F: Future>(future: F) -> F::Output {
-    let mut future = std::pin::pin!(future);
-    let mut context = Context::from_waker(Waker::noop());
-
-    loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
-            return output;
-        }
-        std::thread::yield_now();
     }
 }

@@ -4,25 +4,25 @@
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use crate::render::layers::network::NetworkLayer;
-use isard_engine::layer::SceneLayer;
 use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion;
 pub use isard_layers::city::extrusion::ExtrusionLayer;
 use isard_layers::city::roof_of_style;
+use isard_map::map::layer::Layer as MapLayer;
 use wasm_bindgen::prelude::*;
 
 impl Layer for ExtrusionLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
-        SceneLayer::prepare(self, &frame.scene())
+        MapLayer::update(self, &frame.scene(), &frame.loading())
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        Some((SceneLayer::list(self).0, self))
+        MapLayer::list(self)
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        Some(SceneLayer::list(self))
+        MapLayer::list(self)
     }
 }
 

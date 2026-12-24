@@ -3,7 +3,6 @@
 //! what the map tells back (the WFS tiles a view wants). Any backend's engine calls it on its map (wgpu's JavaScript
 //! API, the native application on Metal); the layers are reached as the scene's (`Layers::scene_layer_mut`)
 
-use crate::layer::LayerState;
 use crate::map::LayerSlots;
 use crate::map::{Map, Slot};
 use glam::DVec2;
@@ -18,6 +17,7 @@ use isard_layers::feature_layers::follow::{Follow, FollowWork};
 use isard_layers::feature_layers::sources::wfs::GetFeature;
 use isard_layers::vector_tiles::mesh::TileFills;
 use isard_layers::vector_tiles::packed::Packed;
+use isard_map::map::layer::Layer;
 use isard_rhi::memory::Gpu;
 use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile;
@@ -49,7 +49,7 @@ pub enum Installed {
     Again,
 }
 
-impl<L: LayerState + ?Sized, C> Map<L, C> {
+impl<L: Layer + ?Sized, C> Map<L, C> {
     /// The rules of the style layers of vector tile layer `id`, in drawing order (`isard_layers::vector_tiles::rules`)
     pub fn set_vector_style_layers(&mut self, id: u32, rules: Vec<LayerRule>) {
         if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {

@@ -16,9 +16,9 @@ use super::placed::PlacedThings;
 use super::target::{MapTarget, Picked};
 use super::vectors::{BUILDINGS, LABELS, SharedStyle, VectorLayer};
 use isard_analysis::visibility::viewshed::{Reach, relief_tiles};
-use isard_engine::host::native::{Images, run_tasks, set_images, set_network};
+use isard_engine::host::native::{Images, set_images, set_network};
 use isard_engine::imagery::{ImageryFrame, NewPlace, PanoramaSet, SceneImage};
-use isard_engine::layer::SceneLayer;
+use isard_engine::layer::DynLayer;
 use isard_engine::map::{FrameHooks, LayerSlots, Layers, Map, Slot, Step};
 use isard_engine::models::HeldModels;
 use isard_engine::probe::{Probe, SIDE, Solid};
@@ -46,6 +46,7 @@ use isard_rhi::memory::{Gpu, Image, ImageSource, TargetFormat};
 use isard_scene::backdrop::Backdrop;
 use isard_scene::depth_copy::{DepthCopy, Due};
 use isard_scene::shadows::{Shadows, Sun};
+use isard_system::native::local::run_tasks;
 use isard_system::native::{Network, cache_folder};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
@@ -74,11 +75,11 @@ const CLEAR: [f64; 4] = {
 /// The source tiles kept in memory for the levels cut from them (the application's, as on wgpu)
 const SOURCE_TILES: usize = 64;
 
-/// The map's engine on Metal: its layers the scene's (`SceneLayer`), nothing of the backend's beside a raster's tiles
+/// The map's engine on Metal: its layers the map's as they are (`DynLayer`), nothing of the backend's beside a raster's tiles
 use isard_layers::fields::layer::FlowLayer;
 use isard_layers::fields::street_wind::StreetWindLayer;
 
-type MetalMap = Map<dyn SceneLayer, ()>;
+type MetalMap = Map<DynLayer, ()>;
 
 /// The map's view, basemap and cache, as the command line asks
 pub struct Options {
@@ -1141,13 +1142,17 @@ fn scene_lists<'a>(
                     columns: None,
                 };
 
-                layers.extend(layer.stages().into_iter().chain(std::iter::once(layer.list())).map(
-                    |(list, resources)| Listed {
-                        list,
-                        resources,
-                        layering,
-                    },
-                ));
+                layers.extend(
+                    layer
+                        .stages()
+                        .into_iter()
+                        .chain(layer.list())
+                        .map(|(list, resources)| Listed {
+                            list,
+                            resources,
+                            layering,
+                        }),
+                );
             }
             _ => {}
         }
@@ -1496,7 +1501,7 @@ impl Drawing {
         let layers: Vec<_> = slots
             .iter()
             .filter_map(|&(_, slot)| match map.layers.get(slot) {
-                Some((_, Slot::Layer(layer))) => Some(layer.list()),
+                Some((_, Slot::Layer(layer))) => layer.list(),
                 _ => None,
             })
             .collect();
@@ -1593,8 +1598,8 @@ struct Hooks<'a> {
     moving: bool,
 }
 
-impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
-    fn place_labels(&mut self, map: &MetalMap, layers: &mut Layers<dyn SceneLayer, ()>) {
+impl FrameHooks<DynLayer, ()> for Hooks<'_> {
+    fn place_labels(&mut self, map: &MetalMap, layers: &mut Layers<DynLayer, ()>) {
         let relief = map
             .terrain
             .as_ref()
@@ -1609,12 +1614,7 @@ impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
         );
     }
 
-    fn prepare_layer(
-        &mut self,
-        map: &MetalMap,
-        layer: &mut (dyn SceneLayer + 'static),
-        drape: Option<&RasterSource<()>>,
-    ) -> bool {
+    fn prepare_layer(&mut self, map: &MetalMap, layer: &mut DynLayer, drape: Option<&RasterSource<()>>) -> bool {
         let frame = isard_scene::Frame {
             gpu: self.gpu,
             camera: isard_map::camera::visible::layer_camera(&map.nav.camera, self.view),
@@ -1639,7 +1639,7 @@ impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
         };
 
         // What a layer loading its own tiles reads besides (the 3D Tiles): the map's budgets
-        layer.prepare_loading(&frame, &map.frame_loading(self.moving))
+        layer.update(&frame, &map.frame_loading(self.moving))
     }
 }
 
@@ -1968,7 +1968,7 @@ fn add_point_clouds(drawing: &mut Drawing, urls: &[String], http: isard_system::
 
         if let Err(error) = drawing
             .map
-            .add_point_cloud(gpu, Some(url.clone()), crs, &drawing.redraw)
+            .add_point_cloud(gpu, Some(url.clone()), crs, &drawing.redraw, |layer| Box::new(layer))
         {
             eprintln!("isard-native: the point cloud {url}: {error}");
         }

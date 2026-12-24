@@ -1,0 +1,73 @@
+/**
+ * What a task's function uses of the worker that runs it (`decoding/task-runner.ts`): the wasm modules, each loaded by
+ * its name with the first task that needs it and given the page's request rules for its downloads; the compressed
+ * texture formats the GPU reads; the task's number, its abort signal and its way to answer before its end.
+ */
+
+import { request } from '../util/fetch.ts';
+import { type RequestRules, type RulesTaker, requestRules, sendRules, setRequestRules } from '../util/requests.ts';
+import type { TextureFormats } from '../wasm/isard_ktx2.js';
+import type { TaskModules, TaskResult } from './tasks.ts';
+
+/** A task running: its number, the signal its cancellation aborts, and `more` to answer before its end (an IFC
+ * file's storeys before its last) */
+export interface Running {
+  id: number;
+  signal: AbortSignal;
+  more: (result: TaskResult, transfer: Transferable[]) => void;
+}
+
+/** What a task's function gives: its result (`kept`: the worker keeps something for it until `forget`) and the
+ * buffers and bitmaps to transfer, not copy */
+export type Answer = [result: TaskResult & { kept?: true }, transfer: Transferable[]];
+
+/** A wasm-bindgen module's `init` */
+type Init = (input: { module_or_path: Promise<Response> }) => Promise<unknown>;
+
+const urls: Partial<TaskModules> = {};
+let gpuFormats: TextureFormats = { astc: false, bptc: false, etc: false, s3tc: false };
+/** The modules loaded or loading, and those among them whose downloads follow the page's request rules */
+const loading = new Map<keyof TaskModules, Promise<unknown>>();
+const takers = new Map<keyof TaskModules, RulesTaker>();
+
+/** Where the modules are and what the GPU reads (the `modules` message) */
+export const setModules = (modules: Partial<TaskModules>, formats?: TextureFormats): void => {
+  Object.assign(urls, modules);
+  gpuFormats = formats ?? gpuFormats;
+};
+
+/** The compressed texture formats the GPU reads */
+export const textureFormats = (): TextureFormats => gpuFormats;
+
+/** The URL module `name` is loaded from; empty before the `modules` message */
+export const moduleUrl = (name: keyof TaskModules): string => urls[name] ?? '';
+
+/** Module `name` loaded by `init`, once (a failure is tried again by the next task); `rules`: its exports that take
+ * the page's request rules, given now and each time they change */
+export const moduleReady = (name: keyof TaskModules, init: Init, rules?: RulesTaker): Promise<unknown> => {
+  const known = loading.get(name);
+
+  if (known) return known;
+
+  const loaded = init({ module_or_path: request(moduleUrl(name)) }).then(() => {
+    if (rules) sendRules(rules, requestRules());
+  });
+
+  loading.set(name, loaded);
+  if (rules) takers.set(name, rules);
+  loaded.catch(() => loading.delete(name));
+
+  return loaded;
+};
+
+/** The page's request rules changed (the `requests` message): this worker's own requests and its loaded modules'
+ * downloads follow them */
+export const rulesChanged = (rules: RequestRules): void => {
+  setRequestRules(rules);
+  takers.forEach((taker, name) => {
+    loading.get(name)?.then(
+      () => sendRules(taker, rules),
+      () => undefined,
+    );
+  });
+};

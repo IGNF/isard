@@ -1,12 +1,14 @@
 //! The browser's ports, from a page or a worker alike: `fetch` with the page's request rules (`rules`), `setTimeout`,
-//! `createImageBitmap` (`images`). A request is aborted by its caller's `AbortSignal`, past its `Timeout`, or when its future is dropped.
+//! `performance.now()`, `createImageBitmap` (`images`), the console (`console`), the page's task host (`tasks`). A request is aborted by its caller's `AbortSignal`, past its `Timeout`, or when its future is dropped.
 //!
 //! No Rust closure is handed to the browser to call later: the timers call the `AbortController`'s own `abort`, bound
 //! to it, so that nothing of this module's instance is called once the module is started again after a trap
 //! (`__wbg_reset_state`); the caller then aborts the requests in progress through its signal.
 
+pub mod console;
 pub mod images;
 pub mod rules;
+pub mod tasks;
 
 use crate::ports::clock::Clock;
 use crate::ports::fetch::{Fetch, FetchError, IntoBytes, Priority, Request, has_body};
@@ -161,7 +163,19 @@ impl Fetch for Browser {
     }
 }
 
+thread_local! {
+    /// The page's or the worker's high-resolution clock, looked up once
+    static PERFORMANCE: Option<web_sys::Performance> = js_sys::Reflect::get(&js_sys::global(), &JsValue::from_str("performance"))
+        .ok()
+        .and_then(|performance| performance.dyn_into().ok());
+}
+
 impl Clock for Browser {
+    /// `performance.now()`; the date's milliseconds where there is none
+    fn now(&self) -> f64 {
+        PERFORMANCE.with(|p| p.as_ref().map_or_else(js_sys::Date::now, web_sys::Performance::now))
+    }
+
     async fn sleep(&self, duration: Duration) {
         let promise = js_sys::Promise::new(&mut |resolve, _| {
             set_timeout(resolve.as_ref(), millis(duration) as i32);

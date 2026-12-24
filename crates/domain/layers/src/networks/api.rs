@@ -9,6 +9,7 @@
     class,
     map_layer,
     method = "addNetwork",
+    description = "network",
     options = "NetworkOptions",
     deps = "map: GeoMap",
     engine_add = "addNetwork",

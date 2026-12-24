@@ -35,12 +35,12 @@ pub use fetch::Pixels;
 pub use isard_layers::relief::{terrain_geoid, terrain_levels};
 
 use crate::host::{Abort, Aborts, DecodedImage, Fetch, TileLoader};
-use crate::loading::LoadingProfile as Loading;
 use blank::Blank;
 use isard_core::raster::TILE;
 use isard_core::raster::mask::{Cover, Mask};
 use isard_graphic_engine::renderer::ground::{Clock, GroundSource, Look};
 use isard_graphic_engine::renderer::pages::Sample;
+use isard_graphic_engine::streaming::budgets::LoadingProfile as Loading;
 use isard_layers::relief::altitudes as relief;
 use isard_layers::xyz::reprojection::{Matrix, Plan, Reprojection, SourceCrs};
 use isard_layers::xyz::{download, template};
@@ -250,7 +250,7 @@ pub struct DrawContext<'a> {
     pub now: f64,
     /// When the frame's uploads to the GPU stop (ms, `host::now`'s clock; `Map::uploads_until`)
     pub uploads_until: f64,
-    /// The highest ground of the relief per tile (`tiles::select_lifted`)
+    /// The highest ground of the relief per tile
     pub relief_tops: isard_map::camera::tiles::ReliefTops,
 }
 

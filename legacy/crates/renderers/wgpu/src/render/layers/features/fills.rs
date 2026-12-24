@@ -3,10 +3,10 @@
 
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, Layer};
-use isard_engine::layer::SceneLayer;
 use isard_graphic_engine::renderer::draw::{DrawList, Pass};
 use isard_graphic_engine::scene::shapes::Polygons;
 pub use isard_layers::feature_layers::fills::FillLayer as SceneFills;
+use isard_map::map::layer::Layer as MapLayer;
 use wasm_bindgen::prelude::*;
 
 /// The scene's fill layer (which it derefs to)
@@ -32,19 +32,19 @@ isard_engine::delegate_state!(FillLayer, scene);
 
 impl Layer for FillLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
-        SceneLayer::prepare(&mut self.scene, &frame.scene())
+        MapLayer::update(&mut self.scene, &frame.scene(), &frame.loading())
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        Some((SceneLayer::list(&self.scene).0, &self.scene))
+        MapLayer::list(&self.scene)
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        Some(SceneLayer::list(&self.scene))
+        MapLayer::list(&self.scene)
     }
 
     fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        SceneLayer::stages(&self.scene)
+        MapLayer::stages(&self.scene)
     }
 
     /// On flat ground: over the relief its fills are in the ground's pages, picked on the CPU (`pick_ground`)

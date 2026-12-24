@@ -3,17 +3,17 @@
 //! through the renderer's `encode`. Its file is loaded by the map's model tasks (`isard_layers::city::models::file`,
 //! the `Tasks` port): natively by the application's threads, which download and decode it, its images then decoded by
 //! the application's decoder; in a browser by the page's decoding workers (Draco and KTX2 decoded there, its images by
-//! the browser), which hand it back through `modelArrived`. Its images are made textures of the GPU's memory, mipmapped.
+//! the browser), which hand it back through `taskArrived`. Its images are made textures of the GPU's memory, mipmapped.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use isard_engine::layer::SceneLayer;
 use isard_engine::map::Slot;
 use isard_engine::models::HeldModels;
 use isard_graphic_engine::renderer::draw::DrawList;
 use isard_layers::city::models::paths::Path;
 use isard_layers::city::models::{Animation, Glow, Highlight, Instance, ModelLayer};
 use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
+use isard_map::map::layer::Layer as MapLayer;
 use std::cell::RefCell;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -192,19 +192,19 @@ isard_engine::delegate_state!(ModelFileLayer, scene);
 impl Layer for ModelFileLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         self.receive(frame);
-        SceneLayer::prepare(&mut self.scene, &frame.scene()) || self.loading
+        MapLayer::update(&mut self.scene, &frame.scene(), &frame.loading()) || self.loading
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        Some((SceneLayer::list(&self.scene).0, &self.scene))
+        MapLayer::list(&self.scene)
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        Some(SceneLayer::list(&self.scene))
+        MapLayer::list(&self.scene)
     }
 
     fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        SceneLayer::stages(&self.scene)
+        MapLayer::stages(&self.scene)
     }
 }
 
@@ -212,11 +212,11 @@ impl Layer for ModelFileLayer {
 impl Engine {
     /// A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF
     /// binary, or a COLLADA document (`format` `"collada"`, its textures next to it), loaded by the map's model tasks
-    /// (`setModelTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);
+    /// (`setTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);
     /// `altitude_reference` `"sea"`: their altitudes above the ellipsoid, else above the relief. `built_in`: a model
     /// isard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a
     /// tree's `colors` its trunk's then its crown's (linear RGBA; not numbers: its own). A model that fails to load or decode, or a format or
-    /// a built-in model not known, leaves the layer empty. This export and `ModelTaskHost.start`, with their
+    /// a built-in model not known, leaves the layer empty. This export and `TaskHost.start`, with their
     /// `format` as a string, leave the legacy engine with slice 8 (the engine and the map, `docs/contribute/target.md`)
     #[wasm_bindgen(js_name = addModels)]
     #[expect(
@@ -400,111 +400,12 @@ impl Engine {
 }
 
 #[cfg(target_arch = "wasm32")]
-#[wasm_bindgen]
-extern "C" {
-    /// The page's side of the model tasks (`setModelTasks`): its decoding workers
-    pub type ModelTaskHost;
-
-    /// Loads the model file at `url`, in `format` (`"glb"`, `"collada"`, `"ifc"`), for layer `layer` as the worker pool's
-    /// request `request`
-    #[wasm_bindgen(method)]
-    fn start(this: &ModelTaskHost, layer: u32, request: u32, url: &str, format: &str);
-
-    /// The worker pool's request `request` is no longer wanted: aborted
-    #[wasm_bindgen(method)]
-    fn cancel(this: &ModelTaskHost, request: u32);
-
-    /// The model of the worker pool's request `request` is let go (its layer removed, or the engine freed): what the
-    /// worker keeps for it goes too (an IFC file kept open for its elements' properties)
-    #[wasm_bindgen(method)]
-    fn forget(this: &ModelTaskHost, request: u32);
-}
-
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen(typescript_custom_section)]
-const MODEL_TASK_HOST: &str = r#"
-/** The page's side of the model tasks (`setModelTasks`): its decoding workers */
-export interface ModelTaskHost {
-  /** Loads the model file at `url`, in `format`, for layer `layer` as the worker pool's request `request`; the model
-   * given back by `modelArrived` (an IFC file's storey by storey by `ifcStoreyArrived`), or `modelFailed` */
-  start(layer: number, request: number, url: string, format: 'glb' | 'collada' | 'ifc'): void;
-  /** The worker pool's request `request` is no longer wanted: aborted */
-  cancel(request: number): void;
-  /** The model of the worker pool's request `request` is let go (its layer removed, or the engine freed): what the
-   * worker keeps for it goes too (an IFC file kept open for its elements' properties) */
-  forget(request: number): void;
-}
-"#;
-
-/// `Tasks` on the page's decoding workers: each model comes back through the page's own call (`modelArrived`); a
-/// layer's task numbered as one request of the worker pool, which the 3D Tiles share
-#[cfg(target_arch = "wasm32")]
-struct PageModelTasks {
-    host: ModelTaskHost,
-    /// The pool's request of each layer's task, until its layer goes (what the worker keeps for it let go then)
-    requests: std::collections::HashMap<u32, u32>,
-}
-
-#[cfg(target_arch = "wasm32")]
-impl isard_system::Tasks for PageModelTasks {
-    fn broadcast(&mut self, _version: u32, _state: &[u8]) {}
-
-    fn start(&mut self, task: isard_system::Task) {
-        // Written by `ModelFiles::load`: one not read back is a fault of the engine's, said, its layer never arriving
-        let (format, url) = match isard_layers::city::models::file::ModelFormat::read_task_input(&task.input) {
-            Ok(read) => read,
-            Err(e) => return crate::host::error(&e),
-        };
-        let request = isard_system::next_task_id();
-
-        self.requests.insert(task.id, request);
-        self.host.start(task.id, request, url, format.name());
-    }
-
-    fn cancel(&mut self, id: u32) {
-        if let Some(request) = self.requests.remove(&id) {
-            self.host.cancel(request);
-        }
-    }
-
-    fn forget(&mut self, id: u32) {
-        if let Some(request) = self.requests.remove(&id) {
-            self.host.forget(request);
-        }
-    }
-
-    fn finished(&mut self) -> Vec<(u32, isard_system::Output)> {
-        Vec::new()
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen]
 impl Engine {
-    /// Where the model layers' files are loaded: the page's decoding workers, through `host`. Without it a model layer
-    /// stays empty
-    #[wasm_bindgen(js_name = setModelTasks)]
-    pub fn set_model_tasks(&mut self, host: ModelTaskHost) {
-        self.map.model_files.set_host(Box::new(PageModelTasks {
-            host,
-            requests: std::collections::HashMap::new(),
-        }));
-    }
-
-    /// The model of layer `id` a worker decoded (`ModelTaskHost::start`), as the threads hand a model over natively:
+    /// The model of layer `id` a worker decoded (`taskArrived`), as the threads hand a model over natively:
     /// its mesh in words (`Mesh::to_words`), put in the GPU's memory by the next frame. `images`: those of a glTF
     /// binary, prepared by the worker (one per index of the mesh's images: an `ImageBitmap`, a `CompressedTexture`,
     /// or null), closed if the layer is gone; none for a COLLADA document, whose images the browser then decodes
-    #[wasm_bindgen(js_name = modelArrived)]
-    pub fn model_arrived(
-        &mut self,
-        id: u32,
-        words: &[u64],
-        #[wasm_bindgen(
-            unchecked_param_type = "(ImageBitmap | import('./isard_ktx2.js').CompressedTexture | null)[] | undefined"
-        )]
-        images: Option<js_sys::Array>,
-    ) {
+    pub(crate) fn model_arrived(&mut self, id: u32, words: &[u64], images: Option<js_sys::Array>) {
         self.map.model_files.arrived(id);
         let Some(images) = images else {
             return self.words_arrived(id, words, None, true);
@@ -529,20 +430,12 @@ impl Engine {
         (self.redraw)();
     }
 
-    /// One storey of the IFC model of layer `id` the worker meshed (`ModelTaskHost::start`), its primitives in words
+    /// One storey of the IFC model of layer `id` the worker meshed (`taskArrived`), its primitives in words
     /// (`Mesh::to_words`, about the first storey's anchor), added by the next frame to the storeys before it; `storey`
     /// its index in the summary's storeys; `ifc` the summary (`IfcFile.summary`, parsed), with the first storey only:
     /// its place the model's instance when the page gives none, the rest given back by `modelIfc` and `modelFeature`;
     /// `last`: the file's last storey, the layer no longer loading
-    #[wasm_bindgen(js_name = ifcStoreyArrived)]
-    pub fn ifc_storey_arrived(
-        &mut self,
-        id: u32,
-        words: &[u64],
-        storey: u32,
-        #[wasm_bindgen(unchecked_param_type = "IfcSummary | undefined")] ifc: JsValue,
-        last: bool,
-    ) {
+    pub(crate) fn ifc_storey_arrived(&mut self, id: u32, words: &[u64], storey: u32, ifc: JsValue, last: bool) {
         if last {
             self.map.model_files.arrived(id);
         }
@@ -649,12 +542,10 @@ impl Engine {
     }
 }
 
-#[wasm_bindgen]
 impl Engine {
     /// The model of layer `id` could not be loaded or decoded: `message` reported, the layer left empty (nothing said
     /// for a layer removed meanwhile, whose request was aborted)
-    #[wasm_bindgen(js_name = modelFailed)]
-    pub fn model_failed(&mut self, id: u32, message: &str) {
+    pub(crate) fn model_failed(&mut self, id: u32, message: &str) {
         self.map.model_files.arrived(id);
         if let Some(layer) = self.layer_mut::<ModelFileLayer>(id) {
             layer.loading = false;

@@ -70,12 +70,6 @@ export const useMapRedraw = (callback: () => void, type: keyof MapEvents = 'rend
   }, [map, callback]);
 };
 
-/** The entries of an object whose value is defined (`exactOptionalPropertyTypes`) */
-export const defined = <T extends object>(object: T): { [K in keyof T]?: Exclude<T[K], undefined> } =>
-  Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined)) as {
-    [K in keyof T]?: Exclude<T[K], undefined>;
-  };
-
 /** Numbers standing for the values compared by identity in `propsKey`, the next one */
 const identities = { of: new WeakMap<object, number>(), next: 1 };
 

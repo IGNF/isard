@@ -162,7 +162,9 @@ describe('3D layers on the engine on wgpu: one module, 3D Tiles from the start (
     const map = await create({ workers: 2, tiles3dWasmUrl: 'modules/tiles3d.wasm' });
     const [loader] = engineOf(map).last('setTileLoader') ?? [];
 
-    expect(String(Reflect.get(Object(loader), 'tiles3d'))).toContain('modules/tiles3d.wasm');
+    expect(String(Reflect.get(Object(Reflect.get(Object(loader), 'modules')), 'tiles3d'))).toContain(
+      'modules/tiles3d.wasm',
+    );
     // None without workers
     expect(engineOf(await create()).args('setTileLoader')).toEqual([]);
   });

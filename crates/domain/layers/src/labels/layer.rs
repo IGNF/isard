@@ -229,7 +229,47 @@ impl SymbolLayer {
     }
 }
 
-impl isard_map::map::layers::Layer for SymbolLayer {}
+impl isard_map::map::layer::Layer for SymbolLayer {
+    type Altitudes = crate::relief::kept::KeptAltitudes;
+
+    // Its fades stepped to the frame's time, another frame asked while they fade
+    fn update(&mut self, frame: &crate::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
+        Self::prepare(self, frame, frame.now)
+    }
+
+    fn list(
+        &self,
+    ) -> Option<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    )> {
+        Some((Self::list(self), self))
+    }
+
+    fn above_shadows(&self) -> bool {
+        true
+    }
+
+    fn wants_scene_depth(&self) -> bool {
+        self.labels.style.occluded
+    }
+
+    fn commit_placement(&mut self) {
+        self.labels.commit();
+    }
+
+    fn forget_placement(&mut self) {
+        self.labels.forget_placement();
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+}
 
 /// The labels of a vector tile layer's tiles, each tile's kept as it came with its glyphs and icons at their places in
 /// the map's atlases (`tile::in_atlases`), joined into one list for the symbol layer they show in when the tiles drawn

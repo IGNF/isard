@@ -71,6 +71,10 @@
 //! link's pace, which another source on the same server shares; it grows back by one at each content loaded.
 //!
 //! How a content shows once there (its fade-in over what stood in) is the renderer's (`renderer::pages`), not streaming's.
+//!
+//! - `budgets`: the GPU memory the layers' tiles share and what is unloaded past it, how tiles load and show
+
+pub mod budgets;
 
 use crate::spatial::{CHILDREN_IN_CONTENT, CHILDREN_UNKNOWN, HAS_CONTENT, NO_NODE, Node, REFINE_ADD, SpatialTree};
 use glam::{DMat4, DVec3, DVec4};

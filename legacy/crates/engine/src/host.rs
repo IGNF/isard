@@ -1,17 +1,20 @@
-//! What the engine asks of its host, its ports: the time and its tasks (`Host::now`, `sleep`, `spawn`), the console,
-//! the requests and their abort (`Abort`), the raster tiles a request brings (`fetch_encoded_image`, decoded by
-//! `isard_system`'s `ImageDecode` port through `decode_image` and `decode_pixels`; `fetch_bytes`), the tiles an application draws itself
-//! (`TileLoader`), a raster's grid as it gives it (`SourceGrid`), the images copied into textures (`Image`). The surface is the device's (`gpu::Gpu`: a
-//! canvas, a window or a texture).
+//! What the legacy engine still asks of its host. The time, the tasks of the frame's thread and the console are
+//! `isard_system`'s (its `Clock` port, `native::local`, `web::console`, `native::console`), called here for the
+//! platform the crate is built for (`now`, `sleep`, `spawn`, `warn`, `error`). What is left here is a raster source's
+//! (`Host`), which goes with it to `isard_layers::xyz`: the raster tiles a request brings (`fetch_encoded_image`,
+//! decoded by `isard_system`'s `ImageDecode` port through `decode_image` and `decode_pixels`; `fetch_bytes`), the
+//! tiles an application draws itself (`TileLoader`), a raster's grid as it gives it (`SourceGrid`), the images copied
+//! into textures (`Image`).
 //!
-//! Each port is a trait implemented by each host, the host chosen when the crate is built: the browser in WebAssembly
-//! (`web`), the native one elsewhere (`native`). Calls go straight to it (`Platform`), nothing dynamic on a frame's
-//! paths nor in the module. The 3D Tiles loader (`setTileLoader`) is the page's port of the same kind, its decoding
-//! done in the page's workers.
+//! `Host` is implemented by each host, the host chosen when the crate is built: the browser in WebAssembly (`web`),
+//! the native one elsewhere (`native`). Calls go straight to it (`Platform`), nothing dynamic on a frame's paths nor
+//! in the module.
 
 use isard_map::camera::tiles::TileId;
+use isard_system::Clock;
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Duration;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod native;
@@ -68,7 +71,7 @@ pub struct TileRequest<'a> {
     pub urgent: bool,
 }
 
-/// What the engine asks of its host
+/// What a raster source asks of its host
 pub trait Host {
     /// A decoded image, straight alpha
     type Image: DecodedImage;
@@ -84,21 +87,6 @@ pub trait Host {
     /// What reads a decoded image's edges off the page's main thread: the page's decoding workers in a browser
     /// (`setTileLoader`'s pool, none without workers); nothing natively, the decoded pixels at hand
     type Decoders: Clone + Default + 'static;
-
-    /// Milliseconds on a monotonic, sub-millisecond clock: for time budgets within a frame, the tiles' ages, the fades
-    fn now() -> f64;
-
-    /// Resolves after `ms` milliseconds
-    fn sleep(ms: f64) -> impl Future<Output = ()> + 'static;
-
-    /// Runs a task to its end, on this thread
-    fn spawn(task: impl Future<Output = ()> + 'static);
-
-    /// A warning for whoever develops with the engine
-    fn warn(message: &str);
-
-    /// An error for whoever develops with the engine
-    fn error(message: &str);
 
     /// A raster tile's encoded image, its server's answer. An answer of one of the source's `blank` tiles (byte
     /// length, FNV-1a 64: `is_blank`) is no tile
@@ -235,31 +223,43 @@ pub trait GivesGrid {
     fn grid(self) -> Option<crate::raster::GridSource>;
 }
 
-/// Milliseconds on the host's monotonic clock (`Host::now`)
+/// The clock of the platform the crate is built for, on the frame's thread
+#[cfg(target_arch = "wasm32")]
+const fn clock() -> isard_system::web::Browser {
+    isard_system::web::Browser::new(None)
+}
+
+/// The clock of the platform the crate is built for, on the frame's thread
+#[cfg(not(target_arch = "wasm32"))]
+const fn clock() -> isard_system::native::local::Local {
+    isard_system::native::local::Local
+}
+
+/// Milliseconds on a monotonic, sub-millisecond clock: for time budgets within a frame, the tiles' ages, the fades
 #[must_use]
 pub fn now() -> f64 {
-    Platform::now()
+    clock().now()
 }
 
-/// Resolves after `ms` milliseconds (`Host::sleep`)
-pub fn sleep(ms: f64) -> impl Future<Output = ()> + 'static {
-    Platform::sleep(ms)
+/// Resolves after `ms` milliseconds (at once for a time that is not one)
+pub async fn sleep(ms: f64) {
+    let duration = Duration::try_from_secs_f64(ms / 1000.0).unwrap_or_default();
+
+    clock().sleep(duration).await;
 }
 
-/// Runs a task on this thread (`Host::spawn`)
+/// Runs a task to its end, on this thread
 pub fn spawn(task: impl Future<Output = ()> + 'static) {
-    Platform::spawn(task);
+    #[cfg(target_arch = "wasm32")]
+    wasm_bindgen_futures::spawn_local(task);
+    #[cfg(not(target_arch = "wasm32"))]
+    isard_system::native::local::spawn(task);
 }
 
-/// A warning (`Host::warn`)
-pub fn warn(message: &str) {
-    Platform::warn(message);
-}
-
-/// An error (`Host::error`)
-pub fn error(message: &str) {
-    Platform::error(message);
-}
+#[cfg(not(target_arch = "wasm32"))]
+pub use isard_system::native::console::{error, warn};
+#[cfg(target_arch = "wasm32")]
+pub use isard_system::web::console::{error, warn};
 
 /// Whether a tile's body of `length` bytes may be one of a source's blank tiles (byte length, FNV-1a 64): its length
 /// checked first, free, its bytes read and hashed only when it matches (`is_blank`)
@@ -274,17 +274,17 @@ pub fn is_blank(bytes: &[u8], blank: &[(u32, u64)]) -> bool {
     may_be_blank(bytes.len(), blank) && blank.contains(&(bytes.len() as u32, isard_system::fnv1a(bytes)))
 }
 
-/// A tile's response status sorted: missing (204, 404, 410: no tile there), throttled (429, 503), failed (another
-/// status that is not a success)
+/// A tile's response status sorted as the `Fetch` port sorts it (`isard_system::ports::fetch::has_body`): missing
+/// (204, 404, 410: no tile there), throttled (429, 503), failed (another status that is not a success)
 ///
 /// # Errors
 ///
 /// The status is not a success
 pub fn status(code: u16) -> Result<(), Fetch> {
-    match code {
-        204 | 404 | 410 => Err(Fetch::Missing),
-        429 | 503 => Err(Fetch::Throttled),
-        200..=299 => Ok(()),
-        _ => Err(Fetch::Transient),
+    match isard_system::ports::fetch::has_body(code) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(Fetch::Missing),
+        Err(error) if error.is_throttled() => Err(Fetch::Throttled),
+        Err(_) => Err(Fetch::Transient),
     }
 }

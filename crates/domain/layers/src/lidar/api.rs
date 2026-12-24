@@ -12,6 +12,7 @@
     class,
     map_layer,
     method = "addPointCloud",
+    description = "pointcloud",
     options = "PointCloudOptions",
     deps = "map: GeoMap",
     engine_add = "addPointCloud",
@@ -120,7 +121,7 @@ pub struct VirtualPointCloud {
 
 /// The IGN's `LiDAR HD` (France, COPC tiles on the Géoplateforme), ready for `map.addPointCloud`: its tiles in view
 /// opened as the camera moves, colored by class, shaded by Eye-Dome Lighting
-#[api(preset = "lidarHd", options = "PointCloudOptions")]
+#[api(preset = "lidarHd", entry = "geoplateforme", options = "PointCloudOptions")]
 pub struct LidarHd {
     /// The IGN's `LiDAR HD` as the files of a point cloud cut in tiles (`PointCloudOptions.files`)
     #[api(value = "{ lidarHd: true } as const", constant = "lidarHdFiles")]

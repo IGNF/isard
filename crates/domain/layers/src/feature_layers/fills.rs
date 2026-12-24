@@ -241,7 +241,68 @@ impl FillLayer {
     }
 }
 
-impl isard_map::map::layers::Layer for FillLayer {}
+impl isard_map::map::layer::Layer for FillLayer {
+    type Altitudes = crate::relief::kept::KeptAltitudes;
+
+    fn update(&mut self, frame: &crate::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
+        Self::prepare(self, frame);
+
+        false
+    }
+
+    fn list(
+        &self,
+    ) -> Option<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    )> {
+        Some((Self::list(self), self))
+    }
+
+    // Over the relief, its lists into the ground's pages a stage each
+    fn stages(
+        &self,
+    ) -> Vec<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    )> {
+        Self::stages(self)
+            .into_iter()
+            .map(|list| (list, self as &dyn isard_graphic_engine::renderer::draw::Resources))
+            .collect()
+    }
+
+    // On flat ground it draws into the frame (`prepare`): no page composed for it
+    fn overlaid(
+        &self,
+        zoom: f64,
+        _bearing: f64,
+        relief: bool,
+    ) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
+        relief.then(|| Self::overlaid(self, zoom)).flatten()
+    }
+
+    fn take_pages(&mut self, pages: Option<&isard_graphic_engine::renderer::draping::ComposedPages>) {
+        Self::take_pages(self, pages);
+    }
+
+    fn pick_ground(&self, m: glam::DVec2, zoom: f64) -> Option<(Option<u32>, u32)> {
+        self.pick(m, zoom).map(|index| (None, index))
+    }
+
+    // Its features' ids drawn for the effects, picked on the CPU or not
+    fn has_ids(&self) -> bool {
+        true
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+}
 
 /// Its draws: its triangles, its uniforms and its features; into a page, the page's slot from the page's view
 impl Resources for FillLayer {

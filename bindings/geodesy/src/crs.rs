@@ -31,7 +31,7 @@ fn write(p: DVec2) {
 /// The EPSG code of a CRS name: `EPSG:2154`, `urn:ogc:def:crs:EPSG::2154`, `urn:ogc:def:crs:EPSG:6.3:2154`,
 /// `http://www.opengis.net/def/crs/EPSG/0/2154`; `CRS:84`, `OGC:CRS84` and the IGN's `IGNF:WGS84G` are 4326, its
 /// `IGNF:LAMB93` 2154, the old names of Web Mercator 3857. Undefined for another name
-#[cfg_attr(isard_api, api(function, module = "geodesy"))]
+#[cfg_attr(isard_api, api(function, module = "geodesy", internal))]
 #[wasm_bindgen(js_name = epsgCode)]
 #[must_use]
 pub fn epsg_code(name: &str) -> Option<u32> {
@@ -53,6 +53,7 @@ pub struct Crs {
     isard_api,
     api(
         class,
+        entry = "projections",
         module = "geodesy",
         js_class = "GeodesyCrs",
         like = "ApplicationCrs",
@@ -136,7 +137,7 @@ thread_local! {
 ///
 /// # Errors
 /// For an unknown name, saying how to register it
-#[cfg_attr(isard_api, api(function, module = "geodesy", lookup))]
+#[cfg_attr(isard_api, api(function, entry = "projections", module = "geodesy", lookup))]
 #[wasm_bindgen(js_name = getCrs)]
 pub fn get_crs(name: &str) -> Result<JsValue, JsError> {
     NAMES.with_borrow(|names| match names.registry.get(name) {
@@ -168,7 +169,7 @@ pub fn get_crs(name: &str) -> Result<JsValue, JsError> {
 ///
 /// # Errors
 /// For a proj4 definition isard cannot read, saying why
-#[cfg_attr(isard_api, api(function, module = "geodesy", registers))]
+#[cfg_attr(isard_api, api(function, entry = "projections", module = "geodesy", registers))]
 #[wasm_bindgen(js_name = registerCrs)]
 pub fn register_crs(
     name: &str,
@@ -206,7 +207,7 @@ fn register_parameters(name: &str, numbers: &[f64]) -> Result<(), JsError> {
 }
 
 /// Whether a CRS name is known: registered, or built in
-#[cfg_attr(isard_api, api(function, module = "geodesy"))]
+#[cfg_attr(isard_api, api(function, module = "geodesy", internal))]
 #[wasm_bindgen(js_name = isKnownCrs)]
 #[must_use]
 pub fn is_known_crs(name: &str) -> bool {
@@ -214,7 +215,7 @@ pub fn is_known_crs(name: &str) -> bool {
 }
 
 /// Whether a CRS name is built in and not registered (its EPSG code is the CRS)
-#[cfg_attr(isard_api, api(function, module = "geodesy"))]
+#[cfg_attr(isard_api, api(function, module = "geodesy", internal))]
 #[wasm_bindgen(js_name = isBuiltInCrs)]
 #[must_use]
 pub fn is_built_in_crs(name: &str) -> bool {
@@ -222,7 +223,7 @@ pub fn is_built_in_crs(name: &str) -> bool {
 }
 
 /// Whether a CRS name is longitudes and latitudes (needs no reprojection): built in and not registered
-#[cfg_attr(isard_api, api(function, module = "geodesy"))]
+#[cfg_attr(isard_api, api(function, module = "geodesy", internal))]
 #[wasm_bindgen(js_name = isGeographic)]
 #[must_use]
 pub fn is_geographic(name: &str) -> bool {
@@ -231,7 +232,7 @@ pub fn is_geographic(name: &str) -> bool {
 
 /// Where a built-in CRS is meant to be used, as the EPSG registry gives it: `[west, south, east, north]` in degrees
 /// (Lambert-93's: mainland France and Corsica). Undefined for a CRS without one, or a registered one
-#[cfg_attr(isard_api, api(function, module = "geodesy"))]
+#[cfg_attr(isard_api, api(function, module = "geodesy", internal))]
 #[wasm_bindgen(js_name = areaOfUse)]
 #[must_use]
 pub fn area_of_use(name: &str) -> Option<Vec<f64>> {
@@ -243,7 +244,7 @@ pub fn area_of_use(name: &str) -> Option<Vec<f64>> {
 ///
 /// # Errors
 /// What its `forward` or `inverse` threw
-#[cfg_attr(isard_api, api(function, module = "geodesy"))]
+#[cfg_attr(isard_api, api(function, module = "geodesy", internal))]
 #[wasm_bindgen(js_name = gridNorthOf)]
 pub fn grid_north_of(
     #[cfg_attr(isard_api, api(ts = "ApplicationCrs"))] crs: &JsValue,
@@ -287,6 +288,7 @@ fn projected(parameters: CrsParameters) -> Crs {
     isard_api,
     api(
         function,
+        entry = "projections",
         module = "geodesy",
         takes = "LambertConformalConicParameters",
         default = "a = 6378137, f = 1 / 298.257222101"
@@ -309,7 +311,7 @@ pub fn lambert_conformal_conic(a: f64, f: f64, lat0: f64, lon0: f64, lat1: f64, 
 
 /// What `lambertConformalConic` takes
 #[cfg(isard_api)]
-#[api(record, module = "geodesy", input)]
+#[api(record, entry = "projections", module = "geodesy", input)]
 pub struct LambertConformalConicParameters {
     /// The ellipsoid's semi-major axis (metres; default GRS80's)
     a: Option<f64>,
@@ -335,6 +337,7 @@ pub struct LambertConformalConicParameters {
     isard_api,
     api(
         function,
+        entry = "projections",
         module = "geodesy",
         takes = "PolarStereographicParameters",
         default = "a = 6378137, f = 1 / 298.257223563, k0 = 1"
@@ -359,7 +362,7 @@ pub fn polar_stereographic(a: f64, f: f64, north: bool, lat_ts: f64, k0: f64, lo
 
 /// What `polarStereographic` takes
 #[cfg(isard_api)]
-#[api(record, module = "geodesy", input)]
+#[api(record, entry = "projections", module = "geodesy", input)]
 pub struct PolarStereographicParameters {
     /// The ellipsoid's semi-major axis (metres; default WGS 84's)
     a: Option<f64>,
@@ -385,6 +388,7 @@ pub struct PolarStereographicParameters {
     isard_api,
     api(
         function,
+        entry = "projections",
         module = "geodesy",
         takes = "TransverseMercatorParameters",
         default = "a = 6378137, f = 1 / 298.257222101"
@@ -403,7 +407,7 @@ pub fn transverse_mercator(a: f64, f: f64, lon0: f64, k0: f64, x0: f64, y0: f64)
 
 /// What `transverseMercator` takes
 #[cfg(isard_api)]
-#[api(record, module = "geodesy", input)]
+#[api(record, entry = "projections", module = "geodesy", input)]
 pub struct TransverseMercatorParameters {
     /// The ellipsoid's semi-major axis (metres; default GRS80's)
     a: Option<f64>,

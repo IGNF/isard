@@ -10,9 +10,9 @@ use crate::layer::{Encode, Frame, Layer};
 use crate::render::layers::raster::SourceCaps;
 use crate::render::layers::raster::{DrawContext, RasterSource, UNCLIPPED};
 use crate::render::shared::view::write_as;
-use isard_engine::loading::Memory;
 use isard_graphic_engine::renderer::encode::StencilUse;
 use isard_graphic_engine::renderer::graph::{Id, ORDER};
+use isard_graphic_engine::streaming::budgets::Memory;
 use isard_rhi::encode::Commands as _;
 use isard_rhi::wgpu::encode::WgpuCommands;
 

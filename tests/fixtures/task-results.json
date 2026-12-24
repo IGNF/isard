@@ -1,0 +1,70 @@
+{
+  "a 3D Tiles content, its tile's image a bitmap": {
+    "words": ["7", "8"],
+    "attached": ["bitmap"],
+    "transferred": 2
+  },
+  "a 3D Tiles content with nothing at its URL": {
+    "words": ["3"],
+    "attached": [],
+    "transferred": 1
+  },
+  "a 3D Tiles content whose download fails": {
+    "error": "Error: HTTP 500",
+    "aborted": false,
+    "transferred": 0
+  },
+  "a glTF binary model": {
+    "words": ["5"],
+    "attached": ["bitmap"],
+    "transferred": 2
+  },
+  "a COLLADA model": {
+    "words": ["0", "0"],
+    "transferred": 1
+  },
+  "a point cloud's node": {
+    "words": ["5"],
+    "transferred": 1
+  },
+  "a Potree BROTLI node's": {
+    "words": ["6"],
+    "transferred": 1
+  },
+  "a point cloud's node cancelled": {
+    "error": "AbortError: aborted",
+    "aborted": true,
+    "transferred": 0
+  },
+  "a file of grids": {
+    "words": ["11", "12"],
+    "transferred": 1
+  },
+  "a street wind layer's square": {
+    "words": ["13"],
+    "transferred": 1
+  },
+  "a file of grids that is none": {
+    "error": "Error: not a GRIB2 file",
+    "aborted": false,
+    "transferred": 0
+  },
+  "a raster tile's image and its edges": {
+    "attached": {
+      "bitmap": "bitmap",
+      "edges": [
+        0, 0, 0, 255, 1, 0, 0, 255, 2, 0, 0, 255, 3, 0, 0, 255, 12, 0, 0, 255, 13, 0, 0, 255, 14, 0, 0, 255, 15, 0, 0,
+        255, 0, 0, 0, 255, 4, 0, 0, 255, 8, 0, 0, 255, 12, 0, 0, 255, 3, 0, 0, 255, 7, 0, 0, 255, 11, 0, 0, 255, 15, 0,
+        0, 255
+      ]
+    },
+    "transferred": 2
+  },
+  "an image's pixels": {
+    "attached": [
+      0, 0, 0, 255, 1, 0, 0, 255, 2, 0, 0, 255, 3, 0, 0, 255, 4, 0, 0, 255, 5, 0, 0, 255, 6, 0, 0, 255, 7, 0, 0, 255, 8,
+      0, 0, 255, 9, 0, 0, 255, 10, 0, 0, 255, 11, 0, 0, 255, 12, 0, 0, 255, 13, 0, 0, 255, 14, 0, 0, 255, 15, 0, 0, 255
+    ],
+    "transferred": 1
+  }
+}

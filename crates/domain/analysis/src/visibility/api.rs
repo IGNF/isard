@@ -14,7 +14,9 @@ impl VisibilityMethods {
         engine = "setClipVolume",
         kept = "clipVolume",
         getter,
-        companion = "clipVolumeChanged"
+        companion = "clipVolumeChanged",
+        component = "ClipVolume",
+        changed = "clipvolume"
     )]
     fn set_clip_volume(#[api(ts = "ClipVolume | undefined")] volume: ClipVolume) {}
 

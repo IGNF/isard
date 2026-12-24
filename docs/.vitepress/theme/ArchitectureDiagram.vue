@@ -122,7 +122,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'What the engine calls to load 3D Tiles content and point cloud chunks: it hands them to the decoding workers by priority and gives their results back.',
-    files: ['packages/typescript/src/decoding/loader.ts', 'packages/typescript/src/decoding/protocol.ts'],
+    files: ['packages/typescript/src/decoding/task-pool.ts', 'packages/typescript/src/decoding/tasks.ts'],
   },
   {
     id: 'bworker',
@@ -176,7 +176,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'The camera and its views (globe, Mercator, the flat views of a projected CRS, first person) and which tiles are in view, placed by the domain computations of crates/domain/geodesy: the bodies, the geoid, the projections.',
-    files: ['crates/domain/map/src/camera.rs', 'legacy/crates/core/src/view/tiles.rs', 'crates/domain/geodesy/src/'],
+    files: ['crates/domain/map/src/camera.rs', 'crates/domain/geodesy/src/'],
   },
   {
     id: 'ground',

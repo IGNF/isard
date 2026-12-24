@@ -6,9 +6,9 @@
 > `isard-wgpu` (in a browser and natively) and `isard-metal` (the native app's `--backend metal`) both run it.
 >
 > **Why apart from `isard-scene`.** The scene is pure: a layer's state and draws given what arrived, no I/O, tested in
-> milliseconds. The engine is what makes things arrive: its host behind ports (`host`: the clock, the tasks, the
-> warnings, the network, the decoded images), implemented by a browser (`host::web`, web-sys and js-sys on wasm32) and
-> by a native app (`host::native`). It never touches a GPU: what it keeps there goes through the core's memory port
+> milliseconds. The engine is what makes things arrive: its host behind ports: `isard-system`'s for the clock, the
+> tasks and the warnings, `host`'s own for a raster source's requests and decoded images, implemented by a browser
+> (`host::web`, web-sys and js-sys on wasm32) and by a native app (`host::native`). It never touches a GPU: what it keeps there goes through the core's memory port
 > (`isard_rhi::memory`). `scripts/lint/dependency-rule.ts` holds it to that (`GPU_FREE`).
 
 ```sh
@@ -19,7 +19,7 @@ cargo test -p isard-engine
 
 | Module       |                                                                                                                                         |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `host`       | the host's ports: time and tasks, the console, the requests and their abort, the raster tiles decoded; `host::web`, `host::native`       |
+| `host`       | `isard-system`'s clock, tasks and console called for the platform built for; a raster source's requests, their abort, its tiles decoded: `host::web`, `host::native` |
 | `map`        | the map's layers in their drawing order (`Slot`), the raster sources and the layers over the ground, kept within the map's budgets       |
 | `layer`      | a layer as the engine holds it: what it tells of itself, its loading, what picking asks it on the CPU; a renderer's hooks go over it     |
 | `api`        | what a host hands the layers (a vector tile's mesh, style layers, a feature layer's style) from flat arrays, and what the map tells back |

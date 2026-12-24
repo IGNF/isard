@@ -1,340 +1,68 @@
-/** Public types of the `isard` package */
+/** Public types of the `isard` package still written by hand: those that name a layer's handle (`Layer`), a raster's
+ * mask and drape, the map's report. The others are declared in Rust (`types.api.ts`), named again here for the SDK's
+ * own modules */
 
 import type { RasterLayer } from './cartography/raster.api.ts';
 import type { VectorTiles } from './cartography/vectortiles.ts';
 import type { GeometryKind } from './data/columns.ts';
 import type { Feature, FeatureData, Geometry } from './data/features.ts';
 import type { FeatureFileRead, FeatureFileSource } from './data/files.ts';
-import type { LonLat } from './geodesy/lon-lat.ts';
-import type { PhotoShape } from './imagery/module.api.ts';
 import type { Layer } from './layers/layers.ts';
 import type { Clock } from './map/clock.ts';
-import type { DescribedLayer } from './map/layer-spec.ts';
 import type { QualitySettings } from './map/quality.ts';
-import type { TileMatrixSet } from './services/services.api.ts';
 import type { Json } from './style/vectorstyle.ts';
-import type {
-  ClipVolume,
-  ClockOptions,
-  GeoMapEvents,
-  GeoMapSettings,
-  SunOptions,
-  TerrainEncoding,
-} from './types.api.ts';
+import type { PngEncoding } from './types.api.ts';
+import type { Engine, NetworkStats, PointCloudStats, RasterLayerStats, Tiles3dStats } from './wasm/isard_webgpu.js';
 
+export type { LonLat } from './geodesy/lon-lat.ts';
 export type {
+  AnimationOptions,
+  AtmosphereOptions,
+  Basemap,
+  BasemapName,
+  BodyOptions,
+  CelestialBody,
   ClipBox,
   ClipCylinder,
   ClipPolygon,
   ClipVolume,
   ClipVolumeBase,
+  ClockOptions,
+  Collisions,
+  ConicProjection,
+  FeatureColor,
+  FeatureTime,
+  FirstPersonView,
+  FitBoundsOptions,
+  FitBox,
+  FlyToOptions,
+  FollowOptions,
+  GeoMapOptions,
+  Gestures,
+  LoadingMode,
+  MapEvents,
+  MapHoverFeatureEvent,
+  MapPointerEvent,
+  PhotoOptions,
+  PngEncoding,
+  Point,
+  PolarProjection,
+  Projection,
+  Quality,
+  RasterGrid,
+  SunOptions,
   TerrainEncoding,
   TerrainFormat,
   TerrainMode,
   TerrainModel,
   TerrainOptions,
   TerrainSource,
+  TransverseProjection,
   ViewshedOptions,
 } from './types.api.ts';
 
-import type { ControlSpec } from './ui/control-spec.ts';
-import type { AttributionOptions } from './ui/controls.ts';
-import type {
-  AnimationOptions,
-  Camera,
-  Engine,
-  FirstPersonView,
-  FitBoundsOptions,
-  FitBox,
-  FlyToOptions,
-  NetworkStats,
-  PointCloudStats,
-  RasterLayerStats,
-  Tiles3dStats,
-} from './wasm/isard_webgpu.js';
-
-export type {
-  AnimationOptions,
-  ClockOptions,
-  FirstPersonView,
-  FitBoundsOptions,
-  FitBox,
-  FlyToOptions,
-  LonLat,
-  SunOptions,
-};
-export type Point = [x: number, y: number];
-
-/**
- * The named basemaps. OpenFreeMap's vector styles, OpenStreetMap data worldwide, their labels above the other layers:
- * `osm-positron` (light grey, quiet: data over it reads first), `osm-liberty` and `osm-bright` (in colour), `osm-dark`
- * (near black: bright data over it, a wind's particles, lights). The
- * Géoplateforme's (IGN, France): rasters (`ign-plan`, `ign-plan-grey`, `ign-ortho`, the aerial photographs) or vector
- * tiles with their labels (`ign-plan-vector`, `ign-plan-grey-vector`, the PLAN.IGN styles).
- */
-export type BasemapName =
-  | 'osm-positron'
-  | 'osm-liberty'
-  | 'osm-bright'
-  | 'osm-dark'
-  | 'ign-plan'
-  | 'ign-plan-grey'
-  | 'ign-ortho'
-  | 'ign-plan-vector'
-  | 'ign-plan-grey-vector'
-  | 'none';
-
-/** A basemap by name (see `BasemapName`) */
-export type Basemap = BasemapName;
-
-/** The encodings of altitudes in the colors of PNG tiles */
-export type PngEncoding = Exclude<TerrainEncoding, 'float32'>;
-
-/**
- * How tiles load and show. 'immediate' (default): everything visible loads, tiles show as soon as they arrive.
- * 'smooth': during flights the levels flown through are skipped, off-center tiles wait while the camera moves, tiles
- * fade in (a 3D Tiles tile and the one it replaces cross-faded, dithered); fewer downloads, for slow networks or GPUs. The 3D Tiles skip the levels flown through in either mode: during
- * a flight (`flyTo`, `easeTo`) only the tiles nothing covers yet and the destination's load.
- */
-export type LoadingMode = 'immediate' | 'smooth';
-
-/** A conic conformal projection of France the map can be drawn flat in: Lambert-93, the CC zones */
-export type ConicProjection =
-  | 'EPSG:2154'
-  | 'EPSG:3942'
-  | 'EPSG:3943'
-  | 'EPSG:3944'
-  | 'EPSG:3945'
-  | 'EPSG:3946'
-  | 'EPSG:3947'
-  | 'EPSG:3948'
-  | 'EPSG:3949'
-  | 'EPSG:3950';
-
-/** A transverse Mercator projection the map can be drawn flat in: the UTM zones of WGS 84 (EPSG:32601 to 32660 north,
- * 32701 to 32760 south) and of ETRS89 (25828 to 25838), the French overseas territories' grids: the Antilles (RGAF09,
- * EPSG:5490), French Guiana (RGFG95, 2972), Réunion (RGR92, 2975), Mayotte (RGM04, 4471), Saint Pierre and Miquelon
- * (RGSPM06, 4467) */
-export type TransverseProjection =
-  | 'EPSG:5490'
-  | 'EPSG:2972'
-  | 'EPSG:2975'
-  | 'EPSG:4471'
-  | 'EPSG:4467'
-  | `EPSG:326${number}`
-  | `EPSG:327${number}`
-  | `EPSG:258${number}`;
-
-/** A polar stereographic projection the map can be drawn flat in: NSIDC's north (EPSG:3413), the Arctic's (3995), the
- * Antarctic's (3031), the Universal Polar Stereographic's (32661 north, 32761 south). The data stays Web Mercator's: it
- * reaches 85.05° of latitude, the poles beyond left blank */
-export type PolarProjection = 'EPSG:3413' | 'EPSG:3995' | 'EPSG:3031' | 'EPSG:32661' | 'EPSG:32761';
-
-/** 'globe': a sphere at low zoom, blending into Web Mercator between zooms 5 and 7, up to three levels later under a
- * tilted camera (it sees much farther than its center: the horizon stays curved). A `ConicProjection`
- * (`'EPSG:2154'`, Lambert-93), a `TransverseProjection` (`'EPSG:5490'`, the Antilles' UTM 20 N) or a `PolarProjection`
- * (`'EPSG:3413'`, the Arctic): a flat view in it,
- * as iTowns' `PlanarView`, its north the grid's, a zoom level the metres per pixel of Web Mercator's at the
- * projection's latitude of origin (46.5° for Lambert-93, the equator for a UTM zone, a polar grid's standard parallel)
- * wherever the view goes; the data
- * placed in it point by point */
-export type Projection = 'globe' | 'mercator' | ConicProjection | TransverseProjection | PolarProjection;
-
-/** A body to draw the map on, other than the named ones (`CelestialBody`) */
-export interface BodyOptions {
-  /** Equatorial radius, metres */
-  radius: number;
-  /** Flattening of its ellipsoid, 0 for a sphere (default 0) */
-  flattening?: number;
-  /** An atmosphere: its halo around the globe, true for the Earth's light blue, or a CSS color (its alpha the
-   * halo's strength) (default false) */
-  atmosphere?: boolean | string;
-  /** Color of the globe where no tile covers it (past the Web Mercator latitudes, 85°), a CSS color (default
-   * `#808080`) */
-  color?: string;
-  /** Lowest and highest altitudes of its ground, metres around the ellipsoid: what its relief may raise into view
-   * (default ±1 % of the radius) */
-  relief?: [lowest: number, highest: number];
-}
-
-/**
- * The body the map is drawn on: 'earth' (WGS 84, the default), 'moon' (a sphere of 1 737 400 m, no atmosphere),
- * 'mars' (a sphere of 3 396 190 m, its equatorial radius, a thin dusty halo; planetocentric latitudes) or another
- * one. Zoom levels keep their meaning on screen (the Web Mercator tile pyramid), their metres follow the body:
- * altitudes, relief, buildings, 3D Tiles. Off the Earth, the map has none of the Earth's defaults: no basemap, no
- * credits, and space for its background; the Moon and Mars have NASA's relief for `terrain: true`.
- */
-export type CelestialBody = 'earth' | 'moon' | 'mars' | BodyOptions;
-
-/** What the camera does not go through (`GeoMapOptions.collisions`) */
-export interface Collisions {
-  /** The eye kept above the relief (default true): tilted towards a hill or zoomed in close on a slope, the camera
-   * tilts up, the point it looks at kept, rather than go under it (as Cesium and Google Earth do). Without relief, the
-   * plane at sea level is never crossed anyway */
-  ground?: boolean;
-  /** The eye kept before the buildings (default false): 3D Tiles, extrusions, models, whatever stands between it and
-   * the point it looks at, measured along that line after each frame (a frame or two late). An eye among them (under
-   * the roofs round it, or just over them) comes in along its line to stand before the wall, its pitch and bearing
-   * kept, as a game's camera following a character: following a vehicle down a street (`follow`), it stays in the
-   * street rather than over the roofs. An eye high over them stays, whatever hides the point it looks at. A camera the application sets
-   * keeps its zoom (`getCamera`), the next frames drawn from it again; a street-level view is left alone */
-  buildings?: boolean;
-  /** The eye's least height above the relief and the buildings, metres (default 2); never less than its near plane's
-   * distance, which would cut them */
-  clearance?: number;
-}
-
-/** A level of the map's quality (`GeoMapOptions.quality`) */
-export type Quality = 'high' | 'medium' | 'low';
-
-export interface GeoMapOptions extends Partial<Camera>, GeoMapSettings {
-  /** The body the map is drawn on (default 'earth'); set at creation */
-  body?: CelestialBody;
-  /** Default 'globe' */
-  projection?: Projection;
-  /** Default 'immediate' */
-  loading?: LoadingMode;
-  /** The basemap (default 'osm-positron'; 'none' off the Earth) */
-  basemap?: Basemap;
-  /** Opacity of the IGN hillshade over the basemap (France, Géoplateforme), 0 for none (default 0) */
-  hillshade?: number;
-  /** Space behind the globe: stars and atmosphere halo, fading out as the globe turns flat (default true) */
-  sky?: boolean;
-  /** What the map draws less of on a device that cannot keep up (`setQuality`): `'high'` (the default) all of it;
-   * `'medium'` at most 1.5 device pixels a CSS pixel, the 3D Tiles coarser far away; `'low'` one device pixel a CSS
-   * pixel, no sun's shadows, the 3D Tiles coarser still; `'auto'` high, a level lower each time the frames stay slow
-   * while the map moves (`'quality'` event) */
-  quality?: Quality | 'auto';
-  /** The frames a second the map draws at most, as Cesium's (`setTargetFrameRate`); none by default: the display's rate. A map that keeps
-   * moving (models along their paths, a flow, the clock playing) at 30 does half the GPU's work of 60, for a laptop on
-   * battery or a phone that heats; the clock, flows and models' clips step in the frames drawn only. Drawn on the
-   * display's refreshes that fall on its beat: on a 60 Hz display, 45 draws every other refresh at times */
-  targetFrameRate?: number;
-  /** The GPU memory, megabytes, the layers' tiles (3D Tiles, point clouds, vector tiles) and the rasters' tiles may
-   * hold all together: past it the tiles drawn least recently are unloaded, whichever their layer, the vector tiles
-   * (those of the view) kept (`GeoMap.memory`). `'auto'` (the default): 256 on a touch screen (a phone, a tablet: iOS
-   * closes a page past about a gigabyte, the page's workers included), 1024 elsewhere. Set at creation */
-  memory?: number | 'auto';
-  /** Multisampled antialiasing of the canvas (default true): the edges of the buildings, 3D Tiles and models smooth.
-   * False draws each pixel once (lines and halos antialias themselves): wide translucent layers, a network's halo over
-   * a region, cost up to four times less on an integrated GPU (MapLibre's default). Set at creation */
-  antialias?: boolean;
-  /** What the camera does not go through (`Collisions`; default the relief, 2 m above it); `setCollisions` changes
-   * it */
-  collisions?: Collisions;
-  /** Seen through parallel rays (an orthographic projection): a top view or a section without vanishing lines, at the
-   * scale the perspective has at the center (default false); on the plane only, the globe in perspective */
-  orthographic?: boolean;
-  /** Sky over the plane, seen when the camera is tilted towards the horizon, and the fog the ground fades into
-   * (MapLibre's `setSky`); default none: the background color */
-  atmosphere?: AtmosphereOptions;
-  /** Mouse, touch and keyboard controls (default true): false for none, whatever `gestures` says */
-  interactive?: boolean;
-  /** Which gestures move the camera and how fast (`Gestures`; default all, at their speeds); `setGestures` changes
-   * them */
-  gestures?: Gestures;
-  /** Accessible name of the map, read by screen readers (default 'Map') */
-  ariaLabel?: string;
-  /** A preset of map options (`IGN_PRESETS`: `'ign'`, `'ign-3d'`, `'ign-ortho-3d'`), the other options over it */
-  preset?: 'ign' | 'ign-3d' | 'ign-ortho-3d';
-  /** The folder isard's files are served from (its engine, `isard_webgpu_bg.wasm`, its modules, `isard_points_bg.wasm`,
-   * `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`, `isard_draco_bg.wasm`, `isard_ktx2_bg.wasm`,
-   * `isard_collada_bg.wasm`, `isard_ifc_bg.wasm`, `isard_vector_tiles_bg.wasm`, `isard_archives_bg.wasm`, `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm`, `isard_grid_bg.wasm`, and its workers, `decoder.worker.js`, `basemap.worker.js`): one option for a bundler that moves them, the `…Url` options
-   * below for each one. `isard/vite` sets it for the whole page; default next to the module */
-  assetsUrl?: string | URL;
-  /** Where to load the engine on WebGPU from (`isard_webgpu_bg.wasm`), when a bundler does not resolve the default URL */
-  webgpuWasmUrl?: string | URL;
-  /** Where the decoding workers load the point cloud module from (`isard_points_bg.wasm`, the LAZ decoder of COPC),
-   * when a bundler does not resolve the default URL. Loaded with the first point cloud only */
-  pointsWasmUrl?: string | URL;
-  /** Where the decoding workers (or the page, without workers) load the 3D Tiles module from (`isard_tiles3d_bg.wasm`: a
-   * tile's content or a model's file decoded for the GPU), when a bundler does not resolve the default URL. Loaded with
-   * the first tile or model */
-  tiles3dWasmUrl?: string | URL;
-  /** Where the basemap workers load the vector tiles module from (`isard_vector_tiles_bg.wasm`: the vector tiles read, and
-   * those drawn as geometry, `vectorTiles().vectors()`, made ready for the GPU off the main thread), when a bundler
-   * does not resolve the default URL. Loaded with the first vector tile; without it, no vector tile is read. The archives
-   * module (`isard_archives_bg.wasm`: the tiles of `pmtiles://` and `mbtiles://` files) and the NITF module
-   * (`isard_nitf_bg.wasm`: a NITF file's images) are loaded from beside it */
-  vectorTilesWasmUrl?: string | URL;
-  /** Where the workers load the grid module from (`isard_grid_bg.wasm`: GRIB2 and NetCDF files read by
-   * `map.readGrids`), when a bundler does not resolve the default URL. Loaded with the first file */
-  gridWasmUrl?: string | URL;
-  /** Where to load the vector basemap worker from, when a bundler does not resolve the default URL */
-  basemapWorkerUrl?: string | URL;
-  /** Glyphs of the symbol layers: a URL with `{fontstack}` and `{range}` (MapLibre's glyph format; default
-   * OpenFreeMap's fonts, Noto Sans). A vector basemap's labels take the glyphs of its style */
-  glyphs?: string;
-  /** Workers decoding 3D Tiles and the model layers' files off the main thread: a count, or false to decode on the main
-   * thread (default: cores - 1, 1 to 4; without workers a model's file is decoded by the same jobs in the page, loaded
-   * with the first model). False (or 0) also decodes the PNG relief and reprojects the equirectangular rasters on the main thread,
-   * else done by the vector basemap's workers */
-  workers?: number | false;
-  /** Where to load the decoding worker from, when a bundler does not resolve the default URL */
-  workerUrl?: string | URL;
-  /** Credits at the bottom right: false for none, or its options (default true: the credits of the basemap,
-   * hillshade and relief in use, compact on maps narrower than 640 px) */
-  attributionControl?: boolean | AttributionOptions;
-  /** The layers added once the map is made, in this order, each by its type and the options of its `add…` method as
-   * `map.load` takes it (`{ type: 'raster', url }`, `{ type: 'lines', data, color }`, `{ type: 'pmtiles', url }`…):
-   * the map's description in one object. A feature layer's `data` may be the URL of a GeoJSON file, downloaded first.
-   * `create` resolves with them added; each layer's `ready`, once it is drawn. An `id` keeps a layer across
-   * `map.setSpec` */
-  layers?: readonly DescribedLayer[];
-  /** The controls put in the map's corners once it is made, each by its type and the options of its class:
-   * `{ type: 'navigation', position: 'top-right', visualizePitch: true }`, `'scale'`, `'search'`, `'coordinates'`,
-   * `'minimap'`, `'time'`, `'attribution'` (one listed takes the place of `attributionControl`'s) */
-  controls?: readonly ControlSpec[];
-}
-
-/** Sky, horizon and fog over the plane, with the names and meanings of MapLibre's `setSky` */
-export interface AtmosphereOptions {
-  /** A CSS color (default `#9cc7ec`) */
-  skyColor?: string;
-  /** (default `#e8f1f8`) */
-  horizonColor?: string;
-  /** (default `#f2f5f8`) */
-  fogColor?: string;
-  /** Blend from the horizon to the sky color, share of the field of view above the horizon, 0-1 (default 0.6) */
-  skyHorizonBlend?: number;
-  /** Blend from the horizon to the fog color below the horizon, 0-1 (default 0.7) */
-  horizonFogBlend?: number;
-  /** Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4) */
-  fogGroundBlend?: number;
-}
-
-/**
- * The camera's gestures (`GeoMapOptions.gestures`, `GeoMap.setGestures`), as iTowns' and MapLibre's controls are set:
- * each one on or off (all on by default), their speeds (1 by default)
- */
-export interface Gestures {
-  /** A drag moves the map */
-  dragPan?: boolean;
-  /** A drag with the right button, Ctrl or Shift turns and tilts it */
-  dragRotate?: boolean;
-  /** That turn goes around what is under the pointer where it starts, a roof or a mesh as the relief; false: around
-   * the screen center */
-  rotateAroundPointer?: boolean;
-  /** The wheel and the touchpad zoom (off: the page scrolls over the map) */
-  scrollZoom?: boolean;
-  /** A double click zooms in (Shift: out); off while a drawing takes double clicks */
-  doubleClickZoom?: boolean;
-  /** Two fingers pinch, turn and tilt */
-  touch?: boolean;
-  /** The keys, once the map has the focus (it is reached with Tab): arrows pan, Shift + arrows rotate and tilt, + and
-   * - zoom (Shift: two levels), 0 faces north and levels the view; at street level (`setFirstPerson`), the arrows turn
-   * the eye and W, A, S, D (Z, Q, S, D on an AZERTY keyboard: the keys' places) fly it forward, left, back and right, E
-   * and Q (A on AZERTY) up and down, Shift four times as fast */
-  keyboard?: boolean;
-  /** A pan keeps going on release, slowing down */
-  inertia?: boolean;
-  /** How fast the wheel zooms, and a drag turns and tilts (multipliers) */
-  zoomSpeed?: number;
-  rotateSpeed?: number;
-  /** How fast the eye flies at street level: metres a second at 10 m above the ground, more as it rises (multiplier;
-   * default 1: 10 m/s there) */
-  flySpeed?: number;
-}
+/** An object of options with every one of them given (a getter's answer, the defaults filled in) */
+export type Filled<T> = { [K in keyof T]-?: Exclude<T[K], undefined> };
 
 /** Layers shown on one side of a vertical line only (`GeoMap.setSwipe`) */
 export interface SwipeOptions {
@@ -346,26 +74,6 @@ export interface SwipeOptions {
   /** Layers shown on the other side only: two meshes of the same place, each on its side, never drawn over each other */
   other?: readonly Layer[];
 }
-
-/** How the camera follows a model's instance (`GeoMap.follow`) */
-export interface FollowOptions {
-  /** The zoom it follows at (default the camera's) */
-  zoom?: number;
-  /** Its pitch (default the camera's) */
-  pitch?: number;
-  /** Turned with the instance, from behind it (default true); false: the camera's bearing kept, the instance in
-   * the center */
-  turn?: boolean;
-}
-
-/**
- * Tile grid of a raster's URL. 'mercator': Web Mercator (XYZ, WMTS PM), the engine's own. 'equirectangular':
- * longitudes and latitudes (Plate Carrée, EPSG:4326-like), two 256 px tiles side by side at level 0, rows from the
- * north (NASA's Trek WMTS, WorldCRS84Quad). A `TileMatrixSet`: the tile matrices of a WMTS in any CRS (Lambert-93…,
- * `wmtsGrid`, `ogcMapTiles`, `parseTileMatrixSet`), or none for a WMS asked for each tile's box in its CRS. The last
- * two are planned into Web Mercator tiles by the engine, their source tiles fetched together and drawn by the GPU.
- */
-export type RasterGrid = 'mercator' | 'equirectangular' | TileMatrixSet;
 
 /** The GPU memory of a map's layers (`GeoMap.memory`), bytes */
 export interface MapMemory {
@@ -381,29 +89,6 @@ export interface MapMemory {
 /** Where a new layer goes: under `before`, or on top of the others (under the labels kept on top) */
 export interface Placement {
   before?: Layer;
-}
-
-/** The options of `GeoMap.addPhoto`: a photo standing where it was taken, facing its way, its surface's shape
- * (`PhotoShape`: flat or 360°, field of view, height, distance) made by isard's Rust (`isard-layers::imagery::photo`) */
-export interface PhotoOptions extends Placement, Partial<PhotoShape> {
-  /** The image (JPEG or PNG); or its bytes (`data`) */
-  url?: string;
-  data?: ArrayBuffer | ArrayBufferView<ArrayBuffer>;
-  /** Where it was taken */
-  lonLat: LonLat;
-  /** Degrees clockwise from the north of the photo's middle (0 by default) */
-  heading?: number;
-}
-
-/** When a feature stands, by its properties (`time` of the feature layers, the extrusions and 3D Tiles): from the date
- * in `start` on, until the one in `end` (excluded); shown at the map's time only (`setTime`, `play`). A date is a year
- * (up to 9999), milliseconds since 1970 or a date in text (`'1889-03-31'`); a feature without one stands from always,
- * or for ever */
-export interface FeatureTime {
-  /** The property of the date it stands from: a building's construction */
-  start?: string;
-  /** The property of the date it stands until: its demolition */
-  end?: string;
 }
 
 /** Where a raster layer shows (`RasterOptions.mask`): its tiles left out are not fetched, those the polygons cross cut
@@ -440,9 +125,6 @@ export type RasterMask =
       outside?: boolean;
     };
 
-/** A feature's color from its properties and its index in its tile (`Tiles3dStyle.featureColor`) */
-export type FeatureColor = (properties: Record<string, unknown>, feature: number) => string | undefined;
-
 /** A raster layer draped on a 3D layer's faces (3D Tiles, extrusions, a vector tiles layer's buildings, models), as
  * Cesium's imagery on 3D Tiles: each point of a face takes the raster's color where it stands (its longitude and
  * latitude, whatever its height) */
@@ -453,18 +135,6 @@ export interface Drape {
   faces?: 'up' | 'all';
   /** 0 to 1 (default 1), times the raster layer's opacity */
   opacity?: number;
-}
-
-export interface MapPointerEvent {
-  point: Point;
-  /** Undefined above the horizon */
-  lonLat: LonLat | undefined;
-}
-
-/** What 'hoverfeature' found under the pointer */
-export interface MapHoverFeatureEvent extends MapPointerEvent {
-  /** The feature under the pointer (see `GeoMap.pickFeature`), undefined if none */
-  hit: FeatureHit | undefined;
 }
 
 /** The GPU time of a frame (`GeoMap.gpuTimings`), in all and by part (ms) */
@@ -599,40 +269,6 @@ export interface FeatureHit {
   node?: number;
   feature: Feature | undefined;
   object?: unknown;
-}
-
-export interface MapEvents extends GeoMapEvents {
-  /** The camera started moving (a gesture, an animation or `setCamera`) */
-  movestart: Camera;
-  /** The camera moved */
-  move: Camera;
-  /** The camera stopped: no gesture held, no animation running */
-  moveend: Camera;
-  /** The map changed size (CSS pixels) */
-  resize: { width: number; height: number };
-  /** The pointer moved over the map (at most once per frame, not while dragging) */
-  hover: MapPointerEvent;
-  /** What is under the pointer, picked without stalling the GPU: a frame or two after 'hover', only while listened to
-   * (radius and layers in `GeoMap.hoverPicking`) */
-  hoverfeature: MapHoverFeatureEvent;
-  /** Click without drag */
-  click: MapPointerEvent;
-  /** A frame was drawn; duration of the engine call in milliseconds */
-  render: { ms: number };
-  /** The map's quality changed, by `setQuality` or stepped down by `'auto'` */
-  quality: { quality: Quality };
-  /** The WebGPU device was lost (a phone taking its memory back, the GPU process gone) and the map made again at
-   * once, lighter: the low quality, and the GPU memory budget halved at each loss. Once per loss, when the new device
-   * is there or refused: `restored` false when the browser gave none, the map then blank for good (the error
-   * reported, its `cause` the browser's). `losses`: how many so far */
-  gpulost: { reason: string; message: string; losses: number; restored: boolean };
-  /** Everything in view is loaded and drawn, nothing moves: the end of a load, once after each change (as MapLibre's
-   * `idle`). Tiles requested by the first frame count, so it never fires before they arrive. */
-  idle: Record<string, never>;
-  /** The pointer left the canvas (a mouse going out of the map, or onto a control or marker) */
-  leave: Record<string, never>;
-  /** The clipping volume moved or was sized by its handles (`ClipVolume.handles`): the volume now set */
-  clipvolume: ClipVolume;
 }
 
 /** What a layer handle needs from its map */

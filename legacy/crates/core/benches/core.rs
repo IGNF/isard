@@ -1,6 +1,6 @@
-//! Benchmarks of the hot paths of `isard-core`: tile selection, the pieces of a network, label placement, the
+//! Benchmarks of the hot paths of `isard-core`: the pieces of a network, label placement, the
 //! triangulation of fills. `cargo bench -p isard-core` (add a filter: `cargo
-//! bench -p isard-core -- select`)
+//! bench -p isard-core -- pieces`)
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use glam::DVec2;
@@ -10,34 +10,6 @@ use isard_graphic_engine::scene::shapes::Polygons;
 use isard_map::camera::Camera;
 use isard_map::camera::visible;
 use std::hint::black_box;
-
-fn camera(zoom: f64, pitch: f64, globe: bool) -> Camera {
-    let mut c = Camera::new(2.35, 48.85, zoom);
-
-    c.width = 1920.0;
-    c.height = 1080.0;
-    c.pitch = pitch;
-    c.globe = globe;
-
-    c
-}
-
-fn tile_selection(c: &mut Criterion) {
-    let mut group = c.benchmark_group("tiles::select");
-
-    for (name, camera) in [
-        ("flat z14", camera(14.0, 0.0, false)),
-        ("tilted z15 70°", camera(15.0, 70.0, false)),
-        ("globe z3", camera(3.0, 30.0, true)),
-    ] {
-        let view = camera.view();
-
-        group.bench_function(name, |b| {
-            b.iter(|| isard_core::view::tiles::select(black_box(&view), 0, 19, 362.0));
-        });
-    }
-    group.finish();
-}
 
 /// A grid of streets, `n` × `rows` nodes 2e-6 apart, each edge bent through a middle point
 fn network(n: u32, rows: u32) -> (Vec<DVec2>, Vec<u32>, Vec<u32>, Vec<DVec2>) {
@@ -195,5 +167,5 @@ fn fill_memory(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, tile_selection, pieces_build, fill_triangulation, fill_memory);
+criterion_group!(benches, pieces_build, fill_triangulation, fill_memory);
 criterion_main!(benches);

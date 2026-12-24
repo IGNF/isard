@@ -25,8 +25,8 @@
  *   video's packets); on a parameter, the value given crosses as JSON; on a record, it crosses so, its `Option` fields
  *   then optional (left out of the JSON), its TypeScript name `name` where given;
  * - an `async` function (one reading the network through the `Fetch` port: Panoramax's) gives a promise of its result;
- * - `internal`: a function the SDK calls for itself, marked `@internal` (out of its declarations and its
- *   reference);
+ * - `internal`: a function the SDK calls for itself, or a record only such functions take and give, marked
+ *   `@internal` (out of its declarations and its reference);
  * - a class (`api(class, module = "geodesy")` on a `#[wasm_bindgen] impl` block) is a TypeScript class holding the
  *   module's object; a function returning it gives the class. Its methods marked `out = 2` take a pair and give the
  *   pair the call left in the module's memory (`lastPoint`, no allocation); those marked `many = "forward"` convert an
@@ -144,7 +144,8 @@ const docOf = (doc: string): string => doc.split(/\n#+ /)[0]?.trim() ?? '';
 
 /** A record's interface: an `Option` field of a record only taken (`input`) or crossing as JSON may be left out */
 const recordFile = (record: Declared): string[] => [
-  tsDoc(docOf(record.doc)),
+  // `internal`: what the SDK's own functions take and give, out of its declarations
+  tsDoc(`${record.api.internal ? '@internal ' : ''}${docOf(record.doc)}`),
   `export interface ${text(record.api.name) ?? record.name} {`,
   ...(record.fields ?? []).flatMap((field) => {
     const optional = (record.api.input === true || record.api.json === true) && /^Option</.test(field.type);
@@ -451,7 +452,7 @@ const classFile = (cls: Declared): string[] => {
 };
 
 /** With `like`, a class's methods `many` and `application` as functions over a name, the class or the application's
- * object */
+ * object: the SDK's own (`@internal`), an application calls the methods of what the lookup gives it (`getCrs`) */
 const likeFunctions = (api: Api, cls: Declared): string[] => {
   const lookup = api.items.find(
     (item) => item.kind === 'function' && item.api.lookup && item.api.module === cls.api.module,
@@ -465,7 +466,7 @@ const likeFunctions = (api: Api, cls: Declared): string[] => {
   return (cls.methods ?? []).flatMap((method) => {
     const many = text(method.api.many);
     const application = text(method.api.application);
-    const doc = tsDoc(`${docOf(method.doc)}. Of a ${name} by name or the application's too`);
+    const doc = tsDoc(`@internal ${docOf(method.doc)}. Of a ${name} by name or the application's too`);
 
     if (many) {
       return [

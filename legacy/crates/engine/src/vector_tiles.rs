@@ -15,11 +15,9 @@
 //! is left here (the per-layer maps, the streams, the frame steps' loops, what the hosts ask: `VectorTileMap`) goes to
 //! `isard-map` with slice 8 (`docs/contribute/target.md`).
 //!
-//! The camera's measure of a tile is still the former selection's (`isard_map::camera::tiles::TileMeasure`), until the
-//! camera is ported (`isard-map::camera`).
+//! The camera's measure of a tile is `isard_map::camera::tiles::TileMeasure`.
 
 use crate::api::{ArrivedTile, Installed};
-use crate::layer::LayerState;
 use crate::map::LayerSlots;
 use crate::map::{Map, Slot};
 use glam::{DMat4, DVec2};
@@ -36,6 +34,7 @@ use isard_layers::vector_tiles::source::{REFINE_PIXELS, VectorTileSource};
 use isard_map::camera::View;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
 use isard_map::camera::tiles::{key_tile, tile_key};
+use isard_map::map::layer::Layer;
 use isard_rhi::memory::Gpu;
 use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile;
@@ -241,7 +240,7 @@ pub trait VectorTileMap {
     fn vector_feature(&mut self, id: u32, feature: (u32, u32)) -> Result<Option<(usize, PickedFeature)>, mvt::Error>;
 }
 
-impl<L: LayerState + ?Sized, C> VectorTileMap for Map<L, C> {
+impl<L: Layer + ?Sized, C> VectorTileMap for Map<L, C> {
     type Layer = L;
 
     fn add_vector_tiles(&mut self, layer: Box<L>) -> u32 {
@@ -379,7 +378,7 @@ impl<L: LayerState + ?Sized, C> VectorTileMap for Map<L, C> {
     }
 }
 
-impl<L: LayerState + ?Sized, C> Map<L, C> {
+impl<L: Layer + ?Sized, C> Map<L, C> {
     /// The frame's last step for the vector tiles: hands the work of the last frames to each vector tile layer's
     /// tasks (`VectorTileTasks::dispatch`); the tasks of the layers removed go with them
     pub fn dispatch_vector_tile_tasks(&mut self) {
@@ -777,7 +776,7 @@ mod tests {
     use serde_json::Value as Json;
     use std::collections::HashMap;
 
-    /// The camera of a recorded view (as `legacy/crates/core/tests/vector_tiles_in_view.rs` makes it)
+    /// The camera of a recorded view (as the recorded fixture states it)
     fn camera(view: &Json) -> Camera {
         let c = &view["camera"];
         let number = |key: &str| c[key].as_f64().unwrap_or(0.0);

@@ -4,9 +4,9 @@
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use isard_engine::layer::SceneLayer;
 use isard_graphic_engine::renderer::draw::DrawList;
 pub use isard_layers::feature_layers::lines::LineLayer as SceneLines;
+use isard_map::map::layer::Layer as MapLayer;
 use wasm_bindgen::prelude::*;
 
 /// Geometry of a line layer: polylines in Mercator, each with its feature
@@ -35,19 +35,19 @@ isard_engine::delegate_state!(LineLayer, scene);
 
 impl Layer for LineLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
-        SceneLayer::prepare(&mut self.scene, &frame.scene())
+        MapLayer::update(&mut self.scene, &frame.scene(), &frame.loading())
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        Some((SceneLayer::list(&self.scene).0, &self.scene))
+        MapLayer::list(&self.scene)
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        Some(SceneLayer::list(&self.scene))
+        MapLayer::list(&self.scene)
     }
 
     fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        SceneLayer::stages(&self.scene)
+        MapLayer::stages(&self.scene)
     }
 }
 

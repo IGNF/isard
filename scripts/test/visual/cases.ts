@@ -28,8 +28,10 @@ const STILL = new Set(['threejs', 'wind', 'wind-france', 'wind-streets']);
 /**
  * Views of an example opened at another camera or state (the `#view` of its URL), run with it: the pitched views over
  * the relief of the Moon and Mars, a radar's coverage volume, the vector basemaps' rivers drawn as geometry
- * (`vectors()`), flat and over the relief with no basemap, and two small COGs of tests/visual/data (an image draped
- * on a relief, read by the Rust COG reader; made by `uv run scripts/test/visual-cog-data.py`)
+ * (`vectors()`), flat and over the relief with no basemap, two small COGs of tests/visual/data (an image draped
+ * on a relief, read by the Rust COG reader; made by `uv run scripts/test/visual-cog-data.py`), and the small 3D data
+ * of the opt-in 3D examples there (a photomesh's root b3dm, a tile of Bâtiments 3D, SPZ splats, an IFC file; made by
+ * `python3 scripts/test/visual-tiles3d-data.py`), so that their decoding tasks are drawn on every run
  */
 const VIEWS: Record<string, [example: string, view: string]> = {
   'moon-tycho': ['moon', 'tycho'],
@@ -39,6 +41,10 @@ const VIEWS: Record<string, [example: string, view: string]> = {
   'vector-geometry': ['vector', 'geometry'],
   'vector-relief': ['vector', 'relief'],
   'cog-small': ['cog', 'small'],
+  'tiles3d-small': ['tiles3d', 'small'],
+  'batiments-3d-small': ['batiments-3d', 'small'],
+  'splats-small': ['splats', 'small'],
+  'ifc-small': ['ifc', 'small'],
 };
 
 /**
@@ -69,6 +75,10 @@ const VIEWPORTS: Record<string, [number, number]> = {
   'mars-valles-marineris': [320, 200],
   'vector-relief': [320, 200],
   'cog-small': [480, 300],
+  'tiles3d-small': [320, 200],
+  'batiments-3d-small': [320, 200],
+  'splats-small': [320, 200],
+  'ifc-small': [320, 200],
 };
 
 /**
