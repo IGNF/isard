@@ -240,7 +240,7 @@ ships no shader parser. The view's uniforms are the renderer's too (`isard_graph
 | `layer-spec.ts`                   | a described layer loaded: its data downloaded, an archive or a file read, then added                                                                    |
 | `layer-descriptions.api.ts`       | generated: `map.add({ type, … })` by type, the keys `setStyle` and each setter take (`.hand-written.ts`: ground, shader, trees)                         |
 | `credits.ts`                      | the credits of the layers shown                                                                                                                         |
-| `engine-settings.ts`, `checks.ts` | the options sent to an engine; the checks of a basemap and a network                                                                                    |
+| `checks.ts`                       | the checks of a basemap and a network                                                                                                                      |
 
 The map's parts that serve one trade are in its folder: the basemap's layers, a raster's source and the symbols'
 glyphs and icons in `cartography/` (`basemap-layers.ts`, `raster.ts`, `glyphs.ts`, `icons.ts`; their atlases packed by

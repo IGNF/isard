@@ -4,7 +4,7 @@ import { FakeElement, type FakeEngine, TERRAIN_CREDITS } from '../shared/fakes.t
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { GeoMap, create, canvasOf, maps } = await mapHarness();
-const { memoryBudget, reportingFirstFailure } = await import('../../src/map/engine-settings.ts');
+const { memoryBudget, reportingFirstFailure } = await import('../../src/settings.ts');
 const { geoplateformeWms, geoplateformeWmts } = await import('../../src/cartography/geoplateforme.ts');
 const { IGN_ATTRIBUTION, OPENFREEMAP_ATTRIBUTION } = await import('../../src/cartography/basemaps.ts');
 

@@ -57,7 +57,7 @@ const settings = (api: Api, model: Model): string =>
     .map((s) => {
       const name = s.field.name;
       const setter = [
-        `    def ${snake(s.setter)}(self: _Map, ${name}: ${pyType(api, s.field.type)}) -> None:`,
+        `    def ${snake(s.setter)}(self: _Map, ${name}: ${text(s.field.api.py) ?? pyType(api, s.field.type)}) -> None:`,
         ...docstring(s.field.doc, []),
         `        self._call("${s.setter}", ${name})`,
       ];
@@ -103,9 +103,12 @@ const mapMethod = (api: Api, method: MapMethod): string => {
 
   if (method.returns) {
     // A question: its values by position, as the page takes them (`elevation_at((2.35, 48.85))`)
-    const params = method.params
-      .map((p) => `, ${snake(p.name)}: ${p.py ?? 'Any'}${p.optional ? ' = None' : ''}`)
-      .join('');
+    const left = (p: MapMethod['params'][number]): string => {
+      if (p.default) return ` = ${p.default}`;
+
+      return p.optional ? ' = None' : '';
+    };
+    const params = method.params.map((p) => `, ${snake(p.name)}: ${p.py ?? 'Any'}${left(p)}`).join('');
     const values = method.params.map((p) => `${snake(p.name)},`).join(' ');
 
     return [

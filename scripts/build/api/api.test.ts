@@ -325,6 +325,30 @@ test("Python's handle method of a map method that returns a value takes its valu
   expect(written?.text).toContain('return self._invoke("map", "getCamera", (at,), {"then": then})');
 });
 
+test("a setting's engine values made by a function, without an attribute; sent again to a new engine; a parameter's default", () => {
+  const changed = structuredClone(api);
+  const settings = changed.items.find((item) => item.kind === 'struct' && item.api.settings);
+  const ink = settings?.fields?.find((f) => f.name === 'ink');
+  const camera = changed.items.find((item) => item.kind === 'class' && item.api.map_methods);
+  const getter = camera?.methods?.find((m) => m.name === 'get_camera');
+
+  if (ink) ink.api = { ...ink.api, args: 'inkValues', attribute: false };
+  getter?.params?.push({ name: 'at', type: 'f64', api: { ts: 'number', py: 'float', default: '0' } });
+
+  const outputs = (target: Target) =>
+    target
+      .outputs({ api: changed, config, options: {} })
+      .map((o) => o.text)
+      .join('\n');
+  const ts = outputs(typescript);
+
+  expect(ts).toMatch(/this\.engine\.\w+\(\.\.\.inkValues\(this\.settings\.\w+\)\);/);
+  expect(ts).toContain('protected sendSettings(): void {');
+  expect(ts).toContain('getCamera(at = 0)');
+  expect(outputs(element)).not.toContain("'ink'");
+  expect(outputs(python)).toContain('at: float = 0, *, then');
+});
+
 /** A target's outputs as one text: each path (and region) before its text */
 const shown = (target: Target): string =>
   target
