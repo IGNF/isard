@@ -95,7 +95,7 @@ interface Given {
 /** A task as the test names it: its kind, its input, and for the kinds the page starts itself what it gives */
 type Asked =
   | { kind: 'tiles3d' | 'pointCloud' | 'grids' | 'streetWind'; input: Uint8Array<ArrayBuffer> }
-  | { kind: 'model'; format: 'glb' | 'collada'; url: string }
+  | { kind: 'model'; format: 'glb' | 'collada'; url: string; given?: { images: Record<string, string> } }
   | { kind: 'image' | 'pixels'; blob: Blob; size: number };
 
 let nextId = 9000;
@@ -124,7 +124,7 @@ const request = (id: number, asked: Asked): TaskRequest => {
   if (asked.kind === 'model') {
     const input = new TextEncoder().encode(`${asked.format} ${asked.url}`);
 
-    return { type: 'start', id, task: 'model', input };
+    return { type: 'start', id, task: 'model', input, ...(asked.given ? { given: asked.given } : {}) };
   }
   if ('blob' in asked) {
     return { type: 'start', id, task: asked.kind, blob: asked.blob, size: asked.size };
@@ -240,6 +240,45 @@ test('each kind of task gives what it gave before the two protocols became one',
 
   colladaWasm.colladaImages.mockImplementation(() => []);
   await record('a COLLADA model', run({ kind: 'model', format: 'collada', url: 'https://example.org/a.dae' }));
+
+  // A COLLADA document's textures: one the page gave, one next to the document, one not there (left empty)
+  const fetched: string[] = [];
+  const textures: Record<string, number[]> = {};
+  const fetchBefore = globalThis.fetch;
+  const bodies: Record<string, number[]> = {
+    'https://example.org/models/a.dae': [1, 2, 3],
+    'blob:https://example.org/given': [7],
+    'https://example.org/models/tex/b.png': [8, 9],
+  };
+
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    const href = String(url instanceof Request ? url.url : url);
+    const body = bodies[href];
+
+    fetched.push(href);
+
+    return body ? new Response(Uint8Array.from(body)) : new Response(null, { status: 404 });
+  }) as typeof fetch;
+  colladaWasm.colladaImages.mockImplementationOnce(() => ['a.png', 'tex/b.png', 'missing.png']);
+  colladaWasm.decodeCollada.mockImplementationOnce((_document, paths, images) => {
+    paths.forEach((path, i) => {
+      textures[path] = Array.from(images[i] ?? []);
+    });
+
+    return BigUint64Array.of(4n, 2n);
+  });
+  await record(
+    'a COLLADA model with textures',
+    run({
+      kind: 'model',
+      format: 'collada',
+      url: 'https://example.org/models/a.dae',
+      given: { images: { 'a.png': 'blob:https://example.org/given' } },
+    }),
+  );
+  globalThis.fetch = fetchBefore;
+  results['a COLLADA model with textures, fetched'] = fetched.toSorted();
+  results['a COLLADA model with textures, its textures'] = textures;
 
   await record("a point cloud's node", run({ kind: 'pointCloud', input: Uint8Array.of(4, 1, 2) }));
   potreeWasm.runPointCloudTask.mockImplementation(async () => BigUint64Array.of(6n));

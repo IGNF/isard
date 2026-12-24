@@ -49,6 +49,21 @@
     "words": ["0", "0"],
     "transferred": 1
   },
+  "a COLLADA model with textures": {
+    "words": ["4", "2"],
+    "transferred": 1
+  },
+  "a COLLADA model with textures, fetched": [
+    "blob:https://example.org/given",
+    "https://example.org/models/a.dae",
+    "https://example.org/models/missing.png",
+    "https://example.org/models/tex/b.png"
+  ],
+  "a COLLADA model with textures, its textures": {
+    "a.png": [7],
+    "tex/b.png": [8, 9],
+    "missing.png": []
+  },
   "a point cloud's node": {
     "words": ["5"],
     "transferred": 1
