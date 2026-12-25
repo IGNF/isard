@@ -8,9 +8,10 @@
 
 import type { FeatureCollection, Properties } from '../data/features.ts';
 import { geometriesOf } from '../data/mixed-geometries.ts';
+import { projectedCrs } from '../data/reproject.ts';
 import { vectorTilesModule } from '../decoding/basemap/module.ts';
 import { vectorTilesUrl } from '../engine-loader.ts';
-import { type CrsLike, getCrs, inverseMany, isGeographic } from '../geodesy/geodesy.api.ts';
+import { type CrsLike, getCrs, inverseMany } from '../geodesy/geodesy.api.ts';
 import { prepareGeodesy } from '../geodesy/module.ts';
 import { crsOfWkt } from '../geodesy/wkt.ts';
 import type { GeoMap } from '../map.ts';
@@ -99,9 +100,9 @@ export const openGeoPackage = (url: string): GeoPackage => {
     features: async (table) => {
       const read = await ask(() => geoPackageFeatures(name, table));
       const srs: Srs | null = JSON.parse(read.srs);
-      const crs = srs ? crsOfSrs(srs) : 'EPSG:4326';
+      const crs = projectedCrs(srs ? crsOfSrs(srs) : undefined);
 
-      if (typeof crs !== 'string' || !isGeographic(crs)) inverseMany(getCrs(crs), read.positions);
+      if (crs) inverseMany(crs, read.positions);
 
       const properties: Properties[] = JSON.parse(read.properties);
       const geometry = geometriesOf(read);

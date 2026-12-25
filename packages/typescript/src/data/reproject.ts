@@ -4,7 +4,14 @@
  * columns, slice 17, will take it over); the CRSs themselves are the geodesy module's (`geodesy/geodesy.api.ts`).
  */
 
-import { type CrsLike, getCrs, inverseMany, isGeographic } from '../geodesy/geodesy.api.ts';
+import {
+  type ApplicationCrs,
+  type Crs,
+  type CrsLike,
+  getCrs,
+  inverseMany,
+  isGeographic,
+} from '../geodesy/geodesy.api.ts';
 import type { Feature, FeatureCollection, FeatureData, Geometry, Position } from '../util/geojson.ts';
 import { isRecord } from '../util/guards.ts';
 
@@ -16,6 +23,10 @@ export const crsOf = (data: unknown): string | undefined => {
 
   return typeof name === 'string' ? name : undefined;
 };
+
+/** The CRS to convert positions from; undefined for longitudes and latitudes, which none or a geographic one names */
+export const projectedCrs = (crs: CrsLike | undefined): Crs | ApplicationCrs | undefined =>
+  crs === undefined || (typeof crs === 'string' && isGeographic(crs)) ? undefined : getCrs(crs);
 
 /** A geometry with its positions mapped */
 const mapGeometry = (g: Geometry, f: (p: Position) => Position): Geometry => {
@@ -80,11 +91,9 @@ export const reproject = <P>(data: FeatureData<P>, from?: CrsLike): FeatureColle
     return [data];
   };
   const features = featuresOf();
-  const source = from ?? crsOf(data);
+  const source = projectedCrs(from ?? crsOf(data));
 
-  if (source === undefined || (typeof source === 'string' && isGeographic(source))) {
-    return { type: 'FeatureCollection', features };
-  }
+  if (!source) return { type: 'FeatureCollection', features };
 
   const geometries = features.flatMap((feature) => (feature.geometry ? [feature.geometry] : []));
   // Every position in one array, converted in one call, then the geometries made again from it
@@ -106,7 +115,7 @@ export const reproject = <P>(data: FeatureData<P>, from?: CrsLike): FeatureColle
       k += 2;
     });
   });
-  inverseMany(getCrs(source), xy);
+  inverseMany(source, xy);
   k = 0;
 
   const f = (p: Position): Position => {
