@@ -96,9 +96,8 @@ export interface Placement {
  * Where a raster layer shows (`RasterOptions.mask`): within polygons, or outside them with `outside` (a nautical chart
  * at sea, the polygons the land). GeoJSON polygons (`polygons`), cut by the engine in each tile as it arrives; the
  * polygons of a vector tiles' source layer (`vectorTiles`, `layer`, a MapLibre `filter`: a coastline, a municipality),
- * drawn for each tile by their workers; another raster layer's tiles (`raster`: their alpha, or their altitudes), read
- * by the engine where the ground draws the layer. With polygons and vector tiles, the tiles the mask leaves wholly out
- * are not fetched
+ * or another raster layer's tiles (`raster`: their alpha, or their altitudes), read by the engine where the ground draws
+ * the layer. With polygons, the tiles the mask leaves wholly out are not fetched
  */
 export type RasterMask =
   | {
@@ -108,6 +107,8 @@ export type RasterMask =
       outside?: boolean;
     }
   | {
+      /** Shown where these tiles' polygons are, drawn as sharp as the ground at each zoom; nothing is shown until they
+       * are loaded. On the ground only, not where the layer is draped on a 3D layer */
       vectorTiles: VectorTiles;
       /** The source layer of its polygons (`water`, `landuse`…) */
       layer: string;

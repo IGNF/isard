@@ -5,9 +5,7 @@ import type { CogRead, CogTile } from '../cartography/archives.ts';
 import { vectorTilesModule } from '../decoding/basemap/module.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork, Priority } from '../decoding/basemap/protocol.ts';
 import { assetUrl } from '../engine-loader.ts';
-import { mercatorX, mercatorY } from '../util/geo.ts';
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
-import type { Camera } from '../wasm/isard_webgpu.js';
 
 /** Default size of a basemap worker pool: cores - 1, 1 to `most` (4 by default, fewer at a lower quality) */
 export const defaultWorkerCount = (most = 4): number => {
@@ -17,26 +15,6 @@ export const defaultWorkerCount = (most = 4): number => {
 /** Default URL of the basemap worker: in the page's assets folder (`isard/vite`), else next to the module */
 export const defaultWorkerUrl = (assetsUrl?: string | URL): string | URL => {
   return assetUrl('basemap.worker.js', undefined, assetsUrl);
-};
-
-/** Fetch priority of a raster tile drawn by the workers: 'high' near the center of the view, at the current zoom or
- * coarser; 'low' far from it or finer (prefetch); 'auto' between */
-export const tilePriority = (z: number, x: number, y: number, camera: Pick<Camera, 'center' | 'zoom'>): Priority => {
-  // A raster tile of level z covers the map at zoom z - 1
-  if (z - 1 > camera.zoom + 1) return 'low';
-
-  const n = 2 ** z;
-  const [lon, lat] = camera.center;
-  const cx = mercatorX(lon) * n;
-  const cy = mercatorY(lat) * n;
-  // Across the antimeridian, the short way
-  const along = Math.abs(x + 0.5 - cx) % n;
-  const dx = Math.min(along, n - along);
-  const d = Math.hypot(dx, y + 0.5 - cy);
-
-  if (d <= 1.5) return 'high';
-
-  return d >= 4 ? 'low' : 'auto';
 };
 
 /** The worker of a vector tile among `count`: always the same one */

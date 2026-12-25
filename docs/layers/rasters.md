@@ -95,14 +95,12 @@ asks (`opacity: 0` hides it); its own mask counts, and where it has no tile load
 layers may be in any grid, a COG included. The cut is the ground's: a 3D layer the masked raster is
 draped on (`drape`) shows it whole. `setMask` with another raster, range or side loads nothing again.
 
-A vector tiles' mask is still an image of each tile, read before the tile: the layer's polygons drawn by the vector
-tiles' workers (past their deepest level, from their tile there). A tile wholly out of the mask is not fetched, a tile
-wholly in it drawn as it is, the others have their pixels out of the mask cleared in the page before the engine takes
-them: as sharp as the mask's tile, its edge following the polygons as their level draws them. The raster's tiles are
-then fetched by the page (its URL's `{z}`, `{x}`, `{y}`), or its loader's. A raster in [another grid](#other-grids) or
-in [longitudes and latitudes](#equirectangular-tiles) (a COG, a GeoPackage's tiles and a NITF image among them) is
-drawn from its source tiles by the GPU: a vector tiles' layer cannot mask it yet, and `addRaster` or `setMask` throws;
-a mask of polygons or of another raster cuts it.
+A vector tiles' layer cuts the layer in the same place: the engine draws the source layer's polygons into a page of
+their own for each page of the ground, as it draws a `vectors()` layer's fills there, and the masked layer is drawn
+through it. The edge is as sharp as the ground's pages at every zoom, past the raster's `maxZoom` too, and follows the
+polygons of the vector tiles' level. The raster is not drawn where the vector tiles are still loading; where their source
+has no tile, there are no polygons. All the raster's tiles in view are fetched, and it may be in any grid. The other side
+of the same polygons (`outside`) loads nothing again.
 
 ## PMTiles
 

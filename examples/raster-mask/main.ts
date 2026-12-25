@@ -2,8 +2,7 @@
  * A raster within an area: the coastal chart at sea, over the orthophotos the land keeps (`RasterOptions.mask`, the
  * communes of the coast its polygons, the chart outside them); its edge follows the coast at any zoom. A button turns
  * the mask over (`setMask`): the chart on the land. Another takes the mask from data on the map: the water of
- * OpenFreeMap's vector tiles (`mask: { vectorTiles, layer: 'water' }`), drawn for each tile by their workers, the
- * tiles out of it not fetched.
+ * OpenFreeMap's vector tiles (`mask: { vectorTiles, layer: 'water' }`), cut by the engine where it draws the ground.
  */
 import { GeoMap } from 'isard';
 import { element } from '../shared/page.ts';

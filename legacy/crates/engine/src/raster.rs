@@ -739,12 +739,11 @@ impl<C> RasterSource<C> {
             .is_none_or(|pages| pages.generation() != pool.generation())
     }
 
-    /// Loads its tiles from another URL template or loader (another time of a series): the tiles of the pool drawn
+    /// Loads its tiles from another URL template (another time of a series), or its loader again: the tiles of the pool drawn
     /// until each one's new image replaces it, the requests of the old source given up
-    pub fn set_source(&mut self, url: String, loader: Option<TileLoader>) {
+    pub fn set_source(&mut self, url: String) {
         self.blank = Rc::new(Blank::of(&url, &self.options.blank));
         self.options.url = url;
-        self.options.loader = loader;
         self.abort_requests();
         self.tiles.invalidate();
     }

@@ -119,6 +119,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A raster layer masked by a vector tiles' layer (`mask: { vectorTiles, layer, filter }`) is cut by the engine: the
+  polygons are drawn into pages of their own over the ground's (`Ground::draw_mask`, `isard-engine`'s `vector_masks`),
+  the raster drawn through them. What changes: the edge is as sharp as the ground at any zoom; the raster's own tiles
+  are all fetched (none is left out for being wholly out of the mask) and it is not drawn where the vector tiles still
+  load; a raster in another grid can be masked so (it threw); a raster draped on a 3D layer is not cut there by it;
+  the other side of the same polygons loads nothing again; the vector tiles' credits are shown. The Canvas 2D drawing of
+  tiles in the basemap workers (`render`), `VectorTiles.tileLoader` and the wasm `setRasterSource`'s loader are gone.
+
 - A raster layer masked by another raster layer (`mask: { raster }`, with `range` and `encoding` for its altitudes) is
   cut by the engine, on the web and natively alike: drawn into the ground's composed pages through the other layer's
   tile there (wasm `setRasterDataMask`; `renderer::draping`'s `PageMask` and `MaskPages`, `compose_page.wgsl`). The page
@@ -128,7 +136,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   of the mask); the other layer is read as the map loads it (its `minZoom`, its own mask, its tiles of the time shown),
   and where it has no tile loaded the masked layer is not drawn; a raster in another grid, a COG included, can be
   masked by a raster and mask one (it threw); a raster draped on a 3D layer is not cut there by a raster mask;
-  `setMask` with another raster loads no tile again. A vector tiles' mask is unchanged.
+  `setMask` with another raster loads no tile again.
 
 - A pick at a point (`pickFeature`, `pick`, `'hoverfeature'`) answers what is drawn there: lines, circles and a
   network's edges are no longer drawn 8 pixels wider in the picking pass, so a point 4 pixels beside a thin line no
@@ -1551,6 +1559,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   is the camera of the frame.
 
 ### Fixed
+
+- A page of the ground with nothing under the vector layers drawn into it is cleared before they draw: it kept what its
+  place in the GPU's memory held before, a former tile's or a former style's drawing.
 
 - A vector basemap's labels (`VectorTiles.labels`) come with the tiles of the vector layer of the same tiles that draws
   its fills and lines (`vectors()`), as MapLibre's layers share their source's tiles: each tile is asked of the workers

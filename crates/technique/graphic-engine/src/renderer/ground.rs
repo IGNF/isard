@@ -988,7 +988,7 @@ mod tests {
         // A page for each tile, past the budget of a frame's; no tile of the ground drawn, nor any ground yet
         assert_eq!(ground.compositions(mask).len(), tiles.len());
         assert_eq!(ground.draws()[mask].count, 0);
-        assert!(ground.list(mask, &view).runs().count() == 0);
+        assert_eq!(ground.list(mask, &view).runs().count(), 0);
         assert!(ground.ground_drawn().is_none());
 
         let mut source = Source::new(256, 14, vec![(14, 8297, 5634)], 1.0);

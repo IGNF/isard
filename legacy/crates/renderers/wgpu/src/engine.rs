@@ -468,8 +468,8 @@ impl Engine {
         }
     }
 
-    /// A raster layer shown where another raster layer's tiles keep it (`raster`; none: everywhere), or `outside`
-    /// them: where they are opaque, or with `range` where the altitudes their colors encode (`mapbox`: Terrain-RGB,
+    /// A raster layer shown where another raster layer's tiles keep it (`raster`; none: everywhere), or a vector
+    /// tile layer's polygons (its id as `raster`, that layer then drawn nowhere else), or `outside` them: where they are opaque, or with `range` where the altitudes their colors encode (`mapbox`: Terrain-RGB,
     /// else Terrarium) lie between its two numbers (metres, both kept). Cut as it is drawn into the ground's pages
     #[wasm_bindgen(js_name = setRasterDataMask)]
     pub fn set_raster_data_mask(
@@ -699,20 +699,14 @@ impl Engine {
         self.push(Slot::Raster(Box::new(layer)))
     }
 
-    /// Another URL (its `{time}` replaced by `time`, as `addRaster`'s) or loader for a raster layer, and of its polar
+    /// Another URL (its `{time}` replaced by `time`, as `addRaster`'s) for a raster layer, and of its polar
     /// caps, its tiles and caps kept until replaced
     #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = setRasterSource))]
-    pub fn set_raster_source(
-        &mut self,
-        id: u32,
-        url: String,
-        time: Option<String>,
-        loader: Option<crate::host::TileLoader>,
-    ) {
+    pub fn set_raster_source(&mut self, id: u32, url: String, time: Option<String>) {
         let shared = self.shared.clone();
 
         if let Some(layer) = self.raster_mut(id) {
-            layer.set_source(url_at_time(url, time), loader);
+            layer.set_source(url_at_time(url, time));
             layer.set_caps(&shared.memory);
         }
     }
