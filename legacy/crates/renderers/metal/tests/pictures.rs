@@ -21,6 +21,7 @@ use isard_graphic_engine::renderer::graph::Drawn;
 use isard_graphic_engine::renderer::ground::{Clock, Grid, Ground, GroundSource, Look};
 use isard_graphic_engine::renderer::images;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
+use isard_graphic_engine::renderer::overlay::{Drape, DrapeStyle};
 use isard_graphic_engine::renderer::pages::{Pool, Sample, Tile as GroundTile};
 use isard_graphic_engine::renderer::picking as pick;
 use isard_graphic_engine::renderer::projections::panorama::PanoramaImages;
@@ -28,7 +29,7 @@ use isard_graphic_engine::renderer::projections::projectors::{ProjectorImage, SI
 use isard_graphic_engine::renderer::projections::quads::QuadImage;
 use isard_graphic_engine::renderer::tiles::{ReadyTile, UploadedTile};
 use isard_graphic_engine::renderer::tiles3d::{
-    FINEST, Look as TileLook, Ordered, SplatsInto, Tile, TileDraws, TilesFrame,
+    DrapeLook, FINEST, Look as TileLook, Ordered, SplatsInto, Tile, TileDraws, TilesFrame,
 };
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
@@ -388,6 +389,42 @@ fn blocks() {
     compare(&renderer, &view, &lists, "blocks-alone");
     // `isard-wgpu`'s `blocks_clipped`: cut by `CITY_CLIP`, the blocks' pipelines the cut variant
     compare_cut(&renderer, (&view, &city_clip(&view)), &lists, "blocks_clipped");
+}
+
+/// `isard-wgpu`'s `blocks_draped`: a raster layer draped on the blocks' roofs, then on every face
+#[test]
+fn blocks_draped() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let mut layers = [layer(gpu, center, &grid(), 30.0), layer(gpu, center, &TOWER, 40.0)];
+    let camera = camera();
+    let view = camera.view();
+    let raster = raster(gpu, &view, &ReliefTops::default());
+    let frame = Frame {
+        drape: Some(raster.pages()),
+        ..frame(gpu, (&camera, &view))
+    };
+
+    gpu.release();
+    for (all_faces, name) in [(false, "blocks-draped-roofs"), (true, "blocks-draped")] {
+        for layer in &mut layers {
+            layer.drape = Some(DrapeStyle {
+                raster: 0,
+                all_faces,
+                opacity: 1.0,
+            });
+            layer.prepare(&frame);
+        }
+
+        let lists: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
+
+        compare(&renderer, &view, &lists, name);
+    }
 }
 
 /// A picture of `projections` as the native host gives it: its pixels and its size
@@ -2085,14 +2122,20 @@ fn models() {
 /// the scene's 3D Tiles draws (`isard_graphic_engine::renderer::tiles3d`), its mesh made as `isard-wgpu`'s layer makes it
 #[test]
 fn tiles3d() {
-    tileset_picture("tiles3d", false);
+    tileset_picture("tiles3d", false, false);
 }
 
 /// `isard-wgpu`'s `tiles3d_clipped`: the tile cut by `TILESET_CLIP`, its sections filled, the meshes' pipelines the cut
 /// variant (`CLIPPED` 1)
 #[test]
 fn tiles3d_clipped() {
-    tileset_picture("tiles3d_clipped", true);
+    tileset_picture("tiles3d_clipped", true, false);
+}
+
+/// `isard-wgpu`'s `tiles3d_draped`: the tests' raster layer draped on every face of the tileset's mesh
+#[test]
+fn tiles3d_draped() {
+    tileset_picture("tiles3d_draped", false, true);
 }
 
 /// The model's tile drawn by Metal from the scene's list, cut by `TILESET_CLIP` when `clip`, compared with wgpu's
@@ -2106,7 +2149,12 @@ fn root_tile(json: &[u8], url: &str) -> isard_layers::city::tiles3d::tileset::Ti
     tiles.swap_remove(0)
 }
 
-fn tileset_picture(name: &str, clip: bool) {
+/// How far round the scenes' center the tileset's drape's page table reaches (Mercator; some 100 metres): past its mesh
+const TILESET_REACH: f64 = 4e-6;
+
+/// `isard-wgpu`'s `tileset_picture`: the model's tileset from the scene's 3D Tiles draws, cut by `TILESET_CLIP` when
+/// `clip`, the tests' raster layer on every face of its mesh when `draped`, compared with wgpu's picture `name`
+fn tileset_picture(name: &str, clip: bool, draped: bool) {
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
 
@@ -2137,14 +2185,27 @@ fn tileset_picture(name: &str, clip: bool) {
 
     let view = camera.view();
     let mut draws = TileDraws::default();
+    // The raster draped on the mesh: its page table over the tile, as the layer builds it over the tile's volume
+    let raster = raster(gpu, &view, &ReliefTops::default());
+    let source = raster.pages();
+    let mut table = Drape::default();
+
+    if draped {
+        // The tileset stands at the scenes' center
+        let center = mercator_center();
+        let reach = DVec2::splat(TILESET_REACH);
+
+        table.update(gpu, (center - reach, center + reach), source);
+    }
+
     let ordered = Ordered {
         tile: 0,
         reference: FINEST,
         content: &tile,
         fade: 1.0,
         place: isard_engine::tiles3d::tile_place(&view, tile.mesh.anchor),
-        drape: None,
-        page: None,
+        drape: isard_engine::tiles3d::tile_drape(&table, tile.mesh.anchor),
+        page: table.texture().map(isard_rhi::memory::Table::object),
     };
     let look = TileLook {
         color: None,
@@ -2152,7 +2213,11 @@ fn tileset_picture(name: &str, clip: bool) {
         facades: false,
         point_size: 2.0,
         colored: false,
-        drape: None,
+        drape: draped.then(|| DrapeLook {
+            strength: source.strength,
+            all_faces: true,
+            pool: source.pool.image().object(),
+        }),
     };
 
     draws.prepare((gpu, &tiles_frame()), std::iter::once(ordered), &look);

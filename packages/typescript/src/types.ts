@@ -1,5 +1,5 @@
 /** Public types of the `isard` package still written by hand: those that name a layer's handle (`Layer`), a raster's
- * mask and drape, the map's report. The others are declared in Rust (`types.api.ts`), named again here for the SDK's
+ * mask, the map's report. The others are declared in Rust (`types.api.ts`), named again here for the SDK's
  * own modules */
 
 import type { RasterLayer } from './cartography/raster.api.ts';
@@ -30,6 +30,7 @@ export type {
   ClockOptions,
   Collisions,
   ConicProjection,
+  Drape,
   FeatureColor,
   FeatureTime,
   FirstPersonView,
@@ -126,18 +127,6 @@ export type RasterMask =
       encoding?: PngEncoding;
       outside?: boolean;
     };
-
-/** A raster layer draped on a 3D layer's faces (3D Tiles, extrusions, a vector tiles layer's buildings, models), as
- * Cesium's imagery on 3D Tiles: each point of a face takes the raster's color where it stands (its longitude and
- * latitude, whatever its height) */
-export interface Drape {
-  /** The raster layer, on the same map (with `ground: false`, on the 3D layers only) */
-  raster: RasterLayer;
-  /** 'up': the faces looking up, the roofs (default); 'all': the walls too, the raster stretched down them */
-  faces?: 'up' | 'all';
-  /** 0 to 1 (default 1), times the raster layer's opacity */
-  opacity?: number;
-}
 
 /** The GPU time of a frame (`GeoMap.gpuTimings`), in all and by part (ms) */
 export interface MapGpuTimings {

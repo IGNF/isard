@@ -942,6 +942,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   declared settings now reach a new engine once the map adopts it (after its task host, before its camera and layers)
   rather than within its creation: the same calls, in another order (`tests/fixtures/map-engine-state.json`).
   `project`, `unproject` and `surfaceAt` are generated too. `map/engine-settings.ts` is folded into `settings.ts`.
+- Natively, a raster layer is draped on a 3D Tiles layer and on a model layer as in the page: `Engine::set_drape`
+  hands the drape to the layer itself (`Layer::set_drape`, said by the four layers a raster drapes on: 3D Tiles,
+  extrusions, a vector tiles layer's buildings, models), where it named each layer type, two of them in the page's
+  build only. Pictures of a raster draped on extrusions and on a 3D Tiles mesh compare wgpu and Metal.
+- `Drape` (what `setDrape` and the `drape` option take) is declared in Rust and generated with the other types: its
+  `faces` and `opacity` may be given `undefined`, and Python's `drape` keyword of `add_tiles3d` and `add_models` is
+  typed as the dictionary it takes.
 
 ### Added
 
