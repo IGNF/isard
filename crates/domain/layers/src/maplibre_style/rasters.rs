@@ -113,7 +113,7 @@ fn hidden(layer: &Json) -> bool {
 mod tests {
     use super::*;
 
-    const BACKGROUND: &str = r##"{"id": "background", "type": "background"}"##;
+    const BACKGROUND: &str = r#"{"id": "background", "type": "background"}"#;
     const WATER: &str = r#"{"id": "water", "type": "fill", "source-layer": "water"}"#;
     const RELIEF: &str = r#"{"id": "relief", "type": "raster", "source": "shade", "maxzoom": 7,
         "paint": {"raster-opacity": ["interpolate", ["linear"], ["zoom"], 0, 0.6, 6, 0.1]}}"#;
@@ -153,7 +153,7 @@ mod tests {
         ] {
             let rasters = rasters(&layers, &sources);
 
-            assert!(rasters.sources().is_empty());
+            assert_eq!(rasters.sources(), [] as [String; 0]);
             assert_eq!(rasters.under(), 0);
         }
     }
