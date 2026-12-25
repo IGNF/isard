@@ -228,7 +228,6 @@ pub(crate) mod tests {
     use isard_wgpu::Engine;
     use std::path::PathBuf;
     use std::rc::Rc;
-    use std::time::Duration;
 
     /// The web example's plan (`examples/shared/military.ts`, round 4.35° E, 49.11° N) moved to the scenes' center: a
     /// brigade boundary, phase line BLUE, the main and supporting attacks, objective EAGLE, the planned assembly area OAK
@@ -286,9 +285,6 @@ pub(crate) mod tests {
         pitch: 0.0,
         bearing: 0.0,
     };
-
-    /// How long the frames are drawn: until loaded, then through the labels' fade in, on the clock
-    pub(crate) const DRAWN: Duration = Duration::from_millis(800);
 
     #[test]
     fn the_example_graphics_make_every_layer() {
