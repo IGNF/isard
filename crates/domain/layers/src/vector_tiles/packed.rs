@@ -25,6 +25,8 @@ pub struct Packed<'a> {
     /// Its features' styles alone, evaluated again under a style changed since the tile was cut (`pack_styles`): its
     /// other arrays empty
     pub restyled: bool,
+    /// Its labels not in it (their glyphs still downloading): a labels task of its tile brings them (`labels_later`)
+    pub labels_later: bool,
     /// Its features' styles (`isard_data::style::TileStyles::to_floats`)
     pub styles: &'a [f32],
     /// Per styled feature, its layer among `layer_names` and its index in that layer (`u32::MAX` and 0: a background)
@@ -133,6 +135,7 @@ pub fn pack(tile: &PreparedTile, labels: &TileLabels, source: Option<&[u8]>) -> 
     Packed {
         prism: mesh.prism,
         restyled: false,
+        labels_later: false,
         styles: &tile.styled.styles.to_floats(),
         features: &tile.styled.sources(),
         sublayer: &tile.cut.sublayer,
@@ -173,6 +176,15 @@ pub fn pack(tile: &PreparedTile, labels: &TileLabels, source: Option<&[u8]>) -> 
     .write()
 }
 
+/// A tile packed by `pack` (`words`) marked as come without its labels, whose glyphs are still downloading: the tile
+/// drawn at once, its labels brought by a labels task of its tile once they are in (as a tile's fills and lines do not
+/// wait for the fonts of its labels)
+pub fn labels_later(words: &mut [u64]) {
+    if let Some(flags) = words.first_mut() {
+        *flags |= 8;
+    }
+}
+
 /// The styles alone of a tile's features (`isard_data::style::TileStyles::to_floats`), evaluated again under a style
 /// changed since the tile was cut, packed as a tile with them alone
 #[must_use]
@@ -191,6 +203,7 @@ impl<'a> Packed<'a> {
         Self {
             prism: false,
             restyled: false,
+            labels_later: false,
             styles: &[],
             features: &[],
             sublayer: &[],
@@ -277,7 +290,10 @@ impl<'a> Packed<'a> {
         add(self.label_icon_names);
         add(self.source.unwrap_or_default());
 
-        let flags = u64::from(self.prism) | (u64::from(self.source.is_some()) << 1) | (u64::from(self.restyled) << 2);
+        let flags = u64::from(self.prism)
+            | (u64::from(self.source.is_some()) << 1)
+            | (u64::from(self.restyled) << 2)
+            | (u64::from(self.labels_later) << 3);
 
         [vec![flags], lengths, arrays].concat()
     }
@@ -308,6 +324,7 @@ impl<'a> Packed<'a> {
         Ok(Self {
             prism: header[0] & 1 != 0,
             restyled: header[0] & 4 != 0,
+            labels_later: header[0] & 8 != 0,
             styles: numbers(next()?)?,
             features: numbers(next()?)?,
             sublayer: numbers(next()?)?,
@@ -537,6 +554,23 @@ mod tests {
             Packed::read(&pack(&tile, &TileLabels::default(), None)).map(|p| p.source),
             Ok(None)
         );
+    }
+
+    #[test]
+    fn a_tile_marked_as_come_without_its_labels_keeps_the_rest() {
+        let tile = prepared();
+        let mut words = pack(&tile, &TileLabels::default(), Some(b"mvt"));
+
+        assert!(!Packed::read(&words).expect("read").labels_later);
+        labels_later(&mut words);
+
+        let packed = Packed::read(&words).expect("read");
+
+        assert!(packed.labels_later);
+        assert!(packed.prism);
+        assert!(!packed.restyled);
+        assert_eq!(packed.source, Some(&b"mvt"[..]));
+        assert_eq!(packed.indices, &tile.mesh.indices[..]);
     }
 
     #[test]

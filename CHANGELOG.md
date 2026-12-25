@@ -1538,7 +1538,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   its fills and lines (`vectors()`), as MapLibre's layers share their source's tiles: each tile is asked of the workers
   and cut once, where a second engine layer asked for every tile again for its labels alone (`models` 68 tasks for its
   first image, now 36; `buildings` 24, now 13; `vector-3d` 25, now 13). The tiles' tasks wait for the labels'
-  sprites, as MapLibre's tiles wait for their glyphs and icons. Without such a vector layer (labels alone, or added
+  sprites; they no longer wait for their labels' glyphs: a tile whose fonts are still downloading is drawn at once and
+  a labels task of its tile brings its labels (first basemap image on Fast 4G: `basic` 4.82 s, now 4.08 s as on main;
+  `buildings`' basemap whole at 7.67 s, now 5.48 s, main 5.74 s), and a task's glyph ranges download side by side, not
+  one after the other. Without such a vector layer (labels alone, or added
   before it, or that layer removed), the labels keep a layer of tiles of their own.
 
 - The camera a map starts with is no longer a move: the first frame counted as one, so the vector tiles' requests

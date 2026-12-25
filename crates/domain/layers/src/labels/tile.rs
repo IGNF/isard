@@ -128,16 +128,19 @@ impl GlyphRanges {
     /// Fetches `ranges` and keeps their glyphs; a range missing or malformed stays without glyphs (its characters
     /// blank), not asked for again
     pub async fn load<F: Fetch<Body: IntoBytes>>(&self, fetch: &F, clock: &impl Clock, ranges: &[GlyphRange]) {
-        for range in ranges {
-            let url = self.range_url(range);
-            let read = match download(fetch, clock, &url, Priority::Auto).await {
+        // All at once, not one after the other: a round trip each on a slow link
+        let read = futures_util::future::join_all(ranges.iter().map(|range| async move {
+            match download(fetch, clock, &self.range_url(range), Priority::Auto).await {
                 Ok(Some(body)) => glyphs::read(&body.into_bytes()).unwrap_or_default(),
                 _ => Vec::new(),
-            };
-            let Ok(mut fonts) = self.fonts.write() else {
-                return;
-            };
+            }
+        }))
+        .await;
+        let Ok(mut fonts) = self.fonts.write() else {
+            return;
+        };
 
+        for (range, read) in ranges.iter().zip(read) {
             fonts.add(range.clone(), read);
         }
     }

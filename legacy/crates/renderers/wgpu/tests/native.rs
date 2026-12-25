@@ -2439,6 +2439,7 @@ fn set_vector_tile(
     let packed = isard_layers::vector_tiles::packed::Packed {
         prism: mesh.prism,
         restyled: false,
+        labels_later: false,
         styles: &[],
         features: &[],
         sublayer: feature_sublayer,

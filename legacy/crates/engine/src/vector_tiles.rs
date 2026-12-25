@@ -641,7 +641,8 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
     }
 
     /// The labels of `tile`, tile `node` of vector tile layer `id`, if the layer has some, their glyphs and icons placed
-    /// in the atlases: the tile's key, its source tile's and its labels. None for a tile restyled (its labels kept)
+    /// in the atlases: the tile's key, its source tile's and its labels. None for a tile restyled (its labels kept) or
+    /// come without its labels (`Packed::labels_later`)
     fn arrived_labels(
         &mut self,
         id: u32,
@@ -649,6 +650,11 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
         tile: &ArrivedTile,
     ) -> Option<(u64, u64, isard_layers::labels::tile::TileLabels)> {
         self.vector_labels.get(&id)?;
+
+        // Come without them (their glyphs still downloading): missing, a labels task of the tile brings them
+        if Packed::read(&tile.packed).ok()?.labels_later {
+            return None;
+        }
 
         let key = self.layers.scene_layer::<VectorLayer>(id)?.streaming.tree().key(node);
         let (source, labels) = self.placed_labels(id, tile)?;
