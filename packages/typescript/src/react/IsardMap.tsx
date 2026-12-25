@@ -12,7 +12,7 @@ import {
 import { LayerOrder } from '../bind/layers.ts';
 import { isLiveOption, LIVE_OPTIONS } from '../map/live-options.ts';
 import { GeoMap } from '../map.ts';
-import type { GeoMapOptions, LonLat, MapEvents, ViewshedOptions } from '../types.ts';
+import type { GeoMapOptions, LonLat, MapEvents } from '../types.ts';
 import { defined } from '../util/defined.ts';
 import type { Camera } from '../wasm/isard_webgpu.js';
 import { type Binding, MapContext } from './context.ts';
@@ -88,16 +88,7 @@ const sameCamera = (a: Camera, b: Partial<Camera>): boolean =>
   (b.bearing === undefined || a.bearing === b.bearing);
 
 /** What the components of a new map share */
-const bindingOf = (map: GeoMap): Binding => {
-  const viewsheds = new Map<object, ViewshedOptions>();
-
-  return {
-    map,
-    order: new LayerOrder(),
-    viewsheds,
-    applyViewsheds: () => map.setViewshed(viewsheds.size > 0 ? [...viewsheds.values()] : undefined),
-  };
-};
+const bindingOf = (map: GeoMap): Binding => ({ map, order: new LayerOrder() });
 
 /**
  * A map filling its element (give it a height). Created once mounted, destroyed when unmounted; the options read at

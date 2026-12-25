@@ -21,7 +21,7 @@ FollowedWfs = "packages/typescript/src/map/follow.ts"
 [extract]
 cfg = "isard_api"
 exported = ["Engine"]
-call_keys = ["engine_add", "engine_set", "engine"]
+call_keys = ["engine_add", "engine_set", "engine_remove", "engine"]
 out = "scripts/build/api.json"
 
 [format]

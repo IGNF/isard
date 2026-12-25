@@ -1,4 +1,4 @@
-/** What the effects and the followed WFS share (`map/effect.ts`, `map/follow.ts`): what the map gives them and asks of
+/** What the effects and the followed WFS share (`map/effect.api.ts`, `map/follow.ts`): what the map gives them and asks of
  * them, given again to a new engine. */
 
 import type { Engine } from '../wasm/isard_webgpu.js';

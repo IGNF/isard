@@ -1,7 +1,16 @@
 {
   "about": "The engine's calls of a ground layer, a shader layer, an effect and a swipe: `added`, `steps` of each setter, `restored` on the engine made after a device loss, `removed` there.",
   "source": "packages/typescript/test/map/page-wgsl.test.ts (ISARD_RECORD_PAGE_WGSL=1), on the hand-written classes of 5870dfcc",
-  "stated": [],
+  "stated": [
+    {
+      "what": "`setShaderIndices(id, undefined)` no longer sent to a new shader layer without indices",
+      "why": "a setting without a value is not sent at creation, as every declared layer's: the engine's layer starts without indices"
+    },
+    {
+      "what": "on a new engine, `setSwipe` after the effects are given again instead of before",
+      "why": "the swipe is a kept value of the map (`sendKept`), given again with the clipping volume and the viewsheds, once the layers have their ids"
+    }
+  ],
   "recorded": {
     "ground": {
       "added": [
@@ -81,14 +90,12 @@
     "shaderDefaults": {
       "added": [
         "addShaderLayer(\"shader\",[],[],0,0,0,\"triangles\",\"alpha\",false,false,false)",
-        "setShaderIndices(1,null)",
         "setShaderCounts(1,null,null)",
         "setShaderVisible(1,true)"
       ],
       "steps": {},
       "restored": [
         "addShaderLayer(\"shader\",[],[],0,0,0,\"triangles\",\"alpha\",false,false,false)",
-        "setShaderIndices(1,null)",
         "setShaderCounts(1,null,null)",
         "setShaderVisible(1,true)",
         "setSwipe(\"NaN\",false,[],[])"
@@ -104,17 +111,17 @@
         "setEnabled": ["setEffectEnabled(1,false)"]
       },
       "restored": [
-        "setSwipe(\"NaN\",false,[],[])",
         "addEffect(\"effect\",3,true,true)",
         "setEffectValues(1,[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47])",
-        "setEffectEnabled(1,false)"
+        "setEffectEnabled(1,false)",
+        "setSwipe(\"NaN\",false,[],[])"
       ],
       "removed": ["removeEffect(1)"]
     },
     "effectDefaults": {
       "added": ["addEffect(\"effect\",0,false,false)", "setEffectValues(1,[])"],
       "steps": {},
-      "restored": ["setSwipe(\"NaN\",false,[],[])", "addEffect(\"effect\",0,false,false)", "setEffectValues(1,[])"],
+      "restored": ["addEffect(\"effect\",0,false,false)", "setEffectValues(1,[])", "setSwipe(\"NaN\",false,[],[])"],
       "removed": ["removeEffect(1)"]
     },
     "swipe": {

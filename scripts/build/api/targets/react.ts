@@ -3,7 +3,9 @@
  * `react/components.api.tsx` holds a feature layer's component (`<Circles data={…} color="…" />` for
  * `<Layer type="circles" …>`), a map layer's (`component = "StreetWind"`: `<Layer type="streetWind">`), a map
  * method's (`component = "ClipVolume"` on `setClipVolume`: the value set while mounted, its props its fields, the
- * event `changed` told back as `onChange`), and the handle of each layer type (`LayerHandles`). `react/index.ts`
+ * event `changed` told back as `onChange`; `collected`: the values of all those mounted given together,
+ * `<Viewshed>`), a scene object's (`component = "Effect"`: made anew when what it is created with changes, its settings
+ * set), and the handle of each layer type (`LayerHandles`). `react/index.ts`
  * exports them with the hand-written root, context, markers and hooks (`react/index.hand-written.ts`). The settings are
  * `<IsardMap>`'s props already: it takes them again through the options the TypeScript target writes
  * (`map/live-options.ts`)
@@ -11,8 +13,8 @@
 
 import { dirname, relative } from 'node:path';
 import type { Output, Target } from 'wasm-facade';
-import { HEADER, joined, tsDoc } from '../model.ts';
-import { type MapLayer, type MapMethod, type Model, outputsOf } from '../patterns.ts';
+import { HEADER, joined, lowerFirst, tsDoc } from '../model.ts';
+import { type MapLayer, type MapMethod, type Model, outputsOf, type SceneObject } from '../patterns.ts';
 import { exportsOf, publicNames } from './index.ts';
 
 const T = 'packages/typescript/src';
@@ -76,6 +78,9 @@ const methodComponents = (methods: MapMethod[]): string[] =>
     if (!component) return [];
 
     const { name, changed } = component;
+
+    if (component.collected) return collectedComponent(name, method);
+
     const value = params[0]?.name ?? 'value';
     const options = `${name}Options`;
     const props = changed ? `{ onChange, ...${value} }` : value;
@@ -113,18 +118,98 @@ const methodComponents = (methods: MapMethod[]): string[] =>
     ];
   });
 
+/** A map method's component whose values are given together (`collected`), those of all the ones mounted */
+const collectedComponent = (name: string, method: string): string[] => [
+  `export type ${name}Props = ${name}Options;`,
+  '',
+  `const ${lowerFirst(name)}s: Collection<${name}Options> = {`,
+  `  give: (map, values) => map.${method}(values),`,
+  '  byMap: new WeakMap(),',
+  '};',
+  '',
+  `/** One value of \`map.${method}\` while mounted; several \`<${name}>\` are given to the map together */`,
+  `export const ${name} = (props: ${name}Props): ReactNode => {`,
+  `  useCollected(${lowerFirst(name)}s, props);`,
+  '',
+  '  return null;',
+  '};',
+  '',
+];
+
+/** A scene object's component: added with the map, made anew when an option of its creation changes, each of its
+ * settings set as it changes, removed when unmounted */
+const sceneObjectComponents = (objects: SceneObject[]): string[] =>
+  objects.flatMap(({ component: name, name: type, doc, method, options, creation, settings }) => {
+    if (!name) return [];
+
+    const created = creation.map((c) => c.name).join(', ');
+    const withDefault = (option: string, value: string | undefined) => (value ? `${option} = ${value}` : option);
+    const props = [
+      ...creation.map((c) => withDefault(c.name, c.default)),
+      // A list left out keeps its identity from render to render
+      ...settings.map((s) => withDefault(s.name, s.default === '[]' ? undefined : s.default)),
+    ];
+
+    return [
+      `/** The props of \`<${name}>\`: the options of \`map.${method}\` */`,
+      `export type ${name}Props = ${options.name};`,
+      '',
+      tsDoc(
+        `${firstClause(doc)} (\`map.${method}\`): made anew when what it is created with changes, its settings set`,
+      ),
+      `export const ${name} = ({ ${props.join(', ')} }: ${name}Props): ReactNode => {`,
+      '  const map = useMap();',
+      `  const [added, setAdded] = useState<${type}Handle>();`,
+      '',
+      '  // Added once the map is there, made anew when what it is created with changes, removed when unmounted',
+      '  useEffect(() => {',
+      '    if (!map) return;',
+      '',
+      `    const made = map.${method}({ ${created} });`,
+      '',
+      '    setAdded(made);',
+      '',
+      '    return () => made.remove();',
+      `  }, [map, ${created}]);`,
+      ...settings.flatMap((s) => [
+        '  useEffect(() => {',
+        `    added?.${s.setter}(${s.name}${s.default === '[]' ? ' ?? []' : ''});`,
+        `  }, [added, ${s.name}]);`,
+      ]),
+      '',
+      '  return null;',
+      '};',
+      '',
+    ];
+  });
+
 const components = (model: Model): string => {
   const layers = described(model.mapLayers);
   const modules = [...new Set(layers.map((d) => d.layer.file))].sort();
   const methods = model.mapMethods.filter((m) => m.component);
-  const values = methods.map((m) => `${m.component?.value} as ${m.component?.name}Options`).sort();
-  const events = methods.some((m) => m.component?.changed);
+  const values = methods
+    .map(({ component }) => [component?.value, `${component?.name}Options`])
+    .map(([value, name]) => (value === name ? name : `${value} as ${name}`))
+    .sort();
+  const objects = model.sceneObjects.filter((o) => o.component);
+  const single = methods.some((m) => !m.component?.collected);
+  const hooks = [
+    ...(methods.some((m) => m.component?.collected) ? ['type Collection', 'useCollected'] : []),
+    ...(single || objects.length ? ['useMap'] : []),
+    ...(methods.some((m) => m.component?.changed) ? ['useMapEvent'] : []),
+    ...(single ? ['useStableOptions'] : []),
+  ];
+  const fromReact = [
+    'type ReactNode',
+    ...(single || objects.length ? ['useEffect'] : []),
+    ...(objects.length ? ['useState'] : []),
+  ];
 
   return joined([
     `// ${HEADER}`,
     "/** The declared layers and the map's values set while mounted, as components; each layer type's handle */",
     '',
-    `import { type ReactNode${methods.length ? ', useEffect' : ''} } from 'react';`,
+    `import { ${fromReact.join(', ')} } from 'react';`,
     ...modules.map((module) => {
       const names = [...new Set(layers.filter((d) => d.layer.file === module).map((d) => d.layer.name))].sort();
 
@@ -133,9 +218,10 @@ const components = (model: Model): string => {
     "import type { FeatureLayerHandles } from '../map/feature-layers.api.ts';",
     "import type { HandWrittenLayerHandles } from '../map/layer-descriptions.hand-written.ts';",
     ...(values.length ? [`import type { ${values.join(', ')} } from '../types.api.ts';`] : []),
-    ...(methods.length
-      ? [`import { useMap, ${events ? 'useMapEvent, ' : ''}useStableOptions } from './context.ts';`]
-      : []),
+    ...objects.map(
+      (o) => `import type { ${o.name} as ${o.name}Handle, ${o.options.name} } from '${fromHere(o.file)}';`,
+    ),
+    ...(hooks.length ? [`import { ${hooks.join(', ')} } from './context.ts';`] : []),
     "import { Layer, type LayerProps } from './Layer.tsx';",
     '',
     '/** The handle of a layer by its type */',
@@ -146,6 +232,7 @@ const components = (model: Model): string => {
     ...featureComponents(model),
     ...mapLayerComponents(model.mapLayers),
     ...methodComponents(model.mapMethods),
+    ...sceneObjectComponents(model.sceneObjects),
   ]);
 };
 

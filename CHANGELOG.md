@@ -7,6 +7,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `GroundLayer`, `ShaderLayer` and `Effect` are made from their Rust declarations, with the getters they lacked:
+  `getBounds`, `getVisible`, `getTexture`, `getUniform` (ground), `getAnchor`, `getAltitude`, `getCounts`, `getIndices`,
+  `getAttribute`, `getTexture`, `getUniform`, `getVisible` (shader), `Effect.values`; and the option `enabled` of
+  `addEffect`. Python: `add_ground` and `add_shader_layer` are `Map`'s methods, each option a typed keyword.
 - `VectorLayer.setOpacity(opacity)`, `getOpacity()` and the `opacity` option of `tiles.vectors()`: the layer's opacity
   as a whole, its fills and lines shown through as one image (what overlaps in it does not show through), as a raster
   layer's. It is the opacity of the ground's draw of the layer's pages, so changing it draws no page again; the
@@ -119,6 +123,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- `map.setSpec` and `isard/react`'s `<Layer type="ground">` move a ground layer's changed `bounds` with `setBounds`
+  instead of making the layer again. `GroundLayer.setBounds` no longer writes into the options object it was made with.
+- `isard/react`: `EffectProps` is `EffectOptions` (its fields the same), `ViewshedProps` names `<Viewshed>`'s props.
+  `HandWrittenLayerSpec` holds the trees alone; the ground and shader layers' descriptions are in `LayerSpec` itself.
 - The Rust 3D Tiles layer is `isard-layers`': `isard_engine::tiles3d` is `isard_layers::city::tiles3d::layer`, one
   `Tiles3dLayer` for every renderer (no `TileBackend` any more), made with where its tasks run, how its images are
   decoded and what it asks of its application (`Tiles3dHost`). What a layer asks of its application is

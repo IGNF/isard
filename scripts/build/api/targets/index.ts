@@ -140,8 +140,8 @@ export const entryFile = (api: Api, entry: string, generated: Output[]): string 
   ]);
 };
 
-/** The classes only the map makes (`addPanoramas`, `addPhoto`, `addVideo`): exported as the type of their handle */
-const HANDLES = ['Panoramas', 'ProjectedImage', 'Video'];
+/** The classes only the map makes (`addEffect`, `addPanoramas`, `addPhoto`, `addVideo`): exported as the type of their handle */
+const HANDLES = ['Effect', 'Panoramas', 'ProjectedImage', 'Video'];
 
 interface Exported {
   name: string;

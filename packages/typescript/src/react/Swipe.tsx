@@ -2,7 +2,7 @@
 
 import { type ReactNode, useContext, useEffect, useMemo, useRef } from 'react';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
-import type { SwipeOptions } from '../types.ts';
+import type { SwipeOptions } from '../types.api.ts';
 import { defined } from '../util/defined.ts';
 import { SwipeContext, type SwipeGroup, useMap } from './context.ts';
 

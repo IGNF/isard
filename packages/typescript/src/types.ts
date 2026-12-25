@@ -65,17 +65,6 @@ export type {
 /** An object of options with every one of them given (a getter's answer, the defaults filled in) */
 export type Filled<T> = { [K in keyof T]-?: Exclude<T[K], undefined> };
 
-/** Layers shown on one side of a vertical line only (`GeoMap.setSwipe`) */
-export interface SwipeOptions {
-  /** CSS pixels from the left of the map */
-  position: number;
-  layers: readonly Layer[];
-  /** The side they show on (default 'left') */
-  side?: 'left' | 'right';
-  /** Layers shown on the other side only: two meshes of the same place, each on its side, never drawn over each other */
-  other?: readonly Layer[];
-}
-
 /** The GPU memory of a map's layers (`GeoMap.memory`), bytes */
 export interface MapMemory {
   /** What they may hold (`GeoMapOptions.memory`) */

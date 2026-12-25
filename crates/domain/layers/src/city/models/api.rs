@@ -14,6 +14,7 @@
     deps = "map: GeoMap",
     engine_add = "addModels",
     creation = "modelFile",
+    release,
     file = "city/models.api.ts",
     converters = "./model-numbers.ts"
 )]

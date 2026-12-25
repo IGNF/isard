@@ -331,6 +331,22 @@ speed: Speed on screen: pixels a second for 10 m/s, whatever the zoom (default 6
 density: Particles moving for each 100 × 100 CSS pixels of the view, the screen as dense at any zoom (default
     60; at most `particles`)
 
+### `add_ground(options=unset, code=unset, anchor=unset, bounds=unset, textures=unset, uniforms=unset, then=None, **more)`
+
+The application's fragment shader run over the ground, draped on the relief (water depth, heat maps…: see
+`GroundOptions`); under `before` if given: its handle (`then=` gives it as plain data)
+
+code: WGSL defining `fn ground(offset: vec2f) -> vec4f`: the color of the ground (premultiplied alpha, 0 for
+    nothing) at `offset`, the Mercator offset of the pixel from `anchor` (times `ISARD_CIRCUMFERENCE`: metres
+    of EPSG:3857), exact to the millimetre at any zoom. Its uniforms (`uniforms`) are read as `u.<name>`, its
+    textures (`textures`) by their names; also there: `isard.zoom`, `isard.pixel_ratio`. Derivatives
+    (`fwidth`, `texture_sample`) before any branch that depends on the pixel (WGSL's uniformity)
+anchor: Where the offsets are taken from
+bounds: Box it shows in, `[west, south, east, north]` (default the world): only the ground there is drawn
+    again
+textures:
+uniforms: Declared once, with their types: `set_uniform` changes their values
+
 ### `add_models(options=unset, url=unset, built_in=unset, colors=unset, data=unset, images=unset, format=unset, web_ifc=unset, altitude_reference=unset, instances=unset, storeys=unset, glow=unset, highlight=unset, drape=unset, animation=unset, then=None, **more)`
 
 A model (glTF, COLLADA, IFC) drawn at positions, in one instanced draw; `pick_feature` gives the feature's
@@ -520,6 +536,38 @@ mask: Shown within polygons only, or outside them: on the ground and on what it 
     default everywhere); a mask of vector tiles or of another raster layer cuts it on the ground only
 time: Follows the map's time (`set_time`, `play`): `{time}` in `url` replaced by the time it shows, its tiles
     of the time before drawn until those of the new one replace them
+
+### `add_shader_layer(options=unset, code=unset, anchor=unset, altitude=unset, attributes=unset, indices=unset, vertices=unset, instances=unset, topology=unset, blend=unset, solid=unset, cull=unset, pickable=unset, uniforms=unset, textures=unset, then=None, **more)`
+
+The page's geometry drawn with its own WGSL among the layers (see `ShaderLayerOptions`); under `before` if
+given: its handle (`then=` gives it as plain data)
+
+code: WGSL defining `@vertex fn vertex(v: Vertex) -> …` and `@fragment fn fragment(…) -> @location(0) vec4f`.
+    Before it come:  - `struct Vertex`: the `attributes` by their names, in their order, then `vertex_index`
+    and `instance_index`; - `isard_clip(p: vec3f) -> vec4f`: the clip position of a point of the frame at
+    `anchor` (metres east, north,   up), exact at any zoom, in the view drawn (the camera's, or the sun's for
+    the shadows of a `solid` layer);   `isard.size` the canvas (device pixels), `isard.time` (seconds),
+    `isard.pixel_ratio`, `isard.zoom`; - `isard_color(color: vec4f, feature: u32) -> vec4f`: what `fragment`
+    returns, the color (alpha not   premultiplied), or in the picking pass its feature's (a hit's `index`); -
+    the `uniforms` (`u.<name>`) and `textures` (globals by their names, `isard_linear` and `isard_nearest`) as
+    a   ground layer's; the view's WGSL (`view`).  Names starting with `isard_` are the engine's. Errors are
+    reported in the console and the layer left out.
+anchor: The origin of the local frame
+altitude: Its altitude, metres above the ellipsoid as the relief is drawn (times its exaggeration; default 0)
+attributes: The vertices' attributes (8 at most)
+indices: The vertices of each primitive by their index; none: in their order
+vertices: Vertices drawn when no attribute or index gives them (made in `vertex` from `vertex_index`)
+instances: Instances drawn (default as many as the instanced attributes hold, else one)
+topology: Default `'triangles'`
+blend: Over what is behind by their alpha (`'alpha'`, the default), added to it (`'additive'`), or replacing
+    it (`'opaque'`)
+solid: Solid: hides what is drawn after it, casts the sun's shadows, hides the labels behind it, stands under
+    the pointer (`surface_at`) and in the viewshed (default: opaque only). Always hidden by what stands before
+    it
+cull: Its back faces left out: the triangles clockwise on screen (default false)
+pickable: Picked (`pick_feature`, the hover), as its feature `isard_color` gives (default false)
+uniforms: Declared once, with their types: `set_uniform` changes their values
+textures:
 
 ### `add_street_wind(options=unset, style_url=unset, layers=unset, wind=unset, size=unset, cell=unset, iterations=unset, min_zoom=unset, particles=unset, trail=unset, playing=unset, colors=unset, width=unset, opacity=unset, height=unset, speed=unset, density=unset, then=None, **more)`
 

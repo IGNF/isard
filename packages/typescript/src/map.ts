@@ -45,13 +45,11 @@ import { type CrsLike, getCrs, gridNorth } from './geodesy/geodesy.api.ts';
 import { photoModel } from './imagery/module.api.ts';
 import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
 import type { Layer } from './layers/layers.ts';
-import { ShaderLayer, type ShaderLayerOptions } from './layers/shader.ts';
 import { createCanvas, labelCanvas, watchPixelRatio } from './map/canvas.ts';
 import { checkBasemap, report } from './map/checks.ts';
 import { Clock } from './map/clock.ts';
 import { Credits } from './map/credits.ts';
 import { DescriptionState } from './map/description-state.ts';
-import { Effect, type EffectOptions } from './map/effect.ts';
 import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
 import { type FollowedLayer, type FollowedWfs, WfsFollow } from './map/follow.ts';
@@ -68,7 +66,6 @@ import { type BasemapWorkers, defaultWorkerUrl } from './map/workerpool.ts';
 import { MapWorkers } from './map/workers.ts';
 import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/xr.ts';
 import { GeoMapApi } from './map.api.ts';
-import { GroundLayer, type GroundOptions } from './relief/ground.ts';
 import { setServicesUrl } from './services/module.ts';
 import { mapSettings, planeCode, type Settings, terrainSettings } from './settings.ts';
 import type {
@@ -99,7 +96,6 @@ import type {
   Point,
   Projection,
   Quality,
-  SwipeOptions,
   TerrainModel,
   TerrainOptions,
 } from './types.ts';
@@ -574,7 +570,6 @@ export class GeoMap extends GeoMapApi {
     // The relief's credits, read by the new engine from the settings
     this.credits.changed();
     this.reattach();
-    this.applySwipe();
     // A street-level eye stays one in the new engine
     if (eye) this.setFirstPerson(eye);
     this.inScene.forEach((item) => {
@@ -585,37 +580,6 @@ export class GeoMap extends GeoMapApi {
     this.applySun();
     this.resize();
     this.requestRender();
-  }
-
-  /** The swipe set (`setSwipe`), applied again with the layers' ids of a new engine */
-  private swipe: SwipeOptions | undefined;
-
-  /**
-   * Compares two states of a place: `layers` shown on one side of a vertical line only, at `position` CSS pixels
-   * from the left of the map (left of it by default, `side: 'right'` for the other), the layers beneath them on the
-   * other side; `other`: layers shown on the other side only (two meshes of a place, each on its side). Set again as
-   * the line moves (a slider, a drag); undefined stops
-   */
-  setSwipe(options: SwipeOptions | undefined): void {
-    const used = options && (options.layers.length > 0 || (options.other?.length ?? 0) > 0);
-
-    this.swipe = used ? { ...options, layers: [...options.layers], other: [...(options.other ?? [])] } : undefined;
-    this.applySwipe();
-    this.requestRender();
-  }
-
-  private applySwipe(): void {
-    const s = this.swipe;
-    const idsOf = (layers: readonly Layer[] | undefined) =>
-      Uint32Array.from(
-        (layers ?? []).filter((l) => l.id >= 0),
-        (l) => l.id,
-      );
-    const ids = idsOf(s?.layers);
-    const others = idsOf(s?.other);
-    const shown = ids.length > 0 || others.length > 0;
-
-    this.engine.setSwipe(s && shown ? s.position : Number.NaN, s?.side === 'right', ids, others);
   }
 
   /** Creates the layers in the new engine, in their order; a layer that fails is reported and left out */
@@ -830,11 +794,20 @@ export class GeoMap extends GeoMapApi {
   private readonly inScene = new Set<InScene>();
   /** The lines of sight drawn, given again to a new engine */
   private readonly sightLines = new Set<LineOfSight>();
-  /** What the effects and the followed WFS need of the map */
-  private readonly sceneHost: SceneHost = {
+  /** @internal What the effects need of the map */
+  protected readonly scene: SceneHost = {
     requestRender: () => this.requestRender(),
     forget: (item) => this.inScene.delete(item),
   };
+
+  /** @internal An effect given to the engine, and to each new one */
+  protected enter<T extends InScene>(item: T): T {
+    item.attach(this.engine);
+    this.inScene.add(item);
+    this.requestRender();
+
+    return item;
+  }
 
   /** The sun's light over the map's center (`setSun`), given to the engine: at a sun's change, the quality's, an
    * engine made anew */
@@ -848,22 +821,6 @@ export class GeoMap extends GeoMapApi {
 
     this.engine.setSun(azimuth, altitude, opacity, night);
     this.requestRender();
-  }
-
-  /**
-   * An effect over the frame, in WGSL (`EffectOptions`): drawn over the whole frame once it is drawn, labels and
-   * overlays' images included, the effects one after the other in their `order`. An outline from the scene's depth,
-   * a color grading, a fog. One that does not compile is reported in the console and left out. An effect that moves
-   * with the time (`fx.size.z`) asks for its frames (`requestRender`)
-   */
-  addEffect(options: EffectOptions): Effect {
-    const effect = new Effect(this.sceneHost, options);
-
-    effect.attach(this.engine);
-    this.inScene.add(effect);
-    this.requestRender();
-
-    return effect;
   }
 
   /** Whether a point sees another: the solid scene's depth drawn from the one looking at the other (the relief, the 3D
@@ -1290,17 +1247,6 @@ export class GeoMap extends GeoMapApi {
 
       this.frames.requestIdle();
     });
-  }
-
-  /** The application's fragment shader over the ground (see `GroundOptions`); under `before` if given */
-  addGround(options: GroundOptions): GroundLayer {
-    return this.place(new GroundLayer(this, options), options.before);
-  }
-
-  /** The page's geometry drawn with its own WGSL among the layers (see `ShaderLayerOptions`); under `before` if
-   * given */
-  addShaderLayer(options: ShaderLayerOptions): ShaderLayer {
-    return this.place(new ShaderLayer(this, options), options.before);
   }
 
   /** @internal The glyphs of the symbol layers, loaded on first use */

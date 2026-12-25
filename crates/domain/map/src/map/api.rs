@@ -621,3 +621,93 @@ pub enum MapEvents {
     /// The clipping volume moved or was sized by its handles (`ClipVolume.handles`): the volume now set
     Clipvolume(ClipVolume),
 }
+
+/// `GeoMap`'s layers compared
+#[api(class, map_methods)]
+impl CompareMethods {
+    /// Compares two states of a place: `layers` shown on one side of a vertical line only, at `position` CSS pixels from
+    /// the left of the map (left of it by default, `side: 'right'` for the other), the layers beneath them on the other
+    /// side; `other`: layers shown on the other side only (two meshes of a place, each on its side). Set again as the
+    /// line moves (a slider, a drag); undefined stops
+    #[api(
+        engine = "setSwipe",
+        kept = "swipe",
+        args = "swipeValues",
+        from = "map/swipe.ts",
+        python = false
+    )]
+    fn set_swipe(#[api(ts = "SwipeOptions | undefined")] options: SwipeOptions) {}
+}
+
+/// Layers shown on one side of a vertical line only (`GeoMap.setSwipe`)
+#[api(interface, types = "layers/layers.ts: Layer")]
+pub struct SwipeOptions {
+    /// CSS pixels from the left of the map
+    pub position: f64,
+    #[api(ts = "readonly Layer[]")]
+    pub layers: Page,
+    /// The side they show on (default 'left')
+    #[api(ts = "'left' | 'right'")]
+    pub side: Option<Side>,
+    /// Layers shown on the other side only: two meshes of the same place, each on its side, never drawn over each other
+    #[api(ts = "readonly Layer[]")]
+    pub other: Option<Page>,
+}
+
+/// An effect over the frame, in WGSL (`EffectOptions`): drawn over the whole frame once it is drawn, labels and overlays'
+/// images included, the effects one after the other in their `order`. An outline from the scene's depth, a color
+/// grading, a fog. One that does not compile is reported in the console and left out. An effect that moves with the time
+/// (`fx.size.z`) asks for its frames (`requestRender`)
+#[api(
+    class,
+    scene_object,
+    method = "addEffect",
+    options = "EffectOptions",
+    engine_add = "addEffect",
+    engine_remove = "removeEffect",
+    file = "map/effect.api.ts",
+    converters = "./effect.ts",
+    component = "Effect"
+)]
+impl Effect {
+    /// The numbers its WGSL reads (`fx.values`), 48 at most
+    #[api(setting = "values", convert = "sendEffectValues", default = "[]")]
+    fn set_values(#[api(ts = "ArrayLike<number>")] values: Page) {}
+
+    /// Whether it is drawn
+    #[api(setting = "enabled", engine = "setEffectEnabled", default = "true")]
+    fn set_enabled(enabled: bool) {}
+}
+
+/// An effect over the frame, in WGSL. It defines `fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32>`: the color of
+/// device pixel `p` (`uv` from 0 to 1 over the canvas, rows down), with these before it:
+///
+/// - `color_at(p: vec2<i32>)`, `color(uv: vec2<f32>)` (filtered): the frame so far, the map's or the effect before's;
+/// - `depth_at(p)`: the scene's depth, 0 near to 1 far (1 where nothing solid stands, or without `depth`);
+/// - `position_at(p)`: where the scene stands, metres from the view's center (x east, y south, z up), and
+///   `distance_at(p)`: metres from the eye;
+/// - `layer_at(p)`, `feature_at(p)`: the layer drawn there (its `id`, 0 for none) and its feature's index (a hit's
+///   `index`, `0xffffffff` for none), with `ids`;
+/// - `fx.values`: the page's numbers (`array<vec4<f32>, 12>`), `fx.size`: the canvas in device pixels, the time in
+///   seconds, the pixel ratio; `view`: the frame's view (`view.wgsl`).
+#[api(options)]
+pub struct EffectOptions {
+    #[api(required)]
+    pub wgsl: String,
+    /// Its numbers (`fx.values`), 48 at most
+    #[api(ts = "ArrayLike<number>")]
+    pub values: Option<Page>,
+    /// Reads the scene's depth (`depth_at`, `position_at`): the relief and the solid layers (default false)
+    #[api(default = "false")]
+    pub depth: Option<bool>,
+    /// Reads the features' ids (`layer_at`, `feature_at`): the pickable layers drawn once more each frame, as the
+    /// picking draws them, a fill layer's fills on flat ground among them; not the fills and lines drawn into the
+    /// ground's pages (a vector layer's, a fill or line layer's over the relief), nor the map's basemap (default false)
+    #[api(default = "false")]
+    pub ids: Option<bool>,
+    /// Its place among the effects, the lower first (default 0; the same, in the order added)
+    #[api(default = "0")]
+    pub order: Option<f64>,
+    /// Whether it is drawn (default true)
+    pub enabled: Option<bool>,
+}

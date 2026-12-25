@@ -82,9 +82,6 @@ export type { QuadCorner, QuadCorners } from './imagery/scene-images.ts';
 export type { CanvasFrame, CustomFrame, CustomLayerInterface } from './layers/custom.ts';
 export { CustomLayer } from './layers/custom.ts';
 export { Layer } from './layers/layers.ts';
-export type { ShaderAttribute, ShaderLayerOptions } from './layers/shader.ts';
-export { ShaderLayer } from './layers/shader.ts';
-export type { Effect, EffectOptions } from './map/effect.ts';
 export type { FollowedLayer, FollowedWfs } from './map/follow.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
 export type { InScene, SceneHost } from './map/in-scene.ts';
@@ -99,8 +96,6 @@ export type {
 } from './map/layer-spec.ts';
 export type { MapXRSession, XROptions, XRPlacement, XRSelectEvent } from './map/xr.ts';
 export { GeoMap } from './map.ts';
-export type { GroundOptions, GroundTexture, GroundUniform } from './relief/ground.ts';
-export { GroundLayer } from './relief/ground.ts';
 export { interpolate } from './style/feature-values.ts';
 export type {
   Json,
@@ -124,7 +119,6 @@ export type {
   PickOptions,
   Placement,
   RasterMask,
-  SwipeOptions,
 } from './types.ts';
 export { type ControlSpec, controlOf } from './ui/control-spec.ts';
 export {

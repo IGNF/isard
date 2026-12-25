@@ -20,6 +20,7 @@ import {
   HEADER,
   isTypedUnion,
   joined,
+  kebab,
   lowerFirst,
   NONE,
   namedUnions,
@@ -34,7 +35,10 @@ import {
   type FeatureLayerMethods,
   type GroupLayer,
   type Interface,
+  type LayerCall,
   type LayerClass,
+  type LayerCreation,
+  type LayerEntries,
   type LayerGroup,
   type LayerKeyed,
   type LayerSetting,
@@ -44,7 +48,9 @@ import {
   type MapMethod,
   type Model,
   modelOf,
+  type OwnKey,
   optionFields,
+  type SceneObject,
   type Setting,
 } from '../patterns.ts';
 
@@ -448,9 +454,17 @@ const DESCRIPTIONS = `${T}/map/layer-descriptions.api.ts`;
 const keySet = (keys: string[]): string =>
   keys.length ? `new Set([${keys.map((k) => `'${k}'`).join(', ')}])` : 'new Set()';
 
-/** A type's keys set by a setter of their own: each its setter, and the value given for undefined if it has one */
-const ownTable = (own: { key: string; setter: string; default?: string | undefined }[]): string =>
-  `{ ${own.map((o) => `${o.key}: ['${o.setter}'${o.default ? `, ${o.default}` : ''}]`).join(', ')} }`;
+/** How a key's own setter is called: with its value (given for undefined, if it has one), with what the description
+ * gives it (`given`), or for each entry (`each`) */
+const ownSetter = (own: OwnKey): string => {
+  if (own.each) return `{ each: '${own.setter}' }`;
+  if (own.given) return `{ setter: '${own.setter}', given: (spec) => [${own.given.join(', ')}] }`;
+
+  return `['${own.setter}'${own.default ? `, ${own.default}` : ''}]`;
+};
+
+/** A type's keys set by a setter of their own */
+const ownTable = (own: OwnKey[]): string => `{ ${own.map((o) => `${o.key}: ${ownSetter(o)}`).join(', ')} }`;
 
 /**
  * The layers a map's description names (`{ type, …options }`), by type: the declared feature layers, the declared map
@@ -522,11 +536,15 @@ const descriptionsFile = (features: FeatureLayer[], mapLayers: MapLayer[]): stri
     ...features.filter((f) => rebuilt(f).length > 0).map((f) => `  ${f.kind}: ${keySet(rebuilt(f))},`),
     '};',
     '',
-    '/** @internal The keys a layer takes by a setter of its own, by type: the setter, and the value it is given for',
-    " * undefined (a hand-written layer's: `HAND_WRITTEN_OWN_KEYS`) */",
-    'export const LAYER_OWN_SETTERS: Partial<',
-    "  Record<LayerSpec['type'], Readonly<Record<string, readonly [setter: string, fallback?: unknown]>>>",
-    '> = {',
+    '/** @internal How the setter a layer has for a key of its description is called: with its value (`fallback` for',
+    ' * undefined), with several values of the description (`given`), or for each entry of a dictionary (`each`) */',
+    'export type OwnSetter =',
+    '  | readonly [setter: string, fallback?: unknown]',
+    '  | { readonly setter: string; readonly given: (spec: Record<string, unknown>) => unknown[] }',
+    '  | { readonly each: string };',
+    '',
+    '/** @internal The keys a layer takes by a setter of its own, by type */',
+    "export const LAYER_OWN_SETTERS: Partial<Record<LayerSpec['type'], Readonly<Record<string, OwnSetter>>>> = {",
     ...features.map(
       (f) => `  ${f.kind}: ${ownTable(ownSetters(f).map((key) => ({ key, setter: `set${upperFirst(key)}` })))},`,
     ),
@@ -742,10 +760,20 @@ const companionsClass = (api: Api, layer: LayerClass): string[] => [
 const told = (companion: string | undefined, args: string, on = 'this.host'): string[] =>
   companion ? [`    ${on}.${companion}(${args});`] : [];
 
-/** A setting's value sent to engine `engine`'s layer `id`: by its engine call, its function (`convert`) or its
- * layer's base's method (`send`) */
+/** What a setting keeps: its value, and those its setter takes after it */
+const keptOf = (s: LayerSetting): { name: string; type: string }[] => [{ name: s.name, type: s.type }, ...s.more];
+
+/** What a setting keeps, as given to what sends it */
+const settingValues = (s: LayerSetting): string =>
+  keptOf(s)
+    .map(({ name }) => `this.${name}`)
+    .join(', ');
+
+/** A setting's value sent to engine `engine`'s layer `id`: by its engine call (its values made by `args`), its function
+ * (`convert`) or its layer's base's method (`send`) */
 const sent = (s: LayerSetting, engine: string, id: string, value: string): string => {
   if (s.send) return `this.${s.send}(${engine}, ${id}, ${value})`;
+  if (s.args) return `${engine}.${s.engine}(${id}, ...${s.args}(${value}))`;
 
   return s.convert ? `${s.convert}(${engine}, ${id}, ${value})` : `${engine}.${s.engine}(${id}, ${value})`;
 };
@@ -770,7 +798,7 @@ const waitMembers = (w: LayerWait): string[] => [
 /** A setting's value sent to a new layer `id` of `engine`; one that may be undefined only once it has a value (the
  * engine's layer starts without it) */
 const sentOnCreation = (s: LayerSetting, engine: string, id: string): string => {
-  const line = `${sent(s, engine, id, `this.${s.name}`)};`;
+  const line = `${sent(s, engine, id, settingValues(s))};`;
 
   return s.type.endsWith('| undefined') ? `if (this.${s.name} !== undefined) ${line}` : line;
 };
@@ -801,17 +829,51 @@ const settingMembers = (s: LayerSetting, on = 'this.host'): string[] =>
 
 const plainSettingMembers = (s: LayerSetting, on: string): string[] => [
   tsDoc(s.doc, '  '),
-  `  ${s.setter}(${s.param}: ${s.merge ? `Partial<${s.type}>` : s.type}): void {`,
+  `  ${s.setter}(${[`${s.param}: ${s.merge ? `Partial<${s.type}>` : s.type}`, ...s.more.map((m) => `${m.name} = ${m.default}`)].join(', ')}): void {`,
   ...told(s.check, s.merge ? `{ ...this.${s.name}, ...${s.param} }` : s.param, on),
   `    this.${s.name} = ${s.merge ? `{ ...this.${s.name}, ...${s.param} }` : s.param};`,
-  `    if (this.id >= 0) ${sent(s, 'this.map.engine', 'this.id', `this.${s.name}`)};`,
+  ...s.more.map((m) => `    this.${m.name} = ${m.name};`),
+  `    if (this.id >= 0) ${sent(s, 'this.map.engine', 'this.id', settingValues(s))};`,
   ...told(s.companion, `this.${s.name}`, on),
   '    this.map.requestRender();',
   '  }',
   '',
-  tsDoc(s.doc, '  '),
-  `  ${s.getter}(): ${s.type} {`,
-  `    return this.${s.name};`,
+  ...keptOf(s).flatMap(({ name, type }) => [
+    tsDoc(s.doc, '  '),
+    `  get${upperFirst(name)}(): ${type} {`,
+    `    return this.${name};`,
+    '  }',
+    '',
+  ]),
+];
+
+/** The setter and getter of a dictionary's entries (`entries`): each kept by its name, then sent */
+const entriesMembers = (e: LayerEntries, layer: string): string[] => [
+  tsDoc(e.doc, '  '),
+  `  ${e.setter}(name: string, ${e.param.name}: ${e.param.type}): void {`,
+  ...(e.declared
+    ? [
+        `    if (!this.${e.name}.has(name)) throw new Error(\`isard: no ${e.name.replace(/s$/, '')} \${name} declared for this ${layer}\`);`,
+      ]
+    : []),
+  `    this.${e.name}.set(name, ${e.param.name});`,
+  `    if (this.id >= 0) ${e.convert}(this.map.engine, this.id, name, ${e.param.name});`,
+  '    this.map.requestRender();',
+  '  }',
+  '',
+  `  /** What \`${e.setter}\` was last given for \`name\`, or its creation; undefined: none of this name */`,
+  `  ${e.getter}(name: string): ${e.value} | undefined {`,
+  `    return this.${e.name}.get(name);`,
+  '  }',
+  '',
+];
+
+/** A change of the engine's layer nothing keeps (`call`) */
+const callMembers = (c: LayerCall): string[] => [
+  tsDoc(c.doc, '  '),
+  `  ${c.name}(${c.params.map((p) => `${p.name}: ${p.type}`).join(', ')}): void {`,
+  `    if (this.id >= 0) ${c.call}(${['this.map.engine', 'this.id', ...c.params.map((p) => p.name)].join(', ')});`,
+  '    this.map.requestRender();',
   '  }',
   '',
 ];
@@ -914,19 +976,34 @@ const vectorsFile = (api: Api, layers: LayerClass[], imports: Record<string, str
 
 // ── Layers the map adds that are not feature layers (the models)
 
+/** The values of a map layer's creation its options give, not its settings (`created`) */
+const namedCreation = (layer: MapLayer): { name: string; convert: string | undefined }[] =>
+  layer.creation.flatMap((c) => (c.setting ? [] : [c]));
+
+/** A value of a map layer's creation as its engine call takes it, `from` holding those its options give */
+const creationValue = (value: LayerCreation, from: string): string => {
+  const { setting } = value;
+
+  if (setting) return setting.args ? `...${setting.args}(${settingValues(setting)})` : settingValues(setting);
+
+  return value.convert ? `${value.convert}(${from}.${value.name})` : `${from}.${value.name}`;
+};
+
 /** The field keeping the values of a map layer's creation: none where its base makes them each time (`values`) or where
  * its engine call takes none (an image in the scene, placed by its settings) */
 const creationField = (layer: MapLayer): string[] => {
   if (layer.values || (!layer.prepare && layer.creation.length === 0)) return [];
   if (layer.prepare)
     return [
-      `  /** What its creation takes, made once from its options (\`${layer.prepare}\`), let go once it is removed */`,
+      `  /** What its creation takes, made once from its options (\`${layer.prepare}\`)${layer.releases ? ', let go once it is removed' : ''} */`,
       `  private readonly creation: ReturnType<typeof ${layer.prepare}>;`,
     ];
 
   return [
     '  /** The options of its creation */',
-    `  private readonly creation: { ${layer.creation.map(({ name }) => `${name}: ${layer.options.name}['${name}']`).join('; ')} };`,
+    `  private readonly creation: { ${namedCreation(layer)
+      .map(({ name }) => `${name}: ${layer.options.name}['${name}']`)
+      .join('; ')} };`,
   ];
 };
 
@@ -976,23 +1053,26 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
   const converters = [
     ...new Set([
       layer.prepare,
-      ...layer.settings.flatMap((s) => [s.convert, s.wait?.ready]),
+      ...layer.settings.flatMap((s) => [s.convert, s.args, s.wait?.ready]),
+      ...layer.entries.map((e) => e.convert),
+      ...layer.calls.map((c) => c.call),
       ...layer.queries.map((q) => q.convert),
       ...layer.waits.map((w) => w.ready),
       ...layer.presets.flatMap((p) => p.converters),
-      ...layer.creation.map((c) => c.convert),
+      ...namedCreation(layer).map((c) => c.convert),
     ]),
   ].filter((c): c is string => c !== undefined && c !== 'sendDrape');
   const fromConverters = [...(layer.base ? [layer.base] : []), ...converters];
   const optionsInterfaces = [layer.options, ...layer.adds.map((a) => a.options)];
   const typesUsed = [
     ...optionsInterfaces.flatMap((o) => o.fields ?? []).map((f) => fieldType(api, f)),
-    ...layer.settings.map((s) => s.type),
+    ...layer.settings.flatMap((s) => keptOf(s).map(({ type }) => type)),
+    ...layer.entries.map((e) => `${e.param.type} ${e.value}`),
     ...layer.queries.map((q) => q.returns),
     ...layer.waits.map((w) => w.returns),
     ...layer.presets.flatMap((p) => p.params.map((param) => param.type)),
   ].join(' ');
-  const creation = layer.creation;
+  const creation = namedCreation(layer);
   // `sendDrape` is the map's layers' own converter (`layers/layers.ts`), not one of the converters' module
   const drapes = layer.settings.some((s) => s.convert === 'sendDrape');
   const first = layer.deps[0];
@@ -1039,7 +1119,10 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
     tsDoc(layer.doc),
     `export class ${layer.name} extends ${layer.base ?? 'Layer'} {`,
     ...creationField(layer),
-    ...layer.settings.flatMap((s) => [tsDoc(s.doc, '  '), `  private ${s.name}: ${s.type};`]),
+    ...layer.entries.map((e) => `  private readonly ${e.name}: Map<string, ${e.value}>;`),
+    ...layer.settings.flatMap((s) =>
+      keptOf(s).flatMap(({ name, type }) => [tsDoc(s.doc, '  '), `  private ${name}: ${type};`]),
+    ),
     '',
     `  /** @internal Made and placed by \`map.${layer.method}\` */`,
     `  constructor(${params.join(', ')}) {`,
@@ -1051,11 +1134,26 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
             ? `    this.creation = ${layer.prepare}(options);`
             : `    this.creation = { ${creation.map(({ name }) => `${name}: options.${name}`).join(', ')} };`,
         ]),
-    ...layer.settings.map((s) => `    this.${s.name} = ${initial(s)};`),
-    ...(layer.prepare ? ['    this.whenRemoved.push(this.creation.release);'] : []),
+    ...layer.entries.map((e) => `    this.${e.name} = new Map(Object.entries(options.${e.name} ?? {}));`),
+    ...layer.settings.flatMap((s) => [
+      `    this.${s.name} = ${initial(s)};`,
+      ...s.more.map(
+        (m) => `    this.${m.name} = ${optionNames.has(m.name) ? `options.${m.name} ?? ` : ''}${m.default};`,
+      ),
+    ]),
+    ...(layer.releases ? ['    this.whenRemoved.push(this.creation.release);'] : []),
     '  }',
     '',
+    ...layer.entries.flatMap((e) =>
+      entriesMembers(
+        e,
+        `${kebab(layer.name)
+          .replace(/-layer$/, '')
+          .replaceAll('-', ' ')} layer`,
+      ),
+    ),
     ...layer.settings.flatMap((setting) => settingMembers(setting, 'this')),
+    ...layer.calls.flatMap(callMembers),
     ...layer.waits.flatMap(waitMembers),
     ...layer.queries.flatMap((q) => {
       const answer = `this.map.engine.${q.engine}(${['this.id', ...q.params.map((p) => p.name)].join(', ')})`;
@@ -1071,9 +1169,14 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
     '  /** @internal Added to the engine with the values of its creation, then its settings */',
     '  protected create(engine: Engine): number {',
     ...(layer.values ? [`    const values = this.${layer.values}();`] : []),
-    `    const id = engine.${layer.add.name}(${creation.map(({ name, convert }) => (convert ? `${convert}(${creationOf}.${name})` : `${creationOf}.${name}`)).join(', ')});`,
+    `    const id = engine.${layer.add.name}(${layer.creation.map((value) => creationValue(value, creationOf)).join(', ')});`,
     '',
-    ...layer.settings.map((s) => `    ${sentOnCreation(s, 'engine', 'id')}`),
+    ...layer.entries.flatMap((e) => [
+      `    this.${e.name}.forEach((value, name) => {`,
+      `      ${e.convert}(engine, id, name, value);`,
+      '    });',
+    ]),
+    ...layer.settings.filter((s) => s.created.length === 0).map((s) => `    ${sentOnCreation(s, 'engine', 'id')}`),
     '',
     '    return id;',
     '  }',
@@ -1121,6 +1224,93 @@ const addMapLayers = (layers: MapLayer[]): string[] =>
       ...others,
     ];
   });
+
+// ── What the map draws that is not a layer (the effects)
+
+/** A scene object's file: its options, its class, given again to each new engine of its map */
+const sceneObjectFile = (api: Api, object: SceneObject): string => {
+  const { name, options, creation, settings } = object;
+  const converters = settings.flatMap((s) => s.convert ?? []);
+  const creationArgs = creation.map((c) => `this.options.${c.name}${c.default ? ` ?? ${c.default}` : ''}`);
+  const sentTo = (s: LayerSetting, engine: string): string => sent(s, engine, 'this.#id', `this.#${s.name}`);
+
+  return joined([
+    `// ${HEADER}`,
+    '/** What the map draws besides its layers, declared in Rust: its options and its class, its settings kept and sent to',
+    ' * the engine, to each new one too */',
+    '',
+    ...(converters.length ? [`import { ${converters.join(', ')} } from '${object.converters}';`] : []),
+    `import type { Engine } from '${importPath(`${T}/${object.file}`, './wasm/isard_webgpu.js')}';`,
+    `import type { InScene, SceneHost } from '${importPath(`${T}/${object.file}`, './map/in-scene.ts')}';`,
+    '',
+    tsDoc(options.doc),
+    `export interface ${options.name} {`,
+    ...(options.fields ?? []).flatMap((f) => [
+      tsDoc(f.doc, '  '),
+      `  ${camel(f.name)}${f.api.required ? '' : '?'}: ${fieldType(api, f).replace(/ \| undefined$/, '')};`,
+    ]),
+    '}',
+    '',
+    tsDoc(object.doc),
+    `export class ${name} implements InScene {`,
+    '  #engine: Engine | undefined;',
+    '  #id = -1;',
+    ...settings.map((s) => `  #${s.name}: ${s.type};`),
+    '',
+    `  /** @internal Made by \`map.${object.method}\` */`,
+    '  constructor(',
+    '    private readonly scene: SceneHost,',
+    `    private readonly options: ${options.name},`,
+    '  ) {',
+    ...settings.map((s) => `    this.#${s.name} = options.${s.name}${s.default ? ` ?? ${s.default}` : ''};`),
+    '  }',
+    '',
+    '  /** @internal */',
+    '  attach(engine: Engine): void {',
+    '    this.#engine = engine;',
+    `    this.#id = engine.${object.add}(${creationArgs.join(', ')});`,
+    // One shown by default is so in the engine at once: only hidden is it told
+    ...settings.map((s) => `    ${s.default === 'true' ? `if (!this.#${s.name}) ` : ''}${sentTo(s, 'engine')};`),
+    '  }',
+    '',
+    '  /** @internal */',
+    '  drop(): void {',
+    '    this.#engine = undefined;',
+    '  }',
+    '',
+    ...settings.flatMap((s) => [
+      tsDoc(s.doc, '  '),
+      `  get ${s.name}(): ${s.type} {`,
+      `    return this.#${s.name};`,
+      '  }',
+      '',
+      tsDoc(s.doc, '  '),
+      `  ${s.setter}(${s.param}: ${s.type}): void {`,
+      `    this.#${s.name} = ${s.param};`,
+      `    if (this.#engine) ${sentTo(s, 'this.#engine')};`,
+      '    this.scene.requestRender();',
+      '  }',
+      '',
+    ]),
+    '  remove(): void {',
+    `    this.#engine?.${object.remove}(this.#id);`,
+    '    this.#engine = undefined;',
+    '    this.scene.forget(this);',
+    '    this.scene.requestRender();',
+    '  }',
+    '}',
+  ]);
+};
+
+/** GeoMap's methods adding the scene objects */
+const addSceneObjects = (objects: SceneObject[]): string[] =>
+  objects.flatMap(({ name, doc, method, options }) => [
+    tsDoc(doc, '  '),
+    `  ${method}(options: ${options.name}): ${name} {`,
+    `    return this.enter(new ${name}(this.scene, options));`,
+    '  }',
+    '',
+  ]);
 
 // ── Settings
 
@@ -1211,6 +1401,9 @@ const keptType = (m: MapMethod): string => {
   return type.endsWith('| undefined') ? type : `${type} | undefined`;
 };
 
+/** A kept value as its engine call takes it: as it is, or as the function `args` makes it */
+const keptArgs = (m: MapMethod, value: string): string => (m.args ? `...${m.args}(${value})` : value);
+
 /** A map method whose value the map keeps (`kept`): given to the engine, which may refuse it (nothing kept then),
  * kept for a new engine (`sendKept`), then told to the map's own method (`companion`); its getter (`getter`) */
 const keptMethod = (m: MapMethod, kept: string): string[] => {
@@ -1221,7 +1414,7 @@ const keptMethod = (m: MapMethod, kept: string): string[] => {
   return [
     tsDoc(m.doc, '  '),
     `  ${m.name}(${value.name}: ${value.type}): void {`,
-    `    this.engine.${m.call}(${value.name});`,
+    `    this.engine.${m.call}(${keptArgs(m, value.name)});`,
     `    this.kept.${kept} = ${value.name};`,
     ...(m.companion ? [`    this.${m.companion}(${value.name});`] : []),
     '  }',
@@ -1251,7 +1444,7 @@ const keptValues = (methods: MapMethod[]): string[] => {
     '',
     '  /** @internal Gives the engine again what the kept map methods were last given: a new engine */',
     '  protected sendKept(): void {',
-    ...kept.map(({ m, field }) => `    this.engine.${m.call}(this.kept.${field});`),
+    ...kept.map(({ m, field }) => `    this.engine.${m.call}(${keptArgs(m, `this.kept.${field}`)});`),
     '  }',
     '',
   ];
@@ -1294,6 +1487,7 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
   const methods = [
     ...addMethods(layers),
     ...addMapLayers(model.mapLayers),
+    ...addSceneObjects(model.sceneObjects),
     ...settingMethods(model.api, model.settings),
     ...mapMethodsOf(model.mapMethods),
   ];
@@ -1337,9 +1531,12 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
         ...(converters.length ? [`import { ${converters.join(', ')} } from '${fromConverters}';`] : []),
       ];
     }),
+    ...model.sceneObjects.map((o) => `import { ${o.name}, type ${o.options.name} } from './${o.file}';`),
+    ...(model.sceneObjects.length ? ["import type { InScene, SceneHost } from './map/in-scene.ts';"] : []),
     ...new Set(
       model.mapMethods.filter((m) => m.on === 'function').map((m) => `import { ${m.call} } from './${m.from}';`),
     ),
+    ...new Set(model.mapMethods.filter((m) => m.kept && m.args).map((m) => `import { ${m.args} } from './${m.from}';`)),
     // The classes the functions' results name, from wasm-facade.toml's [imports]
     ...returnedImports(model, imports),
     ...dependencyImports(imports, MAP, layers),
@@ -1368,6 +1565,14 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
     '  protected abstract credit(layer: Layer, credit: string | undefined): void;',
     '  /** @internal The map itself, as a GeoMap: what the layers it makes take first (their `deps`) */',
     '  protected abstract get host(): GeoMap;',
+    ...(model.sceneObjects.length
+      ? [
+          '  /** @internal What the scene objects it makes ask of it */',
+          '  protected abstract readonly scene: SceneHost;',
+          '  /** @internal A scene object given to the engine, and to each new one */',
+          '  protected abstract enter<T extends InScene>(item: T): T;',
+        ]
+      : []),
     ...sent,
     ...companionsOf(model.mapMethods),
     '',
@@ -1827,6 +2032,7 @@ export const typescript: Target = {
         path: `${T}/${layer.file}`,
         text: mapLayerFile(api, model, layer, config.imports),
       })),
+      ...model.sceneObjects.map((object) => ({ path: `${T}/${object.file}`, text: sceneObjectFile(api, object) })),
       ...(model.layers.length ? [{ path: VECTORS, text: vectorsFile(api, model.layers, config.imports) }] : []),
       ...model.layerGroups.map((group) => ({ path: `${T}/${group.file}`, text: layerGroupFile(api, group) })),
     ];

@@ -18,6 +18,27 @@
         }
       ]
     },
+    "addEffect": {
+      "doc": "An effect over the frame (`render::effects`): WGSL defining `fn effect(p: vec2<f32>, uv: vec2<f32>) ->\nvec4<f32>`, at `order` among the others (the lower first), reading the scene's depth if `depth`, the features'\nids if `ids` (the picking pass drawn over the canvas each frame); its id. One that\ndoes not compile is reported in the console and left out, one that does drawn once it has",
+      "params": [
+        {
+          "name": "wgsl",
+          "type": "&str"
+        },
+        {
+          "name": "order",
+          "type": "f64"
+        },
+        {
+          "name": "depth",
+          "type": "bool"
+        },
+        {
+          "name": "ids",
+          "type": "bool"
+        }
+      ]
+    },
     "addFills": {
       "doc": "Fill layer of `feature_count` features: polygons given by their points (Mercator [0, 1], interleaved), the first\npoint of each ring (`ring_start`, one more entry than rings), the first ring of each polygon (`polygon_start`,\none more entry than polygons; the first ring is the outer one, the others holes) and the feature of each polygon\n\n# Errors\n\nThrows (to JavaScript) when `feature_count` features need a table past the GPU's largest texture",
       "params": [
@@ -53,6 +74,47 @@
         {
           "name": "trail",
           "type": "Option<usize>"
+        }
+      ]
+    },
+    "addGround": {
+      "doc": "Ground layer running `code` (WGSL defining `fn ground(offset: vec2f) -> vec4f`, see `render::ground`) over the\nground; `names` and `types`: its uniforms (`f32`, `vec2f`, `vec4<u32>`, `mat4x4f`…), read as `u.<name>`;\n`anchor`: Mercator point the offsets are taken from; bounds: Mercator box it shows in. Compilation errors are\nreported in the console when the layer is first drawn\n\n# Errors\n\nThrows (to JavaScript) on a uniform's name or type WGSL does not take",
+      "params": [
+        {
+          "name": "code",
+          "type": "&str"
+        },
+        {
+          "name": "names",
+          "type": "Vec<String>"
+        },
+        {
+          "name": "types",
+          "type": "Vec<String>"
+        },
+        {
+          "name": "anchor_x",
+          "type": "f64"
+        },
+        {
+          "name": "anchor_y",
+          "type": "f64"
+        },
+        {
+          "name": "min_x",
+          "type": "f64"
+        },
+        {
+          "name": "min_y",
+          "type": "f64"
+        },
+        {
+          "name": "max_x",
+          "type": "f64"
+        },
+        {
+          "name": "max_y",
+          "type": "f64"
         }
       ]
     },
@@ -229,6 +291,55 @@
       "doc": "An image in the scene, a layer of the map: thrown from no camera yet (nothing drawn) until its place is set\n(`setSceneImagePlace`), opaque, its image copied after (`setSceneImageFrame`); its id, removed by `removeLayer`\n\n# Errors\n\nThrows (to JavaScript) when a projector's depth passes the GPU's largest texture",
       "params": []
     },
+    "addShaderLayer": {
+      "doc": "Shader layer drawing the page's geometry with `code` (WGSL defining `vertex` and `fragment`, see\n`render::layers::shader`); `names` and `types`: its uniforms, read as `u.<name>`; anchored at `lon`, `lat`,\n`altitude`; `topology`: triangles, triangle-strip, lines, line-strip, points; `blend`: alpha, additive,\nopaque; `solid`: drawn into the frame's depth and the scene's. Compilation errors are reported in the console\nwhen the layer is first drawn\n\n# Errors\n\nThrows (to JavaScript) on a uniform's name or type WGSL does not take, an unknown topology or blend",
+      "params": [
+        {
+          "name": "code",
+          "type": "&str"
+        },
+        {
+          "name": "names",
+          "type": "Vec<String>"
+        },
+        {
+          "name": "types",
+          "type": "Vec<String>"
+        },
+        {
+          "name": "lon",
+          "type": "f64"
+        },
+        {
+          "name": "lat",
+          "type": "f64"
+        },
+        {
+          "name": "altitude",
+          "type": "f64"
+        },
+        {
+          "name": "topology_name",
+          "type": "&str"
+        },
+        {
+          "name": "blend_name",
+          "type": "&str"
+        },
+        {
+          "name": "solid",
+          "type": "bool"
+        },
+        {
+          "name": "cull",
+          "type": "bool"
+        },
+        {
+          "name": "pickable",
+          "type": "bool"
+        }
+      ]
+    },
     "addStreetWind": {
       "doc": "A street wind layer of `particles` particles (default 16384) with trails of `trail` positions (default 24),\nwithout streets yet (`setStreetWindStreets`)\n\n# Errors\n\nThrows (to JavaScript) when the trails need a table past the GPU's largest texture",
       "params": [
@@ -264,6 +375,15 @@
         {
           "name": "splats",
           "type": "Option<String>"
+        }
+      ]
+    },
+    "removeEffect": {
+      "doc": "Removes an effect",
+      "params": [
+        {
+          "name": "id",
+          "type": "u32"
         }
       ]
     },
@@ -1834,6 +1954,41 @@
     },
     {
       "api": {
+        "class": true,
+        "map_methods": true
+      },
+      "doc": "`GeoMap`'s layers compared",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "args": "swipeValues",
+            "engine": "setSwipe",
+            "from": "map/swipe.ts",
+            "kept": "swipe",
+            "python": false
+          },
+          "async": false,
+          "doc": "Compares two states of a place: `layers` shown on one side of a vertical line only, at `position` CSS pixels from\nthe left of the map (left of it by default, `side: 'right'` for the other), the layers beneath them on the other\nside; `other`: layers shown on the other side only (two meshes of a place, each on its side). Set again as the\nline moves (a slider, a drag); undefined stops",
+          "export": "set_swipe",
+          "flags": [],
+          "name": "set_swipe",
+          "params": [
+            {
+              "api": {
+                "ts": "SwipeOptions | undefined"
+              },
+              "name": "options",
+              "type": "SwipeOptions"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "CompareMethods"
+    },
+    {
+      "api": {
         "union": true
       },
       "doc": "A conic conformal projection of France the map can be drawn flat in: Lambert-93, the CC zones",
@@ -2289,6 +2444,121 @@
       ],
       "kind": "struct",
       "name": "EdlStyle"
+    },
+    {
+      "api": {
+        "class": true,
+        "component": "Effect",
+        "converters": "./effect.ts",
+        "engine_add": "addEffect",
+        "engine_remove": "removeEffect",
+        "file": "map/effect.api.ts",
+        "method": "addEffect",
+        "options": "EffectOptions",
+        "scene_object": true
+      },
+      "doc": "An effect over the frame, in WGSL (`EffectOptions`): drawn over the whole frame once it is drawn, labels and overlays'\nimages included, the effects one after the other in their `order`. An outline from the scene's depth, a color\ngrading, a fog. One that does not compile is reported in the console and left out. An effect that moves with the time\n(`fx.size.z`) asks for its frames (`requestRender`)",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "convert": "sendEffectValues",
+            "default": "[]",
+            "setting": "values"
+          },
+          "async": false,
+          "doc": "The numbers its WGSL reads (`fx.values`), 48 at most",
+          "export": "set_values",
+          "flags": [],
+          "name": "set_values",
+          "params": [
+            {
+              "api": {
+                "ts": "ArrayLike<number>"
+              },
+              "name": "values",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "true",
+            "engine": "setEffectEnabled",
+            "setting": "enabled"
+          },
+          "async": false,
+          "doc": "Whether it is drawn",
+          "export": "set_enabled",
+          "flags": [],
+          "name": "set_enabled",
+          "params": [
+            {
+              "name": "enabled",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "Effect"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "An effect over the frame, in WGSL. It defines `fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32>`: the color of\ndevice pixel `p` (`uv` from 0 to 1 over the canvas, rows down), with these before it:\n\n- `color_at(p: vec2<i32>)`, `color(uv: vec2<f32>)` (filtered): the frame so far, the map's or the effect before's;\n- `depth_at(p)`: the scene's depth, 0 near to 1 far (1 where nothing solid stands, or without `depth`);\n- `position_at(p)`: where the scene stands, metres from the view's center (x east, y south, z up), and\n  `distance_at(p)`: metres from the eye;\n- `layer_at(p)`, `feature_at(p)`: the layer drawn there (its `id`, 0 for none) and its feature's index (a hit's\n  `index`, `0xffffffff` for none), with `ids`;\n- `fx.values`: the page's numbers (`array<vec4<f32>, 12>`), `fx.size`: the canvas in device pixels, the time in\n  seconds, the pixel ratio; `view`: the frame's view (`view.wgsl`).",
+      "fields": [
+        {
+          "api": {
+            "required": true
+          },
+          "doc": "",
+          "name": "wgsl",
+          "type": "String"
+        },
+        {
+          "api": {
+            "ts": "ArrayLike<number>"
+          },
+          "doc": "Its numbers (`fx.values`), 48 at most",
+          "name": "values",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "default": "false"
+          },
+          "doc": "Reads the scene's depth (`depth_at`, `position_at`): the relief and the solid layers (default false)",
+          "name": "depth",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "default": "false"
+          },
+          "doc": "Reads the features' ids (`layer_at`, `feature_at`): the pickable layers drawn once more each frame, as the\npicking draws them, a fill layer's fills on flat ground among them; not the fills and lines drawn into the\nground's pages (a vector layer's, a fill or line layer's over the relief), nor the map's basemap (default false)",
+          "name": "ids",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "default": "0"
+          },
+          "doc": "Its place among the effects, the lower first (default 0; the same, in the order added)",
+          "name": "order",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Whether it is drawn (default true)",
+          "name": "enabled",
+          "type": "Option<bool>"
+        }
+      ],
+      "kind": "struct",
+      "name": "EffectOptions"
     },
     {
       "api": {
@@ -4445,6 +4715,295 @@
     },
     {
       "api": {
+        "class": true,
+        "converters": "./ground.ts",
+        "creation": "groundCreation",
+        "deps": "map: GeoMap",
+        "description": "ground",
+        "engine_add": "addGround",
+        "file": "relief/ground.api.ts",
+        "map_layer": true,
+        "method": "addGround",
+        "options": "GroundOptions",
+        "types": "types.ts: LonLat"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
+      "doc": "The application's fragment shader run over the ground, draped on the relief (water depth, heat maps…: see\n`GroundOptions`); under `before` if given",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "convert": "sendGroundTexture",
+            "entries": "textures"
+          },
+          "async": false,
+          "doc": "Creates or replaces a texture of the code's sampler `name`",
+          "export": "set_texture",
+          "flags": [],
+          "name": "set_texture",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            },
+            {
+              "name": "texture",
+              "type": "GroundTexture"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "sendGroundUniform",
+            "declared": true,
+            "entries": "uniforms"
+          },
+          "async": false,
+          "doc": "A uniform declared in `uniforms`: a number, or numbers for vectors and matrices (column major)",
+          "export": "set_uniform",
+          "flags": [],
+          "name": "set_uniform",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            },
+            {
+              "api": {
+                "ts": "number | readonly number[]"
+              },
+              "name": "value",
+              "type": "GroundUniform"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "call": "updateGroundTexture"
+          },
+          "async": false,
+          "doc": "Replaces a region of a texture: `data` holds `width` × `height` texels for (`x`, `y`) of `layer` (2D arrays).\nKeep the texture's own `data` up to date too if it must survive the GPU lost (`GeoMap`'s engine made again)",
+          "export": "update_texture",
+          "flags": [],
+          "name": "update_texture",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            },
+            {
+              "api": {
+                "ts": "ArrayBufferView"
+              },
+              "name": "data",
+              "type": "Page"
+            },
+            {
+              "api": {
+                "ts": "{ x?: number; y?: number; layer?: number; width: number; height: number }"
+              },
+              "name": "region",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "args": "mercatorBox",
+            "created": "min_x, min_y, max_x, max_y",
+            "default": "[-180, -85.06, 180, 85.06]",
+            "engine": "setGroundBounds",
+            "setting": "bounds"
+          },
+          "async": false,
+          "doc": "Box it shows in, `[west, south, east, north]`: only the ground there is drawn again",
+          "export": "set_bounds",
+          "flags": [],
+          "name": "set_bounds",
+          "params": [
+            {
+              "api": {
+                "ts": "[west: number, south: number, east: number, north: number]"
+              },
+              "name": "bounds",
+              "type": "[f64;4]"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "true",
+            "engine": "setGroundVisible",
+            "setting": "visible"
+          },
+          "async": false,
+          "doc": "Whether it is drawn",
+          "export": "set_visible",
+          "flags": [],
+          "name": "set_visible",
+          "params": [
+            {
+              "name": "visible",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "GroundLayer"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `map.addGround` takes: the page's WGSL over the ground, what it reads",
+      "fields": [
+        {
+          "api": {
+            "required": true
+          },
+          "doc": "WGSL defining `fn ground(offset: vec2f) -> vec4f`: the color of the ground (premultiplied alpha, 0 for nothing) at\n`offset`, the Mercator offset of the pixel from `anchor` (times `ISARD_CIRCUMFERENCE`: metres of EPSG:3857), exact\nto the millimetre at any zoom. Its uniforms (`uniforms`) are read as `u.<name>`, its textures (`textures`) by their\nnames; also there: `isard.zoom`, `isard.pixel_ratio`. Derivatives (`fwidth`, `textureSample`) before any branch\nthat depends on the pixel (WGSL's uniformity)",
+          "name": "code",
+          "type": "String"
+        },
+        {
+          "api": {
+            "required": true,
+            "ts": "LonLat"
+          },
+          "doc": "Where the offsets are taken from",
+          "name": "anchor",
+          "type": "LonLat"
+        },
+        {
+          "api": {
+            "ts": "[west: number, south: number, east: number, north: number]"
+          },
+          "doc": "Box it shows in, `[west, south, east, north]` (default the world): only the ground there is drawn again",
+          "name": "bounds",
+          "type": "Option<[f64;4]>"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "textures",
+          "type": "Option<BTreeMap<String, GroundTexture>>"
+        },
+        {
+          "api": {},
+          "doc": "Declared once, with their types: `setUniform` changes their values",
+          "name": "uniforms",
+          "type": "Option<BTreeMap<String, GroundUniform>>"
+        }
+      ],
+      "kind": "struct",
+      "name": "GroundOptions"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A texture of a ground layer (see `GroundLayer`): a global of its name in the shader, `texture_2d<f32>` (or `<u32>`,\n`<i32>` for the integer formats, `texture_2d_array` with `depth`), read with `textureLoad` or sampled with\n`isard_linear` (`r8`, `rgba8` only) or `isard_nearest`",
+      "fields": [
+        {
+          "api": {},
+          "doc": "`r8`, `r8ui`, `r16ui`, `r16i`, `r32ui`, `r32f`, `rg16ui`, `rg32f`, `rgba8`, `rgba8ui`, `rgba16ui`, `rgba32f`",
+          "name": "format",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "width",
+          "type": "u32"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "height",
+          "type": "u32"
+        },
+        {
+          "api": {},
+          "doc": "Layers of a 2D array; 0 or undefined: a 2D texture",
+          "name": "depth",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {
+            "ts": "ArrayBufferView"
+          },
+          "doc": "Texels row after row (layer after layer), any typed array; undefined: left empty",
+          "name": "data",
+          "type": "Option<Page>"
+        }
+      ],
+      "kind": "struct",
+      "name": "GroundTexture"
+    },
+    {
+      "api": {
+        "union": true
+      },
+      "doc": "A uniform of a ground layer: a number (`f32`), 2 to 4 numbers (`vec2f`…`vec4f`), 9 or 16 (`mat3x3f`, `mat4x4f`,\ncolumn major), or its WGSL type and value (`{ type: 'u32', value: 3 }`, `vec2i`, `mat2x2f`…)",
+      "kind": "enum",
+      "name": "GroundUniform",
+      "variants": [
+        {
+          "doc": "",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "f64"
+            }
+          ],
+          "name": "Number"
+        },
+        {
+          "api": {
+            "ts": "readonly number[]"
+          },
+          "doc": "",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "Vec<f64>"
+            }
+          ],
+          "name": "Numbers"
+        },
+        {
+          "api": {
+            "ts": "{ type: string; value: number | readonly number[] }"
+          },
+          "doc": "",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "Page"
+            }
+          ],
+          "name": "Typed"
+        }
+      ]
+    },
+    {
+      "api": {
         "rename_all": "lowercase"
       },
       "doc": "How an icon turns (MapLibre's `icon-rotation-alignment`)",
@@ -5793,7 +6352,8 @@
         "file": "city/models.api.ts",
         "map_layer": true,
         "method": "addModels",
-        "options": "ModelOptions"
+        "options": "ModelOptions",
+        "release": true
       },
       "deps": [
         {
@@ -8570,6 +9130,362 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "An attribute of a shader layer's vertices: `size` numbers a vertex (`f32`, `vec2f`, `vec3f`, `vec4f` in `Vertex`), or\nan instance (`instanced`)",
+      "fields": [
+        {
+          "api": {
+            "ts": "ArrayLike<number>"
+          },
+          "doc": "",
+          "name": "data",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "ts": "1 | 2 | 3 | 4"
+          },
+          "doc": "",
+          "name": "size",
+          "type": "u32"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "instanced",
+          "type": "Option<bool>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ShaderAttribute"
+    },
+    {
+      "api": {
+        "class": true,
+        "converters": "./shader.ts",
+        "creation": "shaderCreation",
+        "deps": "map: GeoMap",
+        "description": "shader",
+        "engine_add": "addShaderLayer",
+        "file": "layers/shader.api.ts",
+        "map_layer": true,
+        "method": "addShaderLayer",
+        "options": "ShaderLayerOptions",
+        "types": "types.ts: LonLat"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
+      "doc": "The page's geometry drawn with its own WGSL among the layers (see `ShaderLayerOptions`); under `before` if given",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "convert": "sendAttribute",
+            "entries": "attributes"
+          },
+          "async": false,
+          "doc": "Creates or replaces an attribute; a new name or a new size makes the shader again",
+          "export": "set_attribute",
+          "flags": [],
+          "name": "set_attribute",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            },
+            {
+              "name": "attribute",
+              "type": "ShaderAttribute"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "sendShaderTexture",
+            "entries": "textures"
+          },
+          "async": false,
+          "doc": "Creates or replaces texture `name`",
+          "export": "set_texture",
+          "flags": [],
+          "name": "set_texture",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            },
+            {
+              "name": "texture",
+              "type": "GroundTexture"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "sendShaderUniform",
+            "declared": true,
+            "entries": "uniforms"
+          },
+          "async": false,
+          "doc": "A uniform declared in `uniforms`: a number, or numbers for vectors and matrices (column major)",
+          "export": "set_uniform",
+          "flags": [],
+          "name": "set_uniform",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            },
+            {
+              "api": {
+                "ts": "number | readonly number[]"
+              },
+              "name": "value",
+              "type": "GroundUniform"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "call": "updateShaderTexture"
+          },
+          "async": false,
+          "doc": "Replaces a region of a texture, as `GroundLayer.updateTexture`",
+          "export": "update_texture",
+          "flags": [],
+          "name": "update_texture",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            },
+            {
+              "api": {
+                "ts": "ArrayBufferView"
+              },
+              "name": "data",
+              "type": "Page"
+            },
+            {
+              "api": {
+                "ts": "{ x?: number; y?: number; layer?: number; width: number; height: number }"
+              },
+              "name": "region",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "sendIndices",
+            "setting": "indices"
+          },
+          "async": false,
+          "doc": "The vertices of each primitive by their index; undefined: in their order",
+          "export": "set_indices",
+          "flags": [],
+          "name": "set_indices",
+          "params": [
+            {
+              "api": {
+                "ts": "ArrayLike<number> | undefined"
+              },
+              "name": "indices",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "sendCounts",
+            "fields": "vertices, instances",
+            "setting": "counts"
+          },
+          "async": false,
+          "doc": "The vertices and instances drawn; undefined: as many as the attributes hold",
+          "export": "set_counts",
+          "flags": [],
+          "name": "set_counts",
+          "params": [
+            {
+              "api": {
+                "ts": "{ vertices?: number | undefined; instances?: number | undefined }"
+              },
+              "name": "counts",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "args": "shaderAnchor",
+            "created": "lon, lat, altitude",
+            "engine": "setShaderAnchor",
+            "setting": "anchor"
+          },
+          "async": false,
+          "doc": "The origin of the local frame, moved there; its altitude 0 when left out",
+          "export": "set_anchor",
+          "flags": [],
+          "name": "set_anchor",
+          "params": [
+            {
+              "api": {
+                "ts": "LonLat"
+              },
+              "name": "anchor",
+              "type": "LonLat"
+            },
+            {
+              "api": {
+                "default": "0"
+              },
+              "name": "altitude",
+              "type": "f64"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "true",
+            "engine": "setShaderVisible",
+            "setting": "visible"
+          },
+          "async": false,
+          "doc": "Whether it is drawn",
+          "export": "set_visible",
+          "flags": [],
+          "name": "set_visible",
+          "params": [
+            {
+              "name": "visible",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "ShaderLayer"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `map.addShaderLayer` takes: the page's WGSL, its geometry, where it stands",
+      "fields": [
+        {
+          "api": {
+            "required": true
+          },
+          "doc": "WGSL defining `@vertex fn vertex(v: Vertex) -> …` and `@fragment fn fragment(…) -> @location(0) vec4f`. Before it\ncome:\n\n- `struct Vertex`: the `attributes` by their names, in their order, then `vertex_index` and `instance_index`;\n- `isard_clip(p: vec3f) -> vec4f`: the clip position of a point of the frame at `anchor` (metres east, north,\n  up), exact at any zoom, in the view drawn (the camera's, or the sun's for the shadows of a `solid` layer);\n  `isard.size` the canvas (device pixels), `isard.time` (seconds), `isard.pixel_ratio`, `isard.zoom`;\n- `isard_color(color: vec4f, feature: u32) -> vec4f`: what `fragment` returns, the color (alpha not\n  premultiplied), or in the picking pass its feature's (a hit's `index`);\n- the `uniforms` (`u.<name>`) and `textures` (globals by their names, `isard_linear` and `isard_nearest`) as a\n  ground layer's; the view's WGSL (`view`).\n\nNames starting with `isard_` are the engine's. Errors are reported in the console and the layer left out.",
+          "name": "code",
+          "type": "String"
+        },
+        {
+          "api": {
+            "required": true,
+            "ts": "LonLat"
+          },
+          "doc": "The origin of the local frame",
+          "name": "anchor",
+          "type": "LonLat"
+        },
+        {
+          "api": {},
+          "doc": "Its altitude, metres above the ellipsoid as the relief is drawn (times its exaggeration; default 0)",
+          "name": "altitude",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The vertices' attributes (8 at most)",
+          "name": "attributes",
+          "type": "Option<BTreeMap<String, ShaderAttribute>>"
+        },
+        {
+          "api": {
+            "ts": "ArrayLike<number>"
+          },
+          "doc": "The vertices of each primitive by their index; none: in their order",
+          "name": "indices",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "Vertices drawn when no attribute or index gives them (made in `vertex` from `vertex_index`)",
+          "name": "vertices",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {},
+          "doc": "Instances drawn (default as many as the instanced attributes hold, else one)",
+          "name": "instances",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {
+            "ts": "'triangles' | 'triangle-strip' | 'lines' | 'line-strip' | 'points'"
+          },
+          "doc": "Default `'triangles'`",
+          "name": "topology",
+          "type": "Option<Topology>"
+        },
+        {
+          "api": {
+            "ts": "'alpha' | 'additive' | 'opaque'"
+          },
+          "doc": "Over what is behind by their alpha (`'alpha'`, the default), added to it (`'additive'`), or replacing it\n(`'opaque'`)",
+          "name": "blend",
+          "type": "Option<Blend>"
+        },
+        {
+          "api": {},
+          "doc": "Solid: hides what is drawn after it, casts the sun's shadows, hides the labels behind it, stands under the\npointer (`surfaceAt`) and in the viewshed (default: opaque only). Always hidden by what stands before it",
+          "name": "solid",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "Its back faces left out: the triangles clockwise on screen (default false)",
+          "name": "cull",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "Picked (`pickFeature`, the hover), as its feature `isard_color` gives (default false)",
+          "name": "pickable",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "Declared once, with their types: `setUniform` changes their values",
+          "name": "uniforms",
+          "type": "Option<BTreeMap<String, GroundUniform>>"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "textures",
+          "type": "Option<BTreeMap<String, GroundTexture>>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ShaderLayerOptions"
+    },
+    {
+      "api": {
         "rename_all": "lowercase"
       },
       "doc": "The shape of a point",
@@ -9040,6 +9956,47 @@
       ],
       "kind": "struct",
       "name": "SunPosition"
+    },
+    {
+      "api": {
+        "interface": true,
+        "types": "layers/layers.ts: Layer"
+      },
+      "doc": "Layers shown on one side of a vertical line only (`GeoMap.setSwipe`)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "CSS pixels from the left of the map",
+          "name": "position",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "ts": "readonly Layer[]"
+          },
+          "doc": "",
+          "name": "layers",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "ts": "'left' | 'right'"
+          },
+          "doc": "The side they show on (default 'left')",
+          "name": "side",
+          "type": "Option<Side>"
+        },
+        {
+          "api": {
+            "ts": "readonly Layer[]"
+          },
+          "doc": "Layers shown on the other side only: two meshes of the same place, each on its side, never drawn over each other",
+          "name": "other",
+          "type": "Option<Page>"
+        }
+      ],
+      "kind": "struct",
+      "name": "SwipeOptions"
     },
     {
       "api": {
@@ -11639,6 +12596,8 @@
         },
         {
           "api": {
+            "collected": true,
+            "component": "Viewshed",
             "engine": "setViewshed",
             "kept": "viewshed"
           },
