@@ -135,6 +135,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   map is not idle until the labels are there. The same natively.
 - A style's `raster` layer out of its zoom range (OpenFreeMap Liberty's hillshade, zoom 0 to 7, over a city) loads no
   tile: `vectors()` adds it to the map the first time the zoom shows it.
+- The vector tiles cut from one source tile are each shown as soon as they are ready: the worker runs their tasks one a
+  turn of its event loop, not all of them before the first answer.
 
 - A pick at a point (`pickFeature`, `pick`, `'hoverfeature'`) answers what is drawn there: lines, circles and a
   network's edges are no longer drawn 8 pixels wider in the picking pass, so a point 4 pixels beside a thin line no

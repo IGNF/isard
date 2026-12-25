@@ -81,6 +81,25 @@ const sourceBytes = async (work: WorkOf<'vectors'>, input: Uint8Array): Promise<
   return (layers && tileBytes.get(layers)) ?? new Uint8Array();
 };
 
+/** The tasks waiting for their turn (`ownTurn`), the first come first, and the channel whose messages give the turns */
+const waiting: (() => void)[] = [];
+let turns: MessageChannel | undefined;
+
+/** Resolves in a turn of the worker's event loop of its own. The tasks of the tiles cut from one source tile all wait
+ * for its download: resumed together, they would all run before the first one's answer left, the tiles under the
+ * camera shown at once after the last instead of one by one (MapLibre's workers run a task a message too) */
+const ownTurn = (): Promise<void> => {
+  if (!turns) {
+    turns = new MessageChannel();
+    turns.port1.onmessage = () => waiting.shift()?.();
+  }
+  turns.port2.postMessage(undefined);
+
+  return new Promise((resolve) => {
+    waiting.push(resolve);
+  });
+};
+
 /** The tile of task `work` prepared and packed, with its labels if its style has some and its source tile's bytes if
  * the task asks for them, or its styles alone if the task restyles it: the tile decoded once for all (the vector tiles
  * module fetches the glyph ranges its labels lack first); undefined if the request was aborted */
@@ -90,7 +109,9 @@ export const tileVectors = async (work: WorkOf<'vectors'>): Promise<TileVectors 
   const { input } = work;
   const bytes = await sourceBytes(work, input);
 
-  if (!bytes) return undefined;
+  await ownTurn();
+  // Aborted before its download ended, or while the tasks before it ran
+  if (!bytes || aborted.has(work.id)) return undefined;
 
   const t = await moduleCall(() =>
     runVectorTileTask(compiledStyle(work.key), input, bytes, Float64Array.from(work.covered ?? [])),
