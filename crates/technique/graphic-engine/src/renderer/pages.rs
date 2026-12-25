@@ -49,6 +49,8 @@ pub struct Page {
     pub tile: Tile,
     /// When it was copied in (ms)
     pub at: f64,
+    /// The pool's generation when its texels last changed (copied in, or `Pool::refreshed`)
+    pub generation: u64,
 }
 
 /// A texture array of fixed slots in the GPU's memory, a tile a slot, the slots free, and the changes of what they
@@ -134,8 +136,12 @@ impl Pool {
     pub fn take(&mut self, tile: Tile, now: f64) -> Option<u16> {
         let slot = self.free.pop()?;
 
-        self.pages[usize::from(slot)] = Some(Page { tile, at: now });
         self.changed(tile);
+        self.pages[usize::from(slot)] = Some(Page {
+            tile,
+            at: now,
+            generation: self.generation,
+        });
 
         Some(slot)
     }
@@ -144,6 +150,10 @@ impl Pool {
     pub fn refreshed(&mut self, slot: u16) {
         if let Some(page) = self.page(slot) {
             self.changed(page.tile);
+            self.pages[usize::from(slot)] = Some(Page {
+                generation: self.generation,
+                ..page
+            });
         }
     }
 
@@ -426,7 +436,7 @@ mod tests {
 
         pool.refreshed(1);
         assert_eq!(pool.changed_since(refreshed).map(Iterator::collect), Some(vec![b]));
-        assert_eq!(pool.page(1), Some(Page { tile: b, at: 0.0 }));
+        assert_eq!(pool.page(1).map(|page| (page.tile, page.at)), Some((b, 0.0)));
         pool.forget();
         assert!(pool.changed_since(after).is_none());
         assert_eq!(pool.loaded().count(), 0);

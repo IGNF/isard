@@ -83,7 +83,7 @@ pub struct PageMask {
     pool: Object,
     /// The slot of its tile over the page's (the tile itself, or its nearest ancestor), and the page's uv rect in it
     at: (u16, [f32; 4]),
-    /// The other pool's generation: the page is composed again when its tiles change
+    /// When that slot last changed (`pages::Page::generation`): the page is composed again then
     generation: u64,
     cut: Cut,
 }
@@ -93,7 +93,8 @@ pub struct PageMask {
 /// same group as the layer it cuts
 pub struct MaskPages {
     image: Rc<Image>,
-    slots: HashMap<Tile, u16>,
+    /// The slot of each tile, and when it last changed (`pages::Page::generation`)
+    slots: HashMap<Tile, (u16, u64)>,
     generation: u64,
     cut: Cut,
 }
@@ -104,7 +105,10 @@ impl MaskPages {
     pub fn of(pool: &Pool, cut: Cut) -> Self {
         Self {
             image: pool.shared_image(),
-            slots: pool.loaded().collect(),
+            slots: pool
+                .loaded()
+                .filter_map(|(tile, slot)| Some((tile, (slot, pool.page(slot)?.generation))))
+                .collect(),
             generation: pool.generation(),
             cut,
         }
@@ -124,12 +128,12 @@ impl MaskPages {
 
         (0..=z).find_map(|up| {
             let ancestor = (z - up, x >> up, y >> up);
-            let slot = *self.slots.get(&ancestor)?;
+            let &(slot, generation) = self.slots.get(&ancestor)?;
 
             Some(PageMask {
                 pool: self.image.object(),
                 at: (slot, crop(tile, ancestor)),
-                generation: self.generation,
+                generation,
                 cut: self.cut,
             })
         })
@@ -235,7 +239,7 @@ pub struct ComposedPages {
     overlaid: bool,
     /// A page waits for a later frame, past this frame's budget
     late: bool,
-    /// No budget: every page composed in the frame that asks for it (`Ground::in_one_frame`)
+    /// No budget: every page composed in the frame that asks for it (`Ground::in_one_frame`, a mask's pages)
     pub(crate) unbounded: bool,
     /// The uniforms of the frame's layer draws (a slot of `UNIFORM_STRIDE` each), the pool each reads and its mask's
     /// (its own again without a mask: the binding is never empty)
@@ -319,7 +323,12 @@ impl ComposedPages {
                 self.late = true;
                 return whole(page.slot);
             }
-            Some(page) => page.slot,
+            // Drawn again in its slot: a change for the layers it cuts (`MaskPages`)
+            Some(page) => {
+                self.pool.refreshed(page.slot);
+
+                page.slot
+            }
             None => {
                 // A page layers draw into, past the frame's budget: its nearest ancestor's shown until a later frame,
                 // nothing without one
@@ -523,6 +532,8 @@ impl Resources for ComposedPages {
 
         Some(Target {
             layer: self.slots[k],
+            // A page no raster layer has anything in: what its slot held cleared before the layers after draw in it
+            clear_when_empty: true,
             mips: if the_frames_last { &self.slots } else { &[] },
             ..Target::new(vec![self.pool.image()], None)
         })

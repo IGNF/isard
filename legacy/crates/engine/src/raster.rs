@@ -40,7 +40,7 @@ use isard_core::raster::TILE;
 use isard_core::raster::mask::{Cover, Mask};
 use isard_graphic_engine::renderer::draping::{Cut, MaskPages, PageMask};
 use isard_graphic_engine::renderer::ground::{Clock, GroundSource, Look};
-use isard_graphic_engine::renderer::pages::Sample;
+use isard_graphic_engine::renderer::pages::{Pool, Sample, Tile};
 use isard_graphic_engine::streaming::budgets::LoadingProfile as Loading;
 use isard_layers::relief::altitudes as relief;
 use isard_layers::xyz::reprojection::{Matrix, Plan, Reprojection, SourceCrs};
@@ -282,10 +282,11 @@ pub struct RasterStats {
 /// Columns of the canvas a raster layer shows in when it is not cut by a swipe (device pixels)
 pub const UNCLIPPED: [f32; 2] = isard_graphic_engine::renderer::draping::NO_COLUMNS;
 
-/// A mask of data a raster layer is cut by: another raster layer's tiles, read where the layer is drawn
+/// A mask of data a raster layer is cut by: another raster layer's tiles, or a vector tile layer's polygons
+/// (`crate::vector_masks`), read where the layer is drawn
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DataMask {
-    /// The other raster layer
+    /// The other layer
     pub by: u32,
     /// Where its tiles keep the layer: by their alpha or their altitudes, within or outside
     pub cut: Cut,
@@ -319,6 +320,8 @@ pub struct RasterSource<C = ()> {
     /// the frame began (`set_mask_pages`)
     data_mask: Option<DataMask>,
     mask_pages: Option<MaskPages>,
+    /// The tiles whose pages asked what cuts the layer this frame (`GroundSource::mask`)
+    mask_asked: RefCell<Vec<Tile>>,
     /// What the backend draws with it besides its tiles (wgpu: its polar caps, `isard-wgpu`'s `raster::caps`)
     pub caps: Option<C>,
     /// Its server's blank tiles, the page's and those known of its URL (`Blank::of`)
@@ -369,6 +372,7 @@ impl<C> RasterSource<C> {
             mask: None,
             data_mask: None,
             mask_pages: None,
+            mask_asked: RefCell::default(),
             caps: None,
         }
     }
@@ -423,6 +427,7 @@ impl<C> RasterSource<C> {
     pub fn prepare(&mut self, memory: &dyn Gpu, ctx: &DrawContext) -> bool {
         let now = ctx.now;
 
+        self.mask_asked.get_mut().clear();
         self.tiles.set_max_requests(ctx.loading.raster_requests);
         self.keep_destination(ctx);
         // In a flight to the destination kept, in the smooth profile, the levels flown through are skipped
@@ -700,7 +705,7 @@ impl<C> RasterSource<C> {
         self.tiles.forget();
     }
 
-    /// Shows the layer where another raster layer's tiles keep it (`DataMask`; None: everywhere): cut as it is drawn
+    /// Shows the layer where another layer's tiles keep it (`DataMask`; None: everywhere): cut as it is drawn
     /// into the ground's pages (`isard_graphic_engine::renderer::draping`), its own tiles left as they are
     pub fn set_data_mask(&mut self, mask: Option<DataMask>) {
         self.data_mask = mask;
@@ -719,13 +724,19 @@ impl<C> RasterSource<C> {
         self.mask_pages = pages;
     }
 
-    /// Whether the tiles of its mask's layer `by` changed since it was given them (`set_mask_pages`): its pages are
-    /// out of date
+    /// The tiles of the ground's pages it was drawn into in the last frame prepared, while a mask of data cuts it: where
+    /// a vector layer's polygons are drawn for it (`crate::vector_masks`)
+    pub fn mask_asked(&self) -> std::cell::Ref<'_, [Tile]> {
+        std::cell::Ref::map(self.mask_asked.borrow(), Vec::as_slice)
+    }
+
+    /// Whether the tiles its mask's layer holds in `pool` changed since it was given them (`set_mask_pages`): its pages
+    /// are out of date
     #[must_use]
-    pub fn mask_changed(&self, by: &Self) -> bool {
+    pub fn mask_changed(&self, pool: &Pool) -> bool {
         self.mask_pages
             .as_ref()
-            .is_none_or(|pages| pages.generation() != GroundSource::pool(by).generation())
+            .is_none_or(|pages| pages.generation() != pool.generation())
     }
 
     /// Loads its tiles from another URL template or loader (another time of a series): the tiles of the pool drawn
@@ -936,6 +947,7 @@ impl<C> GroundSource for RasterSource<C> {
     }
 
     fn mask(&self, tile: isard_graphic_engine::renderer::pages::Tile) -> Option<PageMask> {
+        self.mask_asked.borrow_mut().push(tile);
         self.mask_pages.as_ref()?.over(tile)
     }
 }

@@ -4,6 +4,7 @@
 //! trait objects, a native host's `DynLayer`s), what it draws with a raster source besides its tiles `C`.
 
 use crate::raster::{DrawContext, RasterSource};
+use crate::vector_masks::is_vector_mask;
 use isard_graphic_engine::renderer::draping::{MaskPages, Overlaid};
 use isard_graphic_engine::renderer::ground::{GroundSource, Look};
 use isard_graphic_engine::streaming::budgets::Unloadable;
@@ -577,18 +578,24 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
         hooks.place_labels(self, &mut layers);
         read_data_masks(&mut layers);
 
+        // The vector layers that cut a raster layer: their polygons drawn first, off the frame, these layers at the
+        // bottom of the stack and out of what follows
+        let masks = self.draw_vector_masks(memory, &mut layers, hooks, &mut steps);
+
+        loading |= masks.loading;
+
         // The relief's ground under everything even when no raster layer draws it first: the ground layers draw its
         // tiles again
         let on_ground = layers.layers().any(Layer::draws_on_ground);
 
         let at = (self.nav.camera.zoom, self.nav.camera.bearing, self.terrain.is_some());
         // Under a vector style alone, on flat ground as over the relief: its pages, with no raster layer in them
-        let first = overlaid_run(&layers, 0, at, None, |id| hooks.columns(id));
+        let first = overlaid_run(&layers, masks.drawn.len(), at, None, |id| hooks.columns(id));
         // The layers before this one have their pages (`overlaid_run`), and whether the ground drew them
         let mut paged_to = first.as_ref().map_or(0, |run| run.end);
         let mut paged = false;
 
-        if (at.2 || on_ground || first.is_some()) && !first_rasters_on_ground(&layers) {
+        if (at.2 || on_ground || first.is_some()) && !first_rasters_on_ground(&layers[masks.drawn.len()..]) {
             let fog = hooks.fog(ctx.view);
             // Their pages are the ground's own draw when they show as the ground does (opaque, on the whole canvas):
             // else the ground alone first, their pages over it
@@ -609,7 +616,7 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
             }
         }
 
-        let mut i = 0;
+        let mut i = masks.drawn.len();
 
         while i < layers.len() {
             // A layer drawing into the ground's pages past those of the layers before it (a layer drawn into the frame
@@ -659,7 +666,7 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
 
                 paged = over.is_some();
                 steps.extend(over.map(Step::Rasters));
-            } else if draws.is_empty() && (at.2 || on_ground) && self.ground.draws().is_empty() {
+            } else if draws.is_empty() && (at.2 || on_ground) && self.ground.ground_drawn().is_none() {
                 // First on the ground and nothing of them to show (their tiles missing): the relief's ground alone,
                 // as when no raster layer draws it first
                 steps.push(Step::Rasters(self.draw_ground_alone(ctx)));
@@ -669,7 +676,7 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
             i = j;
         }
         // A mask's tiles arrived in this frame, after the layers they cut read them: their pages in the next
-        let masks_late = data_masks_changed(&layers);
+        let masks_late = data_masks_changed(&layers) || masks.late(&layers);
 
         self.layers = layers;
         // Pages past the frame's budget (`draping`): composed in the next frames, the camera still or not
@@ -832,7 +839,7 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
 }
 
 /// The raster layers cut by a mask of data (`RasterSource::set_data_mask`), each with its mask's layer
-fn data_masked<L: Layer + ?Sized, C>(layers: &Layers<L, C>) -> Vec<(u32, u32)> {
+pub(crate) fn data_masked<L: Layer + ?Sized, C>(layers: &Layers<L, C>) -> Vec<(u32, u32)> {
     layers
         .iter()
         .filter_map(|(id, slot)| match slot {
@@ -864,11 +871,16 @@ fn read_data_masks<L: Layer + ?Sized, C>(layers: &mut Layers<L, C>) {
         }
     }
     for (id, by) in masked {
+        // Cut by a vector layer: given its pages once they are drawn (`draw_vector_masks`)
+        if is_vector_mask(layers, by) {
+            continue;
+        }
+
         let (Some(source), by) = (layers.raster(id), layers.raster(by)) else {
             continue;
         };
 
-        if by.is_some_and(|by| !source.mask_changed(by)) {
+        if by.is_some_and(|by| !source.mask_changed(GroundSource::pool(by))) {
             continue;
         }
 
@@ -888,7 +900,7 @@ fn data_masks_changed<L: Layer + ?Sized, C>(layers: &Layers<L, C>) -> bool {
             return false;
         };
 
-        source.mask_changed(by)
+        source.mask_changed(GroundSource::pool(by))
     })
 }
 

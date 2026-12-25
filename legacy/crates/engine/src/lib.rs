@@ -18,5 +18,6 @@ pub mod raster;
 pub mod sights;
 pub mod symbols;
 pub mod tiles3d;
+mod vector_masks;
 pub mod vector_tiles;
 pub mod viewshed;

@@ -642,6 +642,7 @@ fn depth_target<'a>((color, depth): (&'a Image, &'a Image)) -> Target<'a> {
         depth: Some(depth),
         layer: 0,
         load_colors: false,
+        clear_when_empty: false,
         keep_colors: true,
         depth_ops: isard_rhi::encode::DepthOps {
             load: false,
@@ -756,6 +757,7 @@ fn ground_node<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets, name: &'
             depth: Some(depth),
             layer: 0,
             load_colors: false,
+            clear_when_empty: false,
             keep_colors: true,
             depth_ops: isard_rhi::encode::DepthOps {
                 load: false,
@@ -779,10 +781,10 @@ fn off_frame<'a, View>(scene: &Scene<'a, View>, name: &'static str) -> Vec<Drawn
         .layers
         .iter()
         .filter_map(|&listed| {
-            let target = listed
-                .resources
-                .offscreen(listed.list)
-                .filter(|_| listed.list.draws_in(Pass::Offscreen))?;
+            let target = listed.resources.offscreen(listed.list).filter(|target| {
+                listed.list.draws_in(Pass::Offscreen)
+                    || (target.clear_when_empty && listed.list.passes.has(Pass::Offscreen))
+            })?;
 
             Some(Drawn {
                 view: scene.view,
@@ -953,6 +955,7 @@ mod tests {
                 depth: Some(depth),
                 layer: 0,
                 load_colors: false,
+                clear_when_empty: false,
                 keep_colors: true,
                 depth_ops: isard_rhi::encode::DepthOps::default(),
                 mips: &[],

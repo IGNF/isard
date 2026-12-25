@@ -4351,6 +4351,23 @@ fn vector_style_raster_between() {
     compare("vector-style-raster-between", &frame);
 }
 
+/// A raster layer cut by a vector tile layer's polygons (`set_raster_data_mask` naming that layer): shown in a square
+/// and another over its corner, then outside them. The vector layer itself shows nothing. `isard-metal` draws the
+/// same (its `raster_vector_mask`)
+#[test]
+fn raster_vector_mask() {
+    let Some((mut engine, raster)) = engine_with_a_raster_on(true) else {
+        return;
+    };
+    let mask = add_vector_fills(&mut engine, &style_layers(&[0, 0]), (11.0, 0.0), &TWO_SQUARES);
+
+    for (outside, name) in [(false, "raster-vector-mask"), (true, "raster-vector-mask-outside")] {
+        engine.set_raster_data_mask(raster, Some(mask), outside, None, false);
+        draw_loaded(&mut engine);
+        compare(name, &engine.read_frame().expect("a headless frame read back"));
+    }
+}
+
 /// A headless engine with the tests' raster layer, opaque, under what a test adds; none without an adapter
 fn engine_with_a_raster() -> Option<Engine> {
     engine_with_a_raster_on(true).map(|(engine, _)| engine)

@@ -588,6 +588,7 @@ impl Resources for NetworkLayer {
             depth: None,
             layer: 0,
             load_colors: false,
+            clear_when_empty: false,
             keep_colors: true,
             depth_ops: isard_rhi::encode::DepthOps::default(),
             mips: &[],
