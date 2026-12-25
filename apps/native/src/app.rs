@@ -2,6 +2,9 @@
 //! page drives it: a frame asked for when the engine or a gesture needs one (`redraw`), drawn at most once per display
 //! refresh, the engine's tasks run as answers come in.
 
+#[cfg(test)]
+#[path = "../tests/scenes/comparison.rs"]
+mod comparison;
 mod controls;
 mod imagery;
 mod map;

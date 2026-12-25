@@ -85,7 +85,7 @@ fn picture(renderer: &Renderer, latitude: f64, look: (f32, f32)) -> Vec<u8> {
 
 /// `drawn` is the picture `name` kept
 fn assert_picture(name: &str, drawn: &[u8]) {
-    let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/{name}.png"));
+    let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/pictures/{name}.png"));
 
     if std::env::var_os("ISARD_UPDATE_PICTURES").is_some() {
         write_png(&kept, drawn);

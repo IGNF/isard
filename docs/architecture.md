@@ -124,9 +124,8 @@ buildings, the trees), city uses data (its features), every trade geodesy and th
 
 ## The engines
 
-The core is built from eleven crates: six pure (no GPU, no I/O, tested natively: `geodesy`, `core`, `scene`, `tiles3d`,
-`lidar`, `weather`), the engine without a GPU (`engine`), two renderers (`renderers/wgpu`, `renderers/metal`) and their
-shared test scenes (`renderers/scenes`), and the command line (`tools`). Crates follow the layers (the pure
+The core is built from ten crates: six pure (no GPU, no I/O, tested natively: `geodesy`, `core`, `scene`, `tiles3d`,
+`lidar`, `weather`), the engine without a GPU (`engine`), two renderers (`renderers/wgpu`, `renderers/metal`), and the command line (`tools`). Crates follow the layers (the pure
 computation, the scene and the map, the renderers, the command line);
 within `legacy/crates/core`, each trade has a folder (`cartography/`, `relief/`, `city/`, `imagery/`) beside
 the base every trade uses. A trade has a crate of its own only when its WebAssembly module is loaded apart (`lidar`,
@@ -141,7 +140,6 @@ the base every trade uses. A trade has a crate of its own only when its WebAssem
 | `legacy/crates/renderers/wgpu`   | the renderer on wgpu, its engine exported to JavaScript and built natively too (its host the engine's, below): the scene's lists and the frame's graph encoded (`render::draw`, `engine/frame.rs`), the layers' page API (`render/`), what it still draws with its own pipelines (parts of the ground's and the backdrop's passes: the polar caps, the relief's depth round the viewsheds; the effects, viewsheds, panoramas and projectors, the page's custom layers, the immersive sessions), picking                                                                                                                                                                                                                                         |
 | `legacy/crates/scene`            | the scene without a GPU (#529), being filled: the layers' state and what they prepare each frame, drawn by any backend from the core's draw lists; cut by trade as the core: the vector tiles (`cartography::vectors`), the circles, lines and fills (`data::*`), an application's WGSL layer (`custom`); at the base the frame (`backdrop`, `shadows`, `effects`, `graph`: the frame walked from its graph), the ground's draws and a raster source's tiles (`ground`, `raster`), the overlay, feature tables and fills over the relief they share                                                                                                                                                          |
 | `legacy/crates/renderers/metal`  | the second renderer (#529), Metal without wgpu: the WGSL modules translated to MSL by naga, each material's pipelines made from its description; the scene's whole frame drawn from its lists (the ground, the vector tiles, the layers, 3D Tiles, point clouds, splats, picking, probes) and compared with wgpu's pictures of the same scenes; the native app's `--backend metal`                                                                                                                                                                                                                                                                                                                                                              |
-| `legacy/crates/renderers/scenes` | the scenes both renderers' tests draw alike (their data, how two pictures are compared): a dev-dependency of the renderers, named `isard-test-scenes`, beside them since only they draw it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `apps/tools`                     | the command line `isard`, native: GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes to true north, the projections checked against PROJ; each crate played on its own (`inspect`, `tiles`, `draws`); built and run in the checks (`bun run test:tools`)                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 It ships as one WebAssembly module per `bindings/` crate, each loaded only when needed (sizes near their budgets in `scripts/build/size.ts`, which `bun run lint` holds them to; `bun run build` prints today's):
@@ -204,9 +202,9 @@ WGSL shader layers are built there, their files fetched through the host's netwo
 (a point cloud's nodes on threads of their own, `host::native::off_thread`; a 3D tile's images by
 `isard_system::native::images`). Still web-only: the immersive sessions (WebXR), the page's raw
 WebGPU custom layers (on its own `GPUDevice`) and the page's images and videos (projectors, quads, panoramas fed from a
-video or a canvas) ([#516](https://github.com/IGNF/isard/issues/516)). `legacy/crates/renderers/wgpu/tests/native.rs` draws
+video or a canvas) ([#516](https://github.com/IGNF/isard/issues/516)). `apps/native/tests/wgpu.rs` draws
 frames headless and compares them as the visual tests compare theirs (lavapipe's software Vulkan in the checks;
-skipped without an adapter), and `legacy/crates/renderers/metal/tests/pictures.rs` draws the same scenes on Metal against
+skipped without an adapter), and `apps/native/tests/metal.rs` draws the same scenes on Metal against
 wgpu's pictures. `apps/native` opens a map in a window (`Engine::windowed`, or on Metal with `--backend metal`): its
 `Network` a pool of threads making HTTPS requests with a cache on disk, its `Images` (`isard_system::native::images`) another decoding JPEG and PNG,
 each answer waking the event loop, which runs the engine's tasks and asks for a frame; one frame at most per display
@@ -498,7 +496,7 @@ it is today, where it goes, and why.
   cost per frame (`bun run perf` unchanged against `main`).
 - **A second renderer** ([#529](https://github.com/IGNF/isard/issues/529)), on #501. _Today_: `isard-metal` (Metal
   without wgpu, the same WGSL translated to MSL by naga) draws the scene's lists and walks the same graph; the native
-  scenes are compared image by image with wgpu's (`legacy/crates/renderers/metal/tests/pictures.rs`), and the native app
+  scenes are compared image by image with wgpu's (`apps/native/tests/metal.rs`), and the native app
   draws the whole map on it (`--backend metal`: the ground, the buildings, the sun and the night, the labels, 3D
   Tiles). _Target_: every part of the frame on it, none left to wgpu's own pipelines (#501). _Why_: the proof that
   replacing the renderer in ten years means writing one backend, and a check now that nothing of wgpu leaks into the

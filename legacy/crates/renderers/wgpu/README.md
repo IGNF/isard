@@ -1,7 +1,7 @@
 # isard-wgpu
 
 isard's engine on WebGPU, compiled to WebAssembly (`isard_webgpu_bg.wasm`). Built natively too, through Vulkan, Metal
-or DirectX 12 (`libisard_wgpu`; `Engine::headless`: a frame drawn into a texture and read back, `tests/native.rs`; `Engine::windowed`: a window's
+or DirectX 12 (`libisard_wgpu`; `Engine::headless`: a frame drawn into a texture and read back, `apps/native/tests/wgpu.rs`; `Engine::windowed`: a window's
 surface, the native application [`apps/native`](../../../../apps/native/)): what it asks of its host is behind ports
 (`host`, the browser's in `host::web`, the native one in `host::native`, its `Images` (`isard_system::native::images`) answering later from the
 host's threads), and a native host moves the camera through the same methods as the page (`pan`, `zoom_at`, `rotate`,
@@ -162,7 +162,8 @@ flowchart TB
   will be grouped under their names once the draw lists cover them (#501).
 - **What it uses.** Every pure crate: `isard-core`, `isard-geodesy`, and
   `isard-layers` (natively with their decoders: Draco, KTX2, LAZ, Brotli). No pure crate depends on it (`scripts/lint/dependency-rule.ts`).
-- **Cargo's layout.** `src/`: the code, its WGSL beside it, each module's unit tests inline at its end;
-  `tests/native.rs`: a frame drawn natively, headless, compared with its pictures in `data/native/`.
+- **Cargo's layout.** `src/`: the code, its WGSL beside it, each module's unit tests inline at its end.
+  Its frames drawn natively, headless, are compared with their pictures by the native application's tests
+  (`apps/native/tests/wgpu.rs`).
 
 The trades and the rules for the whole repository: [where the domain code lives](../../../../docs/contribute/domain.md).

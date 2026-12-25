@@ -1206,21 +1206,15 @@ name = "isard-metal"
 version = "2.38.1"
 dependencies = [
  "bytemuck",
- "glam",
  "isard-analysis",
- "isard-data",
  "isard-engine",
  "isard-graphic-engine",
- "isard-layers",
  "isard-map",
  "isard-rhi",
- "isard-scene",
- "isard-test-scenes",
  "naga",
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
  "objc2-metal 0.3.2",
- "png",
 ]
 
 [[package]]
@@ -1242,12 +1236,13 @@ dependencies = [
  "isard-rhi",
  "isard-scene",
  "isard-system",
- "isard-test-scenes",
  "isard-wgpu",
+ "laz",
  "objc2 0.6.5",
  "objc2-core-foundation",
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
+ "png",
  "serde",
  "serde_json",
  "winit",
@@ -1279,7 +1274,6 @@ dependencies = [
  "isard-layers",
  "isard-map",
  "isard-rhi",
- "isard-test-scenes",
  "serde_json",
 ]
 
@@ -1311,21 +1305,6 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
-]
-
-[[package]]
-name = "isard-test-scenes"
-version = "2.38.1"
-dependencies = [
- "bytemuck",
- "glam",
- "isard-analysis",
- "isard-data",
- "isard-geodesy",
- "isard-graphic-engine",
- "isard-layers",
- "isard-rhi",
- "laz",
 ]
 
 [[package]]
@@ -1362,10 +1341,8 @@ dependencies = [
  "isard-rhi",
  "isard-scene",
  "isard-system",
- "isard-test-scenes",
  "js-sys",
  "naga",
- "png",
  "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",

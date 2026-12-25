@@ -31,19 +31,3 @@ naga = { version = "=30.0.2", features = ["wgsl-in", "msl-out"] }
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSString"] }
 objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLAllocation", "MTLBlitCommandEncoder", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLComputeCommandEncoder", "MTLComputePipeline", "MTLDepthStencil", "MTLDevice", "MTLDrawable", "MTLLibrary", "MTLPixelFormat", "MTLRenderCommandEncoder", "MTLRenderPass", "MTLRenderPipeline", "MTLResource", "MTLSampler", "MTLStageInputOutputDescriptor", "MTLTexture", "MTLTypes", "MTLVertexDescriptor", "objc2-core-foundation"] }
-
-[dev-dependencies]
-# The scenes both renderers' tests draw (`legacy/crates/renderers/scenes`)
-isard-test-scenes = { path = "../scenes" }
-# A vector tile's features' styles packed into their texels, as the engine does (`renderer::feature_texels`), the
-# KTX2 images the 3D Tiles picture transcodes (`renderer::images::ktx2`), and the models' file decoded with its
-# animations as the native application's threads decode it
-isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine", features = ["animation", "draco", "ktx2"] }
-# A vector tile made ready for the GPU (`vector_tiles::mesh`) and the buildings' roofs, as the workers make them; the
-# models' file decoded as the native application's threads decode it (`city::models::file`); the point cloud's file
-# read, its root decoded and styled as the point cloud layer does (`copc`)
-isard-layers = { path = "../../../../crates/domain/layers", features = ["laz", "fields"] }
-isard-data = { path = "../../../../crates/technique/data" }
-glam = { workspace = true }
-isard-scene = { path = "../../scene" }
-png = "0.18"

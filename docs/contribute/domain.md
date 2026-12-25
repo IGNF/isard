@@ -46,8 +46,8 @@ the maps that use it: `lidar`, `weather`, `tiles3d`), or **owned separately** an
 `isard-scene` and `isard-engine` are two crates, not one, because they differ by what they may touch: the scene is
 pure (no I/O either: a layer's state and draws given what arrived, tested in milliseconds), the engine is the map that
 makes things arrive, its host behind ports a browser or a native app implements. `scripts/lint/dependency-rule.ts`
-holds them to it (`PURE`, `GPU_FREE`). `isard-test-scenes` (`legacy/crates/renderers/scenes`) is the scenes both renderers'
-tests draw alike: beside the renderers, since only they draw it.
+holds them to it (`PURE`, `GPU_FREE`). The pictures both renderers draw of the same scenes are the
+native application's tests (`apps/native/tests/`).
 
 An **application** (`apps/<name>`, `isard-native`) is a host, not a layer: it may depend on the layers, nothing
 depends on it, and it holds no computation a layer could test. What it would compute (a tile's polygons cut, a

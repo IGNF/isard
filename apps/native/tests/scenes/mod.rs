@@ -1,8 +1,10 @@
-//! The scenes the renderers' tests draw alike: `isard-wgpu`'s native tests (`tests/native.rs`, through the page's API)
-//! and `isard-metal`'s (`tests/pictures.rs`, from the scene's layers), and any renderer after them. Their data alone
-//! (a scene's center and size, its layers' points, polygons, styles, fields, labels, the points picked), and how two
-//! pictures are compared: each renderer makes its layers from them its own way, the same scene drawn twice.
+//! The scenes both backends' tests draw alike: `tests/wgpu.rs` through the page's API, `tests/metal.rs` from the scene's
+//! layers, and `tests/feature_draws.rs` without a GPU. Their data alone (a scene's layers' points, polygons, styles,
+//! fields, labels, the points picked): each test makes its layers from them its own way, the same scene drawn twice.
 
+pub mod comparison;
+
+use comparison::*;
 use glam::DVec2;
 use isard_data::style::{self, Extrusion, FeatureStyle, Fill, Primitive, TileStyles};
 
@@ -73,9 +75,6 @@ pub fn vector_tile(key: u32) -> Vec<TileSquare> {
         .collect()
 }
 
-/// Where the camera looks (`blocks_alone`'s)
-pub const CENTER: (f64, f64) = (6.865, 45.832);
-
 /// `isard-wgpu`'s `EFFECTS`: the frame greyed (its colors, filtered), then what stands solid warmed (where the scene's
 /// depth has something)
 pub const EFFECTS: [(&str, bool); 2] = [
@@ -129,9 +128,6 @@ pub const FLOW_STEPS: usize = 30;
 /// `globe_alone`'s zoom: the whole globe in the frame
 pub const GLOBE_ALONE_ZOOM: f64 = 1.2;
 
-/// The pictures' height (device pixels)
-pub const HEIGHT: u32 = 400;
-
 /// `isard-wgpu`'s native tests' hill (metres, its radius in degrees) round `CENTER`
 pub const HILL: (f64, f64) = (1500.0, 0.05);
 
@@ -165,9 +161,6 @@ pub const LINES: [Line; 2] = [
         [0.9, 0.3, 0.2, 0.5],
     ),
 ];
-
-/// The share of pixels apart past which two pictures differ
-pub const MAX_DIFF: f64 = 0.005;
 
 /// `picking_over_relief`'s radius (CSS pixels: the nearest feature within it)
 pub const PICK_RADIUS: f64 = 16.0;
@@ -251,18 +244,12 @@ pub fn vector_block(color: [f32; 4], height: f32) -> Primitive {
 /// `symbols`' layer style: its shaped size at every zoom, opaque, shown at every zoom, not hidden by buildings
 pub const SYMBOL_STOPS: [f32; 8] = [0.0, 10.0, 15.0, 22.0, 1.0, 1.0, 1.0, 1.0];
 
-/// pixelmatch's threshold of a pixel apart (its color distance's square root, 0 to 1)
-pub const THRESHOLD: f64 = 0.1;
-
 /// Frames a timing draws, after as many to warm up
 pub const TIMED_FRAMES: usize = 200;
 
 /// `feature_volumes`' heights: per feature its floor and ceiling (metres), above the ground; `FILL_POLYGONS` their
 /// polygons
 pub const VOLUME_HEIGHTS: [f32; 8] = [0.0, 60.0, 0.0, 0.0, 40.0, 120.0, 0.0, 0.0];
-
-/// The pictures' width (device pixels)
-pub const WIDTH: u32 = 640;
 
 /// Metres per Mercator unit at the equator (the world's width)
 pub const WORLD_METRES: f64 = 40_075_016.686;
@@ -287,23 +274,6 @@ pub fn circle_style(i: usize) -> [f32; STYLE_FLOATS] {
     floats[20..24].fill(1.5);
 
     floats
-}
-
-/// pixelmatch's color distance between two opaque pixels (YIQ, squared, weighted)
-#[must_use]
-pub fn color_delta(a: [u8; 4], b: [u8; 4]) -> f64 {
-    let yiq = |p: [u8; 4]| {
-        let [r, g, b] = [p[0], p[1], p[2]].map(f64::from);
-
-        [
-            r * 0.298_895_31 + g * 0.586_622_47 + b * 0.114_482_23,
-            r * 0.595_977_99 - g * 0.274_176_10 - b * 0.321_801_89,
-            r * 0.211_470_17 - g * 0.522_617_11 + b * 0.311_146_94,
-        ]
-    };
-    let ([ya, ia, qa], [yb, ib, qb]) = (yiq(a), yiq(b));
-
-    0.5053 * (ya - yb).powi(2) + 0.299 * (ia - ib).powi(2) + 0.1957 * (qa - qb).powi(2)
 }
 
 /// A fill layer's points (Mercator, interleaved), its rings' first points and its polygons' first rings, from
@@ -631,7 +601,7 @@ pub const CITY_CLIP: [f64; 7] = [CENTER.0, CENTER.1, 12.0, 110.0, 110.0, 200.0, 
 
 /// Where `tiles3d`'s tileset is served (its tile beside it: `TILESET_MODEL`)
 pub const TILESET_URL: &str = "https://tiles3d.test/tileset.json";
-/// Where its tile is served: the models' file (`data/native/model.glb`)
+/// Where its tile is served: the models' file (`data/pictures/model.glb`)
 pub const TILESET_MODEL: &str = "https://tiles3d.test/model.glb";
 
 /// `tiles3d`'s tileset: a tile of the models' file (a textured box and a glass pyramid, `y` up as glTF), its frame the

@@ -9,7 +9,7 @@
 > wgpu leaks into the scene meanwhile.
 
 ```sh
-cargo test -p isard-metal     # the blocks, a vector style's tiles and the ground drawn (tests/pictures.rs) and
+cargo test -p isard-native --test metal   # the scenes drawn (apps/native/tests/metal.rs) and
                               # compared with wgpu's pictures of the same scenes
 ```
 
@@ -25,7 +25,7 @@ of `isard-rhi`; the crate then goes.
 
 ## Where it goes
 
-`tests/pictures.rs` makes each of `isard-wgpu`'s native scenes (`legacy/crates/renderers/wgpu/tests/native.rs`: the blocks, a vector style's
+`apps/native/tests/metal.rs` makes each of `isard-wgpu`'s native scenes (`apps/native/tests/wgpu.rs`: the blocks, a vector style's
 tiles, the ground and the relief, the backdrop, the sun's shadows and the night, the effects, the circle, line, fill and
 volume layers, the network, the flows, the labels, the models, the 3D Tiles and their splats: `tiles3d_splats`, the
 point clouds with and without Eye-Dome Lighting: `copc`, `copc_edl`; each cut by a clipping volume too:
@@ -38,9 +38,9 @@ of points. The splats sorted and projected by Metal's compute (`Renderer::dispat
 drawn as the graph's "offscreen" nodes (passes of several colors); the clipping volume in every view's uniforms, the
 materials and kernels reading it made in a cut variant. Next (#529): the custom layers, then the whole native app.
 
-What it compares with lives in `legacy/crates/renderers/wgpu/data/native/`, not here: wgpu's pictures (`<name>.png`), its
+What it compares with lives in `apps/native/data/pictures/`, not here: wgpu's pictures (`<name>.png`), its
 picking's answers (`picking*.txt`) and the model both draw (`model.glb`, written by wgpu's test). They are wgpu's
-output, the reference Metal is held to: `ISARD_NATIVE_UPDATE=1 cargo test -p isard-wgpu --test native` writes them, and
+output, the reference Metal is held to: `ISARD_NATIVE_UPDATE=1 cargo test -p isard-native --test wgpu` writes them, and
 removing one there breaks this crate's test of the same name.
 
 ## Pitfalls met

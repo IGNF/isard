@@ -3,10 +3,13 @@
 //! translucent tower), no ground, no sun, and `raster_alone` (the ground: a raster layer over Web Mercator's plane, its
 //! tiles in a pool written as the host's images are copied in), made by the scene (`isard-scene`) into Metal's memory,
 //! prepared from the same camera, drawn by `isard-metal` from their draw lists, and compared with the pictures wgpu drew
-//! of them (`legacy/crates/renderers/wgpu/data/native/`) as the visual tests compare theirs. Without Metal (not an Apple system,
+//! of them (`data/pictures/`) as the visual tests compare theirs. Without Metal (not an Apple system,
 //! no device), a test says so and passes.
 
 #![cfg(target_vendor = "apple")]
+
+#[expect(dead_code, reason = "the scenes are shared: some are drawn on wgpu alone")]
+mod scenes;
 
 use glam::{DVec2, DVec3};
 use isard_data::style::layer::{self, LayerRule, ZoomCurve, stops_of};
@@ -67,7 +70,8 @@ use isard_scene::Frame;
 use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile as VectorTile;
 use isard_scene::raster::{Kind, RasterTiles};
-use isard_test_scenes::*;
+use scenes::comparison::*;
+use scenes::*;
 use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -172,7 +176,7 @@ fn decode_png(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
 
 /// wgpu's picture `name`, RGBA
 fn baseline(name: &str) -> Vec<u8> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../wgpu/data/native/{name}.png"));
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/pictures/{name}.png"));
     let mut reader = png::Decoder::new(std::io::Cursor::new(std::fs::read(&path).expect("wgpu's picture")))
         .read_info()
         .expect("a PNG");
@@ -1069,8 +1073,8 @@ fn vector_blocks_layer(gpu: &dyn Gpu) -> VectorLayer {
 /// `isard-wgpu`'s `frame_time` on Metal: the frame of `vector_blocks` at night (the raster, the vector style's fills
 /// and blocks, the sun's map, the camera's depth, the night and the lights), each prepared by the scene, walked from
 /// its graph and encoded, then drawn: its CPU time and whole time until the GPU is done, the median of
-/// `TIMED_FRAMES` (ms), the camera turned a little each frame as wgpu's. `cargo test --release -p isard-metal --test
-/// pictures -- --ignored --nocapture frame_time`
+/// `TIMED_FRAMES` (ms), the camera turned a little each frame as wgpu's. `cargo test --release -p isard-native --test
+/// metal -- --ignored --nocapture frame_time`
 #[test]
 #[ignore = "a timing, run on a quiet machine"]
 fn frame_time() {
@@ -1898,7 +1902,7 @@ fn symbols() {
 }
 
 /// `isard-wgpu`'s `picking`: the same layers (volumes, lines on the ground, discs) picked by Metal's picking pass
-/// (`Renderer::pick`) at the same points, each answer as wgpu's (`data/native/picking.txt`)
+/// (`Renderer::pick`) at the same points, each answer as wgpu's (`data/pictures/picking.txt`)
 #[test]
 fn picking() {
     let Some(renderer) = Renderer::new() else {
@@ -2045,9 +2049,9 @@ fn read_back(gpu: &dyn Gpu, read: &isard_rhi::memory::Read) -> Vec<u8> {
     }
 }
 
-/// Compares Metal's picking answers with wgpu's (`data/native/<name>.txt`)
+/// Compares Metal's picking answers with wgpu's (`data/pictures/<name>.txt`)
 fn check_picks(name: &str, hits: &[Picked]) {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../wgpu/data/native/{name}.txt"));
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/pictures/{name}.txt"));
 
     assert_eq!(
         pick_lines(hits),
@@ -2153,7 +2157,7 @@ fn effect_ids() {
     compare_with_effects(&renderer, (&walk(&scene, &targets), &effects.draws(read)), "effect-ids");
 }
 
-/// `isard-wgpu`'s `models`: its file (`data/native/model.glb`) decoded here, its image made a mipmapped image of the
+/// `isard-wgpu`'s `models`: its file (`data/pictures/model.glb`) decoded here, its image made a mipmapped image of the
 /// GPU's memory, drawn from the engine's model layer (`isard_layers::city::models::layer`) at the same instances
 #[test]
 fn models() {
@@ -2163,7 +2167,7 @@ fn models() {
         return;
     };
     let gpu = renderer.memory();
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../wgpu/data/native/model.glb");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/pictures/model.glb");
     let bytes = std::fs::read(path).expect("wgpu's model");
     let mut mesh = isard_layers::city::models::file::decode(&bytes).expect("a model");
     let images = mesh
@@ -2247,7 +2251,7 @@ fn tileset_picture(name: &str, clip: bool, draped: bool) {
     };
     let gpu = renderer.memory();
     let node = root_tile(tileset_json().as_bytes(), TILESET_URL);
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../wgpu/data/native/model.glb");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/pictures/model.glb");
     let bytes = std::fs::read(path).expect("wgpu's model");
     let mesh =
         isard_layers::city::tiles3d::content::decode(&bytes, &node.transform, node.y_up, &[], &[]).expect("a tile");
@@ -2335,7 +2339,7 @@ fn tiles3d_ktx2() {
     };
     let gpu = renderer.memory();
     let node = root_tile(ktx2_tileset_json().as_bytes(), KTX2_TILESET_URL);
-    let bytes = include_bytes!("../../../../../crates/technique/graphic-engine/data/lille_ktx2.glb");
+    let bytes = include_bytes!("../../../crates/technique/graphic-engine/data/lille_ktx2.glb");
     let mesh =
         isard_layers::city::tiles3d::content::decode(bytes, &node.transform, node.y_up, &[], &[]).expect("a tile");
     let images = mesh
@@ -2392,7 +2396,7 @@ fn tiles3d_features() {
     };
     let gpu = renderer.memory();
     let node = root_tile(features_tileset_json().as_bytes(), FEATURES_TILESET_URL);
-    let bytes = include_bytes!("../../../../../crates/domain/layers/data/tiles3d/instancedWithBatchTable.i3dm");
+    let bytes = include_bytes!("../../../crates/domain/layers/data/tiles3d/instancedWithBatchTable.i3dm");
     let mesh = isard_layers::city::tiles3d::task::decode(bytes, &node.transform, node.y_up).expect("a tile");
     let images = mesh
         .images

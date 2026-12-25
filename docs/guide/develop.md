@@ -19,7 +19,6 @@ legacy/crates/engine/           the map without a GPU: its camera's moves, its l
 legacy/crates/renderers/wgpu/   the engine exported to JavaScript, on wgpu: the ground, the layers' page API (render/), picking,
                                 the passes; built for the web through WebGPU, and natively
 legacy/crates/renderers/metal/  the second renderer: the scene's lists on Metal without wgpu, compared with wgpu's pictures
-legacy/crates/renderers/scenes/ the scenes both renderers' tests draw, written once: their data and how two pictures compare
 apps/tools/                     the native command line `isard`: data prepared before the map (GeoJSON and GeoTIFF reprojected,
                                 heights, panorama attitudes), the projections checked against PROJ; each crate played on its own
                                 (a file inspected, the tiles a camera chooses, a layer's draw list)

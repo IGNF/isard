@@ -2209,7 +2209,7 @@ mod tests {
     #[test]
     fn military_symbols_as_on_wgpu() {
         use super::super::military::{add_military_symbols, tests as military};
-        use isard_test_scenes::{HEIGHT, WIDTH};
+        use crate::app::comparison::{HEIGHT, WIDTH};
 
         let Some(renderer) = Renderer::new() else {
             return eprintln!("no Metal device: skipped");
@@ -2236,7 +2236,7 @@ mod tests {
     fn tactical_graphics_as_on_wgpu() {
         use super::super::military::tests::compare_with;
         use super::super::tactical::{add_tactical_graphics, tests as tactical};
-        use isard_test_scenes::{HEIGHT, WIDTH};
+        use crate::app::comparison::{HEIGHT, WIDTH};
 
         let Some(renderer) = Renderer::new() else {
             return eprintln!("no Metal device: skipped");

@@ -3,10 +3,12 @@
 //! application, the camera tilted; blocks in the sun (an extrusion layer drawn through its draw list: the sun's depth,
 //! the frame, a translucent layer's two steps, picking); a vector style's blocks between its fills (its tiles' draws
 //! in the list, the same steps, their windows lit at night); a vector tile layer's tiles through a faked `Tasks`. Each
-//! picture compared with `data/native/<name>.png` as the
+//! picture compared with `data/pictures/<name>.png` as the
 //! visual tests compare theirs (pixelmatch's color distance, the same threshold and share of pixels);
 //! `ISARD_NATIVE_UPDATE=1` writes the baseline. Without an adapter (no GPU, no software Vulkan such as lavapipe), the
 //! test says so and passes.
+
+mod scenes;
 
 use glam::DVec2;
 use isard_engine::vector_tiles::VectorTileMap;
@@ -22,10 +24,11 @@ use isard_map::navigation::Movement;
 use isard_system::Answer;
 use isard_system::native::local::{Abort, LocalFuture, LocalNetwork, run_tasks};
 use isard_system::native::threads::Wake;
-use isard_test_scenes::*;
 use isard_wgpu::Engine;
 use isard_wgpu::host::Fetch;
 use isard_wgpu::host::native::{Image, Images, TileId, TileLoader, Tiles, cog_grid, set_images, set_network};
+use scenes::comparison::*;
+use scenes::*;
 use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -65,7 +68,7 @@ impl LocalNetwork for Server {
 
         // A Cloud-Optimized `GeoTIFF`, a range at a time
         if url == COG_URL {
-            let file = include_bytes!("../../../../../tests/fixtures/cog/rgb-lzw.tif").to_vec();
+            let file = include_bytes!("../../../tests/fixtures/cog/rgb-lzw.tif").to_vec();
             let answer = match range {
                 Some(range) => Answer::new(206, copc_range(&file, range)),
                 None => Answer::new(200, file),
@@ -105,7 +108,7 @@ impl LocalNetwork for Server {
             }
             _ if url == LIDAR_HD_PARIS => (
                 200,
-                include_bytes!("../../../../../crates/domain/layers/data/lidar/lidar_hd_12_2074_1409.pbf").to_vec(),
+                include_bytes!("../../../crates/domain/layers/data/lidar/lidar_hd_12_2074_1409.pbf").to_vec(),
             ),
             _ => (404, Vec::new()),
         };
@@ -247,9 +250,9 @@ fn draw_loaded_within(engine: &mut Engine, seconds: f64) {
     panic!("still loading after {seconds} s");
 }
 
-/// Compares a frame with its baseline (`data/native/<name>.png`), or writes it with `ISARD_NATIVE_UPDATE=1`
+/// Compares a frame with its baseline (`data/pictures/<name>.png`), or writes it with `ISARD_NATIVE_UPDATE=1`
 fn compare(name: &str, frame: &Image) {
-    let baseline = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/native/{name}.png"));
+    let baseline = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/pictures/{name}.png"));
     let drawn = encode_png(frame.pixels(), (WIDTH, HEIGHT));
 
     if std::env::var_os("ISARD_NATIVE_UPDATE").is_some() {
@@ -1200,7 +1203,7 @@ fn symbols() {
 /// The picking pass (`Pass::Pick`): `circles`' discs, `feature_lines`' lines on the ground and in space and
 /// `feature_volumes`' volumes, tilted, picked at a grid of points, each answer the feature under it and its layer's
 /// place among them: the answers `isard-metal` gives from the same layers (its test `picking`), kept in
-/// `data/native/picking.txt`
+/// `data/pictures/picking.txt`
 #[test]
 fn picking() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -1221,7 +1224,7 @@ fn picking() {
 
 /// `circles`' discs over the hill's relief (`raster_over_relief`'s), spread over kilometres, tilted: the hills hiding
 /// some (the relief's depth drawn first in the picking pass), picked at `picking`'s points: the answers `isard-metal`
-/// gives from the same layers (its test `picking_over_relief`), kept in `data/native/picking-over-relief.txt`
+/// gives from the same layers (its test `picking_over_relief`), kept in `data/pictures/picking-over-relief.txt`
 #[test]
 fn picking_over_relief() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -1289,9 +1292,9 @@ fn pick_all(engine: &mut Engine, ids: &[u32], radius: f64) -> Vec<Picked> {
         .collect()
 }
 
-/// Compares picking answers with `data/native/<name>.txt`, or writes them with `ISARD_NATIVE_UPDATE=1`
+/// Compares picking answers with `data/pictures/<name>.txt`, or writes them with `ISARD_NATIVE_UPDATE=1`
 fn check_picks(name: &str, hits: &[Picked]) {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/native/{name}.txt"));
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/pictures/{name}.txt"));
     let lines = pick_lines(hits);
 
     assert!(
@@ -1391,7 +1394,7 @@ fn add_picked_layers(engine: &mut Engine) -> Vec<u32> {
 }
 
 /// `models`' file: a GLB of two primitives, a box 40 metres wide and 30 high textured with a checker of colors, and a
-/// pyramid of glass over it (its color's alpha under 1), glTF's Y up; written to `data/native/model.glb` for
+/// pyramid of glass over it (its color's alpha under 1), glTF's Y up; written to `data/pictures/model.glb` for
 /// `isard-metal` (its test `models` decodes the same file)
 fn model_glb() -> Vec<u8> {
     let (w, h) = (20.0f32, 30.0f32);
@@ -1495,7 +1498,7 @@ const MODEL_URL: &str = "https://models.test/model.glb";
 
 /// A model layer (a glTF / GLB file: `Material::Models`), fetched through the application's network and decoded here,
 /// its image by the application's decoder: a textured box and a pyramid of glass at three instances, tilted: the picture
-/// `isard-metal` draws the same model to (its test `models`, from `data/native/model.glb`)
+/// `isard-metal` draws the same model to (its test `models`, from `data/pictures/model.glb`)
 #[test]
 fn models() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -1509,7 +1512,7 @@ fn models() {
 
     serve(Rc::new(Server));
     if std::env::var_os("ISARD_NATIVE_UPDATE").is_some() {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/native/model.glb");
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/pictures/model.glb");
 
         std::fs::write(path, model_glb()).expect("the model written");
     }
@@ -1571,12 +1574,10 @@ fn tiles3d_file(url: &str) -> Option<Vec<u8>> {
         FEATURES_TILESET_URL => Some(features_tileset_json().into_bytes()),
         SPLATS_TILESET_URL => Some(splats_tileset_json().into_bytes()),
         SPLATS_TILE => Some(splats_glb()),
-        FEATURES_TILE => Some(
-            include_bytes!("../../../../../crates/domain/layers/data/tiles3d/instancedWithBatchTable.i3dm").to_vec(),
-        ),
-        KTX2_TILE => {
-            Some(include_bytes!("../../../../../crates/technique/graphic-engine/data/lille_ktx2.glb").to_vec())
+        FEATURES_TILE => {
+            Some(include_bytes!("../../../crates/domain/layers/data/tiles3d/instancedWithBatchTable.i3dm").to_vec())
         }
+        KTX2_TILE => Some(include_bytes!("../../../crates/technique/graphic-engine/data/lille_ktx2.glb").to_vec()),
         _ => None,
     }
 }
@@ -2343,7 +2344,7 @@ fn frame_times(engine: &mut Engine, bearing: f64) -> (f64, f64) {
 }
 
 /// The frame of `vector_blocks` at night (the raster, the vector style's fills and blocks, the sun's map, the camera's
-/// depth, the night and the lights) timed on wgpu natively: `cargo test --release -p isard-wgpu --test native --
+/// depth, the night and the lights) timed on wgpu natively: `cargo test --release -p isard-native --test wgpu --
 /// --ignored --nocapture frame_time`; `isard-metal`'s `frame_time` times the same frame
 #[test]
 #[ignore = "a timing, run on a quiet machine"]
@@ -2396,7 +2397,7 @@ fn frame_time() {
 
 /// The burst of compositions of `raster_layers_to_the_horizon`'s view: every page composed again in one frame (a
 /// layer's opacity changed: as when a tile arrives over many pages at once, or an opacity slider drags), timed against
-/// the same frame at rest (nothing composed), on wgpu natively: `cargo test --release -p isard-wgpu --test native --
+/// the same frame at rest (nothing composed), on wgpu natively: `cargo test --release -p isard-native --test wgpu --
 /// --ignored --nocapture composition_burst_time`
 #[test]
 #[ignore = "a timing, run on a quiet machine"]
@@ -2757,8 +2758,8 @@ fn add_vector_lines(engine: &mut Engine) -> u32 {
 
 /// A vector style of `VECTOR_STYLE_SUBLAYERS` fills and lines (a plan's: `closed-network`'s has about a hundred) drawn
 /// into the ground's pages, timed on wgpu natively: a frame of a turn at a zoom (no page drawn again: what the layer
-/// costs each frame), then a frame of a level change (every page drawn again). `cargo test --release -p isard-wgpu
-/// --test native -- --ignored --nocapture vector_style_frame_time`
+/// costs each frame), then a frame of a level change (every page drawn again). `cargo test --release -p isard-native
+/// --test wgpu -- --ignored --nocapture vector_style_frame_time`
 #[test]
 #[ignore = "a timing, run on a quiet machine"]
 fn vector_style_frame_time() {
@@ -3854,7 +3855,7 @@ fn lidar_hd_files_in_view() {
     };
     let files = engine.point_cloud_files(id);
     let parts = isard_layers::lidar::files::lidar_hd::read_index_tile(
-        include_bytes!("../../../../../crates/domain/layers/data/lidar/lidar_hd_12_2074_1409.pbf"),
+        include_bytes!("../../../crates/domain/layers/data/lidar/lidar_hd_12_2074_1409.pbf"),
         (12, 2074, 1409),
     )
     .expect("the tile");

@@ -107,7 +107,7 @@ impl Engine {
 
 impl Engine {
     /// Style of the features of a layer as their tables take it (`FeatureTables::set_style`: `FLOATS` per feature): the
-    /// native scenes' (`isard_test_scenes`), written already
+    /// native scenes' (`apps/native/tests/scenes`), written already
     pub fn set_feature_style(&mut self, id: u32, style: &[f32], key: Option<u32>) {
         self.with_features(id, key, |features, queue| features.set_style(queue, style));
     }
