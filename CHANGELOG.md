@@ -126,7 +126,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   or of a model the GPU cannot make is said in the console, as natively.
 - The other layers `isard-engine` held are their domain's: `isard_engine::models` is `isard_layers::city::models::layer`,
   `imagery` is `isard_layers::imagery::layer`, `symbols` is `isard_layers::labels::placing` (the map's symbol layers given
-  as a list), `flows` is `isard_layers::fields::step` and `viewshed` is `isard_analysis::visibility::viewshed::drawn`.
+  as a list), `flows` is `isard_layers::fields::step` `viewshed` is `isard_analysis::visibility::viewshed::drawn`,
+  `sights` is `isard_analysis::visibility::sight::drawn` and `probe` is `isard_analysis::visibility::probe`.
 
 - Natively, a raster layer is draped on a 3D Tiles layer and on a model layer as in the page: `Engine::set_drape`
   hands the drape to the layer itself (`Layer::set_drape`, said by the four layers a raster drapes on: 3D Tiles,

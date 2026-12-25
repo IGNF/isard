@@ -293,7 +293,7 @@ impl Renderer {
         read_back(self.device.metal(), &commands, (last, size))
     }
 
-    /// `nodes` drawn off the frame, each into its target (a probe's depth: `isard_engine::probe`), sent without waiting:
+    /// `nodes` drawn off the frame, each into its target (a probe's depth: `isard_analysis::visibility::probe`), sent without waiting:
     /// read back after through the memory (`Gpu::take` waits for the queue). The frame's textures kept as they are
     ///
     /// # Errors

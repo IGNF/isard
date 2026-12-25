@@ -2,21 +2,19 @@
 //! a block round its middle read back a frame or two later (`Gpu::read`), its answer kept and measured again every
 //! `PROBE_MS` at most. What stands at a position (`surface_at`: a roof, a mesh, the bare ground) and the relief as drawn
 //! there (`relief_drawn`, where an observer stands) are measured looking straight down at it; whether a point sees
-//! another (`measure_sight`), looking from the one at the other (`isard_analysis::visibility::sight`); the camera's own
+//! another (`measure_sight`), looking from the one at the other (`crate::visibility::sight`); the camera's own
 //! questions (`isard_map::navigation::Probes`: the floor of the meshes under its center without relief, the first surface on its
 //! arm, the highest round its eye) so too. The backend draws what `Probe::next` asks for (the solid scene's depth,
 //! `Solid` saying which, into a target of `SIDE` pixels) and hands its read back (`Probe::sent`); everything else is
 //! here, the same for every backend.
 
+use crate::visibility::sight::SightMeasure;
 use glam::{DVec2, DVec3, DVec4};
-use isard_analysis::visibility::sight::SightMeasure;
 use isard_map::camera::cube::{DOWN, face_view};
 use isard_map::camera::{Camera, View};
 use isard_map::ground::Ground;
 use isard_map::navigation::{Arm, EyeTop};
 use isard_rhi::memory::{Gpu, Read};
-use isard_scene::depth_copy::DepthCopy;
-use std::cell::RefCell;
 use std::collections::HashMap;
 
 /// A probe looks down from this high over the ground (metres)
@@ -246,7 +244,7 @@ impl Probe {
                 .as_chunks::<4>()
                 .0
                 .iter()
-                .map(|&texel| isard_scene::depth_copy::unpack_depth(texel))
+                .map(|&texel| isard_graphic_engine::renderer::graph::unpack_depth(texel))
                 .collect(),
             _ => Vec::new(),
         };
@@ -278,7 +276,7 @@ impl Probe {
             pending
                 .line
                 .zip(depths.get(middle).copied().flatten())
-                .map(|(line, depth)| isard_analysis::visibility::sight::fraction(look, line, depth))
+                .map(|(line, depth)| crate::visibility::sight::fraction(look, line, depth))
         };
 
         match pending.ask {
@@ -376,8 +374,7 @@ impl Probe {
                     view.geodetic(DVec3::new(lon, lat, altitude)),
                     view.geodetic(DVec3::new(to_lon, to_lat, to_altitude)),
                 );
-                let Some(sight) = isard_analysis::visibility::sight::view(view, line, view.pixels_per_metre(lat))
-                else {
+                let Some(sight) = crate::visibility::sight::view(view, line, view.pixels_per_metre(lat)) else {
                     // Too short to look along: nothing on it
                     self.arm = None;
 
@@ -389,7 +386,7 @@ impl Probe {
             Ask::Sight(bits) => {
                 let (line, _) = sight_line(bits.map(f64::from_bits), view, (Some(&self.tops), ground));
                 let Some(sight) =
-                    isard_analysis::visibility::sight::view(view, line, view.pixels_per_metre(f64::from_bits(bits[1])))
+                    crate::visibility::sight::view(view, line, view.pixels_per_metre(f64::from_bits(bits[1])))
                 else {
                     // A line too short to look along (under a centimetre): nothing in the way, answered at once
                     self.answer_sight(bits, None, now);
@@ -487,7 +484,7 @@ impl Probe {
             SightMeasure {
                 fraction,
                 metres,
-                seen: isard_analysis::visibility::sight::sees(fraction, metres),
+                seen: crate::visibility::sight::sees(fraction, metres),
                 altitudes,
             }
         });
@@ -631,8 +628,9 @@ fn sight_line(
 /// own ground (3D Tiles: the floor under the center measured), whether tiles still load (a floor measured meanwhile is
 /// measured again once all are there)
 pub struct CameraProbes<'a> {
-    /// The last copy of the scene's depth, the GPU memory it is read back from, the device pixels per CSS pixel
-    pub depth: (&'a RefCell<Option<DepthCopy>>, &'a dyn Gpu, f64),
+    /// The depth (0 to 1) the last copy of the scene's depth holds under a screen point (CSS pixels), with the view it
+    /// was drawn with
+    pub depth_at: &'a dyn Fn(f64, f64) -> Option<(f64, View)>,
     /// The probes, made on first use; None for a question asked outside a frame (what is under a point), which reads
     /// the depth copy alone
     pub probe: Option<&'a mut Option<Probe>>,
@@ -650,16 +648,7 @@ impl isard_map::navigation::Probes for CameraProbes<'_> {
     /// The depth the last copy holds under a screen point (CSS pixels), the copies read back since the last frame
     /// read first (the frame that stopped the camera)
     fn depth_at(&self, x: f64, y: f64) -> Option<(f64, View)> {
-        let (copy, gpu, ratio) = self.depth;
-
-        if let Some(copy) = copy.borrow_mut().as_mut() {
-            copy.poll(gpu);
-        }
-
-        let copy = copy.borrow();
-        let (depth, view) = copy.as_ref()?.depth_at((x * ratio, y * ratio))?;
-
-        Some((depth, view.clone()))
+        (self.depth_at)(x, y)
     }
 
     /// Without relief, the altitude of the meshes' floor under the camera's center (the street between their

@@ -1,10 +1,10 @@
 //! The lines of sight drawn (`map.addLineOfSight`), the same for every backend: the lines the page gave
-//! (`isard_analysis::visibility::sight::SightLine`) and their outlines of the frame (`renderer::outlines`). A line is
+//! (`crate::visibility::sight::SightLine`) and their outlines of the frame (`renderer::outlines`). A line is
 //! drawn once the probes have measured it (`Probe::measure_sight`), in one color up to the first surface in the way and in another past it.
 
-use crate::probe::Probe;
-use isard_analysis::visibility::sight::SightLine;
-use isard_analysis::visibility::viewshed::Reach;
+use crate::visibility::probe::Probe;
+use crate::visibility::sight::SightLine;
+use crate::visibility::viewshed::Reach;
 use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::outlines::{Band, Outlines};
 use isard_map::camera::View;

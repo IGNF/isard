@@ -133,7 +133,7 @@ pub struct Engine {
     /// Images copied into textures since the last frame, closed once it is submitted (the copies read them then)
     copied_images: Vec<crate::host::Image>,
     /// The probes looking down at a position (`surfaceAt`, the floor a camera without relief settles on)
-    probe: Option<isard_engine::probe::Probe>,
+    probe: Option<isard_analysis::visibility::probe::Probe>,
     /// The feature layers' styles evaluated feature by feature, by layer and batch (`styleFeatures`)
     pub(crate) feature_styles:
         std::collections::HashMap<(u32, Option<u32>), isard_layers::feature_layers::style::StyledFeatures>,

@@ -15,12 +15,12 @@ use super::network::{self, Shared, Wake};
 use super::placed::PlacedThings;
 use super::target::{MapTarget, Picked};
 use super::vectors::{BUILDINGS, LABELS, SharedStyle, VectorLayer};
+use isard_analysis::visibility::probe::{Probe, SIDE, Solid};
 use isard_analysis::visibility::viewshed::{Reach, relief_tiles};
 use isard_engine::host::EngineHost;
 use isard_engine::host::native::{Images, decode_images, set_images, set_network};
 use isard_engine::layer::DynLayer;
 use isard_engine::map::{FrameHooks, LayerSlots, Layers, Map, Slot, Step};
-use isard_engine::probe::{Probe, SIDE, Solid};
 use isard_engine::raster::{DrawContext, RasterOptions, RasterSource};
 use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::draw::Resources;
@@ -169,13 +169,17 @@ macro_rules! relief {
     };
 }
 
-/// What the camera asks of what was drawn (`isard_engine::probe::CameraProbes`), borrowing only the fields it uses.
+/// What the camera asks of what was drawn (`isard_analysis::visibility::probe::CameraProbes`), borrowing only the fields it uses.
 /// `probe`: `Some(&mut drawing.probe)` in a frame or a gesture, `None` for a question outside them, which reads the
 /// depth copy alone
 macro_rules! probes {
     ($drawing:expr, $probe:expr) => {
-        isard_engine::probe::CameraProbes {
-            depth: (&$drawing.depth_copy, $drawing.renderer.memory(), $drawing.ratio),
+        isard_analysis::visibility::probe::CameraProbes {
+            depth_at: &|x, y| {
+                let ratio = $drawing.ratio;
+
+                isard_scene::depth_copy::read_at(&$drawing.depth_copy, $drawing.renderer.memory(), (x * ratio, y * ratio))
+            },
             probe: $probe,
             now: $drawing.now,
             redraw: &*$drawing.redraw,
@@ -240,7 +244,7 @@ pub struct Drawing {
     waiting: bool,
     /// A frame asked for at this time (the copy of the view the camera stops on, `Due::Later`)
     wake_at: Option<Instant>,
-    /// What the map measures by drawing (`isard_engine::probe`: the first surface on the camera's arm, the highest
+    /// What the map measures by drawing (`isard_analysis::visibility::probe`: the first surface on the camera's arm, the highest
     /// round its eye), and the target the probes are drawn into (their depth packed, and their depth)
     probe: Option<Probe>,
     probe_target: Option<(Image, Image)>,
@@ -1569,7 +1573,7 @@ impl Drawing {
             .as_ref()
             .unwrap_or_else(|| unreachable!("the probe's target made above"));
         // Asked before it is drawn: the commands drawing it copy it once done (`Memory::encode_reads`)
-        let read = gpu.read(color, isard_engine::probe::Look::block());
+        let read = gpu.read(color, isard_analysis::visibility::probe::Look::block());
 
         self.renderer
             .draw_off_frame(&[depth_node(&look.view, (color, depth), layers, "probe")])?;

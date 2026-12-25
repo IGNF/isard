@@ -8,7 +8,7 @@
 //! its reads the memory's.
 
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
-use isard_graphic_engine::renderer::graph::Target;
+use isard_graphic_engine::renderer::graph::{Target, unpack_depth};
 use isard_map::camera::View;
 use isard_rhi::memory::{Buffer, Gpu, Image, Object, Read, TargetFormat};
 use isard_rhi::memory::{Group, Handle};
@@ -249,23 +249,22 @@ impl Resources for DepthCopy {
     }
 }
 
-/// The depth (0 to 1) a pixel of a scene's depth holds (`TargetFormat::Packed`: its 24 bits in red, green and blue),
-/// None where nothing was drawn (alpha 0)
-#[must_use]
-pub fn unpack_depth([r, g, b, a]: [u8; 4]) -> Option<f64> {
-    (a > 127).then(|| f64::from(u32::from(r) | (u32::from(g) << 8) | (u32::from(b) << 16)) / 16_777_215.0)
+/// The depth (0 to 1) the last of `copy`'s copies holds at `at` (device pixels) and the view it was drawn with, the
+/// copies read back from `gpu` since the last frame read first (the frame that stopped the camera)
+pub fn read_at(copy: &std::cell::RefCell<Option<DepthCopy>>, gpu: &dyn Gpu, at: (f64, f64)) -> Option<(f64, View)> {
+    if let Some(copy) = copy.borrow_mut().as_mut() {
+        copy.poll(gpu);
+    }
+
+    let copy = copy.borrow();
+    let (depth, view) = copy.as_ref()?.depth_at(at)?;
+
+    Some((depth, view.clone()))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Due, Timing, unpack_depth};
-
-    #[test]
-    fn a_pixel_holds_its_depth_in_24_bits_or_nothing() {
-        assert_eq!(unpack_depth([0, 0, 0, 0]), None);
-        assert_eq!(unpack_depth([255, 255, 255, 255]), Some(1.0));
-        assert!((unpack_depth([0, 0, 128, 255]).unwrap_or(0.0) - 0.5).abs() < 1e-6);
-    }
+    use super::{Due, Timing};
 
     #[test]
     fn copied_still_then_every_half_second_a_frame_asked_again_while_it_moves() {

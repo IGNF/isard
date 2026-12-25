@@ -9,7 +9,5 @@ pub mod host;
 pub mod layer;
 pub mod map;
 pub mod point_clouds;
-pub mod probe;
 pub mod raster;
-pub mod sights;
 pub mod vector_tiles;

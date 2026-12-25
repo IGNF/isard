@@ -117,7 +117,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
         let floor_settled = self
             .probe
             .as_ref()
-            .is_none_or(isard_engine::probe::Probe::floor_settled);
+            .is_none_or(isard_analysis::visibility::probe::Probe::floor_settled);
 
         if !floor_settled && !self.map.tiles_loading {
             (self.redraw)();
@@ -1403,7 +1403,7 @@ impl Engine {
 }
 
 /// What of the solid scene a depth is drawn of (`Engine::encode_solid_depth`): the engine's
-pub(super) use isard_engine::probe::Solid;
+pub(super) use isard_analysis::visibility::probe::Solid;
 
 /// The frame's render pass and what its layers did with its stencil (`StencilUse`, kept between them). A layer
 /// counting in the stencil (a shadow volume) gets it cleared by a triangle over the screen (`clear`) if a layer before

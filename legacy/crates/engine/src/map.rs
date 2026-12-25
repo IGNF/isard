@@ -80,7 +80,7 @@ pub struct Map<L: ?Sized, C> {
     /// The volume cutting the 3D layers (`set_clip_volume`), None: nothing cut
     pub clip_volume: Option<isard_analysis::visibility::clip::PlacedVolume>,
     /// The lines of sight drawn (`map.addLineOfSight`)
-    pub sights: crate::sights::SightLines,
+    pub sights: isard_analysis::visibility::sight::drawn::SightLines,
     /// What can be seen from points (`setViewshed`), the same for every backend
     pub viewshed: isard_analysis::visibility::viewshed::drawn::Viewshed,
 }
@@ -156,7 +156,7 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             memory_budget: MEMORY_BUDGET,
             tiles_held: 0,
             clip_volume: None,
-            sights: crate::sights::SightLines::default(),
+            sights: isard_analysis::visibility::sight::drawn::SightLines::default(),
             viewshed: isard_analysis::visibility::viewshed::drawn::Viewshed::default(),
             tiles_loading: false,
             atlases: isard_graphic_engine::renderer::glyph_atlas::Atlases::default(),
