@@ -15,8 +15,8 @@
 //! tile's features packed into the texels its shader reads (`shaders/layers/vectors/*.wgsl`, `FEATURE_TEXELS` per
 //! feature).
 //!
-//! Technique level: it describes, the backends of `isard-rhi` draw (today `isard-wgpu`'s `render::draw` and
-//! `isard-metal`'s `draw`, which walk the graph on their API). The frame function, uploads, generic passes and picking
+//! Technique level: it describes, the backends of `isard-rhi` draw, driven by one renderer of the walked nodes
+//! (`frame::nodes`; `isard-wgpu`'s `render::draw` still walks the graph itself). The frame function, uploads, generic passes and picking
 //! come here as they are ported: see `docs/contribute/target.md`.
 
 pub mod backdrop;

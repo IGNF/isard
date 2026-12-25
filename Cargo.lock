@@ -1202,22 +1202,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "isard-metal"
-version = "2.38.1"
-dependencies = [
- "bytemuck",
- "isard-analysis",
- "isard-engine",
- "isard-graphic-engine",
- "isard-map",
- "isard-rhi",
- "naga",
- "objc2 0.6.5",
- "objc2-foundation 0.3.2",
- "objc2-metal 0.3.2",
-]
-
-[[package]]
 name = "isard-native"
 version = "2.38.1"
 dependencies = [
@@ -1232,7 +1216,6 @@ dependencies = [
  "isard-graphic-engine",
  "isard-layers",
  "isard-map",
- "isard-metal",
  "isard-rhi",
  "isard-scene",
  "isard-system",
@@ -1245,6 +1228,7 @@ dependencies = [
  "png",
  "serde",
  "serde_json",
+ "wgpu",
  "winit",
 ]
 

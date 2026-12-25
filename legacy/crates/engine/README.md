@@ -3,7 +3,7 @@
 > **The map without a GPU ([#538](https://github.com/IGNF/isard/issues/538)).** What every renderer drives: the
 > camera and how it moves, the map's layers and their loading within the GPU's and the CPU cache's budgets, the frame
 > prepared in its order, the API a host feeds the layers with, and what the map measures by drawing (its probes).
-> `isard-wgpu` (in a browser and natively) and `isard-metal` (the native app's `--backend metal`) both run it.
+> `isard-wgpu` (in a browser and natively) and the native app's Metal mode (`--backend metal`) both run it.
 >
 > **Why apart from `isard-scene`.** The scene is pure: a layer's state and draws given what arrived, no I/O, tested in
 > milliseconds. The engine is what makes things arrive: its host behind ports: `isard-system`'s for the clock, the

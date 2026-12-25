@@ -133,6 +133,10 @@ impl Backend for Wgpu {
         &self.pipelines
     }
 
+    fn size(&self) -> (u32, u32) {
+        self.device.size()
+    }
+
     fn samples(&self) -> u32 {
         self.device.samples
     }

@@ -51,10 +51,9 @@ isard-system = { path = "../../crates/systems/system", features = ["native"] }
 # application (sctk-adwaita: a font parser no longer maintained, RUSTSEC-2026-0192), the compositor's own on Linux
 winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
 
-# On Metal without wgpu (`--backend metal`): the engine without a GPU, the Metal renderer, the scene's graph, the
+# On Metal without wgpu (`--backend metal`): the scene's graph, the
 # window's CAMetalLayer
 [target.'cfg(target_vendor = "apple")'.dependencies]
-isard-metal = { path = "../../legacy/crates/renderers/metal" }
 isard-scene = { path = "../../legacy/crates/scene" }
 objc2 = "0.6.5"
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
@@ -68,6 +67,8 @@ isard-graphic-engine = { path = "../../crates/technique/graphic-engine", feature
 isard-rhi = { path = "../../crates/systems/rhi", features = ["testing"] }
 # The point cloud's root compressed (`copc_file`), as a COPC file holds it
 laz = { version = "0.14", default-features = false }
+# An adapter for the renderer alone, without the engine (`tests/polar_caps.rs`)
+wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }
 # The pictures, read and written as the visual tests'
 png = "0.18"
 

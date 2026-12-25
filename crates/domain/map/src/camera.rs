@@ -65,7 +65,6 @@ pub use globe::Globe;
 pub use plane::{PlaneFrame, reaches};
 pub use pose::Pose;
 pub use transverse::TransverseFrame;
-pub use uniforms::view_uniforms;
 
 use glam::{DMat4, DVec2, DVec3};
 use isard_geodesy::body::Body;

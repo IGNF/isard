@@ -76,12 +76,12 @@ flowchart TB
     draws of a material, their mesh and bindings by handle, their ranges, the passes it takes part in; `Layer::draws`)
     encodes nothing itself: `render::draw::encode` encodes its list in each pass (the defaults of `Layer::encode`,
     `encode_depth`, `encode_lights`, `encode_pick`) through the renderer (`isard_graphic_engine::renderer::encode`, as
-    `isard-metal`), each material's pipelines made on wgpu the first time it is drawn in a pass
+    on Metal), each material's pipelines made on wgpu the first time it is drawn in a pass
     (`isard_rhi::wgpu::encode::WgpuPipelines`, its groups' layouts read from its WGSL), each group made from its
     description (`isard_rhi::memory::Group`), its uniforms at the draw's dynamic offset (a vector style's sublayers);
     the frame's passes, what each reads and writes, in `isard_graphic_engine::renderer::graph`, the frame
     walked from its order (`graph::ORDER`, `engine::frame::encode`: a node at a time). The nodes the scene describes
-    come from its walk (`isard_graphic_engine::renderer::frame::walk`, as `isard-metal` draws them): the sun's map and the camera's depth
+    come from its walk (`isard_graphic_engine::renderer::frame::walk`, as Metal draws them): the sun's map and the camera's depth
     into the graph's targets (`isard_graphic_engine::renderer::frame::Targets`), the frame's lists in their order, the night's lights. What the scene
     does not describe yet stands in its place as the backend's part (`isard_graphic_engine::renderer::draw::Placeholder`: the relief's
     ground, a stack of rasters, a layer drawing through its hooks), the walk giving its place and its passes.

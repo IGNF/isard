@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "isard's scene without a GPU: the layers' state and what they prepare each frame, drawn by any backend (isard-wgpu, isard-metal) from the core's draw lists and GPU memory port"
+description = "isard's scene without a GPU: the layers' state and what they prepare each frame, drawn by any backend (wgpu, Metal) from the core's draw lists and GPU memory port"
 
 [lints]
 workspace = true

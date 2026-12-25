@@ -82,6 +82,9 @@ pub trait Backend {
     /// The pipelines' maker
     fn pipelines(&self) -> &Self::Pipelines;
 
+    /// The size of the frames (device pixels)
+    fn size(&self) -> (u32, u32);
+
     /// Samples a pixel of the frame's own pass
     fn samples(&self) -> u32;
 

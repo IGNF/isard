@@ -209,6 +209,10 @@ impl Backend for Metal {
         &self.pipelines
     }
 
+    fn size(&self) -> (u32, u32) {
+        self.textures.size
+    }
+
     fn samples(&self) -> u32 {
         SAMPLES
     }

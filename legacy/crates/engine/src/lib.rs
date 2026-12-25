@@ -1,4 +1,4 @@
-//! isard's engine without a GPU: what both renderers drive (`isard-wgpu`, `isard-metal`), being filled step by step
+//! isard's engine without a GPU: what `isard-wgpu` and the native app's Metal mode drive, being filled step by step
 //! (#538). For now its host: `isard_system`'s clock, tasks and warnings, and a raster source's requests and decoded images in
 //! a browser (`host::web`) and natively (`host::native`), a renderer copying an image into its textures its own way; how a host
 //! holds the map's layers (`layer`: the contract is `isard_map::map::layer::Layer`, the budgets

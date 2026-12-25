@@ -1,6 +1,6 @@
 //! A frame's draw list: what a layer draws, with which material, in which of the frame's passes, said in plain types
 //! (handles of the GPU's memory, ranges, no GPU object: `isard_rhi::memory`). The layer makes its list when it prepares
-//! the frame; a backend (`isard-wgpu`'s `render::draw`, `isard-metal`'s `draw`) encodes it into each pass the list
+//! the frame; the renderer (`frame::nodes`; `isard-wgpu`'s `render::draw`) encodes it into each pass the list
 //! takes part in, with the pipelines of its materials (`material`) and the GPU objects its handles name. The passes
 //! and what each reads and writes: `graph`.
 //!

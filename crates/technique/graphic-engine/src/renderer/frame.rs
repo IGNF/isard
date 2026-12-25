@@ -19,6 +19,8 @@
 //! draw, then the purge; a host (the page, the native app)
 //! only asks for a frame and draws another while a flag is raised, or at the time `frame` gives.
 
+pub mod nodes;
+
 use super::draw::Pass;
 use super::graph::{Drawn, FRAME, Id, Listed, Part, Target};
 use super::pages::SourcePages;

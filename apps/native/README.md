@@ -114,7 +114,8 @@ cargo run --release -p isard-native -- --basemap plan --center 4.35,49.11 --zoom
 ```
 
 On macOS, `--backend metal` draws the map on Metal without wgpu (#528): the engine without a GPU (`isard-engine`'s
-`Map`, its frame prepared there) drawn by `isard-metal` from the frame's graph into the window's `CAMetalLayer`: the
+`Map`, its frame prepared there) drawn by the graphic engine's renderer
+(`renderer::frame::nodes`, on `isard-rhi`'s Metal backend) from the frame's graph into the window's `CAMetalLayer`: the
 same map as through wgpu (the basemap over the relief, the sky and the globe, the buildings, the sun and its shadows,
 the night, the labels, 3D Tiles), the same gestures; `--screenshot`, `--profile` and `--fly` work there too.
 

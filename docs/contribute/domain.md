@@ -35,9 +35,9 @@ Rust's crates are cut by layer, not by trade: **`isard-core`**, the computations
 **`isard-scene`**, the layers' state and what they prepare each frame, without a GPU (their draws in the core's lists,
 their GPU memory by handle); **`isard-engine`**, the engine both renderers drive, without a GPU but with its host (a
 browser's or the application's: the clock, the tasks, the network, the images), filled step by step
-([#538](https://github.com/IGNF/isard/issues/538)); **the renderers**, the only crates that know the GPU, side by side in `legacy/crates/renderers/`:
-`isard-wgpu` (`renderers/wgpu`), and `isard-metal` (`renderers/metal`) beside it, the same draw lists and WGSL on
-Metal without wgpu, never depending on wgpu ([#529](https://github.com/IGNF/isard/issues/529)); the next backends
+([#538](https://github.com/IGNF/isard/issues/538)); **the renderers**, the only crates that know the GPU, `isard-wgpu` (`legacy/crates/renderers/wgpu`)
+and the backends of `isard-rhi` (`crates/systems/rhi`), on which the graphic engine's renderer draws the same lists and
+WGSL on Metal, never depending on wgpu ([#529](https://github.com/IGNF/isard/issues/529)); the next backends
 (Linux, Windows) join them there; **`isard-tools`** (`apps/tools`), the command line `isard`: an application like `isard-native`, the one that reads and writes files. A trade
 gets a crate of its own only when it is **loaded separately**, for performance (its WebAssembly module fetched only by
 the maps that use it: `lidar`, `weather`, `tiles3d`), or **owned separately** and kept pure and self-contained

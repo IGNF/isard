@@ -11,9 +11,9 @@ Open the repository's root folder (`isard/`) in the editor, not one of its subfo
 parts of it exist for one only: the browser's adapter (`js.rs`, the immersive sessions, the page's custom layers)
 under `#[cfg(target_arch = "wasm32")]`, the native host (`engine/native.rs`, `isard_engine::host::native`) for the
 others. `legacy/crates/engine` is cut the same way (`host::web`, `host::native`), and
-`isard-metal`'s device and `apps/native`'s Metal mode build on Apple's systems only. An editor analyses the code for
+`isard-rhi`'s Metal backend and `apps/native`'s Metal mode build on Apple's systems only. An editor analyses the code for
 one target: what is `cfg`'d out for it shows no completion and no go-to-definition. The repository's settings point
-the Rust analysis at `wasm32-unknown-unknown`, the page's engine; to work on `apps/native`, `legacy/crates/renderers/metal`
+the Rust analysis at `wasm32-unknown-unknown`, the page's engine; to work on `apps/native`, `isard-rhi`'s Metal backend
 or the native host, set it back to your machine's target. The other crates read the same either way.
 
 The repository holds two Cargo workspaces: the root `Cargo.toml` (the crates) and `fuzz/Cargo.toml` (the fuzz targets,
@@ -42,7 +42,7 @@ folder opens.
   the workspace: right-click the root `Cargo.toml` › "Attach Cargo project"; `fuzz/Cargo.toml` the same way for the
   fuzz targets. It reads `rust-toolchain.toml` and installs the toolchain.
 - Set the Rust analysis target to `wasm32-unknown-unknown` in the project's Rust settings, so that the page's engine
-  is read (the machine's target for the native app and `isard-metal`).
+  is read (the machine's target for the native app and Metal).
 - Install the Biome plugin from the Marketplace. The repository's `.idea/biome.xml` turns on its format and import
   sorting on save, for TypeScript and JSON, from `biome.json`; "Run Biome format" and "Run Biome sort import" show
   checked in Settings › Tools › Actions on Save. No Prettier and no ESLint.

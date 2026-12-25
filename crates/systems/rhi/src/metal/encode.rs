@@ -239,7 +239,7 @@ pub fn begin(
 }
 
 /// A render pass being recorded on Metal: its commands, its attachments, the encoder drawing into them, the memory's
-/// objects its groups name, what empty bindings take, its size (the scissor's), the draws recorded
+/// objects its groups name, what empty bindings take, its size (the scissor's)
 pub struct MetalPass<'a> {
     commands: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
     pass: Retained<MTLRenderPassDescriptor>,
@@ -247,8 +247,6 @@ pub struct MetalPass<'a> {
     objects: &'a Objects,
     defaults: &'a Defaults,
     size: (u32, u32),
-    /// The draw calls recorded
-    pub draws: u32,
     /// The primitive the pipeline set draws
     primitive: objc2_metal::MTLPrimitiveType,
 }
@@ -272,7 +270,6 @@ impl<'a> MetalPass<'a> {
             objects,
             defaults,
             size,
-            draws: 0,
             primitive: objc2_metal::MTLPrimitiveType::Triangle,
         })
     }
@@ -315,7 +312,6 @@ impl RenderPass<MetalPipelines> for MetalPass<'_> {
     }
 
     fn draw_indexed(&mut self, (indices, short): (&Buffer, bool), (first, end): (u32, u32), (base, count): (u32, u32)) {
-        self.draws += 1;
         // SAFETY: indices within the mesh's, instances as given
         unsafe {
             self.encoder
@@ -333,7 +329,6 @@ impl RenderPass<MetalPipelines> for MetalPass<'_> {
     }
 
     fn draw(&mut self, (first, end): (u32, u32), count: u32) {
-        self.draws += 1;
         // SAFETY: the instances bound, each the vertices given
         unsafe {
             self.encoder.drawPrimitives_vertexStart_vertexCount_instanceCount(
@@ -671,8 +666,7 @@ pub struct MetalCommands<'e> {
 
 impl<'e> MetalCommands<'e> {
     /// The passes of `commands`, their targets in `memory`, what a group leaves empty bound with `defaults`
-    #[must_use]
-    pub const fn new(
+    pub(super) const fn new(
         commands: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
         (memory, defaults): (&'e Memory, &'e Defaults),
     ) -> Self {
