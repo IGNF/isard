@@ -1,6 +1,6 @@
 //! The symbol layer on wgpu: its page API and the glyphs and icons it adds to the map's atlases (packed by the
 //! renderer, `isard_graphic_engine::renderer::glyph_atlas`); its labels placed by the engine's
-//! `isard_engine::symbols::Placement`. The layer itself, without a GPU, is the target's (`isard_layers::labels::layer`),
+//! `isard_layers::labels::placing::Placement`. The layer itself, without a GPU, is the target's (`isard_layers::labels::layer`),
 //! drawn from its list by `render::draw` through the renderer's `encode`.
 
 use crate::engine::Engine;
@@ -162,11 +162,11 @@ impl Engine {
     }
 
     /// An icon of `width` × `height` RGBA pixels (not premultiplied), packed into the map's icon atlas
-    /// (`Map::add_icon`); its place, x then y, empty for an empty icon or once the atlas is full. The next frame
+    /// (`IconAtlas::add`); its place, x then y, empty for an empty icon or once the atlas is full. The next frame
     /// writes it to the GPU's memory
     #[wasm_bindgen(js_name = addIcon)]
     pub fn add_icon(&mut self, width: u32, height: u32, rgba: &[u8]) -> Box<[u32]> {
-        let place = self.map.add_icon((width, height), rgba);
+        let place = self.map.atlases.icons.add((width, height), rgba);
 
         place.map_or_else(Box::default, |(x, y)| Box::from([x, y]))
     }
@@ -213,7 +213,10 @@ impl Engine {
         reason = "wasm-bindgen gives a list of strings by value"
     )]
     pub fn pattern_places(&mut self, prefix: &str, names: Vec<String>) -> Box<[f32]> {
-        self.map.pattern_places(prefix, &names).into_boxed_slice()
+        self.map
+            .sprites
+            .pattern_places(prefix, &names, &mut self.map.atlases.icons)
+            .into_boxed_slice()
     }
 
     /// The map's glyph and icon atlases, taken for the engine made in this one's place (after a GPU loss): the places
@@ -241,14 +244,14 @@ impl Engine {
 }
 
 impl Engine {
-    /// Glyph bitmaps for the labels, packed into the map's glyph atlas (`Map::add_glyphs`): `glyphs` gives for each
+    /// Glyph bitmaps for the labels, packed into the map's glyph atlas (`Atlases::add_glyphs`): `glyphs` gives for each
     /// its font's number in `fonts`, its code point, its bitmap's width and height (its buffer included), `bitmaps`
     /// them one after the other. The place of each in the atlas, x then y (-1, -1 for a glyph without ink or once the
     /// atlas is full); a glyph's place stays valid as the atlas grows, and on an engine that took this one's atlases.
     /// The next frame writes them to the GPU's memory. Not exported to the page, whose labels come shaped from the
     /// engine's glyph ranges: the native picture test `symbols` fills the atlas this way, without a glyph file
     pub fn add_glyphs(&mut self, fonts: &[String], glyphs: &[u32], bitmaps: &[u8]) -> Vec<i32> {
-        self.map.add_glyphs(fonts, glyphs, bitmaps)
+        self.map.atlases.add_glyphs(fonts, glyphs, bitmaps)
     }
 }
 

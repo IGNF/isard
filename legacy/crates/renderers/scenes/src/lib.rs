@@ -371,7 +371,7 @@ pub fn glyph_page() -> Vec<u8> {
         .collect()
 }
 
-/// `glyph_page`'s 16 glyphs as a map's glyph atlas takes them (`Map::add_glyphs`): for each its font's number (0),
+/// `glyph_page`'s 16 glyphs as a map's glyph atlas takes them (`Atlases::add_glyphs`): for each its font's number (0),
 /// its code point (its number), its width and height, then their bitmaps one after the other
 #[must_use]
 pub fn glyph_bitmaps() -> (Vec<u32>, Vec<u8>) {
@@ -389,7 +389,7 @@ pub fn glyph_bitmaps() -> (Vec<u32>, Vec<u8>) {
     (glyphs, bitmaps)
 }
 
-/// `symbol_labels`' quads moved from `glyph_page` to the places `Map::add_glyphs` gave its glyphs (x, y each)
+/// `symbol_labels`' quads moved from `glyph_page` to the places `Atlases::add_glyphs` gave its glyphs (x, y each)
 #[must_use]
 pub fn quads_at(quads: &[f32], places: &[i32]) -> Vec<f32> {
     let (quads, _) = quads.as_chunks::<11>();

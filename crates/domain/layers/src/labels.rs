@@ -10,6 +10,7 @@
 //! - `placement`: a symbol layer's labels, where each lands on screen and which fit in the collision grid the symbol
 //!   layers share (`isard-graphic-engine::renderer::collisions`), their fading
 //! - `layer`: a symbol layer, its labels' quads and the tables its shader reads, its style
+//! - `placing`: a map's symbol layers placed together in each frame, over several while the camera moves
 //! - `api`: the symbol layer of the public API (`map.addSymbols`), declared for wasm-facade (never compiled)
 
 #[cfg(isard_api)]
@@ -19,4 +20,5 @@ pub mod features;
 pub mod glyphs;
 pub mod layer;
 pub mod placement;
+pub mod placing;
 pub mod tile;

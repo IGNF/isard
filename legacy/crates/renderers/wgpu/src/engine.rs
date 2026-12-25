@@ -157,7 +157,7 @@ pub struct Engine {
     /// What the layers over the ground share: their groups' layouts, their pipelines
     pub(crate) shared: Rc<Shared>,
     /// The labels' placement, kept from frame to frame
-    placement: isard_engine::symbols::Placement,
+    placement: isard_layers::labels::placing::Placement,
     raster_pass: RasterPass,
     /// What an immersive session draws with, once one has drawn (`xr`)
     #[cfg(target_arch = "wasm32")]
@@ -235,7 +235,7 @@ impl Engine {
             effect_slots: Vec::new(),
             copy_views: (0..4).map(|_| view_binding.separate_group(&shared.memory)).collect(),
             shared,
-            placement: isard_engine::symbols::Placement::default(),
+            placement: isard_layers::labels::placing::Placement::default(),
             view_binding,
             #[cfg(target_arch = "wasm32")]
             xr: None,

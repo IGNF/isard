@@ -28,7 +28,7 @@ enum Walked {
 use isard_map::camera::View;
 use wasm_bindgen::prelude::*;
 
-pub(in crate::engine) use isard_engine::symbols::Placing;
+pub(in crate::engine) use isard_layers::labels::placing::Placing;
 
 use isard_engine::map::Step;
 
@@ -334,7 +334,7 @@ impl Engine {
         prepared
     }
 
-    /// Places the labels before the layers are prepared, from the top layer down (`isard_engine::symbols::Placement`):
+    /// Places the labels before the layers are prepared, from the top layer down (`isard_layers::labels::placing::Placement`):
     /// a label shows only where none placed before it does; a frame asked for while a layer waits for it or a
     /// placement goes on over the next frames
     fn place_labels(
@@ -343,17 +343,20 @@ impl Engine {
         layers: &mut isard_engine::map::Layers<dyn Layer, crate::render::layers::raster::caps::Caps>,
         (ctx, placing): (&DrawContext, Placing),
     ) {
+        use isard_engine::map::LayerSlots as _;
+
         let relief = map
             .terrain
             .as_ref()
             .and_then(|(source, e)| isard_engine::map::frame_relief(source, *e));
 
         if self.placement.place(
-            layers,
+            &mut layers.symbol_layers_mut(),
             (&map.nav.camera, ctx.view),
             relief,
             (ctx.now, ctx.moving),
             placing,
+            &crate::host::now,
         ) {
             (self.redraw)();
         }

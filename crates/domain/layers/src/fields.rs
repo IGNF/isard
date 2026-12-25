@@ -6,6 +6,7 @@
 //!   AROME, ECMWF's open data), with or without a bitmap
 //! - `layer`: the flow layer, the particles of a field stepped in the map's view and their trails drawn, its fields
 //!   read at its time (a model's hours)
+//! - `step`: the flow and street wind layers of a map stepped in a frame
 //! - `wind`: a velocity's fields paired from grids (`wind_fields`), the velocity at a place and a time (`wind_at`)
 //! - `image`: fields from an image's pixels (the components in red and green)
 //! - `street_wind`: the wind through a city's streets, a square of buildings read from vector tiles and solved
@@ -23,6 +24,7 @@ pub mod grib;
 pub mod image;
 pub mod layer;
 pub mod netcdf;
+pub mod step;
 pub mod street_wind;
 pub mod task;
 pub mod wind;

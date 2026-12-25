@@ -3,12 +3,13 @@
 //! and the feature highlighted (`ModelLayer`); the instances as the vertex shader reads them (their offsets from the
 //! layer's origin, their model matrices: `instance_data`), written in blocks of neighbours, and the blocks a view can
 //! show (`blocks::InstanceBlocks`). Its mesh and the GPU buffers it is drawn from are the graphic engine's
-//! (`isard_graphic_engine::renderer::models`), held beside it.
+//! (`isard_graphic_engine::renderer::models`), held beside it by the map's layer (`layer::HeldModels`).
 
 #[cfg(isard_api)]
 pub mod api;
 pub mod blocks;
 pub mod file;
+pub mod layer;
 pub mod paths;
 
 use blocks::InstanceBlocks;

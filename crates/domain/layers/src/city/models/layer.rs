@@ -1,8 +1,6 @@
-//! A model layer as the legacy engine holds it until the map holds its layers (slice 8): the domain's layer
-//! (`isard_layers::city::models::ModelLayer`: the instances, their paths, the glow, the highlight, the clip played)
-//! beside its model on the GPU (`isard_graphic_engine::renderer::models::DrawnModel`, once loaded), with what is still
-//! the legacy scene's: the relief under the instances (read from its tile pool) and a raster layer draped on the
-//! model's faces (`Overlay::prepare_draped`, until the draping slice).
+//! A model layer of the map: its instances and how they look (`ModelLayer`: the instances, their paths, the glow, the
+//! highlight, the clip played) beside its model on the GPU (`isard_graphic_engine::renderer::models::DrawnModel`, once
+//! loaded), the relief under the instances and a raster layer draped on the model's faces (`Overlay`).
 //!
 //! The instances are written once, until they or the relief under them change: each one's Mercator offset from the
 //! layer's origin, its altitude and its model matrix, in blocks of neighbours (`InstanceBlocks`); the vertex shader
@@ -10,6 +8,10 @@
 //! nothing per instance and writes nothing. The blocks the camera, or the camera or the sun, can show are picked again
 //! only when a view changes: the draws read their runs of the buffer.
 
+use crate::Frame;
+use crate::city::models::blocks::InstanceBlocks;
+use crate::city::models::{ModelLayer, instance_data};
+use crate::relief::kept::KeptAltitudes;
 use glam::{DMat4, DVec2};
 use isard_graphic_engine::formats::gltf::animation::Rig;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Mesh as DrawMesh, Pass, Resources};
@@ -17,15 +19,9 @@ use isard_graphic_engine::renderer::frame::Relief;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::models::{DrawnModel, InstanceRuns, ModelLook};
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
-use isard_layers::city::models::blocks::InstanceBlocks;
-use isard_layers::city::models::instance_data;
-use isard_layers::relief::kept::KeptAltitudes;
 use isard_map::camera::View;
 use isard_rhi::memory::Gpu;
-use isard_scene::Frame;
 use std::collections::{HashMap, HashSet};
-
-use isard_layers::city::models::ModelLayer;
 
 /// What the instances' floats were written for: the instances (their version), the relief under them (its altitudes'
 /// generation and exaggeration) and the mesh's anchor
@@ -317,10 +313,10 @@ impl HeldModels {
 
 /// Its draws: a primitive at the instances, its slot of uniforms, the palette, its image, the drape's table
 impl isard_map::map::layer::Layer for HeldModels {
-    type Altitudes = isard_layers::relief::kept::KeptAltitudes;
+    type Altitudes = crate::relief::kept::KeptAltitudes;
 
     // Another frame asked for while its clip plays on the frames' time
-    fn update(&mut self, frame: &isard_layers::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
+    fn update(&mut self, frame: &Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
         Self::prepare(self, frame);
 
         self.playing()

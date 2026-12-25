@@ -1,8 +1,8 @@
 //! The viewshed drawn (`map.setViewshed`), the same for every backend: what the page set
-//! (`isard_analysis::visibility::viewshed::Settings`), its passes of the frame declared by the analysis
+//! (`crate::visibility::viewshed::Settings`), its passes of the frame declared by the analysis
 //! (`Settings::frame`) and run by the renderer (`renderer::viewshed`), its cones' outline (`renderer::outlines`).
 
-use isard_analysis::visibility::viewshed::{Reach, Settings};
+use crate::visibility::viewshed::{Reach, Settings};
 use isard_graphic_engine::renderer::frame::Lists;
 use isard_graphic_engine::renderer::graph::Target;
 use isard_graphic_engine::renderer::outlines::Outlines;
@@ -64,7 +64,7 @@ impl Viewshed {
         let frame = settings.frame(view, ground, exaggeration, pixel_ratio);
         let drawn = self
             .drawn
-            .get_or_insert_with(|| Drawn::new(gpu, isard_analysis::visibility::viewshed::OBSERVERS));
+            .get_or_insert_with(|| Drawn::new(gpu, crate::visibility::viewshed::OBSERVERS));
 
         drawn.prepare(gpu, canvas, camera_depth, &frame.passes);
         self.outlines

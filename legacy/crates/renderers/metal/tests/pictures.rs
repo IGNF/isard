@@ -11,7 +11,6 @@
 use glam::{DVec2, DVec3};
 use isard_core::draw::effect::EffectDraw;
 use isard_data::style::layer::{self, LayerRule, ZoomCurve, stops_of};
-use isard_engine::models::HeldModels;
 use isard_graphic_engine::renderer::collisions;
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::{Scene, SceneAnalyses, SceneImages, Targets, walk};
@@ -32,6 +31,7 @@ use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::ExtrusionLayer;
 use isard_layers::city::extrusion::Roofs;
+use isard_layers::city::models::layer::HeldModels;
 use isard_layers::city::models::{Instance, ModelLayer};
 use isard_layers::city::tiles3d::layer::{tile_drape, tile_mesh, tile_place};
 use isard_layers::city::volumes::VolumeLayer;
@@ -562,7 +562,7 @@ fn viewshed() {
         Some([red as f32, green as f32, blue as f32])
     };
     let settings = isard_analysis::visibility::viewshed::Settings::from_json(&viewshed_observers(), rgb);
-    let mut viewshed = isard_engine::viewshed::Viewshed::default();
+    let mut viewshed = isard_analysis::visibility::viewshed::drawn::Viewshed::default();
 
     viewshed.set(Some(settings.expect("two observers")));
     // Flat ground under the observers, no relief
@@ -1940,7 +1940,7 @@ fn effect_ids() {
 }
 
 /// `isard-wgpu`'s `models`: its file (`data/native/model.glb`) decoded here, its image made a mipmapped image of the
-/// GPU's memory, drawn from the engine's model layer (`isard_engine::models`) at the same instances
+/// GPU's memory, drawn from the engine's model layer (`isard_layers::city::models::layer`) at the same instances
 #[test]
 fn models() {
     let Some(renderer) = Renderer::new() else {

@@ -228,7 +228,7 @@ measurement. Done for the uploads that are Rust's (2 December 2026): `renderer::
 total (`Map::start_uploads`) for the rasters, the relief, 3D Tiles and point clouds, still spent in the host's draw;
 the vector tiles keep the page's own 4 ms until their arrival is Rust's. The deadline is the legacy `Map`'s (`uploads_until`) until the
 uploads are the frame function's own step 4; it goes with it. The labels' placement is one version for both hosts
-(`isard_engine::symbols::Placement`, `renderer::frame::PLACE_STEP_MS`, 2 December 2026), still run inside the host's
+(`isard_layers::labels::placing::Placement`, `renderer::frame::PLACE_STEP_MS`, 2 December 2026), still run inside the host's
 draw after the relief's uploads; it becomes step 5 once the uploads are step 4.
 
 ### Tasks and downloads
@@ -280,8 +280,7 @@ Done for the models layer's drawing (6 December 2026, step 4 of slice 19, first 
 `isard_layers::city::models::ModelLayer` (the instances, their paths at the map's time, the glow, the highlight, the clip
 played; the instances' floats and those a view shows, culled by `View::frustum`) beside the graphic engine's
 `renderer::models::DrawnModel` (the uploaded mesh, the instances' buffer, the palette posed, the uniforms, the draw list),
-held together by the legacy engine (`isard_engine::models`) with the relief under the instances and the drape until
-slices 8 and 15; checked against `tests/fixtures/model-instances.json`, recorded on the former TypeScript and Rust.
+held together by the map's layer (`isard_layers::city::models::layer`) with the relief under the instances and the drape; checked against `tests/fixtures/model-instances.json`, recorded on the former TypeScript and Rust.
 Its file (7 December 2026, step 4, N19) is loaded through the `Tasks` port: `layers::city::models::file::ModelFiles`
 starts one task per layer (its input the file's format and URL, `ModelFormat`) and cancels it with the layer; natively
 threads run `file::download_and_decode` (the file through `Fetch`, decoded by `formats::gltf::Mesh::from_glb` or, step

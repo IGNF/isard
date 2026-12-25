@@ -18,10 +18,8 @@ use super::vectors::{BUILDINGS, LABELS, SharedStyle, VectorLayer};
 use isard_analysis::visibility::viewshed::{Reach, relief_tiles};
 use isard_engine::host::EngineHost;
 use isard_engine::host::native::{Images, decode_images, set_images, set_network};
-use isard_engine::imagery::{ImageryFrame, NewPlace, PanoramaSet, SceneImage};
 use isard_engine::layer::DynLayer;
 use isard_engine::map::{FrameHooks, LayerSlots, Layers, Map, Slot, Step};
-use isard_engine::models::HeldModels;
 use isard_engine::probe::{Probe, SIDE, Solid};
 use isard_engine::raster::{DrawContext, RasterOptions, RasterSource};
 use isard_engine::vector_tiles::VectorTileMap;
@@ -34,12 +32,14 @@ use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
 use isard_graphic_engine::renderer::projections::projectors::SIDE as PROJECTOR_SIDE;
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
+use isard_layers::city::models::layer::HeldModels;
 use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
 use isard_layers::city::tiles3d::layer::{Tiles3dHost, Tiles3dLayer, Tiles3dOptions};
 use isard_layers::feature_layers::fills::FillLayer;
 use isard_layers::feature_layers::lines::LineLayer;
 use isard_layers::feature_layers::style::{FeatureStyle, StyledFeatures};
 use isard_layers::imagery::klv;
+use isard_layers::imagery::layer::{ImageryFrame, NewPlace, PanoramaSet, SceneImage};
 use isard_layers::labels::features::{FeatureLabels, Labelling, label_features};
 use isard_layers::labels::glyphs;
 use isard_layers::labels::layer::SymbolLayer;
@@ -228,7 +228,7 @@ pub struct Drawing {
     labels: Option<VectorLayer>,
     /// The trees, lamps and furniture asked for, given to the map once its style is loaded (as on wgpu)
     placed: Option<PlacedThings>,
-    placement: isard_engine::symbols::Placement,
+    placement: isard_layers::labels::placing::Placement,
     /// The camera's depth copied small and read back (`isard_scene::depth_copy`): what is under the cursor, the
     /// camera's pivot and grab on the buildings as on the relief; read by the camera's moves (`Relief::depth_at`)
     depth_copy: RefCell<Option<DepthCopy>>,
@@ -248,7 +248,7 @@ pub struct Drawing {
     /// the last frame's buffers)
     picks: Requests<Pick>,
     unpicked: Vec<u32>,
-    /// The images in the scene the options ask for (`isard_engine::imagery`, as the engine's layers on wgpu), and the
+    /// The images in the scene the options ask for (`isard_layers::imagery::layer`, as the engine's layers on wgpu), and the
     /// depth the projectors' depths of the scene are drawn with in turn
     scene_images: Vec<SceneImage>,
     panoramas: Vec<PanoramaSet>,
@@ -814,7 +814,7 @@ impl Drawing {
             night: options.night,
             labels: None,
             placed: None,
-            placement: isard_engine::symbols::Placement::default(),
+            placement: isard_layers::labels::placing::Placement::default(),
             depth_copy: RefCell::default(),
             ratio: 1.0,
             size: (1, 1),
@@ -1185,7 +1185,7 @@ fn images_of<'a>(
     map: &'a MetalMap,
     observed_relief: Option<&'a isard_graphic_engine::renderer::draw::DrawList>,
 ) -> isard_graphic_engine::renderer::frame::SceneImages<'a, CameraView> {
-    isard_engine::imagery::scene_images(
+    isard_layers::imagery::layer::scene_images(
         &images.iter().collect::<Vec<_>>(),
         &panoramas.iter().collect::<Vec<_>>(),
         (
@@ -1585,7 +1585,7 @@ impl Drawing {
 /// What the map's preparation asks of the engine on Metal: its layers the scene's, prepared from the frame alone
 struct Hooks<'a> {
     night: f32,
-    placement: &'a mut isard_engine::symbols::Placement,
+    placement: &'a mut isard_layers::labels::placing::Placement,
     /// The labels' placement goes on over the next frames, or a layer waits for what it places: another frame
     placing: bool,
     gpu: &'a isard_rhi::metal::memory::Memory,
@@ -1606,11 +1606,12 @@ impl FrameHooks<DynLayer, ()> for Hooks<'_> {
             .and_then(|(source, e)| isard_engine::map::frame_relief(source, *e));
 
         self.placing = self.placement.place(
-            layers,
+            &mut layers.symbol_layers_mut(),
             (&map.nav.camera, self.view),
             relief,
             (self.now, self.moving),
-            isard_engine::symbols::Placing::Camera,
+            isard_layers::labels::placing::Placing::Camera,
+            &isard_engine::host::now,
         );
     }
 
@@ -1774,7 +1775,7 @@ impl MapTarget for Drawing {
     }
 
     fn add_icon(&mut self, width: u32, height: u32, rgba: &[u8]) -> Option<(u32, u32)> {
-        self.map.add_icon((width, height), rgba)
+        self.map.atlases.icons.add((width, height), rgba)
     }
 
     fn label_features(&mut self, features: &str, images: &str) -> Result<Labelling, String> {
@@ -1899,7 +1900,7 @@ impl MapTarget for Drawing {
         "Metal (isard-metal)".to_owned()
     }
 
-    // The engine's model layer (`isard_engine::models`), its mesh made here and put in the GPU's memory at once
+    // The engine's model layer (`isard_layers::city::models::layer`), its mesh made here and put in the GPU's memory at once
     fn add_built_in_models(&mut self, name: &str, glow: Option<isard_layers::city::models::Glow>) -> u32 {
         let gpu = self.renderer.memory();
         let mut models = HeldModels::new(gpu, isard_layers::city::models::ModelLayer::new(Vec::new(), true));
@@ -2010,10 +2011,14 @@ fn add_street_wind(drawing: &mut Drawing, wind: Option<[f64; 2]>, http: isard_sy
 }
 
 impl Drawing {
-    /// The flow layers' step at the frame's time (`isard_engine::flows`); whether one plays or a street wind layer's
+    /// The flow layers' step at the frame's time (`isard_layers::fields::step`); whether one plays or a street wind layer's
     /// square changed. A frame asked for when a square that failed is asked for again
     fn advance_flows(&mut self) -> bool {
-        let step = self.map.advance_flows(self.renderer.memory(), self.now);
+        let step = isard_layers::fields::step::advance(
+            self.map.layers.scene_layers_mut().map(|(_, layer)| layer),
+            &mut self.map.street_wind_tasks,
+            (self.renderer.memory(), &self.map.nav.camera, self.now),
+        );
 
         for error in &step.errors {
             eprintln!("isard-native: {error}");
@@ -2139,7 +2144,7 @@ mod tests {
             night: false,
             labels: None,
             placed: None,
-            placement: isard_engine::symbols::Placement::default(),
+            placement: isard_layers::labels::placing::Placement::default(),
             depth_copy: RefCell::default(),
             ratio: 1.0,
             size: (1, 1),
