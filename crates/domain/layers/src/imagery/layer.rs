@@ -1,6 +1,6 @@
 //! The images in the scene, without a GPU API, as both renderers hold them: a set of panoramas showing one at a time
 //! (`PanoramaSet`), and a photo or a video's frames thrown from a camera or laid on a quad (`SceneImage`). What they
-//! are and where they stand is `isard_layers::imagery` (a panorama's settings and cameras, a projector's eye and view,
+//! are and where they stand is `crate::imagery` (a panorama's settings and cameras, a projector's eye and view,
 //! a drone video's camera at its time); their drawing is `isard_graphic_engine::renderer::projections`, through the
 //! GPU's memory port. Here: their state, the frame's numbers handed over (`prepare`), and what the frame's walk draws of
 //! them (`scene_images`: each projector's depth of the solid scene, the images laid over the frame).
@@ -8,16 +8,16 @@
 //! The web engine (`isard-wgpu`'s `engine::imagery`) holds them as layers of the map, the page's calls on them; the
 //! native application on Metal holds those its options ask for.
 
+use crate::imagery::klv::{self, KlvFrame};
+use crate::imagery::panorama::Settings;
+use crate::imagery::projector::{Projector, ProjectorCamera};
+use crate::imagery::read::CameraCalibration;
 use glam::{DVec2, DVec3};
 use isard_graphic_engine::renderer::frame::SceneImages;
 use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::projections::panorama::PanoramaImages;
 use isard_graphic_engine::renderer::projections::projectors::ProjectorImage;
 use isard_graphic_engine::renderer::projections::quads::QuadImage;
-use isard_layers::imagery::klv::{self, KlvFrame};
-use isard_layers::imagery::panorama::Settings;
-use isard_layers::imagery::projector::{Projector, ProjectorCamera};
-use isard_layers::imagery::read::CameraCalibration;
 use isard_map::camera::View;
 use isard_map::camera::observer::Observer;
 use isard_rhi::memory::{Gpu, Image, ImageSource, Object};
@@ -424,7 +424,7 @@ pub fn scene_images<'a>(
 
 /// Drawn by the frame's walk over the frame, on the camera's view alone
 impl isard_map::map::layer::Layer for SceneImage {
-    type Altitudes = isard_layers::relief::kept::KeptAltitudes;
+    type Altitudes = crate::relief::kept::KeptAltitudes;
 
     fn repeats(&self) -> bool {
         false
@@ -433,7 +433,7 @@ impl isard_map::map::layer::Layer for SceneImage {
 
 /// Drawn by the frame's walk over the frame, on the camera's view alone
 impl isard_map::map::layer::Layer for PanoramaSet {
-    type Altitudes = isard_layers::relief::kept::KeptAltitudes;
+    type Altitudes = crate::relief::kept::KeptAltitudes;
 
     fn repeats(&self) -> bool {
         false

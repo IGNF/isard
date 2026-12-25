@@ -7,29 +7,13 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "Labels and geometry of isard"
+description = "What a raster layer's mask leaves of a tile, until the rasters move to isard-layers"
 
 [dependencies]
-bytemuck = { version = "1", features = ["derive"] }
-glam = { workspace = true, features = ["bytemuck"] }
+glam = { workspace = true }
 isard-geodesy = { path = "../../../crates/domain/geodesy" }
-# The camera and its view (`isard_map::camera`)
-isard-map = { path = "../../../crates/domain/map" }
-# The protobuf reader of the glyph ranges; the geometry made ready for the GPU (`scene`: fills, lines, their clip and
-# simplification), re-exported by `mesh` for the former base's callers
 isard-graphic-engine = { path = "../../../crates/technique/graphic-engine" }
-# The GPU's memory port and the pipelines' description the draw lists name
-isard-rhi = { path = "../../../crates/systems/rhi" }
-# The buildings' extrusion made ready for the GPU, re-exported by `city::extrusion`
-isard-layers = { path = "../../../crates/domain/layers" }
+isard-map = { path = "../../../crates/domain/map" }
 
 [lints]
 workspace = true
-
-[dev-dependencies]
-# Benchmarks (benches/, criterion): `cargo bench -p isard-core`; `cargo bench --no-run` only builds them
-criterion.workspace = true
-
-[[bench]]
-name = "core"
-harness = false

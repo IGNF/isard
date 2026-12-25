@@ -4,8 +4,8 @@
 #![no_main]
 
 use arbitrary::Arbitrary;
-use isard_core::city::extrusion::{chunk_blocks, extrude};
-use isard_core::mesh::shapes::{OwnedPolygons, Polygons, polygon_rings, triangulate, triangulate_with};
+use isard_layers::city::extrusion::{chunk_blocks, extrude};
+use isard_graphic_engine::scene::shapes::{OwnedPolygons, Polygons, polygon_rings, triangulate, triangulate_with};
 use glam::DVec2;
 use libfuzzer_sys::fuzz_target;
 
@@ -41,7 +41,7 @@ fuzz_target!(|input: Input| {
     assert!(mesh.indices[..mesh.top].iter().all(|&i| i < top), "top cap past its vertices");
     // A fill layer keeps the polygons and builds the flat cap, then the prism, from them
     let kept = OwnedPolygons::new(&polygons);
-    let flat = triangulate_with(&kept.as_polygons(), isard_core::mesh::shapes::SQUARE, false);
+    let flat = triangulate_with(&kept.as_polygons(), isard_graphic_engine::scene::shapes::SQUARE, false);
     assert_eq!(flat.indices, mesh.indices[..mesh.top], "flat cap not the prism's");
     let rings: usize = polygon_rings(&polygons).map(|r| r.len()).sum();
     assert!(rings < ring_start.len().max(1), "a ring shared by two polygons");

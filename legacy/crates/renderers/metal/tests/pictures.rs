@@ -9,12 +9,10 @@
 #![cfg(target_vendor = "apple")]
 
 use glam::{DVec2, DVec3};
-use isard_core::draw::effect::EffectDraw;
 use isard_data::style::layer::{self, LayerRule, ZoomCurve, stops_of};
-use isard_engine::models::HeldModels;
-use isard_engine::tiles3d::tile_mesh;
 use isard_graphic_engine::renderer::collisions;
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
+use isard_graphic_engine::renderer::effects::{EffectDraw, EffectFrame, Effects};
 use isard_graphic_engine::renderer::frame::{Scene, SceneAnalyses, SceneImages, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;
 use isard_graphic_engine::renderer::ground::{Clock, Grid, Ground, Look};
@@ -25,16 +23,21 @@ use isard_graphic_engine::renderer::picking as pick;
 use isard_graphic_engine::renderer::projections::panorama::PanoramaImages;
 use isard_graphic_engine::renderer::projections::projectors::{ProjectorImage, SIDE};
 use isard_graphic_engine::renderer::projections::quads::QuadImage;
+use isard_graphic_engine::renderer::shadows::{Shadows, Sun};
 use isard_graphic_engine::renderer::tiles::{ReadyTile, UploadedTile};
 use isard_graphic_engine::renderer::tiles3d::{
     DrapeLook, FINEST, Look as TileLook, Ordered, SplatsInto, Tile, TileDraws, TilesFrame,
 };
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
+use isard_layers::backdrop::{Backdrop, depth};
 use isard_layers::city::extrusion::ExtrusionLayer;
 use isard_layers::city::extrusion::Roofs;
+use isard_layers::city::models::layer::HeldModels;
 use isard_layers::city::models::{Instance, ModelLayer};
+use isard_layers::city::tiles3d::layer::{tile_drape, tile_mesh, tile_place};
 use isard_layers::city::volumes::VolumeLayer;
+use isard_layers::custom::CustomLayer;
 use isard_layers::feature_layers::circles::CircleLayer;
 use isard_layers::feature_layers::fills::FillLayer;
 use isard_layers::feature_layers::lines::LineLayer;
@@ -49,18 +52,18 @@ use isard_layers::relief::terrain_levels;
 use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_layers::vector_tiles::mesh::{TileFills, TileLines};
 use isard_layers::xyz::ground::ground_view;
+use isard_map::camera::sunlight;
 use isard_map::camera::tiles::ReliefTops;
 use isard_map::camera::tiles::TileId;
 use isard_map::camera::{Camera, View};
+use isard_map::map::layer::Layer as _;
+use isard_map::map::update::FrameLoading;
 use isard_metal::draw::Renderer;
 use isard_rhi::memory::{ArrayFormat, Gpu, ImageSource, TargetFormat};
 use isard_scene::Frame;
-use isard_scene::backdrop::{Backdrop, depth};
 use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile as VectorTile;
-use isard_scene::effects::Effects;
 use isard_scene::raster::{Kind, RasterTiles};
-use isard_scene::shadows::{Shadows, Sun};
 use isard_test_scenes::*;
 use std::io::Write;
 use std::path::PathBuf;
@@ -289,7 +292,7 @@ fn compare_sunlit(
 ) {
     let gpu = renderer.memory();
     let mut shadows = Shadows::new(gpu, sun);
-    let sun_view = shadows.sun_view(view);
+    let sun_view = sunlight::sun_view(view, &shadows.sun);
     let mut targets = Targets::default();
 
     targets
@@ -297,8 +300,7 @@ fn compare_sunlit(
         .expect("the frame's targets");
     shadows.prepare(
         gpu,
-        (view, &sun_view),
-        ((WIDTH, HEIGHT), true),
+        &sunlight::shadow_frame(view, &sun_view, (WIDTH, HEIGHT), true),
         (
             targets.camera_depth().expect("the camera's depth"),
             targets.sun_map().expect("the sun's map"),
@@ -562,7 +564,7 @@ fn viewshed() {
         Some([red as f32, green as f32, blue as f32])
     };
     let settings = isard_analysis::visibility::viewshed::Settings::from_json(&viewshed_observers(), rgb);
-    let mut viewshed = isard_engine::viewshed::Viewshed::default();
+    let mut viewshed = isard_analysis::visibility::viewshed::drawn::Viewshed::default();
 
     viewshed.set(Some(settings.expect("two observers")));
     // Flat ground under the observers, no relief
@@ -1081,7 +1083,7 @@ fn frame_time() {
     let mut layer = vector_blocks_layer(gpu);
     let mut raster = raster(gpu, &camera().view(), &ReliefTops::default());
     let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
-    let mut shadows = Shadows::new(gpu, Sun::new(f64::NAN, f64::NAN, 0.0, 0.9).expect("a night"));
+    let mut shadows = Shadows::new(gpu, sunlight::sunlight(f64::NAN, f64::NAN, 0.0, 0.9).expect("a night"));
     let mut targets = Targets::default();
 
     targets
@@ -1114,12 +1116,11 @@ fn frame_time() {
             ground.upload(gpu);
 
             let ground_list = ground.list(index, &ground_view(&view));
-            let sun_view = shadows.sun_view(&view);
+            let sun_view = sunlight::sun_view(&view, &shadows.sun);
 
             shadows.prepare(
                 gpu,
-                (&view, &sun_view),
-                ((WIDTH, HEIGHT), true),
+                &sunlight::shadow_frame(&view, &sun_view, (WIDTH, HEIGHT), true),
                 (
                     targets.camera_depth().expect("the camera's depth"),
                     targets.sun_map().expect("the sun's map"),
@@ -1917,7 +1918,17 @@ fn effect_ids() {
 
     let read = (None, targets.ids());
 
-    effects.prepare(gpu, &view, ((WIDTH, HEIGHT), 0.0, 1.0), read);
+    effects.prepare(
+        gpu,
+        &EffectFrame {
+            inverse: &view.inverse,
+            vertical: view.vertical,
+            size: (WIDTH, HEIGHT),
+            time: 0.0,
+            pixel_ratio: 1.0,
+        },
+        read,
+    );
 
     let scene = Scene {
         ground: Vec::new(),
@@ -1940,7 +1951,7 @@ fn effect_ids() {
 }
 
 /// `isard-wgpu`'s `models`: its file (`data/native/model.glb`) decoded here, its image made a mipmapped image of the
-/// GPU's memory, drawn from the engine's model layer (`isard_engine::models`) at the same instances
+/// GPU's memory, drawn from the engine's model layer (`isard_layers::city::models::layer`) at the same instances
 #[test]
 fn models() {
     let Some(renderer) = Renderer::new() else {
@@ -2074,8 +2085,8 @@ fn tileset_picture(name: &str, clip: bool, draped: bool) {
         reference: FINEST,
         content: &tile,
         fade: 1.0,
-        place: isard_engine::tiles3d::tile_place(&view, tile.mesh.anchor),
-        drape: isard_engine::tiles3d::tile_drape(&table, tile.mesh.anchor),
+        place: tile_place(&view, tile.mesh.anchor),
+        drape: tile_drape(&table, tile.mesh.anchor),
         page: table.texture().map(isard_rhi::memory::Table::object),
     };
     let look = TileLook {
@@ -2144,7 +2155,7 @@ fn tiles3d_ktx2() {
         reference: FINEST,
         content: &tile,
         fade: 1.0,
-        place: isard_engine::tiles3d::tile_place(&view, tile.mesh.anchor),
+        place: tile_place(&view, tile.mesh.anchor),
         drape: None,
         page: None,
     };
@@ -2208,7 +2219,7 @@ fn tiles3d_features() {
         reference: FINEST,
         content: &tile,
         fade: 1.0,
-        place: isard_engine::tiles3d::tile_place(&view, tile.mesh.anchor),
+        place: tile_place(&view, tile.mesh.anchor),
         drape: None,
         page: None,
     };
@@ -2287,7 +2298,7 @@ fn splats_picture(name: &str, clip: Option<&[f64; 7]>) {
         reference: FINEST,
         content: &tile,
         fade: 1.0,
-        place: isard_engine::tiles3d::tile_place(&view, tile.mesh.anchor),
+        place: tile_place(&view, tile.mesh.anchor),
         drape: None,
         page: None,
     };
@@ -2672,8 +2683,16 @@ fn vector_blocks() {
 
     let ground_list = ground.list(index, &ground_view(&view));
     let sunlit = [
-        (Sun::new(220.0, 35.0, 0.6, 0.0), 0.0, "vector-blocks-in-the-sun"),
-        (Sun::new(f64::NAN, f64::NAN, 0.0, 0.9), 0.9, "vector-blocks-at-night"),
+        (
+            sunlight::sunlight(220.0, 35.0, 0.6, 0.0),
+            0.0,
+            "vector-blocks-in-the-sun",
+        ),
+        (
+            sunlight::sunlight(f64::NAN, f64::NAN, 0.0, 0.9),
+            0.9,
+            "vector-blocks-at-night",
+        ),
     ];
 
     for (sun, night, name) in sunlit {
@@ -2881,7 +2900,7 @@ fn raster_alone() {
 
 /// `isard-wgpu`'s `blocks_in_the_sun`: `blocks_alone`'s blocks over `raster_alone`'s raster, the sun casting their
 /// shadows (azimuth 220°, altitude 35°, opacity 0.6): the blocks' depth drawn from the sun into its map and from the
-/// camera, then the frame, the ground and the blocks, and the shadows multiplied into it (`isard_scene::shadows`), the
+/// camera, then the frame, the ground and the blocks, and the shadows multiplied into it (`isard_graphic_engine::renderer::shadows`), the
 /// passes of the frame's graph drawn by `isard-metal` in turn (`Renderer::draw_nodes`)
 #[test]
 fn blocks_in_the_sun() {
@@ -2925,19 +2944,18 @@ fn blocks_in_the_sun() {
         (&view, &[], (&ground_list, &ground)),
         &blocks,
         (
-            Sun::new(220.0, 35.0, 0.6, 0.0).expect("a sun casting shadows"),
+            sunlight::sunlight(220.0, 35.0, 0.6, 0.0).expect("a sun casting shadows"),
             "blocks-in-the-sun",
         ),
     );
 }
 
 /// `isard-wgpu`'s `blocks_with_effects`: `blocks_alone`'s blocks, the camera's depth drawn, then the page's effects over
-/// the frame from the scene's (`isard_scene::effects`), each from the last one's image into the next. The layers held
+/// the frame from the scene's (`isard_graphic_engine::renderer::effects`), each from the last one's image into the next. The layers held
 /// as a host without wgpu holds them (`isard_map::map::layer::Layer`): prepared, listed and laid through it
 #[test]
 fn blocks_with_effects() {
     use isard_engine::layer::DynLayer;
-    use isard_map::map::update::FrameLoading;
 
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
@@ -2980,7 +2998,17 @@ fn blocks_with_effects() {
 
     let read = (targets.camera_depth(), None);
 
-    effects.prepare(gpu, &view, ((WIDTH, HEIGHT), 0.0, 1.0), read);
+    effects.prepare(
+        gpu,
+        &EffectFrame {
+            inverse: &view.inverse,
+            vertical: view.vertical,
+            size: (WIDTH, HEIGHT),
+            time: 0.0,
+            pixel_ratio: 1.0,
+        },
+        read,
+    );
 
     let scene = Scene {
         ground: Vec::new(),
@@ -3018,7 +3046,7 @@ fn blocks_with_effects() {
 }
 
 /// `isard-wgpu`'s `globe_alone`: the globe seen from afar, no layer, drawn by the scene's backdrop
-/// (`isard_scene::backdrop`: space, its stars and halo, the globe's sphere) from its draw list
+/// (`isard_layers::backdrop`: space, its stars and halo, the globe's sphere) from its draw list
 #[test]
 fn globe_alone() {
     let Some(renderer) = Renderer::new() else {
@@ -3038,7 +3066,12 @@ fn globe_alone() {
     let mut backdrop = Backdrop::new(gpu, Rc::new(Grid::new(gpu)));
 
     backdrop.prepare(gpu, &view, depth(&view, None));
-    compare(&renderer, &view, &[(backdrop.list(), &backdrop)], "globe-alone");
+    compare(
+        &renderer,
+        &view,
+        &[(backdrop.draws.list(), &backdrop.draws)],
+        "globe-alone",
+    );
 }
 
 /// `isard-wgpu`'s `custom_layer`: a custom layer (`isard_graphic_engine::renderer::custom`: an application's own WGSL, a native host's
@@ -3051,16 +3084,15 @@ fn custom_layer() {
         return;
     };
     let gpu = renderer.memory();
-    let mut layer =
-        isard_scene::custom::CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
-            .expect("a material well described");
+    let mut layer = CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+        .expect("a material well described");
     let camera = camera();
     let view = camera.view();
 
-    layer.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
+    layer.draws.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
     gpu.release();
-    layer.prepare(&frame(gpu, (&camera, &view)));
-    compare(&renderer, &view, &[(layer.list(), &layer)], "custom-layer");
+    layer.update(&frame(gpu, (&camera, &view)), &FrameLoading::alone(0.0));
+    compare(&renderer, &view, &[(layer.draws.list(), &layer.draws)], "custom-layer");
 }
 
 /// `isard-wgpu`'s `custom_layer_inputs`: a custom layer reading a uniform and a texture sampled nearest, Metal's slots
@@ -3073,15 +3105,18 @@ fn custom_layer_inputs() {
         return;
     };
     let gpu = renderer.memory();
-    let mut layer =
-        isard_scene::custom::CustomLayer::new(gpu, custom_inputs_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
-            .expect("a material well described");
+    let mut layer = CustomLayer::new(gpu, custom_inputs_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+        .expect("a material well described");
     let camera = camera();
     let view = camera.view();
 
-    layer.set_attributes(gpu, &[&CUSTOM_SQUARE, &CUSTOM_SQUARE_UV]);
-    layer.set_uniform(gpu, "tint", &CUSTOM_TINT).expect("its tint declared");
+    layer.draws.set_attributes(gpu, &[&CUSTOM_SQUARE, &CUSTOM_SQUARE_UV]);
     layer
+        .draws
+        .set_uniform(gpu, "tint", &CUSTOM_TINT)
+        .expect("its tint declared");
+    layer
+        .draws
         .set_texture(
             gpu,
             "checker",
@@ -3091,15 +3126,20 @@ fn custom_layer_inputs() {
         )
         .expect("its checker declared");
     gpu.release();
-    layer.prepare(&frame(gpu, (&camera, &view)));
-    compare(&renderer, &view, &[(layer.list(), &layer)], "custom-layer-inputs");
+    layer.update(&frame(gpu, (&camera, &view)), &FrameLoading::alone(0.0));
+    compare(
+        &renderer,
+        &view,
+        &[(layer.draws.list(), &layer.draws)],
+        "custom-layer-inputs",
+    );
 }
 
-/// The camera's depth copied small through the frame's graph (`isard_scene::depth_copy`, `Material::DepthCopy`) and read
+/// The camera's depth copied small through the frame's graph (`isard_graphic_engine::renderer::depth_copy`, `Material::DepthCopy`) and read
 /// back through the memory once the camera stops: a depth under the solid triangle of `custom_layer`, nothing beside it
 #[test]
 fn depth_copy() {
-    use isard_scene::depth_copy::{DepthCopy, Due};
+    use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due};
 
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
@@ -3107,20 +3147,19 @@ fn depth_copy() {
         return;
     };
     let gpu = renderer.memory();
-    let mut layer =
-        isard_scene::custom::CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
-            .expect("a material well described");
+    let mut layer = CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+        .expect("a material well described");
     let camera = camera();
     let view = camera.view();
     let mut targets = Targets::default();
     let mut copy = DepthCopy::new(gpu);
 
-    layer.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
+    layer.draws.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
     targets
         .prepare(gpu, (WIDTH, HEIGHT), (false, true, false))
         .expect("the frame's targets");
     gpu.release();
-    layer.prepare(&frame(gpu, (&camera, &view)));
+    layer.update(&frame(gpu, (&camera, &view)), &FrameLoading::alone(0.0));
 
     let depth = targets.camera_depth().expect("the camera's depth");
     let mut frame_at = |now: f64, moving: bool| {
@@ -3130,16 +3169,22 @@ fn depth_copy() {
 
     // A move: a frame asked for, asked again at every move once past (a glide outlasting the first); the first still
     // frame copies the view the camera stopped on
-    assert_eq!(frame_at(0.0, true), Due::Later(isard_scene::depth_copy::STOPPED_MS));
+    assert_eq!(
+        frame_at(0.0, true),
+        Due::Later(isard_graphic_engine::renderer::depth_copy::STOPPED_MS)
+    );
     assert_eq!(frame_at(16.0, true), Due::No);
-    assert_eq!(frame_at(160.0, true), Due::Later(isard_scene::depth_copy::STOPPED_MS));
+    assert_eq!(
+        frame_at(160.0, true),
+        Due::Later(isard_graphic_engine::renderer::depth_copy::STOPPED_MS)
+    );
     assert_eq!(frame_at(320.0, false), Due::Copy);
 
     let scene = Scene {
         ground: Vec::new(),
         view: &view,
         backdrop: None,
-        layers: vec![(layer.list(), &layer as &dyn Resources).into()],
+        layers: vec![(layer.draws.list(), &layer.draws as &dyn Resources).into()],
         copies: &[],
         shadows: None,
         analyses: SceneAnalyses::default(),
@@ -3163,12 +3208,12 @@ fn depth_copy() {
     assert!(copy.depth_at((2.0, 2.0)).is_none(), "nothing in the corner");
 }
 
-/// A probe drawn by Metal (`isard_engine::probe`): `surface_at` asks for it, `Probe::next` gives the view looking down
+/// A probe drawn by Metal (`isard_analysis::visibility::probe`): `surface_at` asks for it, `Probe::next` gives the view looking down
 /// at the point, Metal draws the solid triangle of `custom_layer` (10 m over the ground) into the probe's target off the
 /// frame (`frame::depth_node`, `Renderer::draw_off_frame`), its block read back answers: the triangle's top, 10 m
 #[test]
 fn probe_top() {
-    use isard_engine::probe::{Look, Probe, SIDE};
+    use isard_analysis::visibility::probe::{Look, Probe, SIDE};
 
     /// Flat ground at 0
     struct Flat;
@@ -3185,9 +3230,8 @@ fn probe_top() {
         return;
     };
     let gpu = renderer.memory();
-    let mut layer =
-        isard_scene::custom::CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
-            .expect("a material well described");
+    let mut layer = CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+        .expect("a material well described");
     let camera = camera();
     let view = camera.view();
     let target = (
@@ -3198,9 +3242,9 @@ fn probe_top() {
     );
     let mut probe = Probe::default();
 
-    layer.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
+    layer.draws.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
     gpu.release();
-    layer.prepare(&frame(gpu, (&camera, &view)));
+    layer.update(&frame(gpu, (&camera, &view)), &FrameLoading::alone(0.0));
 
     // Asked: nothing known yet, a frame wanted
     assert_eq!(probe.surface_at(CENTER, &Flat, 0.0), (None, true));
@@ -3211,7 +3255,7 @@ fn probe_top() {
     let node = isard_graphic_engine::renderer::frame::depth_node(
         &look.view,
         (&target.0, &target.1),
-        vec![(layer.list(), &layer as &dyn Resources).into()],
+        vec![(layer.draws.list(), &layer.draws as &dyn Resources).into()],
         "probe",
     );
 

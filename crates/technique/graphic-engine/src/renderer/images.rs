@@ -7,6 +7,41 @@
 
 use crate::formats::texture;
 use isard_rhi::memory::{BlockFormat, Gpu, Image, ImageLevel};
+use std::rc::Rc;
+
+/// An image of a mesh as its platform holds it once read (the browser's bitmap or a texture its workers compressed,
+/// natively pixels or a KTX2 file), to be made an image of the GPU's memory. What it holds outside the module's memory
+/// is freed as it is dropped
+pub trait MeshImage {
+    /// It made an image of `gpu`'s memory, and its bytes there; `compress`: compressed there when it is opaque and not
+    /// compressed yet, where the platform compresses on this thread
+    ///
+    /// # Errors
+    ///
+    /// The GPU cannot make it
+    fn upload(&self, gpu: &dyn Gpu, compress: bool) -> Result<(Image, usize), String>;
+}
+
+/// The images of a mesh, one per image its primitives name, none where one could not be read
+pub type MeshImages = Vec<Option<Box<dyn MeshImage>>>;
+
+/// How the application decodes a mesh's images: each its bytes and media type, all given at once to the function, now or
+/// later
+pub type DecodeImages = Rc<dyn Fn(Vec<(Rc<[u8]>, String)>, Box<dyn FnOnce(MeshImages)>)>;
+
+/// A mesh's images made images of `gpu`'s memory with their bytes there, as the mesh takes them
+/// (`meshes::UploadedMesh`): none for one that could not be read, or that the GPU cannot make (`failed` told why)
+pub fn upload_images(
+    gpu: &dyn Gpu,
+    images: MeshImages,
+    compress: bool,
+    failed: impl Fn(&str),
+) -> Vec<Option<(Image, usize)>> {
+    images
+        .into_iter()
+        .map(|image| image?.upload(gpu, compress).inspect_err(|e| failed(e)).ok())
+        .collect()
+}
 
 /// An image of `format` given whole, its `levels` from the largest (a KTX2 image a worker transcoded); and its bytes
 /// there

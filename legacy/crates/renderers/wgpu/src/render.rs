@@ -6,11 +6,6 @@ pub mod passes;
 pub mod shaders;
 pub mod shared;
 
-#[cfg(target_arch = "wasm32")]
-use std::cell::OnceCell;
-#[cfg(target_arch = "wasm32")]
-use std::rc::Rc;
-
 /// What the layers over the ground share, made once per engine: the layouts of their groups, the textures bound where
 /// there is nothing to read, their pipelines (made with the first layer of each kind)
 pub struct Shared {
@@ -36,11 +31,7 @@ pub struct Shared {
     pub kernels: std::cell::RefCell<
         isard_graphic_engine::renderer::encode::KernelPipelines<isard_rhi::wgpu::encode::WgpuPipelines>,
     >,
-    /// The mipmaps of the images the browser decodes (the still images thrown or laid in the scene,
-    /// `engine::images::copy_image`; the 3D Tiles' and models' bitmaps), made with the first, and the sampler reading
-    /// them (trilinear: a video's single level as well)
-    #[cfg(target_arch = "wasm32")]
-    pub mips: OnceCell<Rc<isard_rhi::wgpu::mips::Mips>>,
+    /// Reads the images with their mipmaps (trilinear: a video's single level as well)
     pub images: wgpu::Sampler,
     /// The buffers and tables the layers hold by handle (`isard_rhi::memory`)
     pub memory: isard_rhi::wgpu::memory::Memory,
@@ -69,8 +60,6 @@ impl Shared {
             backend: isard_rhi::wgpu::encode::WgpuPipelines::new(device, format),
             pipelines: std::cell::RefCell::default(),
             kernels: std::cell::RefCell::default(),
-            #[cfg(target_arch = "wasm32")]
-            mips: OnceCell::new(),
             images: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("images"),
                 mag_filter: wgpu::FilterMode::Linear,
@@ -80,14 +69,6 @@ impl Shared {
             }),
             memory: isard_rhi::wgpu::memory::Memory::new(device, queue),
         }
-    }
-
-    /// The mipmaps of the images the browser decodes, made with the first
-    #[cfg(target_arch = "wasm32")]
-    pub fn mips(&self, device: &wgpu::Device) -> Rc<isard_rhi::wgpu::mips::Mips> {
-        self.mips
-            .get_or_init(|| Rc::new(isard_rhi::wgpu::mips::Mips::new(device)))
-            .clone()
     }
 
     /// What the pipelines of the frame draw into: the canvas's format and the samples a pixel
@@ -217,42 +198,4 @@ pub fn no_depth() -> wgpu::DepthStencilState {
         stencil: wgpu::StencilState::default(),
         bias: wgpu::DepthBiasState::default(),
     }
-}
-
-/// Runs `make`, which creates GPU objects, and returns the exception the browser's WebGPU threw instead of letting it
-/// through.
-///
-/// A WebGPU call throws at once when the browser cannot read its descriptor (a `TypeError`: Firefox 146 refused a
-/// missing group in a pipeline layout). wgpu does not catch it, and with `panic = "abort"` a JavaScript exception
-/// crosses Rust without running destructors: the export that made the call never releases its borrow of `Engine`, and
-/// every later call fails with "recursive use of an object". `Function::call0` catches, so the exception comes back
-/// as an `Err` that the export returns once its borrow is released. What `make` held when the exception was thrown
-/// is leaked; a `OnceCell` whose initialization was interrupted stays empty and is tried again.
-///
-/// Errors the GPU finds later (validation, out of memory) do not throw: they go to `on_uncaptured_error`.
-#[cfg(target_arch = "wasm32")]
-pub(crate) fn catching<T>(make: impl FnOnce() -> T) -> Result<T, crate::host::Error> {
-    use wasm_bindgen::JsCast;
-
-    let mut make = Some(make);
-    let mut value = None;
-    let mut run = || value = make.take().map(|make| make());
-    let call = wasm_bindgen::closure::ScopedClosure::<dyn FnMut()>::borrow_mut_aborting(&mut run);
-
-    call.as_ref()
-        .unchecked_ref::<js_sys::Function>()
-        .call0(&wasm_bindgen::JsValue::NULL)?;
-    drop(call);
-
-    Ok(value.expect("call0 returned normally, so the closure ran to its end"))
-}
-
-/// Runs `make`: natively, wgpu reports its errors without throwing
-#[cfg(not(target_arch = "wasm32"))]
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "the same call as the browser's, which may throw"
-)]
-pub(crate) fn catching<T>(make: impl FnOnce() -> T) -> Result<T, crate::host::Error> {
-    Ok(make())
 }

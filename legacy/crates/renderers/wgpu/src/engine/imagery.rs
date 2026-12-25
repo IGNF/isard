@@ -1,7 +1,7 @@
 //! The images in the scene the page sets through the engine, each a layer of the map (removed by `removeLayer`): a set of
 //! panoramas, one shown at a time (`addPanoramas`, `setPanorama`), and the videos and photos in the scene
 //! (`addSceneImage`): thrown from a camera (a projector, its camera given as JSON or taken from a drone video's metadata
-//! at its time) or laid on a quad. Their state and their frame are `isard_engine::imagery`'s (the same on Metal); what
+//! at its time) or laid on a quad. Their state and their frame are `isard_layers::imagery::layer`'s (the same on Metal); what
 //! the frame draws of them comes from the frame's walk (`frame::SceneImages`). Here only the page's calls read, and the
 //! views the projectors' depths are drawn from (wgpu's view groups).
 
@@ -10,13 +10,13 @@ use crate::engine::timing::{FrameParts, Part};
 use crate::host::DecodedImage;
 use crate::layer::{Encode, Frame, Layer};
 use crate::render::shared::view::{NO_CLIP, ViewGroup, write_as};
-use isard_engine::imagery::{ImageryFrame, NewPlace, PanoramaSet, SceneImage};
 use isard_engine::map::Slot;
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::SceneImages;
 use isard_graphic_engine::renderer::graph::Drawn;
 use isard_graphic_engine::renderer::projections::projectors::SIDE;
 use isard_layers::imagery::klv;
+use isard_layers::imagery::layer::{ImageryFrame, NewPlace, PanoramaSet, SceneImage};
 use isard_layers::imagery::read::CameraCalibration;
 use isard_map::camera::View;
 use isard_map::camera::observer::Observer;
@@ -93,7 +93,7 @@ impl Engine {
         let panoramas: Vec<&PanoramaSet> = self.layers_of().collect();
         let observed_relief = observed_relief.map(|list| (list, &self.map.ground as &dyn Resources).into());
 
-        isard_engine::imagery::scene_images(
+        isard_layers::imagery::layer::scene_images(
             &images,
             &panoramas,
             (self.imagery.projector_depth.as_ref(), observed_relief),
@@ -133,7 +133,7 @@ impl Engine {
     }
 
     /// The images' frame seen from `view` on a canvas of `size` (device pixels), with the camera's depth of the solid
-    /// scene (`camera_depth`): `isard_engine::imagery`'s, each image on the ground under it; the projectors' views
+    /// scene (`camera_depth`): `isard_layers::imagery::layer`'s, each image on the ground under it; the projectors' views
     /// written for their depths
     pub(in crate::engine) fn prepare_imagery(&mut self, view: &View, size: (u32, u32), camera_depth: Option<Object>) {
         // The ground under each image, read before the images are changed

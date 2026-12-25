@@ -28,7 +28,7 @@ enum Walked {
 use isard_map::camera::View;
 use wasm_bindgen::prelude::*;
 
-pub(in crate::engine) use isard_engine::symbols::Placing;
+pub(in crate::engine) use isard_layers::labels::placing::Placing;
 
 use isard_engine::map::Step;
 
@@ -117,7 +117,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
         let floor_settled = self
             .probe
             .as_ref()
-            .is_none_or(isard_engine::probe::Probe::floor_settled);
+            .is_none_or(isard_analysis::visibility::probe::Probe::floor_settled);
 
         if !floor_settled && !self.map.tiles_loading {
             (self.redraw)();
@@ -211,7 +211,7 @@ impl Engine {
 
         // The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon
         // at the horizon shows the halo beyond, not the base)
-        let depth = isard_scene::backdrop::depth(view, self.map.terrain.as_ref().map(|(_, e)| *e));
+        let depth = isard_layers::backdrop::depth(view, self.map.terrain.as_ref().map(|(_, e)| *e));
 
         self.backdrop.prepare(&self.shared.memory, view, depth);
 
@@ -334,7 +334,7 @@ impl Engine {
         prepared
     }
 
-    /// Places the labels before the layers are prepared, from the top layer down (`isard_engine::symbols::Placement`):
+    /// Places the labels before the layers are prepared, from the top layer down (`isard_layers::labels::placing::Placement`):
     /// a label shows only where none placed before it does; a frame asked for while a layer waits for it or a
     /// placement goes on over the next frames
     fn place_labels(
@@ -343,17 +343,20 @@ impl Engine {
         layers: &mut isard_engine::map::Layers<dyn Layer, crate::render::layers::raster::caps::Caps>,
         (ctx, placing): (&DrawContext, Placing),
     ) {
+        use isard_engine::map::LayerSlots as _;
+
         let relief = map
             .terrain
             .as_ref()
             .and_then(|(source, e)| isard_engine::map::frame_relief(source, *e));
 
         if self.placement.place(
-            layers,
+            &mut layers.symbol_layers_mut(),
             (&map.nav.camera, ctx.view),
             relief,
             (ctx.now, ctx.moving),
             placing,
+            &crate::host::now,
         ) {
             (self.redraw)();
         }
@@ -578,7 +581,7 @@ impl Engine {
         let walked = isard_graphic_engine::renderer::frame::walk(
             &isard_graphic_engine::renderer::frame::Scene {
                 view,
-                backdrop: Some(self.backdrop.listed()),
+                backdrop: Some(self.backdrop.draws.listed()),
                 layers: self.scene_lists(&placeholders),
                 copies: &worlds,
                 // The relief's ground: its groups' lists
@@ -608,7 +611,9 @@ impl Engine {
                     outlines: [self.map.sights.lists(), self.map.viewshed.outlines()].concat(),
                     tints: self.map.viewshed.tints(),
                 },
-                depth_copy: depth_copy.as_ref().map(isard_scene::depth_copy::DepthCopy::listed),
+                depth_copy: depth_copy
+                    .as_ref()
+                    .map(isard_graphic_engine::renderer::depth_copy::DepthCopy::listed),
                 clip: self.map.clip_in(view),
                 images: self.scene_images(observed_relief.as_ref()),
             },
@@ -784,7 +789,7 @@ impl Engine {
                             .parts
                             .iter()
                             .flat_map(|part| &part.lists)
-                            .find(|l| std::ptr::eq(l.list, self.backdrop.list()));
+                            .find(|l| std::ptr::eq(l.list, self.backdrop.draws.list()));
 
                         if let Some(&isard_graphic_engine::renderer::graph::Listed { list, resources, .. }) = backdrop {
                             crate::layer::encode_list(&mut pass, (list, resources), &encode);
@@ -1400,7 +1405,7 @@ impl Engine {
 }
 
 /// What of the solid scene a depth is drawn of (`Engine::encode_solid_depth`): the engine's
-pub(super) use isard_engine::probe::Solid;
+pub(super) use isard_analysis::visibility::probe::Solid;
 
 /// The frame's render pass and what its layers did with its stencil (`StencilUse`, kept between them). A layer
 /// counting in the stencil (a shadow volume) gets it cleared by a triangle over the screen (`clear`) if a layer before
@@ -1559,11 +1564,11 @@ fn node_name(id: Id) -> Option<&'static str> {
 }
 
 impl Engine {
-    /// The camera's depth copied this frame (`isard_scene::depth_copy`) while the frame draws it (its targets
+    /// The camera's depth copied this frame (`isard_graphic_engine::renderer::depth_copy`) while the frame draws it (its targets
     /// prepared): its list and its read back made when due, a frame asked for when the camera may stop meanwhile;
     /// without the camera's depth, the last copy forgotten
     fn prepare_depth_copy(&mut self, view: &View, (now, moving): (f64, bool)) {
-        use isard_scene::depth_copy::{DepthCopy, Due};
+        use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due};
 
         let Some(depth) = self.targets.camera_depth() else {
             if let Some(copy) = self.depth_copy.get_mut() {

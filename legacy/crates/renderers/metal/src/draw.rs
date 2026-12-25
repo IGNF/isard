@@ -4,9 +4,9 @@
 //! effects, the picking pass and the GPU's timing, which still live here until the renderer's frame function drives
 //! them (slice 5 of the migration, `docs/contribute/target.md`). Nothing of wgpu.
 
-use isard_core::draw::{effect, effect::EffectDraw};
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Resources};
+use isard_graphic_engine::renderer::effects::{self, EffectDraw};
 use isard_graphic_engine::renderer::encode::{
     self, Encoding, KernelPipelines, MaterialPipelines, NodeViews, StencilUse, encode_dispatches, encode_list,
 };
@@ -293,7 +293,7 @@ impl Renderer {
         read_back(self.device.metal(), &commands, (last, size))
     }
 
-    /// `nodes` drawn off the frame, each into its target (a probe's depth: `isard_engine::probe`), sent without waiting:
+    /// `nodes` drawn off the frame, each into its target (a probe's depth: `isard_analysis::visibility::probe`), sent without waiting:
     /// read back after through the memory (`Gpu::take` waits for the queue). The frame's textures kept as they are
     ///
     /// # Errors
@@ -347,11 +347,11 @@ impl Renderer {
                 &library,
                 &translated,
                 (screen, (1, &[MTLPixelFormat::BGRA8Unorm]), false),
-                &effect::STEP,
+                &effects::STEP,
             )?;
             let uniforms = (
                 self.memory.uniforms(size_of::<ViewUniforms>() as u64),
-                self.memory.uniforms(size_of::<effect::EffectUniforms>() as u64),
+                self.memory.uniforms(size_of::<effects::EffectUniforms>() as u64),
             );
 
             *self.presenting.borrow_mut() = Some((translated, pipeline, uniforms));
@@ -751,7 +751,7 @@ impl Renderer {
         self.counts.set((p + passes, d + draws));
     }
 
-    /// An effect's module (`Shader::Effect`, the page's WGSL after the prelude) and its pipeline (`effect::STEP`: over
+    /// An effect's module (`Shader::Effect`, the page's WGSL after the prelude) and its pipeline (`effects::STEP`: over
     /// the screen, single sampled, no depth), made the first time
     fn effect(&self, source: &str) -> Result<(), String> {
         if self.effects.borrow().iter().any(|(s, ..)| s == source) {
@@ -771,7 +771,7 @@ impl Renderer {
             &library,
             &translated,
             (screen, (1, &[COLOR]), false),
-            &effect::STEP,
+            &effects::STEP,
         )?;
 
         self.effects

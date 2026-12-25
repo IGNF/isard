@@ -1,21 +1,17 @@
-//! The map's labels without a GPU: their glyphs and icons added to the map's atlases (packed by the renderer,
-//! `isard_graphic_engine::renderer::glyph_atlas`) and the placement of its symbol layers (`isard_layers::labels::layer`)
-//! in each frame, the top layer first, a label shown only where none placed before it is. Any backend's engine calls
-//! it on its map; what stays here (the order of the layers, the frame's clock, the two eyes) goes to `isard-map` with
-//! the map's layers and frame
+//! The symbol layers of a map placed together in each frame (`layer`), the top layer first, a label shown only where
+//! none placed before it is: over several frames while the camera moves, in full once it stops
 
-use crate::map::{Map, Slot};
+use crate::labels::layer::SymbolLayer;
+use crate::labels::placement::{Relief, Scene};
+use crate::relief::kept::KeptAltitudes;
 use glam::DVec2;
 use isard_graphic_engine::renderer::collisions;
 use isard_graphic_engine::renderer::frame::Relief as ReliefPages;
-use isard_layers::labels::layer::SymbolLayer;
-use isard_layers::labels::placement::{Relief, Scene};
-use isard_layers::relief::kept::KeptAltitudes;
 use isard_map::camera::{Camera, View};
-use isard_map::map::layer::Layer;
+use isard_map::map::layer::Layer as _;
 
 /// Runs `place` on the placement's scene of `camera` and `view` over `relief` (its tiles and exaggeration, if any)
-pub fn with_scene<T>(
+fn with_scene<T>(
     (camera, view): (&Camera, &View),
     relief: Option<ReliefPages<KeptAltitudes>>,
     place: impl FnOnce(&Scene) -> T,
@@ -33,35 +29,6 @@ pub fn with_scene<T>(
             exaggeration: relief.exaggeration,
         }),
     })
-}
-
-impl<L: Layer + ?Sized, C> Map<L, C> {
-    /// Glyph bitmaps for the labels, packed into the map's glyph atlas (written to the GPU's memory by the next frame,
-    /// `Atlases::upload`): `glyphs` gives
-    /// for each its font's number in `fonts`, its code point, its bitmap's width and height (its buffer included),
-    /// `bitmaps` them one after the other. A glyph of a font and code point added before keeps its place. The place of
-    /// each (x, y of its texels' top left corner, `y` counting the rows of the pages before its own), -1, -1 for a
-    /// glyph without ink or past the atlas's last page
-    pub fn add_glyphs(&mut self, fonts: &[String], glyphs: &[u32], bitmaps: &[u8]) -> Vec<i32> {
-        self.atlases
-            .glyphs
-            .add_list(fonts, glyphs, bitmaps)
-            .into_iter()
-            .flat_map(|(_, place)| place.map_or([-1, -1], |(x, y)| [x as i32, y as i32]))
-            .collect()
-    }
-
-    /// An icon of `size` RGBA pixels (not premultiplied), packed into the map's icon atlas (written to the GPU's memory
-    /// by the next frame); its place (its texels' top left corner), none for an empty one or once the atlas is full
-    pub fn add_icon(&mut self, size: (u32, u32), rgba: &[u8]) -> Option<(u32, u32)> {
-        self.atlases.icons.add(size, rgba)
-    }
-
-    /// Where a vector tile's patterns (`names`, sprite images under `prefix`) are in the icon atlas, as
-    /// `vector_tile_arrived` takes them: five numbers each, zeros for an image the atlas does not have
-    pub fn pattern_places(&mut self, prefix: &str, names: &[String]) -> Vec<f32> {
-        self.sprites.pattern_places(prefix, names, &mut self.atlases.icons)
-    }
 }
 
 /// How a view's labels are placed in a frame (`Placement::place`)
@@ -112,16 +79,17 @@ impl Default for Placement {
 }
 
 impl Placement {
-    /// Places the labels of `layers`' symbol layers for `camera` and its `view`, over `relief`, at `now` (ms) the
-    /// camera `moving` or not, as `placing` says. Whether a frame is wanted (a layer waits for what it places, a
+    /// Places the labels of `layers` (a map's symbol layers with their ids, from the top down) for `camera` and its `view`, over `relief`, at `now` (ms) the
+    /// camera `moving` or not, as `placing` says; `clock` (ms) bounds the part of a frame it takes. Whether a frame is wanted (a layer waits for what it places, a
     /// placement goes on over the next frames)
-    pub fn place<L: Layer + ?Sized, C>(
+    pub fn place(
         &mut self,
-        layers: &mut crate::map::Layers<L, C>,
+        layers: &mut [(u32, &mut SymbolLayer)],
         (camera, view): (&Camera, &View),
         relief: Option<ReliefPages<KeptAltitudes>>,
         (now, moving): (f64, bool),
         placing: Placing,
+        clock: &dyn Fn() -> f64,
     ) -> bool {
         let due = now - self.placed_at >= isard_graphic_engine::renderer::frame::FADE_MS;
         let full = match placing {
@@ -133,7 +101,7 @@ impl Placement {
         let mut wanted = false;
 
         if stepped && (full || self.stepping.is_some()) {
-            self.step(layers, (camera, view), relief, now);
+            self.step(layers, (camera, view), relief, (now, clock));
             wanted = true;
         }
         if !stepped {
@@ -148,7 +116,7 @@ impl Placement {
 
         grid.reset(camera.width, camera.height);
         with_scene((camera, view), relief, |scene| {
-            for symbols in symbol_layers(layers) {
+            for (_, symbols) in &mut *layers {
                 wanted |= symbols.labels.place(scene, &mut grid, full);
             }
         });
@@ -163,25 +131,19 @@ impl Placement {
     /// Goes on with the placement worked out over several frames, `PLACE_STEP_MS` of it, from the top layer down:
     /// started for this frame's camera if none is under way (or the symbol layers changed), shown once every layer's
     /// is whole
-    fn step<L: Layer + ?Sized, C>(
+    fn step(
         &mut self,
-        layers: &mut crate::map::Layers<L, C>,
+        layers: &mut [(u32, &mut SymbolLayer)],
         (camera, view): (&Camera, &View),
         relief: Option<ReliefPages<KeptAltitudes>>,
-        now: f64,
+        (now, clock): (f64, &dyn Fn() -> f64),
     ) {
-        let ids: Vec<u32> = layers
-            .iter_mut()
-            .rev()
-            .filter_map(|(id, slot)| is_symbols(slot).then_some(id))
-            .collect();
+        let ids: Vec<u32> = layers.iter().map(|(id, _)| *id).collect();
         let mut stepping = match self.stepping.take() {
             Some(stepping) if stepping.layers == ids => stepping,
             _ => {
-                for (_, slot) in layers.iter_mut() {
-                    if let Slot::Layer(layer) = slot {
-                        layer.forget_placement();
-                    }
+                for (_, symbols) in &mut *layers {
+                    symbols.forget_placement();
                 }
                 self.placed_at = now;
 
@@ -194,8 +156,8 @@ impl Placement {
                 }
             }
         };
-        let deadline = crate::host::now() + isard_graphic_engine::renderer::frame::PLACE_STEP_MS;
-        let mut stop = || crate::host::now() > deadline;
+        let deadline = clock() + isard_graphic_engine::renderer::frame::PLACE_STEP_MS;
+        let mut stop = || clock() > deadline;
         let mut whole = true;
         let Stepping {
             camera: at,
@@ -206,7 +168,7 @@ impl Placement {
         } = &mut stepping;
 
         with_scene((at, at_view), relief, |scene| {
-            for symbols in symbol_layers(layers).skip(*done) {
+            for (_, symbols) in layers.iter_mut().skip(*done) {
                 if !symbols.labels.place_step(scene, grid, &mut stop) {
                     whole = false;
                     break;
@@ -215,31 +177,11 @@ impl Placement {
             }
         });
         if whole {
-            for (_, slot) in layers.iter_mut() {
-                if let Slot::Layer(layer) = slot {
-                    layer.commit_placement();
-                }
+            for (_, symbols) in &mut *layers {
+                symbols.commit_placement();
             }
         } else {
             self.stepping = Some(stepping);
         }
     }
-}
-
-/// Whether a slot holds a symbol layer
-fn is_symbols<L: Layer + ?Sized, C>(slot: &mut Slot<L, C>) -> bool {
-    match slot {
-        Slot::Layer(layer) => layer.scene_mut().is_some_and(|scene| scene.is::<SymbolLayer>()),
-        Slot::Raster(_) => false,
-    }
-}
-
-/// The symbol layers of `layers`, from the top down
-fn symbol_layers<L: Layer + ?Sized, C>(
-    layers: &mut crate::map::Layers<L, C>,
-) -> impl Iterator<Item = &mut SymbolLayer> {
-    layers.iter_mut().rev().filter_map(|(_, slot)| match slot {
-        Slot::Layer(layer) => layer.scene_mut().and_then(|scene| scene.downcast_mut::<SymbolLayer>()),
-        Slot::Raster(_) => None,
-    })
 }

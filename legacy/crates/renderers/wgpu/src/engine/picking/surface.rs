@@ -1,17 +1,17 @@
 //! What is drawn under a screen point: the relief, or a surface standing on it (extrusions, 3D Tiles, models), from
-//! the last copy of the camera's depth (`isard_scene::depth_copy`: copied small and read back a frame or two later,
+//! the last copy of the camera's depth (`isard_graphic_engine::renderer::depth_copy`: copied small and read back a frame or two later,
 //! any backend's), at once (`surface`, the camera's pivot and grab)
 //!
 //! What stands at a position (`surfaceAt`), the relief as drawn there, whether a point sees another (`lineOfSight`)
-//! and the camera's own questions are measured by probes (`isard_engine::probe`: what is asked, when, the answers);
+//! and the camera's own questions are measured by probes (`isard_analysis::visibility::probe`: what is asked, when, the answers);
 //! wgpu draws them: the solid scene's depth seen from the probe after the frame, into a target of its own, its block
 //! read back through the GPU's memory
 
 use crate::engine::{Engine, scene};
 use crate::layer::Encode;
+use isard_analysis::visibility::probe::{Look, SIDE};
 #[cfg(target_arch = "wasm32")]
 use isard_analysis::visibility::sight::SightMeasure;
-use isard_engine::probe::{Look, SIDE};
 use isard_map::camera::View;
 use wasm_bindgen::prelude::*;
 
@@ -137,7 +137,7 @@ impl Engine {
     }
 
     /// The probes, made on first use
-    fn probes(&mut self) -> &mut isard_engine::probe::Probe {
+    fn probes(&mut self) -> &mut isard_analysis::visibility::probe::Probe {
         self.probe.get_or_insert_with(Default::default)
     }
 }
@@ -231,12 +231,12 @@ impl Engine {
     }
 }
 
-/// What the camera asks of what was drawn (`isard_engine::probe::CameraProbes`), borrowing only the fields it uses:
+/// What the camera asks of what was drawn (`isard_analysis::visibility::probe::CameraProbes`), borrowing only the fields it uses:
 /// the camera's state (`nav`) stays free to move by it. `probe`: `Some(&mut engine.probe)` in a frame or a gesture,
 /// `None` for a question outside them (`&self`), which reads the depth copy alone
 macro_rules! probes {
     ($engine:expr, $probe:expr) => {
-        isard_engine::probe::CameraProbes {
+        isard_analysis::visibility::probe::CameraProbes {
             depth: (&$engine.depth_copy, &$engine.shared.memory, $engine.pixel_ratio),
             probe: $probe,
             now: $crate::host::now(),

@@ -53,10 +53,10 @@ flowchart TB
       engine's, `isard_graphic_engine::renderer::{tiles3d, splats}`, its dispatches walked by the renderer), `models`
       (glTF models instanced, their textures uploaded by `tiles3d::gpu`), `points` (point clouds: quads, the Eye-Dome Lighting
       drawn off the frame then laid over it; `points/copc` the COPC layer), `shader` (the page's API over the scene's
-      custom layer, `isard_scene::custom`, its material the renderer's `isard_graphic_engine::renderer::custom`: the same layer natively), `custom` (the page's own drawing).
-    - `passes/`, what is drawn once a frame around the layers: `backdrop` (the scene's, `isard_scene::backdrop`:
+      custom layer, `isard_layers::custom`, its material the renderer's `isard_graphic_engine::renderer::custom`: the same layer natively), `custom` (the page's own drawing).
+    - `passes/`, what is drawn once a frame around the layers: `backdrop` (the layers', `isard_layers::backdrop`:
       space, the plane's sky, the globe's sphere, from their materials; the raster layers' polar caps over it),
-      `effects` (post-processing), `depth_copy` (the pipeline of the camera's depth copied, `isard_scene::depth_copy`).
+      `effects` (post-processing), `depth_copy` (the pipeline of the camera's depth copied, `isard_graphic_engine::renderer::depth_copy`).
     - `shared/`, what the layers share: `view` (the view's uniforms, `isard_graphic_engine::renderer::view`, bound as group 0 of
       every pipeline), `overlay` (group 1 of the layers over the ground: their anchor, the horizon, the
       depth bias, the relief through a page table, `isard_graphic_engine::renderer::overlay`; its uniforms and page tables on the memory port, the tables
@@ -95,7 +95,7 @@ flowchart TB
     (`isard_rhi::wgpu::encode::WgpuPipelines`), the groups of a draw made from their description
     (`isard_rhi::memory::Group`) with layouts read from the WGSL (`isard_graphic_engine::shaders::reflected`). The layer
     holds no wgpu group or pipeline: another backend makes its own from the same description.
-- The sun's shadows and the night (the scene's, `isard_scene::shadows`, drawn by `engine/scene.rs` with its targets;
+- The sun's shadows and the night (the renderer's, `isard_graphic_engine::renderer::shadows`, drawn by `engine/scene.rs` with its targets;
   `scene.wgsl`): the solid scene's depth from the sun (a depth
   map read by comparison) and from the camera (its depth packed in a color, `view.wgsl`'s `fragment_depth`) before the
   frame's pass (`Layer::encode_depth`, `render::depth_pipeline`; the
@@ -120,7 +120,7 @@ flowchart TB
   `isard_graphic_engine`'s (`scene::flow`, `renderer::flow`), their layer `isard_layers::fields::layer`.
 - What is under a point (`engine/picking/surface.rs`): the camera's depth of the solid scene copied every frame and read back
   a frame or two later (`surface`, the camera's pivot and grab), a probe looking down for `surfaceAt` and the floor a
-  camera without relief settles on. The viewshed (`engine/visibility.rs`, its state and passes `isard_engine::viewshed`), the panoramas, projectors and quads the page sets (`engine/imagery.rs`,
+  camera without relief settles on. The viewshed (`engine/visibility.rs`, its state and passes `isard_analysis::visibility::viewshed::drawn`), the panoramas, projectors and quads the page sets (`engine/imagery.rs`,
   drawn by `isard_graphic_engine::renderer::projections`), the
   custom layers (`render/layers/custom.rs`: the page draws with the engine's `GPUDevice` into the layer's targets), the GPU
   timings of the frames' parts (`engine/timing.rs`, read by `map.report()` and `bun run profile`).

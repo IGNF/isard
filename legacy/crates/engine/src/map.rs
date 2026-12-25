@@ -44,7 +44,7 @@ pub struct Map<L: ?Sized, C> {
     pub tiles_held: usize,
     /// Tiles were still loading at the last frame
     pub tiles_loading: bool,
-    /// The glyph and icon atlases its symbol layers and patterns read (`add_glyphs`, `add_icon`)
+    /// The glyph and icon atlases its symbol layers and patterns read (`Atlases::add_glyphs`, `IconAtlas::add`)
     pub atlases: isard_graphic_engine::renderer::glyph_atlas::Atlases,
     /// The images of its vector basemaps' sprites, cut into the icon atlas on first use (`add_sprite`)
     pub sprites: isard_layers::maplibre_style::sprites::Sprites,
@@ -75,14 +75,14 @@ pub struct Map<L: ?Sized, C> {
     pub tiles3d_tasks: std::rc::Rc<std::cell::RefCell<isard_system::HostedTasks>>,
     /// Where its point clouds' contents are downloaded and decoded (`set_point_cloud_tasks`), shared by those layers
     pub point_cloud_tasks: std::rc::Rc<std::cell::RefCell<isard_system::HostedTasks>>,
-    /// Where its street wind layers' squares are solved (`flows`), shared by those layers
+    /// Where its street wind layers' squares are solved (`isard_layers::fields::step`), shared by those layers
     pub street_wind_tasks: isard_system::HostedTasks,
     /// The volume cutting the 3D layers (`set_clip_volume`), None: nothing cut
     pub clip_volume: Option<isard_analysis::visibility::clip::PlacedVolume>,
     /// The lines of sight drawn (`map.addLineOfSight`)
-    pub sights: crate::sights::SightLines,
+    pub sights: isard_analysis::visibility::sight::drawn::SightLines,
     /// What can be seen from points (`setViewshed`), the same for every backend
-    pub viewshed: crate::viewshed::Viewshed,
+    pub viewshed: isard_analysis::visibility::viewshed::drawn::Viewshed,
 }
 
 /// A CSS color's red, green and blue (0 to 1) as the analyses take them (`isard-analysis` does not know the layers'
@@ -156,8 +156,8 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             memory_budget: MEMORY_BUDGET,
             tiles_held: 0,
             clip_volume: None,
-            sights: crate::sights::SightLines::default(),
-            viewshed: crate::viewshed::Viewshed::default(),
+            sights: isard_analysis::visibility::sight::drawn::SightLines::default(),
+            viewshed: isard_analysis::visibility::viewshed::drawn::Viewshed::default(),
             tiles_loading: false,
             atlases: isard_graphic_engine::renderer::glyph_atlas::Atlases::default(),
             sprites: isard_layers::maplibre_style::sprites::Sprites::default(),
@@ -328,6 +328,17 @@ pub trait LayerSlots<L: ?Sized, C> {
     /// The scene's layer of this id if it is a `T`, to read
     fn scene_layer<T: 'static>(&self, id: u32) -> Option<&T>;
 
+    /// The scene's layers with their ids, in their drawing order, to change
+    fn scene_layers_mut(&mut self) -> impl DoubleEndedIterator<Item = (u32, &mut dyn std::any::Any)>;
+
+    /// Its layers of labels with their ids, from the top down (`isard_layers::labels::placing`)
+    fn symbol_layers_mut(&mut self) -> Vec<(u32, &mut isard_layers::labels::layer::SymbolLayer)> {
+        self.scene_layers_mut()
+            .rev()
+            .filter_map(|(id, layer)| Some((id, layer.downcast_mut()?)))
+            .collect()
+    }
+
     /// The layers drawn over the ground
     fn layers<'a>(&'a self) -> impl Iterator<Item = &'a L>
     where
@@ -376,6 +387,13 @@ impl<L: Layer + ?Sized, C> LayerSlots<L, C> for Layers<L, C> {
         };
 
         layer.scene()?.downcast_ref()
+    }
+
+    fn scene_layers_mut(&mut self) -> impl DoubleEndedIterator<Item = (u32, &mut dyn std::any::Any)> {
+        self.iter_mut().filter_map(|(id, slot)| match slot {
+            Slot::Layer(layer) => Some((id, layer.scene_mut()?)),
+            Slot::Raster(_) => None,
+        })
     }
 
     fn layers<'a>(&'a self) -> impl Iterator<Item = &'a L>

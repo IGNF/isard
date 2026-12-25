@@ -7,7 +7,7 @@
 //! `streamed` holds what it selects, and the fixture's `stated` why (`ISARD_RECORD_STREAMED=1` writes them, then
 //! `bunx biome format --write` gives the file its form back).
 //!
-//! The streaming runs as the 3D Tiles layer runs it (`legacy/crates/engine/src/tiles3d.rs`), at a still view until
+//! The streaming runs as the 3D Tiles layer runs it (`crates/domain/layers/src/city/tiles3d/layer.rs`), at a still view until
 //! nothing more is asked: each tileset asked is read into its tile's children (a file the case does not hold left
 //! asked), each tile's content given back as the scenario has it ready, the others left asked. Its requests are not
 //! capped here (the layer asks a few at a time, in the same order).

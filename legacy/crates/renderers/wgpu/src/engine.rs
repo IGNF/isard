@@ -124,7 +124,7 @@ pub struct Engine {
     /// Layers shown on one side of a vertical line only (`setSwipe`)
     swipe: Option<Swipe>,
     /// The copies of the scene's depth read back, what is under a screen point (`surface`)
-    depth_copy: RefCell<Option<isard_scene::depth_copy::DepthCopy>>,
+    depth_copy: RefCell<Option<isard_graphic_engine::renderer::depth_copy::DepthCopy<View>>>,
     /// The views' groups of the faces of the viewshed's observers' cubes, six an observer (`Map::viewshed`)
     viewshed_views: Vec<crate::render::shared::view::ViewGroup>,
     /// The panorama the page set and the projectors' depth (`setPanorama`); the videos and photos in the scene are
@@ -133,7 +133,7 @@ pub struct Engine {
     /// Images copied into textures since the last frame, closed once it is submitted (the copies read them then)
     copied_images: Vec<crate::host::Image>,
     /// The probes looking down at a position (`surfaceAt`, the floor a camera without relief settles on)
-    probe: Option<isard_engine::probe::Probe>,
+    probe: Option<isard_analysis::visibility::probe::Probe>,
     /// The feature layers' styles evaluated feature by feature, by layer and batch (`styleFeatures`)
     pub(crate) feature_styles:
         std::collections::HashMap<(u32, Option<u32>), isard_layers::feature_layers::style::StyledFeatures>,
@@ -157,7 +157,7 @@ pub struct Engine {
     /// What the layers over the ground share: their groups' layouts, their pipelines
     pub(crate) shared: Rc<Shared>,
     /// The labels' placement, kept from frame to frame
-    placement: isard_engine::symbols::Placement,
+    placement: isard_layers::labels::placing::Placement,
     raster_pass: RasterPass,
     /// What an immersive session draws with, once one has drawn (`xr`)
     #[cfg(target_arch = "wasm32")]
@@ -235,7 +235,7 @@ impl Engine {
             effect_slots: Vec::new(),
             copy_views: (0..4).map(|_| view_binding.separate_group(&shared.memory)).collect(),
             shared,
-            placement: isard_engine::symbols::Placement::default(),
+            placement: isard_layers::labels::placing::Placement::default(),
             view_binding,
             #[cfg(target_arch = "wasm32")]
             xr: None,

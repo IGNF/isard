@@ -1,18 +1,14 @@
-//! A model's upload in a browser: the mesh the page's decoding workers decoded (`taskArrived`), read back from its
-//! words, with its images: prepared by the worker for a glTF binary, decoded by the browser for a COLLADA document
-//! (`decode_image`); made images of the GPU's memory with the 3D Tiles' upload helpers (bitmaps mipmapped on the GPU)
+//! What a model layer does in a browser alone: the images of a COLLADA document decoded by the browser, an IFC model's
+//! summary read
 
-use crate::layer::Frame;
-use crate::render::layers::tiles3d::gpu::{Upload, prepared_image};
-use isard_graphic_engine::formats::gltf::Mesh;
-use isard_graphic_engine::formats::gltf::animation::Rig;
-use isard_graphic_engine::renderer::meshes::UploadedMesh;
+use crate::render::layers::prepared_image::PreparedImage;
+use isard_graphic_engine::renderer::images::MeshImage;
 use isard_system::{DecodeSize, ImageDecode as _};
-use wasm_bindgen::{JsCast, JsValue};
+use wasm_bindgen::JsValue;
 
 /// An image's bytes of media type `mime` decoded by the browser at its own size (the `ImageDecode` port); None, said,
 /// where it cannot be
-pub(super) async fn decode_image(bytes: &[u8], mime: &str) -> Option<JsValue> {
+pub(super) async fn decode_image(bytes: &[u8], mime: &str) -> Option<Box<dyn MeshImage>> {
     let options = web_sys::BlobPropertyBag::new();
 
     options.set_type(mime);
@@ -25,42 +21,7 @@ pub(super) async fn decode_image(bytes: &[u8], mime: &str) -> Option<JsValue> {
         .await
         .inspect_err(|e| crate::host::warn(&format!("a model's image: {e}")))
         .ok()
-        .map(|decoded| decoded.image.unchecked_into())
-}
-
-/// A mesh read back from a worker's words put in the GPU's memory with its images (one per `Mesh::images`, none where
-/// one could not be read: a glTF binary's prepared by the worker, a COLLADA document's decoded by the browser): its
-/// mesh, its rig, how far it reaches from its foot
-pub(super) fn upload_mesh(frame: &Frame, mesh: Mesh, images: Vec<Option<JsValue>>) -> (UploadedMesh, Option<Rig>, f64) {
-    with_upload(frame, |up| {
-        let images = images.into_iter().map(|image| prepared_image(up, image?)).collect();
-
-        super::uploaded(up.memory, mesh, images)
-    })
-}
-
-/// `fill` run with what the uploads need (the bitmaps' mipmaps, an encoder submitted after, the bitmaps closed then)
-fn with_upload<T>(frame: &Frame, fill: impl FnOnce(&mut Upload) -> T) -> T {
-    let mips = frame.shared.mips(frame.device);
-    let mut encoder = frame
-        .device
-        .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("models") });
-    let mut copied = Vec::new();
-    let made = fill(&mut Upload {
-        memory: &frame.shared.memory,
-        device: frame.device,
-        queue: frame.queue,
-        mips: &mips,
-        encoder: &mut encoder,
-        copied: &mut copied,
-    });
-
-    frame.queue.submit([encoder.finish()]);
-    for bitmap in copied {
-        bitmap.close();
-    }
-
-    made
+        .map(|decoded| Box::new(PreparedImage(decoded.image.into())) as _)
 }
 
 /// An IFC model's summary taken in (`IfcFile.summary`, parsed by the page): kept for `modelIfc` and `modelFeature`, its

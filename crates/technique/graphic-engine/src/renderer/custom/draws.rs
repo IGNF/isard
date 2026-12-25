@@ -1,18 +1,18 @@
-//! A layer an application draws with its own WGSL (a native shader layer: the web's `addShaderLayer` as any host's,
-//! #538): its material described at run time (`isard_graphic_engine::renderer::custom`), its vertices' and instances' attributes,
-//! its indices and its own uniforms written through the GPU's memory, placed at an anchor (metres east, north, up
-//! there). Drawn by any backend from its list; solid, it casts the sun's shadows; picked as its features.
+//! What a layer an application draws with its own WGSL holds and draws: its material described at run time (`super`),
+//! its vertices' and instances' attributes, its indices, its textures and its own uniforms written through the GPU's
+//! memory, its draw listed each frame. Drawn by any backend from its list; solid, it casts the sun's shadows; picked as
+//! its features. Where it stands is the caller's (`isard_layers::custom`): its frame's matrix given to `prepare`.
 
-use crate::Frame;
-use glam::DVec3;
-use isard_graphic_engine::renderer::custom::{CustomAttribute, CustomMaterial, CustomRef, CustomTexture, intern};
-use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Mesh, Passes, Resources};
-use isard_graphic_engine::shaders::inputs::UniformLayout;
-use isard_rhi::memory::{ArrayFormat, Buffer, BufferUse, Gpu, Image};
-use isard_rhi::memory::{Group, Handle};
+use super::{CustomAttribute, CustomMaterial, CustomRef, CustomTexture, intern};
+use crate::renderer::draw::{Bindings, Draw, DrawList, Mesh, Resources};
+use crate::renderer::frame::LayerFrame;
+use crate::renderer::view::matrix;
+use crate::shaders::inputs::UniformLayout;
+use glam::DMat4;
+use isard_rhi::memory::{ArrayFormat, Buffer, BufferUse, GROUP_OBJECTS, Gpu, Group, Handle, Image};
 
-/// The engine's uniforms of a custom layer (`isard` in its shader): the matrix from the frame at its anchor to the
-/// view's local frame, the canvas, the time (s), the pixel ratio, the zoom
+/// The engine's uniforms of a custom layer (`isard` in its shader): the matrix from its own frame to the view's
+/// local frame, the canvas, the time (s), the pixel ratio, the zoom
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct IsardUniforms {
@@ -27,10 +27,10 @@ struct IsardUniforms {
 /// A texture of a layer: its image, its size (texels; layers, 0 for a 2D texture)
 type Texture = (Image, (u32, u32, u32));
 
-/// A custom layer: its material held, its buffers in the GPU's memory, its anchor, its list. Its description grows as
+/// A custom layer's draws: its material held, its buffers in the GPU's memory, its list. Its description grows as
 /// the application gives it attributes and textures: a new one (or one of another kind) interns its material again,
 /// the pipelines of the one before freed once no layer holds it
-pub struct CustomLayer {
+pub struct CustomDraws {
     /// Its material, held while the layer lives (its pipelines kept by the backends)
     held: CustomRef,
     /// Its description, which lays its attributes out (`CustomMaterial::interleave`)
@@ -52,21 +52,18 @@ pub struct CustomLayer {
     sequence: Option<u32>,
     /// Vertices and instances drawn when given (else as many as the attributes hold, one instance)
     counts: (Option<u32>, Option<u32>),
-    /// The anchor: longitude, latitude (degrees), altitude (metres above the ellipsoid)
-    anchor: DVec3,
     /// Drawn at all
     pub visible: bool,
     list: DrawList,
 }
 
-impl CustomLayer {
-    /// A layer of `material` at `anchor` (longitude, latitude, altitude), nothing to draw yet; its uniforms in `gpu`'s
-    /// memory
+impl CustomDraws {
+    /// Of `material`, nothing to draw yet; its uniforms in `gpu`'s memory
     ///
     /// # Errors
     ///
     /// Its material not well described (`custom::intern`)
-    pub fn new(gpu: &dyn Gpu, material: CustomMaterial, anchor: DVec3) -> Result<Self, String> {
+    pub fn new(gpu: &dyn Gpu, material: CustomMaterial) -> Result<Self, String> {
         let held = intern(material.clone())?;
         let layout = UniformLayout::new(&material.uniforms)?;
 
@@ -84,7 +81,6 @@ impl CustomLayer {
             indices: None,
             sequence: None,
             counts: (None, None),
-            anchor,
             visible: true,
             list: DrawList::default(),
         })
@@ -293,11 +289,6 @@ impl CustomLayer {
         }
     }
 
-    /// Its anchor: longitude, latitude (degrees), altitude (metres above the ellipsoid)
-    pub fn set_anchor(&mut self, anchor: DVec3) {
-        self.anchor = anchor;
-    }
-
     /// Its material made again from `material`, held in place of the one before (freed once no layer holds it)
     fn remake(&mut self, material: CustomMaterial) -> Result<(), String> {
         self.held = intern(material.clone())?;
@@ -348,9 +339,9 @@ impl CustomLayer {
         }
     }
 
-    /// Writes the engine's uniforms for the frame and lists its draw: its indices (the vertices' order without), as
+    /// Writes the engine's uniforms for the frame (`local`: its own frame to the view's) and lists its draw: its indices (the vertices' order without), as
     /// many instances as given or as its instances' attributes hold (one without); nothing hidden or empty
-    pub fn prepare(&mut self, frame: &Frame) {
+    pub fn prepare<View, Altitudes: ?Sized>(&mut self, frame: &LayerFrame<'_, View, Altitudes>, local: &DMat4) {
         self.list.clear(self.held.material().passes());
         if !self.visible {
             return;
@@ -377,7 +368,7 @@ impl CustomLayer {
         }
 
         let uniforms = IsardUniforms {
-            local: frame.view.enu_matrix(self.anchor).as_mat4().to_cols_array(),
+            local: matrix(local),
             size: [frame.canvas.0 as f32, frame.canvas.1 as f32],
             time: (frame.now / 1000.0) as f32,
             pixel_ratio: frame.pixel_ratio as f32,
@@ -407,56 +398,9 @@ impl CustomLayer {
     pub fn pickable(&self) -> bool {
         self.material.pickable && self.visible
     }
-
-    /// The passes it takes part in
-    #[must_use]
-    pub fn passes(&self) -> Passes {
-        self.held.material().passes()
-    }
 }
 
-impl isard_map::map::layer::Layer for CustomLayer {
-    type Altitudes = isard_layers::relief::kept::KeptAltitudes;
-
-    // Its uniforms written and its draw listed: it asks for no other frame
-    fn update(&mut self, frame: &isard_layers::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
-        Self::prepare(self, frame);
-
-        false
-    }
-
-    fn list(
-        &self,
-    ) -> Option<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        Some((Self::list(self), self))
-    }
-
-    fn solid(&self) -> bool {
-        Self::solid(self)
-    }
-
-    // Its frame is at the anchor's copy of the world nearest the view's center
-    fn repeats(&self) -> bool {
-        false
-    }
-
-    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
-        Some(self)
-    }
-
-    fn scene(&self) -> Option<&dyn std::any::Any> {
-        Some(self)
-    }
-
-    fn pickable(&self) -> bool {
-        CustomLayer::pickable(self)
-    }
-}
-
-impl Resources for CustomLayer {
+impl Resources for CustomDraws {
     fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {
         Some(Mesh {
             vertices: self.vertices.as_ref().map(|(buffer, _)| buffer),
@@ -469,7 +413,7 @@ impl Resources for CustomLayer {
 
     fn bindings(&self, _: &Draw) -> Option<Bindings<'_>> {
         // Its uniforms at 1, its textures from 2: on the stack, asked for every draw of every frame
-        let mut objects = [None; isard_rhi::memory::GROUP_OBJECTS];
+        let mut objects = [None; GROUP_OBJECTS];
 
         objects[0] = self.own.as_ref().map(Buffer::object);
         for (object, texture) in objects[1..].iter_mut().zip(&self.textures) {

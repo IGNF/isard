@@ -14,7 +14,7 @@
 //! - `requests`: the streaming's requests as tasks, what they gave taken in, the nodes' vertices put on the GPU
 //! - `draw`: the look and the nodes drawn, as `renderer::points` takes them
 //!
-//! What the layer asks of the application holding it (its clock, a frame, its console) is its `Host`; the map's GPU
+//! What the layer asks of the application holding it (its clock, a frame, its console) is its `LayerHost`; the map's GPU
 //! memory budget is the holder's: it unloads the nodes not drawn past it (`unloadable_nodes`, `unload_node`).
 
 mod draw;
@@ -36,6 +36,7 @@ use isard_graphic_engine::renderer::points::PointDraws;
 use isard_graphic_engine::spatial::HAS_CONTENT;
 use isard_graphic_engine::streaming::Streaming;
 use isard_map::camera::volumes::StreamedVolumes;
+use isard_map::map::host::LayerHost;
 use isard_rhi::memory::{Buffer, Gpu};
 use isard_system::HostedTasks;
 use std::cell::RefCell;
@@ -43,25 +44,6 @@ use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
 pub use heads::{own_or_built_in, unknown_crs};
-
-/// What a point cloud layer asks of the application holding it
-pub trait Host {
-    /// The application's clock (ms)
-    fn now(&self) -> f64;
-
-    /// Asks for a frame (something arrived)
-    fn redraw(&self);
-
-    /// Asks for a frame at `at` (ms, `now`'s clock) though nothing moves: a request waiting for its turn or for the
-    /// rate, a retry after a failure
-    fn redraw_at(&self, at: f64);
-
-    /// Says an error in the application's console (a file that cannot be read)
-    fn error(&self, message: &str);
-
-    /// Says a warning in the application's console
-    fn warn(&self, message: &str);
-}
 
 /// x, y pairs of a CRS to longitudes and latitudes (degrees), as many; an error when it cannot (the page's function
 /// threw)
@@ -302,7 +284,7 @@ pub struct PointCloudLayer {
     wake: Option<f64>,
     /// Counters of the last frame
     stats: PointCloudStats,
-    host: Rc<dyn Host>,
+    host: Rc<dyn LayerHost>,
 }
 
 /// A streaming without a tree yet; the nodes kept besides the view's left to the map's GPU memory budget (`unloadable_nodes`)
@@ -323,7 +305,7 @@ impl PointCloudLayer {
         url: Option<String>,
         (resolve, crs): (Resolve, PointCloudCrs),
         tasks: Rc<RefCell<HostedTasks>>,
-        host: Rc<dyn Host>,
+        host: Rc<dyn LayerHost>,
     ) -> Result<Self, String> {
         let style = PointCloudStyle::default();
         let draws = PointDraws::new(gpu, &style.palette(), &style.ramp())?;

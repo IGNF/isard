@@ -3,7 +3,7 @@
 //! drawn into the scene's depth too: it casts the sun's shadows and hides the labels behind it. A custom layer draws
 //! with the page's own `GPUDevice`; this one hands the engine the shader and the buffers instead.
 //!
-//! The layer is the scene's (`isard_scene::custom::CustomLayer`), its material the core's (`isard_graphic_engine::renderer::custom`),
+//! The layer is the scene's (`isard_layers::custom::CustomLayer`), its material the core's (`isard_graphic_engine::renderer::custom`),
 //! as a native host's: the same WGSL drawn by any backend. This module is its page's API.
 //!
 //! The page's WGSL defines `@vertex fn vertex(v: Vertex) -> …` and `@fragment fn fragment(…) -> @location(0) vec4f`.
@@ -19,8 +19,8 @@ use crate::layer::{Frame, Layer};
 use glam::DVec3;
 use isard_engine::map::LayerSlots;
 use isard_graphic_engine::renderer::custom::{CustomBlend, CustomMaterial, CustomTopology};
+use isard_layers::custom::CustomLayer;
 use isard_rhi::memory::{ArrayFormat, Gpu};
-use isard_scene::custom::CustomLayer;
 use wasm_bindgen::prelude::*;
 
 /// The topology by its name
@@ -49,7 +49,7 @@ fn blend(name: &str) -> Result<CustomBlend, String> {
     }
 }
 
-/// A custom layer of the scene's (`isard_scene::custom`: an application's own WGSL, any backend's), drawn from its list
+/// A custom layer of the scene's (`isard_layers::custom`: an application's own WGSL, any backend's), drawn from its list
 impl Layer for CustomLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         isard_map::map::layer::Layer::update(self, &frame.scene(), &frame.loading())
@@ -142,6 +142,7 @@ impl Engine {
             let size = u8::try_from(size).unwrap_or(u8::MAX);
 
             layer
+                .draws
                 .set_attribute(gpu, name, data, (size, instanced))
                 .map_err(|error| format!("shader layer: {error}"))?;
         }
@@ -157,7 +158,7 @@ impl Engine {
     )]
     pub fn set_shader_indices(&mut self, id: u32, indices: Option<Box<[u32]>>) {
         if let Some((layer, gpu)) = self.wgsl_layer_mut(id) {
-            layer.set_indices(gpu, indices.as_deref());
+            layer.draws.set_indices(gpu, indices.as_deref());
         }
     }
 
@@ -165,7 +166,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setShaderCounts)]
     pub fn set_shader_counts(&mut self, id: u32, vertices: Option<u32>, instances: Option<u32>) {
         if let Some((layer, _)) = self.wgsl_layer_mut(id) {
-            layer.set_counts(vertices, instances);
+            layer.draws.set_counts(vertices, instances);
         }
     }
 
@@ -173,7 +174,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setShaderAnchor)]
     pub fn set_shader_anchor(&mut self, id: u32, lon: f64, lat: f64, altitude: f64) {
         if let Some((layer, _)) = self.wgsl_layer_mut(id) {
-            layer.set_anchor(DVec3::new(lon, lat, altitude));
+            layer.anchor = DVec3::new(lon, lat, altitude);
         }
     }
 
@@ -181,7 +182,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setShaderVisible)]
     pub fn set_shader_visible(&mut self, id: u32, visible: bool) {
         if let Some((layer, _)) = self.wgsl_layer_mut(id) {
-            layer.visible = visible;
+            layer.draws.visible = visible;
         }
     }
 
@@ -194,6 +195,7 @@ impl Engine {
     pub fn set_shader_uniform(&mut self, id: u32, name: &str, values: &[f64]) -> Result<(), crate::host::Error> {
         if let Some((layer, gpu)) = self.wgsl_layer_mut(id) {
             layer
+                .draws
                 .set_uniform(gpu, name, values)
                 .map_err(|error| format!("shader layer: {error}"))?;
         }
@@ -234,6 +236,7 @@ impl Engine {
 
         if let Some((layer, gpu)) = self.wgsl_layer_mut(id) {
             layer
+                .draws
                 .set_texture(gpu, name, texels, (width, height, depth), data.as_deref())
                 .map_err(|error| format!("shader layer: {error}"))?;
         }
@@ -265,6 +268,7 @@ impl Engine {
     ) -> Result<(), crate::host::Error> {
         if let Some((shader, gpu)) = self.wgsl_layer_mut(id) {
             shader
+                .draws
                 .update_texture(gpu, name, ((x, y), (width, height), layer), data)
                 .map_err(|error| format!("shader layer: {error}"))?;
         }

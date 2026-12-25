@@ -839,6 +839,7 @@ dependencies = [
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-map",
+ "isard-rhi",
  "serde",
  "serde_json",
 ]
@@ -1088,14 +1089,10 @@ dependencies = [
 name = "isard-core"
 version = "2.38.1"
 dependencies = [
- "bytemuck",
- "criterion",
  "glam",
  "isard-geodesy",
  "isard-graphic-engine",
- "isard-layers",
  "isard-map",
- "isard-rhi",
 ]
 
 [[package]]
@@ -1211,7 +1208,6 @@ dependencies = [
  "bytemuck",
  "glam",
  "isard-analysis",
- "isard-core",
  "isard-data",
  "isard-engine",
  "isard-graphic-engine",
@@ -1236,7 +1232,6 @@ dependencies = [
  "glam",
  "image",
  "isard-analysis",
- "isard-core",
  "isard-data",
  "isard-engine",
  "isard-geodesy",
@@ -1325,7 +1320,6 @@ dependencies = [
  "bytemuck",
  "glam",
  "isard-analysis",
- "isard-core",
  "isard-data",
  "isard-geodesy",
  "isard-graphic-engine",

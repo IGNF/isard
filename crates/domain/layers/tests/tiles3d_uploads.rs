@@ -276,7 +276,7 @@ fn tile(file: &str, formats: BlockFormats, compress: bool) -> Json {
     let features = mesh.properties.as_ref().map_or(0, |p| p.features.len());
     let mut uploaded = UploadedMesh::of_quantized(&gpu, (mesh.anchor, &mesh.primitives), images, features);
 
-    // As the engine adds them (`isard_engine::tiles3d::tile_mesh`)
+    // As the engine adds them (`city::tiles3d::layer::tile_mesh`)
     for points in &mesh.points {
         uploaded.add_points(
             &gpu,

@@ -62,11 +62,11 @@ impl Engine {
         #[wasm_bindgen(
             unchecked_param_type = "(ImageBitmap | import('./isard_ktx2.js').CompressedTexture | null)[] | { storey: number; summary?: string } | undefined"
         )]
-        attached: JsValue,
+        attached: &JsValue,
         last: bool,
     ) {
         match task {
-            TILES3D => self.tiles3d_arrived(id, words, attached.unchecked_into()),
+            TILES3D => self.tiles3d_arrived(id, words, attached.unchecked_ref()),
             POINT_CLOUD => self.map.point_cloud_tasks.borrow_mut().arrived(id, Ok(words)),
             GRIDS => self.grid_reads.borrow_mut().settle(id, Ok(words)),
             STREET_WIND => self.map.street_wind_tasks.arrived(id, Ok(words)),
@@ -99,15 +99,15 @@ impl Engine {
 
 impl Engine {
     /// A model task's result: an IFC file's storey when `attached` names one, else the whole model with its images
-    fn model_task_arrived(&mut self, layer: u32, words: &[u64], attached: JsValue, last: bool) {
-        let storey = js_sys::Reflect::get(&attached, &"storey".into())
+    fn model_task_arrived(&mut self, layer: u32, words: &[u64], attached: &JsValue, last: bool) {
+        let storey = js_sys::Reflect::get(attached, &"storey".into())
             .ok()
             .and_then(|storey| storey.as_f64());
         let Some(storey) = storey else {
-            return self.model_arrived(layer, words, attached.dyn_into().ok());
+            return self.model_arrived(layer, words, attached.dyn_ref());
         };
         // The summary comes as the JSON the IFC module wrote; one that does not parse is the module's fault, said
-        let summary = js_sys::Reflect::get(&attached, &"summary".into())
+        let summary = js_sys::Reflect::get(attached, &"summary".into())
             .ok()
             .and_then(|summary| summary.as_string())
             .map_or(Ok(JsValue::UNDEFINED), |json| js_sys::JSON::parse(&json));

@@ -1,20 +1,24 @@
-//! The loading half of a 3D Tiles layer: the tiles and tilesets the streaming asks for loaded as tasks
-//! (`isard_layers::city::tiles3d::task`: natively on the application's threads, their images then decoded by the
-//! application's decoder; in a browser on the page's decoding workers, their images prepared there), their arrivals
-//! received and uploaded a few per frame, the tilesets read into their tiles' children
+//! The loading half of a 3D Tiles layer: the tiles and tilesets the streaming asks for loaded as tasks (`task`:
+//! natively on the application's threads, their images then decoded by the application's decoder; in a browser on the
+//! page's decoding workers, their images prepared there), their arrivals received and uploaded a few per frame, the
+//! tilesets read into their tiles' children
 
-use super::{Arrival, SPLAT_BUDGET, TileBackend, TileContent, Tiles3dFrame, Tiles3dLayer, discard};
+use super::tile::{TileContent, tile_content};
+use super::{Arrival, SPLAT_BUDGET, Tiles3dLayer};
+use crate::city::tiles3d::content::Mesh;
+use crate::city::tiles3d::source::ROOT;
+use crate::city::tiles3d::task::{Loaded, Tiles3dTask};
+use crate::city::tiles3d::tileset::Content;
+use isard_graphic_engine::renderer::images::{MeshImages, upload_images};
 use isard_graphic_engine::streaming::budgets::Resident as _;
-use isard_layers::city::tiles3d::content;
-use isard_layers::city::tiles3d::source::ROOT;
-use isard_layers::city::tiles3d::task::{Loaded, Tiles3dTask};
-use isard_layers::city::tiles3d::tileset::Content;
+use isard_map::map::update::FrameLoading;
+use isard_rhi::memory::Gpu;
 
-impl<B: TileBackend> Tiles3dLayer<B> {
+impl Tiles3dLayer {
     /// Takes in what arrived (tilesets read into their tiles' children, tiles' contents queued), then uploads the
     /// meshes queued within the frame's budget (at least one), the rest waiting for the next frames
-    pub(super) fn receive(&mut self, frame: &Tiles3dFrame, gpu: &B::Gpu<'_>) {
-        let now = crate::host::now();
+    pub(super) fn receive(&mut self, gpu: &dyn Gpu, loading: &FrameLoading<'_>) {
+        let now = self.app.host.now();
 
         self.take_finished_tasks();
 
@@ -24,7 +28,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             self.receive_tile(node, id, arrival, now);
         }
         if !self.queue.is_empty() {
-            self.upload_queued(frame, gpu);
+            self.upload_queued(gpu, loading);
         }
     }
 
@@ -34,7 +38,6 @@ impl<B: TileBackend> Tiles3dLayer<B> {
     fn receive_tile(&mut self, node: u32, id: u32, arrival: Arrival, now: f64) {
         // Only the answer to the current request of a tile counts (not one that was aborted, then asked again)
         if self.requests.get(&node).is_none_or(|&request| request != id) {
-            discard(arrival);
             return;
         }
         self.requests.remove(&node);
@@ -43,10 +46,10 @@ impl<B: TileBackend> Tiles3dLayer<B> {
 
         match arrival {
             Arrival::Tileset(json, url) => self.read_tileset(node, key, &json, &url),
-            Arrival::Mesh(..) => self.queue.push_back((node, arrival)),
+            Arrival::Mesh(mesh, images) => self.queue.push_back((node, mesh, images)),
             Arrival::Failed => {
                 if key == ROOT {
-                    crate::host::error(&format!(
+                    self.app.host.error(&format!(
                         "3D Tiles {}: the tileset could not be loaded; retried",
                         self.url
                     ));
@@ -55,7 +58,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             }
             Arrival::Refused => {
                 if key == ROOT {
-                    crate::host::error(&format!("3D Tiles {}: {REFUSED}", self.url));
+                    self.app.host.error(&format!("3D Tiles {}: {REFUSED}", self.url));
                 }
                 self.streaming.missing(node);
             }
@@ -69,9 +72,9 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             let message = format!("3D Tiles {}: {e}", self.url);
 
             if key == ROOT {
-                crate::host::error(&message);
+                self.app.host.error(&message);
             } else {
-                crate::host::warn(&message);
+                self.app.host.warn(&message);
             }
 
             Vec::new()
@@ -80,36 +83,29 @@ impl<B: TileBackend> Tiles3dLayer<B> {
         self.streaming.children_loaded(node, &self.source, &children);
     }
 
-    /// Uploads the queued meshes in arrival order for the frame's budget at most (at least one), through the backend
-    /// (`TileBackend`: its images made images of the GPU's memory; in a browser its bitmaps closed once copied): those
-    /// of tiles no longer loading are discarded
-    fn upload_queued(&mut self, frame: &Tiles3dFrame, gpu: &B::Gpu<'_>) {
+    /// Uploads the queued meshes in arrival order for the frame's budget at most (at least one), their images with them;
+    /// those of tiles no longer loading are let go
+    fn upload_queued(&mut self, gpu: &dyn Gpu, loading: &FrameLoading<'_>) {
         let mut uploaded = 0;
 
-        self.backend.begin(gpu);
-        while uploaded == 0 || crate::host::now() < frame.uploads_until {
-            let Some((node, arrival)) = self.queue.pop_front() else {
+        while uploaded == 0 || self.app.host.now() < loading.uploads_until {
+            let Some((node, mesh, images)) = self.queue.pop_front() else {
                 break;
             };
 
             uploaded += 1;
             // Cancelled meanwhile
             if !self.streaming.awaits(node) {
-                discard(arrival);
                 continue;
             }
 
-            let Arrival::Mesh(mesh, images) = arrival else {
-                discard(arrival);
-                continue;
-            };
-            let content = self
-                .backend
-                .upload(gpu, (&mesh, images), (frame.number, self.compress_textures));
+            let host = &self.app.host;
+            let images = upload_images(gpu, images, self.compress_textures, |e| {
+                host.warn(&format!("3D Tiles: a texture not read: {e}"));
+            });
 
-            self.install(node, content);
+            self.install(node, tile_content(gpu, &mesh, images, loading.number));
         }
-        self.backend.end(gpu);
     }
 
     /// A tile's mesh uploaded (raised by the geoid if the layer's heights are altitudes) becomes the content of its
@@ -139,13 +135,10 @@ impl<B: TileBackend> Tiles3dLayer<B> {
         }
     }
 
-    /// Stops a tile's download: its task cancelled (in a browser the images a worker prepared for it closed)
+    /// Stops a tile's download: its task cancelled (in a browser the images a worker prepared for it let go)
     pub(super) fn abort(&mut self, id: u32) {
-        self.tasks.borrow_mut().cancel(id);
-        #[cfg(target_arch = "wasm32")]
-        if let Some(images) = self.prepared.remove(&id) {
-            close(&images);
-        }
+        self.app.tasks.borrow_mut().cancel(id);
+        self.prepared.remove(&id);
     }
 
     /// Starts the task of tile `key`'s content for node `node` (`isard_graphic_engine::streaming::Load`), a tileset or
@@ -155,7 +148,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
         // Implicit tiling: the levels of a subtree already in memory are read without a download
         if self.source.expandable(key) {
             self.read_tileset(node, key, &[], "");
-            (self.redraw)();
+            self.app.host.redraw();
 
             return;
         }
@@ -177,13 +170,13 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             compress: self.compress_textures,
         };
 
-        match self.tasks.borrow_mut().start(task.task(id)) {
+        match self.app.tasks.borrow_mut().start(task.task(id)) {
             Ok(()) => {
                 self.requests.insert(node, id);
             }
             Err(e) => {
                 if key == ROOT {
-                    crate::host::error(&format!("3D Tiles {}: {e}", self.url));
+                    self.app.host.error(&format!("3D Tiles {}: {e}", self.url));
                 }
                 self.streaming.missing(node);
             }
@@ -193,7 +186,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
     /// The tasks of its requests that finished, made arrivals: natively a tile's images decoded first by the
     /// application's decoder (as it answers later), in a browser those the worker prepared taken with it
     fn take_finished_tasks(&mut self) {
-        let mut tasks = self.tasks.borrow_mut();
+        let mut tasks = self.app.tasks.borrow_mut();
         let finished: Vec<_> = self
             .requests
             .iter()
@@ -223,7 +216,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
                 }
                 Ok(Loaded::Refused) => Arrival::Refused,
                 Err(e) => {
-                    crate::host::warn(&e);
+                    self.app.host.warn(&e);
 
                     Arrival::Failed
                 }
@@ -233,64 +226,44 @@ impl<B: TileBackend> Tiles3dLayer<B> {
         }
     }
 
-    /// A tile's images decoded by the application's decoder, then the tile put in the inbox
-    #[cfg(not(target_arch = "wasm32"))]
-    fn tile_arrived(&self, node: u32, id: u32, mesh: content::Mesh) {
-        let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
+    /// A tile put in the inbox with its images (one per `Mesh::images`, none where one could not be read): those a worker
+    /// prepared for it, else decoded by the application's decoder, which may answer later
+    fn tile_arrived(&mut self, node: u32, id: u32, mut mesh: Mesh) {
+        let encoded = std::mem::take(&mut mesh.images);
+        let mesh = Box::new(mesh);
 
-        crate::host::spawn(async move {
-            let mut images = Vec::with_capacity(mesh.images.len());
+        match &self.app.decode_images {
+            Some(decode) if !encoded.is_empty() => {
+                let (inbox, host) = (self.inbox.clone(), self.app.host.clone());
 
-            for (bytes, mime) in &mesh.images {
-                images.push(super::TileImage::of(bytes, mime).await.map(std::rc::Rc::new));
+                decode(
+                    encoded,
+                    Box::new(move |images| {
+                        inbox.borrow_mut().push((node, id, Arrival::Mesh(mesh, images)));
+                        host.redraw();
+                    }),
+                );
             }
-            inbox
-                .borrow_mut()
-                .push((node, id, Arrival::Mesh(std::rc::Rc::new(mesh), images)));
-            redraw();
-        });
+            _ => {
+                let images = self.prepared.remove(&id).unwrap_or_default();
+
+                self.inbox.borrow_mut().push((node, id, Arrival::Mesh(mesh, images)));
+            }
+        }
     }
 
-    /// A tile put in the inbox with the images the worker prepared for it (one per `Mesh::images`, none where one
-    /// could not be)
-    #[cfg(target_arch = "wasm32")]
-    fn tile_arrived(&mut self, node: u32, id: u32, mesh: content::Mesh) {
-        let images = self
-            .prepared
-            .remove(&id)
-            .map(|images| images.iter().map(|image| image.is_object().then_some(image)).collect())
-            .unwrap_or_default();
-
-        self.inbox
-            .borrow_mut()
-            .push((node, id, Arrival::Mesh(std::rc::Rc::new(mesh), images)));
-    }
-
-    /// The images a worker prepared for task `id` (`taskArrived`), kept until its words are taken
+    /// The images a worker prepared for task `id` (`taskArrived`), kept until the tile itself is taken
     ///
     /// # Errors
     ///
-    /// The layer does not wait for task `id`: the images given back, for the caller to close
-    #[cfg(target_arch = "wasm32")]
-    pub fn images_prepared(&mut self, id: u32, images: js_sys::Array) -> Result<(), js_sys::Array> {
+    /// The layer does not wait for task `id`: the images given back
+    pub fn images_prepared(&mut self, id: u32, images: MeshImages) -> Result<(), MeshImages> {
         if !self.requests.values().any(|&request| request == id) {
             return Err(images);
         }
         self.prepared.insert(id, images);
 
         Ok(())
-    }
-}
-
-/// The bitmaps among the images a worker prepared closed (a texture it compressed or transcoded is only bytes)
-#[cfg(target_arch = "wasm32")]
-pub fn close(images: &js_sys::Array) {
-    use wasm_bindgen::JsCast;
-
-    for image in images.iter() {
-        if let Ok(bitmap) = image.dyn_into::<web_sys::ImageBitmap>() {
-            bitmap.close();
-        }
     }
 }
 

@@ -2,16 +2,17 @@
 //! solid scene (`graph::Targets::camera_depth`: its depth packed in a color) is copied, one pixel in `STEP` CSS pixels
 //! each way, into a small target (`Material::DepthCopy`, the graph's `Id::DepthCopy`), read back through the GPU's
 //! memory (`Gpu::read`) a frame or two later: the last copy, with the view it was drawn with, answers at once (the
-//! camera's pivot and grab, `Ground::depth_at`). Not at every frame: none while the camera moves (a drag's grab and
+//! camera's pivot and grab). Not at every frame: none while the camera moves (a drag's grab and
 //! pivot are taken where it starts, the camera still), one when it stops (a frame asked for then, `Due::Later`), then
 //! every `COPY_MS` at most while the scene still changes under it (tiles arriving). Any backend's: the copy is a list,
 //! its reads the memory's.
+//!
+//! Technique level: `View` is the caller's camera view, kept with the copy and handed back with its depth, never read
+//! here.
 
-use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
-use isard_graphic_engine::renderer::graph::Target;
-use isard_map::camera::View;
-use isard_rhi::memory::{Buffer, Gpu, Image, Object, Read, TargetFormat};
-use isard_rhi::memory::{Group, Handle};
+use super::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
+use super::graph::{Listed, Target};
+use isard_rhi::memory::{Buffer, Gpu, Group, Handle, Image, Object, Read, TargetFormat};
 
 /// CSS pixels between the pixels copied, each way
 pub const STEP: f64 = 4.0;
@@ -25,7 +26,7 @@ pub const STOPPED_MS: f64 = 150.0;
 
 /// A copy read back: the view it was drawn with, its size, `step` device pixels a pixel, its pixels (the depth's 24
 /// bits, alpha 0 where nothing was drawn)
-struct Copy {
+struct Copy<View> {
     view: View,
     size: (u32, u32),
     step: u32,
@@ -33,7 +34,7 @@ struct Copy {
 }
 
 /// What a copy was drawn with: the view, its size, its step (device pixels a texel)
-type Copied = (View, (u32, u32), u32);
+type Copied<View> = (View, (u32, u32), u32);
 
 /// What a frame does about the copy (`DepthCopy::prepare`)
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -48,18 +49,18 @@ pub enum Due {
 
 /// The copies of the camera's depth: the step's uniforms, the small target and its size, the camera's depth it reads
 /// this frame, the copies on their way back, the last one read, when the last was made
-pub struct DepthCopy {
+pub struct DepthCopy<View> {
     uniforms: Buffer,
     target: Option<(Image, (u32, u32))>,
     /// The camera's depth read this frame: set while this frame copies
     reading: Option<Object>,
-    reads: Vec<(Read, Copied)>,
-    last: Option<Copy>,
+    reads: Vec<(Read, Copied<View>)>,
+    last: Option<Copy<View>>,
     timing: Timing,
     list: DrawList,
 }
 
-impl DepthCopy {
+impl<View: Clone> DepthCopy<View> {
     /// Its uniforms in `gpu`'s memory, nothing copied yet
     #[must_use]
     pub fn new(gpu: &dyn Gpu) -> Self {
@@ -155,7 +156,7 @@ impl DepthCopy {
 
     /// Its list and what its handles name, as the frame's walk takes them
     #[must_use]
-    pub fn listed(&self) -> isard_graphic_engine::renderer::graph::Listed<'_> {
+    pub fn listed(&self) -> Listed<'_> {
         (&self.list, self as &dyn Resources).into()
     }
 
@@ -224,7 +225,7 @@ impl Timing {
     }
 }
 
-impl Resources for DepthCopy {
+impl<View> Resources for DepthCopy<View> {
     fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {
         // Over the screen, no buffers
         Some(Mesh {

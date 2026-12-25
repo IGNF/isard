@@ -2,7 +2,10 @@
 //! range, all around or one way only, and the look of the result), read and checked here (`Settings`); the relief
 //! loaded round the observers (`relief_tiles`); and a frame's passes declared as plain data (`Settings::frame`): where
 //! each observer's eye stands in the camera's local frame, the views of its cube's faces, what is compared and the
-//! colors. This crate draws nothing: `isard_graphic_engine::renderer::viewshed` runs the passes, on every backend
+//! colors. This crate draws nothing: `isard_graphic_engine::renderer::viewshed` runs the passes, on every backend; the viewshed a map
+//! draws is `drawn::Viewshed`
+
+pub mod drawn;
 
 use glam::{DVec2, DVec3};
 use isard_geodesy::crs::mercator;

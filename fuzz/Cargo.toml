@@ -14,7 +14,6 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 arbitrary = { version = "1", features = ["derive"] }
 glam = "0.34"
-isard-core = { path = "../legacy/crates/core" }
 isard-map = { path = "../crates/domain/map" }
 isard-graphic-engine = { path = "../crates/technique/graphic-engine", features = ["sog"] }
 isard-layers = { path = "../crates/domain/layers", features = ["sog", "instanced", "lidar", "fields"] }

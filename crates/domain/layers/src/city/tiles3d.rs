@@ -3,12 +3,13 @@
 //! 1.0, binary glTF of 3D Tiles 1.1, SOG splats with the feature `sog`) and the properties of their features
 //! (`metadata`); the tiles read as the source of their tree on `graphic-engine::streaming` (`source`); a tile's content
 //! downloaded and decoded away from the frame's thread (`task`); the layer of the public API, declared for wasm-facade
-//! (`api`). The layer comes here as it is ported (slice 20 of `docs/contribute/target.md`).
+//! (`api`); the layer itself, its tiles streamed, uploaded and listed (`layer`).
 
 #[cfg(isard_api)]
 pub mod api;
 pub mod content;
 pub mod implicit;
+pub mod layer;
 pub mod metadata;
 pub mod source;
 pub mod task;

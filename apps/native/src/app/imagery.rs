@@ -3,7 +3,7 @@
 //! `map.addPanoramas`'s 360° photos (`{"photos": [{"url": …, "lonLat": […], "heading": …}], "backgroundDistance": …}`),
 //! the first shown, `--video` `map.addVideo`'s (`{"video": …, "klv": …}` or with a `camera` or `corners`). Their images
 //! are read at the start (a URL, or a file's path), decoded here; then the engine's calls on wgpu,
-//! `isard_engine::imagery` on Metal, as the page's.
+//! `isard_layers::imagery::layer` on Metal, as the page's.
 //!
 //! A video plays on the map's clock (as Cesium's `VideoSynchronizer`: the map's time decides the frame shown, the
 //! video looping), where the page's `<video>` element has its own: `PlayedVideo::frame_at` takes the frame's time.
