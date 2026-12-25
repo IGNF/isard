@@ -166,7 +166,7 @@ impl Map {
         engine.set_body(EARTH.0, EARTH.1, Some(Box::new(HALO)), RELIEF.0, RELIEF.1);
         engine.set_zoom_range(0.0, 22.0);
         engine.set_max_pitch(70.0);
-        engine.set_globe(true);
+        engine.set_projection(true, None);
         engine.set_sky(true);
         engine.set_immediate_loading(true);
         engine.set_background(BACKGROUND[0], BACKGROUND[1], BACKGROUND[2]);

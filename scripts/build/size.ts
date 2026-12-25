@@ -333,7 +333,10 @@ export const BUDGETS = {
   // 539.5 the tables as bytes read in one pass (`data/defense/symbols.bin`, 2.3 MB raw, 302 KB gzipped, and
   //      `glyphs.bin`, 40 KB gzipped), serde_json gone from the module: 513.8 KB measured (2752 KB raw); done for
   //      the first symbol's time (natively 8.1 ms before, 1.6 ms after), the bytes come with it          -36.2
-  'isard_military_symbols_bg.wasm': 539.5,
+  // 580.2 a symbol's fields written around its frame (`symbols/amplifiers.rs`): serde_json back in the module to read
+  //      them (a JSON object, as the layer's provider is given them), the widths milsymbol counts per character in
+  //      the tables: 552.6 KB measured (2837 KB raw)                                                     +40.7
+  'isard_military_symbols_bg.wasm': 580.2,
   /** The regrid module (bindings/regrid: a Web Mercator vector tile made from the tiles of a source in another grid by
    * `isard-layers::vector_tiles::regrid`), loaded by a basemap worker with the first such tile */
   // 90.0 set with the module (slice 13.5): 85.7 KB measured (the vector tiles' reader and writer, isard-geodesy's
@@ -422,7 +425,9 @@ export const BUDGETS = {
   //      module, not here (107.2 KB with them and serde_json), so that the first map compiles no more than before
   // 45.8 the minimap's view and outline there (slice 25.6, `isard_widgets::minimap`): 43.6 KB measured, +0.5 KB (two
   //      functions and their records; the coordinates' text went to the geodesy texts module instead)        +2.5
-  isard_map: 45.8,
+  // 49.0 the map's quality there (slice 27.7f, `isard_graphic_engine::streaming::quality`: its levels and 'auto'
+  //      kept by `MapModel`): 46.7 KB measured, +0.9 KB, budget measured + 5 %
+  isard_map: 49.0,
   /** The imagery module (bindings/imagery on crates/domain/layers' imagery: a drone video's KLV metadata read and its
    * cameras, the panoramas' walk), embedded in base64 in a module of the package and compiled at its first call, with
    * its bindings */

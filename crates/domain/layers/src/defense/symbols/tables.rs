@@ -63,10 +63,10 @@ impl Reader {
     }
 
     /// A file's head: its four letters, its version, its notice (skipped)
-    fn head(&mut self, letters: [u8; 4]) {
+    fn head(&mut self, letters: [u8; 4], version: u32) {
         assert_eq!(
             (self.take(4), self.u32()),
-            (&letters[..], 1),
+            (&letters[..], version),
             "the file the scripts write"
         );
 
@@ -297,6 +297,11 @@ pub(super) struct Tables {
     parts: Vec<(i32, i32, [Option<f64>; 4])>,
     pub letters: Letters,
     pub numbers: Numbers,
+    /// The width milsymbol counts for a character of a text amplifier, at a text size of 30, by its UTF-16 code
+    /// unit (a JavaScript string's character)
+    pub widths: HashMap<u16, f32>,
+    /// The width it counts for any other character
+    pub unknown_width: f32,
 }
 
 impl Tables {
@@ -348,7 +353,7 @@ pub(super) fn tables() -> &'static Tables {
             bytes: include_bytes!("../../../data/defense/symbols.bin"),
         };
 
-        reader.head(*b"ISMS");
+        reader.head(*b"ISMS", 2);
 
         let affiliations = reader.u8();
 
@@ -398,6 +403,8 @@ pub(super) fn tables() -> &'static Tables {
                 frame_rows: reader.frame_rows(),
                 modifiers: reader.modifiers::<3>(),
             },
+            widths: reader.table(|reader| (reader.u16(), reader.f32())),
+            unknown_width: reader.f32(),
         }
     })
 }
@@ -420,7 +427,7 @@ pub(super) fn font() -> &'static Font {
             kerning: reader.table(|reader| ((character(reader), character(reader)), reader.f32())),
         };
 
-        reader.head(*b"ISGL");
+        reader.head(*b"ISGL", 1);
 
         Font {
             units_per_em: reader.f32(),
