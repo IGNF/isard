@@ -20,6 +20,7 @@ use isard_graphic_engine::renderer::graph::Drawn;
 use isard_graphic_engine::renderer::ground::{Clock, Grid, Ground, Look};
 use isard_graphic_engine::renderer::images;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
+use isard_graphic_engine::renderer::overlay::DrapeStyle;
 use isard_graphic_engine::renderer::picking as pick;
 use isard_graphic_engine::renderer::projections::panorama::PanoramaImages;
 use isard_graphic_engine::renderer::projections::projectors::{ProjectorImage, SIDE};
@@ -385,6 +386,42 @@ fn blocks() {
     compare(&renderer, &view, &lists, "blocks-alone");
     // `isard-wgpu`'s `blocks_clipped`: cut by `CITY_CLIP`, the blocks' pipelines the cut variant
     compare_cut(&renderer, (&view, &city_clip(&view)), &lists, "blocks_clipped");
+}
+
+/// `isard-wgpu`'s `blocks_draped`: a raster layer draped on the blocks' roofs, then on every face
+#[test]
+fn blocks_draped() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let mut layers = [layer(gpu, center, &grid(), 30.0), layer(gpu, center, &TOWER, 40.0)];
+    let camera = camera();
+    let view = camera.view();
+    let raster = raster(gpu, &view, &ReliefTops::default());
+    let frame = Frame {
+        drape: Some(raster.pages()),
+        ..frame(gpu, (&camera, &view))
+    };
+
+    gpu.release();
+    for (all_faces, name) in [(false, "blocks-draped-roofs"), (true, "blocks-draped")] {
+        for layer in &mut layers {
+            layer.drape = Some(DrapeStyle {
+                raster: 0,
+                all_faces,
+                opacity: 1.0,
+            });
+            layer.prepare(&frame);
+        }
+
+        let lists: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
+
+        compare(&renderer, &view, &lists, name);
+    }
 }
 
 /// A picture of `projections` as the native host gives it: its pixels and its size

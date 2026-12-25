@@ -4216,6 +4216,12 @@ fn vector_style_raster_between() {
 
 /// A headless engine with the tests' raster layer, opaque, under what a test adds; none without an adapter
 fn engine_with_a_raster() -> Option<Engine> {
+    engine_with_a_raster_on(true).map(|(engine, _)| engine)
+}
+
+/// The same with the raster layer's id, the layer drawn on the ground or off it (`ground: false`: only on the 3D
+/// layers it is draped on)
+fn engine_with_a_raster_on(ground: bool) -> Option<(Engine, u32)> {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
@@ -4226,7 +4232,7 @@ fn engine_with_a_raster() -> Option<Engine> {
     };
 
     serve(Rc::new(Server));
-    engine.add_raster(
+    let raster = engine.add_raster(
         TILES.to_owned(),
         None,
         Some(0),
@@ -4235,12 +4241,35 @@ fn engine_with_a_raster() -> Option<Engine> {
         1.0,
         None,
         None,
-        None,
+        Some(ground),
         None,
         None,
     );
 
-    Some(engine)
+    Some((engine, raster))
+}
+
+/// A raster layer off the ground draped on `blocks_alone`'s blocks (`setDrape`): on their roofs, the walls keeping their
+/// colors, then on every face, the raster stretched down the walls. `isard-metal` draws the same (its `blocks_draped`)
+#[test]
+fn blocks_draped() {
+    let Some((mut engine, raster)) = engine_with_a_raster_on(false) else {
+        return;
+    };
+    let center = mercator_center();
+    let blocks = [
+        add_blocks(&mut engine, center, &blocks_grid(), 30.0),
+        add_blocks(&mut engine, center, &TOWER, 40.0),
+    ];
+
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    for (all_faces, name) in [(false, "blocks-draped-roofs"), (true, "blocks-draped")] {
+        for id in blocks {
+            engine.set_drape(id, Some(raster), all_faces, 1.0);
+        }
+        draw_loaded(&mut engine);
+        compare(name, &engine.read_frame().expect("a headless frame read back"));
+    }
 }
 
 /// Two squares of a vector style, an orange one then a blue one over it, as `add_vector_fills` takes them
