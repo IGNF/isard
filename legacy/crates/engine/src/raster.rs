@@ -692,8 +692,12 @@ impl<C> RasterSource<C> {
         });
     }
 
-    /// Shows the layer within the mask's polygons only, or outside them (None: everywhere); its tiles loaded again
+    /// Shows the layer within the mask's polygons only, or outside them (None: everywhere); its tiles loaded again,
+    /// unless it had no such mask and has none still
     pub fn set_mask(&mut self, mask: Option<Mask>) {
+        if self.mask.is_none() && mask.is_none() {
+            return;
+        }
         self.mask = mask;
         self.abort_requests();
         self.tiles.masks_mut().clear();
@@ -947,8 +951,8 @@ mod tests {
     use isard_map::camera::tiles::ReliefTops;
     use isard_rhi::memory::Numbers;
 
-    #[test]
-    fn the_answer_to_a_request_cancelled_does_not_fail_the_new_one() {
+    /// A raster layer on the ground, none of its tiles loaded
+    fn source() -> RasterSource<()> {
         let options = RasterOptions {
             url: "https://tiles.test/{z}/{x}/{y}.png".into(),
             min_z: 0,
@@ -968,7 +972,25 @@ mod tests {
             saturation: 1.0,
             clip: UNCLIPPED,
         };
-        let mut source = RasterSource::<()>::new(&Numbers::default(), options, look);
+
+        RasterSource::new(&Numbers::default(), options, look)
+    }
+
+    #[test]
+    fn a_layer_without_a_mask_of_polygons_keeps_its_tiles_when_told_it_has_none() {
+        let mut source = source();
+        let loaded = GroundSource::pool(&source).generation();
+
+        source.set_mask(None);
+        assert_eq!(GroundSource::pool(&source).generation(), loaded);
+
+        source.set_mask(Some(Mask::new(&[0.0, 0.0, 1.0, 0.0, 1.0, 1.0], &[3], &[1], false)));
+        assert_ne!(GroundSource::pool(&source).generation(), loaded, "its tiles cut again");
+    }
+
+    #[test]
+    fn the_answer_to_a_request_cancelled_does_not_fail_the_new_one() {
+        let mut source = source();
         let mut camera = Camera::new(2.35, 48.85, 12.0);
 
         (camera.width, camera.height) = (1280.0, 800.0);

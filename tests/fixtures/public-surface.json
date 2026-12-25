@@ -2878,6 +2878,7 @@
         "styled": "Promise<void>",
         "stylesSent": "number",
         "tileFailed": "(key: number) => void",
+        "wholeView": "boolean",
         "worksFor": "Layer | undefined"
       },
       "VectorLayerStyle": {

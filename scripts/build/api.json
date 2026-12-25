@@ -8218,7 +8218,7 @@
           "api": {
             "ts": "RasterMask"
           },
-          "doc": "Shown within polygons only, or outside them: on the ground and on what it is draped on (`setMask`; default\neverywhere); a mask of vector tiles or of another raster layer cuts it on the ground only",
+          "doc": "Shown within polygons only, or outside them: on the ground and on what it is draped on (`setMask`; default\neverywhere)",
           "name": "mask",
           "type": "Option<Page>"
         },

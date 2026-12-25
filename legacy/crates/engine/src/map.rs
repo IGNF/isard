@@ -845,11 +845,12 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
         else {
             return Vec::new();
         };
-        let sources = group
+        let sources: Vec<_> = group
             .iter()
-            .map(|&(_, source)| (GroundSource::max_z(source), GroundSource::tiles(source)));
+            .map(|&(_, source)| (GroundSource::max_z(source), GroundSource::tiles(source)))
+            .collect();
 
-        tiles_drawn(sources, if g == last { own } else { &[] }).map_or_else(Vec::new, |(_, tiles)| tiles.to_vec())
+        tiles_drawn(&sources, if g == last { own } else { &[] }).map_or_else(Vec::new, |(_, tiles)| tiles.to_vec())
     }
 
     /// Records the draws of consecutive raster layers `slots` (each with its id), prepared already, over the relief: one

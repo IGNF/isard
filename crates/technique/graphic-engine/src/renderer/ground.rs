@@ -8,7 +8,7 @@
 //! (`upload`) and draws them in the frame's order (`Material::Ground`, `Bindings` of `group`): a buffer written during
 //! a frame holds its last content for every draw of it.
 
-use crate::renderer::draping::{ComposedPages, Overlaid, PageLayer, PageMask};
+use crate::renderer::draping::{Colors, ComposedPages, Overlaid, PageLayer, PageMask};
 use crate::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources};
 use crate::renderer::material::INSTANCE;
 use crate::renderer::pages::{Pool, Sample, Tile, bounds};
@@ -508,7 +508,7 @@ impl Ground {
         let pages = &mut self.composed[group];
 
         pages.unbounded = true;
-        pages.straight = true;
+        pages.colors = Colors::Straight;
         for tile in tiles {
             // A draped tile shows at once, with no fade
             let sample = Sample {
@@ -583,7 +583,8 @@ impl Ground {
         overlaid: Option<(&Overlaid, &[Tile])>,
     ) -> Option<usize> {
         let own = overlaid.map_or(&[][..], |(_, own)| own);
-        let (base, shown) = tiles_drawn(sources.iter().map(|s| (s.max_z(), s.tiles())), own)?;
+        let levels: Vec<_> = sources.iter().map(|s| (s.max_z(), s.tiles())).collect();
+        let (base, shown) = tiles_drawn(&levels, own)?;
         let mut tiles = shown.to_vec();
         let slots = base.map_or_else(
             || tiles.len().next_power_of_two().max(OVERLAID_SLOTS),
@@ -698,7 +699,7 @@ impl Ground {
             }
         }
         self.composed[group].unbounded = self.one_frame;
-        self.composed[group].straight = false;
+        self.composed[group].colors = Colors::Premultiplied;
         self.groups += 1;
 
         Some(group)
@@ -870,17 +871,14 @@ fn runs<T>(items: &[T], keep: impl Fn(&T) -> bool) -> Vec<Range<u32>> {
 /// the group where the first starts deeper (a region's) than the view. The ground's `own` tiles, given under what layers
 /// draw into the pages, where the sources stop short of the view's level: a page of a source's deepest tile, enlarged,
 /// would blur the fills and lines drawn into it. None when there is no tile to draw
-pub fn tiles_drawn<'a>(
-    sources: impl Iterator<Item = (u8, &'a [Tile])> + Clone,
-    own: &'a [Tile],
-) -> Option<(Option<usize>, &'a [Tile])> {
+pub fn tiles_drawn<'a>(sources: &[(u8, &'a [Tile])], own: &'a [Tile]) -> Option<(Option<usize>, &'a [Tile])> {
     let deepest = |tiles: &[Tile]| tiles.iter().map(|tile| tile.0).max();
     let base = finest(
         sources
-            .clone()
-            .map(|(max_z, tiles)| (!tiles.is_empty()).then_some(max_z)),
+            .iter()
+            .map(|&(max_z, tiles)| (!tiles.is_empty()).then_some(max_z)),
     );
-    let tiles = base.and_then(|base| sources.clone().nth(base)).map(|(_, tiles)| tiles);
+    let tiles = base.map(|base| sources[base].1);
 
     match tiles {
         Some(tiles) if deepest(own) <= deepest(tiles) => Some((base, tiles)),
@@ -1062,15 +1060,12 @@ mod tests {
     #[test]
     fn the_ground_s_own_tiles_are_drawn_only_where_the_sources_stop_short() {
         let (deep, shallow, own) = ([(14, 8297, 5634)], [(12, 2074, 1408)], [(13, 4148, 2817)]);
-        let drawn = |own| tiles_drawn([(12, &shallow[..]), (14, &deep[..])].into_iter(), own);
+        let drawn = |own| tiles_drawn(&[(12, &shallow[..]), (14, &deep[..])], own);
 
         assert_eq!(drawn(&own), Some((Some(1), &deep[..])));
-        assert_eq!(
-            tiles_drawn([(12, &shallow[..])].into_iter(), &own),
-            Some((None, &own[..]))
-        );
-        assert_eq!(tiles_drawn([(12, &[][..])].into_iter(), &own), Some((None, &own[..])));
-        assert_eq!(tiles_drawn(std::iter::empty(), &[]), None);
+        assert_eq!(tiles_drawn(&[(12, &shallow[..])], &own), Some((None, &own[..])));
+        assert_eq!(tiles_drawn(&[(12, &[][..])], &own), Some((None, &own[..])));
+        assert_eq!(tiles_drawn(&[], &[]), None);
     }
 
     #[test]
