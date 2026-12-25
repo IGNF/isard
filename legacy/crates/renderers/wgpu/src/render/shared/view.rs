@@ -1,7 +1,7 @@
 //! The view of the frame as the pipelines read it (group 0 of the ground and the layers): written once a frame
 
-use isard_graphic_engine::renderer::view::ViewUniforms;
 pub use isard_graphic_engine::renderer::view::{Clip, NO_CLIP};
+use isard_graphic_engine::renderer::view::{Uniforms as _, ViewUniforms};
 use isard_rhi::memory::Buffer;
 use isard_rhi::wgpu::memory::Memory;
 
@@ -85,6 +85,6 @@ pub fn write_as(
     queue.write_buffer(
         buffer,
         0,
-        bytemuck::bytes_of(&isard_map::camera::view_uniforms(view, (ordinal, off_camera), clip)),
+        bytemuck::bytes_of(&view.uniforms((ordinal, off_camera), clip)),
     );
 }

@@ -1,10 +1,14 @@
 //! The feature layers' draw lists (circles, lines, fills: `isard_layers::feature_layers`) against their
 //! characterization (`tests/fixtures/feature-draws.json`, recorded once on the lists the scene's layers made before
-//! they moved to the target): the scenes of the native tests (`isard_test_scenes`), close and spread over kilometres so that some of
+//! they moved to the target): the native tests' scenes, close and spread over kilometres so that some of
 //! their squares are out of view, on flat ground and over a relief, opaque and translucent, a line in space, lines
 //! sorted by their parts, fills of one color and of several, picked. The fixture stays at the root of `tests/fixtures`
-//! as `vector-draws.json` does: it must outlive `legacy/crates/scene`. The test stays here while the scenes it draws
-//! are the former base's (`isard_test_scenes`, which no crate of `crates/` may read), then moves to `isard-layers`. `ISARD_RECORD_FEATURE_DRAWS=1` records it again.
+//! as `vector-draws.json` does: it must outlive `legacy/crates/scene`.
+//! The test is here for the scenes it shares with the pictures (`tests/scenes/`). `ISARD_RECORD_FEATURE_DRAWS=1` records
+//! the fixture again.
+
+#[expect(dead_code, reason = "the scenes are shared: it draws the feature layers alone")]
+mod scenes;
 
 use glam::DVec2;
 use isard_graphic_engine::renderer::draw::DrawList;
@@ -21,9 +25,10 @@ use isard_map::camera::visible::layer_camera;
 use isard_map::camera::{Camera, View};
 use isard_map::ground::kept::{KEPT_SIDE, KeptAltitudes, KeptTile, RANGE_CELLS};
 use isard_rhi::memory::{ArrayFormat, Gpu, Numbers, Object};
-use isard_test_scenes::{
-    CENTER, FILL_COLORS, FILL_POLYGONS, HEIGHT, LINES, RELIEF_POLYGON, SPACE_LINE, WIDTH, WORLD_METRES, circle_points,
-    circle_style, fill_geometry, fill_style, line_geometry, line_style, mercator_center,
+use scenes::comparison::{CENTER, HEIGHT, WIDTH};
+use scenes::{
+    FILL_COLORS, FILL_POLYGONS, LINES, RELIEF_POLYGON, SPACE_LINE, WORLD_METRES, circle_points, circle_style,
+    fill_geometry, fill_style, line_geometry, line_style, mercator_center,
 };
 use serde_json::{Value as Json, json};
 
@@ -383,7 +388,7 @@ fn cases() -> Json {
 
 #[test]
 fn the_feature_layers_list_their_recorded_draws() {
-    let path = format!("{}/../../../{FIXTURE}", env!("CARGO_MANIFEST_DIR"));
+    let path = format!("{}/../../{FIXTURE}", env!("CARGO_MANIFEST_DIR"));
     let cases = cases();
 
     if std::env::var_os("ISARD_RECORD_FEATURE_DRAWS").is_some() {

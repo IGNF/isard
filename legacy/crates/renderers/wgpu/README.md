@@ -1,7 +1,7 @@
 # isard-wgpu
 
 isard's engine on WebGPU, compiled to WebAssembly (`isard_webgpu_bg.wasm`). Built natively too, through Vulkan, Metal
-or DirectX 12 (`libisard_wgpu`; `Engine::headless`: a frame drawn into a texture and read back, `tests/native.rs`; `Engine::windowed`: a window's
+or DirectX 12 (`libisard_wgpu`; `Engine::headless`: a frame drawn into a texture and read back, `apps/native/tests/wgpu.rs`; `Engine::windowed`: a window's
 surface, the native application [`apps/native`](../../../../apps/native/)): what it asks of its host is behind ports
 (`host`, the browser's in `host::web`, the native one in `host::native`, its `Images` (`isard_system::native::images`) answering later from the
 host's threads), and a native host moves the camera through the same methods as the page (`pan`, `zoom_at`, `rotate`,
@@ -76,12 +76,12 @@ flowchart TB
     draws of a material, their mesh and bindings by handle, their ranges, the passes it takes part in; `Layer::draws`)
     encodes nothing itself: `render::draw::encode` encodes its list in each pass (the defaults of `Layer::encode`,
     `encode_depth`, `encode_lights`, `encode_pick`) through the renderer (`isard_graphic_engine::renderer::encode`, as
-    `isard-metal`), each material's pipelines made on wgpu the first time it is drawn in a pass
+    on Metal), each material's pipelines made on wgpu the first time it is drawn in a pass
     (`isard_rhi::wgpu::encode::WgpuPipelines`, its groups' layouts read from its WGSL), each group made from its
     description (`isard_rhi::memory::Group`), its uniforms at the draw's dynamic offset (a vector style's sublayers);
     the frame's passes, what each reads and writes, in `isard_graphic_engine::renderer::graph`, the frame
     walked from its order (`graph::ORDER`, `engine::frame::encode`: a node at a time). The nodes the scene describes
-    come from its walk (`isard_graphic_engine::renderer::frame::walk`, as `isard-metal` draws them): the sun's map and the camera's depth
+    come from its walk (`isard_graphic_engine::renderer::frame::walk`, as Metal draws them): the sun's map and the camera's depth
     into the graph's targets (`isard_graphic_engine::renderer::frame::Targets`), the frame's lists in their order, the night's lights. What the scene
     does not describe yet stands in its place as the backend's part (`isard_graphic_engine::renderer::draw::Placeholder`: the relief's
     ground, a stack of rasters, a layer drawing through its hooks), the walk giving its place and its passes.
@@ -106,7 +106,7 @@ flowchart TB
 - Picking (`engine/picking/pick.rs`): `requestPick` draws the picking pass at once (`Layer::encode_pick`, the layer's ordinal
   in the view's group, `pick_color`; a batch's or tile's first handle in its anchor, `pick_base`) and copies its
   pixels into a buffer; `pollPick(id)` answers once it is mapped. `map.pick` and `pickFeature` are Promises. Fills on
-  the CPU (`Layer::pick_ground`). Pure parts in `isard_core::pick`.
+  the CPU (`Layer::pick_ground`). Pure parts in `isard_graphic_engine::renderer::picking`.
 - The decoding workers run the 3D Tiles module (`isard_tiles3d_bg.wasm`, `bindings/tiles3d` over `isard-layers`' `city::tiles3d::task`), not the
   engine: the engine takes what they decode. The tiles' loading state (`isard_graphic_engine::streaming::budgets`) and vertices
   (`isard_graphic_engine::renderer::meshes::vertices::points`) are shared there too.
@@ -145,7 +145,7 @@ flowchart TB
 - `pass`, `patch`, `class` and `from` are reserved words in WGSL too.
 - A switch of a pipeline (textured or not) as an `override` constant: branching on it is uniform, the samples and
   derivatives may follow it.
-- WebGPU has no `generateMipmap` (`render::shared::mips`); a compressed texture's first level must be a whole number of
+- WebGPU has no `generateMipmap` (`isard_rhi::wgpu::mips`, computed in the frame's encoder: `Memory::encode_mips`); a compressed texture's first level must be a whole number of
   blocks, its copies of whole blocks (`physical_size`).
 - `queue.write_buffer` goes through the page's transfer buffer to the GPU process: megabytes of it hold the main
   thread (`CommandBufferProxyImpl::WaitForToken` in a trace). A buffer's first content goes in at its creation
@@ -162,7 +162,8 @@ flowchart TB
   will be grouped under their names once the draw lists cover them (#501).
 - **What it uses.** Every pure crate: `isard-core`, `isard-geodesy`, and
   `isard-layers` (natively with their decoders: Draco, KTX2, LAZ, Brotli). No pure crate depends on it (`scripts/lint/dependency-rule.ts`).
-- **Cargo's layout.** `src/`: the code, its WGSL beside it, each module's unit tests inline at its end;
-  `tests/native.rs`: a frame drawn natively, headless, compared with its pictures in `data/native/`.
+- **Cargo's layout.** `src/`: the code, its WGSL beside it, each module's unit tests inline at its end.
+  Its frames drawn natively, headless, are compared with their pictures by the native application's tests
+  (`apps/native/tests/wgpu.rs`).
 
 The trades and the rules for the whole repository: [where the domain code lives](../../../../docs/contribute/domain.md).

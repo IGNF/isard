@@ -4,7 +4,7 @@
  * dependencies, but optional ones behind the features that build the former base's WebAssembly modules (`module`,
  * `js`; the target's crates have none, their module is a crate of `bindings/`); none of the engine's or the command
  * line's crates. Each pure crate's tree is read by `cargo tree` with every feature but those, for every target. The
- * backends besides wgpu (`isard-metal`, and `isard-rhi`'s `metal` feature) never reach wgpu: the second renderer proves
+ * backend besides wgpu (`isard-rhi`'s `metal` feature) never reaches wgpu: what it draws proves
  * the scene stands without it (#529); `isard-rhi` without a backend's feature is the interface alone, no GPU API in its
  * tree. And no crate of `crates/` (the target architecture) nor of `bindings/` (its WebAssembly modules) depends on
  * one of `legacy/` (the former base, frozen): the target is rebuilt from the decisions, not on the code it replaces,
@@ -31,20 +31,14 @@ const PURE = [
   'isard-scene',
 ];
 /** What they never depend on, but through the features below */
-const FORBIDDEN =
-  /^(wgpu(-.*)?|naga|web-sys|js-sys|wasm-bindgen(-.*)?|isard-wgpu|isard-metal|isard-tools|isard-native)$/;
-/**
- * The backends other than wgpu, each on its own API (#529: isard is not tied to one): never wgpu nor another
- * backend, so that what they draw proves the scene needs nothing of them
- */
-const BACKENDS = ['isard-metal'];
+const FORBIDDEN = /^(wgpu(-.*)?|naga|web-sys|js-sys|wasm-bindgen(-.*)?|isard-wgpu|isard-tools|isard-native)$/;
 /** The GPU interface: without a feature, no GPU API in its tree; with `metal` alone, no wgpu (`OTHER_BACKENDS`) */
 const RHI = 'isard-rhi';
 const GPU_API = /^(wgpu(-.*)?|naga|objc2(-.*)?|web-sys|js-sys|wasm-bindgen(-.*)?)$/;
 const OTHER_BACKENDS = /^(wgpu(-.*)?|isard-wgpu)$/;
-/** The engine both renderers drive: no GPU (its host may be a browser's: `host::web`) */
+/** The engine both backends' frames are prepared by: no GPU (its host may be a browser's: `host::web`) */
 const GPU_FREE = ['isard-engine'];
-const GPU = /^(wgpu(-.*)?|naga|isard-wgpu|isard-metal)$/;
+const GPU = /^(wgpu(-.*)?|naga|isard-wgpu)$/;
 /** The features that build a crate's module for the browser: they may bring wasm-bindgen and js-sys */
 const MODULE_FEATURES = new Set(['module', 'js']);
 
@@ -106,15 +100,6 @@ const problemsOf = async (name: string): Promise<string[]> => {
     .map((dep) => `${name} reaches ${dep} (\`cargo tree -p ${name} -i ${dep}\` says through what)`);
 
   return [...declared, ...reached];
-};
-
-/** What is wrong with a backend: wgpu or another backend in its tree */
-const backendProblemsOf = async (name: string): Promise<string[]> => {
-  const tree = await $`cargo tree -q -p ${name} -e normal,build --target all --prefix none`.cwd(root).quiet().text();
-
-  return [...new Set(tree.split('\n').map((line) => line.split(' ')[0] ?? ''))]
-    .filter((dep) => OTHER_BACKENDS.test(dep))
-    .map((dep) => `${name} reaches ${dep}: a backend stands on its own API (\`cargo tree -p ${name} -i ${dep}\`)`);
 };
 
 /** What is wrong with the GPU interface: a GPU API without a backend's feature, wgpu with Metal's alone */
@@ -260,7 +245,6 @@ const found = [
   ...levelProblems,
   ...browserProblems,
   ...(await Promise.all(PURE.map(problemsOf))).flat(),
-  ...(await Promise.all(BACKENDS.map(backendProblemsOf))).flat(),
   ...(await rhiProblems()),
   ...(await Promise.all(GPU_FREE.map(gpuProblemsOf))).flat(),
 ];
@@ -273,5 +257,5 @@ if (found.length > 0) {
   process.exit(1);
 }
 console.log(
-  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser (but their modules' features); ${GPU_FREE.join(', ')} free of the GPU; ${BACKENDS.join(', ')} and ${RHI}'s \`metal\` free of wgpu, ${RHI} alone free of any GPU API; crates/ and bindings/ free of legacy/, each level on those below it; the browser in crates/ only behind isard-system's \`web\` and ${RHI}'s \`wgpu\` features`,
+  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser (but their modules' features); ${GPU_FREE.join(', ')} free of the GPU; ${RHI}'s \`metal\` free of wgpu, ${RHI} alone free of any GPU API; crates/ and bindings/ free of legacy/, each level on those below it; the browser in crates/ only behind isard-system's \`web\` and ${RHI}'s \`wgpu\` features`,
 );

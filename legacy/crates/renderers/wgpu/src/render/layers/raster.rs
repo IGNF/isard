@@ -26,8 +26,9 @@ pub(crate) mod pass;
 pub use pass::RasterPass;
 pub(crate) use pass::empty;
 
-use isard_graphic_engine::renderer::ground::GroundSource;
+use isard_graphic_engine::renderer::ground::{self, GroundSource};
 use isard_layers::xyz::layer::DrawContext;
+use std::rc::Rc;
 
 /// A raster source on wgpu: the engine's (`isard_layers::xyz::layer`), its polar caps with it
 pub type RasterLayer = isard_layers::xyz::layer::RasterLayer<crate::host::Platform, caps::Caps>;
@@ -35,8 +36,8 @@ pub type RasterLayer = isard_layers::xyz::layer::RasterLayer<crate::host::Platfo
 /// A raster source's polar caps on wgpu (`caps::Caps`): where its grid reaches past Web Mercator's tiles
 pub trait SourceCaps {
     /// Its polar caps from its grid and URL, where its grid reaches past Web Mercator's tiles; else none, the globe's
-    /// color there
-    fn set_caps(&mut self, memory: &isard_rhi::wgpu::memory::Memory);
+    /// color there; drawn as instances of the ground's grid `tiles`
+    fn set_caps(&mut self, memory: &isard_rhi::wgpu::memory::Memory, tiles: Rc<ground::Grid>);
 
     /// Its polar caps to draw: on the ground, shown
     fn caps(&self) -> Option<&caps::Caps>;
@@ -49,13 +50,13 @@ pub trait SourceCaps {
 }
 
 impl SourceCaps for RasterLayer {
-    fn set_caps(&mut self, memory: &isard_rhi::wgpu::memory::Memory) {
+    fn set_caps(&mut self, memory: &isard_rhi::wgpu::memory::Memory, tiles: Rc<ground::Grid>) {
         let grid = self.options.grid.clone().filter(|grid| grid.reaches_caps());
         let url = self.options.url.clone();
 
         match (&mut self.caps, grid) {
             (Some(caps), Some(_)) => caps.set_url(url),
-            (caps, grid) => *caps = grid.and_then(|grid| caps::Caps::new(memory, grid, url).ok()),
+            (caps, grid) => *caps = grid.and_then(|grid| caps::Caps::new(memory, tiles, (grid, url)).ok()),
         }
     }
 
@@ -63,7 +64,7 @@ impl SourceCaps for RasterLayer {
         let look = self.look();
         let shows = self.options.ground && look.opacity > 0.0;
 
-        self.caps.as_ref().filter(|caps| shows && caps.ready.contains(&true))
+        self.caps.as_ref().filter(|caps| shows && caps.shows())
     }
 
     fn prepare_caps(&mut self, memory: &isard_rhi::wgpu::memory::Memory, ctx: &DrawContext) {
@@ -73,7 +74,7 @@ impl SourceCaps for RasterLayer {
             caps.prepare(
                 memory,
                 ctx.view.globe.factor,
-                [look.opacity, look.saturation],
+                (look.opacity, look.saturation),
                 ctx.redraw,
             );
         }

@@ -3,8 +3,8 @@
 
 #![cfg(any(feature = "wgpu", all(feature = "metal", target_vendor = "apple")))]
 
-use isard_rhi::encode::{Attachments, ColorFormat, Commands, Pipelines, RenderPass, TimedPart};
-use isard_rhi::memory::TargetFormat;
+use isard_rhi::encode::{Attachments, Backend, ColorFormat, Commands, Pipelines, RenderPass, TimedPart};
+use isard_rhi::memory::{Image, TargetFormat};
 use isard_rhi::pipeline::{Blend, Compare, Stencil, Step, Topology, Vertices, Winding};
 use isard_rhi::reflect::Reflected;
 
@@ -26,12 +26,14 @@ fn corner(i: u32, z: f32) -> vec4<f32> {
 @fragment fn white() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }
 @fragment fn yellow() -> @location(0) vec4<f32> { return vec4<f32>(1.0, 1.0, 0.0, 1.0); }";
 
-/// The pipelines of the test's draws: red, green and white, each pixel once; yellow behind what is drawn
+/// The pipelines of the test's draws: red, green and white, each pixel once; yellow behind what is drawn; red over the
+/// frame's output
 struct Draws<P: Pipelines> {
     red: P::Pipeline,
     green: P::Pipeline,
     white: P::Pipeline,
     yellow: P::Pipeline,
+    last: P::Pipeline,
 }
 
 impl<P: Pipelines> Draws<P> {
@@ -51,7 +53,7 @@ impl<P: Pipelines> Draws<P> {
             colors: true,
             blend: Blend::Replace,
         };
-        let pipeline = |step: &Step| {
+        let into = |step: &Step, attachments: Attachments<'_>| {
             pipelines
                 .pipeline(
                     &module,
@@ -61,15 +63,22 @@ impl<P: Pipelines> Draws<P> {
                         front: Winding::Counterclockwise,
                         cull: false,
                     },
-                    Attachments {
-                        colors: &[ColorFormat::Frame],
-                        depth: Some(TargetFormat::Depth),
-                        samples: 4,
-                    },
+                    attachments,
                     step,
                 )
                 .unwrap()
         };
+        let frame = Attachments {
+            colors: &[ColorFormat::Frame],
+            depth: Some(TargetFormat::Depth),
+            samples: 4,
+        };
+        let output = Attachments {
+            depth: None,
+            samples: 1,
+            ..frame
+        };
+        let pipeline = |step: &Step| into(step, frame);
 
         Self {
             red: pipeline(&once("red", true)),
@@ -81,6 +90,13 @@ impl<P: Pipelines> Draws<P> {
                 stencil: Stencil::None,
                 ..once("yellow", false)
             }),
+            last: into(
+                &Step {
+                    stencil: Stencil::None,
+                    ..once("red", false)
+                },
+                output,
+            ),
         }
     }
 
@@ -120,6 +136,31 @@ impl<P: Pipelines> Draws<P> {
     }
 }
 
+/// The frame drawn into an image, then red over the left half of its output; the image
+fn into_an_image<'f, B: Backend>(backend: &'f B, output: B::Output<'f>) -> Image {
+    let draws = Draws::new(backend.pipelines());
+    let image = backend.frame_image();
+    let mut commands = backend.begin(output).unwrap().unwrap();
+
+    commands.frame_into(&image).unwrap();
+    draws.frame(&mut commands, false);
+    commands
+        .output_pass(|pass| draw(pass, &draws.last, Some([0, 0, SIDE / 2, SIDE])))
+        .unwrap();
+    backend.submit(commands).unwrap();
+
+    image
+}
+
+/// The output of `into_an_image` (RGBA8) holds what its last pass drew alone
+fn assert_last_alone(output: &[u8]) {
+    for (k, pixel) in output.as_chunks::<4>().0.iter().enumerate() {
+        let left = k % (SIDE as usize) < SIDE as usize / 2;
+
+        assert_eq!(*pixel, if left { [255, 0, 0, 255] } else { [0; 4] }, "pixel {k}");
+    }
+}
+
 /// The triangle drawn with `pipeline`, within `scissor`
 fn draw<P: Pipelines>(pass: &mut impl RenderPass<P>, pipeline: &P::Pipeline, scissor: Option<[u32; 4]>) {
     pass.scissor(scissor);
@@ -145,7 +186,6 @@ fn assert_drawn(picture: &[u8]) {
 #[cfg(feature = "wgpu")]
 mod on_wgpu {
     use super::*;
-    use isard_rhi::encode::Backend;
     use isard_rhi::wgpu::device::Device;
     use isard_rhi::wgpu::frame::{Output, Wgpu};
     use std::task::{Context, Poll, Waker};
@@ -211,6 +251,16 @@ mod on_wgpu {
     }
 
     #[test]
+    fn a_frame_drawn_into_an_image_leaves_its_output_to_the_last_pass() {
+        let Some(backend) = backend() else {
+            return;
+        };
+
+        into_an_image(&backend, Output::Target);
+        assert_last_alone(&backend.device.read_target().unwrap());
+    }
+
+    #[test]
     fn a_frame_measured_is_drawn_in_a_pass_a_part() {
         let Some(mut backend) = backend() else {
             return;
@@ -238,48 +288,65 @@ mod on_wgpu {
 #[cfg(all(feature = "metal", target_vendor = "apple"))]
 mod on_metal {
     use super::*;
-    use isard_rhi::memory::Gpu;
-    use isard_rhi::metal::device::Device;
-    use isard_rhi::metal::encode::{COLOR, Defaults, MetalCommands, MetalPipelines, texture};
-    use isard_rhi::metal::memory::Memory;
-    use isard_rhi::metal::pipeline::DEPTH;
-    use objc2_metal::{MTLCommandBuffer, MTLCommandQueue, MTLTextureType, MTLTextureUsage};
+    use isard_rhi::metal::frame::{Metal, Output};
 
     #[test]
     fn a_frame_is_drawn_the_same_in_one_pass_or_two() {
-        let Some(device) = Device::new() else {
+        let Some(backend) = Metal::headless((SIDE, SIDE)) else {
             eprintln!("no Metal device");
             return;
         };
-        let queue = device.queue();
-        let memory = Memory::new(&device, &queue);
-        let defaults = Defaults::new(device.metal()).unwrap();
-        let draws = Draws::new(&MetalPipelines {
-            device: device.clone(),
-            frame: COLOR,
-        });
-        let target = MTLTextureUsage::RenderTarget;
-        let made = |format, kind, samples| texture(device.metal(), (format, kind, target), (SIDE, SIDE), samples);
-        let samples = made(COLOR, MTLTextureType::Type2DMultisample, 4);
-        let resolved = made(COLOR, MTLTextureType::Type2D, 1);
-        let depth = made(DEPTH, MTLTextureType::Type2DMultisample, 4);
-        let picture = memory.keep(resolved.clone());
+        let draws = Draws::new(backend.pipelines());
 
         for measured in [false, true] {
-            let commands = queue.commandBuffer().unwrap();
-            let objects = memory.objects();
-            let mut frame = MetalCommands::new(&commands, (&objects, &defaults))
-                .into_frame([&samples, &resolved, &depth], (SIDE, SIDE));
+            let mut commands = backend.begin(Output::Target).unwrap().unwrap();
 
-            draws.frame(&mut frame, measured);
-            drop(objects);
-
-            let read = memory.read(&picture, (0, 0, SIDE, SIDE));
-
-            memory.encode_reads(&commands);
-            commands.commit();
-            commands.waitUntilCompleted();
-            assert_drawn(&memory.take(&read).unwrap().unwrap());
+            draws.frame(&mut commands, measured);
+            backend.submit(commands).unwrap();
+            assert_drawn(&backend.read_target().unwrap());
         }
+    }
+
+    #[test]
+    fn a_frame_drawn_into_an_image_leaves_its_output_to_the_last_pass() {
+        let Some(backend) = Metal::headless((SIDE, SIDE)) else {
+            eprintln!("no Metal device");
+            return;
+        };
+        let image = into_an_image(&backend, Output::Target);
+
+        assert_last_alone(&backend.read_target().unwrap());
+
+        let drawn = backend.memory().read(&image, (0, 0, SIDE, SIDE));
+
+        backend.submit(backend.commands().unwrap()).unwrap();
+        backend.finish().unwrap();
+        assert_drawn(&backend.memory().take(&drawn).unwrap().unwrap());
+    }
+
+    #[test]
+    fn the_frames_are_timed_once_asked_for() {
+        let Some(backend) = Metal::headless((SIDE, SIDE)) else {
+            eprintln!("no Metal device");
+            return;
+        };
+        let draws = Draws::new(backend.pipelines());
+        let frame = || {
+            let mut commands = backend.begin(Output::Target).unwrap().unwrap();
+
+            draws.frame(&mut commands, false);
+            backend.submit(commands).unwrap();
+            backend.finish().unwrap();
+        };
+
+        frame();
+        assert_eq!(backend.time(), None);
+        backend.set_timed(true);
+        frame();
+
+        let (number, ms) = backend.time().unwrap();
+
+        assert_eq!(number, 1);
+        assert!((0.0..1000.0).contains(&ms), "{ms}");
     }
 }

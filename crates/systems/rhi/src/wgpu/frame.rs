@@ -70,6 +70,12 @@ impl Wgpu {
         !on || self.timing.is_some()
     }
 
+    fn encoder(&self, label: &str) -> wgpu::CommandEncoder {
+        self.device
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(label) })
+    }
+
     /// The last frame measured: its number, its parts and their time (ms)
     #[must_use]
     pub fn times(&self) -> Option<(u64, Vec<(TimedPart, f64)>)> {
@@ -127,8 +133,28 @@ impl Backend for Wgpu {
         &self.pipelines
     }
 
+    fn size(&self) -> (u32, u32) {
+        self.device.size()
+    }
+
+    fn samples(&self) -> u32 {
+        self.device.samples
+    }
+
     fn resize_frame(&mut self, size: (u32, u32)) {
         self.device.resize_frame(size);
+    }
+
+    fn frame_image(&self) -> Image {
+        self.memory.keep_image(self.device.frame_image())
+    }
+
+    fn commands(&self) -> Result<Self::Commands<'_>, String> {
+        Ok(WgpuCommands::owned(
+            self.encoder("commands"),
+            (&self.memory, &self.pipelines),
+            None,
+        ))
     }
 
     fn begin<'f>(&'f self, output: Output<'f>) -> Result<Option<Self::Commands<'f>>, String> {
@@ -139,11 +165,6 @@ impl Backend for Wgpu {
                 None => return Ok(None),
             },
         };
-        let encoder = self
-            .device
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
-
         if let Some(timing) = &self.timing {
             timing.poll(self.device.queue.get_timestamp_period());
         }
@@ -152,23 +173,24 @@ impl Backend for Wgpu {
         let frame = Frame {
             device: &self.device,
             stencil_clear: &self.stencil_clear.pipeline,
+            output: view.clone(),
             view,
             shown,
             parts: self.timing.as_ref().map(Timing::frame),
             whole: false,
         };
 
-        Ok(Some(WgpuCommands::of_frame(
-            encoder,
+        Ok(Some(WgpuCommands::owned(
+            self.encoder("frame"),
             (&self.memory, &self.pipelines),
-            frame,
+            Some(frame),
         )))
     }
 
     fn submit(&self, commands: Self::Commands<'_>) -> Result<(), String> {
         let WgpuCommands { mut encoder, frame, .. } = commands;
-        let frame = frame.ok_or("commands that are not a frame's")?;
-        let timing = self.timing.as_ref().zip(frame.parts);
+        let (shown, parts) = frame.map_or((None, None), |frame| (frame.shown, frame.parts));
+        let timing = self.timing.as_ref().zip(parts);
         let times = timing.and_then(|(timing, parts)| {
             let times = timing.finish(&self.device.device, &mut encoder, (self.frames.get(), parts.parts))?;
 
@@ -181,7 +203,7 @@ impl Backend for Wgpu {
         if let Some((timing, times)) = times {
             timing.map(&times);
         }
-        if let Some(shown) = frame.shown {
+        if let Some(shown) = shown {
             shown.present(&self.device.queue);
         }
 
@@ -193,8 +215,10 @@ impl Backend for Wgpu {
 pub(super) struct Frame<'f> {
     device: &'f Device,
     stencil_clear: &'f wgpu::RenderPipeline,
-    /// Its picture
+    /// Its picture: its output, or an image the page's effects read
     view: wgpu::TextureView,
+    /// Where it goes
+    output: wgpu::TextureView,
     /// The canvas's texture, shown once the frame is sent
     shown: Option<FrameTexture>,
     /// Its parts, when they are measured
@@ -206,6 +230,15 @@ pub(super) struct Frame<'f> {
 impl<'f> Frame<'f> {
     pub(super) fn size(&self) -> (u32, u32) {
         self.device.size()
+    }
+
+    /// Its own pass draws into `picture` from now on
+    pub(super) fn draw_into(&mut self, picture: wgpu::TextureView) {
+        self.view = picture;
+    }
+
+    pub(super) fn output(&self) -> &wgpu::TextureView {
+        &self.output
     }
 
     pub(super) fn stencil_clear(&self) -> &'f wgpu::RenderPipeline {

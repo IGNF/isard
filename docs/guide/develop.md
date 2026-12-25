@@ -17,8 +17,6 @@ legacy/crates/engine/           the map without a GPU: its camera's moves, its l
                                 behind ports (a browser's, a native app's)
 legacy/crates/renderers/wgpu/   the engine exported to JavaScript, on wgpu: the ground, the layers' page API (render/), picking,
                                 the passes; built for the web through WebGPU, and natively
-legacy/crates/renderers/metal/  the second renderer: the scene's lists on Metal without wgpu, compared with wgpu's pictures
-legacy/crates/renderers/scenes/ the scenes both renderers' tests draw, written once: their data and how two pictures compare
 apps/tools/                     the native command line `isard`: data prepared before the map (GeoJSON and GeoTIFF reprojected,
                                 heights, panorama attitudes), the projections checked against PROJ; each crate played on its own
                                 (a file inspected, the tiles a camera chooses, a layer's draw list)
@@ -92,8 +90,8 @@ packages/typescript/vite.js the Vite plugin (isard/vite)
 
 `crates/domain/geodesy`, `crates/domain/layers`, `legacy/crates/scene` and `crates/domain/analysis` have no GPU and no I/O: tested natively (the raster cache,
 the 3D Tiles state, the styles, the labels' placement are there); `legacy/crates/engine` has no GPU (its host behind ports, a
-browser's or a native app's); `legacy/crates/renderers/wgpu` is built for WebAssembly and natively, `legacy/crates/renderers/metal`
-natively on Apple's systems. The package's pure
+browser's or a native app's); `legacy/crates/renderers/wgpu` is built for WebAssembly and natively; `isard-rhi`'s
+Metal backend natively on Apple's systems. The package's pure
 modules (MVT, style expressions, colors, glyphs) are tested by `bun test`.
 
 ## Commands

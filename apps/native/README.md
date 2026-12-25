@@ -114,7 +114,8 @@ cargo run --release -p isard-native -- --basemap plan --center 4.35,49.11 --zoom
 ```
 
 On macOS, `--backend metal` draws the map on Metal without wgpu (#528): the engine without a GPU (`isard-engine`'s
-`Map`, its frame prepared there) drawn by `isard-metal` from the frame's graph into the window's `CAMetalLayer`: the
+`Map`, its frame prepared there) drawn by the graphic engine's renderer
+(`renderer::frame::nodes`, on `isard-rhi`'s Metal backend) from the frame's graph into the window's `CAMetalLayer`: the
 same map as through wgpu (the basemap over the relief, the sky and the globe, the buildings, the sun and its shadows,
 the night, the labels, 3D Tiles), the same gestures; `--screenshot`, `--profile` and `--fly` work there too.
 
@@ -237,3 +238,10 @@ The MVT reader is the browser's workers' too (`isard-layers::vector_tiles::mvt`,
 so is the cut of the polygons. The glyph reader and the shaping of a text are Rust versions of the SDK's
 (`cartography/glyphs.ts`), in the core: the browser's workers still run the TypeScript ones, until the labels' slice
 of the target ports them.
+
+## Its tests
+
+`tests/wgpu.rs` draws the native scenes headless through `isard-wgpu` and compares them with `data/pictures/`
+(`ISARD_NATIVE_UPDATE=1` writes them); `tests/metal.rs` draws the same scenes on Metal without wgpu, held to the same
+pictures; `tests/polar_caps.rs` the poles' images. The scenes are written once, in `tests/scenes/`. Without a GPU, they
+say so and pass.

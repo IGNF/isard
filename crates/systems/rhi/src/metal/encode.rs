@@ -8,7 +8,8 @@
 //! Systems level, Metal's side: it knows no layer, no material and no pass of the frame.
 
 use super::device::Device;
-use super::memory::{MetalTexture, Objects, pixel_format};
+use super::frame::Frame;
+use super::memory::{Memory, MetalTexture, Objects, pixel_format};
 use super::pipeline::{Pipeline, pipeline};
 use super::shaders::{Slot, TextureKind, Translated, translate, vertex_buffer};
 use crate::encode::{Attachments, ColorFormat, Commands, ComputePass, PassInto, Pipelines, RenderPass, TimedPart};
@@ -238,7 +239,7 @@ pub fn begin(
 }
 
 /// A render pass being recorded on Metal: its commands, its attachments, the encoder drawing into them, the memory's
-/// objects its groups name, what empty bindings take, its size (the scissor's), the draws recorded
+/// objects its groups name, what empty bindings take, its size (the scissor's)
 pub struct MetalPass<'a> {
     commands: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
     pass: Retained<MTLRenderPassDescriptor>,
@@ -246,8 +247,6 @@ pub struct MetalPass<'a> {
     objects: &'a Objects,
     defaults: &'a Defaults,
     size: (u32, u32),
-    /// The draw calls recorded
-    pub draws: u32,
     /// The primitive the pipeline set draws
     primitive: objc2_metal::MTLPrimitiveType,
 }
@@ -271,7 +270,6 @@ impl<'a> MetalPass<'a> {
             objects,
             defaults,
             size,
-            draws: 0,
             primitive: objc2_metal::MTLPrimitiveType::Triangle,
         })
     }
@@ -314,7 +312,6 @@ impl RenderPass<MetalPipelines> for MetalPass<'_> {
     }
 
     fn draw_indexed(&mut self, (indices, short): (&Buffer, bool), (first, end): (u32, u32), (base, count): (u32, u32)) {
-        self.draws += 1;
         // SAFETY: indices within the mesh's, instances as given
         unsafe {
             self.encoder
@@ -332,7 +329,6 @@ impl RenderPass<MetalPipelines> for MetalPass<'_> {
     }
 
     fn draw(&mut self, (first, end): (u32, u32), count: u32) {
-        self.draws += 1;
         // SAFETY: the instances bound, each the vertices given
         unsafe {
             self.encoder.drawPrimitives_vertexStart_vertexCount_instanceCount(
@@ -659,38 +655,51 @@ pub fn target_pass(
     pass
 }
 
-/// A frame's command buffer on Metal, its passes into targets of the memory begun on it
+/// A command buffer of Metal's, its passes begun on it
 pub struct MetalCommands<'e> {
-    commands: &'e Retained<ProtocolObject<dyn MTLCommandBuffer>>,
-    objects: &'e Objects,
+    pub(super) commands: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
+    memory: &'e Memory,
     defaults: &'e Defaults,
-    /// What the frame's own pass draws into (its samples, its picture, its depth) and its size; None for commands that
-    /// are not a frame's
-    frame: Option<([&'e MetalTexture; 3], (u32, u32))>,
+    /// What the frame's own pass draws into; None for commands that are not a frame's
+    pub(super) frame: Option<Frame<'e>>,
 }
 
 impl<'e> MetalCommands<'e> {
-    /// The passes of `commands`, their targets in `objects`, what a group leaves empty bound with `defaults`
-    #[must_use]
-    pub const fn new(
-        commands: &'e Retained<ProtocolObject<dyn MTLCommandBuffer>>,
-        (objects, defaults): (&'e Objects, &'e Defaults),
+    /// The passes of `commands`, their targets in `memory`, what a group leaves empty bound with `defaults`
+    pub(super) const fn new(
+        commands: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
+        (memory, defaults): (&'e Memory, &'e Defaults),
     ) -> Self {
         Self {
             commands,
-            objects,
+            memory,
             defaults,
             frame: None,
         }
     }
 
-    /// The same, a frame's of `size`: its own pass drawn into `samples` and `depth`, resolved into `picture`
-    #[must_use]
-    pub const fn into_frame(self, [samples, picture, depth]: [&'e MetalTexture; 3], size: (u32, u32)) -> Self {
+    /// The same, a `frame`'s
+    pub(super) fn of_frame(self, frame: Frame<'e>) -> Self {
         Self {
-            frame: Some(([samples, picture, depth], size)),
+            frame: Some(frame),
             ..self
         }
+    }
+
+    /// The pass `pass` into a target of `size`, drawn by `draw` then ended
+    fn draw<R>(
+        &self,
+        pass: Retained<MTLRenderPassDescriptor>,
+        size: (u32, u32),
+        draw: impl for<'p> FnOnce(&mut MetalPass<'p>) -> R,
+    ) -> Result<R, String> {
+        let objects = self.memory.objects();
+        let mut encoder = MetalPass::new(&self.commands, pass, (&objects, self.defaults), size)?;
+        let drawn = draw(&mut encoder);
+
+        encoder.end();
+
+        Ok(drawn)
     }
 }
 
@@ -732,6 +741,9 @@ impl MetalCommands<'_> {
     }
 }
 
+/// What a frame's pass answers without one
+const NOT_A_FRAME: &str = "commands that are not a frame's";
+
 impl Commands<MetalPipelines> for MetalCommands<'_> {
     type Pass<'p> = MetalPass<'p>;
     type Compute<'p> = MetalCompute<'p>;
@@ -741,8 +753,9 @@ impl Commands<MetalPipelines> for MetalCommands<'_> {
         into: &PassInto<'_>,
         draw: impl for<'p> FnOnce(&mut MetalPass<'p>) -> R,
     ) -> Result<R, String> {
+        let objects = self.memory.objects();
         let texture = |image: &Image| {
-            self.objects
+            objects
                 .texture(image.object())
                 .ok_or_else(|| "a pass's target gone".to_owned())
         };
@@ -761,10 +774,8 @@ impl Commands<MetalPipelines> for MetalCommands<'_> {
             .or(depth.map(|(depth, _)| depth))
             .map_or((1, 1), |texture| (texture.width() as u32, texture.height() as u32));
         let pass = target_pass((&colors, into.layer, (into.load, into.keep_colors)), depth);
-        let mut encoder = MetalPass::new(self.commands, pass, (self.objects, self.defaults), size)?;
-        let drawn = draw(&mut encoder);
+        let drawn = self.draw(pass, size, draw)?;
 
-        encoder.end();
         if !into.mips.is_empty() {
             self.make_mips(&colors, into.mips)?;
         }
@@ -780,8 +791,8 @@ impl Commands<MetalPipelines> for MetalCommands<'_> {
         _timed: Option<TimedPart>,
         draw: impl for<'p> FnOnce(&mut MetalPass<'p>) -> R,
     ) -> Result<R, String> {
-        let ([samples, picture, depth], size) = self.frame.ok_or("a frame's pass without a frame begun")?;
-        let pass = frame_pass((samples, picture, depth), clear.unwrap_or_default());
+        let frame = self.frame.as_ref().ok_or(NOT_A_FRAME)?;
+        let pass = frame_pass((frame.samples, &frame.picture, frame.depth), clear.unwrap_or_default());
 
         if clear.is_none() {
             // SAFETY: attachment 0, which every render pass has
@@ -791,18 +802,34 @@ impl Commands<MetalPipelines> for MetalCommands<'_> {
             pass.depthAttachment().setLoadAction(MTLLoadAction::Load);
         }
 
-        let mut encoder = MetalPass::new(self.commands, pass, (self.objects, self.defaults), size)?;
-        let drawn = draw(&mut encoder);
+        self.draw(pass, frame.size, draw)
+    }
 
-        encoder.end();
+    fn frame_into(&mut self, picture: &Image) -> Result<(), String> {
+        let frame = self.frame.as_mut().ok_or(NOT_A_FRAME)?;
 
-        Ok(drawn)
+        frame.picture = self
+            .memory
+            .objects()
+            .texture(picture.object())
+            .map(Retained::from)
+            .ok_or("the frame's picture gone")?;
+
+        Ok(())
+    }
+
+    fn output_pass<R>(&mut self, draw: impl for<'p> FnOnce(&mut MetalPass<'p>) -> R) -> Result<R, String> {
+        let frame = self.frame.as_ref().ok_or(NOT_A_FRAME)?;
+        let pass = target_pass((&[&*frame.output], 0, (false, true)), None);
+
+        self.draw(pass, frame.size, draw)
     }
 
     fn compute<R>(&mut self, dispatch: impl for<'p> FnOnce(&mut MetalCompute<'p>) -> R) -> Result<R, String> {
+        let objects = self.memory.objects();
         let mut pass = MetalCompute {
             encoder: self.commands.computeCommandEncoder().ok_or("a compute encoder")?,
-            objects: self.objects,
+            objects: &objects,
             defaults: self.defaults,
             workgroup: [1; 3],
             sizes: Vec::new(),

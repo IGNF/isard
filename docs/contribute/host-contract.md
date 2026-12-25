@@ -1,7 +1,7 @@
 # The host contract (draft)
 
 What a renderer, or a host's own 3D engine, implements to draw isard's scene: the contract `isard-wgpu` and
-`isard-metal` already follow, written down, and what it lacks before another engine (a three.js application, say)
+the renderer on Metal already follow, written down, and what it lacks before another engine (a three.js application, say)
 can take it. A draft: its open questions are at the end ([#538](https://github.com/IGNF/isard/issues/538)).
 
 ## Why
@@ -15,7 +15,7 @@ Two levels for a host, both kept possible:
 
 1. **Data**: the core's computations alone (tiles' meshes, buildings' blocks, labels placed, the relief, the
    projections), drawn by the host with its own materials. The loosest coupling; the host rewrites the look.
-2. **Draw lists**: the host implements this contract, as `isard-metal` does: isard's pictures, the host a thin layer.
+2. **Draw lists**: the host implements this contract, as the renderer on Metal does: isard's pictures, the host a thin layer.
 
 **Not the custom layers.** [`addCustomLayer` and `isard/three`](../layers/custom) are the other way round: a three.js
 scene (or raw WebGPU or WebGL) drawn inside isard's frame, at its place among the layers. This page is about isard's

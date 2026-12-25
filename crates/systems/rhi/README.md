@@ -16,13 +16,21 @@ cargo test -p isard-rhi --all-features   # the memory's handles and tables; on a
 | `encode` | a render pass as the renderer records it on any backend: the pipelines a module's steps make (`Pipelines`: a module from its WGSL and overrides, a step's pipeline into its `Attachments`), the commands of a pass (`RenderPass`: a pipeline, a group bound, vertex buffers, draws, the stencil's reference and its clearing, a scissor cut to the target by one rule for every backend: a layer's columns, the picking pass's block) |
 | `pipeline` | a pipeline's description: its vertex buffers and attributes (`Vertices`, `VertexBuffer`, `Attribute`, `Format`, `Rate`), how they make triangles (`Topology`, `Winding`), each step's entry points, depth test and write, stencil and blending (`Step`, `Compare`, `Stencil`, `Blend`) |
 | `wgpu` (feature `wgpu`) | `device`: the adapter, the device and its queue, the frame's target (a canvas, a window, a texture of its own), its depth and samples; `memory`: the memory port on wgpu, the groups binding its objects kept by what they bind, the reads mapped back (`Mapped`); `pipeline`: a description as wgpu's states; `table`, `mips`: the tables' textures, mipmaps drawn on the GPU; `encode`: `encode`'s traits on wgpu (`WgpuPipelines`: a module's groups' layouts read from its WGSL by naga, its uniforms at a dynamic offset; `WgpuPass`: a group made once and kept by the memory, not bound again while it stays the same) |
-| `metal` (feature `metal`) | `shaders`: the WGSL translated to the Metal Shading Language by naga, each resource given a slot of its kind; on Apple's systems, `device` (the system's device, a module compiled), `encode` (`encode`'s traits on Metal: `MetalPipelines`, `MetalPass`, the samplers and empty textures a group leaving a binding empty takes: `Defaults`), `memory` (the memory port on Metal) and `pipeline` (a description as Metal's states) |
+| `metal` (feature `metal`) | `shaders`: the WGSL translated to the Metal Shading Language by naga, each resource given a slot of its kind; on Apple's systems, `device` (the system's device, a module compiled), `encode` (`encode`'s traits on Metal: `MetalPipelines`, `MetalPass`, the samplers and empty textures a group leaving a binding empty takes: `Defaults`), `memory` (the memory port on Metal) `frame` (a frame begun and sent, `Metal`: its textures of 4 samples a pixel, resolved into a window's drawable or a texture read back, its time on the GPU) and `pipeline` (a description as Metal's states) |
 
 What it does not know: the layers, their materials (`isard-graphic-engine::renderer::material` says which material is
 drawn with which vertices and steps in which pass), the frame's graph and its passes, the WGSL itself
 (`isard-graphic-engine::shaders`). Who uses it: the renderer's draw lists (`isard-graphic-engine::renderer`), and
-today the former base's layers and renderers (`legacy/crates/scene`, `renderers/wgpu`, `renderers/metal`), which walk
-a frame's graph on each API until the renderer's frame function drives both backends.
+today the former base's layers and renderers (`legacy/crates/scene`, `renderers/wgpu`), which walks
+a frame's graph on wgpu itself until the renderer's frame function (`isard-graphic-engine::renderer::frame::nodes`,
+which drives Metal's already) drives it too.
+
+Pitfalls met on Metal:
+
+- a module reading a runtime-sized array's length (the splats' compute) takes a buffer of the storage buffers' sizes:
+  naga wants its slot (`sizes_buffer`), else the entry point is not written;
+- `unpack2x16float` needs naga's `SHADER_FLOAT16_IN_FLOAT32`, which Metal has natively (and wgpu gives every device);
+- without CoreGraphics linked, `MTLCreateSystemDefaultDevice` finds no device in a process with no window.
 
 The dependency rule (`scripts/lint/dependency-rule.ts`) holds it to this: without a feature, no GPU API in its tree;
 with `metal` alone, no wgpu (the second backend proves the renderer does not need wgpu, #529). Vulkan goes through

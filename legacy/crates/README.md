@@ -13,8 +13,7 @@ the two sides work together. The same domain computations also run natively, bef
 **Crates follow the layers, folders follow the trades.** Cargo enforces dependencies only between crates, so the
 boundaries that must hold for years are crate boundaries: the pure computation (`core`), the scene without a GPU (`scene`: the layers' state and draw lists),
 the map without a GPU (`engine`: its camera's moves, its layers and their loading within budgets, its host behind ports),
-the renderers gathered in `renderers/` (`renderers/wgpu`, `renderers/metal`: the only crates that know the GPU, each
-drawing the scene's lists). Within a crate, each trade has a folder named as it
+the renderer on wgpu (`renderers/wgpu`: the only one here that knows the GPU, drawing the scene's lists). Within a crate, each trade has a folder named as it
 is in the engine and in the SDK (`core/src/cartography/`, `core/src/city/`…). A trade gets a crate of its own only
 when it is loaded apart, for performance (`lidar`, `weather`, `tiles3d`: a WebAssembly module fetched only by the maps
 that use it), or owned by another team and kept self-contained (`geodesy`). The trades, the base and the rules:
@@ -34,9 +33,7 @@ flowchart TB
     lidar["<b>lidar</b><br/>COPC, EPT, Potree: octree, traversal, LAZ"]
     weather["<b>weather</b><br/>GRIB2 and NetCDF → grids,<br/>the flow layers' particles"]
   end
-  metal["<b>renderers/metal</b><br/>Metal without wgpu<br/><i>native</i>"]
   engine --> map
-  metal --> scene
   map --> scene
   scene --> core
   engine --> core
@@ -56,11 +53,9 @@ flowchart TB
 | [`renderers/wgpu`](renderers/wgpu/)     | `isard-wgpu`        | the engine exported to JavaScript, on wgpu (WebGPU): the ground, the layers, the passes, picking                                                                                                                                                                                      | yes                |
 | [`engine`](engine/)                     | `isard-engine`      | the map without a GPU, which every renderer drives: its camera and how it moves, its layers and their loading within the GPU's and the cache's budgets, the frame prepared in its order; a raster source's requests through its host (`isard_layers::xyz::host`)                 | through wgpu       |
 | [`scene`](scene/)                       | `isard-scene`       | what is left of the former scene (#529): the vector tiles' layer, its draw lists (slice 15)                                                                                                                                                             | no                 |
-| [`renderers/metal`](renderers/metal/)   | `isard-metal`       | the second renderer, Metal without wgpu (#529): the frame's graph walked on `isard-rhi`'s Metal backend, the scene's lists drawn from the same WGSL and material descriptions, compared with wgpu's pictures | no (native, Apple) |
-| [`renderers/scenes`](renderers/scenes/) | `isard-test-scenes` | the scenes the renderers' tests draw alike (their data, how two pictures are compared): a dev-dependency of the renderers                                                                                                                                                             | no (tests)         |
 
 `geodesy` depends on nothing of the others; the others on it for the domain; `weather`, `tiles3d` and `lidar` on
-`core`; `scene` on them; `engine` on `scene`; the renderers on `scene` (and `renderers/wgpu` on `engine`). Nothing
+`core`; `scene` on them; `engine` on `scene`; `renderers/wgpu` on `scene` and `engine`. Nothing
 depends on a renderer but the native application (`apps/native`, outside `legacy/crates/`: an application, not
 a layer), which opens the map in a window. Three classes, checked by `bun run lint` (`scripts/lint/dependency-rule.ts`):
 
@@ -68,10 +63,10 @@ a layer), which opens the map in a window. Three classes, checked by `bun run li
   features building their WebAssembly module), tested natively;
 - **without a GPU**: `engine`, generic over the host of its raster sources (`isard_layers::xyz::host::RasterHost`: the
   browser's in `renderers/wgpu`, the native one `isard_layers::xyz::native`);
-- **the renderers**: `renderers/wgpu`, and `renderers/metal`, which never depends on wgpu, so that what it draws proves
-  the scene needs nothing of it. Their GPU memory, pipelines and devices are the target's `isard-rhi` backends
+- **the renderer**: `renderers/wgpu`. Metal's is the graphic engine's (`renderer::frame::nodes`), without wgpu, so that
+  what it draws proves the scene needs nothing of it. Their GPU memory, pipelines and devices are the target's `isard-rhi` backends
   (`crates/systems/rhi`), their materials, draw lists and WGSL `isard-graphic-engine`'s; what stays here walks a
-  frame's graph on each API.
+  frame's graph on wgpu.
 
 ## The base and the crates loaded apart
 

@@ -12,9 +12,12 @@
 //! pass, the features' ids over the canvas. Not a `Material`: its module is the page's, one an effect.
 
 use super::view::matrix;
+use crate::shaders::reflected::VIEW_UNIFORMS;
 use glam::DMat4;
-use isard_rhi::memory::{Buffer, Gpu, Group, Object};
+use isard_rhi::encode::PassInto;
+use isard_rhi::memory::{Buffer, Gpu, Group, Image, Object};
 use isard_rhi::pipeline::{Blend, Compare, Stencil, Step};
+use isard_rhi::reflect::{Binding, Dimension, Reflected, Sample, Sampling};
 
 /// Numbers an effect gives its WGSL (`fx.values`), four a vec4
 pub const VALUES: usize = 4 * 12;
@@ -32,6 +35,43 @@ pub const STEP: Step = Step {
     colors: true,
     blend: Blend::Replace,
 };
+
+/// What an effect's module declares: the prelude's resources (`effects.wgsl`), all of them taken as read by the
+/// fragments, the page's code not being read
+#[must_use]
+pub fn reflected() -> Reflected {
+    let image = Binding::Texture(Sample::Float { filterable: true }, Dimension::D2);
+    let resources = vec![
+        (0, 0, Binding::Uniforms(VIEW_UNIFORMS)),
+        (1, 0, Binding::Uniforms(size_of::<EffectUniforms>() as u64)),
+        (1, 1, image),
+        (1, 2, image),
+        (1, 3, Binding::Sampler(Sampling::Linear)),
+        (1, 4, Binding::Uniform),
+        (1, 5, image),
+    ];
+
+    Reflected {
+        uses: vec![
+            (STEP.vertex.to_owned(), vec![false; resources.len()]),
+            (STEP.fragment.to_owned(), vec![true; resources.len()]),
+        ],
+        resources,
+    }
+}
+
+/// The pass of an effect into `image`, the next one's input
+#[must_use]
+pub const fn pass_into<'a>(image: &'a [&'a Image; 1]) -> PassInto<'a> {
+    PassInto {
+        colors: image,
+        layer: 0,
+        load: false,
+        keep_colors: true,
+        depth: None,
+        mips: &[],
+    }
+}
 
 /// An effect's uniforms, as `effects.wgsl` reads them
 #[repr(C)]

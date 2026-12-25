@@ -4,7 +4,7 @@
 > prepare each frame: their draws said in the renderer's draw lists (`isard_graphic_engine::renderer::draw`), what they
 > keep on the GPU held by handle through its memory port (`isard_rhi::memory`), their groups described
 > (`renderer::draw::Bindings`). A backend draws them:
-> `isard-wgpu` on WebGPU, `isard-metal` on Metal, another one (Vulkan, DirectX 12, a host's engine, #538) from the
+> `isard-wgpu` on WebGPU, the graphic engine's renderer on Metal, another one (Vulkan, DirectX 12, a host's engine, #538) from the
 > same lists. Nothing here names a graphics API, and the lint keeps it so
 > (`scripts/lint/dependency-rule.ts`): it imports the core, never wgpu, the browser or a renderer. The 3D
 > Tiles' draws and splats are the graphic engine's (`isard_graphic_engine::renderer::{tiles3d, splats}`), and so are

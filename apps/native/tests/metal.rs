@@ -2,18 +2,23 @@
 //! a translucent tower), `vector_blocks_alone` (a vector style's tiles: a fill, solid blocks with their windows, a
 //! translucent tower), no ground, no sun, and `raster_alone` (the ground: a raster layer over Web Mercator's plane, its
 //! tiles in a pool written as the host's images are copied in), made by the scene (`isard-scene`) into Metal's memory,
-//! prepared from the same camera, drawn by `isard-metal` from their draw lists, and compared with the pictures wgpu drew
-//! of them (`legacy/crates/renderers/wgpu/data/native/`) as the visual tests compare theirs. Without Metal (not an Apple system,
+//! prepared from the same camera, drawn on Metal from their draw lists, and compared with the pictures wgpu drew
+//! of them (`data/pictures/`) as the visual tests compare theirs. Without Metal (not an Apple system,
 //! no device), a test says so and passes.
 
 #![cfg(target_vendor = "apple")]
 
+#[expect(dead_code, reason = "the scenes are shared: some are drawn on wgpu alone")]
+mod scenes;
+
 use glam::{DVec2, DVec3};
 use isard_data::style::layer::{self, LayerRule, ZoomCurve, stops_of};
 use isard_graphic_engine::renderer::collisions;
+use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
 use isard_graphic_engine::renderer::draping::{AltitudeRange, Cut, MaskPages, PageMask};
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::effects::{EffectDraw, EffectFrame, Effects};
+use isard_graphic_engine::renderer::frame::nodes;
 use isard_graphic_engine::renderer::frame::{Scene, SceneAnalyses, SceneImages, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;
 use isard_graphic_engine::renderer::ground::{Clock, Grid, Ground, GroundSource, Look, OVERLAID_SIDE};
@@ -30,6 +35,7 @@ use isard_graphic_engine::renderer::tiles::{ReadyTile, UploadedTile};
 use isard_graphic_engine::renderer::tiles3d::{
     DrapeLook, FINEST, Look as TileLook, Ordered, SplatsInto, Tile, TileDraws, TilesFrame,
 };
+use isard_graphic_engine::renderer::view::Clip;
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::backdrop::{Backdrop, depth};
@@ -62,18 +68,72 @@ use isard_map::ground::kept::KeptAltitudes;
 use isard_map::ground::tiles::ground_view;
 use isard_map::map::layer::Layer as _;
 use isard_map::map::update::FrameLoading;
-use isard_metal::draw::Renderer;
-use isard_rhi::memory::{ArrayFormat, Gpu, ImageSource, TargetFormat};
+use isard_rhi::encode::Backend as _;
+use isard_rhi::memory::{ArrayFormat, Gpu, ImageSource, Read, TargetFormat};
+use isard_rhi::metal::frame::{Metal, Output};
 use isard_scene::Frame;
 use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile as VectorTile;
-use isard_test_scenes::*;
+use scenes::comparison::*;
+use scenes::*;
+use std::cell::RefCell;
 use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
 
 /// The frame's background where nothing is drawn (wgpu's, no ground)
 const CLEAR: [f64; 4] = [242.0 / 255.0, 242.0 / 255.0, 240.0 / 255.0, 1.0];
+
+/// The renderer on Metal, for pictures of the tests' size
+struct Renderer {
+    metal: Metal,
+    nodes: RefCell<nodes::Renderer<Metal>>,
+}
+
+impl Renderer {
+    /// None without Metal
+    fn new() -> Option<Self> {
+        Some(Self {
+            metal: Metal::headless((WIDTH, HEIGHT))?,
+            nodes: RefCell::default(),
+        })
+    }
+
+    fn memory(&self) -> &dyn Gpu {
+        self.metal.memory()
+    }
+
+    fn name(&self) -> String {
+        self.metal.device().name()
+    }
+
+    /// The nodes and the effects drawn, read back
+    fn draw_nodes(&self, nodes: &[Drawn<'_, View>], effects: &[EffectDraw<'_>]) -> Result<Vec<u8>, String> {
+        self.nodes
+            .borrow_mut()
+            .draw(&self.metal, (nodes, effects), CLEAR, Output::Target)?;
+
+        self.metal.read_target()
+    }
+
+    fn draw_off_frame(&self, nodes: &[Drawn<'_, View>]) -> Result<(), String> {
+        self.nodes.borrow_mut().draw_off_frame(&self.metal, nodes)
+    }
+
+    fn dispatch(&self, view: (&View, &Clip), lists: &[(&DispatchList, &dyn Dispatched)]) -> Result<(), String> {
+        self.nodes.borrow_mut().dispatch(&self.metal, view, lists)
+    }
+
+    fn pick(
+        &self,
+        view: &View,
+        lists: (Option<Listed<'_>>, &[Listed<'_>]),
+        size: (u32, u32),
+        block: &pick::Block,
+    ) -> Result<Read, String> {
+        self.nodes.borrow_mut().pick(&self.metal, view, lists, (size, block))
+    }
+}
 
 /// A block: its place east and north of the center (metres), its height (metres) and color
 type Block = ((f64, f64), f64, [f32; 4]);
@@ -172,7 +232,7 @@ fn decode_png(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
 
 /// wgpu's picture `name`, RGBA
 fn baseline(name: &str) -> Vec<u8> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../wgpu/data/native/{name}.png"));
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/pictures/{name}.png"));
     let mut reader = png::Decoder::new(std::io::Cursor::new(std::fs::read(&path).expect("wgpu's picture")))
         .read_info()
         .expect("a PNG");
@@ -341,7 +401,7 @@ fn compare_nodes(renderer: &Renderer, nodes: &[Drawn<'_, View>], name: &str) {
 /// The same, the page's `effects` drawn over the frame
 fn compare_with_effects(renderer: &Renderer, (nodes, effects): (&[Drawn<'_, View>], &[EffectDraw<'_>]), name: &str) {
     let drawn = renderer
-        .draw_nodes(nodes, effects, CLEAR, (WIDTH, HEIGHT))
+        .draw_nodes(nodes, effects)
         .unwrap_or_else(|e| panic!("drawn on {}: {e}", renderer.name()));
     let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("metal-{name}.png"));
 
@@ -1069,8 +1129,8 @@ fn vector_blocks_layer(gpu: &dyn Gpu) -> VectorLayer {
 /// `isard-wgpu`'s `frame_time` on Metal: the frame of `vector_blocks` at night (the raster, the vector style's fills
 /// and blocks, the sun's map, the camera's depth, the night and the lights), each prepared by the scene, walked from
 /// its graph and encoded, then drawn: its CPU time and whole time until the GPU is done, the median of
-/// `TIMED_FRAMES` (ms), the camera turned a little each frame as wgpu's. `cargo test --release -p isard-metal --test
-/// pictures -- --ignored --nocapture frame_time`
+/// `TIMED_FRAMES` (ms), the camera turned a little each frame as wgpu's. `cargo test --release -p isard-native --test
+/// metal -- --ignored --nocapture frame_time`
 #[test]
 #[ignore = "a timing, run on a quiet machine"]
 fn frame_time() {
@@ -1091,7 +1151,7 @@ fn frame_time() {
         .expect("the frame's targets");
 
     // The last frame at the native tests' bearing: the picture compared below
-    let mut drawn = (0, 0);
+    let mut passes = 0;
     let mut times: Vec<(f64, f64)> = (0..=2 * TIMED_FRAMES)
         .map(|k| {
             let mut camera = camera();
@@ -1146,19 +1206,27 @@ fn frame_time() {
                 images: SceneImages::default(),
                 clip: isard_graphic_engine::renderer::view::NO_CLIP,
             };
-            let prepared = start.elapsed().as_secs_f64() * 1000.0;
             let nodes = walk(&scene, &targets);
-            let time = renderer
-                .time_nodes(&nodes, &[], CLEAR, (WIDTH, HEIGHT))
+
+            renderer
+                .nodes
+                .borrow_mut()
+                .draw(&renderer.metal, (&nodes, &[]), CLEAR, Output::Target)
                 .expect("the frame drawn");
 
-            drawn = (time.passes, time.draws);
+            let sent = start.elapsed().as_secs_f64() * 1000.0;
+
+            renderer.metal.finish().expect("the GPU done");
+
+            let whole = start.elapsed().as_secs_f64() * 1000.0;
+
+            passes = nodes.len();
             if k == 2 * TIMED_FRAMES {
                 // What it drew: wgpu's picture of the same frame
                 compare_nodes(&renderer, &nodes, "vector-blocks-at-night");
             }
 
-            (prepared + time.cpu, prepared + time.whole)
+            (sent, whole)
         })
         .skip(TIMED_FRAMES)
         .collect();
@@ -1170,11 +1238,9 @@ fn frame_time() {
 
     let _ = writeln!(
         std::io::stdout(),
-        "Metal ({}): vector blocks at night ({} passes, {} draws, the picture wgpu's), CPU {cpu:.2} ms, whole frame \
+        "Metal ({}): vector blocks at night ({passes} passes, the picture wgpu's), CPU {cpu:.2} ms, whole frame \
          {whole:.2} ms (median of {TIMED_FRAMES}; the frame's textures kept)",
         renderer.name(),
-        drawn.0,
-        drawn.1
     );
 }
 
@@ -1898,7 +1964,7 @@ fn symbols() {
 }
 
 /// `isard-wgpu`'s `picking`: the same layers (volumes, lines on the ground, discs) picked by Metal's picking pass
-/// (`Renderer::pick`) at the same points, each answer as wgpu's (`data/native/picking.txt`)
+/// (`Renderer::pick`) at the same points, each answer as wgpu's (`data/pictures/picking.txt`)
 #[test]
 fn picking() {
     let Some(renderer) = Renderer::new() else {
@@ -2045,9 +2111,9 @@ fn read_back(gpu: &dyn Gpu, read: &isard_rhi::memory::Read) -> Vec<u8> {
     }
 }
 
-/// Compares Metal's picking answers with wgpu's (`data/native/<name>.txt`)
+/// Compares Metal's picking answers with wgpu's (`data/pictures/<name>.txt`)
 fn check_picks(name: &str, hits: &[Picked]) {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../wgpu/data/native/{name}.txt"));
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/pictures/{name}.txt"));
 
     assert_eq!(
         pick_lines(hits),
@@ -2153,7 +2219,7 @@ fn effect_ids() {
     compare_with_effects(&renderer, (&walk(&scene, &targets), &effects.draws(read)), "effect-ids");
 }
 
-/// `isard-wgpu`'s `models`: its file (`data/native/model.glb`) decoded here, its image made a mipmapped image of the
+/// `isard-wgpu`'s `models`: its file (`data/pictures/model.glb`) decoded here, its image made a mipmapped image of the
 /// GPU's memory, drawn from the engine's model layer (`isard_layers::city::models::layer`) at the same instances
 #[test]
 fn models() {
@@ -2163,7 +2229,7 @@ fn models() {
         return;
     };
     let gpu = renderer.memory();
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../wgpu/data/native/model.glb");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/pictures/model.glb");
     let bytes = std::fs::read(path).expect("wgpu's model");
     let mut mesh = isard_layers::city::models::file::decode(&bytes).expect("a model");
     let images = mesh
@@ -2247,7 +2313,7 @@ fn tileset_picture(name: &str, clip: bool, draped: bool) {
     };
     let gpu = renderer.memory();
     let node = root_tile(tileset_json().as_bytes(), TILESET_URL);
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../wgpu/data/native/model.glb");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/pictures/model.glb");
     let bytes = std::fs::read(path).expect("wgpu's model");
     let mesh =
         isard_layers::city::tiles3d::content::decode(&bytes, &node.transform, node.y_up, &[], &[]).expect("a tile");
@@ -2335,7 +2401,7 @@ fn tiles3d_ktx2() {
     };
     let gpu = renderer.memory();
     let node = root_tile(ktx2_tileset_json().as_bytes(), KTX2_TILESET_URL);
-    let bytes = include_bytes!("../../../../../crates/technique/graphic-engine/data/lille_ktx2.glb");
+    let bytes = include_bytes!("../../../crates/technique/graphic-engine/data/lille_ktx2.glb");
     let mesh =
         isard_layers::city::tiles3d::content::decode(bytes, &node.transform, node.y_up, &[], &[]).expect("a tile");
     let images = mesh
@@ -2392,7 +2458,7 @@ fn tiles3d_features() {
     };
     let gpu = renderer.memory();
     let node = root_tile(features_tileset_json().as_bytes(), FEATURES_TILESET_URL);
-    let bytes = include_bytes!("../../../../../crates/domain/layers/data/tiles3d/instancedWithBatchTable.i3dm");
+    let bytes = include_bytes!("../../../crates/domain/layers/data/tiles3d/instancedWithBatchTable.i3dm");
     let mesh = isard_layers::city::tiles3d::task::decode(bytes, &node.transform, node.y_up).expect("a tile");
     let images = mesh
         .images
@@ -3104,7 +3170,7 @@ fn raster_alone() {
 /// `isard-wgpu`'s `blocks_in_the_sun`: `blocks_alone`'s blocks over `raster_alone`'s raster, the sun casting their
 /// shadows (azimuth 220°, altitude 35°, opacity 0.6): the blocks' depth drawn from the sun into its map and from the
 /// camera, then the frame, the ground and the blocks, and the shadows multiplied into it (`isard_graphic_engine::renderer::shadows`), the
-/// passes of the frame's graph drawn by `isard-metal` in turn (`Renderer::draw_nodes`)
+/// passes of the frame's graph drawn on Metal in turn
 #[test]
 fn blocks_in_the_sun() {
     let Some(renderer) = Renderer::new() else {
@@ -3397,7 +3463,7 @@ fn depth_copy() {
     };
 
     renderer
-        .draw_nodes(&walk(&scene, &targets), &[], CLEAR, (WIDTH, HEIGHT))
+        .draw_nodes(&walk(&scene, &targets), &[])
         .unwrap_or_else(|e| panic!("drawn on {}: {e}", renderer.name()));
     drop(scene);
     copy.poll(gpu);

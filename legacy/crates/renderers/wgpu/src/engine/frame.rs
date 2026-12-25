@@ -502,6 +502,9 @@ impl Engine {
             .gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+
+        self.shared.memory.encode_mips(&mut encoder);
+
         let [r, g, b] = self.background.map(f64::from);
         let multisampled = self.gpu.msaa.is_some();
         // Timed, the frame is drawn in a pass a part: its samples and depth kept from one to the next
@@ -800,14 +803,18 @@ impl Engine {
                             crate::layer::encode_list(&mut pass, (list, resources), &encode);
                         }
                     }
-                    self.backdrop.draw_caps(
-                        pass.render(),
-                        (&self.shared, &self.grid),
-                        self.map.layers.iter().filter_map(|(_, slot)| match slot {
-                            Slot::Raster(source) => source.caps(),
-                            Slot::Layer(_) => None,
-                        }),
-                    );
+                    // The raster layers' polar caps over the sphere, in the layers' order
+                    if self.backdrop.draws.draws_sphere() {
+                        for (_, slot) in &self.map.layers {
+                            if let Slot::Raster(source) = slot
+                                && let Some(caps) = source.caps()
+                            {
+                                let over = caps.drawn.over(self.backdrop.draws.globe_uniforms());
+
+                                crate::layer::encode_list(&mut pass, (caps.drawn.list(), &over), &encode);
+                            }
+                        }
+                    }
                     // Each step on every copy before the next: the ground of a copy under the layers of the others
                     for (step, layering) in &steps_in(Id::Frame) {
                         for (copy, encode) in per_world.iter().enumerate() {

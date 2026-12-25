@@ -3,10 +3,12 @@
 //! application, the camera tilted; blocks in the sun (an extrusion layer drawn through its draw list: the sun's depth,
 //! the frame, a translucent layer's two steps, picking); a vector style's blocks between its fills (its tiles' draws
 //! in the list, the same steps, their windows lit at night); a vector tile layer's tiles through a faked `Tasks`. Each
-//! picture compared with `data/native/<name>.png` as the
+//! picture compared with `data/pictures/<name>.png` as the
 //! visual tests compare theirs (pixelmatch's color distance, the same threshold and share of pixels);
 //! `ISARD_NATIVE_UPDATE=1` writes the baseline. Without an adapter (no GPU, no software Vulkan such as lavapipe), the
 //! test says so and passes.
+
+mod scenes;
 
 use glam::DVec2;
 use isard_engine::vector_tiles::VectorTileMap;
@@ -25,8 +27,9 @@ use isard_map::navigation::Movement;
 use isard_system::Answer;
 use isard_system::native::local::{Abort, LocalFuture, LocalNetwork, run_tasks};
 use isard_system::native::threads::Wake;
-use isard_test_scenes::*;
 use isard_wgpu::Engine;
+use scenes::comparison::*;
+use scenes::*;
 use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -66,7 +69,7 @@ impl LocalNetwork for Server {
 
         // A Cloud-Optimized `GeoTIFF`, a range at a time
         if url == COG_URL {
-            let file = include_bytes!("../../../../../tests/fixtures/cog/rgb-lzw.tif").to_vec();
+            let file = include_bytes!("../../../tests/fixtures/cog/rgb-lzw.tif").to_vec();
             let answer = match range {
                 Some(range) => Answer::new(206, copc_range(&file, range)),
                 None => Answer::new(200, file),
@@ -106,7 +109,7 @@ impl LocalNetwork for Server {
             }
             _ if url == LIDAR_HD_PARIS => (
                 200,
-                include_bytes!("../../../../../crates/domain/layers/data/lidar/lidar_hd_12_2074_1409.pbf").to_vec(),
+                include_bytes!("../../../crates/domain/layers/data/lidar/lidar_hd_12_2074_1409.pbf").to_vec(),
             ),
             _ => (404, Vec::new()),
         };
@@ -248,9 +251,9 @@ fn draw_loaded_within(engine: &mut Engine, seconds: f64) {
     panic!("still loading after {seconds} s");
 }
 
-/// Compares a frame with its baseline (`data/native/<name>.png`), or writes it with `ISARD_NATIVE_UPDATE=1`
+/// Compares a frame with its baseline (`data/pictures/<name>.png`), or writes it with `ISARD_NATIVE_UPDATE=1`
 fn compare(name: &str, frame: &Image) {
-    let baseline = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/native/{name}.png"));
+    let baseline = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/pictures/{name}.png"));
     let drawn = encode_png(frame.pixels(), (WIDTH, HEIGHT));
 
     if std::env::var_os("ISARD_NATIVE_UPDATE").is_some() {
@@ -377,7 +380,7 @@ fn raster_of_a_cog() {
 }
 
 /// The ground alone: a raster layer over Web Mercator's plane, seen from above and turned, its tiles covering the
-/// frame (no backdrop seen, no relief): the picture `isard-metal` draws from the scene's ground too
+/// frame (no backdrop seen, no relief): the picture Metal draws from the scene's ground too
 #[test]
 fn raster_alone() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -503,7 +506,7 @@ fn five_raster_layers_over_relief() {
 
 /// A grey layer over a layer in colors on the hill's relief, cut by the layer under it (`setRasterDataMask`): kept
 /// where the other's colors, read as Terrarium altitudes, are at sea level or above (its red at 128 or more), its
-/// own tiles coarser than the other's. The picture `isard-metal` draws too
+/// own tiles coarser than the other's. The picture Metal draws too
 #[test]
 fn masked_raster_layer_over_relief() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -583,7 +586,7 @@ fn raster_layers(layers: &[(u8, f32, f32)], (zoom, pitch): (f64, f64), name: &st
 }
 
 /// The backdrop alone: the globe seen from afar, no layer, space behind it (its sky, stars, the halo round its
-/// silhouette) and its plain sphere: the picture `isard-metal` draws from the scene's backdrop too
+/// silhouette) and its plain sphere: the picture Metal draws from the scene's backdrop too
 #[test]
 fn globe_alone() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -605,7 +608,7 @@ fn globe_alone() {
 }
 
 /// Fill layers (a GeoJSON's polygons: `Material::Fills`) on flat ground: a square with a hole and a triangle over it,
-/// translucent, tilted: the picture `isard-metal` draws the same layer to (its test `feature_fills`)
+/// translucent, tilted: the picture Metal draws the same layer to (its test `feature_fills`)
 #[test]
 fn feature_fills() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -634,7 +637,7 @@ fn feature_fills() {
 }
 
 /// A fill layer over the hill's relief (`raster_over_relief`'s), of one color, drawn into the ground's pages composed
-/// under it (`renderer::draping`): the picture `isard-metal` draws the same layer to (its test `fills_over_relief`).
+/// under it (`renderer::draping`): the picture Metal draws the same layer to (its test `fills_over_relief`).
 /// Recorded first as a shadow volume exact to the screen's pixel: against that picture 0.99 % of the pixels differ, all
 /// along its edges, now as sharp as a page's texel laid on the ground (512 a ground tile)
 #[test]
@@ -907,7 +910,7 @@ fn lon_lat(mercator: &[f64]) -> Vec<f64> {
 }
 
 /// A volume layer (airspace: `Material::Volumes`): a square with a hole from the ground to 60 metres and a triangle
-/// from 40 to 120 metres over it, translucent, outlined, tilted: the picture `isard-metal` draws the same layer to (its
+/// from 40 to 120 metres over it, translucent, outlined, tilted: the picture Metal draws the same layer to (its
 /// test `feature_volumes`)
 #[test]
 fn feature_volumes() {
@@ -951,7 +954,7 @@ fn feature_volumes() {
 }
 
 /// A network (`Material::Network`) on flat ground: a grid of streets colored by a front from a corner, one node
-/// unreached, no halo, tilted: the picture `isard-metal` draws the same layer to (its test `network`)
+/// unreached, no halo, tilted: the picture Metal draws the same layer to (its test `network`)
 #[test]
 fn network() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -1007,7 +1010,7 @@ fn network_heat() {
 }
 
 /// A network over the hill's relief (`raster_over_relief`'s), with its halo drawn directly before its lines (no heat
-/// map in relief), its pieces bent along the ground: the picture `isard-metal` draws the same layer to (its test
+/// map in relief), its pieces bent along the ground: the picture Metal draws the same layer to (its test
 /// `network_over_relief`)
 #[test]
 fn network_over_relief() {
@@ -1054,7 +1057,7 @@ fn network_over_relief() {
 
 /// A line layer (a GeoJSON's lines: `Material::Lines`) over the hill's relief and a raster: three opaque lines 4 pixels
 /// wide and a translucent one 10 pixels wide crossing them, over the hill, on the ground: drawn into the ground's pages
-/// composed under them (`renderer::draping`), the picture `isard-metal` draws the same layer to (its test
+/// composed under them (`renderer::draping`), the picture Metal draws the same layer to (its test
 /// `feature_lines_over_relief`). Recorded first with the pieces bent along the relief in the frame: against that picture
 /// 1.76 % of the pixels differ, all along the lines, now as wide on the ground all along (narrower far from the eye, as
 /// a vector style's lines) where they were as wide on screen at any distance
@@ -1116,7 +1119,7 @@ fn feature_lines_over_relief() {
 }
 
 /// A flow (wind particles: `Material::Flow`) on flat ground: its particles born in the view and moved for a second,
-/// their trails fading with their age, colored by their speed, tilted: the picture `isard-metal` draws the same layer
+/// their trails fading with their age, colored by their speed, tilted: the picture Metal draws the same layer
 /// to (its test `flow`, its particles moved the same: their births are drawn from a fixed seed)
 #[test]
 fn flow() {
@@ -1158,7 +1161,7 @@ fn flow() {
 }
 
 /// A symbol layer (labels: `Material::Symbols`) on flat ground: four words of distance field glyphs with their halos,
-/// placed against each other and faded in, tilted: the picture `isard-metal` draws the same layer to (its test
+/// placed against each other and faded in, tilted: the picture Metal draws the same layer to (its test
 /// `symbols`)
 #[test]
 fn symbols() {
@@ -1200,8 +1203,8 @@ fn symbols() {
 
 /// The picking pass (`Pass::Pick`): `circles`' discs, `feature_lines`' lines on the ground and in space and
 /// `feature_volumes`' volumes, tilted, picked at a grid of points, each answer the feature under it and its layer's
-/// place among them: the answers `isard-metal` gives from the same layers (its test `picking`), kept in
-/// `data/native/picking.txt`
+/// place among them: the answers Metal gives from the same layers (its test `picking`), kept in
+/// `data/pictures/picking.txt`
 #[test]
 fn picking() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -1221,8 +1224,8 @@ fn picking() {
 }
 
 /// `circles`' discs over the hill's relief (`raster_over_relief`'s), spread over kilometres, tilted: the hills hiding
-/// some (the relief's depth drawn first in the picking pass), picked at `picking`'s points: the answers `isard-metal`
-/// gives from the same layers (its test `picking_over_relief`), kept in `data/native/picking-over-relief.txt`
+/// some (the relief's depth drawn first in the picking pass), picked at `picking`'s points: the answers Metal
+/// gives from the same layers (its test `picking_over_relief`), kept in `data/pictures/picking-over-relief.txt`
 #[test]
 fn picking_over_relief() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -1290,9 +1293,9 @@ fn pick_all(engine: &mut Engine, ids: &[u32], radius: f64) -> Vec<Picked> {
         .collect()
 }
 
-/// Compares picking answers with `data/native/<name>.txt`, or writes them with `ISARD_NATIVE_UPDATE=1`
+/// Compares picking answers with `data/pictures/<name>.txt`, or writes them with `ISARD_NATIVE_UPDATE=1`
 fn check_picks(name: &str, hits: &[Picked]) {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/native/{name}.txt"));
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/pictures/{name}.txt"));
     let lines = pick_lines(hits);
 
     assert!(
@@ -1311,7 +1314,7 @@ fn check_picks(name: &str, hits: &[Picked]) {
 }
 
 /// An effect reading the features' ids (`layer_at`, `feature_at`: the picking pass over the canvas, `Id::Ids`) over
-/// `picking`'s layers, each feature tinted by its index: the picture `isard-metal` draws the same layers and effect to
+/// `picking`'s layers, each feature tinted by its index: the picture Metal draws the same layers and effect to
 /// (its test `effect_ids`)
 #[test]
 fn effect_ids() {
@@ -1392,8 +1395,8 @@ fn add_picked_layers(engine: &mut Engine) -> Vec<u32> {
 }
 
 /// `models`' file: a GLB of two primitives, a box 40 metres wide and 30 high textured with a checker of colors, and a
-/// pyramid of glass over it (its color's alpha under 1), glTF's Y up; written to `data/native/model.glb` for
-/// `isard-metal` (its test `models` decodes the same file)
+/// pyramid of glass over it (its color's alpha under 1), glTF's Y up; written to `data/pictures/model.glb` for
+/// Metal (its test `models` decodes the same file)
 fn model_glb() -> Vec<u8> {
     let (w, h) = (20.0f32, 30.0f32);
     // The box: a face of four corners each, its texture's corners on it
@@ -1496,7 +1499,7 @@ const MODEL_URL: &str = "https://models.test/model.glb";
 
 /// A model layer (a glTF / GLB file: `Material::Models`), fetched through the application's network and decoded here,
 /// its image by the application's decoder: a textured box and a pyramid of glass at three instances, tilted: the picture
-/// `isard-metal` draws the same model to (its test `models`, from `data/native/model.glb`)
+/// Metal draws the same model to (its test `models`, from `data/pictures/model.glb`)
 #[test]
 fn models() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -1510,7 +1513,7 @@ fn models() {
 
     serve(Rc::new(Server));
     if std::env::var_os("ISARD_NATIVE_UPDATE").is_some() {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/native/model.glb");
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/pictures/model.glb");
 
         std::fs::write(path, model_glb()).expect("the model written");
     }
@@ -1572,12 +1575,10 @@ fn tiles3d_file(url: &str) -> Option<Vec<u8>> {
         FEATURES_TILESET_URL => Some(features_tileset_json().into_bytes()),
         SPLATS_TILESET_URL => Some(splats_tileset_json().into_bytes()),
         SPLATS_TILE => Some(splats_glb()),
-        FEATURES_TILE => Some(
-            include_bytes!("../../../../../crates/domain/layers/data/tiles3d/instancedWithBatchTable.i3dm").to_vec(),
-        ),
-        KTX2_TILE => {
-            Some(include_bytes!("../../../../../crates/technique/graphic-engine/data/lille_ktx2.glb").to_vec())
+        FEATURES_TILE => {
+            Some(include_bytes!("../../../crates/domain/layers/data/tiles3d/instancedWithBatchTable.i3dm").to_vec())
         }
+        KTX2_TILE => Some(include_bytes!("../../../crates/technique/graphic-engine/data/lille_ktx2.glb").to_vec()),
         _ => None,
     }
 }
@@ -1648,7 +1649,7 @@ impl isard_system::Fetch for ModelServer {
 
 /// A 3D Tiles layer natively (`Material::Tiles3d`): a tileset of one tile, the models' file (a textured box and a glass
 /// pyramid) at the center, fetched through the application's network, decoded here, its image by the application's
-/// decoder: the picture `isard-metal` draws the same tile to (its test `tiles3d`, from the scene's 3D Tiles draws)
+/// decoder: the picture Metal draws the same tile to (its test `tiles3d`, from the scene's 3D Tiles draws)
 #[test]
 fn tiles3d() {
     tileset_picture("tiles3d", false, false);
@@ -1662,7 +1663,7 @@ fn tiles3d_clipped() {
 }
 
 /// The tests' raster layer, off the ground, draped on every face of the tileset's mesh (`setDrape`), natively as in
-/// the page. `isard-metal` draws the same (its `tiles3d_draped`)
+/// the page. Metal draws the same (its `tiles3d_draped`)
 #[test]
 fn tiles3d_draped() {
     tileset_picture("tiles3d_draped", false, true);
@@ -1748,7 +1749,7 @@ fn tiles3d_follow_a_pan() {
 }
 
 /// A 3D Tiles layer of KTX2 images natively: the Lille photomesh tile, its images transcoded to the best format the
-/// GPU reads, as the page's workers transcode them: the picture `isard-metal` draws the same tile to
+/// GPU reads, as the page's workers transcode them: the picture Metal draws the same tile to
 #[test]
 fn tiles3d_ktx2() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -1781,7 +1782,7 @@ fn tiles3d_ktx2() {
 }
 
 /// A 3D Tiles layer's features colored natively by the application (`set_tiles3d_feature_colors`: a function of a
-/// tile's properties, as the page's), every fifth hidden: the picture `isard-metal` draws the same tile to
+/// tile's properties, as the page's), every fifth hidden: the picture Metal draws the same tile to
 #[test]
 fn tiles3d_features() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -1824,7 +1825,7 @@ fn tiles3d_features() {
 }
 
 /// A 3D Tiles layer of Gaussian splats natively: 36 splats at their own depths, sorted and projected by compute, drawn
-/// back to front: the picture `isard-metal` draws the same splats to (its test `tiles3d_splats`)
+/// back to front: the picture Metal draws the same splats to (its test `tiles3d_splats`)
 #[test]
 fn tiles3d_splats() {
     splats_picture("tiles3d_splats", None);
@@ -2241,7 +2242,7 @@ fn copc_edl_clipped() {
 }
 
 /// Line layers (a GeoJSON's lines: `Material::Lines`): on the ground a road and a translucent line crossing itself
-/// (each pixel blended once), in space a line rising over them, tilted: the picture `isard-metal` draws the same layers
+/// (each pixel blended once), in space a line rising over them, tilted: the picture Metal draws the same layers
 /// to (its test `feature_lines`, from the scene's line layers)
 #[test]
 fn feature_lines() {
@@ -2283,7 +2284,7 @@ fn feature_lines() {
     compare("feature-lines", &frame);
 }
 
-/// A circle layer (a GeoJSON's points: `Material::Circles`), facing the screen, tilted: the picture `isard-metal` draws
+/// A circle layer (a GeoJSON's points: `Material::Circles`), facing the screen, tilted: the picture Metal draws
 /// the same layer to (its test `circles`, from the scene's circle layer)
 #[test]
 fn circles() {
@@ -2344,8 +2345,8 @@ fn frame_times(engine: &mut Engine, bearing: f64) -> (f64, f64) {
 }
 
 /// The frame of `vector_blocks` at night (the raster, the vector style's fills and blocks, the sun's map, the camera's
-/// depth, the night and the lights) timed on wgpu natively: `cargo test --release -p isard-wgpu --test native --
-/// --ignored --nocapture frame_time`; `isard-metal`'s `frame_time` times the same frame
+/// depth, the night and the lights) timed on wgpu natively: `cargo test --release -p isard-native --test wgpu --
+/// --ignored --nocapture frame_time`; Metal's `frame_time` times the same frame
 #[test]
 #[ignore = "a timing, run on a quiet machine"]
 fn frame_time() {
@@ -2397,7 +2398,7 @@ fn frame_time() {
 
 /// The burst of compositions of `raster_layers_to_the_horizon`'s view: every page composed again in one frame (a
 /// layer's opacity changed: as when a tile arrives over many pages at once, or an opacity slider drags), timed against
-/// the same frame at rest (nothing composed), on wgpu natively: `cargo test --release -p isard-wgpu --test native --
+/// the same frame at rest (nothing composed), on wgpu natively: `cargo test --release -p isard-native --test wgpu --
 /// --ignored --nocapture composition_burst_time`
 #[test]
 #[ignore = "a timing, run on a quiet machine"]
@@ -2758,8 +2759,8 @@ fn add_vector_lines(engine: &mut Engine) -> u32 {
 
 /// A vector style of `VECTOR_STYLE_SUBLAYERS` fills and lines (a plan's: `closed-network`'s has about a hundred) drawn
 /// into the ground's pages, timed on wgpu natively: a frame of a turn at a zoom (no page drawn again: what the layer
-/// costs each frame), then a frame of a level change (every page drawn again). `cargo test --release -p isard-wgpu
-/// --test native -- --ignored --nocapture vector_style_frame_time`
+/// costs each frame), then a frame of a level change (every page drawn again). `cargo test --release -p isard-native
+/// --test wgpu -- --ignored --nocapture vector_style_frame_time`
 #[test]
 #[ignore = "a timing, run on a quiet machine"]
 fn vector_style_frame_time() {
@@ -2850,7 +2851,7 @@ fn vector_style_frame_time() {
 }
 
 /// A basemap's lines (`basic`'s, without its labels): a vector style's fill, an opaque road and a translucent line
-/// crossing itself, each pixel of it blended once, tilted: the picture `isard-metal` draws the same layer to (its test
+/// crossing itself, each pixel of it blended once, tilted: the picture Metal draws the same layer to (its test
 /// `vector_lines`, from the scene's vector layer)
 #[test]
 fn vector_lines() {
@@ -3240,7 +3241,7 @@ fn a_vector_line_is_picked_where_it_is_drawn() {
 }
 
 /// The page's effects over the frame: `blocks_alone`'s blocks, greyed, then warmed by the scene's depth (`EFFECTS`):
-/// the picture `isard-metal` draws from the scene's effects too
+/// the picture Metal draws from the scene's effects too
 #[test]
 fn blocks_with_effects() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -3270,7 +3271,7 @@ fn blocks_with_effects() {
 
 /// Images in the scene over `blocks_alone`'s blocks (`isard_graphic_engine::renderer::projections`): a photo laid on a
 /// quad leaning back west of them, one thrown from a camera south of them (its depth of the blocks drawn from there),
-/// a 360° panorama in a street between them, seen from above: the picture `isard-metal` draws the same lists to (its
+/// a 360° panorama in a street between them, seen from above: the picture Metal draws the same lists to (its
 /// test `projections`)
 #[test]
 fn projections() {
@@ -3327,7 +3328,7 @@ fn projections() {
 
 /// A viewshed over `blocks_alone`'s blocks (`isard_analysis::visibility::viewshed`): an observer above them looking
 /// all around, the space it reaches drawn as a haze, another looking north-east within a cone, its edges drawn; what
-/// they see tinted green, what the blocks hide from them red: the picture `isard-metal` draws the same passes to (its
+/// they see tinted green, what the blocks hide from them red: the picture Metal draws the same passes to (its
 /// test `viewshed`)
 #[test]
 fn viewshed() {
@@ -3489,7 +3490,7 @@ fn add_vector_tile(engine: &mut Engine, (id, key): (u32, u32), center: DVec2, ti
     set_vector_tile_styles(engine, id, key, &styles.to_floats(), &[]);
 }
 
-/// The blocks of `blocks_in_the_sun` alone: no ground, no sun. The picture `isard-metal` draws the same layer to (its
+/// The blocks of `blocks_in_the_sun` alone: no ground, no sun. The picture Metal draws the same layer to (its
 /// test `blocks`, from the scene's extrusion layer), compared with this one: two renderers, one scene
 #[test]
 fn blocks_alone() {
@@ -3683,7 +3684,7 @@ fn vector_tiles_past_the_upload_budget_ask_for_a_frame() {
     assert!(!loading, "still loading after {frames} frames");
 }
 
-/// The vector style's blocks and fills of `vector_blocks` alone: no ground, no sun. The picture `isard-metal` draws the
+/// The vector style's blocks and fills of `vector_blocks` alone: no ground, no sun. The picture Metal draws the
 /// same layer to (its test `vector_blocks`, from the scene's vector layer), compared with this one
 #[test]
 fn vector_blocks_alone() {
@@ -3855,7 +3856,7 @@ fn lidar_hd_files_in_view() {
     };
     let files = engine.point_cloud_files(id);
     let parts = isard_layers::lidar::files::lidar_hd::read_index_tile(
-        include_bytes!("../../../../../crates/domain/layers/data/lidar/lidar_hd_12_2074_1409.pbf"),
+        include_bytes!("../../../crates/domain/layers/data/lidar/lidar_hd_12_2074_1409.pbf"),
         (12, 2074, 1409),
     )
     .expect("the tile");
@@ -3970,7 +3971,7 @@ fn potree1() {
 }
 
 /// A custom layer (`isard_graphic_engine::renderer::custom`: an application's own WGSL, a native host's shader layer): a red
-/// triangle standing over the hill, solid: the picture `isard-metal` draws the same layer to (its test
+/// triangle standing over the hill, solid: the picture Metal draws the same layer to (its test
 /// `custom_layer`)
 #[test]
 fn custom_layer() {
@@ -4357,7 +4358,7 @@ fn vector_style_raster_between() {
 }
 
 /// A raster layer cut by a vector tile layer's polygons (`set_raster_data_mask` naming that layer): shown in a square
-/// and another over its corner, then outside them. The vector layer itself shows nothing. `isard-metal` draws the
+/// and another over its corner, then outside them. The vector layer itself shows nothing. Metal draws the
 /// same (its `raster_vector_mask`)
 #[test]
 fn raster_vector_mask() {
@@ -4415,7 +4416,7 @@ fn add_test_raster(engine: &mut Engine, ground: bool) -> u32 {
 }
 
 /// A raster layer off the ground draped on `blocks_alone`'s blocks (`setDrape`): on their roofs, the walls keeping their
-/// colors, then on every face, the raster stretched down the walls. `isard-metal` draws the same (its `blocks_draped`)
+/// colors, then on every face, the raster stretched down the walls. Metal draws the same (its `blocks_draped`)
 #[test]
 fn blocks_draped() {
     let Some((mut engine, raster)) = engine_with_a_raster_on(false) else {
