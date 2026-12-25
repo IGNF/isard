@@ -608,7 +608,7 @@ impl Engine {
                     outlines: [self.map.sights.lists(), self.map.viewshed.outlines()].concat(),
                     tints: self.map.viewshed.tints(),
                 },
-                depth_copy: depth_copy.as_ref().map(isard_scene::depth_copy::DepthCopy::listed),
+                depth_copy: depth_copy.as_ref().map(isard_graphic_engine::renderer::depth_copy::DepthCopy::listed),
                 clip: self.map.clip_in(view),
                 images: self.scene_images(observed_relief.as_ref()),
             },
@@ -1559,11 +1559,11 @@ fn node_name(id: Id) -> Option<&'static str> {
 }
 
 impl Engine {
-    /// The camera's depth copied this frame (`isard_scene::depth_copy`) while the frame draws it (its targets
+    /// The camera's depth copied this frame (`isard_graphic_engine::renderer::depth_copy`) while the frame draws it (its targets
     /// prepared): its list and its read back made when due, a frame asked for when the camera may stop meanwhile;
     /// without the camera's depth, the last copy forgotten
     fn prepare_depth_copy(&mut self, view: &View, (now, moving): (f64, bool)) {
-        use isard_scene::depth_copy::{DepthCopy, Due};
+        use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due};
 
         let Some(depth) = self.targets.camera_depth() else {
             if let Some(copy) = self.depth_copy.get_mut() {

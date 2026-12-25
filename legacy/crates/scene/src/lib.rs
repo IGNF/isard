@@ -11,7 +11,6 @@
 pub mod backdrop;
 pub mod cartography;
 pub mod custom;
-pub mod depth_copy;
 pub mod effects;
 pub mod raster;
 pub mod shadows;

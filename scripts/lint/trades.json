@@ -5,7 +5,7 @@
     "src": ["bind", "decoding", "layers", "map", "react", "style", "ui", "util", "wasm", "workers"],
     "test": ["bind", "decoding", "layers", "map", "react", "shared", "style", "ui", "util", "workers"],
     "rust": ["draw", "raster", "view"],
-    "scene": ["backdrop", "custom", "depth_copy", "effects", "raster", "shadows"]
+    "scene": ["backdrop", "custom", "effects", "raster", "shadows"]
   },
   "trades": {
     "geodesy": {

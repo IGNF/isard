@@ -124,7 +124,7 @@ pub struct Engine {
     /// Layers shown on one side of a vertical line only (`setSwipe`)
     swipe: Option<Swipe>,
     /// The copies of the scene's depth read back, what is under a screen point (`surface`)
-    depth_copy: RefCell<Option<isard_scene::depth_copy::DepthCopy>>,
+    depth_copy: RefCell<Option<isard_graphic_engine::renderer::depth_copy::DepthCopy<View>>>,
     /// The views' groups of the faces of the viewshed's observers' cubes, six an observer (`Map::viewshed`)
     viewshed_views: Vec<crate::render::shared::view::ViewGroup>,
     /// The panorama the page set and the projectors' depth (`setPanorama`); the videos and photos in the scene are

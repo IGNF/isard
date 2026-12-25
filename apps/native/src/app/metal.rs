@@ -52,7 +52,7 @@ use isard_map::navigation::{Movement, Navigation, Surfaces};
 use isard_metal::draw::Renderer;
 use isard_rhi::memory::{Gpu, Image, ImageSource, TargetFormat};
 use isard_scene::backdrop::Backdrop;
-use isard_scene::depth_copy::{DepthCopy, Due};
+use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due};
 use isard_scene::shadows::{Shadows, Sun};
 use isard_system::native::local::run_tasks;
 use isard_system::native::{Network, cache_folder};
@@ -227,9 +227,9 @@ pub struct Drawing {
     /// The trees, lamps and furniture asked for, given to the map once its style is loaded (as on wgpu)
     placed: Option<PlacedThings>,
     placement: isard_engine::symbols::Placement,
-    /// The camera's depth copied small and read back (`isard_scene::depth_copy`): what is under the cursor, the
+    /// The camera's depth copied small and read back (`isard_graphic_engine::renderer::depth_copy`): what is under the cursor, the
     /// camera's pivot and grab on the buildings as on the relief; read by the camera's moves (`Relief::depth_at`)
-    depth_copy: RefCell<Option<DepthCopy>>,
+    depth_copy: RefCell<Option<DepthCopy<CameraView>>>,
     /// Device pixels per CSS pixel, and the frame's size (device pixels), the last frame's
     ratio: f64,
     size: (u32, u32),
@@ -1183,10 +1183,10 @@ fn scene_lists<'a>(
     layers
 }
 
-/// The camera's `depth` copied this frame when due (`isard_scene::depth_copy`, made on first use): the time after which
+/// The camera's `depth` copied this frame when due (`isard_graphic_engine::renderer::depth_copy`, made on first use): the time after which
 /// a frame is wanted (ms), the camera maybe stopped
 fn prepare_copy(
-    copy: &mut RefCell<Option<DepthCopy>>,
+    copy: &mut RefCell<Option<DepthCopy<CameraView>>>,
     gpu: &isard_rhi::metal::memory::Memory,
     depth: (isard_rhi::memory::Object, (u32, u32)),
     view: (&CameraView, f64),

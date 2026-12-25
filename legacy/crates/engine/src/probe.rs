@@ -15,7 +15,7 @@ use isard_map::camera::{Camera, View};
 use isard_map::ground::Ground;
 use isard_map::navigation::{Arm, EyeTop};
 use isard_rhi::memory::{Gpu, Read};
-use isard_scene::depth_copy::DepthCopy;
+use isard_graphic_engine::renderer::depth_copy::DepthCopy;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -246,7 +246,7 @@ impl Probe {
                 .as_chunks::<4>()
                 .0
                 .iter()
-                .map(|&texel| isard_scene::depth_copy::unpack_depth(texel))
+                .map(|&texel| isard_graphic_engine::renderer::depth_copy::unpack_depth(texel))
                 .collect(),
             _ => Vec::new(),
         };
@@ -632,7 +632,7 @@ fn sight_line(
 /// measured again once all are there)
 pub struct CameraProbes<'a> {
     /// The last copy of the scene's depth, the GPU memory it is read back from, the device pixels per CSS pixel
-    pub depth: (&'a RefCell<Option<DepthCopy>>, &'a dyn Gpu, f64),
+    pub depth: (&'a RefCell<Option<DepthCopy<View>>>, &'a dyn Gpu, f64),
     /// The probes, made on first use; None for a question asked outside a frame (what is under a point), which reads
     /// the depth copy alone
     pub probe: Option<&'a mut Option<Probe>>,

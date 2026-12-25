@@ -1,5 +1,5 @@
 //! What is drawn under a screen point: the relief, or a surface standing on it (extrusions, 3D Tiles, models), from
-//! the last copy of the camera's depth (`isard_scene::depth_copy`: copied small and read back a frame or two later,
+//! the last copy of the camera's depth (`isard_graphic_engine::renderer::depth_copy`: copied small and read back a frame or two later,
 //! any backend's), at once (`surface`, the camera's pivot and grab)
 //!
 //! What stands at a position (`surfaceAt`), the relief as drawn there, whether a point sees another (`lineOfSight`)

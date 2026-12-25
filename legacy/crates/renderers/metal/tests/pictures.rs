@@ -3095,11 +3095,11 @@ fn custom_layer_inputs() {
     compare(&renderer, &view, &[(layer.list(), &layer)], "custom-layer-inputs");
 }
 
-/// The camera's depth copied small through the frame's graph (`isard_scene::depth_copy`, `Material::DepthCopy`) and read
+/// The camera's depth copied small through the frame's graph (`isard_graphic_engine::renderer::depth_copy`, `Material::DepthCopy`) and read
 /// back through the memory once the camera stops: a depth under the solid triangle of `custom_layer`, nothing beside it
 #[test]
 fn depth_copy() {
-    use isard_scene::depth_copy::{DepthCopy, Due};
+    use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due};
 
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
@@ -3130,9 +3130,9 @@ fn depth_copy() {
 
     // A move: a frame asked for, asked again at every move once past (a glide outlasting the first); the first still
     // frame copies the view the camera stopped on
-    assert_eq!(frame_at(0.0, true), Due::Later(isard_scene::depth_copy::STOPPED_MS));
+    assert_eq!(frame_at(0.0, true), Due::Later(isard_graphic_engine::renderer::depth_copy::STOPPED_MS));
     assert_eq!(frame_at(16.0, true), Due::No);
-    assert_eq!(frame_at(160.0, true), Due::Later(isard_scene::depth_copy::STOPPED_MS));
+    assert_eq!(frame_at(160.0, true), Due::Later(isard_graphic_engine::renderer::depth_copy::STOPPED_MS));
     assert_eq!(frame_at(320.0, false), Due::Copy);
 
     let scene = Scene {
