@@ -8,6 +8,7 @@
  * `decodePixels` and `abort` (`TileLoaderLike`) for its raster tiles.
  */
 
+import type { CogRead, CogTile } from '../cartography/archives.ts';
 import type { GeometryKind } from '../data/columns.ts';
 import type { FeatureFileRead, FeatureFileSource } from '../data/files.ts';
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
@@ -16,6 +17,8 @@ import type { TileLoaderLike } from '../wasm/isard_webgpu.js';
 import {
   closeBitmaps,
   type DecodedImage,
+  keptShare,
+  type Priority,
   type TaskAsked,
   type TaskModules,
   type TaskName,
@@ -58,6 +61,15 @@ interface Pending {
 /** The tasks' file is shared by the page's maps (one module for every pool running in the page), so their numbers
  * are the page's, not a pool's */
 let nextRequest = 1;
+/** The keys of the states shared per layer, the page's too */
+let nextShareKey = 1;
+
+/** A key no other layer of the page shares a state under (`TaskPool.broadcast`) */
+export const newShareKey = (): number => nextShareKey++;
+
+/** A number from a text, the same each time: the tiles of one file on the same worker */
+const hashOf = (text: string): bigint =>
+  BigInt([...text].reduce((sum, character) => (sum * 31 + character.charCodeAt(0)) >>> 0, 0));
 
 const aborted = (request: number): DOMException => new DOMException(`task ${request} aborted`, 'AbortError');
 
@@ -67,7 +79,10 @@ export class TaskPool implements TileLoaderLike {
   /** The worker that keeps something for a task that ended (an IFC model's file, for its elements' properties) */
   private readonly kept = new Map<number, Channel>();
   /** The state the tasks of each name share, as last broadcast: given to each worker as it starts */
-  private readonly shared = new Map<TaskName, { version: number; state: Uint8Array<ArrayBuffer> }>();
+  private readonly shared = new Map<
+    string,
+    { task: TaskName; key: number | undefined; version: number; state: Uint8Array<ArrayBuffer> }
+  >();
   /** Every worker failed: why */
   private failed: Error | undefined;
   /** The failure was said for the raster tiles, decoded in the page since */
@@ -81,7 +96,8 @@ export class TaskPool implements TileLoaderLike {
 
   /**
    * `size` workers running `workerUrl`; 0: the tasks run in the page, from the file at `pageUrl`. `modules`: where
-   * the workers load the wasm modules from; `formats`: the compressed texture formats the GPU reads
+   * the workers load the wasm modules from; `formats`: the compressed texture formats the GPU reads; `keptMegabytes`:
+   * the source tiles its workers keep together for their vector tiles' tasks (the map's quality)
    */
   constructor(
     private readonly workerUrl: string | URL,
@@ -89,6 +105,7 @@ export class TaskPool implements TileLoaderLike {
     private readonly pageUrl: string,
     private readonly modules: TaskModules,
     private readonly formats: TextureFormats,
+    private readonly keptMegabytes?: number,
   ) {}
 
   /** No workers: the tasks run in the page */
@@ -97,10 +114,18 @@ export class TaskPool implements TileLoaderLike {
   }
 
   /** The state the tasks named `task` share from now on, in place of the one before (`Tasks::broadcast`) */
-  broadcast(task: TaskName, version: number, state: Uint8Array<ArrayBuffer>): void {
-    this.shared.set(task, { version, state });
+  broadcast(task: TaskName, version: number, state: Uint8Array<ArrayBuffer>, key?: number): void {
+    this.shared.set(`${task}:${key ?? ''}`, { task, key, version, state });
     this.channels.forEach((channel) => {
-      channel.post({ type: 'broadcast', task, version, state });
+      channel.post({ type: 'broadcast', task, version, state, ...(key === undefined ? {} : { key }) });
+    });
+  }
+
+  /** The layer sharing a state under `key` among the tasks named `task` is gone: its state forgotten everywhere */
+  unshare(task: TaskName, key: number): void {
+    if (!this.shared.delete(`${task}:${key}`)) return;
+    this.channels.forEach((channel) => {
+      channel.post({ type: 'broadcast', task, key, version: 0, state: null });
     });
   }
 
@@ -120,7 +145,9 @@ export class TaskPool implements TileLoaderLike {
 
     channel.busy += 1;
     this.pending.set(request, { channel, taker, cancelled: false });
-    channel.post({ type: 'start', id: request, ...asked }, 'input' in asked ? [asked.input.buffer] : []);
+    const covered = 'covered' in asked && asked.covered ? [asked.covered.buffer] : [];
+
+    channel.post({ type: 'start', id: request, ...asked }, 'input' in asked ? [asked.input.buffer, ...covered] : []);
 
     return request;
   }
@@ -190,6 +217,27 @@ export class TaskPool implements TileLoaderLike {
     return result.task === 'pixels' ? result.attached : null;
   }
 
+  /** The tile of a COG at `url` (`cog://<file>/<level>/<column>/<row>`) read and decoded by a worker: an image, or
+   * its values; undefined where the file has none. Blocks of 4 × 4 tiles of a level go to the same worker, which
+   * keeps the file open */
+  async cogTile(url: string, read: CogRead, signal: AbortSignal): Promise<CogTile | undefined> {
+    const [, level = 0, column = 0, row = 0] = /\/(\d+)\/(\d+)\/(\d+)$/.exec(url)?.map(Number) ?? [];
+    const affinity = hashOf(`${level}/${column >> 2}/${row >> 2}`);
+    const result = await this.run({ task: 'cog', url, read }, signal, { affinity });
+
+    return result.task === 'cog' ? result.attached : undefined;
+  }
+
+  /** The picture of the tile of a NITF file's image at `url` (`nitf://<file>/<image>/{z}/{x}/{y}`), made by a worker;
+   * undefined past the image. Every tile of a file goes to the same worker, which reads the file once */
+  async nitfTile(url: string, priority: Priority, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer> | undefined> {
+    // The file and its image: the URL without its tile's level, column and row
+    const affinity = hashOf(url.split('/').slice(0, -3).join('/'));
+    const result = await this.run({ task: 'nitfTile', url, priority }, signal, { affinity });
+
+    return result.task === 'nitfTile' ? result.attached : undefined;
+  }
+
   /** A feature layer's file read in a worker (`data/files.ts`), the page's compiled features module sent with it;
    * null without workers or once they all failed, the page reading it then */
   async readFeatures(
@@ -249,10 +297,12 @@ export class TaskPool implements TileLoaderLike {
   private greet(channel: Channel): void {
     const rules = requestRules();
 
-    channel.post({ type: 'modules', modules: this.modules, formats: this.formats });
+    const keptBytes = keptShare(Math.max(1, this.size), this.keptMegabytes);
+
+    channel.post({ type: 'modules', modules: this.modules, formats: this.formats, keptBytes });
     if (hasRules(rules)) channel.post({ type: 'requests', rules });
-    this.shared.forEach(({ version, state }, task) => {
-      channel.post({ type: 'broadcast', task, version, state });
+    this.shared.forEach(({ task, key, version, state }) => {
+      channel.post({ type: 'broadcast', task, version, state, ...(key === undefined ? {} : { key }) });
     });
   }
 

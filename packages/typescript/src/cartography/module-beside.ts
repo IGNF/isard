@@ -4,7 +4,7 @@
  * its own under the page's request rules, and the regrid module (`regrid.ts`), which makes none and takes no rules.
  */
 
-import { vectorTilesModule } from '../decoding/basemap/module.ts';
+import { moduleUrl } from '../decoding/task-modules.ts';
 import { request } from '../util/fetch.ts';
 import { type RulesTaker, requestRules, sendRules } from '../util/requests.ts';
 
@@ -23,13 +23,13 @@ const giveRules = (bindings: Bindings | (Bindings & RulesTaker)): void => {
 };
 
 /** @internal The module of `bindings`, loaded once from beside the vector tiles module: the URL the map gave the page
- * (`vectorTilesModule.url`), which a worker has from its pool as it starts (`modules`), whether the map has vector
+ * (`setModules`), which a worker has from its pool as it starts (`modules`), whether the map has vector
  * tiles or not */
 export const moduleBeside = (bindings: Bindings | (Bindings & RulesTaker)) => {
   let loaded: Promise<void> | undefined;
 
   const load = (url: string): Promise<void> => {
-    const beside = vectorTilesModule.url;
+    const beside = moduleUrl('vectorTiles');
 
     if (!beside) return Promise.reject(new Error(`isard: ${url}: no ${bindings.file} to read it`));
 

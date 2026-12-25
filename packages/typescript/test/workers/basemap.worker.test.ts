@@ -1,13 +1,26 @@
-/** The vector basemap worker, driven through its messages: a recording Canvas 2D, vector tiles written by hand */
+/** The workers' work on vector tiles, driven through their messages, with a recording Canvas 2D and vector tiles
+ * written by hand: the vector layers' tiles, the placed things and the NITF tiles as tasks of the task worker
+ * (`decoding/task-runner.ts`), the images drawn by the `render` remainder (`workers/basemap.worker.ts`). The tests
+ * were written for the basemap worker's messages: `send` and `ask` hand each to the one that does it now */
 
 import { afterAll, afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
 import { ogcSource } from '../../src/cartography/ogcapi.ts';
-import { recoverFromTrap } from '../../src/decoding/basemap/module.ts';
-import type { BasemapRequest, BasemapResponse, BasemapWork, TileVectors } from '../../src/decoding/basemap/protocol.ts';
-import { cacheShare, image } from '../../src/decoding/basemap/tiles.ts';
+import { recoverFromTrap } from '../../src/cartography/worker/module.ts';
+import type { BasemapRequest, BasemapWork as RenderWork } from '../../src/decoding/basemap/protocol.ts';
+import { image } from '../../src/decoding/basemap/tiles.ts';
+import { handleMessage } from '../../src/decoding/task-runner.ts';
+import {
+  keptShare,
+  type Priority,
+  type TaskAsked,
+  type TaskModules,
+  type TaskReply,
+  type TileVectors,
+} from '../../src/decoding/tasks.ts';
 import { setServicesUrl } from '../../src/services/module.ts';
 import type { StyleLayer } from '../../src/style/vectorstyle.ts';
 import type { RoofMode } from '../../src/types.api.ts';
+import type { RequestRules } from '../../src/util/requests.ts';
 import { readVectorTile, vectorTilesMemory } from '../../src/wasm/isard_vector_tiles.js';
 import { setGlobals } from '../shared/fakes.ts';
 import { unpacked } from '../shared/packed-tile.ts';
@@ -129,6 +142,23 @@ class FakeCanvas {
 /** A tile's bytes, a status, `hang`: a server that never answers, until the request is aborted, or `stall`: one that
  * never answers at all */
 const tiles = new Map<string, Uint8Array<ArrayBuffer> | number | 'hang' | 'stall'>();
+/** A work as the tests ask it: an image of the remainder, or a task of the task worker under its layer's name */
+type BasemapWork =
+  | RenderWork
+  | { type: 'vectors'; key: string; input: Uint8Array<ArrayBuffer>; covered?: number[]; priority?: Priority }
+  | { type: 'place'; key: string; z: number; x: number; y: number; input: Uint8Array<ArrayBuffer>; priority?: Priority }
+  | { type: 'nitfTile'; url: string; priority: Priority };
+
+/** An answer as the tests read it */
+type BasemapResponse = { id: number } & (
+  | { image: ImageBitmap }
+  | { missing: true }
+  | { error: string; malformed?: true }
+  | { vectors: TileVectors }
+  | { placed: BigUint64Array<ArrayBuffer> }
+  | { picture: Uint8Array<ArrayBuffer> }
+);
+
 const posted: BasemapResponse[] = [];
 const bitmaps: { source: unknown; options: unknown }[] = [];
 /** The server: a tile's bytes, a status (none: 404), or no answer until aborted; the requests it was sent, through
@@ -173,9 +203,89 @@ const restore = setGlobals({
 });
 afterAll(restore);
 
-// The worker's entry, once the globals it uses are there: its `onmessage`
+// The remainder's entry, once the globals it uses are there: its `onmessage`
 await import('../../src/workers/basemap.worker.ts');
-const onmessage = (globalThis as unknown as { onmessage: (e: { data: BasemapRequest }) => Promise<void> }).onmessage;
+const renderWorker = (globalThis as unknown as { onmessage: (e: { data: BasemapRequest }) => Promise<void> }).onmessage;
+
+/** The numbers the task worker knows the tests' layers by */
+const shareKeys = new Map<string, number>();
+const shareKey = (key: string): number => {
+  const known = shareKeys.get(key) ?? shareKeys.size + 1;
+
+  shareKeys.set(key, known);
+
+  return known;
+};
+/** The tasks waiting for their last reply, by id */
+const waiting = new Map<number, () => void>();
+
+/** A reply of the task worker as the tests read it */
+const taskReply = (reply: TaskReply): void => {
+  const { id } = reply;
+
+  if (reply.type === 'error') posted.push({ id, error: reply.error });
+  else if (reply.task === 'vectors') posted.push({ id, vectors: { packed: reply.words, patterns: reply.attached } });
+  else if (reply.task === 'place') posted.push({ id, placed: reply.words });
+  else if (reply.task === 'nitfTile' && reply.attached) posted.push({ id, picture: reply.attached });
+  else posted.push({ id, missing: true });
+  waiting.get(id)?.();
+  waiting.delete(id);
+};
+
+/** A task of the tests started in the task worker: settled with its reply */
+const runTask = (asked: TaskAsked, id: number): Promise<void> =>
+  new Promise((resolve) => {
+    waiting.set(id, resolve);
+    handleMessage({ type: 'start', id, ...asked }, taskReply);
+  });
+
+type Sent =
+  | { type: 'modules' | 'vectorTilesModule'; url: string }
+  | { type: 'requests'; rules: RequestRules }
+  | Extract<BasemapRequest, { type: 'init' }>
+  | { type: 'vectorStyle'; key: string; version: number; style: Uint8Array<ArrayBuffer> }
+  | { type: 'abort'; id: number }
+  | (BasemapWork & { id: number });
+
+/** A message of the tests handed to who does it now: the task worker, the remainder, or both */
+const onmessage = async ({ data }: { data: Sent }): Promise<void> => {
+  const noReply = () => undefined;
+
+  if (data.type === 'modules' || data.type === 'vectorTilesModule') {
+    const modules = { vectorTiles: data.url } as TaskModules;
+    const formats = { astc: false, bptc: false, etc: false, s3tc: false };
+
+    handleMessage({ type: 'modules', modules, formats, keptBytes: keptShare(2) }, noReply);
+  } else if (data.type === 'requests') {
+    handleMessage(data, noReply);
+    await renderWorker({ data });
+  } else if (data.type === 'init') {
+    const state = new TextEncoder().encode(JSON.stringify({ tiles: data.tiles, layers: data.layers }));
+
+    handleMessage({ type: 'broadcast', task: 'place', key: shareKey(data.key), version: 1, state }, noReply);
+    await renderWorker({ data });
+  } else if (data.type === 'vectorStyle') {
+    const { version, style: state } = data;
+
+    handleMessage({ type: 'broadcast', task: 'vectors', key: shareKey(data.key), version, state }, noReply);
+  } else if (data.type === 'abort') {
+    handleMessage({ type: 'cancel', id: data.id }, noReply);
+    await renderWorker({ data });
+  } else if (data.type === 'render') {
+    await renderWorker({ data });
+  } else if (data.type === 'vectors') {
+    const { id, input, covered, priority = 'auto' } = data;
+    const boxes = covered ? { covered: Float64Array.from(covered) } : {};
+
+    await runTask({ task: 'vectors', key: shareKey(data.key), input, priority, ...boxes }, id);
+  } else if (data.type === 'place') {
+    const { id, input, priority = 'auto' } = data;
+
+    await runTask({ task: 'place', key: shareKey(data.key), input, priority }, id);
+  } else if (data.type === 'nitfTile') {
+    await runTask({ task: 'nitfTile', url: data.url, priority: data.priority }, data.id);
+  }
+};
 
 // Where the modules are, as the pool says to each worker it starts: known from then on, nothing loaded
 await onmessage({ data: { type: 'modules', url: 'https://t/isard_vector_tiles_bg.wasm' } });
@@ -187,7 +297,6 @@ tiles.set(
   'https://t/isard_vector_tiles_bg.wasm',
   new Uint8Array(await Bun.file(new URL('../../src/wasm/isard_vector_tiles_bg.wasm', import.meta.url)).arrayBuffer()),
 );
-await onmessage({ data: { type: 'vectorTilesModule', url: 'https://t/isard_vector_tiles_bg.wasm' } });
 
 beforeEach(() => {
   posted.length = 0;
@@ -235,7 +344,7 @@ let ids = 0;
 const ask = async (work: BasemapWork): Promise<BasemapResponse> => {
   const id = ++ids;
 
-  await onmessage({ data: { ...work, id } as BasemapRequest });
+  await onmessage({ data: { ...work, id } });
 
   const answer = posted.find((m) => m.id === id);
 
@@ -950,7 +1059,7 @@ describe('downloads', () => {
   const start = (work: BasemapWork) => {
     const id = ++ids;
 
-    return { id, run: onmessage({ data: { ...work, id } as BasemapRequest }) };
+    return { id, run: onmessage({ data: { ...work, id } }) };
   };
   const answerOf = (id: number) => posted.find((m) => m.id === id);
 
@@ -1064,7 +1173,7 @@ describe('downloads', () => {
     expect(requestsOf('https://t/9/1/2.pbf')[0]?.signal?.aborted).toBe(true);
   });
 
-  test('a trap of the module during a download: the download aborted and failed, the other tiles read, the tile asked again', async () => {
+  test('a trap of the module during a download: its task failed, the other tiles read, the tile asked again', async () => {
     // A server that stays silent once aborted: in a browser the aborted fetch rejects, and wasm-bindgen refuses to call
     // the former instance back, an unhandled rejection the module's listener drops; Bun's tests fail on any
     tiles.set('https://t/9/2/1.pbf', 'stall');
@@ -1092,10 +1201,9 @@ describe('downloads', () => {
     await pending.run;
     expect(answerOf(pending.id)).toEqual({
       id: pending.id,
-      error: expect.stringContaining('trapped during the download'),
+      error: expect.stringContaining('trapped'),
     });
-    // Its request aborted
-    expect(requestsOf('https://t/9/2/1.pbf')[0]?.signal?.aborted).toBe(true);
+    // Its request was the former instance's: left to end, its answer dropped
     expect(await ask(vectorWork(key, [9, 2, 2]))).toHaveProperty('vectors');
     tiles.set('https://t/9/2/1.pbf', square());
     expect(await ask(vectorWork(key, [9, 2, 1]))).toHaveProperty('vectors');
@@ -1138,12 +1246,12 @@ describe('cache', () => {
   test("each worker keeps its share of the pool's decoded tiles, in bytes", () => {
     const mb = 2 ** 20;
 
-    expect(cacheShare(1)).toBe(192 * mb);
-    expect(cacheShare(4)).toBe(48 * mb);
-    expect(cacheShare(16)).toBe(16 * mb);
+    expect(keptShare(1)).toBe(192 * mb);
+    expect(keptShare(4)).toBe(48 * mb);
+    expect(keptShare(16)).toBe(16 * mb);
     // A lower quality keeps fewer of them (`QualitySettings.cachedMegabytes`)
-    expect(cacheShare(2, 64)).toBe(32 * mb);
-    expect(cacheShare(1, 32)).toBe(32 * mb);
+    expect(keptShare(2, 64)).toBe(32 * mb);
+    expect(keptShare(1, 32)).toBe(32 * mb);
   });
 });
 

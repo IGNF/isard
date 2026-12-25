@@ -5,7 +5,7 @@
  * a file are made by `nitf-layer.ts`.
  */
 
-import type { Priority } from '../decoding/basemap/protocol.ts';
+import type { Priority } from '../decoding/tasks.ts';
 import initNitf, { __wbg_reset_state, readNitfTile, setRequestHeaders, setUrlCheck } from '../wasm/isard_nitf.js';
 import { moduleBeside } from './module-beside.ts';
 

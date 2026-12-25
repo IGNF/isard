@@ -1,9 +1,9 @@
-/** The pool of basemap workers the vector tiles share: a vector tile always goes to the same worker (its decoded copy
+/** REMAINDER, deleted with the `render` job (slice 15.4, see `workers/basemap.worker.ts`), but `defaultWorkerCount`,
+ * which moves to `engine-loader.ts` then. The pool of basemap workers that draw vector tiles into images: a vector tile always goes to the same worker (its decoded copy
  * kept there), the requests of an owner cancelled together, the renderers broadcast to every worker */
 
-import type { CogRead, CogTile } from '../cartography/archives.ts';
-import { vectorTilesModule } from '../decoding/basemap/module.ts';
-import type { BasemapRequest, BasemapResponse, BasemapWork, Priority } from '../decoding/basemap/protocol.ts';
+import type { BasemapRequest, BasemapResponse, BasemapWork } from '../decoding/basemap/protocol.ts';
+import type { Priority } from '../decoding/tasks.ts';
 import { assetUrl } from '../engine-loader.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
@@ -117,11 +117,6 @@ export class BasemapWorkers {
       const rules = requestRules();
 
       if (hasRules(rules)) worker.postMessage({ type: 'requests', rules } satisfies BasemapRequest);
-      // Where the map's modules are, for those a worker loads with the first file it reads (archives, NITF): a map
-      // without vector tiles never broadcasts `vectorTilesModule`
-      if (vectorTilesModule.url)
-        worker.postMessage({ type: 'modules', url: vectorTilesModule.url } satisfies BasemapRequest);
-
       return worker;
     };
 
@@ -174,10 +169,7 @@ export class BasemapWorkers {
 
   /** Sends a message to every worker (a renderer, or its removal, or where the vector tiles module is) */
   broadcast(
-    message: Extract<
-      BasemapRequest,
-      { type: 'init' } | { type: 'drop' } | { type: 'vectorTilesModule' } | { type: 'vectorStyle' }
-    >,
+    message: Extract<BasemapRequest, { type: 'init' } | { type: 'drop' } | { type: 'vectorTilesModule' }>,
   ): void {
     if (this.terminated) return;
 
@@ -224,39 +216,6 @@ export class BasemapWorkers {
       signal?.addEventListener('abort', abort, { once: true });
       worker.postMessage({ ...work, id } satisfies BasemapRequest);
     });
-  }
-
-  /** The tile of a COG at `url` (`cog://<file>/<level>/<column>/<row>`) read and decoded by a worker: an image, or
-   * its values; undefined where the file has none */
-  cogTile(url: string, read: CogRead, signal: AbortSignal, owner: object): Promise<CogTile | undefined> {
-    const [, level = 0, column = 0, row = 0] = /\/(\d+)\/(\d+)\/(\d+)$/.exec(url)?.map(Number) ?? [];
-    // Blocks of 4 × 4 tiles of a level go to the same worker, which keeps the file open
-    const worker = this.worker(level, column >> 2, row >> 2);
-    const work: BasemapWork = { type: 'cog', url, read };
-
-    return this.request(worker, work, owner, signal).then((r) => {
-      if ('image' in r) return r.image;
-
-      return 'values' in r ? { values: r.values, width: r.width, height: r.height } : undefined;
-    });
-  }
-
-  /** The picture of the tile of a NITF file's image at `url` (`nitf://<file>/<image>/{z}/{x}/{y}`), made by a worker;
-   * undefined past the image. Every tile of a file goes to the same worker, which reads the file once */
-  nitfTile(
-    url: string,
-    priority: Priority,
-    signal: AbortSignal,
-    owner: object,
-  ): Promise<Uint8Array<ArrayBuffer> | undefined> {
-    // The file and its image: the URL without its tile's level, column and row
-    const file = url.split('/').slice(0, -3).join('/');
-    const index = [...file].reduce((sum, character) => (sum * 31 + character.charCodeAt(0)) >>> 0, 0);
-    const work: BasemapWork = { type: 'nitfTile', url, priority };
-
-    return this.request(this.living(index % this.workers.length), work, owner, signal).then((r) =>
-      'picture' in r ? r.picture : undefined,
-    );
   }
 
   /** Cancels the requests of an owner (the workers stop them) */

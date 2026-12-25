@@ -246,8 +246,12 @@ GPU content *(29 November 2026)*.
 
 Done for the vector tiles (30 November 2026): the `vectors` job's tile is downloaded by the vector tiles module through
 `Fetch` (`isard-layers::vector_tiles::download`, its timeouts and its retries), the native application's buildings and
-labels through the same function on `isard-system::native`. The worker's decoded-tile cache stays in TypeScript
-(`decoding/basemap/tiles.ts`, `tile`) while the labels, trees and images of tiles read it, and the images of a style's
+labels through the same function on `isard-system::native`. The source tiles a worker keeps are the vector tiles
+module's since slice 27.2b (`isard_layers::vector_tiles::source_tiles`, a least recently used cache weighed in bytes;
+`bindings/vector-tiles`' `source` shares a tile's download among the tasks asking for it and aborts it with the last
+of them): the `vectors` and `place` tasks are one call of the module each, run by the one task worker on a pool of
+their own. The TypeScript cache (`decoding/basemap/tiles.ts`) is left to the `render` remainder alone (the images of
+a raster layer's mask, deleted by slice 15.4), and the images of a style's
 raster sources keep their TypeScript fetch until they go through the `ImageDecode` port (slice 15; through the
 module, a request cost 11 to 13 µs more: the port's browser side hands the response's `Blob` to `createImageBitmap`,
 as the engine's raster tiles do since slice 12); its retries go to

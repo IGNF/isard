@@ -129,6 +129,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The vector layers' tiles, the trees, lamps and street furniture, the tiles of COGs and of NITF images are tasks of
+  the one task worker (`decoder.worker.js`), on a second pool of that script beside the decoding tasks' (same count of
+  workers as the basemap workers had, at least one), so a vector tile does not wait behind a 3D Tiles decoding. The
+  source tiles a worker keeps for its tasks are kept by the vector tiles module itself (least recently used, weighed
+  in bytes, the worker's share of the quality's `cachedMegabytes`): a task's source tile is no longer copied into the
+  module at each task. `basemap.worker.js` only draws the images of a raster layer's mask by vector tiles now, started
+  with the first such mask: `basemapWorkerUrl` and `VectorTilesOptions.workerUrl` name that worker alone, and
+  `VectorTilesOptions.workers` gives a `VectorTiles` task workers of its own. The first vector tile that fails is
+  reported by the page (once), whatever the failure; a download in flight when the vector tiles module traps is left
+  to end, its answer dropped, instead of being aborted. `decoder.worker.js` 19 → 25 KB gzip (the modules' glue moved
+  from `basemap.worker.js`), `isard_vector_tiles_bg.wasm` 247 → 263 KB gzip.
+
 - A pick at a point (`pickFeature`, `pick`, `'hoverfeature'`) answers what is drawn there: lines, circles and a
   network's edges are no longer drawn 8 pixels wider in the picking pass, so a point 4 pixels beside a thin line no
   longer picks it (MapLibre's `queryRenderedFeatures` tests a point against the drawn width). A tolerance is the pick's

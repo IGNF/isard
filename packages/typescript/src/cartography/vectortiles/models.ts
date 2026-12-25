@@ -1,18 +1,17 @@
 /**
  * The 3D models a vector basemap places in its tiles around the view (`VectorTiles.trees`, `lamps`, `furniture`): a
  * model layer per kind, and per kind's simplified model far away, filled by the engine's layer of placed things
- * (`isard_layers::city::placed::layer`). The engine follows the view, asks the basemap worker of each tile what it
+ * (`isard_layers::city::placed::layer`). The engine follows the view, asks the task worker of each tile what it
  * places there and chooses the instances drawn; this file gives it the options and is the page's side of its tasks.
  */
 
 import type { ModelLayer, ModelOptions } from '../../city/models.api.ts';
 import { type TreeColors, treeModel } from '../../city/trees.ts';
-import type { BasemapResponse } from '../../decoding/basemap/protocol.ts';
 import { loadedEngine } from '../../engine-loader.ts';
 import type { Layer } from '../../layers/layers.ts';
 import type { StyleLayer } from '../../style/vectorstyle.ts';
 import type { Placement } from '../../types.ts';
-import type { PlacedTaskHost } from '../../wasm/isard_webgpu.js';
+import type { TaskHost } from '../../wasm/isard_webgpu.js';
 import { isStreet } from './companions.ts';
 import type { VectorTilesContext } from './context.ts';
 
@@ -86,7 +85,7 @@ const placed = (context: VectorTilesContext, placing: Placing): ModelLayer => {
     map.addModels({ ...model, instances: [], ...(placing.before && { before: placing.before }) });
   const [first, ...more] = placing.models;
   const layers: [ModelLayer, ...ModelLayer[]] = [add(first), ...more.map(add), ...(placing.far ?? []).map(add)];
-  const renderer = context.renderer(placing.layers, []);
+  const shared = context.placing(placing.layers);
   /** The tasks the engine started, by request, each aborted if the engine cancels it */
   const inFlight = new Map<number, AbortController>();
   const abortAll = () => {
@@ -95,27 +94,29 @@ const placed = (context: VectorTilesContext, placing: Placing): ModelLayer => {
     });
     inFlight.clear();
   };
-  /** What the worker answered, handed to the engine: what it placed, nothing for a missing tile */
-  const answer = (request: number, response: BasemapResponse) => {
-    if ('placed' in response) map.engine.placedArrived(request, response.placed);
-    else if ('error' in response) map.engine.placedFailed(request, response.error);
-    else map.engine.placedArrived(request, new BigUint64Array());
+  const cancel = (request: number) => {
+    inFlight.get(request)?.abort();
+    inFlight.delete(request);
   };
-  const host: PlacedTaskHost = {
-    start: (request, input, [z = 0, x = 0, y = 0], urgent) => {
+  /** The page's side of the layer's tasks (tasks named `place`): each run on the worker of its tile, what it placed
+   * handed to the engine (nothing for a missing tile), a failure said */
+  const host: TaskHost = {
+    // The style layers and their source are shared by the page itself (`context.placing`), once
+    broadcast: () => undefined,
+    start: (_task, request, input, tile, urgent) => {
       const controller = new AbortController();
       // A view of the engine's memory: copied
       const copy = input.slice();
 
       inFlight.set(request, controller);
-      renderer
-        .then(({ key }) => {
-          const priority = urgent ? 'auto' : 'low';
-
-          return context.request(z, x, y, { type: 'place', key, z, x, y, input: copy, priority }, controller.signal);
-        })
-        .then((response) => {
-          if (!controller.signal.aborted) answer(request, response);
+      shared
+        .then(({ key }) =>
+          context.run({ task: 'place', key, input: copy, priority: urgent ? 'auto' : 'low' }, controller.signal, tile),
+        )
+        .then((result) => {
+          if (controller.signal.aborted) return;
+          if (result.task === 'place') map.engine.placedArrived(request, result.words);
+          else map.engine.placedFailed(request, 'isard: not what a placing task gives');
         })
         .catch((error: unknown) => {
           if (!controller.signal.aborted) map.engine.placedFailed(request, String(error));
@@ -124,15 +125,13 @@ const placed = (context: VectorTilesContext, placing: Placing): ModelLayer => {
           if (inFlight.get(request) === controller) inFlight.delete(request);
         });
     },
-    cancel: (request) => {
-      inFlight.get(request)?.abort();
-      inFlight.delete(request);
-    },
+    cancel: (_task, request) => cancel(request),
+    forget: (_task, request) => cancel(request),
   };
   /** The engine's layer of placed things over the model layers, once the worker has the style layers (and again in a
    * new engine after a device loss, which made the model layers again) */
   const start = async () => {
-    const { maxzoom, layers: list } = await renderer;
+    const { maxzoom, layers: list } = await shared;
 
     if (context.destroyed() || layers.some((l) => l.id < 0)) return;
     abortAll();

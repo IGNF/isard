@@ -18,6 +18,7 @@ import type {
   lampHead,
   lampLight,
   loadVectorStyle,
+  tileKeyBounds,
   treeInstances,
   treeSpacing,
 } from './wasm/isard_webgpu.js';
@@ -34,6 +35,7 @@ export interface Bindings {
   /** The module's calls that need no engine (a map's device may be lost meanwhile) */
   loadVectorStyle: typeof loadVectorStyle;
   isStreet: typeof isStreet;
+  tileKeyBounds: typeof tileKeyBounds;
   isWoodland: typeof isWoodland;
   treeSpacing: typeof treeSpacing;
   treeInstances: typeof treeInstances;
@@ -218,6 +220,7 @@ export const loadEngine = (url: string | URL): Promise<Bindings> => {
       Engine: bindings.Engine as unknown as EngineClass,
       loadVectorStyle: bindings.loadVectorStyle,
       isStreet: bindings.isStreet,
+      tileKeyBounds: bindings.tileKeyBounds,
       isWoodland: bindings.isWoodland,
       treeSpacing: bindings.treeSpacing,
       treeInstances: bindings.treeInstances,
@@ -357,17 +360,27 @@ export const preparePageDecoder = (
 };
 
 /** The pool a map's tasks run on: its workers, unless turned off (`workers: false` or 0, or no workers in this
- * environment: the tasks then run in the page); without a count, as many as the map's starting quality allows */
+ * environment: the tasks then run in the page); without a count, as many as the map's starting quality allows.
+ * `tiles`: the pool of the tasks of the map's tiles instead (`MapEngines.tileTasks`), of that many workers keeping
+ * that many megabytes of source tiles together */
 export const startTaskPool = (
   options: Pick<
     GeoMapOptions,
-    'workers' | 'workerUrl' | 'pointsWasmUrl' | 'tiles3dWasmUrl' | 'gridWasmUrl' | 'assetsUrl' | 'quality'
+    | 'workers'
+    | 'workerUrl'
+    | 'pointsWasmUrl'
+    | 'tiles3dWasmUrl'
+    | 'gridWasmUrl'
+    | 'vectorTilesWasmUrl'
+    | 'assetsUrl'
+    | 'quality'
   >,
-  engine: Engine,
+  engine: Pick<Engine, 'textureFormats'> | undefined,
+  tiles?: { workers: number; keptMegabytes: number },
 ): TaskPool =>
   new TaskPool(
     assetUrl('decoder.worker.js', options.workerUrl, options.assetsUrl),
-    decodingWorkers(options),
+    tiles?.workers ?? decodingWorkers(options),
     String(assetUrl('decoder.page.js', undefined, options.assetsUrl)),
     {
       tiles3d: tiles3dUrl(options),
@@ -379,8 +392,11 @@ export const startTaskPool = (
       sog: decoderModuleUrl('isard_sog_bg.wasm', options),
       potree: potreeUrl(options),
       grid: gridUrl(options),
+      vectorTiles: vectorTilesUrl(options),
     },
-    engine.textureFormats(),
+    // The tiles' tasks prepare no texture: their pool starts without an engine
+    engine?.textureFormats() ?? { astc: false, bptc: false, etc: false, s3tc: false },
+    tiles?.keptMegabytes,
   );
 
 /** The engine of a map that has none, destroyed or while its device is lost: every method a no-op returning

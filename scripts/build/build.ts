@@ -95,7 +95,7 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     name: 'isard_vector_tiles',
     crate: 'isard_bindings_vector_tiles',
     cargo: ['-p', 'isard-bindings-vector-tiles'],
-    // `__wbg_reset_state`: its instance made again with a fresh memory after a trap (`decoding/basemap/module.ts`).
+    // `__wbg_reset_state`: its instance made again with a fresh memory after a trap (`cartography/worker/module.ts`).
     // wasm-bindgen's own way to start a module again after a panic or a trap, the one Cloudflare's Rust Workers use in
     // production: https://blog.cloudflare.com/making-rust-workers-reliable and
     // https://developers.cloudflare.com/changelog/post/2025-09-19-workers-rs-panic-recovery/. The flag was added by
@@ -345,19 +345,18 @@ const buildPackage = async (): Promise<void> => {
 
     writeFileSync(join(dist, `wasm/${name}.d.ts`), declarations.replace(/^\s*\[Symbol\.dispose\]\(\): void;\n/gm, ''));
   });
-  // After tsc: the workers it emitted module by module (imported for their types) are replaced, the modules of the
-  // basemap worker (in the bundle) leaving their declarations alone, except the vector tiles module's loader
-  // (`decoding/basemap/module.ts`), which the page imports too (the map, the archives): its emitted file ships
+  // After tsc: the workers it emitted module by module (imported for their types) are replaced by their bundles,
+  // their modules leaving their declarations alone
   await bundle([], `${pkg}/dist`, { empty: false });
 
-  // The basemap workers' jobs, each in its trade's `worker/` folder, and what they share
+  // The workers' tasks, each in its trade's `worker/` folder, and what the `render` remainder's worker shares
   ['decoding/basemap', 'cartography/worker', 'city/worker'].forEach((folder) => {
     const workerModules = join(dist, folder);
 
     if (!existsSync(workerModules)) return;
 
     readdirSync(workerModules)
-      .filter((name) => /\.js(\.map)?$/.test(name) && !/^module\.js(\.map)?$/.test(name))
+      .filter((name) => /\.js(\.map)?$/.test(name))
       .forEach((name) => {
         rmSync(join(workerModules, name));
       });

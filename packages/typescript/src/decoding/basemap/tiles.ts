@@ -1,8 +1,9 @@
-/** The state a basemap worker shares among its jobs: the renderers (a style's layers over a source), the decoded vector
+/** REMAINDER, deleted with the `render` job (slice 15.4, see `workers/basemap.worker.ts`). The state a basemap worker shares among its jobs: the renderers (a style's layers over a source), the decoded vector
  * tiles and raster images it keeps, the requests in progress, and the style's values as its jobs read them */
 
 import { tileBytes as archivedTileBytes, isArchiveUrl, isGeoPackageUrl } from '../../cartography/archives.ts';
 import { isRegriddedTile, regriddedTile } from '../../cartography/regrid.ts';
+import { withModule } from '../../cartography/worker/module.ts';
 import { decode, decodedBytes, type TileLayer } from '../../data/mvt.ts';
 import {
   type Context,
@@ -19,10 +20,8 @@ import { isRecord } from '../../util/guards.ts';
 import { Lru } from '../../util/lru.ts';
 import { clamp } from '../../util/math.ts';
 import { allowedUrl, ruleHeaders } from '../../util/requests.ts';
-import type { VectorTile } from '../../wasm/isard_vector_tiles.js';
 import { downloadTile } from '../../wasm/isard_vector_tiles.js';
-import { loadVectorTilesModule, moduleDownload, recoverFromTrap, vectorTilesModule } from './module.ts';
-import type { Priority } from './protocol.ts';
+import type { Priority } from '../tasks.ts';
 
 export interface Renderer {
   tiles: string;
@@ -79,24 +78,12 @@ export const spriteIcon = (r: Renderer, name: string): { icon: SheetImage; image
 };
 
 export const renderers = new Map<string, Renderer>();
-/** Megabytes of decoded tiles kept by the pool, shared among its workers (a vector tile always goes to the same
- * worker); fewer at a lower quality (`QualitySettings.cachedMegabytes`). Counted in bytes, not tiles: a tile of a
- * city's middle takes some 4 MB of a worker's heap, of a village under 1 */
+/** Megabytes of decoded tiles a worker keeps until its pool says its share (`init`) */
 const CACHE_MB = 192;
-/** The least a worker keeps (megabytes): a few tiles of a city, those its jobs share as they come */
-const MIN_SHARE_MB = 16;
 /** Decoded tiles by URL, each weighed once decoded by the heap it takes (`decodedBytes`) and the bytes it was read from
  * (`tileBytes`); this worker's share of them (bytes), set by the renderers */
-export const cache = new Lru<string, Promise<Map<string, TileLayer> | undefined>>(CACHE_MB << 20, (evicted) => {
-  void evicted.then(
-    (layers) => layers && freePlacingRead(layers),
-    () => undefined,
-  );
-});
+export const cache = new Lru<string, Promise<Map<string, TileLayer> | undefined>>(CACHE_MB << 20);
 
-/** The bytes of decoded tiles one worker of `workers` keeps, of the pool's `cached` megabytes */
-export const cacheShare = (workers: number, cached = CACHE_MB): number =>
-  Math.max(MIN_SHARE_MB, Math.ceil(cached / Math.max(1, workers))) << 20;
 /** Longest wait for an image's server to answer (ms): past it the connection is taken as hung, the request fails and
  * the image is asked again, rather than every view of it waiting on it (the vector tiles': `isard-layers`'s
  * `xyz::download`) */
@@ -189,39 +176,11 @@ export const image = (url: string, priority: Priority = 'auto'): Promise<ImageBi
   return pending;
 };
 
-/** The bytes each decoded tile was read from: the vector tiles module prepares a tile from them (`geometry.ts`) */
-export const tileBytes = new WeakMap<Map<string, TileLayer>, Uint8Array>();
-
-/** The layers of a tile this worker places things from (`city/worker/placed.ts`, added by its first job of them): the
- * module's reading of them kept with each tile read (`placingReads`) */
-export const placingLayers = new Set<string>();
-
-/** The module's reading of a decoded tile's layers in `placingLayers` (`VectorTile`, its layers `names`), by the
- * module's instance it lives in; freed when the tile leaves the cache */
-export const placingReads = new WeakMap<
-  Map<string, TileLayer>,
-  { read: VectorTile; names: readonly string[]; instance: number }
->();
-
-/** Frees the module's reading kept with a decoded tile, if its instance still runs (a trap took the others) */
-export const freePlacingRead = (layers: Map<string, TileLayer>): void => {
-  const kept = placingReads.get(layers);
-
-  if (kept?.instance === vectorTilesModule.instance) kept.read.free();
-  placingReads.delete(layers);
-};
-
-/** A tile's bytes decoded, its weight in the cache the decoded tile and its bytes both, the module's reading of its
- * placing layers kept with it */
+/** A tile's bytes decoded, its weight in the cache the decoded tile and its bytes both */
 const weighed = (url: string, bytes: Uint8Array): Map<string, TileLayer> => {
-  const names = [...placingLayers];
-  let kept: VectorTile | undefined;
-  const layers = decode(bytes, { names, take: (read) => (kept = read) });
-  const keptBytes = names.reduce((sum, name) => sum + (layers.get(name)?.bytes ?? 0), 0);
+  const layers = decode(bytes);
 
-  tileBytes.set(layers, bytes);
-  if (kept) placingReads.set(layers, { read: kept, names, instance: vectorTilesModule.instance });
-  cache.weigh(url, decodedBytes(layers) + bytes.byteLength + keptBytes);
+  cache.weigh(url, decodedBytes(layers) + bytes.byteLength);
 
   return layers;
 };
@@ -232,18 +191,17 @@ export class MalformedTile extends Error {}
 
 /** A tile's bytes read, every layer of it (renderers of other subsets share the tile). A malformed tile fails
  * (`MalformedTile`); a trap of the module fails the tile too, the module made again for the next ones */
-const read = async (url: string, bytes: Uint8Array): Promise<Map<string, TileLayer>> => {
-  if (!(await loadVectorTilesModule())) throw new Error(`isard: ${url}: no vector tiles module to read it`);
+const read = (url: string, bytes: Uint8Array): Promise<Map<string, TileLayer>> =>
+  withModule(`reading ${url}`, () => {
+    try {
+      return weighed(url, bytes);
+    } catch (error) {
+      // A trap is the module's fault, said by `withModule`; anything else the tile's
+      if (error instanceof WebAssembly.RuntimeError) throw error;
 
-  try {
-    return weighed(url, bytes);
-  } catch (error) {
-    if (recoverFromTrap(error))
-      throw new Error(`isard: the vector tiles module trapped reading ${url}`, { cause: error });
-
-    throw new MalformedTile(`isard: the vector tile ${url} is malformed: ${String(error)}`, { cause: error });
-  }
-};
+      throw new MalformedTile(`isard: the vector tile ${url} is malformed: ${String(error)}`, { cause: error });
+    }
+  });
 
 /** A tile's bytes, read from its file by the archives module (`pmtiles://`, `mbtiles://`), loaded with the first; else
  * downloaded by the vector tiles module: its timeouts and its retries (`isard-layers`' `xyz::download`). Undefined
@@ -257,7 +215,7 @@ const downloaded = async (url: string, priority: Priority, job?: number): Promis
   try {
     return isArchiveUrl(url)
       ? await archivedTileBytes(url, priority, controller.signal)
-      : await moduleDownload(url, controller, (signal) => downloadTile(url, priority, signal));
+      : await withModule(`downloading ${url}`, () => downloadTile(url, priority, controller.signal));
   } finally {
     downloads.delete(url);
   }

@@ -28,7 +28,8 @@ import { addTrees, type TreeOptions } from './city/trees.ts';
 import type { GeometryKind } from './data/columns.ts';
 import type { Feature, Properties } from './data/features.ts';
 import type { FeatureFileRead, FeatureFileSource } from './data/files.ts';
-import { vectorTilesModule } from './decoding/basemap/module.ts';
+import { moduleUrl, setModules } from './decoding/task-modules.ts';
+import type { TaskPool } from './decoding/task-pool.ts';
 import {
   coordinateGridsUrl,
   destroyedEngine,
@@ -64,8 +65,7 @@ import { type QualitySettings, qualitySettings } from './map/module.api.ts';
 import { mapModule } from './map/module.ts';
 import { OverlayHost } from './map/overlay-host.ts';
 import { record } from './map/report.ts';
-import { type BasemapWorkers, defaultWorkerUrl } from './map/workerpool.ts';
-import { MapWorkers } from './map/workers.ts';
+import { defaultWorkerUrl } from './map/workerpool.ts';
 import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/xr.ts';
 import { GeoMapApi } from './map.api.ts';
 import { GroundLayer, type GroundOptions } from './relief/ground.ts';
@@ -166,7 +166,8 @@ export class GeoMap extends GeoMapApi {
   /** The glyph and icon atlases of the engine lost, for the next one (`takeAtlases`) */
   private lostAtlases: LabelAtlases | undefined;
   /** The workers of the vector tiles, the relief and the reprojected rasters */
-  private readonly workers: MapWorkers;
+  /** Where the basemap workers that draw vector tiles into images are loaded from (the `render` remainder) */
+  private readonly basemapWorkerUrl: string | URL;
   /** The map's option `glyphs` */
   private readonly glyphsUrl: string | undefined;
   private readonly container: HTMLElement;
@@ -235,7 +236,7 @@ export class GeoMap extends GeoMapApi {
 
     // Its device asked for: the map started on a placeholder meanwhile, its layers created on the engine once it is
     // there (as after a device loss)
-    map.adopt(await map.engines.create(map.canvas, () => map.requestRender(), map.settings, map.workers.nitfTile));
+    map.adopt(await map.engines.create(map.canvas, () => map.requestRender(), map.settings, map.engines.nitfTile));
     // Its description's layers, in their order, what they read downloaded first
     const layers = options.layers ?? [];
     const loaded = await loadAll(map, layers);
@@ -262,33 +263,27 @@ export class GeoMap extends GeoMapApi {
     this.model = new MapModel(Number(options.time ?? Date.now()));
     this.model.setQuality(options.quality ?? 'high');
     this.#quality = qualitySettings(this.model.quality(), touchScreen());
-    this.engines = new MapEngines(engineClass, options);
+    this.engines = new MapEngines(engineClass, options, () => this.quality);
 
     const workerUrl = options.basemapWorkerUrl ?? defaultWorkerUrl(options.assetsUrl);
 
     this.vectorTilesUrl = vectorTilesUrl(options);
     // The page reads tile archives (`pmtiles://`, `mbtiles://`: their header, a raster layer's tiles) through the vector
     // tiles module too, the first map's
-    vectorTilesModule.url ??= this.vectorTilesUrl;
+    if (!moduleUrl('vectorTiles')) setModules({ vectorTiles: this.vectorTilesUrl });
     this.gridUrl = gridUrl(options);
     this.coordinateGridsUrl = coordinateGridsUrl(options);
     // The services' module in the map's assets too (`assetsUrl`): a service asked from this page loads it there
     setServicesUrl(servicesUrl(options));
 
-    this.workers = new MapWorkers(
-      workerUrl,
-      options.workers,
-      () => this.gone,
-      this,
-      () => this.quality.workers,
-    );
+    this.basemapWorkerUrl = workerUrl;
     this.basemaps = new BasemapLayers(this, workerUrl);
     this.container = container;
     this.canvas = createCanvas();
     this.glyphsUrl = options.glyphs;
     this.overlays = new OverlayHost(container, this.canvas, this);
     this.earth = (options.body ?? 'earth') === 'earth';
-    this.settings = mapSettings(options, this.earth, this.workers.cogTile);
+    this.settings = mapSettings(options, this.earth, this.engines.cogTile);
     this.frames = new FrameLoop(
       {
         engine: () => this.engine,
@@ -528,7 +523,7 @@ export class GeoMap extends GeoMapApi {
     if (this.gone) return;
 
     const engine = await this.engines
-      .create(this.canvas, () => this.requestRender(), this.settings, this.workers.nitfTile)
+      .create(this.canvas, () => this.requestRender(), this.settings, this.engines.nitfTile)
       .catch((error: unknown) => {
         report(new Error('isard: no new WebGPU device after the GPU was lost, the map left blank', { cause: error }));
       });
@@ -1327,7 +1322,7 @@ export class GeoMap extends GeoMapApi {
    */
   vectorTiles(options: VectorTilesOptions = {}): VectorTiles {
     const tiles = new VectorTiles(this, {
-      ...(this.workers.url ? { workerUrl: this.workers.url } : {}),
+      workerUrl: this.basemapWorkerUrl,
       ...options,
     });
 
@@ -1353,11 +1348,11 @@ export class GeoMap extends GeoMapApi {
   }
 
   /**
-   * @internal The workers for a `VectorTiles`: the map's shared pool, or a pool of its own (`own`, to stop with it)
-   * when it asks for another count or URL
+   * @internal The pool the tasks of a `VectorTiles` run on: the map's (shared by its `VectorTiles`, a source tile kept
+   * once for all of them), or a pool of its own (`own`, to stop with it) when it asks for another count of workers
    */
-  basemapWorkers(count?: number, url?: string | URL): { pool: BasemapWorkers; own: boolean } {
-    return this.workers.pool(count, url);
+  vectorTasks(workers?: number): { pool: TaskPool; own: boolean } {
+    return this.engines.tileTasks(workers);
   }
 
   /** @internal The map itself (`GeoMapApi`'s methods give it to the layers they make, first in their constructor) */
@@ -1531,7 +1526,6 @@ export class GeoMap extends GeoMapApi {
       tiles.remove();
     });
     this.vectorSets.clear();
-    this.workers.terminate();
     this.unwatchRatio();
     this.unwatchRules();
     this.resizeObserver.disconnect();

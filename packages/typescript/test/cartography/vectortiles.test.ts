@@ -4,11 +4,13 @@ import type { VectorLayer } from '../../src/cartography/vectors.api.ts';
 import { patternPlaces } from '../../src/cartography/vectortiles/companions.ts';
 import type { LoadedStyle } from '../../src/cartography/vectortiles/style.ts';
 import { VectorTiles } from '../../src/cartography/vectortiles.ts';
-import type { BasemapRequest, BasemapWork, TileVectors } from '../../src/decoding/basemap/protocol.ts';
+import type { BasemapRequest } from '../../src/decoding/basemap/protocol.ts';
+import type { TaskPlace } from '../../src/decoding/task-pool.ts';
+import type { TaskAsked, TaskName, TaskResult, TileVectors } from '../../src/decoding/tasks.ts';
 import { BasemapWorkers, type PoolWorker } from '../../src/map/workerpool.ts';
 import type { GeoMap } from '../../src/map.ts';
 import type { Style } from '../../src/style/vectorstyle.ts';
-import type { Engine, VectorTileTaskHost } from '../../src/wasm/isard_webgpu.js';
+import type { Engine, TaskHost } from '../../src/wasm/isard_webgpu.js';
 import { setGlobals } from '../shared/fakes.ts';
 import { inputTile, taskInput } from '../shared/vector-tile-task.ts';
 
@@ -17,14 +19,56 @@ class FakeWorker {
   onmessage: PoolWorker['onmessage'] = null;
   onerror: PoolWorker['onerror'] = null;
   onmessageerror: PoolWorker['onmessageerror'] = null;
-  /** Where the modules beside the vector tiles one are, told at start once an earlier test has set it (`modules`) */
-  modules?: string;
   postMessage(message: BasemapRequest) {
-    if (message.type === 'modules') this.modules = message.url;
-    else this.messages.push(message);
+    this.messages.push(message);
   }
   terminate() {}
 }
+
+/** What the tests' pool was asked, as the messages of its one worker */
+type Message =
+  | { type: 'vectorStyle'; key: number | undefined; version: number; style: Uint8Array }
+  | (Extract<TaskAsked, { task: 'vectors' }> & { type: 'vectors'; id: number; affinity: bigint | undefined })
+  | { type: 'abort'; id: number };
+
+/** The pool of a `VectorTiles` (`TaskPool`), standing in for its workers: what it is asked kept as messages, each task
+ * answered by the test */
+class FakePool {
+  messages: Message[] = [];
+  private readonly pending = new Map<number, { resolve: (r: TaskResult) => void; reject: (e: Error) => void }>();
+  private next = 1;
+
+  broadcast(_task: TaskName, version: number, style: Uint8Array, key?: number): void {
+    this.messages.push({ type: 'vectorStyle', key, version, style });
+  }
+
+  run(asked: TaskAsked, signal?: AbortSignal, place?: TaskPlace): Promise<TaskResult> {
+    return new Promise((resolve, reject) => {
+      const id = this.next++;
+
+      if (asked.task === 'vectors') this.messages.push({ ...asked, type: 'vectors', id, affinity: place?.affinity });
+      this.pending.set(id, { resolve, reject });
+      signal?.addEventListener('abort', () => {
+        this.messages.push({ type: 'abort', id });
+        reject(new DOMException('aborted', 'AbortError'));
+      });
+    });
+  }
+
+  /** The worker's answer to task `id`: its tile, or its error */
+  answer(id: number, data: { vectors: TileVectors } | { error: string }): void {
+    const task = this.pending.get(id);
+
+    if ('error' in data) task?.reject(new Error(data.error));
+    else task?.resolve({ task: 'vectors', words: data.vectors.packed, attached: data.vectors.patterns });
+  }
+
+  unshare(): void {}
+  destroy(): void {}
+}
+
+/** The key of tile `z/x/y`, as the engine gives a task's affinity (`isard_map::camera::tiles::tile_key`) */
+const tileKey = (z: number, x: number, y: number): bigint => (BigInt(z) << 58n) | (BigInt(x) << 29n) | BigInt(y);
 
 // `window`: the timers of the updates while the camera moves
 // The tiles' uploads wait for a frame (`VectorLayer`): one a task later
@@ -61,17 +105,9 @@ describe('vectors', () => {
     patterns: [],
   });
 
-  /** A VectorTiles on a fake map and engine, its geometry layer, its workers (`count`) and what was sent to the
-   * engine */
-  const harness = (count = 1) => {
-    const workers: FakeWorker[] = [];
-    const pool = new BasemapWorkers(count, 'worker.js', () => {
-      const w = new FakeWorker();
-
-      workers.push(w);
-
-      return w as unknown as PoolWorker;
-    });
+  /** A VectorTiles on a fake map and engine, its geometry layer, its pool and what was sent to the engine */
+  const harness = () => {
+    const pool = new FakePool();
     const calls: [string, unknown[]][] = [];
     const engine = new Proxy(
       {},
@@ -88,8 +124,8 @@ describe('vectors', () => {
             }
             // A host given after the style: the style broadcast to it
             if (name === 'setVectorTileTasks') {
-              state.host = args[1] as VectorTileTaskHost;
-              if (state.style) state.host.broadcast(state.version, state.style);
+              state.host = args[1] as TaskHost;
+              if (state.style) state.host.broadcast('vectors', state.version, state.style);
             }
             // The engine bumps its style's version and broadcasts it to the tasks (`TaskStyle::to_json`)
             if (name === 'setVectorTileLayer') {
@@ -97,8 +133,8 @@ describe('vectors', () => {
               const json = JSON.stringify({ tiles, maxzoom, roofs, layers: JSON.parse(String(layers)) });
 
               state.version++;
-              state.style = new TextEncoder().encode(json);
-              state.host?.broadcast(state.version, state.style);
+              state.style = new Uint8Array(new TextEncoder().encode(json));
+              state.host?.broadcast('vectors', state.version, state.style);
             }
             // Installed unless the engine's streaming no longer waits for it
             if (name === 'vectorTileArrived') {
@@ -129,10 +165,10 @@ describe('vectors', () => {
     );
     const state = {
       /** The page's side of the layer's tasks, which the engine starts (`setVectorTileTasks`) */
-      host: undefined as VectorTileTaskHost | undefined,
+      host: undefined as TaskHost | undefined,
       /** The version of the style the engine last broadcast, and its bytes */
       version: 0,
-      style: undefined as Uint8Array | undefined,
+      style: undefined as Uint8Array<ArrayBuffer> | undefined,
       /** The tile of each task the engine started, by id */
       tiles: new Map<number, number[]>(),
       /** The tiles installed, those it refuses, those it draws (all installed if undefined) */
@@ -145,7 +181,7 @@ describe('vectors', () => {
       engine,
       requestRender: () => {},
       track: <T>(work: Promise<T>) => work,
-      basemapWorkers: () => ({ pool, own: true }),
+      vectorTasks: () => ({ pool, own: true }),
       hasLayer: () => false,
       detach: () => {},
       dropVectorTiles: () => {},
@@ -192,13 +228,9 @@ describe('vectors', () => {
     const vector = tiles.vectors();
     // A task later, then the frame that uploads the tiles come in
     const flush = () => new Promise((r) => setTimeout(r, 0)).then(() => new Promise((r) => setTimeout(r, 0)));
-    const worker = workers[0] as FakeWorker;
-    const asked = () =>
-      worker.messages.filter((m) => m.type === 'vectors') as (Extract<BasemapWork, { type: 'vectors' }> & {
-        id: number;
-      })[];
-    const answer = (id: number, data: object) =>
-      worker.onmessage?.call(worker as unknown as Worker, { data: { id, ...data } } as MessageEvent);
+    const worker = pool;
+    const asked = () => pool.messages.filter((m) => m.type === 'vectors');
+    const answer = (id: number, data: { vectors: TileVectors } | { error: string }) => pool.answer(id, data);
 
     /** The engine starts task `id` for tile `z/x/y` (its source tile the source's deepest level's past it) */
     const start = (id: number, z: number, x: number, y: number, urgent = true, restyle = false) => {
@@ -206,9 +238,10 @@ describe('vectors', () => {
 
       state.tiles.set(id, [z, x, y]);
       state.host?.start(
+        'vectors',
         id,
         taskInput(state.version, [z, x, y], { deepest: 18, prism: true, withSource: true, restyle }),
-        Uint32Array.of(z, x, y, z - d, x >> d, y >> d),
+        tileKey(z - d, x >> d, y >> d),
         urgent,
       );
     };
@@ -219,16 +252,15 @@ describe('vectors', () => {
       return sent && JSON.parse(new TextDecoder().decode(sent.style));
     };
 
-    return { tiles, vector, flush, worker, workers, pool, asked, answer, calls, start, broadcast, engine, state, map };
+    return { tiles, vector, flush, worker, pool, asked, answer, calls, start, broadcast, engine, state, map };
   };
 
   test('the tiles the engine asks for: cut by the workers, uploaded under its keys; restyled without cutting them again', async () => {
     const { tiles, vector, flush, worker, asked, answer, calls, start, broadcast, state } = harness();
 
     await flush();
-    // Where the vector tiles module is, then the fill and line layers, in order
-    expect(worker.messages[0]).toEqual({ type: 'vectorTilesModule', url: 'https://t/isard_vector_tiles_bg.wasm' });
-    expect(worker.messages[1]).toMatchObject({ type: 'vectorStyle', version: state.version });
+    // The fill and line layers, in order
+    expect(worker.messages[0]).toMatchObject({ type: 'vectorStyle', version: state.version });
     expect(broadcast()?.layers.map((l) => l.id)).toEqual(['water', 'roads']);
     // The style layers drawn to the engine as they are, which follows their values of the zoom; the streets glowing
     // at night by the engine's default (no `lit`)
@@ -359,7 +391,7 @@ describe('vectors', () => {
 
     const [a] = asked();
 
-    state.host?.cancel(0);
+    state.host?.cancel('vectors', 0);
     await flush();
     expect(worker.messages.some((m) => m.type === 'abort')).toBe(true);
     answer(a?.id ?? 0, { vectors: cut(1) });
@@ -494,16 +526,15 @@ describe('vectors', () => {
   });
 
   test("past the source's deepest level: a tile's task run on the worker of the source's tile", async () => {
-    const { tiles, flush, workers, pool, start } = harness(4);
+    const { tiles, flush, asked, start } = harness();
 
     await flush();
     start(9, 16, 32768, 21000);
     await flush();
-
-    const vectors = (w: FakeWorker) => w.messages.filter((m) => m.type === 'vectors').map((m) => inputTile(m.input));
-
-    expect(vectors(pool.worker(14, 8192, 5250) as unknown as FakeWorker)).toEqual([[16, 32768, 21000]]);
-    expect(workers.flatMap(vectors)).toHaveLength(1);
+    // The pool sends the tasks of one affinity to the same worker (`TaskPool`): the source tile's key
+    expect(asked().map((m) => [inputTile(m.input), m.affinity])).toEqual([
+      [[16, 32768, 21000], tileKey(14, 8192, 5250)],
+    ]);
     tiles.remove();
   });
 });

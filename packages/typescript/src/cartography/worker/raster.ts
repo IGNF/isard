@@ -1,7 +1,7 @@
 /** A vector tile drawn into an image with its style (Canvas 2D), for the raster pool */
 
 import type { TileFeature, TileLayer } from '../../data/mvt.ts';
-import type { Priority, WorkOf } from '../../decoding/basemap/protocol.ts';
+import type { WorkOf } from '../../decoding/basemap/protocol.ts';
 import {
   aborted,
   image,
@@ -13,6 +13,7 @@ import {
   tile,
   value,
 } from '../../decoding/basemap/tiles.ts';
+import type { Priority } from '../../decoding/tasks.ts';
 import { type Context, color, context, filter, isFeatureDependent } from '../../style/vectorstyle.ts';
 import { tileUrl } from '../../util/geo.ts';
 import { clamp } from '../../util/math.ts';

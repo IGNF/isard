@@ -73,6 +73,7 @@ const modules = {
   potree: 'potree.wasm',
   sog: 'sog.wasm',
   grid: 'grid.wasm',
+  vectorTiles: 'https://example.org/isard_vector_tiles_bg.wasm',
 };
 const formats = { astc: true, bptc: false, etc: false, s3tc: true };
 const words = BigUint64Array.of(1n);
@@ -116,7 +117,8 @@ describe('workers', () => {
     expect(FakeWorker.all).toHaveLength(3);
     expect(worker(0).options).toEqual({ type: 'module' });
     FakeWorker.all.forEach((w) => {
-      expect(w.messages[0]).toEqual({ type: 'modules', modules, formats });
+      // Each of 3 workers keeps its share of the 192 MB of source tiles
+      expect(w.messages[0]).toEqual({ type: 'modules', modules, formats, keptBytes: 64 << 20 });
     });
   });
 

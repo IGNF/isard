@@ -18,12 +18,13 @@ pure crates: no second version is written for native.
 
 ## Rules
 
-- **A single protocol file per worker**: all messages typed in `decoding/basemap/protocol.ts` (the basemap worker) and
-  `decoding/tasks.ts` (the task worker: `start`, `cancel`, `forget`, `broadcast`, a result in 8-byte words), nothing
+- **A single protocol file**: all messages typed in `decoding/tasks.ts` (the task worker, which runs the vector
+  tiles' tasks too since slice 27.2b; `decoding/basemap/protocol.ts` is the `render` remainder's until slice 15.4: `start`, `cancel`, `forget`, `broadcast`, a result in 8-byte words), nothing
   sent outside these types (`satisfies BasemapRequest`, `TaskRequest`).
-- **Transfer, do not copy**: each `ArrayBuffer` of a response goes into the transfer list (see `vectorBuffers` in
-  `workers/basemap.worker.ts`).
-- **One source tile, always the same worker** (`workerIndex`): its cache serves all the subtiles that depend on it.
+- **Transfer, do not copy**: each `ArrayBuffer` of a response goes into the transfer list (see `runVectors` in
+  `cartography/worker/vectors.ts`).
+- **One source tile, always the same worker** (`Task::affinity`, the source tile's key, given to `TaskPool.run`): the
+  source tiles that worker keeps (`isard_layers::vector_tiles::source_tiles`) serve all the tiles cut from it.
 - **Every request can be cancelled**: `AbortSignal` on the page side, `abort` message on the worker side, result
   ignored if it arrives after the cancellation.
 - **A response states one of three cases**: a result, `missing` (nothing there), or `error`. Never a silent

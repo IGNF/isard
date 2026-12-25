@@ -298,6 +298,19 @@ impl Engine {
     }
 }
 
+/// The tile of key `key` (a task's affinity: its source tile) in the Web Mercator square: its west and north
+/// edges, then its east and south ones, each from 0 to 1. Where the page looks for the 3D buildings standing over
+/// a vector tile
+#[cfg(target_arch = "wasm32")]
+#[must_use]
+#[wasm_bindgen(js_name = tileKeyBounds)]
+pub fn tile_key_bounds(key: u64) -> Vec<f64> {
+    let (z, x, y) = isard_map::camera::tiles::key_tile(key);
+    let (min, max) = isard_map::camera::tiles::TileId::new(z, x, y).bounds();
+
+    vec![min.x, min.y, max.x, max.y]
+}
+
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl Engine {
@@ -309,18 +322,6 @@ impl Engine {
         let tasks = isard_system::web::tasks::WebTasks::new(host.clone(), "vectors");
 
         self.map.set_vector_tile_tasks(id, Box::new(tasks));
-    }
-
-    /// The tile of key `key` (a task's affinity: its source tile) in the Web Mercator square: its west and north
-    /// edges, then its east and south ones, each from 0 to 1. Where the page looks for the 3D buildings standing over
-    /// a vector tile
-    #[must_use]
-    #[wasm_bindgen(js_name = tileKeyBounds)]
-    pub fn tile_key_bounds(key: u64) -> Vec<f64> {
-        let (z, x, y) = isard_map::camera::tiles::key_tile(key);
-        let (min, max) = isard_map::camera::tiles::TileId::new(z, x, y).bounds();
-
-        vec![min.x, min.y, max.x, max.y]
     }
 
     /// The labels of a vector tile layer (its style's, `setVectorTileLayer`'s `labels`) shown in symbol layer

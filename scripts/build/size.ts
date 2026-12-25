@@ -306,7 +306,9 @@ export const BUDGETS = {
   //       laid out), the worker's TypeScript labels job gone: 247.4 KB measured with the placed things (bytes
   //       accepted, coordinator 2026-12-15; compile in node, median of 21 fresh processes, measured before the
   //       placed things: lazy 0.70 → 0.96 ms, eager 4.1 → 5.2 ms)                                         +58.0
-  'isard_vector_tiles_bg.wasm': 260.0,
+  // 276.4 its tasks download their source tile themselves and keep it (slice 27.2b: the worker's cache of source
+  //       tiles, the placed things' task in one call; 263.2 KB measured)                                  +16.4
+  'isard_vector_tiles_bg.wasm': 276.4,
   /** The archives module (bindings/archives: the tiles of PMTiles archives, MBTiles files and GeoPackages read in
    * place by `isard-layers::xyz::archive`, a COG's head and tiles by `xyz::cog`), loaded by the page or a basemap
    * worker with the first of them */
@@ -570,7 +572,9 @@ export const BUDGETS = {
   //      measured)                                                                                         +1.6
   // 19   the Draco and KTX2 modules' glue now the 3D Tiles module's, its TypeScript image preparation and Draco
   //      calls gone (slice 27.2c; 18.1 KB measured)                                                         +1.2
-  'decoder.worker.js': 19,
+  // 26.3 the vector layers' tiles, the placed things, the COG and NITF tiles run here too: the glue of the vector
+  //      tiles, archives, NITF and regrid modules (slice 27.2b; 25.0 KB measured; `basemap.worker.js` lost them)  +7.3
+  'decoder.worker.js': 26.3,
   /** The basemap worker (vector tiles cut and styled, drawn into mask images; labels, trees, relief) */
   // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
   // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3
@@ -620,7 +624,8 @@ export const BUDGETS = {
   // 16   as decoder.worker.js (15.2 KB measured)                                                               +1.6
   // 17.4 as decoder.worker.js (16.6 KB measured)                                                              +1.4
   // 18.7 as `decoder.worker.js` (slice 27.2c; 17.8 KB measured)                                            +1.3
-  'decoder.page.js': 18.7,
+  // 25.9 as `decoder.worker.js` (slice 27.2b; 24.7 KB measured)                                            +7.2
+  'decoder.page.js': 25.9,
 } as const;
 
 const root = join(import.meta.dir, '../..');

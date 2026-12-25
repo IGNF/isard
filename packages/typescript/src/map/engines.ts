@@ -3,6 +3,8 @@
  * with the first one.
  */
 
+import { cogTile } from '../cartography/archives.ts';
+import { nitfTilePicture } from '../cartography/nitf.ts';
 import { givenWith } from '../city/model-numbers.ts';
 import type { GeometryKind } from '../data/columns.ts';
 import {
@@ -14,17 +16,29 @@ import {
 import type { TaskPool } from '../decoding/task-pool.ts';
 import { MODEL_TASKS, type ModelTask, modelUrl } from '../decoding/tasks.ts';
 import { type EngineClass, startTaskPool } from '../engine-loader.ts';
-import type { Settings } from '../settings.ts';
+import type { ReadsCogTile, Settings } from '../settings.ts';
 import { applySettings, type NitfTiles } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
 import type { Engine, TaskHost } from '../wasm/isard_webgpu.js';
+import { defaultWorkerCount } from './workerpool.ts';
 import { withXrAdapters } from './xr.ts';
 
 /** What making the engine and its workers needs */
 export type Tiles3dEngineOptions = Pick<
   GeoMapOptions,
-  'workers' | 'workerUrl' | 'pointsWasmUrl' | 'tiles3dWasmUrl' | 'assetsUrl' | 'quality' | 'antialias'
+  | 'workers'
+  | 'workerUrl'
+  | 'pointsWasmUrl'
+  | 'tiles3dWasmUrl'
+  | 'vectorTilesWasmUrl'
+  | 'assetsUrl'
+  | 'quality'
+  | 'antialias'
 >;
+
+/** What the pool of the tiles' tasks takes of the map's quality: its most workers, the megabytes of source tiles they
+ * keep together */
+type TilesQuality = () => { workers: number; cachedMegabytes: number };
 
 /** The names of the tasks the engine starts (`setTasks`) */
 const ENGINE_TASKS = ['tiles3d', 'pointCloud', 'grids', 'streetWind', ...MODEL_TASKS] as const;
@@ -59,7 +73,7 @@ const taskHost = (pool: TaskPool, engine: Engine, modelRequests: Map<number, num
       // The state is a view of the engine's memory: copied to be kept and posted
       if (task) pool.broadcast(task, version, state.slice());
     },
-    start: (name, id, view, affinity) => {
+    start: (name, id, view, affinity, _urgent) => {
       const task = named(name);
 
       if (!task) return console.error(`isard: the engine started a task the page does not know: ${name}`);
@@ -73,7 +87,8 @@ const taskHost = (pool: TaskPool, engine: Engine, modelRequests: Map<number, num
         model ? { task: model, input, ...(given ? { given } : {}) } : { task, input },
         {
           result: (answer) => {
-            if (requests.get(key) !== request || !('words' in answer)) return;
+            // The vector tiles' and the placed things' tasks have hosts of their own (`VectorTiles`)
+            if (requests.get(key) !== request || !('words' in answer) || answer.task === 'vectors') return;
             if (!answer.more && !answer.kept) requests.delete(key);
             engine.taskArrived(
               task,
@@ -111,9 +126,59 @@ export class MapEngines {
    * properties */
   private readonly modelRequests = new Map<number, number>();
 
-  constructor(engineClass: EngineClass, options: Tiles3dEngineOptions) {
+  /** The pool the tasks of the map's tiles run on (`tileTasks`), started with the first of them */
+  private tilePool: TaskPool | undefined;
+  private readonly quality: TilesQuality;
+  private destroyed = false;
+
+  /** `quality`: the map's, read when the pool of its tiles' tasks starts */
+  constructor(engineClass: EngineClass, options: Tiles3dEngineOptions, quality: TilesQuality) {
     this.engineClass = engineClass;
     this.options = { ...options };
+    this.quality = quality;
+  }
+
+  /**
+   * The pool the tasks of the map's tiles run on: the vector layers' tiles, the placed things, the tiles of COGs and
+   * of NITF images. A second pool of the one worker script, beside the decoding tasks' (3D Tiles, point clouds,
+   * models), so that a vector tile never waits behind a long decoding; the two become one only once measured no slower
+   * (decision D1 of slice 27). At least one worker: these tasks never run in the page. `workers`: another count than
+   * the map's gives a pool of its own (`own`: stopped by who asked for it)
+   */
+  tileTasks(workers?: number): { pool: TaskPool; own: boolean } {
+    // Workers started after the map went would never be stopped
+    if (this.destroyed) throw new Error('isard: the map was destroyed');
+
+    const { workers: most, cachedMegabytes: keptMegabytes } = this.quality();
+    const shared = defaultWorkerCount(most);
+    const count = Math.max(1, workers ?? shared);
+    const start = () => startTaskPool(this.options, undefined, { workers: count, keptMegabytes });
+
+    if (count !== shared) return { pool: start(), own: true };
+    this.tilePool ??= start();
+
+    return { pool: this.tilePool, own: false };
+  }
+
+  /** A COG's tile read and decoded by a worker (in the page without them): an image for a raster, values for the
+   * relief */
+  readonly cogTile: ReadsCogTile = (url, priority, signal, read) =>
+    this.fileTasks()?.cogTile(url, read, signal) ?? cogTile(url, priority, signal, read);
+
+  /** The picture of a NITF image's tile (`nitf://<file>/<image>/{z}/{x}/{y}`), made by a worker (in the page without
+   * them); undefined past the image */
+  readonly nitfTile: NitfTiles = (url, priority, signal) =>
+    this.fileTasks()?.nitfTile(url, priority, signal) ?? nitfTilePicture(url, priority, signal);
+
+  /** The workers reading the tiles of files: the tiles' pool, unless the map has no workers (`workers: false` or 0,
+   * or none in this browser): that is done in the page then */
+  private fileTasks(): TaskPool | undefined {
+    const { workers } = this.options;
+
+    if (this.destroyed || workers === false || (workers !== undefined && workers <= 0)) return undefined;
+    if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return undefined;
+
+    return this.tileTasks().pool;
   }
 
   /** A new engine drawing on `canvas` (its device asked for), with the settings and the decoding workers */
@@ -168,8 +233,10 @@ export class MapEngines {
     return this.engineClass.customMatrix(lon, lat, altitude);
   }
 
-  /** Stops the decoding workers */
+  /** Stops the workers of both pools */
   destroy(): void {
+    this.destroyed = true;
+    this.tilePool?.destroy();
     this.pool?.destroy();
   }
 }

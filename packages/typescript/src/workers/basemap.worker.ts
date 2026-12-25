@@ -1,132 +1,52 @@
 /**
- * Worker of the vector basemaps: fetches and decodes vector tiles (kept for the tiles that share them), draws their
- * fills, lines and circles with a MapLibre style into images (Canvas 2D, off the main thread) for the masks of raster
- * layers, with the style's raster layers under them, and lists the label candidates of the style's symbol layers (their texts
- * and icons) for the page to shape and place. Extrusions are drawn flat, as fills. Or it cuts the fills, lines and
- * buildings of a tile into geometry for the engine to draw as such (`vectors`: prepared by the vector tiles module in
- * one call, styled per feature, cut to the tile and made ready for the GPU). It also reads the tiles of the files of
- * the map's other layers: a COG's (an image, or its values) and a NITF image's.
+ * REMAINDER, deleted with the `render` job (slice 15.4: a raster layer masked by vector tiles is cut by the engine).
+ * Everything else the basemap workers did (the vector layers' tiles, the placed things, the COG and NITF tiles) runs
+ * as tasks of the one task worker (`decoder.worker.ts`, `decoding/tasks.ts`). Goes with this file: `decoding/basemap/`,
+ * `map/workerpool.ts`, `cartography/worker/raster.ts`, `data/mvt.ts`, `VectorTiles.tileLoader`, the built
+ * `basemap.worker.js` and the `basemapWorkerUrl` option.
+ *
+ * What is left: it fetches and decodes vector tiles (kept for the tiles that share them) and draws their fills, lines
+ * and circles with a MapLibre style into images (Canvas 2D, off the main thread) for the masks of raster layers, with
+ * the style's raster layers under them. Extrusions are drawn flat, as fills.
  *
  * A raster tile of level z covers 256 CSS pixels at map zoom z - 1 (MapLibre's 512 px convention): it is drawn from
  * the vector tile of level z - 1 (or the deepest one the source has), with the style at that zoom.
- *
- * This module answers the page's messages (typed in `../decoding/basemap/protocol.ts`), each work run by its job (`jobs`); the
- * jobs are in their trades' `worker/` folders: the images (`cartography/worker/`), the trees, lamps and furniture
- * placed (`city/worker/`); what they share in `decoding/basemap/`: their messages (`protocol.ts`), their state
- * (`tiles.ts`), a tile prepared for the engine with its labels (`geometry.ts`, by the vector tiles module),
- * points along lines (`lines.ts`).
  */
 
-// The jobs last, in this order: the bundle lays its modules out as they are imported, the worker 0.4 KB smaller gzipped
-// biome-ignore assist/source/organizeImports: the bundle's order
-import { postRequestTimings } from '../util/request-timing.ts';
-import { setRequestRules } from '../util/requests.ts';
-import { place } from '../city/worker/placed.ts';
-import { dropTaskStyle, setTaskStyle, tileVectors } from '../decoding/basemap/geometry.ts';
-import { cogTile, sendRulesToArchives } from '../cartography/archives.ts';
-import { nitfTilePicture, sendRulesToNitf } from '../cartography/nitf.ts';
-import { loadVectorTilesModule, sendRulesToModule, vectorTilesModule } from '../decoding/basemap/module.ts';
-import type {
-  BasemapReply,
-  BasemapRequest,
-  BasemapResponse,
-  BasemapWork,
-  WorkOf,
-} from '../decoding/basemap/protocol.ts';
+import { sendRulesToArchives } from '../cartography/archives.ts';
+import { loadVectorTilesModule } from '../cartography/worker/module.ts';
 import { render } from '../cartography/worker/raster.ts';
-import {
-  abortDownloads,
-  aborted,
-  active,
-  cache,
-  cacheShare,
-  MalformedTile,
-  type Renderer,
-  renderers,
-} from '../decoding/basemap/tiles.ts';
-
-/** The signals of the requests of files' tiles in progress, aborted with them */
-const controllers = new Map<number, AbortController>();
+import type { BasemapRequest, BasemapResponse } from '../decoding/basemap/protocol.ts';
+import { abortDownloads, aborted, active, cache, MalformedTile, renderers } from '../decoding/basemap/tiles.ts';
+import { rulesChanged, setModules } from '../decoding/task-modules.ts';
+import { keptShare } from '../decoding/tasks.ts';
+import { postRequestTimings } from '../util/request-timing.ts';
 
 // The worker's scope: the tests compile this file with Bun's types, whose `postMessage` takes Bun's transferables
 // (not an `ImageBitmap`)
 const post = (message: BasemapResponse, transfer: Transferable[] = []) =>
   (self as unknown as Worker).postMessage(message, transfer);
 
-/** An answer and the buffers it hands over; undefined: nothing there (`missing`) */
-type Answer = [reply: BasemapReply, transfer: Transferable[]] | undefined;
-
-/** The works of a renderer's tiles (the others read a tile of another layer from its file, `fileTile`, or are a
- * vector layer's tasks, `vectorTask`) */
-type TileWork = Exclude<BasemapWork, { type: 'cog' | 'nitfTile' | 'vectors' }>['type'];
-
-/** The job of each work on a renderer's tiles: its answer */
-const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer> } = {
-  render: async (r, work) => {
-    const image = await render(r, work);
-
-    return image ? [{ image }, [image]] : undefined;
-  },
-  place: async (r, work) => {
-    const placed = await place(r, work);
-
-    return placed && [{ placed }, [placed.buffer]];
-  },
-};
-
-/** A vector layer's task (`geometry.ts`): its tile prepared with its labels (or its styles alone, restyled), its
- * buffer handed over */
-const vectorTask = async (work: WorkOf<'vectors'>): Promise<Answer> => {
-  const vectors = await tileVectors(work);
-
-  return vectors && [{ vectors }, [vectors.packed.buffer]];
-};
-
-/** The answer to a work: a vector layer's task, or a renderer's job */
-const answerOf = (work: Extract<BasemapWork, { type: TileWork | 'vectors' }> & { id: number }): Promise<Answer> => {
-  if (work.type === 'vectors') return vectorTask(work);
-
-  return run(renderer(work.key), work.type, work);
-};
-
-/** Runs the job of a work of type `type` */
-const run = <T extends TileWork>(r: Renderer, type: T, work: WorkOf<T>): Promise<Answer> => jobs[type](r, work);
-
-/** The renderer of key `key` */
-const renderer = (key: string): Renderer => {
-  const r = renderers.get(key);
-
-  if (!r) throw new Error(`isard: no renderer ${key}`);
-
-  return r;
-};
-
 // Its requests, while a page's report records
 postRequestTimings();
 
 self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
   if (data.type === 'requests') {
-    setRequestRules(data.rules);
-    sendRulesToModule();
+    rulesChanged(data.rules);
     sendRulesToArchives();
-    sendRulesToNitf();
-
-    return;
-  }
-  if (data.type === 'modules') {
-    vectorTilesModule.url ??= data.url;
 
     return;
   }
   if (data.type === 'vectorTilesModule') {
-    vectorTilesModule.url = data.url;
-    // Loaded now, while the style and the first tiles download, rather than once the first tile is in
-    void loadVectorTilesModule();
+    setModules({ vectorTiles: data.url });
+    // Loaded now, while the style and the first tiles download, rather than once the first tile is in; a failure is
+    // reported there and fails each tile
+    loadVectorTilesModule().catch(() => undefined);
 
     return;
   }
   if (data.type === 'init') {
-    if (data.workers !== undefined) cache.capacity = cacheShare(data.workers, data.cached);
+    if (data.workers !== undefined) cache.capacity = keptShare(data.workers, data.cached);
     renderers.set(data.key, {
       tiles: data.tiles,
       maxzoom: data.maxzoom,
@@ -139,17 +59,9 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
 
     return;
   }
-  if (data.type === 'vectorStyle') {
-    setTaskStyle(data.key, data.version, data.style);
-
-    return;
-  }
   if (data.type === 'drop') {
-    dropTaskStyle(data.key);
-    const r = renderers.get(data.key);
-
-    // Its copy of the sprites, and its style in the vector tiles module (but one of an instance gone with a trap)
-    r?.sprites.forEach((sprite) => {
+    // Its copy of the sprites
+    renderers.get(data.key)?.sprites.forEach((sprite) => {
       sprite.image.close();
     });
     renderers.delete(data.key);
@@ -160,52 +72,24 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
     // An abort that arrives after the answer is ignored
     if (active.has(data.id)) aborted.add(data.id);
     abortDownloads(data.id);
-    controllers.get(data.id)?.abort();
-
-    return;
-  }
-  if (data.type === 'cog' || data.type === 'nitfTile') {
-    await fileTile(data);
 
     return;
   }
   active.add(data.id);
 
   try {
-    const answer = await answerOf(data);
+    const renderer = renderers.get(data.key);
 
-    if (answer) post({ id: data.id, ...answer[0] }, answer[1]);
+    if (!renderer) throw new Error(`isard: no renderer ${data.key}`);
+
+    const image = await render(renderer, data);
+
+    if (image) post({ id: data.id, image }, [image]);
     else post({ id: data.id, missing: true });
   } catch (error) {
     post({ id: data.id, error: String(error), ...(error instanceof MalformedTile ? { malformed: true } : {}) });
   } finally {
     active.delete(data.id);
     aborted.delete(data.id);
-  }
-};
-
-/** A tile of another layer, read from its file: a COG's tile (an image, or its values), or the picture of a NITF
- * image's tile */
-const fileTile = async (data: Extract<BasemapWork, { type: 'cog' | 'nitfTile' }> & { id: number }) => {
-  const controller = new AbortController();
-
-  controllers.set(data.id, controller);
-  try {
-    if (data.type === 'nitfTile') {
-      const picture = await nitfTilePicture(data.url, data.priority, controller.signal);
-
-      if (picture) post({ id: data.id, picture }, [picture.buffer]);
-      else post({ id: data.id, missing: true });
-    } else {
-      const tile = await cogTile(data.url, 'auto', controller.signal, data.read);
-
-      if (tile instanceof ImageBitmap) post({ id: data.id, image: tile }, [tile]);
-      else if (tile) post({ id: data.id, ...tile }, [tile.values.buffer]);
-      else post({ id: data.id, missing: true });
-    }
-  } catch (error) {
-    post({ id: data.id, error: String(error) });
-  } finally {
-    controllers.delete(data.id);
   }
 };

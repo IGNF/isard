@@ -80,7 +80,10 @@ pub async fn tile(
 
     // A download still listed is not over: this task was cancelled first, and the download goes with its last task
     LOADING.with_borrow_mut(|loading| {
-        let Some(entry) = loading.get_mut(url).filter(|entry| js_sys::Object::is(&entry.download, &download)) else {
+        let Some(entry) = loading
+            .get_mut(url)
+            .filter(|entry| js_sys::Object::is(&entry.download, &download))
+        else {
             return;
         };
 

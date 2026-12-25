@@ -7,7 +7,7 @@
 import { absoluteUrl, type CogRead, type CogTile, cogGrid, isCog, tileBytes } from './cartography/archives.ts';
 import { seaOf } from './cartography/basemaps.ts';
 import { isNitfTile } from './cartography/nitf.ts';
-import type { Priority } from './decoding/basemap/protocol.ts';
+import type { Priority } from './decoding/tasks.ts';
 import type { TerrainModel, TerrainOptions, TerrainSource } from './types.api.ts';
 import type {
   AtmosphereOptions,

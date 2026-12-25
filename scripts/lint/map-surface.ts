@@ -55,7 +55,7 @@ const HAND_WRITTEN: Record<string, readonly string[]> = {
     'removeImage',
     'vectorTiles',
     'dropVectorTiles',
-    'basemapWorkers',
+    'vectorTasks',
     'readFeatures',
     'quality',
   ],

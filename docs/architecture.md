@@ -287,7 +287,11 @@ and tells the clicks and where the camera stops. isard itself comes from jsDeliv
 
 ## The workers
 
-Two workers keep the heavy work off the main thread:
+Two workers keep the heavy work off the main thread. Since slice 27.2b the vector layers' tiles, the placed things
+(trees, lamps, furniture), the tiles of COGs and of NITF images are tasks of the task worker (`decoder.worker.js`,
+`src/decoding/tasks.ts`; their functions in `src/cartography/worker/vectors.ts` and `src/city/worker/placed.ts`, on a
+pool of their own: `MapEngines.tileTasks`), and `basemap.worker.js` only draws the images of a raster layer's mask
+until slice 15.4 deletes it: what the paragraphs below say of it beyond those images describes the task worker.
 
 - **`basemap.worker.js`** draws the vector basemaps: it fetches and decodes the vector tiles (MVT, PMTiles), cuts
   their fills, lines and buildings into geometry (`vectors()`), styled per feature and made ready for the GPU by the

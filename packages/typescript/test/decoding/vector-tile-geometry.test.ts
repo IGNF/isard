@@ -2,10 +2,9 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { setTaskStyle, tileVectors } from '../../src/decoding/basemap/geometry.ts';
-import { vectorTilesModule } from '../../src/decoding/basemap/module.ts';
+import { runVectors, setVectorStyle } from '../../src/cartography/worker/vectors.ts';
+import { setModules } from '../../src/decoding/task-modules.ts';
 import { vectorKind } from '../../src/style/vectorstyle.ts';
-import initVectorTiles from '../../src/wasm/isard_vector_tiles.js';
 import { unpacked } from '../shared/packed-tile.ts';
 import { taskInput } from '../shared/vector-tile-task.ts';
 import { type Fingerprint, fingerprint } from './vector-tile-geometry-fingerprint.ts';
@@ -42,6 +41,9 @@ const root = join(import.meta.dir, '../../../..');
 const fixture = JSON.parse(readFileSync(join(root, 'tests/fixtures/vector-tile-geometry.json'), 'utf8')) as Fixture;
 const gunzipped = (file: string) => new Uint8Array(gunzipSync(readFileSync(join(root, file))));
 
+/** Where the task loads the vector tiles module from */
+const MODULE = 'mem://isard_vector_tiles_bg.wasm';
+
 // The tiles served from their recordings, for this file only
 const realFetch = globalThis.fetch;
 
@@ -49,15 +51,18 @@ afterAll(() => {
   globalThis.fetch = realFetch;
 });
 globalThis.fetch = (async (url: string) => {
+  // The vector tiles module the build made, as a server sends it
+  if (String(url) === MODULE) {
+    const wasm = readFileSync(join(import.meta.dir, '../../src/wasm/isard_vector_tiles_bg.wasm'));
+
+    return new Response(wasm, { headers: { 'content-type': 'application/wasm' } });
+  }
+
   const [, file] = /^mem:\/\/(.+)\/\d+\/\d+\/\d+$/.exec(String(url)) ?? [];
 
   return file ? new Response(gunzipped(file)) : new Response(null, { status: 404 });
 }) as typeof fetch;
-vectorTilesModule.url = 'unused';
-vectorTilesModule.ready = initVectorTiles({
-  module_or_path: readFileSync(join(import.meta.dir, '../../src/wasm/isard_vector_tiles_bg.wasm')),
-}).then(() => true);
-await vectorTilesModule.ready;
+setModules({ vectorTiles: MODULE });
 
 describe('the geometry of a vector tile, characterized (tests/fixtures/vector-tile-geometry.json)', () => {
   test.each(fixture.cases.map((c) => [`${c.name} ${c.at.join('/')}`, c] as const))('%s', async (_, c) => {
@@ -71,20 +76,22 @@ describe('the geometry of a vector tile, characterized (tests/fixtures/vector-ti
       layers,
     };
 
-    setTaskStyle('k', 1, new TextEncoder().encode(JSON.stringify(broadcast)));
-    // Prepared by the vector tiles module in one call, as the worker's `vectors` task does
-    const prepared = await tileVectors({
-      type: 'vectors',
-      key: 'k',
-      input: taskInput(1, c.at, { deepest: fixture.deepest, prism: c.prism }),
-      covered: c.covered,
-      id: 1,
-    });
+    setVectorStyle(1, 1, new TextEncoder().encode(JSON.stringify(broadcast)));
+    // Prepared by the vector tiles module in one call: the worker's `vectors` task
+    const [prepared] = await runVectors(
+      {
+        task: 'vectors',
+        key: 1,
+        input: taskInput(1, c.at, { deepest: fixture.deepest, prism: c.prism }),
+        covered: Float64Array.from(c.covered),
+        priority: 'auto',
+      },
+      { id: 1, signal: new AbortController().signal, more: () => undefined },
+    );
 
-    expect(prepared).toBeDefined();
-    if (!prepared) return;
+    if (prepared.task !== 'vectors') throw new Error('not a vector tile');
 
-    const tile = unpacked(prepared.packed);
+    const tile = unpacked(prepared.words);
     const { fills, circles, mesh } = tile;
 
     // What the engine is given: the polygons (picked and drawn over the relief), the circles, the features' sublayers

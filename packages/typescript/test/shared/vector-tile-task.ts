@@ -20,7 +20,7 @@ export const taskInput = (
   version: number,
   [z, x, y]: readonly number[],
   { deepest = 14, prism = false, withSource = false, restyle = false }: TaskFlags = {},
-): Uint8Array => {
+): Uint8Array<ArrayBuffer> => {
   const input = new Uint8Array(14);
   const view = new DataView(input.buffer);
 
