@@ -7,12 +7,14 @@ mod imagery;
 mod map;
 #[cfg(target_vendor = "apple")]
 mod metal;
+mod military;
 mod network;
 mod picking;
 mod placed;
 mod profile;
 #[cfg(target_os = "ios")]
 mod scene;
+mod tactical;
 mod target;
 mod vectors;
 
@@ -82,6 +84,14 @@ Usage: isard-native [options]
                            for a drone's video thrown from its metadata's cameras, or with a \"camera\" or \"corners\";
                            again for more), playing on the map's clock and looping, its first frame in a
                            screenshot, on either backend (macOS)
+  --military JSON          points drawn as their military symbols, addMilitarySymbols' options ({\"data\": a
+                           GeoJSON feature collection or a file's path, \"sidc\": [\"get\", \"sidc\"], \"symbol\":
+                           {\"uniqueDesignation\": [\"get\", \"name\"]}, \"size\": 28}; again for more), isard's own
+                           symbols, on either backend
+  --tactical JSON          a plan's tactical graphics, addTacticalGraphics' options with the graphics the page gives
+                           tacticalGraphic ({\"graphics\": [{\"sidc\", \"points\": [[lon, lat], …], \"options\":
+                           {\"name\", \"width\"}}] or a file's path, \"width\": 2.5, \"fillOpacity\": 0.35,
+                           \"textSize\": 13}; again for more), on either backend
   --trees --lamps --furniture   the trees, the street lamps, the street furniture placed in the basemap's tiles
                            around the view, as the SDK's `trees()`, `lamps()`, `furniture()`, on either backend
 
@@ -133,6 +143,10 @@ struct Options {
     panoramas: Option<String>,
     /// Videos in the scene, `map.addVideo`'s options as JSON (`--video`)
     videos: Vec<String>,
+    /// Military symbols, `addMilitarySymbols`' options as JSON (`--military`)
+    military: Vec<String>,
+    /// Tactical graphics, `addTacticalGraphics`' options and the graphics as JSON (`--tactical`)
+    tactical: Vec<String>,
 }
 
 impl Options {
@@ -160,6 +174,8 @@ impl Options {
             projected_images: Vec::new(),
             panoramas: None,
             videos: Vec::new(),
+            military: Vec::new(),
+            tactical: Vec::new(),
         };
         let number = |value: Option<String>, name: &str| {
             value
@@ -246,6 +262,12 @@ impl Options {
                     .push(args.next().ok_or("--projected-image: its options as JSON")?),
                 "--panoramas" => options.panoramas = Some(args.next().ok_or("--panoramas: their options as JSON")?),
                 "--video" => options.videos.push(args.next().ok_or("--video: its options as JSON")?),
+                "--military" => options
+                    .military
+                    .push(args.next().ok_or("--military: its options as JSON")?),
+                "--tactical" => options
+                    .tactical
+                    .push(args.next().ok_or("--tactical: its options as JSON")?),
                 "--profile" => options.profile = Some(PROFILE_WAIT_MS),
                 "--help" | "-h" => return Err(HELP.into()),
                 other => match other.strip_prefix("--profile=") {
@@ -596,7 +618,7 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
     // The model layers asked for, their files loaded on threads as the page's decoding workers load them, each model
     // standing at the view's center on the relief; a `.dae` read as COLLADA
     if !options.models.is_empty() {
-        engine.set_model_tasks(Box::new(model_threads(models, wake)?));
+        engine.set_model_tasks(Box::new(model_threads(models.clone(), wake)?));
     }
     for url in &options.models {
         let format = url.to_ascii_lowercase().ends_with(".dae").then(|| "collada".to_owned());
@@ -637,6 +659,14 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
             engine.set_scene_image_klv(id, &video.klv);
         }
         map.videos.push((id, video));
+    }
+    // The tactical graphics asked for, under the units as on the page
+    for json in &options.tactical {
+        tactical::add_tactical_graphics(engine, json, &mut tactical::glyphs_from(&models))?;
+    }
+    // The military symbols asked for, drawn by isard's own symbols
+    for json in &options.military {
+        military::add_military_symbols(engine, json)?;
     }
 
     Ok(map)
@@ -890,6 +920,8 @@ pub fn main() {
             projected_images: options.projected_images.clone(),
             panoramas: options.panoramas.clone(),
             videos: options.videos.clone(),
+            military: options.military.clone(),
+            tactical: options.tactical.clone(),
         };
 
         if let Err(error) = metal::run(metal) {

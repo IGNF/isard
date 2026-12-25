@@ -31,10 +31,18 @@ use isard_graphic_engine::renderer::ground::{Grid, Look};
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
 use isard_graphic_engine::renderer::projections::projectors::SIDE as PROJECTOR_SIDE;
+use isard_graphic_engine::scene::polylines::Polylines;
+use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
+use isard_layers::feature_layers::fills::FillLayer;
+use isard_layers::feature_layers::lines::LineLayer;
+use isard_layers::feature_layers::style::{FeatureStyle, StyledFeatures};
 use isard_layers::imagery::klv;
+use isard_layers::labels::features::{FeatureLabels, Labelling, label_features};
+use isard_layers::labels::glyphs;
 use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::labels::placement::SymbolStyle;
+use isard_layers::maplibre_style::json::Json;
 use isard_layers::xyz::ground::ground_view;
 use isard_map::camera::Pose;
 use isard_map::camera::View as CameraView;
@@ -111,6 +119,10 @@ pub struct Options {
     pub panoramas: Option<String>,
     /// Videos in the scene, `map.addVideo`'s options as JSON (`--video`)
     pub videos: Vec<String>,
+    /// Military symbols, `addMilitarySymbols`' options as JSON (`--military`)
+    pub military: Vec<String>,
+    /// Tactical graphics, `addTacticalGraphics`' options and the graphics as JSON (`--tactical`)
+    pub tactical: Vec<String>,
 }
 
 /// Runs the map on Metal in a window until it is closed
@@ -831,6 +843,7 @@ impl Drawing {
         add_point_clouds(&mut drawing, &options.point_clouds, http.clone(), wake);
         add_wind(&mut drawing, options.wind.as_deref());
         add_street_wind(&mut drawing, options.street_wind, http.clone(), wake);
+        let glyphs = http.clone();
         let shared = Arc::new(Shared::new(http, SOURCE_TILES));
         let style = SharedStyle::default();
 
@@ -843,6 +856,7 @@ impl Drawing {
             Ok(labels) => drawing.labels = Some(labels),
             Err(error) => eprintln!("isard-native: the labels: {error}"),
         }
+        add_military(&mut drawing, (&options.tactical, &options.military), &glyphs);
         // The 3D Tiles layers asked for, the engine's (`isard_engine::tiles3d`), through the GPU's memory
         if let Some(threads) = tiles3d {
             drawing.map.tiles3d_tasks.borrow_mut().set_host(Box::new(threads));
@@ -1049,7 +1063,15 @@ impl Drawing {
 
         self.release_tiles(loading);
 
-        Ok(loading)
+        // The floor under the center not settled (asked, on its way back, measured while tiles loaded): the map not
+        // loaded until it is, a frame asked for once the tiles are all there
+        let floor_settled = self.probe.as_ref().is_none_or(Probe::floor_settled);
+
+        if !floor_settled && !loading {
+            (self.redraw)();
+        }
+
+        Ok(loading || !floor_settled)
     }
 }
 
@@ -1773,6 +1795,90 @@ impl MapTarget for Drawing {
         Ok(self.map.layers.add(Slot::Layer(Box::new(layer))))
     }
 
+    fn add_icon(&mut self, width: u32, height: u32, rgba: &[u8]) -> Option<(u32, u32)> {
+        self.map.add_icon((width, height), rgba)
+    }
+
+    fn label_features(&mut self, features: &str, images: &str) -> Result<Labelling, String> {
+        let read = |json: &str| Json::parse(json).map_err(|e| format!("labels: JSON malformed at {}", e.at));
+        let (features, images) = (read(features)?, read(images)?);
+        let map = &mut self.map;
+
+        Ok(label_features(&features, &images, &map.fonts, &mut map.atlases.glyphs))
+    }
+
+    fn add_glyph_range(&mut self, font: &str, start: u32, bytes: Option<&[u8]>) {
+        // A malformed file counts as an empty one, as on wgpu: its characters stay blank, it is not asked for again
+        let read = bytes.map_or_else(Vec::new, |bytes| glyphs::read(bytes).unwrap_or_default());
+
+        self.map.fonts.add((font.to_owned(), start), read);
+    }
+
+    fn add_lines(&mut self, lines: &Polylines, feature_count: usize) -> Result<u32, String> {
+        let layer = LineLayer::new(self.renderer.memory(), lines, (&[], false), feature_count)?;
+
+        Ok(self.map.layers.add(Slot::Layer(Box::new(layer))))
+    }
+
+    fn set_line_dash(&mut self, id: u32, dash: f32, gap: f32) {
+        if let Some(layer) = self.map.layers.scene_layer_mut::<LineLayer>(id) {
+            layer.dash = [dash.max(0.0), gap.max(0.0), 0.0, 0.0];
+        }
+    }
+
+    fn add_fills(
+        &mut self,
+        points: &[f64],
+        (ring_start, polygon_start): (&[u32], &[u32]),
+        feature: &[u32],
+        feature_count: usize,
+    ) -> Result<u32, String> {
+        let points = isard_graphic_engine::scene::points(points);
+        let polygons = Polygons {
+            points: &points,
+            ring_start,
+            polygon_start,
+        };
+        let layer = FillLayer::new(self.renderer.memory(), &polygons, feature, feature_count)?;
+
+        Ok(self.map.layers.add(Slot::Layer(Box::new(layer))))
+    }
+
+    // As wgpu's engine styles them (`Engine::style_features`): evaluated feature by feature, then the layer's tables
+    fn style_features(&mut self, id: u32, kind: &str, style: &str) -> Result<(), String> {
+        let style = FeatureStyle::parse(kind, style)?;
+        let (ramp, layer) = (style.ramp.clone(), style.layer);
+        let gpu = self.renderer.memory();
+        let mut style = Some(style);
+
+        self.map.with_features(id, None, |features| {
+            let Some(style) = style.take() else { return };
+            let mut styled = StyledFeatures::new(features.count);
+            let (floats, mask) = styled.set_style(style, 0.0);
+
+            features.set_style(gpu, &floats);
+            features.set_mask(gpu, mask);
+            features.set_ramp(gpu, ramp.as_ref().map(|r| (r.rgba.as_slice(), r.min, r.max)));
+            features.layer = layer;
+        });
+
+        Ok(())
+    }
+
+    fn set_symbols(&mut self, id: u32, labels: &FeatureLabels) -> Result<(), String> {
+        let memory = self.renderer.memory();
+
+        match self.map.layers.scene_layer_mut::<SymbolLayer>(id) {
+            Some(layer) => layer.set_labels(
+                memory,
+                (&labels.anchors, &labels.boxes, &labels.styles),
+                &labels.quads,
+                &labels.paths,
+            ),
+            None => Ok(()),
+        }
+    }
+
     fn keep_layer_on_top(&mut self, id: u32) {
         self.map.layers.set_rank(id, isard_map::map::layers::Rank::KeptOnTop);
     }
@@ -1975,6 +2081,23 @@ fn add_point_clouds(drawing: &mut Drawing, urls: &[String], http: isard_system::
     }
 }
 
+/// The tactical graphics then the military symbols asked for (`--tactical`, `--military`), each layer's error printed;
+/// the graphics' glyphs fetched through `http`
+fn add_military(drawing: &mut Drawing, (tactical, military): (&[String], &[String]), http: &Network) {
+    for json in tactical {
+        if let Err(error) =
+            super::tactical::add_tactical_graphics(drawing, json, &mut super::tactical::glyphs_from(http))
+        {
+            eprintln!("isard-native: {error}");
+        }
+    }
+    for json in military {
+        if let Err(error) = super::military::add_military_symbols(drawing, json) {
+            eprintln!("isard-native: {error}");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2060,6 +2183,65 @@ mod tests {
                 "{step}, {what}: wgpu {a}, Metal {b}"
             );
         }
+    }
+
+    /// The military symbols on Metal as the application adds them (`--military`), drawn to the picture wgpu draws
+    /// (`military::tests`, `data/military.png`)
+    #[test]
+    fn military_symbols_as_on_wgpu() {
+        use super::super::military::{add_military_symbols, tests as military};
+        use isard_test_scenes::{HEIGHT, WIDTH};
+
+        let Some(renderer) = Renderer::new() else {
+            return eprintln!("no Metal device: skipped");
+        };
+        let mut drawing = bare(renderer);
+        let mut pixels = Vec::new();
+
+        add_military_symbols(&mut drawing, &military::options()).expect("the symbols");
+        drawing.move_to(military::VIEW, Movement::Jump);
+
+        let start = Instant::now();
+
+        while start.elapsed() < military::DRAWN {
+            drawing
+                .frame(((WIDTH, HEIGHT), 1.0), Output::ReadBack(&mut pixels))
+                .expect("a frame");
+        }
+        military::compare(&pixels, "Metal");
+    }
+
+    /// The tactical graphics on Metal as the application adds them (`--tactical`), drawn to the picture wgpu draws
+    /// (`tactical::tests`, `data/tactical.png`)
+    #[test]
+    fn tactical_graphics_as_on_wgpu() {
+        use super::super::military::tests::compare_with;
+        use super::super::tactical::{add_tactical_graphics, tests as tactical};
+        use isard_test_scenes::{HEIGHT, WIDTH};
+
+        let Some(renderer) = Renderer::new() else {
+            return eprintln!("no Metal device: skipped");
+        };
+        let mut drawing = bare(renderer);
+        let mut pixels = Vec::new();
+
+        add_tactical_graphics(&mut drawing, &tactical::options(), &mut tactical::recorded_glyphs)
+            .expect("the graphics");
+        drawing.move_to(tactical::VIEW, Movement::Jump);
+
+        let start = Instant::now();
+
+        while start.elapsed() < tactical::DRAWN {
+            drawing
+                .frame(((WIDTH, HEIGHT), 1.0), Output::ReadBack(&mut pixels))
+                .expect("a frame");
+        }
+        compare_with(
+            &pixels,
+            "tactical.png",
+            "Metal",
+            super::super::tactical::tests::TACTICAL_MAX_DIFF,
+        );
     }
 
     /// The same events through the same controls (`super::controls`) move the camera on Metal as on wgpu: a drag, a

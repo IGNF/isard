@@ -76,6 +76,43 @@ cargo run --release -p isard-native -- --center -104.851006,41.106802 --zoom 18 
   "klv": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v5/drone/truck.klv"}'
 ```
 
+`--military JSON` draws points as their military symbols (APP-6, MIL-STD-2525), taking `addMilitarySymbols`' options
+as JSON (`isard/military`), on either backend: `data` a GeoJSON feature collection or a file's path, `sidc` and each
+field of `symbol` a MapLibre expression of a feature's properties where the page gives a function, `size`, `height`,
+`overlap`. The provider is isard's own symbols (`isard_layers::defense::symbols::DrawnSymbols`), asked through the
+same `defense::symbol_images::SymbolImages` as the page's milsymbol; it does not draw the fields yet (a designation
+beside the frame). The `military` example's units (`examples/shared/military.ts`), over its camera:
+
+```sh
+cargo run --release -p isard-native -- --basemap plan --center 4.35,49.11 --zoom 10.2 --pitch 35 --bearing 0 \
+  --military '{"sidc": ["get", "sidc"], "symbol": {"uniqueDesignation": ["get", "name"]}, "size": 28,
+  "data": {"type": "FeatureCollection", "features": [
+  {"type": "Feature", "properties": {"sidc": "10031000151211000000", "name": "A/1"}, "geometry": {"type": "Point", "coordinates": [4.255, 49.06]}},
+  {"type": "Feature", "properties": {"sidc": "SFGPUCA----F---", "name": "2"}, "geometry": {"type": "Point", "coordinates": [4.3, 49.045]}},
+  {"type": "Feature", "properties": {"sidc": "10031000151303000000", "name": "B/3"}, "geometry": {"type": "Point", "coordinates": [4.36, 49.03]}},
+  {"type": "Feature", "properties": {"sidc": "SFGPUCIM---E---", "name": "C/4"}, "geometry": {"type": "Point", "coordinates": [4.455, 49.065]}},
+  {"type": "Feature", "properties": {"sidc": "10061000151211020000", "name": ""}, "geometry": {"type": "Point", "coordinates": [4.3, 49.2]}},
+  {"type": "Feature", "properties": {"sidc": "SHGPUCA----E---", "name": ""}, "geometry": {"type": "Point", "coordinates": [4.43, 49.195]}}]}}'
+```
+
+`--tactical JSON` draws a plan's tactical graphics (`isard/military`), on either backend, taking `addTacticalGraphics`'
+options (`width`, `fillOpacity`, `textSize`) and, under `graphics`, the graphics the page gives `tacticalGraphic` (a
+list of `{"sidc", "points": [[lon, lat], …], "options": {"name", "echelon", "width"}}`, or a file's path holding one).
+They are made by the same Rust as on the page (`isard_layers::defense::tactical`), merged, and drawn as the page's four
+layers: the arrows filled, the current lines solid, the planned lines dashed, the labels (their glyphs fetched from
+OpenFreeMap's fonts, as the SDK's). The `military` example's plan, with its units:
+
+```sh
+cargo run --release -p isard-native -- --basemap plan --center 4.35,49.11 --zoom 10.2 --pitch 35 --bearing 0 \
+  --tactical '{"graphics": [
+  {"sidc": "10032500181101000000", "points": [[4.36, 49.0], [4.355, 49.12], [4.37, 49.25]]},
+  {"sidc": "GFGPGLP----KUSX", "points": [[4.18, 49.14], [4.35, 49.15], [4.52, 49.14]], "options": {"name": "BLUE"}},
+  {"sidc": "10032500001514030000", "points": [[4.26, 49.075], [4.275, 49.13], [4.295, 49.18]], "options": {"name": "GOLD", "width": 2500}},
+  {"sidc": "GFGPOLAGS------", "points": [[4.45, 49.08], [4.44, 49.175]], "options": {"width": 1800}},
+  {"sidc": "10032500001517000000", "points": [[4.27, 49.19], [4.33, 49.19], [4.34, 49.215], [4.28, 49.22]], "options": {"name": "EAGLE"}},
+  {"sidc": "GFGAGAA--------", "points": [[4.4, 49.015], [4.47, 49.015], [4.47, 49.045], [4.4, 49.045]], "options": {"name": "OAK"}}]}'
+```
+
 On macOS, `--backend metal` draws the map on Metal without wgpu (#528): the engine without a GPU (`isard-engine`'s
 `Map`, its frame prepared there) drawn by `isard-metal` from the frame's graph into the window's `CAMetalLayer`: the
 same map as through wgpu (the basemap over the relief, the sky and the globe, the buildings, the sun and its shadows,

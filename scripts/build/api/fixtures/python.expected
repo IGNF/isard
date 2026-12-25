@@ -1,7 +1,7 @@
 ── packages/python/src/isard_map/_map_api.py
 # Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
-"""The map's methods made from the Rust declarations: the feature layers it adds, its settings' setters and getters,
-its camera's methods (`Map` inherits them)"""
+"""The map's methods made from the Rust declarations: the feature and map layers it adds, its settings' setters and
+getters, its camera's methods (`Map` inherits them)"""
 
 from __future__ import annotations
 
@@ -38,7 +38,39 @@ class _Map(Protocol):
 
 
 class MapApi:
-    """The feature layers', the settings' and the camera's methods of `Map`"""
+    """The feature and map layers', the settings' and the camera's methods of `Map`"""
+
+    def __init__(
+        self,
+        *,
+        center: Sequence[float] = (2.35, 46.6),
+        zoom: float | None = UNSET,
+        pitch: float | None = UNSET,
+        bearing: float | None = UNSET,
+        max_tilt: float | None = UNSET,
+        ink: str | None = UNSET,
+        time: Any = UNSET,
+        body: str | None = UNSET,
+        height: str = "500px",
+        **more: Any,
+    ) -> None:
+        """The map made with the options of `GeoMap.create` (its camera, its settings, what is set at creation only),
+        all of France when no camera is given; `height`: the map's in the notebook (CSS); `more`: another
+        option, in snake_case or camelCase
+
+        center: Longitude and latitude (degrees)
+        zoom: Zoom level
+        pitch: Degrees from straight down
+        bearing: Degrees clockwise from north
+        max_tilt: Highest tilt (default 60)
+        ink: The ink
+        time: The map's time: what the layers that follow it show (rasters by `{time}`, features and 3D Tiles by their
+            dates, winds and the sun with `clock`), held within the clock's range when it has one; a `'time'` event
+        body: The body it is drawn on
+        """
+        super().__init__(height=height)
+        given = {"center": center, "zoom": zoom, "pitch": pitch, "bearing": bearing, "max_tilt": max_tilt, "ink": ink, "time": time, "body": body}
+        self._start({**{key: value for key, value in given.items() if value is not UNSET}, **more})
 
     def add_dots(
         self: _Map,
@@ -81,6 +113,52 @@ class MapApi:
         given = {"visible": visible, "text": text}
         options = {key: value for key, value in given.items() if value is not UNSET}
         return self.add("marks", data, **options, **more)
+
+    def add_pins(
+        self: _Map,
+        options: Any = UNSET,
+        *,
+        url: str | None = UNSET,
+        size: float | None = UNSET,
+        files: Any | None = UNSET,
+        inverse: Any | None = UNSET,
+        halo: bool | dict[str, Any] | None = UNSET,
+        classes: dict[int, dict[str, Any]] | None = UNSET,
+        tint: str | None = UNSET,
+        then: Callable[[Any], None] | None = None,
+        **more: Any,
+    ) -> JsObject:
+        """Pins at places, a layer the map adds: its handle (`then=` gives it as plain data)
+
+        url: Its icon
+        size: Pixels (`set_size`)
+        files: Its pins' files over a box, asked by the page
+        inverse: Its CRS's inverse, given to the engine
+        halo: Its halo: on, off, or tuned
+        classes: Its classes' looks by code
+        tint: A CSS color over its icon
+        """
+        given = {"url": url, "size": size, "files": files, "inverse": inverse, "halo": halo, "classes": classes, "tint": tint}
+        keywords = {key: value for key, value in given.items() if value is not UNSET}
+        values = () if options is UNSET else (options,)
+        return self._invoke("map", "addPins", values, {**keywords, **more, "then": then})
+
+    def add_flag(
+        self: _Map,
+        options: Any = UNSET,
+        *,
+        color: str | None = UNSET,
+        then: Callable[[Any], None] | None = None,
+        **more: Any,
+    ) -> JsObject:
+        """A pin of one flag: its handle (`then=` gives it as plain data)
+
+        color: Its flag's color
+        """
+        given = {"color": color}
+        keywords = {key: value for key, value in given.items() if value is not UNSET}
+        values = () if options is UNSET else (options,)
+        return self._invoke("map", "addFlag", values, {**keywords, **more, "then": then})
 
     def set_max_tilt(self: _Map, max_tilt: float) -> None:
         """Highest tilt (default 60)"""
