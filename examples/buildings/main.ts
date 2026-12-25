@@ -8,16 +8,18 @@ import { element } from '../shared/page.ts';
 
 type Building = BdTopoBuilding & { usage_1: string | null; nombre_de_logements: number | null };
 
-const map = await GeoMap.create(element('map'), {
-  center: [2.4225, 48.8452],
-  zoom: 16.4,
-  pitch: 60,
-  bearing: -25,
-  basemap: 'ign-plan-grey-vector',
-  projection: 'mercator',
-});
-
-const buildings = await geoplateformeWfs<Building>('BDTOPO_V3:batiment', [2.414, 48.84, 2.432, 48.851]);
+// The buildings are asked for while the map is made: they do not wait for its basemap
+const [map, buildings] = await Promise.all([
+  GeoMap.create(element('map'), {
+    center: [2.4225, 48.8452],
+    zoom: 16.4,
+    pitch: 60,
+    bearing: -25,
+    basemap: 'ign-plan-grey-vector',
+    projection: 'mercator',
+  }),
+  geoplateformeWfs<Building>('BDTOPO_V3:batiment', [2.414, 48.84, 2.432, 48.851]),
+]);
 const layer = map.addExtrusions({
   data: buildings,
   // Up to their ridge under a roof of its height where the BD TOPO gives it, else to their eaves; the BD TOPO has no
