@@ -6,7 +6,7 @@ import type { Feature, FeatureCollection, Position } from '../../src/data/featur
 import type { Drape } from '../../src/types.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
-const { create } = await mapHarness();
+const { create, frames } = await mapHarness();
 
 describe('lines in space', () => {
   const path = (coordinates: Position[]): Feature => ({
@@ -265,6 +265,32 @@ describe('layers', () => {
     expect(order(fills)).toBeLessThan(order(basemap));
     expect(order(basemap)).toBeLessThan(order(shops));
     expect(order(basemap)).toBeLessThan(order(names));
+  });
+
+  test('vector tiles: a raster layer of the style added once the zoom shows it, under the vector layer', async () => {
+    const { map, engine } = await create({ zoom: 12 });
+    const style = {
+      version: 8 as const,
+      sources: { v: { type: 'vector' as const, tiles: ['https://t/{z}/{x}/{y}'] } },
+      layers: [{ id: 'shade', type: 'raster' as const, source: 'relief', maxzoom: 7 }],
+    };
+    const tiles = new VectorTiles(map, { style }, async () => ({
+      style,
+      tiles: 'https://t/{z}/{x}/{y}',
+      maxzoom: 14,
+      rasters: { relief: { tiles: 'https://t/shade/{z}/{x}/{y}.png', maxzoom: 6, tileSize: 256 } },
+    }));
+    const ground = tiles.vectors();
+    const before = engine.args('addRaster').length;
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(engine.args('addRaster').length).toBe(before);
+    map.setCamera({ zoom: 5 });
+    frames.flush();
+    map.setCamera({ zoom: 4 });
+    frames.flush();
+    expect(engine.args('addRaster').length).toBe(before + 1);
+    expect(engine.order.at(-1)).toBe(ground.id);
   });
 
   test('vector tiles: the labels brought by the tiles of a vector layer drawing them, each tile asked once; their own once it goes', async () => {

@@ -133,6 +133,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   given to the layer once their icons are loaded and brought by a labels task of each tile, without cutting it again
   (as MapLibre asks its tiles before the sprite is in). Only the tiles that show a pattern wait for the sprites. The
   map is not idle until the labels are there. The same natively.
+- A style's `raster` layer out of its zoom range (OpenFreeMap Liberty's hillshade, zoom 0 to 7, over a city) loads no
+  tile: `vectors()` adds it to the map the first time the zoom shows it.
 
 - A pick at a point (`pickFeature`, `pick`, `'hoverfeature'`) answers what is drawn there: lines, circles and a
   network's edges are no longer drawn 8 pixels wider in the picking pass, so a point 4 pixels beside a thin line no

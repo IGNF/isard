@@ -14,6 +14,7 @@ import { type StyleLayer, styleRasters, vectorKind } from '../../style/vectorsty
 import type { Drape } from '../../types.ts';
 import { latitude, longitude } from '../../util/geo.ts';
 import type { Engine, VectorTileTaskHost } from '../../wasm/isard_webgpu.js';
+import type { RasterLayer } from '../raster.api.ts';
 import { VectorLayerCompanionsApi, type VectorsOptions } from '../vectors.api.ts';
 import type { VectorLayerBase } from '../vectors.ts';
 import type { VectorTilesContext } from './context.ts';
@@ -140,26 +141,38 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
 
     if (rasters.length === 0 || context.destroyed() || !context.map.hasLayer(vector)) return;
 
-    const zoom = () => context.map.getCamera().zoom;
-    const shown = rasters.map(({ source, opacityAt }) => ({
-      opacityAt,
-      layer: context.map.addRaster({
-        url: source.tiles,
-        size: source.tileSize,
-        maxZoom: source.maxzoom,
-        opacity: opacityAt(zoom()),
-        before: vector,
-      }),
-    }));
-    const follow = context.map.on('move', () => {
-      shown.forEach(({ layer, opacityAt }) => {
-        const opacity = opacityAt(zoom());
+    /** The map's layer of each raster layer of the style, once the zoom has shown it: one its zoom range hides (a
+     * hillshade under a city) loads no tile, as MapLibre's */
+    const shown: (RasterLayer | undefined)[] = rasters.map(() => undefined);
+    const show = () => {
+      const { zoom } = context.map.getCamera();
 
-        if (opacity !== layer.getStyle().opacity) layer.setStyle({ opacity });
+      rasters.forEach(({ source, opacityAt }, i) => {
+        const opacity = opacityAt(zoom);
+        const layer = shown[i];
+
+        if (layer) {
+          if (opacity !== layer.getStyle().opacity) layer.setStyle({ opacity });
+        } else if (opacity > 0) {
+          const added = context.map.addRaster({
+            url: source.tiles,
+            size: source.tileSize,
+            maxZoom: source.maxzoom,
+            opacity,
+            // Under those after it in the style
+            before: shown.slice(i + 1).find((above) => above !== undefined) ?? vector,
+          });
+
+          shown[i] = added;
+          vector.companions.push(added);
+        }
       });
-    });
+    };
 
-    vector.companions.push(...shown.map(({ layer }) => layer));
+    show();
+
+    const follow = context.map.on('move', show);
+
     vector.setUnder(under);
     context.stopWith(vector, follow);
   }
