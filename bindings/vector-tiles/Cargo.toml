@@ -22,8 +22,15 @@ js-sys.workspace = true
 wasm-bindgen.workspace = true
 # The downloads' promises
 wasm-bindgen-futures = "0.4"
-# A task's cancellation (the page's) and a shared download's own abort
-web-sys = { version = "0.3.106", features = ["AbortController", "AbortSignal", "AddEventListenerOptions", "EventTarget"] }
+# A task's cancellation (the page's), a shared download's own abort, and the turn of the event loop each task takes
+web-sys = { version = "0.3.106", features = [
+    "AbortController",
+    "AbortSignal",
+    "AddEventListenerOptions",
+    "EventTarget",
+    "MessageChannel",
+    "MessagePort",
+] }
 
 [lints]
 workspace = true

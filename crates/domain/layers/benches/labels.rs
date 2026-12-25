@@ -192,12 +192,17 @@ fn tile_task(c: &mut Criterion) {
     for (name, json) in [("a tile's task", &plain), ("a tile's task with its labels", &labelled)] {
         let style = TaskStyle::read(json.as_bytes()).expect("a style");
 
-        // Its glyph ranges read first, as a worker has them after its first tiles
+        // Its glyph ranges read first by a labels task, as a worker has them after its first tiles
+        let labels = VectorTileTask {
+            labels_alone: true,
+            ..task
+        };
+
         block_on(task::download_and_run(
             &Recordings,
             &Recordings,
             &style,
-            &task.to_bytes(),
+            &labels.to_bytes(),
         ))
         .expect("a tile");
         c.bench_function(name, |b| {

@@ -2847,7 +2847,7 @@
         "getTileKeys": "() => string[]",
         "id": "number",
         "labelled": "boolean",
-        "labelsComing": "Promise<void> | undefined",
+        "labelsComing": "boolean",
         "moveBefore": "(other: Layer | undefined) => void",
         "protected applyProperties": "(engine: Engine, id: number) => void",
         "protected applySettings": "(engine: Engine, id: number) => void",
@@ -2882,7 +2882,6 @@
         "setVisible": "(visible: boolean) => void",
         "static new": "new (map: GeoMap, tiles: VectorTiles, options: VectorsOptions): VectorLayer",
         "styled": "Promise<void>",
-        "stylesSent": "number",
         "tileFailed": "(key: number) => void",
         "worksFor": "Layer | undefined"
       },

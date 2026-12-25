@@ -975,6 +975,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the layer's features are to be set again are the engine's follow's (`isard_layers::feature_layers::follow`); the
   engine's `addFollow` takes undefined for a default, `followShown` gives undefined while the layer has its tiles.
 - Lint: a public method of `GeoMap` (`map.ts`) outside the list of `scripts/lint/map-surface.ts` fails (decision D2).
+- A vector basemap's fills and lines no longer wait for the style's sprites: its tiles are asked at once, its labels
+  given to the layer once their icons are loaded and brought by a labels task of each tile, without cutting it again
+  (as MapLibre asks its tiles before the sprite is in). Only the tiles that show a pattern wait for the sprites. The
+  map is not idle until the labels are there. The same natively.
+- A style's `raster` layer out of its zoom range (OpenFreeMap Liberty's hillshade, zoom 0 to 7, over a city) loads no
+  tile: `vectors()` adds it to the map the first time the zoom shows it.
+- The vector tiles cut from one source tile are each shown as soon as they are ready: the worker runs their tasks one a
+  turn of its event loop, not all of them before the first answer; and they are
+  not labelled before a labels task has read the labels' glyphs, their labels then thrown away.
 
 ### Added
 

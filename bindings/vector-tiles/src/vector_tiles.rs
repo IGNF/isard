@@ -18,6 +18,7 @@ use isard_system::FetchError;
 use isard_system::web::{Browser, FetchPriority, rules};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::JsFuture;
 
 mod source;
 
@@ -268,6 +269,21 @@ impl VectorTileTaskStyle {
     }
 }
 
+/// Resolves in a turn of the worker's event loop of its own (a message's, posted on a channel of its own). The tasks of
+/// the tiles cut from one source tile all wait for its download: resumed together, they would all run before the first
+/// one's answer left, the tiles under the camera shown at once after the last instead of one by one (MapLibre's workers
+/// run a task a message too)
+async fn own_turn() -> Result<(), JsValue> {
+    let channel = web_sys::MessageChannel::new()?;
+    let turn = js_sys::Promise::new(&mut |resolve, _| channel.port1().set_onmessage(Some(&resolve)));
+
+    channel.port2().post_message(&JsValue::UNDEFINED)?;
+    JsFuture::from(turn).await?;
+    channel.port1().close();
+
+    Ok(())
+}
+
 /// The task of a vector tile (`task::run_labelled`, the one the native threads run too): the tile `input` names,
 /// its source tile downloaded at `priority` or found among those this worker keeps (`source::tile`; none there: its
 /// backgrounds alone), read under `style`, cut, made ready for the GPU and packed, with its labels; or its features'
@@ -298,6 +314,13 @@ pub fn run_vector_tile_task(
         let task = task.map_err(|e| JsError::new(&e))?;
         let url = style.source_url(&task);
         let tile = source::tile(&url, priority, &signal, &other).await?;
+
+        own_turn().await?;
+        // Cancelled while the tasks before it ran
+        if signal.aborted() {
+            return Err(signal.reason());
+        }
+
         let run = || {
             task::run_labelled((&*style, version), &task, &tile.bytes, covered.as_chunks::<4>().0)
                 .map_err(|e| JsError::new(&format!("isard: the vector tile {url}: {e}")))

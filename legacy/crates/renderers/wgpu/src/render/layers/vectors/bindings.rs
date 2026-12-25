@@ -85,6 +85,15 @@ impl Engine {
         Ok(())
     }
 
+    /// The labels of the style a vector tile layer has (as `setVectorTileLayer`'s `labels`), come after it, their
+    /// sprites loaded meanwhile: its tiles stay, a labels task of each brings its labels; in place of other labels, its
+    /// tiles are cut again
+    #[wasm_bindgen(js_name = setVectorTileLabelStyle)]
+    pub fn set_vector_tile_label_style(&mut self, id: u32, labels: String) {
+        self.map.set_vector_tile_label_style(id, labels);
+        (self.redraw)();
+    }
+
     /// Paint property `name` of style layer `layer` of a vector tile layer set to `value` (JSON text; `null`: its
     /// default), as MapLibre's `setPaintProperty`: its tiles restyled, or cut again for an outline added or taken away
     ///

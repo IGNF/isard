@@ -6,7 +6,7 @@ import type { Feature, FeatureCollection, Position } from '../../src/data/featur
 import type { Drape } from '../../src/types.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
-const { create } = await mapHarness();
+const { create, frames } = await mapHarness();
 
 describe('lines in space', () => {
   const path = (coordinates: Position[]): Feature => ({
@@ -267,6 +267,32 @@ describe('layers', () => {
     expect(order(basemap)).toBeLessThan(order(names));
   });
 
+  test('vector tiles: a raster layer of the style added once the zoom shows it, under the vector layer', async () => {
+    const { map, engine } = await create({ zoom: 12 });
+    const style = {
+      version: 8 as const,
+      sources: { v: { type: 'vector' as const, tiles: ['https://t/{z}/{x}/{y}'] } },
+      layers: [{ id: 'shade', type: 'raster' as const, source: 'relief', maxzoom: 7 }],
+    };
+    const tiles = new VectorTiles(map, { style }, async () => ({
+      style,
+      tiles: 'https://t/{z}/{x}/{y}',
+      maxzoom: 14,
+      rasters: { relief: { tiles: 'https://t/shade/{z}/{x}/{y}.png', maxzoom: 6, tileSize: 256 } },
+    }));
+    const ground = tiles.vectors();
+    const before = engine.args('addRaster').length;
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(engine.args('addRaster').length).toBe(before);
+    map.setCamera({ zoom: 5 });
+    frames.flush();
+    map.setCamera({ zoom: 4 });
+    frames.flush();
+    expect(engine.args('addRaster').length).toBe(before + 1);
+    expect(engine.order.at(-1)).toBe(ground.id);
+  });
+
   test('vector tiles: the labels brought by the tiles of a vector layer drawing them, each tile asked once; their own once it goes', async () => {
     const { map, engine } = await create();
     const style = {
@@ -286,10 +312,11 @@ describe('layers', () => {
     const settled = () => new Promise((r) => setTimeout(r, 20));
 
     await settled();
-    // One engine layer streams the tiles for both: its style sent with the labels, shown by the symbol layer
+    // One engine layer streams the tiles for both: its labels given after its style, shown by the symbol layer
     expect(engine.args('addVectorTiles').length).toBe(1);
     expect(engine.last('setVectorTileLayer')?.[0]).toBe(ground.id);
-    expect(engine.last('setVectorTileLayer')?.[6]).toBeString();
+    expect(engine.args('setVectorTileLayer').length).toBe(1);
+    expect(engine.last('setVectorTileLabelStyle')).toEqual([ground.id, expect.any(String)]);
     expect(engine.last('setVectorTileLabels')?.slice(0, 2)).toEqual([ground.id, labels.id]);
 
     // The vector layer removed, the labels keep: a layer of tiles of their own

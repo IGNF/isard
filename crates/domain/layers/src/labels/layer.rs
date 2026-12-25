@@ -325,6 +325,14 @@ impl TiledLabels {
         self.alone.remove(&tile);
     }
 
+    /// Tile `tile` cut again without its labels (they were not ready): those it had from its former cut stay shown, asked
+    /// again of a labels task (`missing`); a labels task having brought them since the cut was asked, nothing to do
+    pub fn cut_without_labels(&mut self, tile: u64) {
+        if self.tiles.contains_key(&tile) {
+            self.alone.entry(tile).or_insert(true);
+        }
+    }
+
     /// The labels come alone out of date (the tiles are cut again under a new style): `missing` again, shown until
     /// their new ones come
     pub fn alone_outdated(&mut self) {
@@ -746,6 +754,30 @@ mod tests {
         tiled.insert_alone(tile_key(16, 6, 4), tile_key(14, 1, 1), tile(&[0], &[0], 0.0));
         tiled.let_go_alone(&[further]);
         assert_eq!(tiled.missing(&[tile_key(16, 6, 4)]).count(), 0);
+    }
+
+    #[test]
+    fn a_tile_cut_again_without_its_labels_keeps_the_former_ones_until_a_labels_task_brings_them() {
+        let mut tiled = TiledLabels::default();
+
+        // Never labelled: missing as it was
+        tiled.cut_without_labels(1);
+        assert_eq!(tiled.missing(&[1]).count(), 1);
+
+        tiled.insert(1, 1, tile(&[0], &[0], 0.0));
+        assert_eq!(tiled.missing(&[1]).count(), 0);
+        tiled.cut_without_labels(1);
+        assert_eq!(tiled.missing(&[1]).count(), 1);
+        assert!(
+            tiled
+                .joined(&[1], 16.0)
+                .is_some_and(|joined| joined.anchors == [0.0, 0.0])
+        );
+
+        // Brought, then the cut comes: not asked twice
+        tiled.insert_alone(1, 1, tile(&[0], &[0], 5.0));
+        tiled.cut_without_labels(1);
+        assert_eq!(tiled.missing(&[1]).count(), 0);
     }
 
     #[test]

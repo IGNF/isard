@@ -67,7 +67,6 @@ const HAND_WRITTEN: Record<string, readonly string[]> = {
     'addEffect',
     'lineOfSight',
     'addLineOfSight',
-    'hasRelief',
     'attributions',
     'onAttributionChange',
     'memory',

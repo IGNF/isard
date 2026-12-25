@@ -25,7 +25,8 @@ pub struct Packed<'a> {
     /// Its features' styles alone, evaluated again under a style changed since the tile was cut (`pack_styles`): its
     /// other arrays empty
     pub restyled: bool,
-    /// Its labels not in it (their glyphs still downloading): a labels task of its tile brings them (`labels_later`)
+    /// Its labels not in it (their glyphs still downloading, or their style not known yet when it was cut): a labels
+    /// task of its tile brings them (`labels_later`)
     pub labels_later: bool,
     /// Its features' styles (`isard_data::style::TileStyles::to_floats`)
     pub styles: &'a [f32],
@@ -176,9 +177,9 @@ pub fn pack(tile: &PreparedTile, labels: &TileLabels, source: Option<&[u8]>) -> 
     .write()
 }
 
-/// A tile packed by `pack` (`words`) marked as come without its labels, whose glyphs are still downloading: the tile
-/// drawn at once, its labels brought by a labels task of its tile once they are in (as a tile's fills and lines do not
-/// wait for the fonts of its labels)
+/// A tile packed by `pack` (`words`) marked as come without its labels, whose glyphs are still downloading or whose
+/// style was not known yet (its sprites still downloading): the tile drawn at once, its labels brought by a labels task
+/// of its tile once they are in (as a tile's fills and lines wait neither for the fonts nor for the icons of its labels)
 pub fn labels_later(words: &mut [u64]) {
     if let Some(flags) = words.first_mut() {
         *flags |= 8;
