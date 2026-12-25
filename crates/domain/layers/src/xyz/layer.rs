@@ -664,6 +664,14 @@ impl<H: RasterHost, C: 'static> Layer for RasterLayer<H, C> {
         self.tiles.look.clip = columns;
     }
 
+    fn ground_source(&self) -> Option<&dyn isard_map::ground::Raster> {
+        Some(self)
+    }
+
+    fn ground_source_mut(&mut self) -> Option<&mut dyn isard_map::ground::Raster> {
+        Some(self)
+    }
+
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
@@ -716,6 +724,52 @@ impl<H: RasterHost, C> GroundSource for RasterLayer<H, C> {
 
     fn mask(&self, tile: isard_graphic_engine::renderer::pages::Tile) -> Option<PageMask> {
         self.mask_pages.as_ref()?.over(tile)
+    }
+}
+
+/// What the map's loop reads of a raster layer (`isard_map::map::update`)
+impl<H: RasterHost, C> isard_map::ground::Raster for RasterLayer<H, C> {
+    fn on_ground(&self) -> bool {
+        self.options.ground
+    }
+
+    fn pages(&self) -> isard_graphic_engine::renderer::pages::SourcePages<'_> {
+        self.tiles.pages()
+    }
+
+    fn pool_bytes(&self) -> usize {
+        Self::pool_bytes(self)
+    }
+
+    fn set_around(&mut self, tiles: Vec<TileId>) {
+        Self::set_around(self, tiles);
+    }
+
+    fn data_mask(&self) -> Option<(u32, isard_graphic_engine::renderer::draping::Cut)> {
+        self.data_mask.map(|mask| (mask.by, mask.cut))
+    }
+
+    fn mask_changed(&self, pool: &Pool) -> bool {
+        Self::mask_changed(self, pool)
+    }
+
+    fn set_mask_pages(&mut self, pages: Option<MaskPages>) {
+        self.mask_pages = pages;
+    }
+
+    fn finish(&self) {
+        Self::finish(self);
+    }
+}
+
+/// The map's relief is a raster layer whose tiles are altitudes
+impl<H: RasterHost, C: 'static> isard_map::ground::Relief for RasterLayer<H, C> {
+    fn kept_altitudes(&self) -> Option<&isard_map::ground::kept::KeptAltitudes> {
+        self.tiles.kept_altitudes()
+    }
+
+    fn generation(&self) -> u64 {
+        self.tiles.generation()
     }
 }
 

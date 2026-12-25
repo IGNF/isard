@@ -51,7 +51,7 @@ pub trait SourceCaps {
 }
 
 /// A raster layer among the engine's layers: the map updates it before the others (`Layer::update`, in
-/// `Map::prepare_slots`) and the ground draws its tiles, so it prepares and encodes nothing here
+/// `Map::update`) and the ground draws its tiles, so it prepares and encodes nothing here
 impl crate::layer::Layer for RasterLayer {
     fn prepare(&mut self, _frame: &crate::layer::Frame) -> bool {
         false

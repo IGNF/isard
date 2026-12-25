@@ -33,18 +33,18 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> crate::map::Map<L, H, C> {
         let host = Rc::new(crate::layer::EngineHost { redraw: redraw.clone() });
         let layer = PointCloudLayer::new(gpu, url, crs, self.point_cloud_tasks.clone(), host)?;
 
-        Ok(self.layers.add(hold(layer)))
+        Ok(self.map.layers.add(hold(layer)))
     }
 
     /// The point cloud layer `id`, whatever wraps it
     #[must_use]
     pub fn point_cloud(&self, id: u32) -> Option<&PointCloudLayer> {
-        self.layers.scene_layer::<PointCloudLayer>(id)
+        self.map.layers.scene_layer::<PointCloudLayer>(id)
     }
 
     /// The point cloud layer `id`, to change
     pub fn point_cloud_mut(&mut self, id: u32) -> Option<&mut PointCloudLayer> {
-        self.layers.scene_layer_mut::<PointCloudLayer>(id)
+        self.map.layers.scene_layer_mut::<PointCloudLayer>(id)
     }
 
     /// What the point clouds' tasks gave, taken in by their layers (the frame's first step)
@@ -68,7 +68,8 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> crate::map::Map<L, H, C> {
 
     /// Its point cloud layers, in their order
     fn point_clouds_mut(&mut self) -> impl Iterator<Item = &mut PointCloudLayer> {
-        self.layers
+        self.map
+            .layers
             .iter_mut()
             .filter_map(|(_, layer)| layer.scene_mut()?.downcast_mut::<PointCloudLayer>())
     }

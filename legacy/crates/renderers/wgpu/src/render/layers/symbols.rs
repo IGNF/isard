@@ -125,7 +125,7 @@ impl Engine {
             &features,
             &images,
             &map.fonts,
-            &mut map.atlases.glyphs,
+            &mut map.map.atlases.glyphs,
         )))
     }
 
@@ -166,7 +166,7 @@ impl Engine {
     /// writes it to the GPU's memory
     #[wasm_bindgen(js_name = addIcon)]
     pub fn add_icon(&mut self, width: u32, height: u32, rgba: &[u8]) -> Box<[u32]> {
-        let place = self.map.atlases.icons.add((width, height), rgba);
+        let place = self.map.map.atlases.icons.add((width, height), rgba);
 
         place.map_or_else(Box::default, |(x, y)| Box::from([x, y]))
     }
@@ -215,7 +215,7 @@ impl Engine {
     pub fn pattern_places(&mut self, prefix: &str, names: Vec<String>) -> Box<[f32]> {
         self.map
             .sprites
-            .pattern_places(prefix, &names, &mut self.map.atlases.icons)
+            .pattern_places(prefix, &names, &mut self.map.map.atlases.icons)
             .into_boxed_slice()
     }
 
@@ -225,7 +225,7 @@ impl Engine {
     #[wasm_bindgen(js_name = takeAtlases)]
     pub fn take_atlases(&mut self) -> LabelAtlases {
         LabelAtlases(
-            std::mem::take(&mut self.map.atlases),
+            std::mem::take(&mut self.map.map.atlases),
             std::mem::take(&mut self.map.fonts),
             self.map.take_tile_labels(),
             std::mem::take(&mut self.map.sprites),
@@ -236,7 +236,7 @@ impl Engine {
     /// frame
     #[wasm_bindgen(js_name = adoptAtlases)]
     pub fn adopt_atlases(&mut self, atlases: LabelAtlases) {
-        self.map.atlases = atlases.0.for_new_device();
+        self.map.map.atlases = atlases.0.for_new_device();
         self.map.fonts = atlases.1;
         self.map.moved_labels = atlases.2;
         self.map.sprites = atlases.3;
@@ -251,7 +251,7 @@ impl Engine {
     /// The next frame writes them to the GPU's memory. Not exported to the page, whose labels come shaped from the
     /// engine's glyph ranges: the native picture test `symbols` fills the atlas this way, without a glyph file
     pub fn add_glyphs(&mut self, fonts: &[String], glyphs: &[u32], bitmaps: &[u8]) -> Vec<i32> {
-        self.map.atlases.add_glyphs(fonts, glyphs, bitmaps)
+        self.map.map.atlases.add_glyphs(fonts, glyphs, bitmaps)
     }
 }
 

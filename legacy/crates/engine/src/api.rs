@@ -5,11 +5,9 @@
 
 use crate::map::LayerSlots;
 use crate::map::Map;
-use glam::DVec2;
 use isard_data::style::layer::LayerRule;
 use isard_graphic_engine::renderer::feature_tables::FeatureTables;
 use isard_graphic_engine::renderer::feature_texels_of_floats;
-use isard_graphic_engine::renderer::picking::{Drawn, Hit, Nodes};
 use isard_graphic_engine::renderer::tiles::UploadedTile;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
@@ -53,21 +51,21 @@ pub enum Installed {
 impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
     /// The rules of the style layers of vector tile layer `id`, in drawing order (`isard_layers::vector_tiles::rules`)
     pub fn set_vector_style_layers(&mut self, id: u32, rules: Vec<LayerRule>) {
-        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+        if let Some(layer) = self.map.layers.scene_layer_mut::<VectorLayer>(id) {
             layer.set_rules(rules);
         }
     }
 
     /// Whether vector tile layer `id` is shown at all (the application's toggle)
     pub fn set_vector_layer_shown(&mut self, id: u32, shown: bool) {
-        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+        if let Some(layer) = self.map.layers.scene_layer_mut::<VectorLayer>(id) {
             layer.shown = shown;
         }
     }
 
     /// The opacity of vector tile layer `id` as a whole (its fills and lines: the ground's pages they are drawn into)
     pub fn set_vector_layer_opacity(&mut self, id: u32, opacity: f32) {
-        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+        if let Some(layer) = self.map.layers.scene_layer_mut::<VectorLayer>(id) {
             layer.opacity = opacity.clamp(0.0, 1.0);
         }
     }
@@ -75,14 +73,14 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
     /// The first `under` style layers of vector tile layer `id`, its fills among them, are drawn under the raster
     /// layers of the ground's pages (the style's backgrounds before its `raster` layers)
     pub fn set_vector_layer_under(&mut self, id: u32, under: usize) {
-        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+        if let Some(layer) = self.map.layers.scene_layer_mut::<VectorLayer>(id) {
             layer.under = under;
         }
     }
 
     /// Whether the picking answers the features of vector tile layer `id` (not a basemap's)
     pub fn set_vector_layer_pickable(&mut self, id: u32, pickable: bool) {
-        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+        if let Some(layer) = self.map.layers.scene_layer_mut::<VectorLayer>(id) {
             layer.pickable = pickable;
         }
     }
@@ -122,7 +120,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
         let Some(texels) = feature_texels_of_floats(styles, tile.places.as_chunks::<5>().0) else {
             return Err("a vector tile's styles are malformed".to_owned());
         };
-        let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) else {
+        let Some(layer) = self.map.layers.scene_layer_mut::<VectorLayer>(id) else {
             return Ok(Installed::Dropped);
         };
         let (source_tile, source) = tile.source;
@@ -165,66 +163,6 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
         Ok(Installed::Yes)
     }
 
-    /// The layers a picking pass draws (those of `only`, if given; with `ids`, those drawing the features' ids the
-    /// effects read): their ids and places among the layers, in the frame's order; None without one or past 255 (their
-    /// ordinal goes in the alpha channel)
-    #[must_use]
-    pub fn pick_slots(&self, only: Option<&[u32]>, ids: bool) -> Option<Vec<(u32, usize)>> {
-        let slots: Vec<(u32, usize)> = self
-            .layers
-            .iter()
-            .enumerate()
-            .filter(|(_, (id, slot))| {
-                only.is_none_or(|o| o.contains(id)) && if ids { slot.has_ids() } else { slot.pickable() }
-            })
-            .map(|(i, (id, _))| (*id, i))
-            .collect();
-
-        (!slots.is_empty() && slots.len() <= 255).then_some(slots)
-    }
-
-    /// The layers of `slots` (`pick_slots`') with how the last frame numbered their features: what a picking pass
-    /// drawn keeps until its answer (`picking::Drawn::layers`)
-    #[must_use]
-    pub fn pick_numbering(&self, slots: &[(u32, usize)]) -> Vec<(u32, Option<Nodes>)> {
-        slots
-            .iter()
-            .map(|&(id, slot)| {
-                let nodes = self.layers.get(slot).and_then(|(_, layer)| layer.pick_nodes());
-
-                (id, nodes)
-            })
-            .collect()
-    }
-
-    /// The feature a picking answers: the one `pixels` (the block of pass `drawn`, read back) show on a layer still
-    /// there, else the one picked on the CPU on the ground at `ground` (Mercator: the fills), among `only` if given
-    #[must_use]
-    pub fn picked(&self, drawn: Option<(&Drawn, &[u8])>, ground: Option<DVec2>, only: Option<&[u32]>) -> Option<Hit> {
-        drawn
-            .filter(|(_, pixels)| !pixels.is_empty())
-            .and_then(|(drawn, pixels)| drawn.hit(pixels))
-            .filter(|hit| self.layers.iter().any(|(id, _)| *id == hit.layer))
-            .or_else(|| self.picked_on_the_ground(ground?, only))
-    }
-
-    /// The feature picked on the CPU at Mercator `m` (the fills), the topmost layer's, among `only` if given
-    fn picked_on_the_ground(&self, m: DVec2, only: Option<&[u32]>) -> Option<Hit> {
-        let zoom = self.nav.camera.zoom;
-
-        self.layers
-            .iter()
-            .rev()
-            .filter(|(id, _)| only.is_none_or(|o| o.contains(id)))
-            .find_map(|(id, layer)| {
-                layer.pick_ground(m, zoom).map(|(node, index)| Hit {
-                    layer: *id,
-                    node,
-                    index,
-                })
-            })
-    }
-
     /// Runs `f` on the features of feature layer `id` (lines, circles, fills, volumes: theirs; extrusions and vector
     /// tiles: those of batch or tile `key`, every one's without), `gpu` writing what they hold
     pub fn with_features(&mut self, id: u32, key: Option<u32>, mut f: impl FnMut(&mut FeatureTables)) {
@@ -232,7 +170,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
         use isard_layers::city::volumes::VolumeLayer;
         use isard_layers::feature_layers::{circles::CircleLayer, fills::FillLayer, lines::LineLayer};
 
-        let Some((_, layer)) = self.layers.iter_mut().find(|(i, _)| *i == id) else {
+        let Some((_, layer)) = self.map.layers.iter_mut().find(|(i, _)| *i == id) else {
             return;
         };
         let Some(scene) = layer.scene_mut() else {
@@ -278,10 +216,10 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
     /// Brings follow `id`'s tiles to the view of the last frame (or the camera's) at `now` (ms): what the page
     /// downloads, cancels and drops; None for a follow stopped
     pub fn update_follow(&mut self, id: u32, now: f64) -> Option<FollowWork> {
-        let view = self.nav.drawn.clone().unwrap_or_else(|| self.nav.camera.view());
+        let view = self.map.nav.drawn.clone().unwrap_or_else(|| self.map.nav.camera.view());
         let follow = self.follows.get_mut(&id)?;
 
-        Some(follow.update(&view, &self.nav.relief_tops, now))
+        Some(follow.update(&view, &self.map.nav.relief_tops, now))
     }
 
     /// Follow `id`'s tiles shown, loaded, when the layer's features are to be set again (`Follow::take_shown`)

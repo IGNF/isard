@@ -22,25 +22,25 @@ impl Engine {
     /// camera drawn, a flight's step included); true the first time
     #[wasm_bindgen(js_name = cameraMoved)]
     pub fn camera_moved(&mut self) -> bool {
-        self.map.nav.camera_moved()
+        self.map.map.nav.camera_moved()
     }
 
     /// Stops the camera's flight where it is (`easeTo`, `flyTo`)
     #[wasm_bindgen(js_name = stopFlight)]
     pub fn stop_flight(&mut self) {
-        self.map.nav.stop_flight();
+        self.map.map.nav.stop_flight();
     }
 
     /// Whether the camera flies (`easeTo`, `flyTo`): it moves in the next frames
     #[must_use]
     pub fn flying(&self) -> bool {
-        self.map.nav.flying()
+        self.map.map.nav.flying()
     }
 
     /// Lowest and highest zoom levels the camera accepts
     #[wasm_bindgen(js_name = setZoomRange)]
     pub fn set_zoom_range(&mut self, min: f64, max: f64) {
-        self.map.nav.camera.set_zoom_range(min, max);
+        self.map.map.nav.camera.set_zoom_range(min, max);
     }
 
     /// Keeps the eye `clearance` metres above the relief (`ground`, on by default) and above what stands round it
@@ -48,13 +48,13 @@ impl Engine {
     /// or zoomed in close, the camera tilts up rather than go into it
     #[wasm_bindgen(js_name = setCollisions)]
     pub fn set_collisions(&mut self, ground: bool, buildings: bool, clearance: f64) {
-        self.map.nav.set_collisions(ground, buildings, clearance);
+        self.map.map.nav.set_collisions(ground, buildings, clearance);
     }
 
     /// Highest pitch the camera accepts, degrees (up to 85)
     #[wasm_bindgen(js_name = setMaxPitch)]
     pub fn set_max_pitch(&mut self, max: f64) {
-        self.map.nav.camera.set_max_pitch(max);
+        self.map.map.nav.camera.set_max_pitch(max);
     }
 
     /// Drags the ground from one screen point to another (CSS pixels); in relief, the ground point grabbed stays
@@ -63,6 +63,7 @@ impl Engine {
         let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
 
         self.map
+            .map
             .nav
             .pan((&ground, &probes), DVec2::new(x0, y0), DVec2::new(x1, y1));
     }
@@ -72,12 +73,12 @@ impl Engine {
     pub fn zoom_at(&mut self, delta: f64, x: f64, y: f64) {
         let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
 
-        self.map.nav.zoom_at((&ground, &probes), delta, DVec2::new(x, y));
+        self.map.map.nav.zoom_at((&ground, &probes), delta, DVec2::new(x, y));
     }
 
     /// Turns and tilts, in degrees: around the pivot if one is set (`setPivot`), else around the screen center
     pub fn rotate(&mut self, bearing: f64, pitch: f64) {
-        self.map.nav.rotate(bearing, pitch);
+        self.map.map.nav.rotate(bearing, pitch);
     }
 
     /// Sets the point the next turns and tilts go around (`rotate`): what is drawn under a screen point (CSS
@@ -86,13 +87,13 @@ impl Engine {
     pub fn set_pivot(&mut self, x: f64, y: f64) -> bool {
         let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
 
-        self.map.nav.set_pivot((&ground, &probes), x, y)
+        self.map.map.nav.set_pivot((&ground, &probes), x, y)
     }
 
     /// The turns go around the screen center again
     #[wasm_bindgen(js_name = clearPivot)]
     pub fn clear_pivot(&mut self) {
-        self.map.nav.clear_pivot();
+        self.map.map.nav.clear_pivot();
     }
 }
 
@@ -102,7 +103,7 @@ impl Engine {
 impl Engine {
     /// The map grabbed (a press): what moved by itself stops (the inertia, the wheel's zoom)
     pub fn grab(&mut self) {
-        self.map.nav.grab();
+        self.map.map.nav.grab();
     }
 
     /// The drag panned from a screen point to another (CSS pixels): the camera moved, the move kept for the speed on
@@ -110,7 +111,7 @@ impl Engine {
     pub fn drag(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) {
         let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
 
-        self.map.nav.drag(
+        self.map.map.nav.drag(
             (&ground, &probes),
             isard_system::platform::now(),
             DVec2::new(x0, y0),
@@ -121,7 +122,11 @@ impl Engine {
     /// The drag released at a screen point: the pan kept going at its last speed (inertia), slowing down at each
     /// frame; whether it goes on
     pub fn release(&mut self, x: f64, y: f64) -> bool {
-        let going = self.map.nav.release(isard_system::platform::now(), DVec2::new(x, y));
+        let going = self
+            .map
+            .map
+            .nav
+            .release(isard_system::platform::now(), DVec2::new(x, y));
 
         if going {
             (self.redraw)();
@@ -141,7 +146,7 @@ impl Engine {
     pub fn turn(&mut self, dx: f64, dy: f64, speed: f64) {
         let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
 
-        self.map.nav.turn((&ground, &probes), DVec2::new(dx, dy), speed);
+        self.map.map.nav.turn((&ground, &probes), DVec2::new(dx, dy), speed);
     }
 
     /// A finger of two moving from (`x0`, `y0`) to (`x1`, `y1`) while the other stays at (`ox`, `oy`), each one's move
@@ -177,6 +182,7 @@ impl Engine {
         };
 
         self.map
+            .map
             .nav
             .two_fingers((&ground, &probes), finger, DVec2::new(x1, y1), other, speed);
     }
@@ -185,7 +191,7 @@ impl Engine {
     /// asked before the end of the last one adds to it
     #[wasm_bindgen(js_name = zoomBy)]
     pub fn zoom_by(&mut self, levels: f64, x: f64, y: f64) {
-        self.map.nav.zoom_by(levels, DVec2::new(x, y));
+        self.map.map.nav.zoom_by(levels, DVec2::new(x, y));
         (self.redraw)();
     }
 
@@ -198,6 +204,7 @@ impl Engine {
         let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
 
         self.map
+            .map
             .nav
             .key((&ground, &probes), key, (shift, reduced), isard_system::platform::now());
         (self.redraw)();
@@ -208,7 +215,7 @@ impl Engine {
     /// (`Gestures.flySpeed`), faster with `shift` (`SHIFT_FLY`); whether it is one and the camera at street level
     #[wasm_bindgen(js_name = flyKey)]
     pub fn fly_key(&mut self, code: &str, down: bool, shift: bool, speed: f64) -> bool {
-        if !self.map.nav.fly_key(code, down, shift, speed) {
+        if !self.map.map.nav.fly_key(code, down, shift, speed) {
             return false;
         }
         (self.redraw)();
@@ -218,7 +225,7 @@ impl Engine {
     /// The flight's keys all released (the map lost the focus)
     #[wasm_bindgen(js_name = stopFlying)]
     pub fn stop_flying(&mut self) {
-        self.map.nav.stop_flying();
+        self.map.map.nav.stop_flying();
     }
 }
 
@@ -227,7 +234,10 @@ impl Engine {
     pub fn scroll(&mut self, scroll: Scroll, x: f64, y: f64, speed: f64) {
         let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
 
-        self.map.nav.wheel((&ground, &probes), scroll, DVec2::new(x, y), speed);
+        self.map
+            .map
+            .nav
+            .wheel((&ground, &probes), scroll, DVec2::new(x, y), speed);
         (self.redraw)();
     }
 
@@ -235,9 +245,9 @@ impl Engine {
     /// the frame with others
     #[must_use]
     pub fn camera_as_moved(&self) -> Camera {
-        let mut camera = self.map.nav.camera.clone();
+        let mut camera = self.map.map.nav.camera.clone();
 
-        if let Some((pitch, zoom)) = self.map.nav.held() {
+        if let Some((pitch, zoom)) = self.map.map.nav.held() {
             (camera.pitch, camera.zoom) = (pitch, zoom);
         }
 
@@ -247,13 +257,13 @@ impl Engine {
     /// Screen point (CSS pixels) of a ground position, or `height` metres above it, None behind the camera
     #[must_use]
     pub fn screen_point(&self, lon: f64, lat: f64, height: Option<f64>) -> Option<[f64; 2]> {
-        let view = self.map.nav.camera.view();
+        let view = self.map.map.nav.camera.view();
         let m = isard_geodesy::crs::mercator(lon, lat);
         // On the relief: its altitude there (from the coarse copy kept on the CPU)
         let altitude = self.relief_at(m).unwrap_or(0.0) + height.filter(|h| h.is_finite()).unwrap_or(0.0);
         // On the plane or the sphere, on the copy of the world nearest to the center; past the horizon of the
         // globe, hidden by the body
-        let shift = -(m.x - self.map.nav.camera.center.x).round();
+        let shift = -(m.x - self.map.map.nav.camera.center.x).round();
         let p = view.position(m, shift);
 
         if view.globe.factor > 0.0 && !view.faces_camera(p) {
@@ -269,21 +279,21 @@ impl Engine {
         let (x, y) = (clip.x / clip.w, clip.y / clip.w);
 
         Some([
-            f64::midpoint(x, 1.0) * self.map.nav.camera.width,
-            f64::midpoint(-y, 1.0) * self.map.nav.camera.height,
+            f64::midpoint(x, 1.0) * self.map.map.nav.camera.width,
+            f64::midpoint(-y, 1.0) * self.map.map.nav.camera.height,
         ])
     }
 
     /// The longitudes and latitudes the view covers (`Camera::view_bounds`)
     pub fn view_bounds(&self) -> [f64; 4] {
-        self.map.nav.camera.view_bounds()
+        self.map.map.nav.camera.view_bounds()
     }
 
     /// The time of this frame (ms) and whether the camera changed less than `MOVING_MS` ago, for the foveated loading
     pub(super) fn camera_motion(&mut self) -> (f64, bool) {
         let now = isard_system::platform::now();
 
-        (now, self.map.nav.moving(now))
+        (now, self.map.map.nav.moving(now))
     }
 
     /// The camera before a frame (`Navigation::follow`): the application's pitch and zoom given back, the relief's
@@ -291,12 +301,13 @@ impl Engine {
     pub(super) fn follow_camera(&mut self) {
         let mut probes = probes!(self, Some(&mut self.probe));
 
-        isard_engine::map::follow_camera(&mut self.map.nav, &self.map.terrain, &mut probes);
+        isard_map::map::follow_camera(&mut self.map.map.nav, &self.map.map.terrain, &mut probes);
     }
 
     /// The Mercator position on the ground (the relief) under a screen point (CSS pixels), None above the horizon
     pub fn ground_mercator(&self, x: f64, y: f64) -> Option<glam::DVec2> {
         self.map
+            .map
             .nav
             .ground_mercator((&self.ground_view(), &probes!(self, None)), x, y)
     }
@@ -362,14 +373,14 @@ impl Engine {
     #[must_use]
     #[wasm_bindgen(unchecked_return_type = "Camera")]
     pub fn camera(&self) -> JsValue {
-        js::camera(self.map.nav.pose())
+        js::camera(self.map.map.nav.pose())
     }
 
     /// Sets the camera (`GeoMap.setCamera`): what it leaves out kept; stops a flight, leaves a street-level view, and
     /// the camera keeps this center as the relief comes in
     #[wasm_bindgen(js_name = setCamera)]
     pub fn set_camera(&mut self, #[wasm_bindgen(unchecked_param_type = "Partial<Camera>")] camera: &JsValue) {
-        let pose = camera_request(camera).over(self.map.nav.pose());
+        let pose = camera_request(camera).over(self.map.map.nav.pose());
 
         self.move_to(pose, Movement::Jump);
     }
@@ -382,7 +393,7 @@ impl Engine {
         #[wasm_bindgen(unchecked_param_type = "Partial<Camera>")] camera: &JsValue,
         #[wasm_bindgen(unchecked_param_type = "number | AnimationOptions | undefined")] options: &JsValue,
     ) {
-        let pose = camera_request(camera).over(self.map.nav.pose());
+        let pose = camera_request(camera).over(self.map.map.nav.pose());
 
         self.move_to(pose, animation_request(options).ease());
     }
@@ -394,8 +405,8 @@ impl Engine {
         #[wasm_bindgen(unchecked_param_type = "Partial<Camera>")] camera: &JsValue,
         #[wasm_bindgen(unchecked_param_type = "FlyToOptions | undefined")] options: &JsValue,
     ) {
-        let pose = camera_request(camera).over(self.map.nav.pose());
-        let movement = self.map.nav.flight_movement(animation_request(options));
+        let pose = camera_request(camera).over(self.map.map.nav.pose());
+        let movement = self.map.map.nav.flight_movement(animation_request(options));
 
         self.move_to(pose, movement);
     }
@@ -439,7 +450,7 @@ impl Engine {
             fly: js::get(options, "fly").is_truthy(),
             animation: animation_request(options),
         };
-        let Some((pose, movement)) = self.map.nav.fit(&self.ground_view(), request) else {
+        let Some((pose, movement)) = self.map.map.nav.fit(&self.ground_view(), request) else {
             return Err(js::thrown(
                 "isard: fitBounds needs a box, west not past east nor south past north",
             ));
@@ -453,7 +464,7 @@ impl Engine {
     #[must_use]
     #[wasm_bindgen(js_name = getFirstPerson, unchecked_return_type = "Required<FirstPersonView> | undefined")]
     pub fn get_first_person(&self) -> JsValue {
-        self.map.nav.first_person().map_or(JsValue::UNDEFINED, |(at, eye)| {
+        self.map.map.nav.first_person().map_or(JsValue::UNDEFINED, |(at, eye)| {
             js::object(&[
                 ("lonLat", js::pair(at.lon, at.lat)),
                 ("height", eye.height.into()),
@@ -492,10 +503,10 @@ impl Engine {
             };
             let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
 
-            self.map.nav.stand((&ground, &probes), at, eye);
+            self.map.map.nav.stand((&ground, &probes), at, eye);
             (self.redraw)();
         } else {
-            self.map.nav.leave_first_person();
+            self.map.map.nav.leave_first_person();
             (self.redraw)();
         }
     }
@@ -537,14 +548,14 @@ impl Engine {
     pub(super) fn step_controls(&mut self, now: f64) {
         let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
 
-        if self.map.nav.step_controls((&ground, &probes), now) {
+        if self.map.map.nav.step_controls((&ground, &probes), now) {
             (self.redraw)();
         }
     }
 
     /// Moves the camera to `pose` as `movement` says, from now: at once, or a flight advanced at each frame
     pub fn move_to(&mut self, pose: Pose, movement: Movement) {
-        self.map.nav.move_to(pose, movement, isard_system::platform::now());
+        self.map.map.nav.move_to(pose, movement, isard_system::platform::now());
         (self.redraw)();
     }
 }

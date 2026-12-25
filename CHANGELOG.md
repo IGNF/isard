@@ -129,6 +129,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The map's loop of a frame lives in the map's crate (`isard_map::map::Map::update`, with its picking and its masks
+  of data): the relief, the raster layers composed on the ground and the other layers in their order. The map finds
+  its raster layers by `Layer::ground_source`, and the ground asks each raster layer once a draw for all its tiles.
+  When a tile of the ground is shown as its four children for a frame (a zoom out past a level, over a vector
+  style), its raster layers are still asked for it in that frame. No API change.
 - Natively, a camera flight's destination is loaded in advance as on the web: the raster layers and the relief keep
   its tiles, the 3D Tiles layers load its tiles while the camera flies there. The native app gave its layers no
   destination before.

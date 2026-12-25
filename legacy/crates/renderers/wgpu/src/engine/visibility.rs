@@ -26,7 +26,7 @@ impl Engine {
     /// (`relief_tiles`): its mesh's tiles and the elevation tiles they take their heights from, empty without them or
     /// relief
     pub(in crate::engine) fn observed_relief(&self, view: &View) -> (Vec<TileId>, Vec<TileId>) {
-        let Some((terrain, _)) = &self.map.terrain else {
+        let Some((terrain, _)) = &self.map.map.terrain else {
             return (Vec::new(), Vec::new());
         };
         let projectors = self.projector_observers().map(Reach::from);
@@ -56,7 +56,7 @@ impl Engine {
             .collect();
         // Asked for the observers in their order
         let mut grounds = grounds.into_iter();
-        let exaggeration = self.map.terrain.as_ref().map(|(_, e)| f64::from(*e));
+        let exaggeration = self.map.map.terrain.as_ref().map(|(_, e)| f64::from(*e));
 
         self.map.viewshed.prepare(
             &self.shared.memory,

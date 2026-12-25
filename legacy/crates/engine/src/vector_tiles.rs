@@ -250,7 +250,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> VectorTileMap for Map<L, H, C
     type Layer = L;
 
     fn add_vector_tiles(&mut self, layer: Box<L>) -> u32 {
-        let id = self.layers.add(layer);
+        let id = self.map.layers.add(layer);
 
         self.vector_tasks.insert(id, VectorTileTasks::default());
 
@@ -265,7 +265,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> VectorTileMap for Map<L, H, C
 
         // Another source: another tree, whose nodes would take the former tiles for theirs
         if stream.source != source {
-            if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+            if let Some(layer) = self.map.layers.scene_layer_mut::<VectorLayer>(id) {
                 stream.keep(layer.new_tree());
             }
 
@@ -377,7 +377,8 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> VectorTileMap for Map<L, H, C
         !self.arrived_vector_tiles.is_empty()
             || self.vector_labels.values().any(|labels| !labels.asked.is_empty())
             || self.vector_tiles.keys().any(|&id| {
-                self.layers
+                self.map
+                    .layers
                     .scene_layer::<VectorLayer>(id)
                     .is_some_and(|layer| layer.streaming.in_flight() > 0)
             })
@@ -388,7 +389,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> VectorTileMap for Map<L, H, C
         id: u32,
         (node, index): (u32, u32),
     ) -> Result<Option<(usize, PickedFeature)>, mvt::Error> {
-        match self.layers.scene_layer_mut::<VectorLayer>(id) {
+        match self.map.layers.scene_layer_mut::<VectorLayer>(id) {
             Some(layer) => layer.feature(node, index),
             None => Ok(None),
         }
@@ -413,13 +414,13 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
     /// tasks (`VectorTileTasks::dispatch`); the tasks of the layers removed go with them
     pub fn dispatch_vector_tile_tasks(&mut self) {
         self.vector_tasks
-            .retain(|&id, _| self.layers.scene_layer::<VectorLayer>(id).is_some());
+            .retain(|&id, _| self.map.layers.scene_layer::<VectorLayer>(id).is_some());
         self.vector_labels
-            .retain(|&id, _| self.layers.scene_layer::<VectorLayer>(id).is_some());
+            .retain(|&id, _| self.map.layers.scene_layer::<VectorLayer>(id).is_some());
         for (&id, tasks) in &mut self.vector_tasks {
             let (Some(stream), Some(layer)) = (
                 self.vector_tiles.get_mut(&id),
-                self.layers.scene_layer::<VectorLayer>(id),
+                self.map.layers.scene_layer::<VectorLayer>(id),
             ) else {
                 continue;
             };
@@ -464,13 +465,13 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
     /// time of the next frame needed though nothing changes (a request waiting for its turn, a retry), None if none
     pub fn stream_vector_tiles(&mut self, view: &View, moving: bool, now: f64) -> Option<f64> {
         let mut wake: Option<f64> = None;
-        let tops = self.nav.relief_tops.clone();
+        let tops = self.map.nav.relief_tops.clone();
         let frame = self.frame;
         let mut streams = std::mem::take(&mut self.vector_tiles);
 
         // Those of the layers removed go with them
         streams.retain(|&id, stream| {
-            let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) else {
+            let Some(layer) = self.map.layers.scene_layer_mut::<VectorLayer>(id) else {
                 return false;
             };
 
@@ -496,7 +497,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
 
             return;
         }
-        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+        if let Some(layer) = self.map.layers.scene_layer_mut::<VectorLayer>(id) {
             layer.streaming.failed(node, now);
         }
     }
@@ -505,7 +506,8 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
     /// (`upload_next_vector_tile`), else dropped (cancelled meanwhile)
     #[must_use]
     pub fn awaits_vector_tile(&self, id: u32, node: u32) -> bool {
-        self.layers
+        self.map
+            .layers
             .scene_layer::<VectorLayer>(id)
             .is_some_and(|layer| layer.streaming.awaits(node))
     }
@@ -648,9 +650,9 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
 
         match self.upload_vector_tile(gpu, (id, node), tile) {
             Ok(Installed::Yes) => {
-                if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+                if let Some(layer) = self.map.layers.scene_layer_mut::<VectorLayer>(id) {
                     layer.streaming.show_loaded();
-                    layer.show_drawn(self.frame);
+                    layer.show_drawn(self.map.frame);
                 }
                 if let (Some((key, labels)), Some(kept)) = (labels, self.vector_labels.get_mut(&id)) {
                     match labels {
@@ -681,7 +683,13 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
     ) -> Option<(u64, Option<(u64, isard_layers::labels::tile::TileLabels)>)> {
         self.vector_labels.get(&id)?;
 
-        let key = self.layers.scene_layer::<VectorLayer>(id)?.streaming.tree().key(node);
+        let key = self
+            .map
+            .layers
+            .scene_layer::<VectorLayer>(id)?
+            .streaming
+            .tree()
+            .key(node);
 
         if Packed::read(&tile.packed).ok()?.labels_later {
             return Some((key, None));
@@ -698,13 +706,15 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
         let mut labels = read.labels();
         // Its icons cut from their sprites' sheets into the icon atlas, those not there yet
         let prefix = self.vector_labels.get(&id).map_or("", |kept| kept.sprites.as_str());
-        let icon_places = self.sprites.icon_places(prefix, &labels.icons, &mut self.atlases.icons);
+        let icon_places = self
+            .sprites
+            .icon_places(prefix, &labels.icons, &mut self.map.atlases.icons);
 
         in_atlases(
             &mut labels.quads,
             (&labels.fonts, &labels.glyphs, &labels.bitmaps),
             (&labels.label_icons, &icon_places),
-            &mut self.atlases.glyphs,
+            &mut self.map.atlases.glyphs,
         );
         // Placed: their glyphs' bitmaps are the atlas's now
         labels.bitmaps = Vec::new();
@@ -723,13 +733,13 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
     pub fn show_vector_tile_labels(&mut self, gpu: &dyn Gpu) -> Result<(), String> {
         let mut joined = Vec::new();
         // The style layers' zoom ranges are judged by the map's zoom, not by their tiles'
-        let zoom = self.nav.camera.zoom;
+        let zoom = self.map.nav.camera.zoom;
         let now = isard_system::platform::now();
 
         for (&id, labels) in &mut self.vector_labels {
             let (Some(symbols), Some(layer), Some(stream), Some(tasks)) = (
                 labels.symbols,
-                self.layers.scene_layer::<VectorLayer>(id),
+                self.map.layers.scene_layer::<VectorLayer>(id),
                 self.vector_tiles.get(&id),
                 self.vector_tasks.get_mut(&id),
             ) else {
@@ -753,7 +763,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
             }
         }
         for (symbols, list) in joined {
-            if let Some(layer) = self.layers.scene_layer_mut::<SymbolLayer>(symbols) {
+            if let Some(layer) = self.map.layers.scene_layer_mut::<SymbolLayer>(symbols) {
                 layer.set_labels(
                     gpu,
                     (&list.anchors, &list.boxes, &list.styles),
@@ -788,7 +798,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
     fn forget_vector_tiles(&mut self, id: u32, all: bool) {
         if let (Some(stream), Some(layer)) = (
             self.vector_tiles.get_mut(&id),
-            self.layers.scene_layer_mut::<VectorLayer>(id),
+            self.map.layers.scene_layer_mut::<VectorLayer>(id),
         ) {
             if all {
                 layer.streaming.invalidate();

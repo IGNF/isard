@@ -194,7 +194,7 @@ impl Engine {
             ifc: JsValue::UNDEFINED,
         };
 
-        layer.models.place_at(self.map.time);
+        layer.models.place_at(self.map.map.time);
 
         if let Some(name) = built_in {
             return self.add_built_in_models(layer, &name, colors.as_deref());
@@ -335,9 +335,9 @@ impl Engine {
     pub fn set_map_time(&mut self, time: f64) {
         let mut moved = false;
 
-        self.map.time = time;
+        self.map.map.time = time;
         self.flows_at_map_time(time);
-        for (_, slot) in self.map.layers.iter_mut() {
+        for (_, slot) in self.map.map.layers.iter_mut() {
             let layer = slot;
             let layer: &mut dyn std::any::Any = layer.as_mut();
 

@@ -269,9 +269,9 @@ impl Engine {
         self.release_freed();
 
         let device = self.gpu.device.clone();
-        self.map.nav.update_views();
-        let base = self.map.nav.view.clone();
-        let (css_width, css_height) = (self.map.nav.camera.width, self.map.nav.camera.height);
+        self.map.map.nav.update_views();
+        let base = self.map.map.nav.view.clone();
+        let (css_width, css_height) = (self.map.map.nav.camera.width, self.map.map.nav.camera.height);
         let mut loading = false;
 
         // The vector tiles the native threads finished, uploaded by each eye's frame within its own budget
@@ -287,7 +287,8 @@ impl Engine {
             let rays = ray_vertices((matrix(4), matrix(20)), rays);
 
             // The eye's size as the camera's while it is drawn (the labels placed, the tiles sized on it)
-            (self.map.nav.camera.width, self.map.nav.camera.height) = (w / self.pixel_ratio, h / self.pixel_ratio);
+            (self.map.map.nav.camera.width, self.map.map.nav.camera.height) =
+                (w / self.pixel_ratio, h / self.pixel_ratio);
             isard_graphic_engine::renderer::frame::upload(self);
             loading |= self.render_view(
                 &view,
@@ -306,7 +307,7 @@ impl Engine {
             );
             self.gpu.queue.submit([encoder.finish()]);
         }
-        (self.map.nav.camera.width, self.map.nav.camera.height) = (css_width, css_height);
+        (self.map.map.nav.camera.width, self.map.map.nav.camera.height) = (css_width, css_height);
 
         loading
     }

@@ -1190,6 +1190,7 @@ dependencies = [
  "glam",
  "isard-geodesy",
  "isard-graphic-engine",
+ "isard-rhi",
  "serde_json",
 ]
 

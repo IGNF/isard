@@ -15,6 +15,8 @@ glam.workspace = true
 isard-geodesy = { path = "../geodesy" }
 # The view's uniforms the renderer reads and its field of view
 isard-graphic-engine = { path = "../../technique/graphic-engine" }
+# The GPU's memory the ground's pages are composed in (`map::update`)
+isard-rhi = { path = "../../systems/rhi" }
 
 [lints]
 workspace = true

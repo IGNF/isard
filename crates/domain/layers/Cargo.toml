@@ -94,6 +94,10 @@ image = { version = "0.25", default-features = false, features = ["jpeg"] }
 png = "0.18"
 
 [[test]]
+name = "map_update_steps"
+required-features = ["native"]
+
+[[test]]
 name = "defense_symbols"
 required-features = ["military-symbols"]
 

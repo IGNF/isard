@@ -9,7 +9,6 @@ use crate::layer::{Encode, Frame, Layer};
 use crate::render::layers::raster::RasterLayer;
 use crate::render::layers::raster::SourceCaps;
 use crate::render::shared::view::write_as;
-use isard_engine::map::FrameInputs;
 use isard_graphic_engine::renderer::encode::StencilUse;
 use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::graph::{Id, ORDER};
@@ -17,6 +16,7 @@ use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_graphic_engine::streaming::budgets::Memory;
 use isard_layers::xyz::host::DecodedImage;
 use isard_layers::xyz::layer::UNCLIPPED;
+use isard_map::map::update::FrameInputs;
 use isard_rhi::encode::Commands as _;
 use isard_rhi::wgpu::encode::WgpuCommands;
 
@@ -34,7 +34,7 @@ use wasm_bindgen::prelude::*;
 
 pub(in crate::engine) use isard_layers::labels::placing::Placing;
 
-use isard_engine::map::Step;
+use isard_map::map::update::Step;
 
 /// The page's frame in the renderer's order (`isard_graphic_engine::renderer::frame`), the camera's view drawn into the
 /// canvas
@@ -58,20 +58,20 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
     }
 
     fn apply_changes(&mut self) {
-        self.map.frame += 1;
+        self.map.map.frame += 1;
         // The flight under way at the frame's time: a frame asked for while it goes on
-        if self.map.nav.advance_flight(isard_system::platform::now()) {
+        if self.map.map.nav.advance_flight(isard_system::platform::now()) {
             (self.redraw)();
         }
         // The user's controls that go on by themselves: the wheel's eased zoom, the inertia, the street-level flight
         self.step_controls(isard_system::platform::now());
         // After the probes' answers: the top round the eye as fresh as it is
         self.follow_camera();
-        self.map.nav.update_views();
+        self.map.map.nav.update_views();
     }
 
     fn stream(&mut self) -> Option<f64> {
-        let view = self.map.nav.view.clone();
+        let view = self.map.map.nav.view.clone();
         let (now, moving) = self.camera_motion();
 
         self.place_things();
@@ -84,8 +84,8 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
     }
 
     fn start_uploads(&mut self) -> f64 {
-        self.map.start_uploads();
-        self.map.uploads_until
+        self.map.start_uploads(isard_system::platform::now());
+        self.map.map.uploads_until
     }
 
     fn upload_next(&mut self) -> bool {
@@ -101,19 +101,19 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
         // The glyphs and icons added since the last frame
         let shared = self.shared.clone();
 
-        self.map.atlases.upload(&shared.memory)?;
+        self.map.map.atlases.upload(&shared.memory)?;
         // The vector tiles' labels, joined again when their tiles drawn changed
         if let Err(error) = self.map.show_vector_tile_labels(&shared.memory) {
             isard_system::platform::warn(&format!("isard: the vector tiles' labels not shown: {error}"));
         }
 
-        let view = self.map.nav.view.clone();
+        let view = self.map.map.nav.view.clone();
         let size = (
-            (self.map.nav.camera.width * self.pixel_ratio).round() as u32,
-            (self.map.nav.camera.height * self.pixel_ratio).round() as u32,
+            (self.map.map.nav.camera.width * self.pixel_ratio).round() as u32,
+            (self.map.map.nav.camera.height * self.pixel_ratio).round() as u32,
         );
 
-        self.map.tiles_loading = self.render_view(&view, size, None, Placing::Camera);
+        self.map.map.tiles_loading = self.render_view(&view, size, None, Placing::Camera);
 
         // The floor under the center not settled (asked, on its way back, measured while tiles loaded): the map not
         // idle until it is, the camera's height following it; a frame asked for once the tiles are all there (while
@@ -123,11 +123,11 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
             .as_ref()
             .is_none_or(isard_analysis::visibility::probe::Probe::floor_settled);
 
-        if !floor_settled && !self.map.tiles_loading {
+        if !floor_settled && !self.map.map.tiles_loading {
             (self.redraw)();
         }
 
-        Ok(self.map.tiles_loading || !floor_settled)
+        Ok(self.map.map.tiles_loading || !floor_settled)
     }
 
     fn purge(&mut self) {
@@ -167,7 +167,10 @@ impl Engine {
         }
 
         let (now, moving) = self.camera_motion();
-        let (preload, relief_tops) = (self.map.nav.preload_view.clone(), self.map.nav.relief_tops.clone());
+        let (preload, relief_tops) = (
+            self.map.map.nav.preload_view.clone(),
+            self.map.map.nav.relief_tops.clone(),
+        );
 
         // The vector tiles left past the frame's upload step (`FrameSource::upload_next`): a frame asked for them, as
         // the page draws a frame only when asked
@@ -189,7 +192,7 @@ impl Engine {
             loading: &loading,
         };
 
-        self.map.nav.drawn = Some(view.clone());
+        self.map.map.nav.drawn = Some(view.clone());
         self.sun_view = self.scene.as_ref().map(|scene| scene.sun_camera(view));
 
         // With the shadows, for the labels hidden behind the buildings, and for what is under a screen point
@@ -200,24 +203,26 @@ impl Engine {
             || self.imagery_wants_scene_depth()
             || self
                 .map
+                .map
                 .layers
                 .iter()
                 .any(|(_, slot)| slot.wants_scene_depth() || slot.solid());
 
         // The relief's ground alone, for the fills' patterns over it
-        let wants_ground = self.map.terrain.is_some()
+        let wants_ground = self.map.map.terrain.is_some()
             && self
+                .map
                 .map
                 .layers
                 .iter()
-                .any(|(_, slot)| slot.wants_ground_depth(self.map.nav.camera.zoom));
+                .any(|(_, slot)| slot.wants_ground_depth(self.map.map.nav.camera.zoom));
 
         self.prepare_targets((w, h), (wants_depth, wants_ground));
         self.prepare_depth_copy(view, (now, moving));
 
         // The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon
         // at the horizon shows the halo beyond, not the base)
-        let depth = isard_layers::backdrop::depth(view, self.map.terrain.as_ref().map(|(_, e)| *e));
+        let depth = isard_layers::backdrop::depth(view, self.map.map.terrain.as_ref().map(|(_, e)| *e));
 
         self.backdrop.prepare(&self.shared.memory, view, depth);
 
@@ -236,12 +241,12 @@ impl Engine {
             self.wake_at(wake);
         }
 
-        let (steps, loading) = self.prepare_slots(&inputs, placing);
+        let (steps, loading) = self.update_map(&inputs, placing);
 
         self.apply_masks();
         self.map.keep_to_budgets();
 
-        self.raster_pass.upload(&mut self.map.ground, &self.shared);
+        self.raster_pass.upload(&mut self.map.map.ground, &self.shared);
         self.redraw_if_relief_arrived();
         if let (Some(scene), Some(sun), Some(depth), Some(map)) = (
             &mut self.scene,
@@ -249,7 +254,7 @@ impl Engine {
             &self.scene_depth,
             self.targets.sun_map(),
         ) {
-            let flat = self.map.terrain.is_none() && view.globe.factor <= 0.0;
+            let flat = self.map.map.terrain.is_none() && view.globe.factor <= 0.0;
 
             scene.prepare(
                 (&self.shared.memory, &self.gpu.queue),
@@ -269,12 +274,12 @@ impl Engine {
         }
         self.run_probe();
         // The images the frame copied into the pools, read now
-        for (_, slot) in self.map.layers.iter_mut() {
+        for (_, slot) in self.map.map.layers.iter_mut() {
             if let Some(source) = as_raster_mut(&mut **slot) {
                 source.release_all();
             }
         }
-        if let Some((terrain, _)) = &mut self.map.terrain {
+        if let Some((terrain, _)) = &mut self.map.map.terrain {
             terrain.release_all();
         }
         // After the draw, the vector tiles' tasks started (as Cesium sends its requests)
@@ -319,12 +324,12 @@ impl Engine {
     /// Prepares the slots bottom to top: each layer over the ground on its own, consecutive raster layers in one
     /// composited draw over the relief, which is prepared before them and finished after. The steps to encode, and
     /// whether tiles are still loading
-    fn prepare_slots(&mut self, inputs: &FrameInputs<'_>, placing: Placing) -> (Vec<Step>, bool) {
+    fn update_map(&mut self, inputs: &FrameInputs<'_>, placing: Placing) -> (Vec<Step>, bool) {
         // The relief round a viewshed's observers and the projectors loaded, off the view too
         let (around, heights) = self.observed_relief(inputs.frame.view);
-        // Out of the engine while it prepares: the hooks read it as given (`isard_engine::map::FrameHooks`)
+        // Out of the engine while it prepares: the hooks read it as given (`isard_map::map::update::FrameHooks`)
         let mut map = std::mem::take(&mut self.map);
-        let prepared = map.prepare_slots(
+        let prepared = map.update(
             inputs,
             (&around, heights),
             &mut Hooks {
@@ -352,7 +357,7 @@ impl Engine {
         let relief = map
             .terrain
             .as_ref()
-            .and_then(|(source, e)| isard_engine::map::frame_relief(source, *e));
+            .and_then(|(source, e)| isard_map::ground::frame_relief(source, *e));
 
         if self.placement.place(
             &mut layers.symbol_layers_mut(),
@@ -408,7 +413,7 @@ impl Engine {
 
     /// The raster layers' masks in the slots their tiles were just copied into
     fn apply_masks(&mut self) {
-        for (_, slot) in self.map.layers.iter_mut() {
+        for (_, slot) in self.map.map.layers.iter_mut() {
             if let Some(source) = as_raster_mut(&mut **slot) {
                 source.prepare_mask(&self.shared.memory);
             }
@@ -418,7 +423,7 @@ impl Engine {
     /// The raster layers' reprojected tiles and masks of the frame drawn into their pools, and their polar caps
     /// (`isard_graphic_engine::renderer::pages::slots`), a slot at a time, before anything reads them
     fn encode_masks(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode) {
-        for (_, slot) in &self.map.layers {
+        for (_, slot) in &self.map.map.layers {
             let Some(source) = as_raster(&**slot) else {
                 continue;
             };
@@ -468,9 +473,10 @@ impl Engine {
     fn redraw_if_relief_arrived(&self) {
         if self
             .map
+            .map
             .terrain
             .as_ref()
-            .is_some_and(|(source, _)| self.map.nav.relief_changed(source.generation()))
+            .is_some_and(|(source, _)| self.map.map.nav.relief_changed(source.generation()))
         {
             (self.redraw)();
         }
@@ -564,7 +570,7 @@ impl Engine {
             view_uniforms: &self.view_binding.view.uniforms,
             size: self.gpu.size(),
             ground: &self.raster_pass,
-            ground_drawn: &self.map.ground,
+            ground_drawn: &self.map.map.ground,
             grid: &self.grid,
             clipped: self.map.clip_volume.is_some(),
             shared: &self.shared,
@@ -599,7 +605,7 @@ impl Engine {
                         Walked::Ground(_, list) => Some(
                             (
                                 list,
-                                &self.map.ground as &dyn isard_graphic_engine::renderer::draw::Resources,
+                                &self.map.map.ground as &dyn isard_graphic_engine::renderer::draw::Resources,
                             )
                                 .into(),
                         ),
@@ -657,7 +663,7 @@ impl Engine {
                     self.encode_dispatches(&mut encoder, &encode, parts.as_mut());
                     for step in steps {
                         if let Step::Layer(i) = step
-                            && let Some((id, layer)) = self.map.layers.get(*i)
+                            && let Some((id, layer)) = self.map.map.layers.get(*i)
                         {
                             layer.offscreen(&mut encoder, &encode, &mut timing::PassTimes::new(parts.as_mut(), *id));
                         }
@@ -699,7 +705,7 @@ impl Engine {
                 // What the engine encoded so far submitted (the scene's depth they test against), then the page draws
                 // its custom layers and submits its own work, laid over the frame at their places in the frame's pass
                 Id::PageLayers => {
-                    if self.map.layers.iter().any(|(_, slot)| slot.draws_page()) {
+                    if self.map.map.layers.iter().any(|(_, slot)| slot.draws_page()) {
                         let done = std::mem::replace(
                             &mut encoder,
                             self.gpu
@@ -708,7 +714,7 @@ impl Engine {
                         );
 
                         self.gpu.queue.submit([done.finish()]);
-                        for (_, layer) in &self.map.layers {
+                        for (_, layer) in &self.map.map.layers {
                             layer.draw_page((&self.gpu.device, &self.gpu.queue), view);
                         }
                     }
@@ -798,7 +804,7 @@ impl Engine {
                     }
                     // The raster layers' polar caps over the sphere, in the layers' order
                     if self.backdrop.draws.draws_sphere() {
-                        for (_, slot) in &self.map.layers {
+                        for (_, slot) in &self.map.map.layers {
                             if let Some(source) = as_raster(&**slot)
                                 && let Some(caps) = source.caps()
                             {
@@ -821,10 +827,10 @@ impl Engine {
                                         continue;
                                     };
                                     pass.part(Part::Ground);
-                                    crate::layer::encode_list(&mut pass, (list, &self.map.ground), encode);
+                                    crate::layer::encode_list(&mut pass, (list, &self.map.map.ground), encode);
                                 }
                                 Step::Layer(i) => {
-                                    let Some((id, layer)) = self.map.layers.get(*i) else {
+                                    let Some((id, layer)) = self.map.map.layers.get(*i) else {
                                         continue;
                                     };
 
@@ -861,7 +867,7 @@ impl Engine {
                                 .map(|i| i as usize)
                                 .or_else(|| self.layer_of_list(l.list));
 
-                            if let Some((_, layer)) = index.and_then(|i| self.map.layers.get(i)) {
+                            if let Some((_, layer)) = index.and_then(|i| self.map.map.layers.get(i)) {
                                 self.in_columns(&mut pass, l.layering.columns, |pass| {
                                     layer.encode_lights(pass.render(), &encode, scene.night());
                                 });
@@ -875,7 +881,7 @@ impl Engine {
                         let Step::Layer(i) = step else {
                             continue;
                         };
-                        let Some((id, layer)) = self.map.layers.get(*i) else {
+                        let Some((id, layer)) = self.map.map.layers.get(*i) else {
                             continue;
                         };
 
@@ -959,7 +965,7 @@ impl Engine {
             .timing
             .as_ref()
             .zip(parts)
-            .and_then(|(timing, parts)| timing.finish(&self.gpu.device, &mut encoder, (self.map.frame, parts)));
+            .and_then(|(timing, parts)| timing.finish(&self.gpu.device, &mut encoder, (self.map.map.frame, parts)));
 
         // The reads asked of the memory this frame, copied after what it draws, mapped once sent
         self.shared.memory.encode_reads(&mut encoder);
@@ -1046,9 +1052,12 @@ impl Engine {
             .filter_map(|step| match *step {
                 Step::Rasters(draw) => Some(Walked::Ground(
                     draw,
-                    self.map.ground.list(draw, &isard_map::ground::tiles::ground_view(view)),
+                    self.map
+                        .map
+                        .ground
+                        .list(draw, &isard_map::ground::tiles::ground_view(view)),
                 )),
-                Step::Layer(i) => match self.map.layers.get(i) {
+                Step::Layer(i) => match self.map.map.layers.get(i) {
                     Some((_, l)) if l.scene_draws().is_some() => Some(Walked::Layer(i)),
                     Some((_, _)) => Some(Walked::Part(Placeholder::new(i as u32, layer))),
                     _ => None,
@@ -1063,7 +1072,7 @@ impl Engine {
         use isard_graphic_engine::renderer::graph::{Layering, Listed};
 
         // How a layer is laid in the frame: on the copies of the world, above the shadows, in its columns of the swipe
-        let layering = |i: usize| match self.map.layers.get(i) {
+        let layering = |i: usize| match self.map.map.layers.get(i) {
             Some((id, layer)) => Layering {
                 repeats: layer.repeats(),
                 above_shadows: layer.above_shadows(),
@@ -1096,7 +1105,7 @@ impl Engine {
                 Walked::Part(p) => {
                     let i =
                         isard_graphic_engine::renderer::draw::Resources::backend(p).map_or(usize::MAX, |i| i as usize);
-                    let mut lists = match self.map.layers.get(i) {
+                    let mut lists = match self.map.map.layers.get(i) {
                         Some((_, layer)) => layer.scene_stages(),
                         _ => Vec::new(),
                     };
@@ -1107,16 +1116,17 @@ impl Engine {
                 // A draw of the ground: its pages composed off the frame first
                 Walked::Ground(k, list) => self
                     .map
+                    .map
                     .ground
                     .compositions(*k)
                     .into_iter()
                     .chain(std::iter::once((
                         list,
-                        &self.map.ground as &dyn isard_graphic_engine::renderer::draw::Resources,
+                        &self.map.map.ground as &dyn isard_graphic_engine::renderer::draw::Resources,
                     )))
                     .map(Into::into)
                     .collect(),
-                Walked::Layer(i) => match self.map.layers.get(*i) {
+                Walked::Layer(i) => match self.map.map.layers.get(*i) {
                     Some((_, layer)) => {
                         let mut lists = layer.scene_stages();
 
@@ -1131,7 +1141,7 @@ impl Engine {
 
     /// The layer whose own list `list` is (`Layer::scene_draws`), by its index
     fn layer_of_list(&self, list: &isard_graphic_engine::renderer::draw::DrawList) -> Option<usize> {
-        self.map.layers.iter().position(|(_, layer)| {
+        self.map.map.layers.iter().position(|(_, layer)| {
             layer.scene_draws().is_some_and(|(own, _)| std::ptr::eq(own, list))
                 || layer.scene_stages().iter().any(|(own, _)| std::ptr::eq(*own, list))
         })
@@ -1146,6 +1156,7 @@ impl Engine {
         parts: Option<&mut timing::FrameParts>,
     ) {
         let (ids, lists): (Vec<u32>, Vec<_>) = self
+            .map
             .map
             .layers
             .iter()
@@ -1193,7 +1204,7 @@ impl Engine {
             .iter()
             .flat_map(|part| &part.lists)
             .find_map(|l| self.layer_of_list(l.list))
-            .and_then(|i| self.map.layers.get(i))
+            .and_then(|i| self.map.map.layers.get(i))
             .map(|(id, _)| *id);
         let mut times = timing::PassTimes::new(parts, id.unwrap_or(u32::MAX));
         let mut commands = WgpuCommands::new(encoder, (&self.shared.memory, &self.shared.backend));
@@ -1346,7 +1357,7 @@ impl Engine {
         for part in &drawn.parts {
             for &isard_graphic_engine::renderer::graph::Listed { list, resources, .. } in &part.lists {
                 if let Some(i) = resources.backend() {
-                    if let Some((_, layer)) = self.map.layers.get(i as usize) {
+                    if let Some((_, layer)) = self.map.map.layers.get(i as usize) {
                         layer.encode_depth(pass, encode);
                     }
                 } else {
@@ -1367,7 +1378,7 @@ impl Engine {
     /// probe's, a viewshed's cube): of the relief and the layers' solid surfaces (`Layer::encode_depth`), what `solid`
     /// says
     pub(super) fn encode_solid_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, solid: Solid) {
-        if !matches!(solid, Solid::Floor | Solid::Layers) && self.map.terrain.is_some() {
+        if !matches!(solid, Solid::Floor | Solid::Layers) && self.map.map.terrain.is_some() {
             let around = solid == Solid::Relief;
 
             // The ground is not cut by a clipping volume (it cuts the 3D layers): its depth neither, a hill seen hiding what
@@ -1376,7 +1387,7 @@ impl Engine {
                 clipped: false,
                 ..*encode
             };
-            let relief = self.map.ground.relief_list(around);
+            let relief = self.map.map.ground.relief_list(around);
             let into = crate::render::draw::Encoder {
                 pass: &mut *pass,
                 stencil: &mut isard_graphic_engine::renderer::encode::StencilUse::default(),
@@ -1386,12 +1397,12 @@ impl Engine {
 
             crate::render::draw::encode(
                 into,
-                (&relief, &self.map.ground),
+                (&relief, &self.map.map.ground),
                 isard_graphic_engine::renderer::draw::Pass::Depth,
                 &uncut,
             );
         }
-        for (_, layer) in &self.map.layers {
+        for (_, layer) in &self.map.map.layers {
             if match solid {
                 Solid::All | Solid::Layers => true,
                 Solid::Floor => layer.carries_ground(),
@@ -1514,10 +1525,10 @@ fn ground_list(walked: &[Walked], draw: usize) -> Option<&isard_graphic_engine::
     })
 }
 
-/// The map's engine of this frame (`Map`)
-type Map = isard_engine::map::Map<dyn Layer, crate::host::Platform, crate::render::layers::raster::caps::Caps>;
+/// The map of this frame (`isard_map::map::Map`), its relief a raster layer of the page
+type Map = isard_engine::map::MapOf<dyn Layer, crate::host::Platform, crate::render::layers::raster::caps::Caps>;
 
-/// What the map's preparation asks of the engine (`isard_engine::map::FrameHooks`): the labels placed, a layer prepared
+/// What the map's preparation asks of the engine (`isard_map::map::update::FrameHooks`): the labels placed, a layer prepared
 /// with the engine's frame, a raster source's polar caps, the columns of the swipe, the atmosphere's fog
 struct Hooks<'a, 'b> {
     engine: &'a mut Engine,
@@ -1525,9 +1536,7 @@ struct Hooks<'a, 'b> {
     placing: Placing,
 }
 
-impl isard_engine::map::FrameHooks<dyn Layer, crate::host::Platform, crate::render::layers::raster::caps::Caps>
-    for Hooks<'_, '_>
-{
+impl isard_map::map::update::FrameHooks<dyn Layer, RasterLayer> for Hooks<'_, '_> {
     fn redraw(&self) {
         (self.engine.redraw)();
     }
@@ -1543,8 +1552,12 @@ impl isard_engine::map::FrameHooks<dyn Layer, crate::host::Platform, crate::rend
         })
     }
 
-    fn prepare_source(&mut self, source: &mut RasterLayer) {
-        source.prepare_caps(&self.engine.shared.memory, self.inputs.frame.view, &self.engine.redraw);
+    fn prepare_source(&mut self, source: &mut dyn Layer) {
+        if let Some(source) = isard_engine::map::as_raster_mut(source) {
+            let source: &mut RasterLayer = source;
+
+            source.prepare_caps(&self.engine.shared.memory, self.inputs.frame.view, &self.engine.redraw);
+        }
     }
 
     fn columns(&self, id: u32) -> [f32; 2] {

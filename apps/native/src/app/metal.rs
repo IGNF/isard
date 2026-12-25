@@ -18,7 +18,7 @@ use super::vectors::{BUILDINGS, LABELS, SharedStyle, VectorLayer};
 use isard_analysis::visibility::probe::{Probe, SIDE, Solid};
 use isard_analysis::visibility::viewshed::{Reach, relief_tiles};
 use isard_engine::layer::EngineHost;
-use isard_engine::map::{FrameHooks, LayerSlots, Layers, Map, Step, as_raster, as_raster_mut};
+use isard_engine::map::{LayerSlots, Layers, Map, MapOf, as_raster, as_raster_mut};
 use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due};
 use isard_graphic_engine::renderer::draw::Resources;
@@ -56,6 +56,7 @@ use isard_map::camera::sunlight;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::tiles::ground_view;
 use isard_map::map::layer::Layer;
+use isard_map::map::update::{FrameHooks, Step};
 use isard_map::navigation::controls::{Finger, Key, Scroll};
 use isard_map::navigation::{Movement, Navigation, Surfaces};
 use isard_rhi::encode::Backend as _;
@@ -166,11 +167,11 @@ struct App {
     running: Option<Running>,
 }
 
-/// The map's ground (`isard_engine::map::relief_ground`) from a `Drawing`'s fields: the camera's state (`map.nav`)
+/// The map's ground (`isard_map::ground::relief_ground`) from a `Drawing`'s fields: the camera's state (`map.nav`)
 /// stays free to move by it
 macro_rules! relief {
     ($drawing:expr) => {
-        isard_engine::map::relief_ground(&$drawing.map.terrain)
+        isard_map::ground::relief_ground(&$drawing.map.map.terrain)
     };
 }
 
@@ -184,8 +185,8 @@ macro_rules! probes {
             probe: $probe,
             now: $drawing.now,
             redraw: &*$drawing.redraw,
-            carries_ground: $drawing.map.layers.iter().any(|(_, slot)| slot.carries_ground()),
-            tiles_loading: $drawing.map.tiles_loading,
+            carries_ground: $drawing.map.map.layers.iter().any(|(_, slot)| slot.carries_ground()),
+            tiles_loading: $drawing.map.map.tiles_loading,
         }
     };
 }
@@ -470,7 +471,7 @@ impl Running {
             &relief as &dyn isard_map::ground::Ground,
             &probes as &dyn isard_map::navigation::Probes,
         );
-        let nav = &mut drawing.map.nav;
+        let nav = &mut drawing.map.map.nav;
 
         match touch.phase {
             TouchPhase::Started => {
@@ -600,7 +601,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
 
     fn apply_changes(&mut self) {
         // The flight under way at the frame's time: a frame asked for while it goes on
-        if self.map.nav.advance_flight(self.now) {
+        if self.map.map.nav.advance_flight(self.now) {
             (self.redraw)();
         }
         // The flow layers' particles stepped at the frame's time, another frame asked for while one plays
@@ -618,17 +619,17 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
             (self.redraw)();
         }
         self.follow_camera();
-        self.map.nav.update_views();
-        self.map.frame += 1;
+        self.map.map.nav.update_views();
+        self.map.map.frame += 1;
     }
 
     fn stream(&mut self) -> Option<f64> {
-        let view = self.map.nav.view.clone();
-        let moving = self.map.nav.moving(self.now);
+        let view = self.map.map.nav.view.clone();
+        let moving = self.map.map.nav.moving(self.now);
 
         // The things placed around the view (`--trees`, `--lamps`, `--furniture`): the instances chosen again
         for (id, instances) in self.map.choose_placed() {
-            if let Some(models) = self.map.layers.scene_layer_mut::<HeldModels>(id) {
+            if let Some(models) = self.map.map.layers.scene_layer_mut::<HeldModels>(id) {
                 models.models.set_instances(instances);
             }
         }
@@ -642,8 +643,8 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
     }
 
     fn start_uploads(&mut self) -> f64 {
-        self.map.start_uploads();
-        self.map.uploads_until
+        self.map.start_uploads(isard_system::platform::now());
+        self.map.map.uploads_until
     }
 
     fn upload_next(&mut self) -> bool {
@@ -652,7 +653,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
 
     fn draw(&mut self, output: Output<'_>) -> Result<bool, String> {
         // The glyphs and icons added since the last frame
-        self.map.atlases.upload(self.metal.memory())?;
+        self.map.map.atlases.upload(self.metal.memory())?;
         // The vector tiles' labels, joined again when their tiles drawn changed
         self.map.show_vector_tile_labels(self.metal.memory())?;
         play_videos(self)?;
@@ -676,7 +677,7 @@ impl Drawing {
     fn navigate<R>(&mut self, f: impl FnOnce(&mut Navigation, Surfaces) -> R) -> R {
         let (relief, probes) = (relief!(self), probes!(self, Some(&mut self.probe)));
 
-        f(&mut self.map.nav, (&relief, &probes))
+        f(&mut self.map.map.nav, (&relief, &probes))
     }
 }
 
@@ -684,7 +685,7 @@ impl Drawing {
 /// surfaces and its clock
 impl Gestures for Drawing {
     fn grab(&mut self) {
-        self.map.nav.grab();
+        self.map.map.nav.grab();
     }
 
     fn drag(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) {
@@ -694,7 +695,7 @@ impl Gestures for Drawing {
     }
 
     fn release(&mut self, x: f64, y: f64) -> bool {
-        let going = self.map.nav.release(self.clock(), glam::DVec2::new(x, y));
+        let going = self.map.map.nav.release(self.clock(), glam::DVec2::new(x, y));
 
         if going {
             (self.redraw)();
@@ -716,7 +717,7 @@ impl Gestures for Drawing {
     }
 
     fn rotate(&mut self, bearing: f64, pitch: f64) {
-        self.map.nav.rotate(bearing, pitch);
+        self.map.map.nav.rotate(bearing, pitch);
     }
 
     fn set_pivot(&mut self, x: f64, y: f64) -> bool {
@@ -724,7 +725,7 @@ impl Gestures for Drawing {
     }
 
     fn clear_pivot(&mut self) {
-        self.map.nav.clear_pivot();
+        self.map.map.nav.clear_pivot();
     }
 
     fn key(&mut self, name: &str, shift: bool, reduced: bool) -> bool {
@@ -739,7 +740,7 @@ impl Gestures for Drawing {
     }
 
     fn fly_key(&mut self, code: &str, down: bool, shift: bool, speed: f64) -> bool {
-        if !self.map.nav.fly_key(code, down, shift, speed) {
+        if !self.map.map.nav.fly_key(code, down, shift, speed) {
             return false;
         }
         (self.redraw)();
@@ -747,7 +748,7 @@ impl Gestures for Drawing {
     }
 
     fn stop_flying(&mut self) {
-        self.map.nav.stop_flying();
+        self.map.map.nav.stop_flying();
     }
 }
 
@@ -774,7 +775,10 @@ impl Drawing {
         let gpu = metal.memory();
         let grid = Rc::new(Grid::new(gpu));
         let mut map = MetalMap {
-            ground: isard_graphic_engine::renderer::ground::Ground::new(grid.clone()),
+            map: MapOf {
+                ground: isard_graphic_engine::renderer::ground::Ground::new(grid.clone()),
+                ..Default::default()
+            },
             ..MetalMap::default()
         };
         let mut backdrop = Backdrop::new(gpu, grid);
@@ -799,10 +803,18 @@ impl Drawing {
         backdrop.enabled = true;
         backdrop.halo = backdrop::halo(Some(&super::map::HALO));
         backdrop.color = options.basemap.sea();
-        map.set_terrain(gpu, Some(super::map::TERRAIN), Vec::new(), Vec::new(), redraw.clone())
-            .unwrap_or_else(|e| unreachable!("the IGN relief's options: {e}"));
-        map.layers
-            .add(Box::new(basemap(gpu, &map, options.basemap, redraw.clone())));
+        isard_layers::relief::layer::set_terrain(
+            &mut map,
+            gpu,
+            Some(super::map::TERRAIN),
+            Vec::new(),
+            Vec::new(),
+            redraw.clone(),
+        )
+        .unwrap_or_else(|e| unreachable!("the IGN relief's options: {e}"));
+        let basemap = basemap(gpu, &map, options.basemap, redraw.clone());
+
+        map.layers.add(Box::new(basemap));
 
         let mut drawing = Self {
             metal,
@@ -864,7 +876,7 @@ impl Drawing {
         // The window's size: a change the host signals before the frame
         (self.size, self.ratio) = (size, ratio);
         self.metal.resize_frame(size);
-        (self.map.nav.camera.width, self.map.nav.camera.height) =
+        (self.map.map.nav.camera.width, self.map.map.nav.camera.height) =
             (f64::from(size.0) / ratio, f64::from(size.1) / ratio);
 
         let next = isard_graphic_engine::renderer::frame::frame(self, output)?;
@@ -877,7 +889,7 @@ impl Drawing {
         Ok(next.again)
     }
 
-    /// Prepares the map's frame (`Map::prepare_slots`), walks its graph and draws it on Metal into `output`; whether
+    /// Prepares the map's frame (`Map::update`), walks its graph and draws it on Metal into `output`; whether
     /// tiles still load
     #[expect(
         clippy::too_many_lines,
@@ -901,7 +913,7 @@ impl Drawing {
         let loading = map.frame_loading(moving, flight, &relief_tops);
         let gpu = self.metal.memory();
         // The frame the relief and the raster layers update in
-        let inputs = isard_engine::map::FrameInputs {
+        let inputs = isard_map::map::update::FrameInputs {
             frame: &isard_graphic_engine::renderer::frame::LayerFrame::of_view(gpu, &view, now),
             loading: &loading,
         };
@@ -921,7 +933,7 @@ impl Drawing {
         };
         // The relief round the projectors and the viewshed's observers loaded, off the view too
         let (around, heights) = observed_relief(map, &self.scene_images, &view);
-        let (steps, loading) = map.prepare_slots(&inputs, (&around, heights), &mut hooks);
+        let (steps, loading) = map.update(&inputs, (&around, heights), &mut hooks);
         let loading = loading || hooks.placing;
 
         // Within the map's budgets: the tiles least recently drawn past them given back
@@ -965,24 +977,24 @@ impl Drawing {
 
         // The lines of sight drawn, each from the probes' last measure of it
         if !map.sights.lines().is_empty() {
-            let relief = isard_engine::map::relief_ground(&map.terrain);
+            let relief = isard_map::ground::relief_ground(&map.map.terrain);
             let probe = self.probe.get_or_insert_with(Default::default);
 
             map.sights.prepare(
                 gpu,
                 (&view, size, ratio as f32),
                 probe,
-                (&relief, map.terrain.is_some(), now),
+                (&relief, map.map.terrain.is_some(), now),
             );
         }
 
         // The viewshed's passes: each observer's eye on the relief as drawn under it
         if map.viewshed.wanted() {
-            let relief = isard_engine::map::relief_ground(&map.terrain);
-            let terrain = map.terrain.is_some();
+            let relief = isard_map::ground::relief_ground(&map.map.terrain);
+            let terrain = map.map.terrain.is_some();
             let probe = self.probe.get_or_insert_with(Default::default);
             let ground = |lon, lat| probe.relief_drawn((lon, lat), (&relief, terrain), now).0;
-            let exaggeration = map.terrain.as_ref().map(|(_, e)| f64::from(*e));
+            let exaggeration = map.map.terrain.as_ref().map(|(_, e)| f64::from(*e));
 
             map.viewshed.prepare(
                 gpu,
@@ -1074,13 +1086,13 @@ fn screenshot(options: &Options, path: &str, ratio: f64) -> Result<(), String> {
     // A fast flight first (`--fly`): the camera east and back over the view's width at each frame, as a hand flinging
     // the map; then the time until everything in view has loaded
     if options.fly {
-        let camera = drawing.map.nav.camera.clone();
+        let camera = drawing.map.map.nav.camera.clone();
 
         for k in 0..FLIGHT_FRAMES {
             let lon = isard_geodesy::crs::lon_lat(camera.center).x
                 + FLIGHT_DEGREES * (f64::from(k) / f64::from(FLIGHT_FRAMES)).sin();
 
-            drawing.map.nav.camera.set_view(
+            drawing.map.map.nav.camera.set_view(
                 lon,
                 isard_geodesy::crs::lon_lat(camera.center).y,
                 camera.zoom,
@@ -1451,7 +1463,7 @@ impl Drawing {
     fn follow_camera(&mut self) {
         let mut probes = probes!(self, Some(&mut self.probe));
 
-        isard_engine::map::follow_camera(&mut self.map.nav, &self.map.terrain, &mut probes);
+        isard_map::map::follow_camera(&mut self.map.map.nav, &self.map.map.terrain, &mut probes);
     }
 
     /// The picking passes asked for since the last frame, drawn after this one from its `steps` and `view`
@@ -1468,6 +1480,7 @@ impl Drawing {
                 .ok()
                 .flatten();
             let ground = self
+                .map
                 .map
                 .nav
                 .ground_mercator((&relief!(self), &probes!(self, None)), at.0, at.1);
@@ -1527,7 +1540,7 @@ impl Drawing {
     /// scene it measures seen from it, into its target, a block round its middle read back (`Look::block`)
     fn run_probe(&mut self, (steps, view): (&[Step], &CameraView), now: f64) -> Result<(), String> {
         let relief = relief!(self);
-        let center = self.map.nav.camera.center;
+        let center = self.map.map.nav.camera.center;
         let Some(look) = self
             .probe
             .as_mut()
@@ -1608,16 +1621,16 @@ struct Hooks<'a> {
     redraw: &'a dyn Fn(),
 }
 
-impl FrameHooks<dyn Layer, Native, ()> for Hooks<'_> {
+impl FrameHooks<dyn Layer, RasterLayer<Native, ()>> for Hooks<'_> {
     fn redraw(&self) {
         (self.redraw)();
     }
 
-    fn place_labels(&mut self, map: &MetalMap, layers: &mut Layers<dyn Layer>) {
+    fn place_labels(&mut self, map: &MapOf<dyn Layer, Native, ()>, layers: &mut Layers<dyn Layer>) {
         let relief = map
             .terrain
             .as_ref()
-            .and_then(|(source, e)| isard_engine::map::frame_relief(source, *e));
+            .and_then(|(source, e)| isard_map::ground::frame_relief(source, *e));
 
         self.placing = self.placement.place(
             &mut layers.symbol_layers_mut(),
@@ -1631,7 +1644,7 @@ impl FrameHooks<dyn Layer, Native, ()> for Hooks<'_> {
 
     fn prepare_layer(
         &mut self,
-        map: &MetalMap,
+        map: &MapOf<dyn Layer, Native, ()>,
         layer: &mut (dyn Layer + 'static),
         drape: Option<SourcePages<'_>>,
     ) -> bool {
@@ -1644,7 +1657,7 @@ impl FrameHooks<dyn Layer, Native, ()> for Hooks<'_> {
             relief: map
                 .terrain
                 .as_ref()
-                .and_then(|(source, e)| isard_engine::map::frame_relief(source, *e)),
+                .and_then(|(source, e)| isard_map::ground::frame_relief(source, *e)),
             drape,
             night: self.night,
             canvas: self.canvas,
@@ -1781,9 +1794,9 @@ impl MapTarget for Drawing {
     }
 
     fn camera_as_moved(&self) -> isard_map::camera::Camera {
-        let mut camera = self.map.nav.camera.clone();
+        let mut camera = self.map.map.nav.camera.clone();
 
-        if let Some((pitch, zoom)) = self.map.nav.held() {
+        if let Some((pitch, zoom)) = self.map.map.nav.held() {
             (camera.pitch, camera.zoom) = (pitch, zoom);
         }
 
@@ -1797,11 +1810,11 @@ impl MapTarget for Drawing {
     fn add_symbols(&mut self) -> Result<u32, String> {
         let layer = SymbolLayer::new(self.metal.memory())?;
 
-        Ok(self.map.layers.add(Box::new(layer)))
+        Ok(self.map.map.layers.add(Box::new(layer)))
     }
 
     fn add_icon(&mut self, width: u32, height: u32, rgba: &[u8]) -> Option<(u32, u32)> {
-        self.map.atlases.icons.add((width, height), rgba)
+        self.map.map.atlases.icons.add((width, height), rgba)
     }
 
     fn label_features(&mut self, features: &str, images: &str) -> Result<Labelling, String> {
@@ -1809,7 +1822,12 @@ impl MapTarget for Drawing {
         let (features, images) = (read(features)?, read(images)?);
         let map = &mut self.map;
 
-        Ok(label_features(&features, &images, &map.fonts, &mut map.atlases.glyphs))
+        Ok(label_features(
+            &features,
+            &images,
+            &map.fonts,
+            &mut map.map.atlases.glyphs,
+        ))
     }
 
     fn add_glyph_range(&mut self, font: &str, start: u32, bytes: Option<&[u8]>) {
@@ -1822,11 +1840,11 @@ impl MapTarget for Drawing {
     fn add_lines(&mut self, lines: &Polylines, feature_count: usize) -> Result<u32, String> {
         let layer = LineLayer::new(self.metal.memory(), lines, (&[], false), feature_count)?;
 
-        Ok(self.map.layers.add(Box::new(layer)))
+        Ok(self.map.map.layers.add(Box::new(layer)))
     }
 
     fn set_line_dash(&mut self, id: u32, dash: f32, gap: f32) {
-        if let Some(layer) = self.map.layers.scene_layer_mut::<LineLayer>(id) {
+        if let Some(layer) = self.map.map.layers.scene_layer_mut::<LineLayer>(id) {
             layer.dash = [dash.max(0.0), gap.max(0.0), 0.0, 0.0];
         }
     }
@@ -1846,7 +1864,7 @@ impl MapTarget for Drawing {
         };
         let layer = FillLayer::new(self.metal.memory(), &polygons, feature, feature_count)?;
 
-        Ok(self.map.layers.add(Box::new(layer)))
+        Ok(self.map.map.layers.add(Box::new(layer)))
     }
 
     // As wgpu's engine styles them (`Engine::style_features`): evaluated feature by feature, then the layer's tables
@@ -1873,7 +1891,7 @@ impl MapTarget for Drawing {
     fn set_symbols(&mut self, id: u32, labels: &FeatureLabels) -> Result<(), String> {
         let memory = self.metal.memory();
 
-        match self.map.layers.scene_layer_mut::<SymbolLayer>(id) {
+        match self.map.map.layers.scene_layer_mut::<SymbolLayer>(id) {
             Some(layer) => layer.set_labels(
                 memory,
                 (&labels.anchors, &labels.boxes, &labels.styles),
@@ -1885,11 +1903,14 @@ impl MapTarget for Drawing {
     }
 
     fn keep_layer_on_top(&mut self, id: u32) {
-        self.map.layers.set_rank(id, isard_map::map::layers::Rank::KeptOnTop);
+        self.map
+            .map
+            .layers
+            .set_rank(id, isard_map::map::layers::Rank::KeptOnTop);
     }
 
     fn set_symbol_style(&mut self, id: u32, style: &SymbolStyle) {
-        if let Some(layer) = self.map.layers.scene_layer_mut::<SymbolLayer>(id) {
+        if let Some(layer) = self.map.map.layers.scene_layer_mut::<SymbolLayer>(id) {
             layer.set_style(
                 (style.size.as_flattened(), style.opacity.as_flattened()),
                 (style.min_zoom, style.max_zoom),
@@ -1899,12 +1920,13 @@ impl MapTarget for Drawing {
     }
 
     fn move_to(&mut self, pose: Pose, movement: Movement) {
-        self.map.nav.move_to(pose, movement, self.now);
+        self.map.map.nav.move_to(pose, movement, self.now);
         (self.redraw)();
     }
 
     fn ground_mercator(&self, x: f64, y: f64) -> Option<glam::DVec2> {
         self.map
+            .map
             .nav
             .ground_mercator((&relief!(self), &probes!(self, None)), x, y)
     }
@@ -1949,7 +1971,7 @@ impl MapTarget for Drawing {
             }
             None => eprintln!("isard-native: no built-in model {name}"),
         }
-        let id = self.map.layers.add(Box::new(models));
+        let id = self.map.map.layers.add(Box::new(models));
 
         (self.redraw)();
         id
@@ -2009,7 +2031,7 @@ fn add_wind(drawing: &mut Drawing, path: Option<&str>) {
     });
 
     match layer {
-        Ok(layer) => _ = drawing.map.layers.add(Box::new(layer)),
+        Ok(layer) => _ = drawing.map.map.layers.add(Box::new(layer)),
         Err(error) => eprintln!("isard-native: the wind: {error}"),
     }
 }
@@ -2035,7 +2057,7 @@ fn add_street_wind(drawing: &mut Drawing, wind: Option<[f64; 2]>, http: isard_sy
     layer.set_wind(u, v);
     layer.flow.set_style(&super::street_wind_style());
     layer.flow.set_playing(true);
-    _ = drawing.map.layers.add(Box::new(layer));
+    _ = drawing.map.map.layers.add(Box::new(layer));
 }
 
 impl Drawing {
@@ -2043,9 +2065,9 @@ impl Drawing {
     /// square changed. A frame asked for when a square that failed is asked for again
     fn advance_flows(&mut self) -> bool {
         let step = isard_layers::fields::step::advance(
-            self.map.layers.scene_layers_mut().map(|(_, layer)| layer),
+            self.map.map.layers.scene_layers_mut().map(|(_, layer)| layer),
             &mut self.map.street_wind_tasks,
-            (self.metal.memory(), &self.map.nav.camera, self.now),
+            (self.metal.memory(), &self.map.map.nav.camera, self.now),
         );
 
         for error in &step.errors {
@@ -2094,7 +2116,7 @@ fn add_tiles3d(drawing: &mut Drawing, urls: &[String], http: Network, wake: &Wak
             },
         );
 
-        drawing.map.layers.add(Box::new(layer));
+        drawing.map.map.layers.add(Box::new(layer));
     }
 }
 
@@ -2154,7 +2176,10 @@ mod tests {
         let gpu = metal.memory();
         let grid = Rc::new(Grid::new(gpu));
         let map = MetalMap {
-            ground: isard_graphic_engine::renderer::ground::Ground::new(grid.clone()),
+            map: MapOf {
+                ground: isard_graphic_engine::renderer::ground::Ground::new(grid.clone()),
+                ..Default::default()
+            },
             ..MetalMap::default()
         };
         let backdrop = Backdrop::new(gpu, grid);
@@ -2198,7 +2223,7 @@ mod tests {
             FrameSource::apply_changes(engine);
             drawing.now = drawing.clock();
             FrameSource::apply_changes(drawing);
-            if !engine.flying() && !drawing.map.nav.flying() && !drawing.map.nav.controls_going() {
+            if !engine.flying() && !drawing.map.map.nav.flying() && !drawing.map.map.nav.controls_going() {
                 return;
             }
             std::thread::sleep(Duration::from_millis(10));
@@ -2206,13 +2231,13 @@ mod tests {
         panic!(
             "still moving: wgpu flying {}, Metal flying {}, Metal controls {}",
             engine.flying(),
-            drawing.map.nav.flying(),
-            drawing.map.nav.controls_going()
+            drawing.map.map.nav.flying(),
+            drawing.map.map.nav.controls_going()
         );
     }
 
     fn same_camera(engine: &isard_wgpu::Engine, drawing: &Drawing, step: &str) {
-        let (wgpu, metal) = (engine.camera_as_moved(), &drawing.map.nav.camera);
+        let (wgpu, metal) = (engine.camera_as_moved(), &drawing.map.map.nav.camera);
         let pairs = [
             (wgpu.center.x, metal.center.x, "x"),
             (wgpu.center.y, metal.center.y, "y"),
@@ -2311,7 +2336,7 @@ mod tests {
             },
             Movement::Jump,
         );
-        drawing.map.nav.camera = engine.camera_as_moved();
+        drawing.map.map.nav.camera = engine.camera_as_moved();
 
         let start = engine.camera_as_moved();
 
@@ -2337,7 +2362,7 @@ mod tests {
         both!(controls.button(MouseButton::Right, ElementState::Released));
         settle(&mut engine, &mut drawing);
         same_camera(&engine, &drawing, "drags");
-        let moved = &drawing.map.nav.camera;
+        let moved = &drawing.map.map.nav.camera;
 
         assert!(
             moved.center.distance(start.center) > 1e-6 && (moved.bearing - start.bearing).abs() > 1.0,
@@ -2349,14 +2374,14 @@ mod tests {
         settle(&mut engine, &mut drawing);
         same_camera(&engine, &drawing, "key");
 
-        let zoom = drawing.map.nav.camera.zoom;
+        let zoom = drawing.map.map.nav.camera.zoom;
 
         both!(controls.wheel(MouseScrollDelta::LineDelta(0.0, 1.0), 2.0));
         settle(&mut engine, &mut drawing);
         let notch = Scroll::Notches(1.0).pixels() * isard_map::navigation::controls::WHEEL_RATE;
 
         assert!(
-            (drawing.map.nav.camera.zoom - zoom - notch).abs() < 1e-6,
+            (drawing.map.map.nav.camera.zoom - zoom - notch).abs() < 1e-6,
             "a notch zooms about a third of a level"
         );
         same_camera(&engine, &drawing, "wheel");

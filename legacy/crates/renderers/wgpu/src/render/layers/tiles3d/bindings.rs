@@ -46,7 +46,7 @@ impl Engine {
     pub(crate) fn tiles3d_arrived(&mut self, request: u32, words: Box<[u64]>, images: &js_sys::Array) {
         let mut images = Some(prepared_images(images));
 
-        for (_, layer) in self.map.layers.iter_mut() {
+        for (_, layer) in self.map.map.layers.iter_mut() {
             let layer: &mut dyn std::any::Any = layer.as_mut();
 
             if let Some(tiles) = layer.downcast_mut::<Tiles3dLayer>()
@@ -69,13 +69,13 @@ impl Engine {
         self.loader = (!loader.is_null() && !loader.is_undefined()).then_some(loader);
 
         // The raster layers already added: their orthophotos' edges read by these workers
-        for (_, slot) in self.map.layers.iter_mut() {
+        for (_, slot) in self.map.map.layers.iter_mut() {
             if let Some(layer) = crate::engine::as_raster_mut(&mut **slot) {
                 layer.set_decoders(self.loader.clone());
             }
         }
         // The relief's PNG tiles decoded into pixels by these workers
-        if let Some((terrain, _)) = &mut self.map.terrain {
+        if let Some((terrain, _)) = &mut self.map.map.terrain {
             terrain.set_decoders(self.loader.clone());
         }
     }

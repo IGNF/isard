@@ -116,7 +116,7 @@ impl Frame<'_> {
             pixel_ratio: self.pixel_ratio,
             relief: self
                 .relief
-                .and_then(|(source, exaggeration)| isard_engine::map::frame_relief(source, exaggeration)),
+                .and_then(|(source, exaggeration)| isard_map::ground::frame_relief(source, exaggeration)),
             drape: self.drape,
             night: self.night,
             canvas: self.canvas,
