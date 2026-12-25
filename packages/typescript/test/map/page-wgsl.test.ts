@@ -10,9 +10,9 @@ import { expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { GeoMap } from '../../src/map.ts';
-import { callsOf } from '../shared/engine-calls.ts';
 import type { FakeEngine } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
+import { callsOf } from './engine-calls.ts';
 
 const { create, loseDevice, restoreDevice } = await mapHarness();
 

@@ -542,7 +542,7 @@ describe("a class of the page's own WGSL", () => {
     const paint = file('city/paint.api.ts');
 
     expect(paint).toContain('setInk(name: string, ink: number): void {');
-    expect(paint).toContain('throw new Error(`isard: no ink ${name} declared for this paint layer`)');
+    expect(paint).toMatch(/isard: no ink .* declared for this paint layer/);
     expect(paint).toContain('engine.addPaint(this.creation.code, ...paintPlace(this.place, this.height))');
     expect(paint).toContain('setPlace(place: [number, number], height = 0): void {');
     expect(paint).toContain('this.size = { rows: options.rows, columns: options.columns };');

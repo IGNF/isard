@@ -1,5 +1,5 @@
 /** The fake engine's calls as the recorded fixtures write them */
-import type { FakeEngine } from './fakes.ts';
+import type { FakeEngine } from '../shared/fakes.ts';
 
 /** Calls of no state (frames, readings of the camera, the map's time which follows the clock) */
 const CHATTER = /^(render|frame|get|is|has|camera|tick|poll|take|read|setMapTime|resize|bounds|flying|gpuDevice)/;
