@@ -1527,18 +1527,25 @@ impl isard_system::Fetch for ModelServer {
 /// decoder: the picture `isard-metal` draws the same tile to (its test `tiles3d`, from the scene's 3D Tiles draws)
 #[test]
 fn tiles3d() {
-    tileset_picture("tiles3d", false);
+    tileset_picture("tiles3d", 1, false);
+}
+
+/// Two 3D Tiles layers of the same tileset draw the picture of one: in the frame as in the solid scene's depth, each
+/// layer marks the stencil with its tiles' levels, cleared before the next one's
+#[test]
+fn two_tiles3d_layers() {
+    tileset_picture("tiles3d", 2, false);
 }
 
 /// `tiles3d` cut by `TILESET_CLIP` (`setClipVolume`): the top of its box and its pyramid gone, the faces the cut opens
 /// filled with `TILESET_SECTION`, as the docs say of the 3D Tiles (`Material::clipped`)
 #[test]
 fn tiles3d_clipped() {
-    tileset_picture("tiles3d_clipped", true);
+    tileset_picture("tiles3d_clipped", 1, true);
 }
 
-/// The model's tileset drawn natively, cut by `TILESET_CLIP` when `clip`, compared with picture `name`
-fn tileset_picture(name: &str, clip: bool) {
+/// The model's tileset drawn natively by `layers` layers, cut by `TILESET_CLIP` when `clip`, compared with picture `name`
+fn tileset_picture(name: &str, layers: usize, clip: bool) {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
@@ -1550,9 +1557,11 @@ fn tileset_picture(name: &str, clip: bool) {
 
     serve(Rc::new(Server));
     engine.set_tiles3d_tasks(Box::new(tiles3d_threads()));
-    engine
-        .add_tiles3d(TILESET_URL.to_owned(), 16.0, None, None, None)
-        .expect("a 3D Tiles layer");
+    for _ in 0..layers {
+        engine
+            .add_tiles3d(TILESET_URL.to_owned(), 16.0, None, None, None)
+            .expect("a 3D Tiles layer");
+    }
     if clip {
         engine.clip_by(Some(clip_box(TILESET_CLIP, Some(TILESET_SECTION))));
     }

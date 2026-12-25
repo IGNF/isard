@@ -1488,6 +1488,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Two 3D Tiles layers on the same map draw again (the `swipe-mesh` example): the second one's tiles in the scene's depth
+  needed the stencil the first had marked cleared, in a pass that could not clear it, and the engine stopped at the
+  first frame showing both (`RuntimeError: unreachable`, then a black page).
 - Without relief, the camera settles on the 3D Tiles floor under its center before the map is idle: a floor
   measured while tiles loaded, asked again once they were all there, is no longer dropped while the first measure is
   on its way back, and `whenIdle` and `'idle'` wait for that measure (as MapLibre's `idle` waits for every tile).
