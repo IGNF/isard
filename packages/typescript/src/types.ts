@@ -9,7 +9,7 @@ import type { Feature, FeatureData, Geometry } from './data/features.ts';
 import type { FeatureFileRead, FeatureFileSource } from './data/files.ts';
 import type { Layer } from './layers/layers.ts';
 import type { Clock } from './map/clock.ts';
-import type { QualitySettings } from './map/quality.ts';
+import type { QualitySettings } from './map/module.api.ts';
 import type { Json } from './style/vectorstyle.ts';
 import type { PngEncoding } from './types.api.ts';
 import type { Engine, NetworkStats, PointCloudStats, RasterLayerStats, Tiles3dStats } from './wasm/isard_webgpu.js';
@@ -96,8 +96,8 @@ export interface Placement {
  * Where a raster layer shows (`RasterOptions.mask`): within polygons, or outside them with `outside` (a nautical chart
  * at sea, the polygons the land). GeoJSON polygons (`polygons`), cut by the engine in each tile as it arrives; the
  * polygons of a vector tiles' source layer (`vectorTiles`, `layer`, a MapLibre `filter`: a coastline, a municipality),
- * or another raster layer's tiles (`raster`: their alpha, or their altitudes), read by the engine where the ground draws
- * the layer. With polygons, the tiles the mask leaves wholly out are not fetched
+ * or another raster layer's tiles (`raster`: their alpha, or their altitudes), read by the engine where it draws the layer,
+ * on the ground and on the 3D layers it is draped on. With polygons, the tiles the mask leaves wholly out are not fetched
  */
 export type RasterMask =
   | {
@@ -108,7 +108,7 @@ export type RasterMask =
     }
   | {
       /** Shown where these tiles' polygons are, drawn as sharp as the ground at each zoom; nothing is shown until they
-       * are loaded. On the ground only, not where the layer is draped on a 3D layer */
+       * are loaded */
       vectorTiles: VectorTiles;
       /** The source layer of its polygons (`water`, `landuse`…) */
       layer: string;
@@ -117,9 +117,8 @@ export type RasterMask =
       outside?: boolean;
     }
   | {
-      /** Another raster layer of the map: shown where its tiles are opaque; or, with `range`, by its altitudes. Read
-       * where the ground draws the masked layer (not where it is draped on a 3D layer), at the other layer's own
-       * levels, its own mask counted; nothing is shown where the other layer has no tile loaded */
+      /** Another raster layer of the map: shown where its tiles are opaque; or, with `range`, by its altitudes. Read at
+       * the other layer's own levels, its own mask counted; nothing is shown where the other layer has no tile loaded */
       raster: RasterLayer;
       /** Shown where the other raster's altitudes lie in this range (metres, inclusive): its tiles a relief's PNG in
        * `encoding` (land and sea from an elevation: `[0, 9000]`) */

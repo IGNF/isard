@@ -130,16 +130,16 @@ impl VectorTileLayer {
         }
     }
 
-    /// The layer with the labels of `loaded`'s `symbol` layers that `keep` keeps, from its glyphs and its `sprites` as
-    /// the host loaded them (`maplibre_style::sprites::load_sprites`), a label in a building on its roof when `roofs`
+    /// The labels, as `with_labels` takes them, of `loaded`'s `symbol` layers that `keep` keeps, from its glyphs and
+    /// its `sprites` as the host loaded them (`maplibre_style::sprites::load_sprites`), a label in a building on its
+    /// roof when `roofs`
     #[must_use]
-    pub fn with_style_labels(
-        self,
+    pub fn labels_of_style(
         loaded: &LoadedStyle,
         keep: impl Fn(&Json) -> bool,
         sprites: &[Sprite],
         roofs: bool,
-    ) -> Self {
+    ) -> String {
         let layers: Vec<String> = loaded
             .style
             .get("layers")
@@ -155,11 +155,11 @@ impl VectorTileLayer {
             .collect();
         let glyphs = loaded.style.get("glyphs").cloned().unwrap_or(Json::Null);
 
-        self.with_labels(format!(
+        format!(
             r#"{{"glyphs":{glyphs},"roofs":{roofs},"layers":[{}],"sprites":{}}}"#,
             layers.join(","),
             sprites_json(sprites)
-        ))
+        )
     }
 
     /// Its tiles' labels as `with_labels` was given them, None without
@@ -296,6 +296,28 @@ impl VectorTileTasks {
         self.broadcast();
 
         Ok((rules, replaced))
+    }
+
+    /// The labels of its style (`VectorTileLayer::with_labels`), broadcast to its tasks: whether they replaced others
+    /// (its tiles are then cut again). Its first labels, come after its tiles were asked (their sprites loaded
+    /// meanwhile), cut nothing again: the tiles drawn and those in flight stay, a labels task of each brings its
+    /// labels. Nothing before its style is set
+    pub fn set_labels(&mut self, labels: String) -> bool {
+        let Some(layer) = &mut self.layer else {
+            return false;
+        };
+        let replaced = layer.labels.replace(labels).is_some();
+        let former = self.style.0;
+
+        self.broadcast();
+        if !replaced {
+            // Drawn the same under both versions: those in flight under the former one are not restyled once there
+            for asked in self.asked_under.values_mut().filter(|asked| **asked == former) {
+                *asked = self.style.0;
+            }
+        }
+
+        replaced
     }
 
     /// Property `name` of `group` of style layer `layer` set to `value` (`VectorTileLayer::set_property`), the style
@@ -597,6 +619,44 @@ mod tests {
         fn finished(&mut self) -> Vec<(u32, Output)> {
             Vec::new()
         }
+    }
+
+    #[test]
+    fn a_style_s_first_labels_cut_and_restyle_nothing_again() {
+        let started = Started::default();
+        let mut tasks = VectorTileTasks::default();
+        let key = isard_map::camera::tiles::tile_key(3, 1, 1);
+        let load = |node: u32| Work::<()> {
+            load: vec![isard_graphic_engine::streaming::Load {
+                node,
+                key,
+                urgent: false,
+            }],
+            ..Work::default()
+        };
+
+        // Before its style: nothing to label
+        assert!(!tasks.set_labels("{}".to_owned()));
+
+        tasks.set_host(Box::new(started.clone()));
+        tasks.set_layer(layer()).expect("a style");
+        tasks.dispatch(&mut load(6), 18, |_| key, |_| true);
+        tasks
+            .set_property((Group::Paint, "water", "fill-color"), Json::String("red".to_owned()))
+            .expect("set");
+        tasks.dispatch(&mut load(7), 18, |_| key, |_| true);
+
+        // Its labels come while both are in flight: neither cut again, tile 7 not restyled once there, tile 6 still is
+        // (its paint changed since it was asked)
+        assert!(!tasks.set_labels(r#"{"layers":[]}"#.to_owned()));
+        assert_eq!(tasks.labels(), Some(r#"{"layers":[]}"#));
+        tasks.arrived(7);
+        assert_eq!(tasks.restyle, [0_u32; 0]);
+        tasks.arrived(6);
+        assert_eq!(tasks.restyle, [6]);
+
+        // Other labels: cut again
+        assert!(tasks.set_labels(r#"{"layers":[],"roofs":true}"#.to_owned()));
     }
 
     #[test]

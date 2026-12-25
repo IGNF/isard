@@ -216,6 +216,31 @@ impl MapModel {
             light.night,
         ]
     }
+
+    // ── Quality
+
+    /// Chooses the map's quality, `'high'`, `'medium'`, `'low'` or `'auto'` (from high, a level lower each time the
+    /// frames stay slow while the map moves): whether the level drawn changed
+    #[wasm_bindgen(js_name = setQuality)]
+    pub fn set_quality(&mut self, level: &str) -> bool {
+        self.0.quality.set(crate::quality::level(level))
+    }
+
+    /// The level the map draws (`'high'`, `'medium'`, `'low'`)
+    #[wasm_bindgen(unchecked_return_type = "'high' | 'medium' | 'low'")]
+    #[must_use]
+    pub fn quality(&self) -> String {
+        crate::quality::name(self.0.quality.level()).to_owned()
+    }
+
+    /// A frame drawn at `now` (ms), the map moving or not, `interval` the least between two frames (0 for none): under
+    /// 'auto', the level it steps down to when the frames stay slow
+    #[wasm_bindgen(js_name = qualityFrame, unchecked_return_type = "'high' | 'medium' | 'low' | undefined")]
+    pub fn quality_frame(&mut self, now: f64, moving: bool, interval: f64) -> Option<String> {
+        let lower = self.0.quality.frame(now, moving, interval)?;
+
+        Some(crate::quality::name(lower).to_owned())
+    }
 }
 
 impl MapModel {

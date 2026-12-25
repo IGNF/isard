@@ -59,6 +59,9 @@ each command.
   on Fast 4G with ~14 requests in flight each gzip KB costs ~14 ms of first image (27.2c, `models`). A few KB of
   wasm-bindgen glue add up: one `future_to_promise` per export, one future per item. Use one `async fn` behind several
   exports and `Promise.all` over JS promises; a hand-over names every module it needs, so they load side by side.
+- **A tile held back for its labels' fonts**: when one task makes a tile's geometry and its labels, the geometry must
+  not wait for the glyph PBFs (+0.8 to 1.9 s of first image on Fast 4G, 15.3). Send it marked, bring the labels with a
+  labels task, and download a task's glyph ranges side by side, not in series.
 
 ## Report
 

@@ -86,14 +86,14 @@ const relief = map.addRaster({ url: 'https://…/terrarium/{z}/{x}/{y}.png', max
 ortho.setMask({ raster: relief, range: [5, 9000] }); // the orthophotos above 5 m
 ```
 
-Another raster layer cuts the layer in the engine, where the ground draws it: the ground composes its raster layers
+Another raster layer cuts the layer in the engine, where it is drawn: the ground composes its raster layers
 into a page a tile, and the masked layer is drawn into the page through the
 other layer's tile there (its alpha, or its colors read as altitudes and tested against `range`, both bounds kept;
 past the other layer's `maxZoom`, its ancestor's part). Nothing is fetched twice and nothing is done per frame: a page
 is composed again only when a tile of either layer changes. The other layer is a layer of the map, loaded as the view
 asks (`opacity: 0` hides it); its own mask counts, and where it has no tile loaded the masked layer is not drawn. Both
-layers may be in any grid, a COG included. The cut is the ground's: a 3D layer the masked raster is
-draped on (`drape`) shows it whole. `setMask` with another raster, range or side loads nothing again.
+layers may be in any grid, a COG included. The 3D layers the masked raster is draped on (`drape`) show the same cut,
+from pages composed for them. `setMask` with another raster, range or side loads nothing again.
 
 A vector tiles' layer cuts the layer in the same place: the engine draws the source layer's polygons into a page of
 their own for each page of the ground, as it draws a `vectors()` layer's fills there, and the masked layer is drawn

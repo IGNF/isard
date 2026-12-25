@@ -58,6 +58,14 @@ pub struct MapSettings {
         attribute = false
     )]
     pub collisions: Collisions,
+    /// The globe, Web Mercator's plane (`'mercator'`) or a projected CRS's (`'EPSG:2154'`…), default 'globe'
+    #[api(
+        store = "projection",
+        engine = "setProjection",
+        args = "projectionArgs",
+        default = "'globe'"
+    )]
+    pub projection: Projection,
 }
 
 /// `GeoMap`'s time and sun
@@ -105,6 +113,23 @@ impl TimeMethods {
     /// of the solid scene each frame. Undefined removes them
     #[api(map = "setSun", option = "sun")]
     fn set_sun(#[api(ts = "SunOptions | undefined")] options: SunOptions) {}
+}
+
+/// `GeoMap`'s quality and frame rate (`isard_graphic_engine::streaming::quality`, the map module's `MapModel`)
+#[api(class, map_methods)]
+impl QualityMethods {
+    /// The map's quality: `'high'`, `'medium'` or `'low'` (as `GeoMapOptions.quality` says; `'auto'` the level it
+    /// stepped down to)
+    #[api(map = "quality", returns = "Quality")]
+    fn get_quality() {}
+
+    /// Sets the map's quality (`GeoMapOptions.quality`); `'auto'` starts again from `'high'`
+    #[api(send = "sendQuality")]
+    fn set_quality(#[api(ts = "Quality | 'auto'", py = "str")] quality: Page) {}
+
+    /// The frames a second the map draws at most (`GeoMapOptions.targetFrameRate`); undefined: the display's rate
+    #[api(send = "sendTargetFrameRate")]
+    fn set_target_frame_rate(#[api(ts = "number | undefined", py = "float | None")] rate: f64) {}
 }
 
 /// The sun of the map (`setSun`)
@@ -461,9 +486,6 @@ pub struct GeoMapOptions {
     pub settings: MapSettings,
     /// The body the map is drawn on (default 'earth'); set at creation
     pub body: Option<CelestialBody>,
-    /// Default 'globe'
-    #[api(attribute)]
-    pub projection: Option<Projection>,
     /// The basemap (default 'osm-positron'; 'none' off the Earth)
     #[api(attribute)]
     pub basemap: Option<Basemap>,

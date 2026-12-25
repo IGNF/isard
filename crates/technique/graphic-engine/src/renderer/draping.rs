@@ -148,7 +148,7 @@ struct LayerUniforms {
     back: [f32; 4],
     /// Slot of the tile, of its stand-in (-1: none), the fade-in, unused
     slots: [f32; 4],
-    /// Opacity, saturation, unused
+    /// Opacity, saturation, 1 when its colors are written straight (`Colors::Straight`), unused
     look: [f32; 4],
     /// The uv rect of the page in its mask's tile
     mask_uv: [f32; 4],
@@ -224,6 +224,15 @@ struct Page {
     frame: u64,
 }
 
+/// How the colors of composed pages are written
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub(crate) enum Colors {
+    /// Times their alpha: the ground lays the page over the frame
+    Premultiplied,
+    /// As a raster layer's own tiles: a 3D layer reads the page draped on it (`Ground::draw_cut`)
+    Straight,
+}
+
 /// The pages of a group of layers: their pool, which tile is in which slot, the compositions of this frame (a list a
 /// page, a draw a layer) and their uniforms
 pub struct ComposedPages {
@@ -241,6 +250,8 @@ pub struct ComposedPages {
     late: bool,
     /// No budget: every page composed in the frame that asks for it (`Ground::in_one_frame`, a mask's pages)
     pub(crate) unbounded: bool,
+    /// How their colors are written
+    pub(crate) colors: Colors,
     /// The uniforms of the frame's layer draws (a slot of `UNIFORM_STRIDE` each), the pool each reads and its mask's
     /// (its own again without a mask: the binding is never empty)
     uniforms: Vec<u8>,
@@ -265,6 +276,7 @@ impl ComposedPages {
             overlaid: false,
             late: false,
             unbounded: false,
+            colors: Colors::Premultiplied,
             uniforms: Vec::new(),
             draws: Vec::new(),
             buffer: None,
@@ -299,7 +311,7 @@ impl ComposedPages {
 
         self.overlaid |= overlaid.is_some();
 
-        let fingerprint = fingerprint(layers, overlaid);
+        let fingerprint = fingerprint(layers, overlaid, self.colors);
         let budget = if overlaid.is_some() {
             OVERLAID_PER_FRAME
         } else {
@@ -411,6 +423,19 @@ impl ComposedPages {
         Some(shown)
     }
 
+    /// Lets go of the pages not asked for at `frame`: who reads the pool by its table would see them out of date
+    pub fn keep_asked(&mut self, frame: u64) {
+        self.pages.retain(|_, page| {
+            let asked = page.frame == frame;
+
+            if !asked {
+                self.pool.free(page.slot);
+            }
+
+            asked
+        });
+    }
+
     /// A slot for `tile`: a free one, else the one of the page the ground drew least recently, unless drawn this
     /// `frame`
     fn free_slot(&mut self, tile: Tile, frame: u64) -> Option<u16> {
@@ -443,7 +468,7 @@ impl ComposedPages {
         list.clear(Passes::NONE.with(Pass::Offscreen));
         for layer in layers.iter().filter(|layer| layer.sample.front.is_some()) {
             let handle = Handle(self.draws.len() as u32);
-            let uniforms = layer_uniforms(layer);
+            let uniforms = layer_uniforms(layer, self.colors);
             let at = self.uniforms.len();
 
             self.uniforms.resize(at + UNIFORM_STRIDE as usize, 0);
@@ -754,11 +779,11 @@ fn whole(slot: u16) -> Sample {
 
 /// What is drawn into a page: each layer's pool, slots and uv rects, its fade-in to the 8 bits of a page's texel, its
 /// opacity and saturation, its mask (the other pool, its tile there, its generation, how it cuts); what the layers
-/// after draw over them
-fn fingerprint(layers: &[PageLayer<'_>], overlaid: Option<u64>) -> u64 {
+/// after draw over them; how its colors are written
+fn fingerprint(layers: &[PageLayer<'_>], overlaid: Option<u64>, colors: Colors) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
 
-    overlaid.hash(&mut hasher);
+    (overlaid, colors).hash(&mut hasher);
     for layer in layers {
         let Sample { front, back, fade } = layer.sample;
 
@@ -789,8 +814,8 @@ fn fingerprint(layers: &[PageLayer<'_>], overlaid: Option<u64>) -> u64 {
     hasher.finish()
 }
 
-/// The uniforms of `layer`'s draw into a page
-fn layer_uniforms(layer: &PageLayer<'_>) -> LayerUniforms {
+/// The uniforms of `layer`'s draw into a page, its colors written as `colors` says
+fn layer_uniforms(layer: &PageLayer<'_>, colors: Colors) -> LayerUniforms {
     let Sample { front, back, fade } = layer.sample;
     let uv = |s: Option<(u16, [f32; 4])>| s.map_or([0.0; 4], |(_, uv)| uv);
     let slot = |s: Option<(u16, [f32; 4])>| s.map_or(-1.0, |(slot, _)| f32::from(slot));
@@ -802,7 +827,12 @@ fn layer_uniforms(layer: &PageLayer<'_>) -> LayerUniforms {
         front: uv(front),
         back: uv(back),
         slots: [slot(front), slot(back), fade, 0.0],
-        look: [layer.look.opacity, layer.look.saturation, 0.0, 0.0],
+        look: [
+            layer.look.opacity,
+            layer.look.saturation,
+            flag(colors == Colors::Straight),
+            0.0,
+        ],
         mask_uv: layer.mask.map_or([0.0; 4], |mask| mask.at.1),
         mask: layer.mask.map_or([-1.0, 0.0, 0.0, 0.0], |mask| {
             [
@@ -1064,6 +1094,24 @@ mod tests {
         assert_eq!(
             composed(&mut pages, &MaskPages::of(&relief, Cut { outside: true, ..above }), 4),
             1
+        );
+    }
+
+    #[test]
+    fn a_page_not_asked_for_at_a_frame_is_let_go_for_who_reads_the_pool() {
+        let plan = source();
+        let mut pages = pages(4);
+        let beside = (TILE.0, TILE.1 + 1, TILE.2);
+
+        pages.page(TILE, &[layer(&plan, 0, 1.0)], None, 1);
+        pages.page(beside, &[layer(&plan, 1, 1.0)], None, 1);
+        pages.begin_frame();
+        pages.page(beside, &[layer(&plan, 1, 1.0)], None, 2);
+        pages.keep_asked(2);
+
+        assert_eq!(
+            pages.pool().loaded().map(|(tile, _)| tile).collect::<Vec<_>>(),
+            [beside]
         );
     }
 

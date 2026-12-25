@@ -3,11 +3,16 @@
 //! its name, and each result going to the tasks of its name.
 
 use crate::engine::Engine;
+use isard_layers::city::models::file::ModelFormat;
 use isard_system::web::tasks::{TaskHost, WebTasks};
+use isard_system::{Output, Task, Tasks};
 use wasm_bindgen::prelude::*;
 
-/// The tasks' names, as the page's worker reads them (`TaskName` of the SDK's `decoding/tasks.ts`)
-const MODEL: &str = "model";
+/// The tasks' names, as the page's worker reads them (`TaskName` of the SDK's `decoding/tasks.ts`): a model's file
+/// by its format, each run in its format's module
+const GLB: &str = ModelFormat::Glb.name();
+const COLLADA: &str = ModelFormat::Collada.name();
+const IFC: &str = ModelFormat::Ifc.name();
 const TILES3D: &str = "tiles3d";
 const POINT_CLOUD: &str = "pointCloud";
 const GRIDS: &str = "grids";
@@ -16,7 +21,8 @@ const STREET_WIND: &str = "streetWind";
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r"
 /** The page's side of the engine's tasks (`setTasks`): its pool of workers, or the page itself without them. `task`
- * names the kind of task (`'tiles3d'`, `'pointCloud'`, `'model'`, `'grids'`, `'streetWind'`), `id` one task of that
+ * names the kind of task (`'tiles3d'`, `'pointCloud'`, a model's `'glb'`, `'collada'` or `'ifc'`, `'grids'`,
+ * `'streetWind'`), `id` one task of that
  * kind; a result is given back by `taskArrived`, a failure by `taskFailed` */
 export interface TaskHost {
   /** The state the tasks named `task` share, in place of the one before (`state`: a view of the engine's memory valid
@@ -41,7 +47,7 @@ impl Engine {
     pub fn set_tasks(&mut self, host: &TaskHost) {
         let named = |task| Box::new(WebTasks::new(host.clone(), task));
 
-        self.map.model_files.set_host(named(MODEL));
+        self.map.model_files.set_host(Box::new(ModelTasks::new(host)));
         self.map.tiles3d_tasks.borrow_mut().set_host(named(TILES3D));
         self.map.point_cloud_tasks.borrow_mut().set_host(named(POINT_CLOUD));
         self.grid_reads.borrow_mut().tasks.set_host(named(GRIDS));
@@ -116,5 +122,69 @@ impl Engine {
             Ok(summary) => self.ifc_storey_arrived(layer, words, storey as u32, summary, last),
             Err(_) => self.model_failed(layer, "its IFC summary is not JSON"),
         }
+    }
+}
+
+/// The model files' tasks on the page's host, one name per format (`glb`, `collada`, `ifc`), so that the worker runs
+/// each in its format's module without reading its input: a task's input there is its file's URL alone. Cancelled or
+/// let go under each name: the page knows the task under one only and ignores the others
+struct ModelTasks {
+    glb: WebTasks,
+    collada: WebTasks,
+    ifc: WebTasks,
+}
+
+impl ModelTasks {
+    fn new(host: &TaskHost) -> Self {
+        Self {
+            glb: WebTasks::new(host.clone(), GLB),
+            collada: WebTasks::new(host.clone(), COLLADA),
+            ifc: WebTasks::new(host.clone(), IFC),
+        }
+    }
+
+    fn each(&mut self) -> [&mut WebTasks; 3] {
+        [&mut self.glb, &mut self.collada, &mut self.ifc]
+    }
+}
+
+impl Tasks for ModelTasks {
+    fn broadcast(&mut self, version: u32, state: &[u8]) {
+        for tasks in self.each() {
+            tasks.broadcast(version, state);
+        }
+    }
+
+    fn start(&mut self, task: Task) {
+        // Written by `ModelFiles::load`: never refused
+        let Ok((format, url)) = ModelFormat::read_task_input(&task.input) else {
+            return crate::host::error("a model task without a format and a URL");
+        };
+        let tasks = match format {
+            ModelFormat::Glb => &mut self.glb,
+            ModelFormat::Collada => &mut self.collada,
+            ModelFormat::Ifc => &mut self.ifc,
+        };
+
+        tasks.start(Task {
+            input: url.as_bytes().into(),
+            ..task
+        });
+    }
+
+    fn cancel(&mut self, id: u32) {
+        for tasks in self.each() {
+            tasks.cancel(id);
+        }
+    }
+
+    fn forget(&mut self, id: u32) {
+        for tasks in self.each() {
+            tasks.forget(id);
+        }
+    }
+
+    fn finished(&mut self) -> Vec<(u32, Output)> {
+        Vec::new()
     }
 }

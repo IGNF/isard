@@ -1,6 +1,7 @@
 //! What a military symbol costs (`defense::symbols::image`): the first one, which reads the symbols' tables, the
 //! first one with letters, which reads their outlines, then the following ones (an infantry platoon, a brigade's
-//! headquarters with letters in its icon) at the size the SDK's default gives on a screen of ratio 2.
+//! headquarters with letters in its icon, a platoon with four fields) at the size the SDK's default gives on a
+//! screen of ratio 2.
 //! `cargo bench -p isard-layers --features military-symbols --bench military_symbols`.
 
 use criterion::{Criterion, criterion_group};
@@ -14,14 +15,22 @@ const PLATOON: &str = "SFGPUCI----D---";
 /// A hostile military police brigade's headquarters: letters in the icon
 const WITH_LETTERS: &str = "SHGPUUP---AH---";
 
+/// A platoon's fields: its designation, its higher formation, a comment and a date and time
+const FIELDS: &str =
+    r#"{"uniqueDesignation":"1-2","higherFormation":"3/7 INF","staffComments":"RELIEF","dtg":"241200ZDEC26"}"#;
+
 /// The symbols' size: 30 CSS pixels on a screen of ratio 2
 const SIZE: f64 = 60.0;
 
 fn following(c: &mut Criterion) {
     let mut group = c.benchmark_group("defense::symbols::image");
 
-    for (name, sidc) in [("a platoon", PLATOON), ("letters in the icon", WITH_LETTERS)] {
-        group.bench_function(name, |b| b.iter(|| image(black_box(sidc), SIZE)));
+    for (name, sidc, fields) in [
+        ("a platoon", PLATOON, "{}"),
+        ("letters in the icon", WITH_LETTERS, "{}"),
+        ("a platoon with fields", PLATOON, FIELDS),
+    ] {
+        group.bench_function(name, |b| b.iter(|| image(black_box(sidc), SIZE, black_box(fields))));
     }
     group.finish();
 }
@@ -36,7 +45,7 @@ fn main() {
     ] {
         let start = Instant::now();
 
-        assert!(image(sidc, SIZE).is_some());
+        assert!(image(sidc, SIZE, "{}").is_some());
         println!("{what}: {:.2} ms", start.elapsed().as_secs_f64() * 1000.0);
     }
     benches();

@@ -14,6 +14,7 @@ import { type StyleLayer, styleRasters, vectorKind } from '../../style/vectorsty
 import type { Drape } from '../../types.ts';
 import { latitude, longitude } from '../../util/geo.ts';
 import type { Engine, VectorTileTaskHost } from '../../wasm/isard_webgpu.js';
+import type { RasterLayer } from '../raster.api.ts';
 import { VectorLayerCompanionsApi, type VectorsOptions } from '../vectors.api.ts';
 import type { VectorLayerBase } from '../vectors.ts';
 import type { VectorTilesContext } from './context.ts';
@@ -54,7 +55,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   private readonly buildings: Tiles3dLayer | undefined;
   /** The style layers drawn, and the source they are cut from */
   private readonly base: Promise<{ tiles: string; maxzoom: number; layers: StyleLayer[] }>;
-  /** The style's sprites among the map's icons, if a layer drawn has a pattern: waited for before the first tiles */
+  /** The style's sprites among the map's icons, if a layer drawn has a pattern: waited for by the tiles that show some */
   private readonly sprites: Promise<void>;
   /** Resolved once the style is loaded and sent to the engine */
   private readonly loaded: Promise<void>;
@@ -140,26 +141,38 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
 
     if (rasters.length === 0 || context.destroyed() || !context.map.hasLayer(vector)) return;
 
-    const zoom = () => context.map.getCamera().zoom;
-    const shown = rasters.map(({ source, opacityAt }) => ({
-      opacityAt,
-      layer: context.map.addRaster({
-        url: source.tiles,
-        size: source.tileSize,
-        maxZoom: source.maxzoom,
-        opacity: opacityAt(zoom()),
-        before: vector,
-      }),
-    }));
-    const follow = context.map.on('move', () => {
-      shown.forEach(({ layer, opacityAt }) => {
-        const opacity = opacityAt(zoom());
+    /** The map's layer of each raster layer of the style, once the zoom has shown it: one its zoom range hides (a
+     * hillshade under a city) loads no tile, as MapLibre's */
+    const shown: (RasterLayer | undefined)[] = rasters.map(() => undefined);
+    const show = () => {
+      const { zoom } = context.map.getCamera();
 
-        if (opacity !== layer.getStyle().opacity) layer.setStyle({ opacity });
+      rasters.forEach(({ source, opacityAt }, i) => {
+        const opacity = opacityAt(zoom);
+        const layer = shown[i];
+
+        if (layer) {
+          if (opacity !== layer.getStyle().opacity) layer.setStyle({ opacity });
+        } else if (opacity > 0) {
+          const added = context.map.addRaster({
+            url: source.tiles,
+            size: source.tileSize,
+            maxZoom: source.maxzoom,
+            opacity,
+            // Under those after it in the style
+            before: shown.slice(i + 1).find((above) => above !== undefined) ?? vector,
+          });
+
+          shown[i] = added;
+          vector.companions.push(added);
+        }
       });
-    });
+    };
 
-    vector.companions.push(...shown.map(({ layer }) => layer));
+    show();
+
+    const follow = context.map.on('move', show);
+
     vector.setUnder(under);
     context.stopWith(vector, follow);
   }
@@ -212,13 +225,6 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
 
     this.inFlight.set(id, controller);
     try {
-      const sent = this.vector.stylesSent;
-
-      // Its style's patterns, and the labels it is about to bring: the tile cut once, with them
-      await Promise.all([this.sprites, this.vector.labelsComing]);
-      // Its style sent again meanwhile (its labels given): the engine cancelled this task and asks for the tile again
-      if (sent > 0 && this.vector.stylesSent !== sent) return;
-
       const [z, x, y] = source;
       const covered = await this.coveredOver(source);
       const work: BasemapWork = {
@@ -231,6 +237,9 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
       // The worker reports its own failures (a download, a trap of its module)
       const answer = await this.context.request(z, x, y, work, controller.signal).catch(() => undefined);
 
+      // Its patterns' images given to the engine before it (as MapLibre's tiles wait for the images they show); a tile
+      // without patterns does not wait for the sprites
+      if (answer && 'vectors' in answer && answer.vectors.patterns.length > 0) await this.sprites;
       if (controller.signal.aborted) return;
       if (!answer || !('vectors' in answer)) {
         this.vector.tileFailed(id);

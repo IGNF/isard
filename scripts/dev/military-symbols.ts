@@ -17,7 +17,10 @@
  *   affiliation and status (a row of `LETTER_AFFILIATIONS` × present, planned), and the modifiers (echelon,
  *   headquarters, task force, feint, mobility) by frame;
  * - `numbers`: MIL-STD-2525D and APP-6D's codes. For each symbol set, the frame of each entity and its icon, the
- *   sector 1 and 2 modifiers, for each context, standard identity and status (a row), and the amplifiers by frame.
+ *   sector 1 and 2 modifiers, for each context, standard identity and status (a row), and the amplifiers by frame;
+ * - `widths`: the width milsymbol counts for each character of a text amplifier (its `string-width.js`), from which
+ *   it widens the symbol's box: measured on its text fields' box, one character at a time, and the width of a
+ *   character it does not know.
  *
  * The script then draws codes picked at random both ways (milsymbol whole, and from the tables as the Rust does) and
  * stops if more than a few differ: a table keyed by too little would show there.
@@ -51,7 +54,7 @@ const KEEPS_SIZE = [
 ];
 
 // milsymbol's parts by their place in its list (their names are minified in its bundle)
-const [, FRAME, ICON, MODIFIER, , , AFFILIATION] = ms.getSymbolParts();
+const [, FRAME, ICON, MODIFIER, , , AFFILIATION, TEXT_FIELDS] = ms.getSymbolParts();
 
 // ---- Outlines: absolute M, L, Q, C, Z ----
 
@@ -640,6 +643,23 @@ for (const set of SYMBOL_SETS) {
 const AMPLIFIERS = Array.from({ length: 800 }, (_, i) => String(i).padStart(3, '0'));
 const numberModifiers = modifiersOf(AMPLIFIERS);
 
+// ---- Text amplifiers' widths ----
+
+/** The width milsymbol counts for a text of one character (`strWidth`, at a text size of 30), read back from the box
+ * its text fields give a friendly unit whose designation is that character: the box reaches the frame's left side
+ * (25) less the text's width at a size of 40 and the 20 units between the text and the frame */
+const widthOf = (character: string): number => {
+  const { bbox } = TEXT_FIELDS.call(new ms.Symbol('SFGPUCI--------', { size: 100, uniqueDesignation: character }), ms);
+
+  return Math.round((((25 - 20 - bbox.x1) * 30) / 40) * 1000) / 1000;
+};
+/** A character milsymbol does not know (a CJK ideograph): the width it counts for any other */
+const unknownWidth = widthOf('\u4e00');
+/** The characters it knows, among Basic Latin, Latin-1, Cyrillic and the euro sign */
+const widths = [...Array.from({ length: 0x500 - 0x20 }, (_, i) => 0x20 + i), 0x20ac]
+  .map((unit) => [unit, widthOf(String.fromCharCode(unit))] as const)
+  .filter(([, width]) => width !== unknownWidth);
+
 // ---- Written ----
 
 const data = {
@@ -673,6 +693,7 @@ const data = {
 //     m1 and m2: count, 2 ASCII, row; boxes: count, 6 ASCII, 4 f64; support: count, 2 ASCII, row),
 //     frame rows, modifiers (as the letters', 3 ASCII)
 //   a row: u8 0 then one i32, or u8 1 then length u16 and i32 each
+//   widths: count; UTF-16 code unit u16, width f32 (at a text size of 30); then the width of any other f32
 class Bytes {
   #view = new DataView(new ArrayBuffer(1 << 20));
   #length = 0;
@@ -795,7 +816,7 @@ const entries = (table: Record<string, [number, Row, Row]>, key: (code: string) 
   });
 
 out.text('ISMS', 4);
-out.u32(1);
+out.u32(2);
 out.u16(new TextEncoder().encode(data.notice).length);
 out.text(data.notice);
 out.u8(LETTER_AFFILIATIONS.length);
@@ -875,6 +896,11 @@ out.table(Object.entries(sets as Record<string, SetTables>), ([set, of]) => {
 });
 frameRows(data.numbers.frameRows);
 modifiers(numberModifiers, 3);
+out.table(widths, ([unit, width]) => {
+  out.u16(unit);
+  out.f32(width);
+});
+out.f32(unknownWidth);
 writeFileSync(join(root, 'crates/domain/layers/data/defense/symbols.bin'), out.bytes());
 // The codes the tables hold, for the script that records milsymbol's rendering of some of them
 // (scripts/test/military-symbols-fixture.ts): the tables themselves are not read back in TypeScript

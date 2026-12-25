@@ -70,7 +70,7 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 | `feature_layers::api` | the feature layers of the public API (`addLines`, `addCircles`, `addFills`: `FeatureLayer`, `FeatureLayerData`, `FeatureFile`, `followWfs`), declared for wasm-facade and never compiled: the SDK's `data/features.api.ts` is generated from it, over its hand-written base `data/features.ts`, and `data/files.api.ts`, a module of its own because the decoding workers read it without the map's types |
 | `defense::tactical` | a military plan's tactical graphics (`tacticalGraphic`): a symbol code read in letters (MIL-STD-2525C) or digits (2525D and E, APP-6D and E), its lines, arrows, areas and labels from its control points, as GeoJSON |
 | `defense::symbol_images` | the military symbols' images on the map: the contract "SIDC → image" a provider fulfils (`SymbolImageProvider`: milsymbol on the web; natively isard's own symbols, `symbols::DrawnSymbols`, or the application's), each image asked once (`SymbolImages`), its name among the map's images, the size asked and the icon's offset |
-| `defense::symbols` | a military symbol drawn as an image from its code (`symbols::image`, feature `military-symbols`): MIL-STD-2525C's letters or MIL-STD-2525D and APP-6D's digits read (`defense::sidc`, shared with the tactical graphics), the frame, icon, modifiers and affiliation letter chosen in the tables written from milsymbol (`data/defense/`), laid out, filled and stroked on `tiny-skia`; see [Military symbols](#military-symbols) |
+| `defense::symbols` | a military symbol drawn as an image from its code (`symbols::image`, feature `military-symbols`): MIL-STD-2525C's letters or MIL-STD-2525D and APP-6D's digits read (`defense::sidc`, shared with the tactical graphics), the frame, icon, modifiers and affiliation letter chosen in the tables written from milsymbol (`data/defense/`), its fields placed around the frame (`symbols::amplifiers`), laid out, filled and stroked on `tiny-skia`; see [Military symbols](#military-symbols) |
 | `networks` | a network the map displays (`addNetwork`): its edges checked, its costs, width factors and default ramp as uploaded |
 | `networks::style` | how a network is drawn (`NetworkStyle`) |
 | `networks::levels` | a network's levels of detail: its lines simplified to half a pixel at a few zooms, the level drawn at a zoom |
@@ -99,7 +99,7 @@ the rest of `xyz` (the raster layer), the rest of `city`) come here as they are 
 
 ## Military symbols
 
-`defense::symbols::image(sidc, size)` draws a symbol of MIL-STD-2525 or APP-6 as an image (RGBA, its anchor: the
+`defense::symbols::image(sidc, size, fields)` draws a symbol of MIL-STD-2525 or APP-6 as an image (RGBA, its anchor: the
 middle of the frame, or the foot of a headquarters' staff, as milsymbol's `getAnchor`). **Why here, when milsymbol
 exists**: milsymbol is JavaScript. A native application has no JavaScript engine, and a field terminal works offline
 with what it carries; with this module the same symbols are drawn in a browser and natively by the same Rust. On the
@@ -136,11 +136,16 @@ SVG needs (anti-aliasing, the non-zero rule, miter joins, dashes).
   the exercise's and the simulation's;
 - the status present, and planned or anticipated (dashed frame);
 - the echelons, the headquarters' staff, the task force, the feint or dummy, the installation, the mobility and the
-  towed arrays.
+  towed arrays;
+- the text fields (`fields`, a JSON object by milsymbol's option names: `uniqueDesignation`, `higherFormation`,
+  `dtg`, `quantity`, `staffComments`…) on the five lines left and right of the frame, the quantity above it, the
+  headquarters element below it and the special headquarters in it, placed and chosen per dimension as milsymbol
+  does (`symbols/amplifiers.rs`), in Arimo; the image widens for them by the widths milsymbol counts, its anchor
+  the same point of the symbol. A character outside Basic Latin, Latin-1 and `€` takes its room but is not written.
 
 **Not drawn yet** (`image` gives none, never another symbol):
 
-- the text fields around a symbol (unique designation, higher formation, date, quantity…) and the direction arrow;
+- the direction arrow, and the fields' options beside the texts (`country_flag`, `signature`, `stack`);
 - the conditions (damaged, destroyed, full to capacity) of either form;
 - MIL-STD-2525E and APP-6E's codes (versions 13 and above, the 30-digit form), the dismounted individuals (27), the
   signals intelligence and cyberspace sets (50 to 60);
@@ -155,15 +160,17 @@ nested in a list, keeps in milsymbol a line about a pixel wider (1 code in 8000 
 ## Checked against the reference
 
 `tests/fixtures/military-symbols.json` and `.png` hold what milsymbol draws for 487 codes (312 in letters, 175 in
-digits, chosen through the tables so that each frame, echelon and kind of modifier is met), its SVG rasterized by
+digits, chosen through the tables so that each frame, echelon and kind of modifier is met) and 16 with fields (each
+line of each of milsymbol's layouts), its SVG rasterized by
 the tests' Chrome at a size of 100 with Arimo for its letters (the font isard draws: the comparison is of the drawing,
 not of two fonts), and 13 codes not drawn yet. Made by `bun scripts/test/military-symbols-fixture.ts`, read by
 `tests/defense_symbols.rs`: the size and the anchor exactly, and the pixels where they are: a pixel is compared with
 what the other image shows within one pixel around it (two rasterizers do not blend an edge alike), and a symbol
-passes with at most 13 pixels left strongly different and 27 faintly. All 487 are within it (9 and 18 at worst); the
+passes with at most 13 pixels left strongly different and 27 faintly. All 503 are within it (9 and 19 at worst); the
 13 give none. A second test there draws the codes with a fault made on purpose and requires each to be refused: a
 shape of the icon left out (the least leaves 18 pixels), a letter (43), the modifier (100), a fill of another
-affiliation's color (508 faint), the frame of another affiliation or status (454 and more, or another size). What it
+affiliation's color (508 faint), the frame of another affiliation or status (454 and more, or another size), a field
+left out (240) or written on the next line (280). What it
 cannot tell from the rasterizers' difference: a fault that changes 13 pixels or fewer at that size, which 3 of the
 1 054 shapes of the recorded icons are (4 more are hidden under another).
 

@@ -33,14 +33,13 @@ export interface ModelGiven {
   webIfc?: string;
 }
 
-/** A model task's input read: its format's name and its file's URL (`ModelFormat::task_input`: the name, a space,
- * the URL) */
-export const readModelInput = (input: Uint8Array): { format: string; url: string } => {
-  const text = new TextDecoder().decode(input);
-  const space = text.indexOf(' ');
+/** A model layer's file task, by its format's name (`ModelFormat::name`): each run in its format's module */
+export const MODEL_TASKS = ['glb', 'collada', 'ifc'] as const;
 
-  return { format: text.slice(0, space), url: text.slice(space + 1) };
-};
+export type ModelTask = (typeof MODEL_TASKS)[number];
+
+/** A model task's input: its file's URL, as text */
+export const modelUrl = (input: Uint8Array): string => new TextDecoder().decode(input);
 
 /** A raster tile's image and its four edges' pixels: the top and bottom rows from the left, the left and right columns
  * from the top, `size` RGBA8 pixels each (`raster::blank::edges`) */
@@ -58,7 +57,7 @@ export interface TaskModules {
   draco: string;
   /** `isard_ktx2_bg.wasm`: the 3D Tiles module with KTX2 images transcoded, for the files it hands over */
   ktx2: string;
-  /** `isard_collada_bg.wasm`: a COLLADA model */
+  /** `isard_collada_bg.wasm`: a COLLADA model, its textures downloaded, decoded, its images decoded */
   collada: string;
   /** `isard_ifc_bg.wasm`: an IFC file read and kept open, its parts meshed by web-ifc put together */
   ifc: string;
@@ -81,8 +80,8 @@ export type TaskAsked =
   /** A 3D Tiles content (`Tiles3dTask::to_bytes`), a point cloud's node (`PointCloudTask::to_bytes`), a file of grids
    * (`GridsTask::to_bytes`), a street wind layer's square (`StreetWindTask::to_bytes`) */
   | { task: 'tiles3d' | 'pointCloud' | 'grids' | 'streetWind'; input: Uint8Array<ArrayBuffer> }
-  /** A model layer's file (`ModelFormat::task_input`: its format's name, a space, its URL) */
-  | { task: 'model'; input: Uint8Array<ArrayBuffer>; given?: ModelGiven }
+  /** A model layer's file, by its format: its URL (`modelUrl`) */
+  | { task: ModelTask; input: Uint8Array<ArrayBuffer>; given?: ModelGiven }
   /** A raster tile's image decoded at `size` × `size` with its four edges' pixels (`image`), or an image's pixels at
    * `size` × `size`, the nearest pixel, read as data (`pixels`: a relief's altitudes in their colors) */
   | { task: 'image' | 'pixels'; blob: Blob; size: number }
@@ -114,9 +113,9 @@ export type TaskResult =
   | { task: 'pointCloud' | 'grids' | 'streetWind'; words: BigUint64Array<ArrayBuffer> }
   /** A 3D Tiles content: its tile's images prepared for the GPU */
   | { task: 'tiles3d'; words: BigUint64Array<ArrayBuffer>; attached: PreparedImage[] }
-  /** A model (`Mesh::to_words`): a glTF binary's images prepared for the GPU (none for a COLLADA document: the page
-   * decodes them), or one storey of an IFC file */
-  | { task: 'model'; words: BigUint64Array<ArrayBuffer>; attached?: PreparedImage[] | IfcStorey }
+  /** A model (`Mesh::to_words`): a glTF binary's or a COLLADA document's images prepared for the GPU, or one storey
+   * of an IFC file */
+  | { task: ModelTask; words: BigUint64Array<ArrayBuffer>; attached?: PreparedImage[] | IfcStorey }
   | { task: 'image'; attached: DecodedImage }
   | { task: 'pixels'; attached: Uint8Array<ArrayBuffer> }
   | { task: 'features'; attached: FeatureFileRead }
@@ -132,7 +131,9 @@ export type TaskReply =
 /** The bitmaps a result carries closed: nothing takes them (its task was cancelled) */
 export const closeBitmaps = (result: TaskResult): void => {
   if (result.task === 'image') result.attached.bitmap.close();
-  if ((result.task !== 'tiles3d' && result.task !== 'model') || !Array.isArray(result.attached)) return;
+  const images = result.task === 'tiles3d' || result.task === 'glb' || result.task === 'collada';
+
+  if (!images || !Array.isArray(result.attached)) return;
   result.attached.forEach((image) => {
     if (image && 'close' in image) image.close();
   });

@@ -7,6 +7,7 @@
 
 use crate::host::{Abort, Image};
 use isard_graphic_engine::renderer::ground;
+use isard_graphic_engine::renderer::pages::slots::{Job, MaskJobs, Masking};
 use isard_graphic_engine::renderer::polar_caps::PolarCaps;
 use isard_layers::xyz::host::{Aborts, Mosaic};
 use isard_rhi::memory::{Gpu, TargetFormat};

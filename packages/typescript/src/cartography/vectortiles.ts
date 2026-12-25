@@ -315,7 +315,7 @@ export class VectorTiles {
     map.keepOnTop(symbols);
     context.layers.push(symbols);
 
-    // Its icons from its sprites, given to the engine before the first tiles; with the buildings: a label in one
+    // Its icons from its sprites, given to the engine before its labels; with the buildings: a label in one
     // stands on its roof
     const ready = context.ready.then(async ({ style }) => {
       const icons = style.layers.some((l) => l.type === 'symbol' && l.layout?.['icon-image'] !== undefined);
@@ -338,17 +338,13 @@ export class VectorTiles {
     const host = context.layers.find(
       (l): l is VectorLayerBase => l instanceof VectorLayerBase && !l.worksFor && !l.labelled && map.hasLayer(l),
     );
-    /** Its tiles wait for the labels until they are given (or will not be) */
-    let given = () => {};
+    /** The host has its labels (or will not): its tiles never waited for them, their fills and lines drawn while the
+     * labels' sprites load (as MapLibre's tiles are asked before the sprite is in) */
+    const given = () => {
+      if (host) host.labelsComing = false;
+    };
 
-    if (host) {
-      host.labelsComing = new Promise((resolve) => {
-        given = () => {
-          host.labelsComing = undefined;
-          resolve();
-        };
-      });
-    }
+    if (host) host.labelsComing = true;
 
     /** The engine's vector tile layer whose tiles bring the labels: the host, or else one of their own, drawing none of
      * the style's layers */
@@ -369,7 +365,6 @@ export class VectorTiles {
       if (context.destroyed() || raised === roofs) return;
       roofs = raised;
       symbols.setStyle({ occluded: raised });
-      // Its labels given before its style is sent: the first tiles cut with them
       if (!tiles && host && map.hasLayer(host)) {
         tiles = host;
       } else if (!tiles) {
@@ -378,8 +373,10 @@ export class VectorTiles {
       }
       tiles.setLabels(JSON.stringify({ ...style, roofs: raised }), symbols, context.iconPrefix);
     };
+    // The map not idle before its labels are given to its tiles (as MapLibre's waits for the style's sprite)
     const refresh = () => {
-      follow()
+      map
+        .track(follow())
         .catch(() => undefined)
         .finally(given);
     };

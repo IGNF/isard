@@ -861,10 +861,12 @@ dependencies = [
 name = "isard-bindings-collada"
 version = "2.38.1"
 dependencies = [
- "glam",
- "isard-graphic-engine",
+ "isard-layers",
+ "isard-system",
  "js-sys",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]
@@ -971,6 +973,7 @@ dependencies = [
 name = "isard-bindings-map"
 version = "2.38.1"
 dependencies = [
+ "isard-graphic-engine",
  "isard-layers",
  "isard-map",
  "isard-widgets",

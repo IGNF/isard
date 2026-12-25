@@ -1179,6 +1179,13 @@ const mapMethodCall = (m: MapMethod): string => {
   return `this.${m.on}.${m.call}(${values.join(', ')})`;
 };
 
+/** The converters of the map methods' results (`convert`), from `map/readings.ts` */
+const readingsImport = (methods: MapMethod[]): string[] => {
+  const readings = [...new Set(methods.flatMap((m) => (m.convert ? [m.convert] : [])))].sort();
+
+  return readings.length ? [`import { ${readings.join(', ')} } from './map/readings.ts';`] : [];
+};
+
 /** GeoMap's methods that are one call each (its camera's to the engine, its time's to the map module's object, its
  * relief's to its own internal method): the values passed on as they are; a change of the map module's object tells
  * what it changed (`changed`) */
@@ -1191,7 +1198,8 @@ const mapMethodsOf = (methods: MapMethod[]): string[] =>
       .join(', ');
     const call = mapMethodCall(m);
     const change = m.on === 'model' ? `this.changed(${call})` : call;
-    const body = m.returns ? `return ${call}` : change;
+    const result = m.convert ? `${m.convert}(${call})` : call;
+    const body = m.returns ? `return ${result}` : change;
 
     const generics = m.generics ? `<${m.generics}>` : '';
 
@@ -1344,6 +1352,7 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
     ...returnedImports(model, imports),
     ...dependencyImports(imports, MAP, layers),
     `import { ${[...converters, 'type Settings'].join(', ')} } from './settings.ts';`,
+    ...readingsImport(model.mapMethods),
     ...(/\bLonLat\b/.test(body) ? ["import type { LonLat } from './geodesy/lon-lat.ts';"] : []),
     ...(/\bProperties\b/.test(body) ? ["import type { Properties } from './util/geojson.ts';"] : []),
     `import type { ${objects.join(', ')} } from './types.api.ts';`,

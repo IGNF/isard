@@ -26,6 +26,12 @@ pub const MAX_TILES: usize = 48;
 /// view, which would show under half of it, is left out (`TileMeasure::reaches_first_level`): twice the size a raster
 /// tile is refined at (`RASTER_PIXELS`)
 const FOLLOW_PIXELS: f64 = 2.0 * RASTER_PIXELS;
+/// The level of the tiles followed unless the page says (`FollowWfsOptions.zoom`): some 1.2 km at the latitude of Paris
+pub const ZOOM: u8 = 15;
+/// Features a tile at most unless the page says (`FollowWfsOptions.count`)
+pub const COUNT: u32 = 5000;
+/// Tiles kept loaded out of view unless the page says (`FollowWfsOptions.kept`)
+pub const KEPT: usize = 64;
 
 /// A WFS followed: its requests, the tiles' tree as the view streams it
 pub struct Follow {
@@ -33,6 +39,9 @@ pub struct Follow {
     request: GetFeature,
     source: XyzSource,
     streaming: Streaming<()>,
+    /// The tiles last handed to the layer (`take_shown`), and whether a tile's features arrived or went since
+    published: Vec<u32>,
+    changed: bool,
 }
 
 /// What the page is asked to do after an update
@@ -67,6 +76,8 @@ impl Follow {
                 refine_pixels: f64::MIN_POSITIVE,
             },
             streaming,
+            published: Vec::new(),
+            changed: false,
         }
     }
 
@@ -84,6 +95,7 @@ impl Follow {
         let wake = self.streaming.update(&self.source, &tiles, (true, false), now);
         let work = self.streaming.take_work();
 
+        self.changed |= !work.unload.is_empty();
         FollowWork {
             load: work
                 .load
@@ -99,6 +111,8 @@ impl Follow {
     /// The features of tile `node` arrived: false when it is no longer wanted (cancelled meanwhile), for the page to
     /// drop them
     pub fn loaded(&mut self, node: u32) -> bool {
+        // Kept or dropped by the page, its tiles' features changed
+        self.changed = true;
         self.streaming.loaded(node, (), 1).is_ok()
     }
 
@@ -114,6 +128,20 @@ impl Follow {
         let drawn = self.streaming.drawn();
 
         &drawn[..drawn.len().min(MAX_TILES)]
+    }
+
+    /// The tiles shown, when the layer's features are to be set again: other tiles shown, or a tile's features arrived
+    /// or dropped since the last call; None when the layer already has them
+    pub fn take_shown(&mut self) -> Option<Vec<u32>> {
+        let shown = self.shown();
+
+        if !self.changed && shown == self.published.as_slice() {
+            return None;
+        }
+        self.published = shown.to_vec();
+        self.changed = false;
+
+        Some(self.published.clone())
     }
 
     /// The URL of tile `z/x/y`'s box
@@ -282,6 +310,23 @@ mod tests {
         dropped.sort_unstable();
         loaded.sort_unstable();
         assert_eq!(dropped, loaded);
+    }
+
+    #[test]
+    fn the_tiles_shown_are_handed_again_only_when_they_changed() {
+        let mut follow = buildings(16, 64);
+        let tops = ReliefTops::default();
+        let first = follow.update(&paris(2.3376), &tops, 0.0);
+
+        // Nothing loaded yet: the layer has no tile, as at its start
+        assert_eq!(follow.take_shown(), None);
+        assert!(follow.loaded(first.load[0].0));
+        follow.update(&paris(2.3376), &tops, 10.0);
+        assert_eq!(follow.take_shown(), Some(vec![first.load[0].0]));
+        assert_eq!(follow.take_shown(), None);
+        // A tile answered, even one no longer wanted, sets the features again
+        follow.loaded(first.load[1].0);
+        assert!(follow.take_shown().is_some());
     }
 
     #[test]

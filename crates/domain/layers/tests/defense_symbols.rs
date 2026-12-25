@@ -9,9 +9,13 @@
 //! what the other image shows within one pixel around it (`apart`); what is left is counted, and a symbol passes
 //! with very few pixels left (`STRONG_TOLERANCE`, `FAINT_TOLERANCE`).
 //!
+//! Some cases carry fields (designation, higher formation, quantity…), written around the frame: the image is
+//! wider for them, its anchor the same point of the symbol, and their letters are compared as the rest.
+//!
 //! The second test shows what this comparison catches: it draws the same codes with a fault made on purpose (a
 //! shape of the icon left out, a letter, the modifier, a fill of another affiliation's color, the frame of another
-//! affiliation or of another status) and requires each to be refused.
+//! affiliation or of another status, a field left out or written on the next line) and requires each to be
+//! refused.
 
 use isard_layers::defense::symbols::{self, Fault, SymbolImage};
 use serde::Deserialize;
@@ -33,6 +37,16 @@ struct Case {
     height: usize,
     #[serde(default)]
     anchor: [f64; 2],
+    /// Its fields, milsymbol's options (`uniqueDesignation`…); most cases have none
+    #[serde(default)]
+    fields: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Case {
+    /// Its fields as JSON text, as the layer's provider is given them
+    fn fields(&self) -> String {
+        serde_json::Value::Object(self.fields.clone()).to_string()
+    }
 }
 
 /// The recorded symbols: their codes and places, and the image that holds them all
@@ -107,8 +121,9 @@ const FAINT: f64 = 32.0;
 /// rasterizers' difference: 3 of the 1 054 shapes of the recorded icons are that small (and 4 are hidden)
 const STRONG_TOLERANCE: usize = 13;
 
-/// The pixels of a symbol allowed a faint difference: 18 at worst on the recorded codes (the outline of letters
-/// that are stroked), 508 at least for a fill of another affiliation's color
+/// The pixels of a symbol allowed a faint difference: 19 at worst on the recorded codes (the edges of the fields'
+/// letters, 18 for the outline of an icon's letters that are stroked), 508 at least for a fill of another
+/// affiliation's color. A field left out leaves 240 strong pixels at least, a field on the next line 280
 const FAINT_TOLERANCE: usize = 27;
 
 /// The mean difference of a symbol's pixels allowed, over its four channels premultiplied, out of 255, without
@@ -242,7 +257,7 @@ fn the_symbols_are_milsymbols_within_the_tolerance() {
     };
 
     for case in &reference.cases {
-        let ours = symbols::image(&case.sidc, reference.size);
+        let ours = symbols::image(&case.sidc, reference.size, &case.fields());
 
         if !case.drawn {
             assert!(ours.is_none(), "{}: recorded as not drawn", case.sidc);
@@ -295,13 +310,18 @@ fn exchanged(sidc: &str, at: usize, pairs: &[(u8, u8)]) -> Option<String> {
 }
 
 /// A case's symbol drawn with each fault it can have, under the fault's kind
-fn faulty(sidc: &str, size: f64) -> Vec<(&'static str, SymbolImage)> {
-    let with = |fault| symbols::image_with_fault(sidc, size, fault);
-    let other = |at, pairs: &[(u8, u8)]| exchanged(sidc, at, pairs).and_then(|code| symbols::image(&code, size));
+fn faulty(case: &Case, size: f64) -> Vec<(&'static str, SymbolImage)> {
+    let (sidc, fields) = (case.sidc.as_str(), case.fields());
+    let with = |fault| symbols::image_with_fault(sidc, size, &fields, fault);
+    let other =
+        |at, pairs: &[(u8, u8)]| exchanged(sidc, at, pairs).and_then(|code| symbols::image(&code, size, &fields));
     // Each shape of the icon in turn, each of its texts, and the frame's fill in the next affiliation's color
     let shapes = (0..).map_while(|rank| with(Fault::IconShapeMissing(rank)));
     let letters = (0..).map_while(|rank| with(Fault::LetterMissing(rank)));
     let fills = (0..4).filter_map(|from| with(Fault::Fill(FILLS[from], FILLS[(from + 1) % 4])));
+    // Each field in turn left out, then written a line lower
+    let missing = (0..).map_while(|rank| with(Fault::FieldMissing(rank)));
+    let misplaced = (0..).map_while(|rank| with(Fault::FieldMisplaced(rank)));
     // Another code's symbol for this one: friend for hostile and neutral for unknown, then the assumed friend,
     // suspect and pending whose frames are the same ones dashed, then present for planned. Letters, then digits
     let codes = if sidc.len() == 15 {
@@ -327,12 +347,14 @@ fn faulty(sidc: &str, size: f64) -> Vec<(&'static str, SymbolImage)> {
         .chain(affiliation.map(|image| ("the frame of the opposite affiliation", image)))
         .chain(assumed.map(|image| ("the frame of the assumed affiliation", image)))
         .chain(status.map(|image| ("the frame of the other status", image)))
+        .chain(missing.map(|image| ("a field missing", image)))
+        .chain(misplaced.map(|image| ("a field on the next line", image)))
         .collect()
 }
 
 /// The faults are made on one recorded code in this many, in turn through the affiliations, the statuses and the
-/// modifiers as the codes were recorded: 163 codes and 1 082 faults, 20 s unoptimized. With 1, every code and 3 191
-/// faults, three times as long: the figures given with the tolerances are those, none let through either
+/// modifiers as the codes were recorded, and on every code with fields: 1 295 faults, 40 s unoptimized. With 1,
+/// every code, three times as long: the figures given with the tolerances are those, none let through either
 const ONE_CODE_IN: usize = 3;
 
 /// What became of a kind of fault over the recorded codes
@@ -356,11 +378,17 @@ fn a_symbol_drawn_with_a_fault_is_refused() {
     let reference = Reference::read();
     let mut tallies: BTreeMap<&str, Tally> = BTreeMap::new();
 
-    for case in reference.drawn().step_by(ONE_CODE_IN) {
-        let ours = symbols::image(&case.sidc, reference.size).unwrap();
+    // Every case with fields, and one code in `ONE_CODE_IN` of the others
+    let cases = reference
+        .drawn()
+        .enumerate()
+        .filter(|(index, case)| index % ONE_CODE_IN == 0 || !case.fields.is_empty());
+
+    for (_, case) in cases {
+        let ours = symbols::image(&case.sidc, reference.size, &case.fields()).unwrap();
         let theirs = reference.image(case);
 
-        for (kind, image) in faulty(&case.sidc, reference.size) {
+        for (kind, image) in faulty(case, reference.size) {
             let tally = tallies.entry(kind).or_default();
 
             if !placed_as(&image, case) {
@@ -404,7 +432,7 @@ fn a_symbol_drawn_with_a_fault_is_refused() {
         );
     }
 
-    assert_eq!(tallies.len(), 7, "every kind of fault is made");
+    assert_eq!(tallies.len(), 9, "every kind of fault is made");
     for (kind, tally) in &tallies {
         assert!(tally.by_place + tally.by_pixels > 0, "{kind}: never made");
         assert!(tally.missed.is_empty(), "{kind}, let through: {:#?}", tally.missed);

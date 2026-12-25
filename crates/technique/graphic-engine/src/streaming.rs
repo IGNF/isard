@@ -73,8 +73,10 @@
 //! How a content shows once there (its fade-in over what stood in) is the renderer's (`renderer::pages`), not streaming's.
 //!
 //! - `budgets`: the GPU memory the layers' tiles share and what is unloaded past it, how tiles load and show
+//! - `quality`: what a map draws less of on a device that cannot keep up, and 'auto' stepping it down
 
 pub mod budgets;
+pub mod quality;
 
 use crate::spatial::{CHILDREN_IN_CONTENT, CHILDREN_UNKNOWN, HAS_CONTENT, NO_NODE, Node, REFINE_ADD, SpatialTree};
 use glam::{DMat4, DVec3, DVec4};

@@ -27,6 +27,7 @@ use isard_graphic_engine::renderer::frame::{Scene, SceneAnalyses, Targets, depth
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
 use isard_graphic_engine::renderer::ground::{Grid, Look};
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
+use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
 use isard_graphic_engine::renderer::projections::projectors::SIDE as PROJECTOR_SIDE;
 use isard_graphic_engine::renderer::shadows::{Shadows, Sun};
@@ -1640,7 +1641,7 @@ impl FrameHooks<dyn Layer, Native, ()> for Hooks<'_> {
         &mut self,
         map: &MetalMap,
         layer: &mut (dyn Layer + 'static),
-        drape: Option<&RasterLayer<Native, ()>>,
+        drape: Option<SourcePages<'_>>,
     ) -> bool {
         let frame = isard_scene::Frame {
             gpu: self.gpu,
@@ -1652,7 +1653,7 @@ impl FrameHooks<dyn Layer, Native, ()> for Hooks<'_> {
                 .terrain
                 .as_ref()
                 .and_then(|(source, e)| isard_engine::map::frame_relief(source, *e)),
-            drape: drape.map(RasterLayer::pages),
+            drape,
             night: self.night,
             canvas: self.canvas,
             effect_ids: false,

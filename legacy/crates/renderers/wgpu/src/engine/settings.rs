@@ -15,17 +15,12 @@ impl Engine {
         self.background = [r, g, b];
     }
 
-    /// Globe (true) or Web Mercator (false)
-    #[wasm_bindgen(js_name = setGlobe)]
-    pub fn set_globe(&mut self, globe: bool) {
+    /// The projection: the globe (`globe`), or a flat view, in a projected CRS by its EPSG code (`plane`,
+    /// `Projection::from_epsg`: Lambert-93, the CC zones, the UTM zones), Web Mercator's for none or another code
+    #[wasm_bindgen(js_name = setProjection)]
+    pub fn set_projection(&mut self, globe: bool, plane: Option<u32>) {
         self.map.nav.camera.globe = globe;
-    }
-
-    /// A flat view in a projected CRS in place of Web Mercator's plane, by its EPSG code (`Projection::from_epsg`):
-    /// Lambert-93, the CC zones, the UTM zones; none (or another code): Web Mercator's
-    #[wasm_bindgen(js_name = setPlane)]
-    pub fn set_plane(&mut self, code: Option<u32>) {
-        self.map.nav.camera.plane = code.and_then(isard_geodesy::projection::Projection::from_epsg);
+        self.map.nav.camera.plane = plane.and_then(isard_geodesy::projection::Projection::from_epsg);
     }
 
     /// Seen through parallel rays (an orthographic projection) on the plane, at the scale the perspective has at the

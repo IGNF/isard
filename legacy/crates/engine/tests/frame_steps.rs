@@ -5,6 +5,7 @@
 use isard_engine::map::{FrameHooks, Layers, Map, Slot, Step};
 use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid};
 use isard_graphic_engine::renderer::ground::{Look, UNIFORM_STRIDE};
+use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_layers::xyz::host::Fetch;
 use isard_layers::xyz::layer::{DrawContext, RasterLayer, RasterOptions, UNCLIPPED};
 use isard_layers::xyz::native::{Abort, Image, Native, TileLoader, Tiles};
@@ -63,7 +64,7 @@ struct Swipe(Vec<(u32, [f32; 2])>);
 impl FrameHooks<TestLayer, Native, ()> for Swipe {
     fn place_labels(&mut self, _map: &TestMap, _layers: &mut Layers<TestLayer, Native, ()>) {}
 
-    fn prepare_layer(&mut self, _map: &TestMap, _layer: &mut TestLayer, _drape: Option<&RasterLayer<Native>>) -> bool {
+    fn prepare_layer(&mut self, _map: &TestMap, _layer: &mut TestLayer, _drape: Option<SourcePages<'_>>) -> bool {
         false
     }
 

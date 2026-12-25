@@ -76,5 +76,6 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
   let grey = dot(c.rgb, vec3<f32>(0.299, 0.587, 0.114));
   let a = c.a * layer.look.x * kept(in.page);
 
-  return vec4<f32>(mix(vec3<f32>(grey), c.rgb, layer.look.y) * a, a);
+  // Straight for a page a 3D layer reads as it reads a tile (alone in its page: the blending adds nothing to it)
+  return vec4<f32>(mix(vec3<f32>(grey), c.rgb, layer.look.y) * mix(a, 1.0, layer.look.z), a);
 }
