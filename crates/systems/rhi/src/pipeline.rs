@@ -216,6 +216,13 @@ pub struct Step {
     pub blend: Blend,
 }
 
+/// Clears a pass's stencil without ending it (`encode::RenderPass::clear_stencil`, where the backend draws it): a
+/// triangle over the target, its color left as it is
+pub const STENCIL_CLEAR: &str = "@vertex fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+  return vec4<f32>(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0);
+}
+@fragment fn fragment() -> @location(0) vec4<f32> { return vec4<f32>(0.0); }";
+
 /// The stencil's bit a raster mask's polygon's rings count in (`Stencil::MaskCount`)
 pub const MASK_COUNT: u8 = 0x01;
 /// The stencil's bit of a raster mask's polygons joined (`Stencil::MaskJoin`)

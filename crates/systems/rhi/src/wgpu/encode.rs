@@ -9,12 +9,14 @@
 //!
 //! Systems level, wgpu's side: it knows no layer, no material and no pass of the frame.
 
+use super::frame::Frame;
 use super::memory::{GroupKey, Memory, Objects, target_format};
 use super::pipeline::{attributes, blend, buffer, compare, primitive, stencil};
-use crate::encode::{Attachments, ColorFormat, Commands, ComputePass, PassInto, Pipelines, RenderPass};
+use crate::encode::{Attachments, ColorFormat, Commands, ComputePass, PassInto, Pipelines, RenderPass, TimedPart};
 use crate::memory::{Buffer, Group};
 use crate::pipeline::{Step, Vertices};
 use crate::reflect::{Binding, Dimension, Reflected, Sample, Sampling};
+use std::borrow::BorrowMut;
 use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
@@ -40,7 +42,7 @@ pub struct Module {
 
 /// A step's pipeline and the layouts of the groups its entry points read, by group
 pub struct Pipeline {
-    pipeline: wgpu::RenderPipeline,
+    pub(super) pipeline: wgpu::RenderPipeline,
     groups: Rc<[Rc<GroupLayout>]>,
 }
 
@@ -771,12 +773,14 @@ fn target_pass<'e>(
     })
 }
 
-/// A frame's command encoder on wgpu, its passes into targets of the memory begun on it
-pub struct WgpuCommands<'e> {
-    encoder: &'e mut wgpu::CommandEncoder,
+/// Commands on wgpu, their passes begun on an encoder: the frame's own (`Backend::begin`), or one lent (`E`)
+pub struct WgpuCommands<'e, E = &'e mut wgpu::CommandEncoder> {
+    pub(super) encoder: E,
     memory: &'e Memory,
     pipelines: &'e WgpuPipelines,
     timestamps: Option<wgpu::RenderPassTimestampWrites<'e>>,
+    /// What the frame's own pass draws into; None for commands that are not a frame's
+    pub(super) frame: Option<Frame<'e>>,
 }
 
 impl<'e> WgpuCommands<'e> {
@@ -787,6 +791,7 @@ impl<'e> WgpuCommands<'e> {
             memory,
             pipelines,
             timestamps: None,
+            frame: None,
         }
     }
 
@@ -797,7 +802,24 @@ impl<'e> WgpuCommands<'e> {
     }
 }
 
-impl Commands<WgpuPipelines> for WgpuCommands<'_> {
+impl<'e> WgpuCommands<'e, wgpu::CommandEncoder> {
+    /// The commands of a `frame` begun, on an encoder of its own
+    pub(super) const fn of_frame(
+        encoder: wgpu::CommandEncoder,
+        (memory, pipelines): (&'e Memory, &'e WgpuPipelines),
+        frame: Frame<'e>,
+    ) -> Self {
+        Self {
+            encoder,
+            memory,
+            pipelines,
+            timestamps: None,
+            frame: Some(frame),
+        }
+    }
+}
+
+impl<E: BorrowMut<wgpu::CommandEncoder>> Commands<WgpuPipelines> for WgpuCommands<'_, E> {
     type Pass<'p> = WgpuPass<'p, 'static>;
     type Compute<'p> = WgpuCompute<'p, 'static>;
 
@@ -833,7 +855,7 @@ impl Commands<WgpuPipelines> for WgpuCommands<'_> {
             (size.width, size.height)
         });
         let mut render = target_pass(
-            self.encoder,
+            BorrowMut::borrow_mut(&mut self.encoder),
             (&colors, (into.load, into.keep_colors)),
             depth.as_ref().map(|(view, stencil, ops)| (view, *stencil, *ops)),
             self.timestamps.take(),
@@ -847,11 +869,30 @@ impl Commands<WgpuPipelines> for WgpuCommands<'_> {
         // The composed pages' mipmaps, after the last's pass
         if !into.mips.is_empty() {
             for &image in into.colors {
-                self.memory.make_mips(self.encoder, image, into.mips);
+                self.memory
+                    .make_mips(BorrowMut::borrow_mut(&mut self.encoder), image, into.mips);
             }
         }
 
         Ok(drawn)
+    }
+
+    fn frame_pass<R>(
+        &mut self,
+        clear: Option<[f64; 4]>,
+        timed: Option<TimedPart>,
+        draw: impl for<'p> FnOnce(&mut WgpuPass<'p, 'static>) -> R,
+    ) -> Result<R, String> {
+        let frame = self.frame.as_mut().ok_or("a frame's pass without a frame begun")?;
+        let mut render = frame.pass(BorrowMut::borrow_mut(&mut self.encoder), clear, timed)?;
+        let mut pass = WgpuPass::new(
+            &mut render,
+            Some(frame.stencil_clear()),
+            (self.memory, self.pipelines),
+            frame.size(),
+        );
+
+        Ok(draw(&mut pass))
     }
 
     fn compute<R>(&mut self, dispatch: impl for<'p> FnOnce(&mut WgpuCompute<'p, 'static>) -> R) -> Result<R, String> {
@@ -860,8 +901,8 @@ impl Commands<WgpuPipelines> for WgpuCommands<'_> {
             beginning_of_pass_write_index: t.beginning_of_pass_write_index,
             end_of_pass_write_index: t.end_of_pass_write_index,
         });
-        let mut compute = self
-            .encoder
+        let encoder: &mut wgpu::CommandEncoder = BorrowMut::borrow_mut(&mut self.encoder);
+        let mut compute = encoder
             .begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("dispatches"),
                 timestamp_writes: timestamps,

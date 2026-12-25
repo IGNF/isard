@@ -11,7 +11,7 @@ use super::device::Device;
 use super::memory::{MetalTexture, Objects, pixel_format};
 use super::pipeline::{Pipeline, pipeline};
 use super::shaders::{Slot, TextureKind, Translated, translate, vertex_buffer};
-use crate::encode::{Attachments, ColorFormat, Commands, ComputePass, PassInto, Pipelines, RenderPass};
+use crate::encode::{Attachments, ColorFormat, Commands, ComputePass, PassInto, Pipelines, RenderPass, TimedPart};
 use crate::memory::{Buffer, Group, Image};
 use crate::pipeline::{Step, Vertices};
 use objc2::rc::Retained;
@@ -664,6 +664,9 @@ pub struct MetalCommands<'e> {
     commands: &'e Retained<ProtocolObject<dyn MTLCommandBuffer>>,
     objects: &'e Objects,
     defaults: &'e Defaults,
+    /// What the frame's own pass draws into (its samples, its picture, its depth) and its size; None for commands that
+    /// are not a frame's
+    frame: Option<([&'e MetalTexture; 3], (u32, u32))>,
 }
 
 impl<'e> MetalCommands<'e> {
@@ -677,6 +680,16 @@ impl<'e> MetalCommands<'e> {
             commands,
             objects,
             defaults,
+            frame: None,
+        }
+    }
+
+    /// The same, a frame's of `size`: its own pass drawn into `samples` and `depth`, resolved into `picture`
+    #[must_use]
+    pub const fn into_frame(self, [samples, picture, depth]: [&'e MetalTexture; 3], size: (u32, u32)) -> Self {
+        Self {
+            frame: Some(([samples, picture, depth], size)),
+            ..self
         }
     }
 }
@@ -755,6 +768,33 @@ impl Commands<MetalPipelines> for MetalCommands<'_> {
         if !into.mips.is_empty() {
             self.make_mips(&colors, into.mips)?;
         }
+
+        Ok(drawn)
+    }
+
+    /// The samples and the depth are always kept: clearing the stencil begins the pass again on them. A part's time is
+    /// not measured: Metal's frames are timed whole
+    fn frame_pass<R>(
+        &mut self,
+        clear: Option<[f64; 4]>,
+        _timed: Option<TimedPart>,
+        draw: impl for<'p> FnOnce(&mut MetalPass<'p>) -> R,
+    ) -> Result<R, String> {
+        let ([samples, picture, depth], size) = self.frame.ok_or("a frame's pass without a frame begun")?;
+        let pass = frame_pass((samples, picture, depth), clear.unwrap_or_default());
+
+        if clear.is_none() {
+            // SAFETY: attachment 0, which every render pass has
+            let colors = unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) };
+
+            colors.setLoadAction(MTLLoadAction::Load);
+            pass.depthAttachment().setLoadAction(MTLLoadAction::Load);
+        }
+
+        let mut encoder = MetalPass::new(self.commands, pass, (self.objects, self.defaults), size)?;
+        let drawn = draw(&mut encoder);
+
+        encoder.end();
 
         Ok(drawn)
     }

@@ -196,7 +196,7 @@ impl Shader<'_> {
         let (common, view) = (COMMON, VIEW);
 
         match self {
-            Self::StencilClear => STENCIL_CLEAR.to_owned(),
+            Self::StencilClear => isard_rhi::pipeline::STENCIL_CLEAR.to_owned(),
             Self::RasterCompose => format!(
                 "{view}\n{RASTER_VERTEX}\n{}",
                 include_str!("shaders/layers/raster/compose.wgsl")
@@ -484,12 +484,6 @@ fn isard_color(color: vec4<f32>, feature: u32) -> vec4<f32> {
   return color;
 }
 ";
-
-/// Clears the stencil: a triangle over the target, its color left as it is
-const STENCIL_CLEAR: &str = "@vertex fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
-  return vec4<f32>(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0);
-}
-@fragment fn fragment() -> @location(0) vec4<f32> { return vec4<f32>(0.0); }";
 
 /// A mask's rings drawn into the stencil, then the pool's slot cleared where it says
 const RASTER_MASK: &str = "

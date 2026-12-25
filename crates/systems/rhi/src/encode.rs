@@ -3,12 +3,12 @@
 //! buffers, draws, the stencil's reference and its clearing, the scissor of a layer's columns; and those of a compute
 //! pass (`ComputePass`): a kernel set, a group bound, a dispatch. The renderer (`isard-graphic-engine::renderer::encode`:
 //! `encode_list`, `encode_node`, `encode_dispatches`) walks the lists and calls these; each backend (`wgpu::encode`,
-//! `metal::encode`) turns them into its API's commands.
+//! `metal::encode`) turns them into its API's commands. A frame is begun and sent by the backend itself (`Backend`).
 //!
 //! Systems level: it knows no layer, no material and no frame of the map, only modules (WGSL), descriptions of
 //! pipelines (`pipeline`) and the GPU's memory by handle (`memory`).
 
-use crate::memory::{Buffer, Group, Image, TargetFormat};
+use crate::memory::{Buffer, Gpu, Group, Image, TargetFormat};
 use crate::pipeline::{Step, Vertices};
 
 /// A color attachment's format: the frame's (the backend's own: a canvas's, a window's), or a target's of the memory
@@ -52,8 +52,56 @@ pub struct PassInto<'a> {
     pub mips: &'a [u32],
 }
 
-/// A frame's commands on one backend: passes begun on targets of the memory, each drawn by the renderer's walk
-/// (`isard-graphic-engine::renderer::encode`) then ended, and compute passes. The frame's own pass and present follow
+/// A part of a frame whose time on the GPU is measured, as the renderer numbers it: the backend gives it back with its
+/// time and reads nothing in it
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TimedPart {
+    /// What kind of part it is
+    pub kind: u32,
+    /// Which one of its kind (a layer's id), if there are several
+    pub item: Option<u32>,
+}
+
+/// A GPU the frames are drawn on: its memory, its pipelines, and a frame's commands begun and sent. The renderer is
+/// written once over it, compiled for each backend
+pub trait Backend {
+    /// Its pipelines
+    type Pipelines: Pipelines;
+    /// A frame's commands
+    type Commands<'f>: Commands<Self::Pipelines>
+    where
+        Self: 'f;
+    /// Where a frame goes: the canvas or the window, or a texture given (an immersive session's eye)
+    type Output<'f>
+    where
+        Self: 'f;
+
+    /// The GPU's memory
+    fn memory(&self) -> &dyn Gpu;
+
+    /// The pipelines' maker
+    fn pipelines(&self) -> &Self::Pipelines;
+
+    /// The size of the next frames (device pixels): their depth and samples made again when it changed
+    fn resize_frame(&mut self, size: (u32, u32));
+
+    /// Begins a frame drawn into `output`; None when there is nothing to draw into now (a canvas hidden or lost)
+    ///
+    /// # Errors
+    ///
+    /// When the backend cannot begin its commands
+    fn begin<'f>(&'f self, output: Self::Output<'f>) -> Result<Option<Self::Commands<'f>>, String>;
+
+    /// Sends the frame's `commands` and shows it, then copies back what was asked of the memory (`Gpu::read`)
+    ///
+    /// # Errors
+    ///
+    /// When the backend refuses them
+    fn submit(&self, commands: Self::Commands<'_>) -> Result<(), String>;
+}
+
+/// A frame's commands on one backend: passes into targets of the memory and the frame's own pass, each drawn by the
+/// renderer's walk (`isard-graphic-engine::renderer::encode`) then ended, and compute passes
 pub trait Commands<P: Pipelines> {
     /// A pass as the renderer draws into it
     type Pass<'p>: RenderPass<P>;
@@ -68,6 +116,25 @@ pub trait Commands<P: Pipelines> {
     fn pass<R>(
         &mut self,
         into: &PassInto<'_>,
+        draw: impl for<'p> FnOnce(&mut Self::Pass<'p>) -> R,
+    ) -> Result<R, String>;
+
+    /// The frame's own pass, into its output (`Backend::begin`), with its depth and stencil, drawn by `draw` then ended;
+    /// what `draw` returns. Its colors are cleared to `clear` (RGBA, 0 to 1) and its depth to 1, or both kept from the
+    /// frame's pass before (None); its stencil is always cleared.
+    ///
+    /// `timed`: this pass's time is measured as that part's. A frame measured is drawn in a pass a part, whose samples
+    /// are kept for the next; a frame not measured is one pass, whose samples and depth may be let go: a GPU drawing by
+    /// tiles then writes only the picture to memory
+    ///
+    /// # Errors
+    ///
+    /// Commands that are not a frame's, a second pass (`clear` None) after one not timed, or a pass the backend cannot
+    /// begin
+    fn frame_pass<R>(
+        &mut self,
+        clear: Option<[f64; 4]>,
+        timed: Option<TimedPart>,
         draw: impl for<'p> FnOnce(&mut Self::Pass<'p>) -> R,
     ) -> Result<R, String>;
 
