@@ -4244,7 +4244,7 @@ fn a_vector_tile_layer_s_labels_come_after_its_tiles() {
     {
         let (vector_tiles, layers) = engine.vector_tiles();
 
-        vector_tiles.set_label_style(layers, id, labels(false));
+        vector_tiles.set_label_style(layers, id, &labels(false));
     }
     engine.vector_tiles().0.set_labels(id, symbols, "s/");
     engine.render();
@@ -4285,7 +4285,7 @@ fn a_vector_tile_layer_s_labels_come_after_its_tiles() {
     {
         let (vector_tiles, layers) = engine.vector_tiles();
 
-        vector_tiles.set_label_style(layers, id, labels(true));
+        vector_tiles.set_label_style(layers, id, &labels(true));
     }
     for _ in 0..3 {
         engine.render();

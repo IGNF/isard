@@ -95,7 +95,7 @@ impl Engine {
     /// sprites loaded meanwhile: its tiles stay, a labels task of each brings its labels; in place of other labels, its
     /// tiles are cut again
     #[wasm_bindgen(js_name = setVectorTileLabelStyle)]
-    pub fn set_vector_tile_label_style(&mut self, id: u32, labels: String) {
+    pub fn set_vector_tile_label_style(&mut self, id: u32, labels: &str) {
         self.map.vector_tiles.set_label_style(&mut self.map.layers, id, labels);
         (self.redraw)();
     }

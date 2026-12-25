@@ -148,8 +148,8 @@ pub struct VectorTileLoading {
     tasks: BTreeMap<u32, VectorTileTasks>,
     /// The labels of the layers whose style has some
     labels: BTreeMap<u32, VectorTileLabels>,
-    /// The tiles' labels the engine before this one kept (after a GPU loss), by their labels' style: taken by the layer
-    /// set with the same style (`labels::VectorTileLoading::take_tile_labels` there)
+    /// The tiles' labels the engine before this one kept (after a GPU loss, its `take_tile_labels`), by their labels'
+    /// style: taken by the layer set with the same style
     pub moved_labels: Vec<(String, crate::labels::layer::TiledLabels)>,
 }
 

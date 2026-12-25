@@ -182,7 +182,7 @@ impl Engine {
     pub fn add_sprite(
         &mut self,
         prefix: &str,
-        id: String,
+        id: &str,
         index: &str,
         width: u32,
         height: u32,
@@ -192,7 +192,7 @@ impl Engine {
             Json::parse(index).map_err(|e| JsError::new(&format!("sprite {id}: JSON malformed at {}", e.at)))?;
         let sheet = Sheet { width, height, rgba };
 
-        self.map.sprites.add(prefix, &id, &index, sheet);
+        self.map.sprites.add(prefix, id, &index, sheet);
 
         Ok(())
     }

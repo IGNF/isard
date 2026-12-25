@@ -238,7 +238,7 @@ impl VectorLayer {
         let (vector_tiles, layers) = engine.vector_tiles();
         let labels = VectorTileLayer::labels_of_style(loaded, |_| true, sprites, true);
 
-        vector_tiles.set_label_style(layers, self.id, labels);
+        vector_tiles.set_label_style(layers, self.id, &labels);
         vector_tiles.set_labels(self.id, symbols, &sprite_prefix);
     }
 

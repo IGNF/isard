@@ -128,13 +128,13 @@ impl VectorTileLoading {
     /// The labels of the style vector tile layer `id` has (`VectorTileLayer::with_labels`), come after it (their sprites
     /// loaded meanwhile): its tiles stay, a labels task of each brings its labels; in place of other labels, its tiles
     /// are cut again. Nothing before its style is set
-    pub fn set_label_style<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32, labels: String) {
+    pub fn set_label_style<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32, labels: &str) {
         let Some(tasks) = self.tasks.get_mut(&id).filter(|tasks| tasks.max_zoom().is_some()) else {
             return;
         };
-        let replaced = tasks.set_labels(labels.clone());
+        let replaced = tasks.set_labels(labels.to_owned());
 
-        self.show_labels_of(id, &labels);
+        self.show_labels_of(id, labels);
         if replaced {
             self.forget_tiles(layers, id, true);
         }

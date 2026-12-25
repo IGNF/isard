@@ -69,7 +69,7 @@ impl Engine {
         let mut count = None;
 
         with_features(&mut self.map.layers, id, key, |features: &mut FeatureTables| {
-            count = Some(features.count)
+            count = Some(features.count);
         });
 
         let Some(count) = count else { return Ok(()) };
