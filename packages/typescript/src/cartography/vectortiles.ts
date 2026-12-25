@@ -9,18 +9,16 @@
  * rivers from the basemap's data over a flood layer, for instance, restyled with `extraLayers`.
  *
  * The layers are made in `vectortiles/` (one module each), from what they use of the instance
- * (`VectorTilesContext`); the style's loading is in `vectortiles/style.ts`. The workers also draw tiles into images
- * for a mask of a raster layer (`tileLoader`).
+ * (`VectorTilesContext`); the style's loading is in `vectortiles/style.ts`.
  */
 
 import { ExtrusionLayerBase } from '../city/extrusions.ts';
 import type { ModelLayer } from '../city/models.api.ts';
-import type { BasemapWork, Sprite } from '../decoding/basemap/protocol.ts';
+import type { BasemapWork } from '../decoding/basemap/protocol.ts';
 import type { Layer } from '../layers/layers.ts';
-import { type BasemapWorkers, rendererKey, tilePriority } from '../map/workerpool.ts';
+import { type BasemapWorkers, rendererKey } from '../map/workerpool.ts';
 import type { GeoMap } from '../map.ts';
 import { flatExtrusion, type Style, type StyleLayer } from '../style/vectorstyle.ts';
-import { clamp } from '../util/math.ts';
 import { GLYPHS_URL } from './glyphs.ts';
 import { type LoadedSprite, loadSprites, spriteSources } from './icons.ts';
 import type { SymbolLayer } from './symbols.api.ts';
@@ -149,7 +147,7 @@ export class VectorTiles {
 
         return key;
       },
-      renderer: (select, extra, again) => this.renderer(select, extra, { again }),
+      renderer: (select, extra, again) => this.renderer(select, extra, again),
       loadSprites: (sprite) => this.loadSprites(sprite),
       addSprites: () => this.addSprites(),
       followView: (layer, update, requests, moving) => {
@@ -214,52 +212,15 @@ export class VectorTiles {
     return this.map.track(this.pool.request(this.pool.worker(vz, vx, vy), work, this, signal));
   }
 
-  /**
-   * @internal Images of the map's tiles drawn by the workers from these vector tiles (for a raster layer's mask): the
-   * style's layers `drawn` and `extraLayers` (of its source) after them, `size` pixels a side, the style evaluated at
-   * the tile's own zoom; a tile past the source's deepest level drawn from its tile of that level
-   */
-  tileLoader(
-    drawn: (layer: StyleLayer) => boolean,
-    extraLayers: StyleLayer[],
-    size: number,
-  ): (z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null> {
-    const renderer = this.renderer(drawn, extraLayers, { draws: true });
-
-    // Its failure is reported by `ready` and each tile
-    renderer.catch(() => undefined);
-
-    return async (z, x, y, signal) => {
-      const { key, maxzoom } = await renderer;
-      // The vector tile it is drawn from (see the worker)
-      const vz = clamp(z - 1, 0, maxzoom);
-      const shift = z - vz;
-      const priority = tilePriority(z, x, y, this.map.getCamera());
-      const response = await this.request(
-        vz,
-        x >> shift,
-        y >> shift,
-        { type: 'render', key, z, x, y, size, priority },
-        signal,
-      );
-
-      return 'image' in response ? response.image : null;
-    };
-  }
-
-  /** Sends a renderer of these layers to every worker (`again`: under that key, restyled), with the style's sprites if
-   * it `draws` the tiles into images with patterns (`tileLoader`: the others take their images in the page) */
+  /** Sends a renderer of these layers to every worker (`again`: under that key, restyled) */
   private async renderer(
     select: (layer: StyleLayer) => boolean,
     extra: StyleLayer[],
-    { again, draws = false }: { again?: string | undefined; draws?: boolean } = {},
+    again?: string,
   ): Promise<Renderer> {
-    const { style, tiles, maxzoom, rasters } = await this.ready;
+    const { style, tiles, maxzoom } = await this.ready;
     const key = again ?? rendererKey(this.namespace, this.keys++);
     const layers = [...style.layers.filter(select), ...extra];
-    const patterns = draws && layers.some((l) => l.paint?.['fill-pattern'] !== undefined);
-    // The images are downloaded once, copied to each worker
-    const sprites: Sprite[] = patterns && style.sprite ? await this.loadSprites(style.sprite) : [];
 
     if (this.destroyed) throw new DOMException('isard: vector tiles destroyed', 'AbortError');
     this.pool.broadcast({
@@ -268,10 +229,7 @@ export class VectorTiles {
       tiles,
       maxzoom,
       layers,
-      rasters,
-      glyphs: style.glyphs ?? GLYPHS_URL,
       cached: this.map.quality.cachedMegabytes,
-      ...(sprites.length ? { sprites } : {}),
     });
     if (!again) this.renderers.push(key);
 

@@ -30,6 +30,9 @@ use crate::render::shared::view::ViewBinding;
 use glam::DVec2;
 use isard_core::raster::mask::Mask;
 use isard_engine::map::LayerSlots;
+use isard_engine::raster::DataMask;
+use isard_graphic_engine::renderer::draping::{AltitudeRange, Cut};
+use isard_layers::relief::encodings::Encoding;
 use isard_map::camera::View;
 use isard_map::map::layers::Rank;
 use isard_rhi::wgpu::device::Device;
@@ -465,6 +468,36 @@ impl Engine {
         }
     }
 
+    /// A raster layer shown where another raster layer's tiles keep it (`raster`; none: everywhere), or a vector
+    /// tile layer's polygons (its id as `raster`, that layer then drawn nowhere else), or `outside` them: where they are opaque, or with `range` where the altitudes their colors encode (`mapbox`: Terrain-RGB,
+    /// else Terrarium) lie between its two numbers (metres, both kept). Cut as it is drawn into the ground's pages
+    #[wasm_bindgen(js_name = setRasterDataMask)]
+    pub fn set_raster_data_mask(
+        &mut self,
+        id: u32,
+        raster: Option<u32>,
+        outside: bool,
+        range: Option<Vec<f64>>,
+        mapbox: bool,
+    ) {
+        let encoding = if mapbox { Encoding::Mapbox } else { Encoding::Terrarium };
+        let altitudes = range.and_then(|range| match range[..] {
+            [min, max] => Some(AltitudeRange {
+                weights: encoding.weights().map(|weight| weight as f32),
+                range: [min as f32, max as f32],
+            }),
+            _ => None,
+        });
+        let mask = raster.filter(|&by| by != id).map(|by| DataMask {
+            by,
+            cut: Cut { outside, altitudes },
+        });
+
+        if let Some(layer) = self.raster_mut(id) {
+            layer.set_data_mask(mask);
+        }
+    }
+
     /// A raster layer draped on the roofs, or all the faces, of a 3D Tiles layer, an extrusion layer, a vector tiles
     /// layer's buildings or a model layer (`raster` undefined: none), as Cesium's imagery on 3D Tiles: each point of a
     /// face takes the raster's color where it stands, its longitude and latitude whatever its height. The layer says
@@ -666,20 +699,14 @@ impl Engine {
         self.push(Slot::Raster(Box::new(layer)))
     }
 
-    /// Another URL (its `{time}` replaced by `time`, as `addRaster`'s) or loader for a raster layer, and of its polar
+    /// Another URL (its `{time}` replaced by `time`, as `addRaster`'s) for a raster layer, and of its polar
     /// caps, its tiles and caps kept until replaced
     #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = setRasterSource))]
-    pub fn set_raster_source(
-        &mut self,
-        id: u32,
-        url: String,
-        time: Option<String>,
-        loader: Option<crate::host::TileLoader>,
-    ) {
+    pub fn set_raster_source(&mut self, id: u32, url: String, time: Option<String>) {
         let shared = self.shared.clone();
 
         if let Some(layer) = self.raster_mut(id) {
-            layer.set_source(url_at_time(url, time), loader);
+            layer.set_source(url_at_time(url, time));
             layer.set_caps(&shared.memory);
         }
     }

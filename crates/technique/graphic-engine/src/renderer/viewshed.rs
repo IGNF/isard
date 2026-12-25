@@ -213,6 +213,7 @@ impl Viewshed {
                 depth: Some(depth),
                 layer: face,
                 load_colors: false,
+                clear_when_empty: false,
                 keep_colors: true,
                 depth_ops: isard_rhi::encode::DepthOps {
                     load: false,

@@ -429,20 +429,19 @@ describe('options', () => {
     expect(engine.last('addRaster')?.slice(3)).toEqual([undefined, 1, 1, undefined, undefined, true, undefined]);
   });
 
-  test('a raster the engine plans from another grid can neither be masked by data nor mask another raster', async () => {
-    const { map } = await create();
-    const message = 'isard: a raster in another grid than Web Mercator can neither be masked by data';
+  test("a raster in another grid is masked by polygons, a vector tiles' layer or another raster, and masks one", async () => {
+    const { map, engine } = await create();
     const moon = map.addRaster({ url: 'https://trek.example/{z}/{y}/{x}.jpg', grid: 'equirectangular' });
     const tiles = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png' });
 
-    expect(() => map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', mask: { raster: moon } })).toThrow(
-      message,
-    );
-    expect(() => moon.setMask({ raster: tiles })).toThrow(message);
-    // Refused before anything is kept or sent
-    expect(moon.getMask()).toBeUndefined();
-    // Polygons are the engine's: they cut it
-    expect(() => moon.setMask({ polygons: [] })).not.toThrow();
+    moon.setMask({ polygons: [] });
+    moon.setMask({ vectorTiles: map.vectorTiles(), layer: 'water' });
+    expect(engine.last('setRasterDataMask')?.[0]).toBe(moon.id);
+    expect(engine.last('setRasterDataMask')?.[1]).toBeNumber();
+    moon.setMask({ raster: tiles });
+    expect(engine.last('setRasterDataMask')?.slice(0, 2)).toEqual([moon.id, tiles.id]);
+    tiles.setMask({ raster: moon });
+    expect(engine.last('setRasterDataMask')?.slice(0, 2)).toEqual([tiles.id, moon.id]);
   });
 
   test('an unknown basemap throws, before anything is created or removed', async () => {

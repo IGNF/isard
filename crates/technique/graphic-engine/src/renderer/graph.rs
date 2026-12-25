@@ -318,6 +318,8 @@ pub struct Target<'a> {
     pub layer: u32,
     /// Its colors kept from before its pass (a raster mask cutting a tile in its pool), else cleared
     pub load_colors: bool,
+    /// Its pass begun even for a list of no draw: cleared, nothing drawn (a page of the ground left blank)
+    pub clear_when_empty: bool,
     /// Its colors kept after the pass, for a pass after to read; else let go (the sun's map: only its depth is read)
     pub keep_colors: bool,
     /// What its pass does with its depth
@@ -348,6 +350,7 @@ impl<'a> Target<'a> {
             depth,
             layer: 0,
             load_colors: false,
+            clear_when_empty: false,
             keep_colors: true,
             depth_ops: isard_rhi::encode::DepthOps::default(),
             mips: &[],

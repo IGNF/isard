@@ -517,7 +517,7 @@ ground: Drawn on the ground (default true); false: only on the 3D layers it is d
     (`Tiles3dOptions.drape`), its tiles still loaded as the ground's would be: a solar potential on the roofs
     only
 mask: Shown within polygons only, or outside them: on the ground and on what it is draped on (`set_mask`;
-    default everywhere)
+    default everywhere); a mask of vector tiles or of another raster layer cuts it on the ground only
 time: Follows the map's time (`set_time`, `play`): `{time}` in `url` replaced by the time it shows, its tiles
     of the time before drawn until those of the new one replace them
 

@@ -7,10 +7,10 @@
 
 use isard_graphic_engine::renderer::ground::Grid;
 use isard_graphic_engine::renderer::polar_caps::PolarCaps;
+use isard_layers::backdrop::{Backdrop, depth};
 use isard_map::camera::Camera;
 use isard_metal::draw::Renderer;
 use isard_rhi::memory::{ArrayFormat, Gpu};
-use isard_scene::backdrop::{Backdrop, depth};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -71,12 +71,12 @@ fn picture(renderer: &Renderer, latitude: f64, look: (f32, f32)) -> Vec<u8> {
     backdrop.prepare(gpu, &view, depth(&view, None));
     caps.prepare(gpu, look, [true, true]);
 
-    let over = caps.over(backdrop.globe_uniforms());
+    let over = caps.over(backdrop.draws.globe_uniforms());
 
     renderer
         .draw(
             &view,
-            &[(backdrop.list(), &backdrop), (caps.list(), &over)],
+            &[(backdrop.draws.list(), &backdrop.draws), (caps.list(), &over)],
             BLACK,
             SIZE,
         )

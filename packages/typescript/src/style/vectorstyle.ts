@@ -6,13 +6,11 @@
  * `format`, conversions and assertions, `upcase`, `downcase`, `literal`…; others give null, with a warning), colors
  * interpolated in RGBA.
  *
- * The page and the workers' jobs other than `vectors()`'s (images of tiles, trees) evaluate a style here until their
- * slices; the features of `vectors()` are styled in Rust (`isard-layers::maplibre_style`), which knows more of
- * MapLibre's expressions. Both are held by `tests/fixtures/maplibre-style.json`, this one's differences listed in its
- * test.
+ * The page evaluates a style here until its slices; the features of `vectors()` are styled in Rust
+ * (`isard-layers::maplibre_style`), which knows more of MapLibre's expressions. Both are held by
+ * `tests/fixtures/maplibre-style.json`, this one's differences listed in its test.
  */
 
-import type { TileFeature } from '../data/mvt.ts';
 import { parseCssColor } from '../util/color.ts';
 import { isRecord } from '../util/guards.ts';
 
@@ -65,12 +63,6 @@ export interface Context {
   /** 'Point', 'LineString' or 'Polygon' */
   type: string;
 }
-
-const TYPES = ['Unknown', 'Point', 'LineString', 'Polygon'];
-
-export const context = (feature: TileFeature, zoom: number): Context => {
-  return { zoom, properties: feature.properties, type: TYPES[feature.type] ?? 'Unknown' };
-};
 
 // ── Colors ──
 
@@ -648,16 +640,4 @@ export const filter = (f: Json | undefined, ctx: Context): boolean => {
   if (f === undefined || f === null) return true;
 
   return compile(f)(ctx);
-};
-
-/** The operators that read the feature */
-const FEATURE_OPERATORS: ReadonlySet<unknown> = new Set(['get', 'has', '!has', 'geometry-type', 'properties', 'id']);
-
-/** Whether a value depends on the feature (else only on the zoom, evaluated once per tile) */
-export const isFeatureDependent = (e: Json | undefined): boolean => {
-  if (e !== undefined && isFunction(e)) return e.property !== undefined;
-  if (!Array.isArray(e)) return false;
-  if (FEATURE_OPERATORS.has(e[0])) return true;
-
-  return e.some((x) => isFeatureDependent(x));
 };

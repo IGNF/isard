@@ -1,7 +1,7 @@
 //! The raster layer of the public API (`map.addRaster`), declared once for every binding: its options, its settings and
 //! the engine's calls behind them. Never compiled: wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target
 //! writes the class from it (`cartography/raster.api.ts`) over its hand-written base (`cartography/raster.ts`: where its
-//! tiles come from, the map's time it follows, its mask's tiles), which also holds its converters.
+//! tiles come from, the map's time it follows, the layer of its mask's polygons), which also holds its converters.
 
 /// Raster tiles (basemaps, overlays): Web Mercator tiles of a URL, or reprojected from another `grid` (longitudes and
 /// latitudes, Lambert-93, UTM…), a Cloud-Optimized GeoTIFF, a PMTiles archive or an MBTiles file, or tiles the
@@ -31,17 +31,12 @@ impl RasterLayer {
     )]
     fn set_style(style: RasterStyle) {}
 
-    /// Where it shows: within a mask, or outside it (undefined: everywhere); a change loads its tiles again
-    #[api(
-        setting = "mask",
-        convert = "sendMask",
-        check = "checkMask",
-        companion = "maskChanged"
-    )]
+    /// Where it shows: within a mask, or outside it (undefined: everywhere); a change of polygons
+    /// loads its tiles again; a vector tiles' layer or another raster layer cuts it as it is drawn
+    #[api(setting = "mask", convert = "sendMask", companion = "maskChanged")]
     fn set_mask(#[api(ts = "RasterMask | undefined")] mask: Option<Page>) {}
 
-    /// Where its tiles come from, set by its base (another time shown, a mask of data, drawn for another key): its
-    /// tiles shown kept until replaced
+    /// Where its tiles come from, set by its base (another time shown): its tiles shown kept until replaced
     #[api(setting = "source", convert = "sendSource", internal)]
     fn set_source(#[api(ts = "EngineSource | undefined")] source: Option<Page>) {}
 }
@@ -98,7 +93,7 @@ pub struct RasterOptions {
     /// tiles still loaded as the ground's would be: a solar potential on the roofs only
     pub ground: Option<bool>,
     /// Shown within polygons only, or outside them: on the ground and on what it is draped on (`setMask`; default
-    /// everywhere)
+    /// everywhere); a mask of vector tiles or of another raster layer cuts it on the ground only
     #[api(ts = "RasterMask")]
     pub mask: Option<Page>,
     /// Follows the map's time (`setTime`, `play`): `{time}` in `url` replaced by the time it shows, its tiles of the time

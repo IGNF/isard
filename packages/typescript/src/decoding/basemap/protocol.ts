@@ -4,19 +4,15 @@
  */
 
 import type { CogRead } from '../../cartography/archives.ts';
-import type { RasterSource, StyleLayer } from '../../style/vectorstyle.ts';
+import type { StyleLayer } from '../../style/vectorstyle.ts';
 import type { RequestRules } from '../../util/requests.ts';
-import type { Sprite } from './tiles.ts';
-
-export type { RasterSource, Sprite };
 
 /** Fetch priority of a request (`fetch`'s `priority`, a hint to the browser) */
 export type Priority = 'high' | 'low' | 'auto';
 
-/** A tile's image or vectors, asked of a worker; or a tile of another layer decoded: the altitudes of a PNG relief
+/** A tile's vectors or the things placed in it, asked of a worker; or a tile of another layer decoded: the altitudes of a PNG relief
  * tile, a tile of a COG or of a NITF file */
 export type BasemapWork =
-  | { type: 'render'; key: string; z: number; x: number; y: number; size: number; priority?: Priority }
   /** The things a layer of placed things' task (`input`: `isard_layers::city::placed::layer::PlacingTask`, read by the
    * vector tiles module) places in tile `z`/`x`/`y` of the renderer's source (trees and lamps over its style layers) */
   | {
@@ -64,12 +60,6 @@ export type BasemapRequest =
       tiles: string;
       maxzoom: number;
       layers: StyleLayer[];
-      /** The style's raster sources, by name, for its raster layers */
-      rasters?: Record<string, RasterSource>;
-      /** The style's sprites, for the fill patterns (loaded once by the page) */
-      sprites?: Sprite[];
-      /** The style's glyph URL (`{fontstack}`, `{range}`), for the lengths of the texts along lines */
-      glyphs?: string;
       /** Workers of the pool: each keeps its share of the decoded tiles */
       workers?: number;
       /** The decoded tiles the pool keeps, all its workers together, in megabytes (the map's quality) */

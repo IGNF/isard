@@ -601,7 +601,9 @@ export const BUDGETS = {
   //      the geodesy module's glue out of the workers; 21.7 KB measured)                                       -3.2
   // 20.9 the geodesy module no longer loaded nor the page's CRSs registered (the messages `geodesy` and `crs` gone:
   //      nothing in a worker used them since slice 13), 19.9 KB measured                                      -1.9
-  'basemap.worker.js': 20.9,
+  // 12.9 the tiles of a raster layer's mask no longer drawn into images (slice 15.4: the Canvas 2D drawing and the
+  //      style's evaluation gone from the workers), 12.2 KB measured                                          -8.0
+  'basemap.worker.js': 12.9,
   /** The decoding jobs as a file for a page without decoding workers (`workers: false`), loaded by URL when its first
    * job is asked for; the same code as `decoder.worker.js`, plus the module that hands the jobs to the page */
   // 8.1  set when the page's decoding jobs became a file of their own, out of the viewer's and the demo's bundles

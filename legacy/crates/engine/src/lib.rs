@@ -10,4 +10,5 @@ pub mod layer;
 pub mod map;
 pub mod point_clouds;
 pub mod raster;
+mod vector_masks;
 pub mod vector_tiles;

@@ -950,6 +950,23 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `project`, `unproject` and `surfaceAt` are generated too. `map/engine-settings.ts` is folded into `settings.ts`.
 - A Rust host's WGSL layer (`Engine::wgsl_layer_mut`) sets its attributes, indices, textures and uniforms on
   `layer.draws`, and its place by `layer.anchor`; the layer is `isard_layers::custom::CustomLayer`.
+- A raster layer masked by a vector tiles' layer (`mask: { vectorTiles, layer, filter }`) is cut by the engine: the
+  polygons are drawn into pages of their own over the ground's (`Ground::draw_mask`, `isard-engine`'s `vector_masks`),
+  the raster drawn through them. What changes: the edge is as sharp as the ground at any zoom; the raster's own tiles
+  are all fetched (none is left out for being wholly out of the mask) and it is not drawn where the vector tiles still
+  load; a raster in another grid can be masked so (it threw); a raster draped on a 3D layer is not cut there by it;
+  the other side of the same polygons loads nothing again; the vector tiles' credits are shown. The Canvas 2D drawing of
+  tiles in the basemap workers (`render`), `VectorTiles.tileLoader` and the wasm `setRasterSource`'s loader are gone.
+- A raster layer masked by another raster layer (`mask: { raster }`, with `range` and `encoding` for its altitudes) is
+  cut by the engine, on the web and natively alike: drawn into the ground's composed pages through the other layer's
+  tile there (wasm `setRasterDataMask`; `renderer::draping`'s `PageMask` and `MaskPages`, `compose_page.wgsl`). The page
+  no longer fetches both layers' tiles a second time, decodes the altitudes and cuts each tile on a canvas (the
+  TypeScript `decodeHeights` is gone: an encoding's weights are `relief::encodings::Encoding::weights`, read by the
+  CPU and the GPU). What changes: the masked layer's own tiles are all fetched (none is left out for being wholly out
+  of the mask); the other layer is read as the map loads it (its `minZoom`, its own mask, its tiles of the time shown),
+  and where it has no tile loaded the masked layer is not drawn; a raster in another grid, a COG included, can be
+  masked by a raster and mask one (it threw); a raster draped on a 3D layer is not cut there by a raster mask;
+  `setMask` with another raster loads no tile again.
 
 ### Added
 
@@ -1690,6 +1707,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A label's glyph packed at the top or left edge of the glyph atlas had its border smeared outwards (the sampler
   clamped at the edge read the glyph's own texels instead of the blank around it), thickening its halo by up to half
   a texel: the atlas keeps a blank row and column along those edges, as between its glyphs
+- A page of the ground with nothing under the vector layers drawn into it is cleared before they draw: it kept what its
+  place in the GPU's memory held before, a former tile's or a former style's drawing.
 
 ### Removed
 
