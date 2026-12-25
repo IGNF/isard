@@ -15,7 +15,7 @@ use isard_graphic_engine::renderer::encode::{Encoding, StencilUse, encode_list};
 use isard_graphic_engine::renderer::immersive::LaidEye;
 use isard_graphic_engine::renderer::material::EyeLayer;
 use isard_map::camera::eyes::{eye_view, ray_vertices};
-use isard_rhi::memory::{Buffer, Image};
+use isard_rhi::memory::{Buffer, Gpu, Image};
 use isard_rhi::wgpu::encode::WgpuPass;
 use wasm_bindgen::prelude::*;
 
@@ -25,13 +25,22 @@ const EYE_NUMBERS: usize = 4 + 16 + 16;
 
 /// What an immersive session draws with: the draws laying an eye into the session's layer, the eye's texture (made
 /// again at another size)
-#[derive(Default)]
 pub struct Xr {
     laid: LaidEye,
+    /// What a list is encoded with for the materials reading a view: the eye's and its rays' read none
+    view: Buffer,
     eye: Option<((u32, u32), wgpu::TextureView, Image)>,
 }
 
 impl Xr {
+    fn new(memory: &dyn Gpu) -> Self {
+        Self {
+            laid: LaidEye::default(),
+            view: memory.uniforms(16),
+            eye: None,
+        }
+    }
+
     /// The eye's texture at `size`, in the canvas's format (the frame's pipelines draw into it)
     fn eye(
         &mut self,
@@ -69,10 +78,10 @@ impl Xr {
     }
 
     /// Lays the eye drawn at `viewport` (x, y from the target's top left, width, height) of the target, cleared first
-    /// with `clear`, the controllers' `rays` over it. `view`: a view's uniforms (its materials read none)
+    /// with `clear`, the controllers' `rays` over it
     fn lay(
         &mut self,
-        (shared, encoder, view): (&Shared, &mut wgpu::CommandEncoder, &Buffer),
+        (shared, encoder): (&Shared, &mut wgpu::CommandEncoder),
         target: &Target,
         [x, y, w, h]: [f32; 4],
         rays: &[f32],
@@ -118,7 +127,7 @@ impl Xr {
                     pipelines: &pipelines,
                     samples: 1,
                     clipped: false,
-                    view,
+                    view: &self.view,
                 },
             ),
         )
@@ -180,7 +189,7 @@ impl Engine {
             let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
 
             let laid = xr.lay(
-                (&self.shared, &mut encoder, &self.view_binding.view.uniforms),
+                (&self.shared, &mut encoder),
                 &target,
                 [x as f32, y as f32, w as f32, h as f32],
                 &rays,
@@ -257,7 +266,7 @@ impl Engine {
             },
             None,
         );
-        let mut xr = self.xr.take().unwrap_or_default();
+        let mut xr = self.xr.take().unwrap_or_else(|| Xr::new(&self.shared.memory));
         // Each eye into its layer, cleared by the first eye laid in it
         let target = |k: usize, viewport: [f64; 4]| {
             let layer = *eye_layers.get(k)?;
