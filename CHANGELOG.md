@@ -133,6 +133,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- `legacy/crates/engine` (`isard-engine`) is deleted, nothing changed in what is drawn or loaded. What an engine holds
+  is `isard_layers::layered_map::LayeredMap`: the map of `isard-map` and, beside it, what its layers share (the sprites,
+  the fonts, the vector tiles' loading, the placed things, the task hosts, the clipping volume, the sight lines, the
+  viewshed). A vector tile layer that cuts a raster layer is drawn by the map's own loop
+  (`isard_map::map::masks::draw_polygon_masks`), asked through two methods of `Layer` (`cuts_with_polygons`,
+  `polygons_to_come`). The layers' host is `isard_layers::layered_map::host::LayersHost`, on the clock, the console
+  and the tasks of the raster host (`RasterHost::error` added). `RasterLayer` has one type parameter, its host: its
+  polar caps are `Caps<H>`.
+
 - Natively, a camera flight's destination is loaded in advance as on the web: the raster layers and the relief keep
   its tiles, the 3D Tiles layers load its tiles while the camera flies there. The native app gave its layers no
   destination before.

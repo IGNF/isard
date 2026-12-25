@@ -1,5 +1,5 @@
 //! What the application's layers (its vector layer, the labels) ask of the map, whatever draws it: wgpu's engine
-//! (`isard_wgpu::Engine`, its methods as they are) or the map on Metal (`metal::Drawing`, through `isard-engine`'s API).
+//! (`isard_wgpu::Engine`, its methods as they are) or the map on Metal (`metal::Drawing`, through the map's and the layers' API).
 //! The same signatures as the engine's, so that the layers are written once. The vector tile layers are reached
 //! through the map itself (`vector_tiles`: `isard_layers::vector_tiles::loading::VectorTileLoading`, one implementation); only
 //! their layer is the host's to make (`add_vector_tiles`)

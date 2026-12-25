@@ -16,8 +16,8 @@ feature of a crate of `crates/` (`bindings/README.md`). The former base keeps it
 `legacy/crates/*`, the engine's exports in `isard-wgpu`) until its notion is ported. The rest of the steps does not
 change.
 
-1. **The logic first, outside the export**: in `isard-engine` (`legacy/crates/engine/src/api.rs`, a method of `Map`), and the
-   computation in the target's crates (`crates/`). It is tested in Rust without a browser.
+1. **The logic first, outside the export**: in the target's crates (`crates/`: a method of the map, `crates/domain/map`, or of a layer,
+   `crates/domain/layers`). It is tested in Rust without a browser.
 2. **The export, thin**, in the trade's `bindings.rs` under `legacy/crates/renderers/wgpu/src/` (for example
    `render/layers/vectors/bindings.rs`), in a `#[wasm_bindgen] impl Engine` block:
    ```rust

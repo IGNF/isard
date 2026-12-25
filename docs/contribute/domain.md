@@ -33,8 +33,8 @@ when a WebAssembly module, the package's modules or a worker grows past its budg
 
 Rust's crates are cut by layer, not by trade: **`isard-core`**, the computations, pure (no GPU, no browser, no I/O);
 **`isard-layers`** (`crates/domain/layers`), the layers' state and what they prepare each frame, without a GPU (their
-draws in the renderer's lists, their GPU memory by handle); **`isard-engine`**, the engine both renderers drive, without a GPU but with its host (a
-browser's or the application's: the clock, the tasks, the network, the images), filled step by step
+draws in the renderer's lists, their GPU memory by handle); **`isard-map`** (`crates/domain/map`), the map both renderers drive, without a GPU: its camera, its layers in their order, the frame's loop, its host (a
+browser's or the application's: the clock, the tasks, the network, the images) behind the layers' ports
 ([#538](https://github.com/IGNF/isard/issues/538)); **the renderers**, the only crates that know the GPU, `isard-wgpu` (`legacy/crates/renderers/wgpu`)
 and the backends of `isard-rhi` (`crates/systems/rhi`), on which the graphic engine's renderer draws the same lists and
 WGSL on Metal, never depending on wgpu ([#529](https://github.com/IGNF/isard/issues/529)); the next backends
@@ -43,10 +43,9 @@ gets a crate of its own only when it is **loaded separately**, for performance (
 the maps that use it: `lidar`, `weather`, `tiles3d`), or **owned separately** and kept pure and self-contained
 (`geodesy`). Otherwise it is a folder of its layer's crate: there are no small crates such as an `isard-networks`.
 
-The layers and `isard-engine` are apart because they differ by what they may touch: a layer is
-pure (no I/O either: its state and draws given what arrived, tested in milliseconds), the engine is the map that
-makes things arrive, its host behind ports a browser or a native app implements. `scripts/lint/dependency-rule.ts`
-holds them to it (`PURE`, `GPU_FREE`). The pictures both renderers draw of the same scenes are the
+The layers and the map are pure (no I/O either: their state and draws given what arrived, tested in milliseconds);
+what makes things arrive is their host, behind ports a browser or a native app implements. `scripts/lint/dependency-rule.ts`
+holds them to it (`PURE`). The pictures both renderers draw of the same scenes are the
 native application's tests (`apps/native/tests/`).
 
 An **application** (`apps/<name>`, `isard-native`) is a host, not a layer: it may depend on the layers, nothing
@@ -300,7 +299,7 @@ format added now follows [the transition rule](./target#the-transition-rule).
 |              | Files                                                                                                                                                                                                                                                                                      |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Computation  | `crates/domain/analysis/src/visibility/viewshed.rs` (the observers, their views), `crates/domain/analysis/src/visibility/sight.rs` (lines of sight: the page's objects read, the narrow view, a line's result and the relief's profile under it), `crates/domain/analysis/src/visibility/clip.rs` (the page's clipping volume read and placed, then in a view's frame, every backend's) |
-| Drawing      | `crates/technique/graphic-engine/src/renderer/viewshed.rs` and `crates/technique/graphic-engine/src/shaders/analysis/viewshed/*.wgsl` (the passes the analysis declares, run on wgpu and Metal: a depth cube per observer, its faces drawn by the frame's walk, its comparison, the tint a fill of the hook `filter_color`), `crates/domain/analysis/src/visibility/viewshed/drawn.rs` (the state every backend shares); the lines of sight kept by the engine (`crates/domain/analysis/src/visibility/sight/drawn.rs`) and drawn as outlines (`crates/technique/graphic-engine/src/renderer/outlines.rs`) for wgpu and Metal alike; the clipping volume kept by the engine's map (`legacy/crates/engine/src/map.rs`) for wgpu and Metal alike |
+| Drawing      | `crates/technique/graphic-engine/src/renderer/viewshed.rs` and `crates/technique/graphic-engine/src/shaders/analysis/viewshed/*.wgsl` (the passes the analysis declares, run on wgpu and Metal: a depth cube per observer, its faces drawn by the frame's walk, its comparison, the tint a fill of the hook `filter_color`), `crates/domain/analysis/src/visibility/viewshed/drawn.rs` (the state every backend shares); the lines of sight kept by the engine (`crates/domain/analysis/src/visibility/sight/drawn.rs`) and drawn as outlines (`crates/technique/graphic-engine/src/renderer/outlines.rs`) for wgpu and Metal alike; the clipping volume kept beside the map (`crates/domain/layers/src/layered_map.rs`) for wgpu and Metal alike |
 | API and data | `crates/domain/analysis/src/visibility/api.rs` (declared, generated into `map.api.ts`), `analysis/sight.ts` (the wait for a line's measure, the lines drawn), `analysis/clip-volume.ts` (the volume's handles) |
 
 ### Panoramas

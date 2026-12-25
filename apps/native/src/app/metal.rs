@@ -1825,7 +1825,7 @@ fn fit_layer(layer: &CAMetalLayer, size: (u32, u32), ratio: f64) {
     }
 }
 
-/// The map on Metal as the application's layers feed it (the buildings), through `isard-engine`'s API
+/// The map on Metal as the application's layers feed it (the buildings), through the map's and the layers' API
 impl MapTarget for Drawing {
     type Layer = Box<dyn Layer>;
 

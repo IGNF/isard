@@ -1099,26 +1099,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "isard-engine"
-version = "2.38.1"
-dependencies = [
- "futures-util",
- "glam",
- "isard-analysis",
- "isard-data",
- "isard-geodesy",
- "isard-graphic-engine",
- "isard-layers",
- "isard-map",
- "isard-rhi",
- "isard-system",
- "js-sys",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
-]
-
-[[package]]
 name = "isard-geodesy"
 version = "2.38.1"
 dependencies = [
@@ -1201,7 +1181,6 @@ dependencies = [
  "image",
  "isard-analysis",
  "isard-data",
- "isard-engine",
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-layers",

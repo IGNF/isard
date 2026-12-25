@@ -3,7 +3,7 @@
 //! camera the user moved settling onto relief, a camera the application set following it; each step's camera
 //! recorded (Mercator center, zoom, pitch, bearing, elevation), the tolerance in the file.
 //!
-//! Recorded from the legacy navigation (`legacy/crates/engine/src/navigation.rs`, before it moved here);
+//! Recorded from the legacy navigation (the former engine crate's `navigation.rs`, before it moved here);
 //! `ISARD_RECORD=1 cargo test -p isard-map --test navigation` writes the section again from the code.
 
 use glam::DVec2;
