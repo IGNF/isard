@@ -126,8 +126,8 @@ impl Shared {
     }
 }
 
-/// The pipeline clearing the frame's stencil (0 over the screen, nothing else written): the frame's pass is not begun
-/// again for it (`FramePass`)
+/// The pipeline clearing the stencil of a pass whose color is `format` at `samples` a pixel, the frame's or a scene's
+/// depth (0 over the screen, nothing else written): the pass is not begun again for it (`FramePass`)
 pub fn stencil_clear(device: &wgpu::Device, (format, samples): (wgpu::TextureFormat, u32)) -> wgpu::RenderPipeline {
     let module = shaders::module(device, &isard_graphic_engine::shaders::Shader::StencilClear);
     let zero = wgpu::StencilFaceState {
