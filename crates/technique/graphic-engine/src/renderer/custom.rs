@@ -3,9 +3,13 @@
 //! backends ask its shader, its vertices and its steps as they ask a core material's, through its id. Descriptions
 //! alike share one id, so that a layer made again with the same shader makes no new pipeline.
 //!
+//! What a layer drawing one holds and lists is `draws`'.
+//!
 //! What a description costs is the backends' (its module, its pipelines): the layers drawing it hold it
 //! (`CustomRef`, counted), and once none does (`in_use`) the backends let theirs go, made again if it comes back. The
 //! description itself (some kilobytes of text) stays interned, bounded by the shaders an application writes.
+
+pub mod draws;
 
 use super::draw::Pass;
 use crate::shaders::reflected::{LAYER_ENTRIES, LAYER_UNIFORMS, VIEW_UNIFORMS};

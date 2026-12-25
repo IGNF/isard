@@ -3863,7 +3863,7 @@ fn custom_layer() {
         .expect("a material well described");
     let (layer, gpu) = engine.wgsl_layer_mut(id).expect("the custom layer added");
 
-    layer.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
+    layer.draws.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
     set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
@@ -3889,9 +3889,10 @@ fn custom_layer_inputs() {
         .expect("a material well described");
     let (layer, gpu) = engine.wgsl_layer_mut(id).expect("the custom layer added");
 
-    layer.set_attributes(gpu, &[&CUSTOM_SQUARE, &CUSTOM_SQUARE_UV]);
-    layer.set_uniform(gpu, "tint", &CUSTOM_TINT).expect("its tint declared");
+    layer.draws.set_attributes(gpu, &[&CUSTOM_SQUARE, &CUSTOM_SQUARE_UV]);
+    layer.draws.set_uniform(gpu, "tint", &CUSTOM_TINT).expect("its tint declared");
     layer
+        .draws
         .set_texture(
             gpu,
             "checker",

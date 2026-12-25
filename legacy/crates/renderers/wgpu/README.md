@@ -53,7 +53,7 @@ flowchart TB
       engine's, `isard_graphic_engine::renderer::{tiles3d, splats}`, its dispatches walked by the renderer), `models`
       (glTF models instanced, their textures uploaded by `tiles3d::gpu`), `points` (point clouds: quads, the Eye-Dome Lighting
       drawn off the frame then laid over it; `points/copc` the COPC layer), `shader` (the page's API over the scene's
-      custom layer, `isard_scene::custom`, its material the renderer's `isard_graphic_engine::renderer::custom`: the same layer natively), `custom` (the page's own drawing).
+      custom layer, `isard_layers::custom`, its material the renderer's `isard_graphic_engine::renderer::custom`: the same layer natively), `custom` (the page's own drawing).
     - `passes/`, what is drawn once a frame around the layers: `backdrop` (the layers', `isard_layers::backdrop`:
       space, the plane's sky, the globe's sphere, from their materials; the raster layers' polar caps over it),
       `effects` (post-processing), `depth_copy` (the pipeline of the camera's depth copied, `isard_graphic_engine::renderer::depth_copy`).

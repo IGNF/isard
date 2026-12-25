@@ -33,6 +33,7 @@ use isard_graphic_engine::renderer::tiles3d::{
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::backdrop::{Backdrop, depth};
+use isard_layers::custom::CustomLayer;
 use isard_layers::city::extrusion::ExtrusionLayer;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::city::models::{Instance, ModelLayer};
@@ -55,6 +56,8 @@ use isard_map::camera::sunlight;
 use isard_map::camera::tiles::ReliefTops;
 use isard_map::camera::tiles::TileId;
 use isard_map::camera::{Camera, View};
+use isard_map::map::layer::Layer as _;
+use isard_map::map::update::FrameLoading;
 use isard_metal::draw::Renderer;
 use isard_rhi::memory::{ArrayFormat, Gpu, ImageSource, TargetFormat};
 use isard_scene::Frame;
@@ -2945,7 +2948,6 @@ fn blocks_in_the_sun() {
 #[test]
 fn blocks_with_effects() {
     use isard_engine::layer::DynLayer;
-    use isard_map::map::update::FrameLoading;
 
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
@@ -3070,15 +3072,15 @@ fn custom_layer() {
     };
     let gpu = renderer.memory();
     let mut layer =
-        isard_scene::custom::CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+        CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
             .expect("a material well described");
     let camera = camera();
     let view = camera.view();
 
-    layer.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
+    layer.draws.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
     gpu.release();
-    layer.prepare(&frame(gpu, (&camera, &view)));
-    compare(&renderer, &view, &[(layer.list(), &layer)], "custom-layer");
+    layer.update(&frame(gpu, (&camera, &view)), &FrameLoading::alone(0.0));
+    compare(&renderer, &view, &[(layer.draws.list(), &layer.draws)], "custom-layer");
 }
 
 /// `isard-wgpu`'s `custom_layer_inputs`: a custom layer reading a uniform and a texture sampled nearest, Metal's slots
@@ -3092,14 +3094,15 @@ fn custom_layer_inputs() {
     };
     let gpu = renderer.memory();
     let mut layer =
-        isard_scene::custom::CustomLayer::new(gpu, custom_inputs_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+        CustomLayer::new(gpu, custom_inputs_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
             .expect("a material well described");
     let camera = camera();
     let view = camera.view();
 
-    layer.set_attributes(gpu, &[&CUSTOM_SQUARE, &CUSTOM_SQUARE_UV]);
-    layer.set_uniform(gpu, "tint", &CUSTOM_TINT).expect("its tint declared");
+    layer.draws.set_attributes(gpu, &[&CUSTOM_SQUARE, &CUSTOM_SQUARE_UV]);
+    layer.draws.set_uniform(gpu, "tint", &CUSTOM_TINT).expect("its tint declared");
     layer
+        .draws
         .set_texture(
             gpu,
             "checker",
@@ -3109,8 +3112,8 @@ fn custom_layer_inputs() {
         )
         .expect("its checker declared");
     gpu.release();
-    layer.prepare(&frame(gpu, (&camera, &view)));
-    compare(&renderer, &view, &[(layer.list(), &layer)], "custom-layer-inputs");
+    layer.update(&frame(gpu, (&camera, &view)), &FrameLoading::alone(0.0));
+    compare(&renderer, &view, &[(layer.draws.list(), &layer.draws)], "custom-layer-inputs");
 }
 
 /// The camera's depth copied small through the frame's graph (`isard_graphic_engine::renderer::depth_copy`, `Material::DepthCopy`) and read
@@ -3126,19 +3129,19 @@ fn depth_copy() {
     };
     let gpu = renderer.memory();
     let mut layer =
-        isard_scene::custom::CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+        CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
             .expect("a material well described");
     let camera = camera();
     let view = camera.view();
     let mut targets = Targets::default();
     let mut copy = DepthCopy::new(gpu);
 
-    layer.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
+    layer.draws.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
     targets
         .prepare(gpu, (WIDTH, HEIGHT), (false, true, false))
         .expect("the frame's targets");
     gpu.release();
-    layer.prepare(&frame(gpu, (&camera, &view)));
+    layer.update(&frame(gpu, (&camera, &view)), &FrameLoading::alone(0.0));
 
     let depth = targets.camera_depth().expect("the camera's depth");
     let mut frame_at = |now: f64, moving: bool| {
@@ -3157,7 +3160,7 @@ fn depth_copy() {
         ground: Vec::new(),
         view: &view,
         backdrop: None,
-        layers: vec![(layer.list(), &layer as &dyn Resources).into()],
+        layers: vec![(layer.draws.list(), &layer.draws as &dyn Resources).into()],
         copies: &[],
         shadows: None,
         analyses: SceneAnalyses::default(),
@@ -3204,7 +3207,7 @@ fn probe_top() {
     };
     let gpu = renderer.memory();
     let mut layer =
-        isard_scene::custom::CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+        CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
             .expect("a material well described");
     let camera = camera();
     let view = camera.view();
@@ -3216,9 +3219,9 @@ fn probe_top() {
     );
     let mut probe = Probe::default();
 
-    layer.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
+    layer.draws.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
     gpu.release();
-    layer.prepare(&frame(gpu, (&camera, &view)));
+    layer.update(&frame(gpu, (&camera, &view)), &FrameLoading::alone(0.0));
 
     // Asked: nothing known yet, a frame wanted
     assert_eq!(probe.surface_at(CENTER, &Flat, 0.0), (None, true));
@@ -3229,7 +3232,7 @@ fn probe_top() {
     let node = isard_graphic_engine::renderer::frame::depth_node(
         &look.view,
         (&target.0, &target.1),
-        vec![(layer.list(), &layer as &dyn Resources).into()],
+        vec![(layer.draws.list(), &layer.draws as &dyn Resources).into()],
         "probe",
     );
 

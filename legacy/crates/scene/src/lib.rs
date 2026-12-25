@@ -9,7 +9,6 @@
 //! of their fills over the relief `isard_graphic_engine::scene::prisms`), a frame's state (`Frame`); the frame is walked from its graph by `isard_graphic_engine::renderer::frame`. The other layers join it as their steps of #529 move them out of `isard-wgpu`.
 
 pub mod cartography;
-pub mod custom;
 pub mod raster;
 
 /// What a layer of the scene reads to prepare a frame: the target's (`isard_layers::Frame`)

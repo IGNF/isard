@@ -18,6 +18,7 @@
 //! - `fields` (feature `fields`): a weather or ocean model's files (GRIB2, classic NetCDF) read into grids
 //! - `labels`: today the glyph ranges of the labels read
 //! - `networks`: a network of edges colored by a value per node: its style, its levels of detail, its layer
+//! - `custom`: a layer an application draws with its own WGSL, at an anchor
 //! - `defense`: a military plan's tactical graphics, from their symbol codes and control points
 //!
 //! The other modules (the rest of `fields`, `imagery`), the rest of `lidar` (its traversal, tasks and
@@ -30,6 +31,7 @@
 pub mod backdrop;
 pub mod city;
 pub mod coordinate_grids;
+pub mod custom;
 pub mod defense;
 pub mod feature_layers;
 #[cfg(feature = "fields")]
