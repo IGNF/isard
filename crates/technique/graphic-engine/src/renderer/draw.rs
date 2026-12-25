@@ -171,6 +171,17 @@ pub enum Material {
     /// The camera's depth of the solid scene copied off the frame into a smaller target, one pixel in a step each way
     /// (`Bindings::DepthCopy`), read back for what is under a screen point: over the screen
     DepthCopy,
+    /// An immersive session's eye laid into the session's layer, over its viewport (`immersive`, `Bindings::Own`: its
+    /// image)
+    Eye {
+        /// The layer's format
+        format: material::EyeLayer,
+    },
+    /// The controllers' rays over the eye laid (`immersive`), their vertices in clip space: always seen
+    EyeRays {
+        /// The layer's format
+        format: material::EyeLayer,
+    },
     /// A viewshed's observer compared with the camera's depth of the solid scene, off the frame into the observers'
     /// accumulation, the larger kept (`viewshed`, `Bindings::Own`: the observer's slot, the camera's depth, its cube
     /// of depths): over the screen
@@ -306,6 +317,8 @@ impl Material {
             | Self::NetworkHeat
             | Self::HeatBlur
             | Self::DepthCopy
+            | Self::Eye { .. }
+            | Self::EyeRays { .. }
             | Self::ViewshedCompare
             | Self::RasterMask { .. }
             | Self::RasterReprojection

@@ -74,10 +74,7 @@ impl<P: Pipelines> MaterialPipelines<P> {
             Pass::Offscreen => {
                 let offscreen = material.offscreen();
 
-                (
-                    offscreen.colors.iter().map(|&f| ColorFormat::Target(f)).collect(),
-                    offscreen.depth,
-                )
+                (offscreen.colors.to_vec(), offscreen.depth)
             }
             Pass::Depth => (
                 vec![ColorFormat::Target(TargetFormat::Packed)],

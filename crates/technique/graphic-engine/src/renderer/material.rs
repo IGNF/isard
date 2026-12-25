@@ -10,6 +10,7 @@
 use super::draw::{Blocks, Material, Pass};
 use crate::scene::shapes::Vertex;
 use crate::shaders::Shader;
+use isard_rhi::encode::ColorFormat;
 use isard_rhi::memory::TargetFormat;
 use isard_rhi::pipeline::{
     Attribute, Blend, Compare, Format, Rate, Stencil, Step, Topology, VertexBuffer, Vertices, Winding,
@@ -775,11 +776,59 @@ const COMPOSE_PAGE: [Step; 1] = [Step {
     blend: Blend::Premultiplied,
 }];
 
+/// The format of an immersive session's layer, as the headset gives it (`Material::Eye`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EyeLayer {
+    /// Four channels of 8 bits, normalized
+    Rgba8,
+    /// The same, blue first
+    Bgra8,
+    /// Four half floats
+    Rgba16Float,
+}
+
+/// Bytes of a vertex of a controller's ray (`Material::EyeRays`)
+pub const RAY_VERTEX_BYTES: u32 = 32;
+
+/// A vertex of a controller's ray: its position in clip space, its color
+const RAY_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
+    stride: RAY_VERTEX_BYTES,
+    attributes: &[
+        Attribute {
+            location: 0,
+            format: Format::Float32x4,
+            offset: 0,
+        },
+        Attribute {
+            location: 1,
+            format: Format::Float32x4,
+            offset: 16,
+        },
+    ],
+    rate: Rate::Vertex,
+}];
+/// An immersive session's eye laid into its layer (`Material::Eye`): its pixels as they are
+const EYE: [Step; 1] = [Step {
+    vertex: "vertex",
+    fragment: "fragment",
+    depth_write: false,
+    compare: Compare::Always,
+    stencil: Stencil::None,
+    colors: true,
+    blend: Blend::Replace,
+}];
+/// The controllers' rays over it (`Material::EyeRays`)
+const EYE_RAYS: [Step; 1] = [Step {
+    vertex: "ray_vertex",
+    fragment: "ray_fragment",
+    ..EYE[0]
+}];
+
 /// A layer's own targets off the frame (`Material::offscreen`): its colors' formats, and whether it has a depth
 #[derive(Clone, Copy, Debug)]
 pub struct Offscreen {
     /// The formats of its colors, in order
-    pub colors: &'static [TargetFormat],
+    pub colors: &'static [ColorFormat],
     /// The format of the depth tested there, if any: `TargetFormat::DepthAlone`, or `TargetFormat::Depth` with its
     /// stencil
     pub depth: Option<TargetFormat>,
@@ -1282,6 +1331,7 @@ impl Material {
             Self::Network { .. } | Self::NetworkHeat => Shader::Network,
             Self::HeatBlur | Self::HeatLay => Shader::Heat,
             Self::DepthCopy => Shader::DepthCopy,
+            Self::Eye { .. } | Self::EyeRays { .. } => Shader::XrEye,
             Self::ViewshedCompare => Shader::ViewshedCompare,
             Self::ViewshedTint => Shader::ViewshedTint,
             Self::ViewshedVolume => Shader::ViewshedVolume,
@@ -1329,11 +1379,11 @@ impl Material {
         match self {
             // Their colors packed, the depth packed as the camera's (the depth copied)
             Self::SplatsAlone | Self::DepthCopy => Offscreen {
-                colors: &[TargetFormat::Packed],
+                colors: &[ColorFormat::Target(TargetFormat::Packed)],
                 depth: None,
             },
             Self::NetworkHeat | Self::HeatBlur => Offscreen {
-                colors: &[TargetFormat::Heat],
+                colors: &[ColorFormat::Target(TargetFormat::Heat)],
                 depth: None,
             },
             // A pool's slot, its stencil
@@ -1344,17 +1394,28 @@ impl Material {
             | Self::TileLines { .. }
             | Self::Fills
             | Self::Lines { .. } => Offscreen {
-                colors: &[TargetFormat::Colors],
+                colors: &[ColorFormat::Target(TargetFormat::Colors)],
                 depth: Some(TargetFormat::Depth),
             },
             // A pool's slot alone, a composed page's slot
             // Colors; a viewshed's accumulation: seen and within reach
             Self::RasterReprojection | Self::ComposePage | Self::ViewshedCompare => Offscreen {
-                colors: &[TargetFormat::Colors],
+                colors: &[ColorFormat::Target(TargetFormat::Colors)],
+                depth: None,
+            },
+            Self::Eye { format } | Self::EyeRays { format } => Offscreen {
+                colors: match format {
+                    EyeLayer::Rgba8 => &[ColorFormat::Rgba8],
+                    EyeLayer::Bgra8 => &[ColorFormat::Bgra8],
+                    EyeLayer::Rgba16Float => &[ColorFormat::Rgba16Float],
+                },
                 depth: None,
             },
             _ => Offscreen {
-                colors: &[TargetFormat::Packed, TargetFormat::Packed],
+                colors: &[
+                    ColorFormat::Target(TargetFormat::Packed),
+                    ColorFormat::Target(TargetFormat::Packed),
+                ],
                 depth: Some(TargetFormat::DepthAlone),
             },
         }
@@ -1378,6 +1439,8 @@ impl Material {
                 | Self::SplatsCompose
                 | Self::HeatBlur
                 | Self::DepthCopy
+                | Self::Eye { .. }
+                | Self::EyeRays { .. }
                 | Self::HeatLay
                 | Self::Panorama
                 | Self::Projector
@@ -1426,6 +1489,7 @@ impl Material {
                 cull: false,
             },
             Self::Outline { .. } => one(&OUTLINE_BUFFER, Topology::Triangles),
+            Self::EyeRays { .. } => one(&RAY_BUFFER, Topology::Triangles),
             // A raster mask's rings and boxes: their points, indexed in order
             Self::RasterMask {
                 part: MaskPart::Rings | MaskPart::Box,
@@ -1468,6 +1532,7 @@ impl Material {
             | Self::SplatsCompose
             | Self::HeatBlur
             | Self::DepthCopy
+            | Self::Eye { .. }
             | Self::HeatLay
             | Self::Panorama
             | Self::Projector
@@ -1550,6 +1615,8 @@ impl Material {
                 | Self::NetworkHeat
                 | Self::HeatBlur
                 | Self::DepthCopy
+                | Self::Eye { .. }
+                | Self::EyeRays { .. }
                 | Self::HeatLay
                 | Self::Panorama
                 | Self::Projector
@@ -1599,6 +1666,8 @@ const fn screen_steps(material: Material, pass: Pass) -> &'static [Step] {
         (Material::NetworkHeat, Pass::Offscreen) => &NETWORK_HEAT,
         (Material::HeatBlur, Pass::Offscreen) => &HEAT_BLUR,
         (Material::DepthCopy, Pass::Offscreen) => &DEPTH_COPY,
+        (Material::Eye { .. }, Pass::Offscreen) => &EYE,
+        (Material::EyeRays { .. }, Pass::Offscreen) => &EYE_RAYS,
         (Material::ViewshedCompare, Pass::Offscreen) => &VIEWSHED_COMPARE,
         (Material::ViewshedTint, Pass::Color) => &VIEWSHED_TINT,
         (Material::ViewshedVolume, Pass::Color) => &VIEWSHED_VOLUME,
@@ -1778,6 +1847,12 @@ mod tests {
             Material::HeatBlur,
             Material::HeatLay,
             Material::DepthCopy,
+            Material::Eye {
+                format: EyeLayer::Rgba8,
+            },
+            Material::EyeRays {
+                format: EyeLayer::Bgra8,
+            },
             Material::ViewshedCompare,
             Material::ViewshedTint,
             Material::ViewshedVolume,

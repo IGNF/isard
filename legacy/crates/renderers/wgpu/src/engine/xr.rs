@@ -8,151 +8,38 @@
 
 use crate::engine::Engine;
 use crate::engine::frame::Placing;
-use crate::render::shaders;
+use crate::render::Shared;
 use glam::DMat4;
-use isard_graphic_engine::shaders::Shader;
-use isard_map::camera::eyes::{RAY_VERTEX, eye_view, ray_vertices};
+use isard_graphic_engine::renderer::draw::Pass;
+use isard_graphic_engine::renderer::encode::{Encoding, StencilUse, encode_list};
+use isard_graphic_engine::renderer::immersive::LaidEye;
+use isard_graphic_engine::renderer::material::EyeLayer;
+use isard_map::camera::eyes::{eye_view, ray_vertices};
+use isard_rhi::memory::{Buffer, Image};
+use isard_rhi::wgpu::encode::WgpuPass;
 use wasm_bindgen::prelude::*;
-use wgpu::util::DeviceExt as _;
 
 /// Numbers an eye takes in `renderXrTexture`: its viewport (x, y, width, height, device pixels of the
 /// layer), its projection (OpenGL's depth, -1 to 1) and its view (the inverse of its transform), column major
 const EYE_NUMBERS: usize = 4 + 16 + 16;
-/// What an immersive session draws with: the pipeline laying an eye's texture into the layer's framebuffer, the eye's
-/// texture (made again at another size), the layer's framebuffer as a texture (made again for another one)
+
+/// What an immersive session draws with: the draws laying an eye into the session's layer, the eye's texture (made
+/// again at another size)
+#[derive(Default)]
 pub struct Xr {
-    layout: wgpu::BindGroupLayout,
-    module: wgpu::ShaderModule,
-    /// Laying an eye into a target of each format (the projection layer's)
-    pipelines: Vec<(wgpu::TextureFormat, wgpu::RenderPipeline)>,
-    /// Drawing the controllers' rays over an eye, into a target of each format
-    ray_pipelines: Vec<(wgpu::TextureFormat, wgpu::RenderPipeline)>,
-    sampler: wgpu::Sampler,
-    eye: Option<((u32, u32), wgpu::TextureView)>,
+    laid: LaidEye,
+    eye: Option<((u32, u32), wgpu::TextureView, Image)>,
 }
 
 impl Xr {
-    fn new(device: &wgpu::Device) -> Self {
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("xr eye"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
-            ],
-        });
-        let module = shaders::module(device, &Shader::XrEye);
-        Self {
-            layout,
-            module,
-            pipelines: Vec::new(),
-            ray_pipelines: Vec::new(),
-            sampler: device.create_sampler(&wgpu::SamplerDescriptor {
-                label: Some("xr eye"),
-                mag_filter: wgpu::FilterMode::Linear,
-                min_filter: wgpu::FilterMode::Linear,
-                ..Default::default()
-            }),
-            eye: None,
-        }
-    }
-
-    /// The pipeline laying an eye into a target of `format`
-    fn pipeline(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
-        if let Some((_, pipeline)) = self.pipelines.iter().find(|(f, _)| *f == format) {
-            return pipeline.clone();
-        }
-
-        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("xr eye"),
-            bind_group_layouts: &[Some(&self.layout)],
-            immediate_size: 0,
-        });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("xr eye"),
-            layout: Some(&layout),
-            vertex: wgpu::VertexState {
-                module: &self.module,
-                entry_point: Some("vertex"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &self.module,
-                entry_point: Some("fragment"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(format.into())],
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        });
-
-        self.pipelines.push((format, pipeline.clone()));
-
-        pipeline
-    }
-
-    /// The pipeline drawing the rays (their vertices in clip space, colored) into a target of `format`
-    fn ray_pipeline(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
-        if let Some((_, pipeline)) = self.ray_pipelines.iter().find(|(f, _)| *f == format) {
-            return pipeline.clone();
-        }
-
-        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("xr rays"),
-            bind_group_layouts: &[],
-            immediate_size: 0,
-        });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("xr rays"),
-            layout: Some(&layout),
-            vertex: wgpu::VertexState {
-                module: &self.module,
-                entry_point: Some("ray_vertex"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: (RAY_VERTEX * 4) as u64,
-                    step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4],
-                })],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &self.module,
-                entry_point: Some("ray_fragment"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(format.into())],
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        });
-
-        self.ray_pipelines.push((format, pipeline.clone()));
-
-        pipeline
-    }
-
     /// The eye's texture at `size`, in the canvas's format (the frame's pipelines draw into it)
-    fn eye(&mut self, device: &wgpu::Device, size: (u32, u32), format: wgpu::TextureFormat) -> wgpu::TextureView {
-        if let Some((at, view)) = &self.eye
+    fn eye(
+        &mut self,
+        (device, shared): (&wgpu::Device, &Shared),
+        size: (u32, u32),
+        format: wgpu::TextureFormat,
+    ) -> wgpu::TextureView {
+        if let Some((at, view, _)) = &self.eye
             && *at == size
         {
             return view.clone();
@@ -174,54 +61,37 @@ impl Xr {
                 view_formats: &[],
             })
             .create_view(&wgpu::TextureViewDescriptor::default());
+        let image = shared.memory.keep_view(view.clone());
 
-        self.eye = Some((size, view.clone()));
+        self.eye = Some((size, view.clone(), image));
 
         view
     }
 
-    /// Lays the eye's texture at `viewport` (x, y from the target's top left, width, height) of the target, cleared
-    /// first with `clear`
+    /// Lays the eye drawn at `viewport` (x, y from the target's top left, width, height) of the target, cleared first
+    /// with `clear`, the controllers' `rays` over it. `view`: a view's uniforms (its materials read none)
     fn lay(
         &mut self,
-        (device, encoder): (&wgpu::Device, &mut wgpu::CommandEncoder),
-        (eye, target): (&wgpu::TextureView, &Target),
+        (shared, encoder, view): (&Shared, &mut wgpu::CommandEncoder, &Buffer),
+        target: &Target,
         [x, y, w, h]: [f32; 4],
         rays: &[f32],
-    ) {
-        let (layer, format) = (&target.view, target.format);
-        let pipeline = self.pipeline(device, format);
-        let rays = (!rays.is_empty()).then(|| {
-            let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("xr rays"),
-                contents: bytemuck::cast_slice(rays),
-                usage: wgpu::BufferUsages::VERTEX,
-            });
+    ) -> Result<(), String> {
+        let (size, _, image) = self.eye.as_ref().ok_or("no eye drawn")?;
 
-            (
-                self.ray_pipeline(device, format),
-                buffer,
-                (rays.len() / RAY_VERTEX) as u32,
-            )
-        });
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("xr eye"),
-            layout: &self.layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(eye),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&self.sampler),
-                },
-            ],
-        });
+        self.laid.prepare(&shared.memory, image, target.format, rays);
+
+        let listed = self.laid.listed();
+        let mut pipelines = shared.pipelines.borrow_mut();
+
+        for (material, _) in listed.list.runs() {
+            pipelines.make(&shared.backend, (material, Pass::Offscreen), (1, false))?;
+        }
+
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("xr layer"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: layer,
+                view: &target.view,
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
@@ -237,22 +107,28 @@ impl Xr {
         });
 
         pass.set_viewport(x, y, w, h, 0.0, 1.0);
-        pass.set_pipeline(&pipeline);
-        pass.set_bind_group(0, &group, &[]);
-        pass.draw(0..3, 0..1);
-        // The rays over the eye's map, with no depth: always seen, as a pointer is
-        if let Some((pipeline, buffer, count)) = &rays {
-            pass.set_pipeline(pipeline);
-            pass.set_vertex_buffer(0, buffer.slice(..));
-            pass.draw(0..*count, 0..1);
-        }
+
+        encode_list(
+            &mut WgpuPass::new(&mut pass, None, (&shared.memory, &shared.backend), *size),
+            &mut StencilUse::default(),
+            (listed.list, listed.resources),
+            (
+                Pass::Offscreen,
+                &Encoding {
+                    pipelines: &pipelines,
+                    samples: 1,
+                    clipped: false,
+                    view,
+                },
+            ),
+        )
     }
 }
 
 /// Where an eye is laid: a view of the session's target, its format, whether the pass clears it first
 struct Target {
     view: wgpu::TextureView,
-    format: wgpu::TextureFormat,
+    format: EyeLayer,
     clear: bool,
 }
 
@@ -286,7 +162,7 @@ impl Engine {
             };
             let matrix = |at: usize| DMat4::from_cols_slice(&eye[at..at + 16]);
             let size = (w.max(1.0) as u32, h.max(1.0) as u32);
-            let eye_texture = xr.eye(&device, size, self.gpu.config.format);
+            let eye_texture = xr.eye((&device, &self.shared), size, self.gpu.config.format);
             let view = eye_view(&base, (matrix(4), matrix(20)), placement, h / self.pixel_ratio);
             let rays = ray_vertices((matrix(4), matrix(20)), rays);
 
@@ -303,12 +179,16 @@ impl Engine {
 
             let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
 
-            xr.lay(
-                (&device, &mut encoder),
-                (&eye_texture, &target),
+            let laid = xr.lay(
+                (&self.shared, &mut encoder, &self.view_binding.view.uniforms),
+                &target,
                 [x as f32, y as f32, w as f32, h as f32],
                 &rays,
             );
+
+            if let Err(error) = laid {
+                isard_system::platform::error(&format!("an eye not laid into the session's layer: {error}"));
+            }
             self.gpu.queue.submit([encoder.finish()]);
         }
         (self.map.map.nav.camera.width, self.map.map.nav.camera.height) = (css_width, css_height);
@@ -346,10 +226,10 @@ impl Engine {
             return false;
         };
         // The color formats a projection layer may have
-        let format = match format {
-            "rgba8unorm" => wgpu::TextureFormat::Rgba8Unorm,
-            "bgra8unorm" => wgpu::TextureFormat::Bgra8Unorm,
-            "rgba16float" => wgpu::TextureFormat::Rgba16Float,
+        let (format, eye_layer) = match format {
+            "rgba8unorm" => (wgpu::TextureFormat::Rgba8Unorm, EyeLayer::Rgba8),
+            "bgra8unorm" => (wgpu::TextureFormat::Bgra8Unorm, EyeLayer::Bgra8),
+            "rgba16float" => (wgpu::TextureFormat::Rgba16Float, EyeLayer::Rgba16Float),
             _ => return false,
         };
 
@@ -377,8 +257,7 @@ impl Engine {
             },
             None,
         );
-        let device = self.gpu.device.clone();
-        let mut xr = self.xr.take().unwrap_or_else(|| Xr::new(&device));
+        let mut xr = self.xr.take().unwrap_or_default();
         // Each eye into its layer, cleared by the first eye laid in it
         let target = |k: usize, viewport: [f64; 4]| {
             let layer = *eye_layers.get(k)?;
@@ -393,7 +272,7 @@ impl Engine {
             Some((
                 Target {
                     view,
-                    format,
+                    format: eye_layer,
                     clear: !eye_layers[..k].contains(&layer),
                 },
                 viewport,

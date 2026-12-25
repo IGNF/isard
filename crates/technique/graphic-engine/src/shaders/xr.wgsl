@@ -1,5 +1,5 @@
-@group(0) @binding(0) var eye: texture_2d<f32>;
-@group(0) @binding(1) var eye_sampler: sampler;
+@group(0) @binding(1) var eye: texture_2d<f32>;
+@group(0) @binding(2) var eye_sampler: sampler;
 
 struct Out {
   @builtin(position) position: vec4<f32>,

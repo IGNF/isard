@@ -1033,6 +1033,8 @@ impl Resources for VectorLayer {
             | Material::HeatBlur
             | Material::HeatLay
             | Material::DepthCopy
+            | Material::Eye { .. }
+            | Material::EyeRays { .. }
             | Material::ViewshedCompare
             | Material::ViewshedTint
             | Material::ViewshedVolume

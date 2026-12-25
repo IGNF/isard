@@ -19,6 +19,10 @@ pub enum ColorFormat {
     /// Four channels of 8 bits, normalized (the renderer's picking pass writes a feature's number and its layer's
     /// ordinal in them)
     Rgba8,
+    /// The same, blue first: a headset's layer may be
+    Bgra8,
+    /// Four half floats: a headset's layer may be
+    Rgba16Float,
     /// A target's (`Gpu::target`)
     Target(TargetFormat),
 }
