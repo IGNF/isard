@@ -110,6 +110,69 @@ pub async fn geopackage_tiles(url: String) -> Result<String, JsError> {
     serde_json::to_string(&tables).map_err(|error| failed(error.to_string()))
 }
 
+/// The tables of the `GeoPackage` at `url` (`gpkg://<file>`, absolute), as JSON, in the order the file lists them: each
+/// one's `table`, `dataType`, `identifier`, `description` and `srsId` (null for a table without a CRS)
+///
+/// # Errors
+///
+/// `isard: <url>: …`: not such a URL, or the file could not be read
+#[wasm_bindgen(js_name = geoPackageContents)]
+pub async fn geopackage_contents(url: String) -> Result<String, JsError> {
+    let failed = |error: String| JsError::new(&format!("isard: {url}: {error}"));
+    let contents = archive::geopackage_contents(&Browser::new(None), &url)
+        .await
+        .map_err(failed)?;
+
+    serde_json::to_string(&contents).map_err(|error| failed(error.to_string()))
+}
+
+/// The CRS of id `id` in the `GeoPackage` at `url` (`gpkg://<file>`, absolute), as JSON (`id`, `organization`, `code`,
+/// WKT `definition`); null for one it does not have
+///
+/// # Errors
+///
+/// `isard: <url>: …`: not such a URL, or the file could not be read
+#[wasm_bindgen(js_name = geoPackageSrs)]
+pub async fn geopackage_srs(url: String, id: f64) -> Result<String, JsError> {
+    let failed = |error: String| JsError::new(&format!("isard: {url}: {error}"));
+    let srs = archive::geopackage_srs(&Browser::new(None), &url, id as i64)
+        .await
+        .map_err(failed)?;
+
+    serde_json::to_string(&srs).map_err(|error| failed(error.to_string()))
+}
+
+/// The features of the table `table` of the `GeoPackage` at `url` (`gpkg://<file>`, absolute): its CRS as JSON (`srs`, as
+/// `geoPackageSrs` gives it), each one's geometry in flat arrays, in that CRS (`shapes`, `positions`, `heights`:
+/// `isard_data`'s `MixedGeometries`), and their `properties`, a JSON array of an object each
+///
+/// # Errors
+///
+/// `isard: <url>: …`: not such a URL, the file could not be read, or has no such table
+#[wasm_bindgen(
+    js_name = geoPackageFeatures,
+    unchecked_return_type = "{ srs: string; shapes: Uint32Array; positions: Float64Array; heights: Float64Array; properties: string }"
+)]
+pub async fn geopackage_features(url: String, table: String) -> Result<JsValue, JsError> {
+    let failed = |error: String| JsError::new(&format!("isard: {url}: {error}"));
+    let read = archive::geopackage_features(&Browser::new(None), &url, &table)
+        .await
+        .map_err(failed)?;
+    let srs = serde_json::to_string(&read.srs).map_err(|error| failed(error.to_string()))?;
+    let geometries = &read.geometries;
+
+    object(&[
+        ("srs", srs.into()),
+        ("shapes", js_sys::Uint32Array::from(&geometries.shapes[..]).into()),
+        (
+            "positions",
+            js_sys::Float64Array::from(&geometries.positions[..]).into(),
+        ),
+        ("heights", js_sys::Float64Array::from(&geometries.heights[..]).into()),
+        ("properties", read.properties.as_str().into()),
+    ])
+}
+
 /// An object of the fields given
 fn object(fields: &[(&str, JsValue)]) -> Result<JsValue, JsError> {
     let object = js_sys::Object::new();

@@ -10,7 +10,6 @@
  */
 
 import { type ApplicationCrs, type Crs, inverseMany } from '../geodesy/geodesy.api.ts';
-import { isExpression } from '../style/vectorstyle.ts';
 import { latitude, longitude, mercatorX, mercatorY } from '../util/geo.ts';
 import type { Feature, Geometry, Position, Properties } from '../util/geojson.ts';
 import { reproject } from './reproject.ts';
@@ -154,10 +153,6 @@ export class FeatureColumns<P = Properties> implements FeatureRows<P> {
     return { type: 'Feature', geometry: geometryOf(this.geometry, index), properties: this.properties(index) };
   }
 }
-
-/** Whether a style value depends on the feature: a function or an expression of its properties */
-export const perFeature = (...values: unknown[]): boolean =>
-  values.some((value) => typeof value === 'function' || isExpression(value));
 
 // ── From GeoJSON ──
 
