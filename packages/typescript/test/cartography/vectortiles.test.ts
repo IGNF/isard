@@ -383,6 +383,9 @@ describe('vectors', () => {
     answer(asked()[0]?.id ?? 0, { vectors: cut(1) });
     await flush();
     expect(calls.filter(([n]) => n === 'vectorTileArrived').length).toBe(1);
+    // The labels alone sent to the engine, not the style again (its tiles would be cut again)
+    expect(calls.filter(([n]) => n === 'setVectorTileLayer').length).toBe(1);
+    expect(calls.find(([n]) => n === 'setVectorTileLabelStyle')?.[1]).toEqual([7, '{}']);
     tiles.remove();
   });
 

@@ -119,6 +119,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A vector basemap's fills and lines no longer wait for the style's sprites: its tiles are asked at once, its labels
+  given to the layer once their icons are loaded and brought by a labels task of each tile, without cutting it again
+  (as MapLibre asks its tiles before the sprite is in). Only the tiles that show a pattern wait for the sprites. The
+  map is not idle until the labels are there. The same natively.
+
 - A pick at a point (`pickFeature`, `pick`, `'hoverfeature'`) answers what is drawn there: lines, circles and a
   network's edges are no longer drawn 8 pixels wider in the picking pass, so a point 4 pixels beside a thin line no
   longer picks it (MapLibre's `queryRenderedFeatures` tests a point against the drawn width). A tolerance is the pick's

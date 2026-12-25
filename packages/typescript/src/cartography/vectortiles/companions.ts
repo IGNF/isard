@@ -54,7 +54,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   private readonly buildings: Tiles3dLayer | undefined;
   /** The style layers drawn, and the source they are cut from */
   private readonly base: Promise<{ tiles: string; maxzoom: number; layers: StyleLayer[] }>;
-  /** The style's sprites among the map's icons, if a layer drawn has a pattern: waited for before the first tiles */
+  /** The style's sprites among the map's icons, if a layer drawn has a pattern: waited for by the tiles that show some */
   private readonly sprites: Promise<void>;
   /** Resolved once the style is loaded and sent to the engine */
   private readonly loaded: Promise<void>;
@@ -212,8 +212,6 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
 
     this.inFlight.set(id, controller);
     try {
-      await this.sprites;
-
       const [z, x, y] = source;
       const covered = await this.coveredOver(source);
       const work: BasemapWork = {
@@ -226,6 +224,9 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
       // The worker reports its own failures (a download, a trap of its module)
       const answer = await this.context.request(z, x, y, work, controller.signal).catch(() => undefined);
 
+      // Its patterns' images given to the engine before it (as MapLibre's tiles wait for the images they show); a tile
+      // without patterns does not wait for the sprites
+      if (answer && 'vectors' in answer && answer.vectors.patterns.length > 0) await this.sprites;
       if (controller.signal.aborted) return;
       if (!answer || !('vectors' in answer)) {
         this.vector.tileFailed(id);

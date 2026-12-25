@@ -4039,6 +4039,117 @@ fn vector_tile_tasks() {
     );
 }
 
+/// The labels of a vector tile layer's style come after it (their sprites loaded meanwhile), a tile drawn and others in
+/// flight: none cut again, each asked its labels once, alone; other labels in their place cut every tile again
+#[test]
+fn a_vector_tile_layer_s_labels_come_after_its_tiles() {
+    use isard_layers::vector_tiles::task::{self, TaskStyle, VectorTileTask};
+
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let layers = r##"[{"id":"bg","type":"background","paint":{"background-color":"#336699"}}]"##;
+    let source = ("https://tiles.test/{z}/{x}/{y}.pbf", 14);
+    let roofs = isard_layers::city::RoofMode::Data;
+    let labels = |roofs: bool| format!(r#"{{"glyphs":"","roofs":{roofs},"layers":[]}}"#);
+    let style = TaskStyle::read(TaskStyle::to_json(layers, source.0, source.1, roofs).as_bytes()).expect("a style");
+    let labelled = TaskStyle::with_labels(&TaskStyle::to_json(layers, source.0, source.1, roofs), "[]", "", false);
+    let labelled = TaskStyle::read(labelled.as_bytes()).expect("a style with labels");
+    let result = |t: &isard_system::Task| {
+        let task = VectorTileTask::from_bytes(&t.input).expect("a vector tile task");
+        let style = if task.labels_alone { &labelled } else { &style };
+        let (packed, _) = task::run((style, task.version), &task, &[], &[]).expect("a tile");
+
+        (t.id, Ok(packed.into_boxed_slice()))
+    };
+    let tasks = HeldTasks::default();
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let symbols = engine.add_symbols().expect("a symbol layer");
+    let layer = VectorTileLayer::new(layers, &[], source, roofs).expect("a style");
+
+    engine.vector_tiles().set_vector_tile_tasks(id, Box::new(tasks.clone()));
+    engine
+        .vector_tiles()
+        .set_vector_tile_layer(id, layer)
+        .expect("its style");
+    engine.set_vector_tile_loading(id, 0, 14, f64::INFINITY);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
+
+    let start = std::time::Instant::now();
+
+    while tasks.started.borrow().is_empty() && start.elapsed().as_secs_f64() < 5.0 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        run_tasks();
+        engine.render();
+    }
+
+    let cuts = std::mem::take(&mut *tasks.started.borrow_mut());
+
+    assert!(cuts.len() > 1, "several tiles in view asked of the tasks");
+
+    // One tile drawn, the others in flight when the labels come
+    tasks.finished.borrow_mut().push(result(&cuts[0]));
+    engine.render();
+    engine.vector_tiles().set_vector_tile_label_style(id, labels(false));
+    engine.vector_tiles().set_vector_tile_labels(id, symbols, "s/");
+    engine.render();
+    tasks.finished.borrow_mut().extend(cuts[1..].iter().map(result));
+
+    // Every task started from then on, its result given back at the next frame
+    let mut asked = Vec::new();
+
+    for _ in 0..4 * cuts.len() {
+        engine.render();
+
+        let started = std::mem::take(&mut *tasks.started.borrow_mut());
+
+        tasks.finished.borrow_mut().extend(started.iter().map(result));
+        asked.extend(started);
+    }
+
+    let mut tiles: Vec<u64> = asked
+        .iter()
+        .map(|t| {
+            let task = VectorTileTask::from_bytes(&t.input).expect("a vector tile task");
+
+            assert!(task.labels_alone, "no tile cut or restyled again for its labels");
+
+            task.key
+        })
+        .collect();
+    let count = tiles.len();
+
+    tiles.sort_unstable();
+    tiles.dedup();
+    assert!(count > 0, "the labels asked");
+    assert_eq!(tiles.len(), count, "each tile's labels asked once");
+    assert_eq!(engine.vector_tiles_drawn(id).len(), cuts.len());
+    assert!(!engine.vector_tiles().vector_tiles_loading());
+
+    // Other labels: every tile cut again
+    engine.vector_tiles().set_vector_tile_label_style(id, labels(true));
+    for _ in 0..3 {
+        engine.render();
+    }
+
+    let started = std::mem::take(&mut *tasks.started.borrow_mut());
+    let cut_again = started
+        .iter()
+        .filter(|t| {
+            !VectorTileTask::from_bytes(&t.input)
+                .expect("a vector tile task")
+                .labels_alone
+        })
+        .count();
+
+    assert_eq!(cut_again, cuts.len(), "other labels cut the tiles again");
+}
+
 /// A vector tile in flight while the application restyles the layer: its result, cut under the style before, installed
 /// as it comes, then restyled once by a task of its styles alone under the style's new version (`asked_under`)
 #[test]

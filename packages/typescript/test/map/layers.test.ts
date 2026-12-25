@@ -286,10 +286,11 @@ describe('layers', () => {
     const settled = () => new Promise((r) => setTimeout(r, 20));
 
     await settled();
-    // One engine layer streams the tiles for both: its style sent with the labels, shown by the symbol layer
+    // One engine layer streams the tiles for both: its labels given after its style, shown by the symbol layer
     expect(engine.args('addVectorTiles').length).toBe(1);
     expect(engine.last('setVectorTileLayer')?.[0]).toBe(ground.id);
-    expect(engine.last('setVectorTileLayer')?.[6]).toBeString();
+    expect(engine.args('setVectorTileLayer').length).toBe(1);
+    expect(engine.last('setVectorTileLabelStyle')).toEqual([ground.id, expect.any(String)]);
     expect(engine.last('setVectorTileLabels')?.slice(0, 2)).toEqual([ground.id, labels.id]);
 
     // The vector layer removed, the labels keep: a layer of tiles of their own

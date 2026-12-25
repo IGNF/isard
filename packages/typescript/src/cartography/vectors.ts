@@ -215,7 +215,10 @@ export abstract class VectorLayerBase extends Layer {
    * labels: its tiles stay, a labels task of each brings its labels; labels replacing others: its tiles cut again */
   setLabels(style: string, symbols: Layer, spritePrefix: string): void {
     this.labels = { style, symbols, spritePrefix };
-    if (this.id >= 0) this.sendStyle(this.map.engine, this.id);
+    if (this.styleSent()) {
+      this.map.engine.setVectorTileLabelStyle(this.id, style);
+      this.linkLabels(this.map.engine, this.id);
+    }
     this.map.requestRender();
   }
 

@@ -71,12 +71,12 @@ pub struct VectorLayer {
     style: SharedStyle,
     /// The style's sprites for its labels' icons, once a thread loaded them (`load_style_sprites`)
     sprites: Arc<OnceLock<Vec<Sprite>>>,
-    /// Its sprites asked of that thread
-    sprites_asked: bool,
     /// What the sprites are fetched through, and how their thread wakes the window's
     network: (Arc<Shared>, Wake),
     /// The style given to the engine (its tasks wait for it)
     styled: bool,
+    /// Its labels given to the engine, after its style, once their sprites are loaded
+    labelled: bool,
     /// Tiles on their way at the last update, or the style still loading
     loading: bool,
 }
@@ -140,43 +140,46 @@ impl VectorLayer {
             tasks: Some(Box::new(threads)),
             style: style.clone(),
             sprites: Arc::default(),
-            sprites_asked: false,
             network,
             styled: false,
+            labelled: false,
             loading: true,
         })
     }
 
-    /// Once a frame, before it is drawn: the style given to the engine once loaded (with labels: once its sprites are
-    /// loaded too, asked at the screen's density), its tiles streamed from then on. Whether tiles are still on their way
+    /// Once a frame, before it is drawn: the style given to the engine once loaded, its tiles streamed from then on, then
+    /// its labels once its sprites are loaded too (asked at the screen's density): its fills and lines do not wait for
+    /// them. Whether tiles or labels are still on their way
     pub fn update(&mut self, engine: &mut impl MapTarget) -> bool {
         let style = self.style.clone();
-        let sprites = self.sprites.clone();
 
         if !self.styled
             && let Some(loaded) = style.get()
         {
-            if self.symbols.is_some() && !self.sprites_asked {
-                self.sprites_asked = true;
+            self.styled = true;
+            if self.symbols.is_some() {
                 self.load_style_sprites(loaded.as_ref(), engine.pixel_ratio() > 1.0);
             }
-
-            let sprites = if self.symbols.is_some() {
-                sprites.get()
-            } else {
-                Some(&Vec::new())
-            };
-
-            if let Some(sprites) = sprites {
-                self.styled = true;
-                if let Some(loaded) = loaded.as_ref()
-                    && let Err(error) = self.set_style(engine, loaded, sprites)
-                {
-                    eprintln!("isard: the vector layer's style: {error}");
-                }
+            if let Some(loaded) = loaded
+                && let Err(error) = self.set_style(engine, loaded)
+            {
+                eprintln!("isard: the vector layer's style: {error}");
             }
         }
-        self.loading = self.style.get().is_none() || engine.vector_tiles().vector_tiles_loading();
+
+        let sprites = self.sprites.clone();
+
+        if !self.labelled
+            && let (Some(symbols), Some(loaded), Some(sprites)) = (self.symbols, style.get(), sprites.get())
+        {
+            self.labelled = true;
+            if let Some(loaded) = loaded {
+                self.set_labels(engine, symbols, (loaded, sprites));
+            }
+        }
+        self.loading = style.get().is_none()
+            || (self.symbols.is_some() && !self.labelled)
+            || engine.vector_tiles().vector_tiles_loading();
 
         self.loading
     }
@@ -205,40 +208,35 @@ impl VectorLayer {
     }
 
     /// The style layers its options keep given to the engine with its threads, its tiles streamed from their first
-    /// level (as the page's layer: its tasks, its style, then its loading); with labels, the style's `sprites` given
-    /// to the engine first, their images named after this layer
-    fn set_style(
-        &mut self,
-        engine: &mut impl MapTarget,
-        loaded: &LoadedStyle,
-        sprites: &[Sprite],
-    ) -> Result<(), String> {
-        let mut layer = VectorTileLayer::of_style(loaded, self.options.layers, self.options.roofs)?;
-        let first_level = layer.first_level();
-        let sprite_prefix = format!("{}/", self.id);
-
-        if self.symbols.is_some() {
-            layer = layer.with_style_labels(loaded, |_| true, sprites, true);
-
-            for sprite in sprites {
-                engine.vector_tiles().add_sprite(&sprite_prefix, sprite.clone());
-            }
-        }
-
-        if let Some(tasks) = self.tasks.take() {
-            engine.vector_tiles().set_vector_tile_tasks(self.id, tasks);
-        }
-
-        let source = VectorTileSource::new(first_level, loaded.max_zoom);
+    /// level (as the page's layer: its tasks, its style, then its loading)
+    fn set_style(&mut self, engine: &mut impl MapTarget, loaded: &LoadedStyle) -> Result<(), String> {
+        let layer = VectorTileLayer::of_style(loaded, self.options.layers, self.options.roofs)?;
+        let source = VectorTileSource::new(layer.first_level(), loaded.max_zoom);
         let map = engine.vector_tiles();
 
+        if let Some(tasks) = self.tasks.take() {
+            map.set_vector_tile_tasks(self.id, tasks);
+        }
         map.set_vector_tile_layer(self.id, layer)?;
         map.set_vector_tile_loading(self.id, source, f64::INFINITY);
-        if let Some(symbols) = self.symbols {
-            map.set_vector_tile_labels(self.id, symbols, &sprite_prefix);
-        }
 
         Ok(())
+    }
+
+    /// The labels of the style `loaded` given to the engine, shown in the symbol layer `symbols`: its `sprites` first,
+    /// their images named after this layer
+    fn set_labels(&self, engine: &mut impl MapTarget, symbols: u32, (loaded, sprites): (&LoadedStyle, &[Sprite])) {
+        let map = engine.vector_tiles();
+        let sprite_prefix = format!("{}/", self.id);
+
+        for sprite in sprites {
+            map.add_sprite(&sprite_prefix, sprite.clone());
+        }
+        map.set_vector_tile_label_style(
+            self.id,
+            VectorTileLayer::labels_of_style(loaded, |_| true, sprites, true),
+        );
+        map.set_vector_tile_labels(self.id, symbols, &sprite_prefix);
     }
 
     /// Whether tiles were on their way at the last update

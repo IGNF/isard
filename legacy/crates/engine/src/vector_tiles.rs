@@ -211,12 +211,17 @@ pub trait VectorTileMap {
 
     /// The style of vector tile layer `id` (`isard_layers::vector_tiles::layer`): the rules its style layers are drawn
     /// by, broadcast to its tasks, the tiles asked from now on cut under it; a style replacing another, its tiles are
-    /// cut again, unless it only gives labels to the one before (the tiles kept, their labels asked alone)
+    /// cut again
     ///
     /// # Errors
     ///
     /// A style layer is not drawn as vectors
     fn set_vector_tile_layer(&mut self, id: u32, layer: VectorTileLayer) -> Result<(), String>;
+
+    /// The labels of the style vector tile layer `id` has (`VectorTileLayer::with_labels`), come after it (their sprites
+    /// loaded meanwhile): its tiles stay, a labels task of each brings its labels; in place of other labels, its tiles
+    /// are cut again. Nothing before its style is set
+    fn set_vector_tile_label_style(&mut self, id: u32, labels: String);
 
     /// Property `name` of `group` of style layer `layer` of vector tile layer `id` set to `value` (`null`: its
     /// default), as MapLibre's `setPaintProperty` and `setLayoutProperty`: its rules changed, then, as the change asks
@@ -293,16 +298,8 @@ impl<L: Layer + ?Sized, C> VectorTileMap for Map<L, C> {
     }
 
     fn set_vector_tile_layer(&mut self, id: u32, layer: VectorTileLayer) -> Result<(), String> {
-        // The labels of the same style the engine before kept (after a GPU loss), at their places in the atlases moved
-        // with them
         if let Some(labels) = layer.labels() {
-            let moved = self.moved_labels.iter().position(|(style, _)| style == labels);
-            let entry = self.vector_labels.entry(id).or_default();
-
-            if let Some(at) = moved {
-                entry.tiles = self.moved_labels.swap_remove(at).1;
-            }
-            entry.tiles.set_zooms(labels);
+            self.show_labels_of(id, labels);
         } else {
             // Its labels taken away (their symbol layer removed, the layer kept): no labels asked of its tasks any more
             self.vector_labels.remove(&id);
@@ -312,15 +309,30 @@ impl<L: Layer + ?Sized, C> VectorTileMap for Map<L, C> {
             return Ok(());
         };
 
-        // Labels given to the style it had: nothing cut again, a labels task of each tile brings them
-        let (rules, recut) = tasks.set_layer(layer)?;
+        let (rules, replaced) = tasks.set_layer(layer)?;
 
         self.set_vector_style_layers(id, rules);
-        if recut {
+        if replaced {
             self.forget_vector_tiles(id, true);
         }
 
         Ok(())
+    }
+
+    fn set_vector_tile_label_style(&mut self, id: u32, labels: String) {
+        let Some(tasks) = self
+            .vector_tasks
+            .get_mut(&id)
+            .filter(|tasks| tasks.max_zoom().is_some())
+        else {
+            return;
+        };
+        let replaced = tasks.set_labels(labels.clone());
+
+        self.show_labels_of(id, &labels);
+        if replaced {
+            self.forget_vector_tiles(id, true);
+        }
     }
 
     fn set_vector_property(&mut self, id: u32, property: (Group, &str, &str), value: Json) -> Result<(), String> {
@@ -383,6 +395,19 @@ impl<L: Layer + ?Sized, C> VectorTileMap for Map<L, C> {
 }
 
 impl<L: Layer + ?Sized, C> Map<L, C> {
+    /// The tiles' labels of vector tile layer `id` shown by the zoom ranges of the style layers of `labels`
+    /// (`VectorTileLayer::with_labels`); those of the same style the engine before kept (after a GPU loss) taken, at
+    /// their places in the atlases moved with them
+    fn show_labels_of(&mut self, id: u32, labels: &str) {
+        let moved = self.moved_labels.iter().position(|(style, _)| style == labels);
+        let entry = self.vector_labels.entry(id).or_default();
+
+        if let Some(at) = moved {
+            entry.tiles = self.moved_labels.swap_remove(at).1;
+        }
+        entry.tiles.set_zooms(labels);
+    }
+
     /// The frame's last step for the vector tiles: hands the work of the last frames to each vector tile layer's
     /// tasks (`VectorTileTasks::dispatch`); the tasks of the layers removed go with them
     pub fn dispatch_vector_tile_tasks(&mut self) {
@@ -626,8 +651,11 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
                     layer.streaming.show_loaded();
                     layer.show_drawn(self.frame);
                 }
-                if let (Some((key, source, labels)), Some(kept)) = (labels, self.vector_labels.get_mut(&id)) {
-                    kept.tiles.insert(key, source, labels);
+                if let (Some((key, labels)), Some(kept)) = (labels, self.vector_labels.get_mut(&id)) {
+                    match labels {
+                        Some((source, labels)) => kept.tiles.insert(key, source, labels),
+                        None => kept.tiles.cut_without_labels(key),
+                    }
                 }
             }
             Ok(Installed::Dropped) => {}
@@ -642,26 +670,23 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
     }
 
     /// The labels of `tile`, tile `node` of vector tile layer `id`, if the layer has some, their glyphs and icons placed
-    /// in the atlases: the tile's key, its source tile's and its labels. None for a tile restyled (its labels kept) or
-    /// come without its labels (`Packed::labels_later`)
+    /// in the atlases: the tile's key, then its source tile's and its labels, None come without them
+    /// (`Packed::labels_later`: a labels task of the tile brings them). None for a tile restyled (its labels kept)
     fn arrived_labels(
         &mut self,
         id: u32,
         node: u32,
         tile: &ArrivedTile,
-    ) -> Option<(u64, u64, isard_layers::labels::tile::TileLabels)> {
+    ) -> Option<(u64, Option<(u64, isard_layers::labels::tile::TileLabels)>)> {
         self.vector_labels.get(&id)?;
 
-        // Come without them (their glyphs still downloading, or cut before the layer had labels): missing, a labels
-        // task of the tile brings them
+        let key = self.layers.scene_layer::<VectorLayer>(id)?.streaming.tree().key(node);
+
         if Packed::read(&tile.packed).ok()?.labels_later {
-            return None;
+            return Some((key, None));
         }
 
-        let key = self.layers.scene_layer::<VectorLayer>(id)?.streaming.tree().key(node);
-        let (source, labels) = self.placed_labels(id, tile)?;
-
-        Some((key, source, labels))
+        Some((key, Some(self.placed_labels(id, tile)?)))
     }
 
     /// The labels `tile` carries, their glyphs and icons placed in the atlases, with the key of its source tile; None for

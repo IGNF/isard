@@ -357,7 +357,7 @@ export class VectorTiles {
     map.keepOnTop(symbols);
     context.layers.push(symbols);
 
-    // Its icons from its sprites, given to the engine before the first tiles; with the buildings: a label in one
+    // Its icons from its sprites, given to the engine before its labels; with the buildings: a label in one
     // stands on its roof
     const ready = context.ready.then(async ({ style }) => {
       const icons = style.layers.some((l) => l.type === 'symbol' && l.layout?.['icon-image'] !== undefined);
@@ -415,8 +415,10 @@ export class VectorTiles {
       }
       tiles.setLabels(JSON.stringify({ ...style, roofs: raised }), symbols, context.iconPrefix);
     };
+    // The map not idle before its labels are given to its tiles (as MapLibre's waits for the style's sprite)
     const refresh = () => {
-      follow()
+      map
+        .track(follow())
         .catch(() => undefined)
         .finally(given);
     };
