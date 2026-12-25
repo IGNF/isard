@@ -1102,7 +1102,6 @@ dependencies = [
 name = "isard-engine"
 version = "2.38.1"
 dependencies = [
- "criterion",
  "futures-util",
  "glam",
  "isard-analysis",
@@ -1114,7 +1113,6 @@ dependencies = [
  "isard-rhi",
  "isard-system",
  "js-sys",
- "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

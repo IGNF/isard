@@ -59,26 +59,16 @@ pub struct Map<L: ?Sized, H: RasterHost, C> {
     /// The glyph ranges its GeoJSON symbol layers' texts are shaped with, as its host fetched them
     /// (`isard_layers::labels::features`)
     pub fonts: isard_layers::labels::tile::Fonts,
-    /// The streaming of its vector tile layers' tiles, by layer id (`set_vector_tile_loading`)
-    pub vector_tiles: std::collections::BTreeMap<u32, crate::vector_tiles::VectorTileStream>,
-    /// The vector tiles come from their tasks (layer, node), waiting for their upload, the first come first
-    /// (`upload_next_vector_tile`, the frame's upload step)
-    pub arrived_vector_tiles: std::collections::VecDeque<(u32, u32, crate::api::ArrivedTile)>,
-    /// Where each vector tile layer's tiles are prepared (the page's workers, native threads) and their style
-    pub vector_tasks: std::collections::BTreeMap<u32, isard_layers::vector_tiles::layer::VectorTileTasks>,
-    /// The labels of the vector tile layers that have some, by layer id: the symbol layer they show in, each tile's
-    /// labels placed in the atlases (`set_vector_tile_labels`, `show_vector_tile_labels`)
-    pub vector_labels: std::collections::BTreeMap<u32, crate::vector_tiles::VectorTileLabels>,
-    /// The tiles' labels of the engine this one replaces, by the labels' style (`take_tile_labels`): a layer of the same
-    /// labels takes them (`set_vector_tile_layer`)
-    pub moved_labels: Vec<(String, isard_layers::labels::layer::TiledLabels)>,
+    /// The loading of its vector tile layers: their streams, their tasks, their labels, the tiles come and waiting for
+    /// their upload
+    pub vector_tiles: isard_layers::vector_tiles::loading::VectorTileLoading,
     /// Where its model layers' files are loaded (the page's decoding workers, native threads), by layer id
     pub model_files: isard_layers::city::models::file::ModelFiles,
     /// The things placed in vector tiles around the view (trees, lamps, furniture), by the first of the model layers
     /// they fill (all of them, in the order of `PlacedOptions::model_layers`)
     pub placed: std::collections::BTreeMap<u32, (Vec<u32>, isard_layers::city::placed::layer::PlacedLayer)>,
-    /// The WFS followed as the camera moves (`followWfs`), by id (`add_follow`)
-    pub follows: std::collections::BTreeMap<u32, isard_layers::feature_layers::follow::Follow>,
+    /// The WFS followed as the camera moves (`followWfs`), by id
+    pub follows: isard_layers::feature_layers::follow::Follows,
     /// Where its 3D Tiles layers' contents are downloaded and decoded (`set_tiles3d_tasks`), shared by those layers
     pub tiles3d_tasks: std::rc::Rc<std::cell::RefCell<isard_system::HostedTasks>>,
     /// Where its point clouds' contents are downloaded and decoded (`set_point_cloud_tasks`), shared by those layers
@@ -172,14 +162,10 @@ impl<L: ?Sized, H: RasterHost, C> Default for Map<L, H, C> {
             atlases: isard_graphic_engine::renderer::glyph_atlas::Atlases::default(),
             sprites: isard_layers::maplibre_style::sprites::Sprites::default(),
             fonts: isard_layers::labels::tile::Fonts::default(),
-            vector_tiles: std::collections::BTreeMap::new(),
-            arrived_vector_tiles: std::collections::VecDeque::new(),
-            vector_tasks: std::collections::BTreeMap::new(),
-            vector_labels: std::collections::BTreeMap::new(),
-            moved_labels: Vec::new(),
+            vector_tiles: isard_layers::vector_tiles::loading::VectorTileLoading::default(),
             model_files: isard_layers::city::models::file::ModelFiles::default(),
             placed: std::collections::BTreeMap::new(),
-            follows: std::collections::BTreeMap::new(),
+            follows: isard_layers::feature_layers::follow::Follows::default(),
             tiles3d_tasks: std::rc::Rc::default(),
             point_cloud_tasks: std::rc::Rc::default(),
             street_wind_tasks: isard_system::HostedTasks::default(),
@@ -340,12 +326,6 @@ pub fn layers_budget<L: Layer + ?Sized, H: RasterHost, C: 'static>(
 
 /// What the engine reads of its layers besides their order: the scene's layers by what they are
 pub trait LayerSlots<L: ?Sized> {
-    /// The scene's layer of this id if it is a `T` (`Layer::scene_mut`: the backend's layer being it or wrapping it)
-    fn scene_layer_mut<T: 'static>(&mut self, id: u32) -> Option<&mut T>;
-
-    /// The scene's layer of this id if it is a `T`, to read
-    fn scene_layer<T: 'static>(&self, id: u32) -> Option<&T>;
-
     /// The scene's layers with their ids, in their drawing order, to change
     fn scene_layers_mut(&mut self) -> impl DoubleEndedIterator<Item = (u32, &mut dyn std::any::Any)>;
 
@@ -359,18 +339,6 @@ pub trait LayerSlots<L: ?Sized> {
 }
 
 impl<L: Layer + ?Sized> LayerSlots<L> for Layers<L> {
-    fn scene_layer_mut<T: 'static>(&mut self, id: u32) -> Option<&mut T> {
-        let (_, layer) = self.iter_mut().find(|(i, _)| *i == id)?;
-
-        layer.scene_mut()?.downcast_mut()
-    }
-
-    fn scene_layer<T: 'static>(&self, id: u32) -> Option<&T> {
-        let (_, layer) = self.iter().find(|(i, _)| *i == id)?;
-
-        layer.scene()?.downcast_ref()
-    }
-
     fn scene_layers_mut(&mut self) -> impl DoubleEndedIterator<Item = (u32, &mut dyn std::any::Any)> {
         self.iter_mut().filter_map(|(id, layer)| Some((id, layer.scene_mut()?)))
     }

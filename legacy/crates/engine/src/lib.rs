@@ -6,6 +6,4 @@
 pub mod api;
 pub mod layer;
 pub mod map;
-pub mod point_clouds;
 mod vector_masks;
-pub mod vector_tiles;

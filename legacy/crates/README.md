@@ -11,7 +11,7 @@ the two sides work together. The same domain computations also run natively, bef
 ([`apps/tools`](../../apps/tools/), outside `legacy/`).
 
 **Crates follow the layers, folders follow the trades.** Cargo enforces dependencies only between crates, so the
-boundaries that must hold for years are crate boundaries: the pure computation (`core`), the scene without a GPU (`scene`: the layers' state and draw lists),
+boundaries that must hold for years are crate boundaries: the pure computation (`core`), the layers without a GPU (the target's `crates/domain/layers`: their state and draw lists),
 the map without a GPU (`engine`: its camera's moves, its layers and their loading within budgets, its host behind ports),
 the renderer on wgpu (`renderers/wgpu`: the only one here that knows the GPU, drawing the scene's lists). Within a crate, each trade has a folder named as it
 is in the engine and in the SDK (`core/src/cartography/`, `core/src/city/`…). A trade gets a crate of its own only
@@ -24,7 +24,6 @@ flowchart TB
   subgraph base["The map: every page loads it"]
     engine["<b>renderers/wgpu</b><br/>the renderer: WebGPU"]
     map["<b>engine</b><br/>the map without a GPU:<br/>camera moves, layers, budgets, host ports"]
-    scene["<b>scene</b><br/>the layers' state and draw lists,<br/>the frame's graph"]
     core["<b>core</b><br/>the base: camera, views, tiles in view,<br/>raster pool, draw list, geometry, styles<br/>the trades: cartography, relief, city,<br/>analysis, imagery"]
   end
   geodesy["<b>geodesy</b><br/>ellipsoids, geoid, projections,<br/>convergence, ECEF and ENU"]
@@ -34,8 +33,7 @@ flowchart TB
     weather["<b>weather</b><br/>GRIB2 and NetCDF → grids,<br/>the flow layers' particles"]
   end
   engine --> map
-  map --> scene
-  scene --> core
+  map --> core
   engine --> core
   engine --> weather
   engine --> tiles3d
@@ -52,14 +50,13 @@ flowchart TB
 | [`geodesy`](../../crates/domain/geodesy/)                   | `isard-geodesy`     | the domain computations: the bodies' ellipsoids, ECEF and east-north-up frames, the French geoid, the built-in projections forward and inverse with their convergence and scale factor, attitudes turned to true north; the SDK's built-in CRSs through its module (`bindings/geodesy`) | no                 |
 | [`renderers/wgpu`](renderers/wgpu/)     | `isard-wgpu`        | the engine exported to JavaScript, on wgpu (WebGPU): the ground, the layers, the passes, picking                                                                                                                                                                                      | yes                |
 | [`engine`](engine/)                     | `isard-engine`      | the map without a GPU, which every renderer drives: its camera and how it moves, its layers and their loading within the GPU's and the cache's budgets, the frame prepared in its order; a raster source's requests through its host (`isard_layers::xyz::host`)                 | through wgpu       |
-| [`scene`](scene/)                       | `isard-scene`       | what is left of the former scene (#529): the vector tiles' layer, its draw lists (slice 15)                                                                                                                                                             | no                 |
 
 `geodesy` depends on nothing of the others; the others on it for the domain; `weather`, `tiles3d` and `lidar` on
-`core`; `scene` on them; `engine` on `scene`; `renderers/wgpu` on `scene` and `engine`. Nothing
+`core`; `engine` on them; `renderers/wgpu` on `engine`. Nothing
 depends on a renderer but the native application (`apps/native`, outside `legacy/crates/`: an application, not
 a layer), which opens the map in a window. Three classes, checked by `bun run lint` (`scripts/lint/dependency-rule.ts`):
 
-- **pure**: `geodesy`, `core`, `scene`, `tiles3d`, `lidar`, `weather`: no GPU, no browser, no I/O (but behind the
+- **pure**: `geodesy`, `core`, `tiles3d`, `lidar`, `weather`: no GPU, no browser, no I/O (but behind the
   features building their WebAssembly module), tested natively;
 - **without a GPU**: `engine`, generic over the host of its raster sources (`isard_layers::xyz::host::RasterHost`: the
   browser's in `renderers/wgpu`, the native one `isard_layers::xyz::native`);
@@ -70,7 +67,7 @@ a layer), which opens the map in a window. Three classes, checked by `bun run li
 
 ## The base and the crates loaded apart
 
-The map itself is `core` (where things are and what the GPU gets from them), `scene` and `engine` (the layers and the
+The map itself is `core` (where things are and what the GPU gets from them) and `engine` (the layers and the
 map, without a GPU), and `renderers/wgpu`, which draws them. Every page loads them, as `isard_webgpu_bg.wasm`.
 
 The three others each read a family of formats, and are loaded apart: their decoding runs in the workers, from a
@@ -140,7 +137,7 @@ loads, not where it is built from.
 
 | I want to…                                        | Look in                                                                                                                                                                                                                                                                            |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| draw a new layer over the ground                  | its state and draw lists in `scene/src/<trade>/` (the target's in `crates/domain/layers`, as `feature_layers/circles.rs` or `city/volumes.rs`), its material described in `graphic-engine/src/renderer/material.rs` and its WGSL in `graphic-engine/src/shaders/`, both renderers drawing it from them; its page API in `renderers/wgpu/src/render/layers/` (the `#[wasm_bindgen]` methods); its pure geometry in `core` (as `isard_graphic_engine::scene::shapes` for fills, `isard_graphic_engine::scene::pieces` for lines) |
+| draw a new layer over the ground                  | its state and draw lists in the target's `crates/domain/layers/src/<trade>/`, as `feature_layers/circles.rs` or `city/volumes.rs`), its material described in `graphic-engine/src/renderer/material.rs` and its WGSL in `graphic-engine/src/shaders/`, both renderers drawing it from them; its page API in `renderers/wgpu/src/render/layers/` (the `#[wasm_bindgen]` methods); its pure geometry in `core` (as `isard_graphic_engine::scene::shapes` for fills, `isard_graphic_engine::scene::pieces` for lines) |
 | change a projection, the geoid, the convergence   | `../../crates/domain/geodesy/src/projection/`, `../../crates/domain/geodesy/src/geoid.rs`; checked against PROJ by `tests/fixtures/crs.json` (`cargo run -p isard-tools -- proj-check`)                                                                                                                                    |
 | change the camera, a flat view, the tiles in view | `../../crates/domain/map/src/camera.rs`, `camera/plane.rs`, `camera/tiles.rs`, `core/src/view/tiles.rs`                                                                                                                                                                                               |
 | work on one trade                                 | its folder in `core/src/<trade>/`, its layer in `renderers/wgpu/src/render/layers/`, its folder in the SDK: [the trades](../../docs/contribute/domain.md)                                                                                                                             |

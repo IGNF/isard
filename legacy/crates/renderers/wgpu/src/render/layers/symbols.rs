@@ -5,13 +5,12 @@
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::draw::DrawList;
 use isard_layers::labels::features::{Labelling, label_features};
 use isard_layers::labels::glyphs;
 pub use isard_layers::labels::layer::SymbolLayer as SceneSymbols;
 use isard_layers::maplibre_style::json::Json;
-use isard_layers::maplibre_style::sprites::{Sheet, Sprite};
+use isard_layers::maplibre_style::sprites::Sheet;
 use isard_map::map::layer::Layer as MapLayer;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -174,7 +173,7 @@ impl Engine {
     /// A sprite of a vector basemap's style, as the page fetched it: its id in the style (`default` for a style's only
     /// sprite), its JSON `index` as text, and its sheet decoded to `width` × `height` RGBA pixels (not premultiplied).
     /// Its images join the map's under `prefix` then their names in the style, each cut into the icon atlas the first
-    /// time a label or a pattern shows it (`VectorTileMap::add_sprite`)
+    /// time a label or a pattern shows it (`Sprites::add`)
     ///
     /// # Errors
     ///
@@ -193,7 +192,7 @@ impl Engine {
             Json::parse(index).map_err(|e| JsError::new(&format!("sprite {id}: JSON malformed at {}", e.at)))?;
         let sheet = Sheet { width, height, rgba };
 
-        self.map.add_sprite(prefix, Sprite { id, index, sheet });
+        self.map.sprites.add(prefix, &id, &index, sheet);
 
         Ok(())
     }
@@ -227,7 +226,7 @@ impl Engine {
         LabelAtlases(
             std::mem::take(&mut self.map.atlases),
             std::mem::take(&mut self.map.fonts),
-            self.map.take_tile_labels(),
+            self.map.vector_tiles.take_tile_labels(),
             std::mem::take(&mut self.map.sprites),
         )
     }
@@ -238,7 +237,7 @@ impl Engine {
     pub fn adopt_atlases(&mut self, atlases: LabelAtlases) {
         self.map.atlases = atlases.0.for_new_device();
         self.map.fonts = atlases.1;
-        self.map.moved_labels = atlases.2;
+        self.map.vector_tiles.moved_labels = atlases.2;
         self.map.sprites = atlases.3;
     }
 }

@@ -7,7 +7,7 @@
 //! the frame. The pages wanted are those of the tiles the raster layer is drawn over in this frame, on the ground
 //! (`Map::tiles_under`) and on the 3D layers it is draped on.
 
-use crate::map::{FrameHooks, LayerSlots, Layers, Map, Step, as_raster, data_masked, is_draped, raster_mut};
+use crate::map::{FrameHooks, Layers, Map, Step, as_raster, data_masked, is_draped, raster_mut};
 use glam::DVec2;
 use isard_graphic_engine::renderer::draping::MaskPages;
 use isard_graphic_engine::renderer::ground::{GroundSource, OVERLAID_SIDE};
@@ -66,8 +66,8 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
                 continue;
             };
             // Its style or its source not known yet: nothing drawn, no page
-            let known = !vector.rules().is_empty() && self.vector_tiles.contains_key(&id);
-            let to_come = to_come(vector);
+            let known = !vector.rules().is_empty() && vector.sourced;
+            let to_come = vector.to_come();
             let tiles: Vec<Tile> = asked
                 .iter()
                 .copied()
@@ -135,26 +135,6 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
     }
 }
 
-/// The areas (min, max; Mercator) of the tiles `vector` wants that are still to come, none of its tiles drawn in their
-/// place
-fn to_come(vector: &VectorLayer) -> Vec<(DVec2, DVec2)> {
-    let streaming = &vector.streaming;
-
-    streaming
-        .wanted()
-        .iter()
-        .filter(|&&node| streaming.may_come(node))
-        .map(|&node| bounds(isard_map::camera::tiles::key_tile(streaming.tree().key(node))))
-        .filter(|&(min, max)| {
-            let center = (min + max) / 2.0;
-
-            !vector.tiles().any(|(_, tile)| {
-                center.cmpge(tile.grid.min).all() && center.cmplt(tile.grid.min + DVec2::splat(tile.grid.size)).all()
-            })
-        })
-        .collect()
-}
-
 /// Whether two extents (min, max) overlap
 fn meet((a_min, a_max): (DVec2, DVec2), (b_min, b_max): (DVec2, DVec2)) -> bool {
     a_min.cmplt(b_max).all() && a_max.cmpgt(b_min).all()
@@ -164,7 +144,6 @@ fn meet((a_min, a_max): (DVec2, DVec2), (b_min, b_max): (DVec2, DVec2)) -> bool 
 mod tests {
     use super::*;
     use crate::map::FrameInputs;
-    use crate::vector_tiles::VectorTileMap;
     use isard_data::style::layer::{Kind, LayerRule};
     use isard_graphic_engine::renderer::draping::Cut;
     use isard_graphic_engine::renderer::frame::LayerFrame;
@@ -219,7 +198,9 @@ mod tests {
 
         vector.set_rules(vec![LayerRule::new(Kind::Fill)]);
 
-        let mask = map.add_vector_tiles(Box::new(vector));
+        let mask = map.layers.add(Box::new(vector));
+
+        map.vector_tiles.add(mask);
         let options = RasterOptions {
             url: "https://tiles.test/{z}/{x}/{y}.png".into(),
             min_z: 0,
@@ -251,7 +232,8 @@ mod tests {
 
         let raster = map.layers.add(Box::new(raster));
 
-        map.set_vector_tile_loading(mask, VectorTileSource::new(0, 14), f64::INFINITY);
+        map.vector_tiles
+            .set_source(&mut map.layers, mask, VectorTileSource::new(0, 14), f64::INFINITY);
 
         (map, raster, mask)
     }
@@ -268,7 +250,10 @@ mod tests {
         let mut host = Host::default();
 
         map.frame += 1;
-        map.stream_vector_tiles(&view, false, 0.0);
+        let tops = map.nav.relief_tops.clone();
+
+        map.vector_tiles
+            .stream(&mut map.layers, (&view, &tops), (map.frame, false, 0.0));
         if answered {
             let layer = map
                 .layers

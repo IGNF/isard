@@ -11,7 +11,6 @@
 mod scenes;
 
 use glam::DVec2;
-use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::picking::Hit;
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
@@ -2507,10 +2506,7 @@ const LINE_SUBLAYERS: [u8; 3] = [0, 1, 1];
 fn set_vector_style(engine: &mut Engine, id: u32, layers: &str) {
     let layer = VectorTileLayer::new(layers, &[], ("t/{z}/{x}/{y}", 14), RoofMode::Data).expect("a style");
 
-    engine
-        .vector_tiles()
-        .set_vector_tile_layer(id, layer)
-        .expect("its style");
+    set_vector_tile_layer(engine, id, layer).expect("its style");
 }
 
 /// New styles of tile `key` of vector tile layer `id`'s features, as a restyle task gives them back: the tile takes
@@ -2645,7 +2641,7 @@ fn asked_vector_tiles(engine: &mut Engine, id: u32, (zoom, pitch, bearing): (f64
     let tasks = HeldTasks::default();
 
     set_camera(engine, CENTER.0, CENTER.1, zoom, pitch, bearing);
-    engine.vector_tiles().set_vector_tile_tasks(id, Box::new(tasks.clone()));
+    engine.vector_tiles().0.set_tasks(id, Box::new(tasks.clone()));
     engine.set_vector_tile_loading(id, 0, 18, f64::INFINITY);
 
     let start = std::time::Instant::now();
@@ -4098,11 +4094,8 @@ fn vector_tile_tasks() {
 
     let layer = VectorTileLayer::new(layers, &[], ("https://tiles.test/{z}/{x}/{y}.pbf", 14), roofs).expect("a style");
 
-    engine.vector_tiles().set_vector_tile_tasks(id, Box::new(tasks.clone()));
-    engine
-        .vector_tiles()
-        .set_vector_tile_layer(id, layer)
-        .expect("its style");
+    engine.vector_tiles().0.set_tasks(id, Box::new(tasks.clone()));
+    set_vector_tile_layer(&mut engine, id, layer).expect("its style");
     engine.set_vector_tile_loading(id, 0, 14, f64::INFINITY);
     set_camera(&mut engine, CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
 
@@ -4118,7 +4111,7 @@ fn vector_tile_tasks() {
     let started = std::mem::take(&mut *tasks.started.borrow_mut());
 
     assert!(!started.is_empty(), "the tiles in view asked of the tasks");
-    assert!(engine.vector_tiles().vector_tiles_loading());
+    assert!(vector_tiles_loading(&mut engine));
     assert_eq!(engine.vector_tiles_drawn(id), Vec::<u32>::new());
 
     // Their results, as a worker or a native thread makes them (`task::run`), given back by the tasks
@@ -4148,7 +4141,7 @@ fn vector_tile_tasks() {
     drawn.sort_unstable();
     asked.sort_unstable();
     assert_eq!(drawn, asked, "the tiles installed are those the tasks prepared");
-    assert!(!engine.vector_tiles().vector_tiles_loading());
+    assert!(!vector_tiles_loading(&mut engine));
     assert_eq!(engine.vector_tile_keys(id).len(), 3 * drawn.len());
 
     // A visibility is the rules' alone: no task
@@ -4228,11 +4221,8 @@ fn a_vector_tile_layer_s_labels_come_after_its_tiles() {
     let symbols = engine.add_symbols().expect("a symbol layer");
     let layer = VectorTileLayer::new(layers, &[], source, roofs).expect("a style");
 
-    engine.vector_tiles().set_vector_tile_tasks(id, Box::new(tasks.clone()));
-    engine
-        .vector_tiles()
-        .set_vector_tile_layer(id, layer)
-        .expect("its style");
+    engine.vector_tiles().0.set_tasks(id, Box::new(tasks.clone()));
+    set_vector_tile_layer(&mut engine, id, layer).expect("its style");
     engine.set_vector_tile_loading(id, 0, 14, f64::INFINITY);
     set_camera(&mut engine, CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
 
@@ -4251,8 +4241,12 @@ fn a_vector_tile_layer_s_labels_come_after_its_tiles() {
     // One tile drawn, the others in flight when the labels come
     tasks.finished.borrow_mut().push(result(&cuts[0]));
     engine.render();
-    engine.vector_tiles().set_vector_tile_label_style(id, labels(false));
-    engine.vector_tiles().set_vector_tile_labels(id, symbols, "s/");
+    {
+        let (vector_tiles, layers) = engine.vector_tiles();
+
+        vector_tiles.set_label_style(layers, id, labels(false));
+    }
+    engine.vector_tiles().0.set_labels(id, symbols, "s/");
     engine.render();
     tasks.finished.borrow_mut().extend(cuts[1..].iter().map(result));
 
@@ -4285,10 +4279,14 @@ fn a_vector_tile_layer_s_labels_come_after_its_tiles() {
     assert!(count > 0, "the labels asked");
     assert_eq!(tiles.len(), count, "each tile's labels asked once");
     assert_eq!(engine.vector_tiles_drawn(id).len(), cuts.len());
-    assert!(!engine.vector_tiles().vector_tiles_loading());
+    assert!(!vector_tiles_loading(&mut engine));
 
     // Other labels: every tile cut again
-    engine.vector_tiles().set_vector_tile_label_style(id, labels(true));
+    {
+        let (vector_tiles, layers) = engine.vector_tiles();
+
+        vector_tiles.set_label_style(layers, id, labels(true));
+    }
     for _ in 0..3 {
         engine.render();
     }
@@ -4327,11 +4325,8 @@ fn a_vector_tile_in_flight_during_a_restyle_is_restyled_on_arrival() {
     let id = engine.add_vector_tiles().expect("a vector tile layer");
     let layer = VectorTileLayer::new(layers, &[], source, roofs).expect("a style");
 
-    engine.vector_tiles().set_vector_tile_tasks(id, Box::new(tasks.clone()));
-    engine
-        .vector_tiles()
-        .set_vector_tile_layer(id, layer)
-        .expect("its style");
+    engine.vector_tiles().0.set_tasks(id, Box::new(tasks.clone()));
+    set_vector_tile_layer(&mut engine, id, layer).expect("its style");
     engine.set_vector_tile_loading(id, 0, 14, f64::INFINITY);
     set_camera(&mut engine, CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
 
@@ -4709,4 +4704,18 @@ fn vector_fill_translated_on_the_screen_after_a_turn() {
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("vector-fill-translated-on-the-screen-after-a-turn", &frame);
+}
+
+/// The style `layer` of vector tile layer `id` given to `engine`, its tiles cut under it from now on
+fn set_vector_tile_layer(engine: &mut Engine, id: u32, layer: VectorTileLayer) -> Result<(), String> {
+    let (vector_tiles, layers) = engine.vector_tiles();
+
+    vector_tiles.set_layer(layers, id, layer)
+}
+
+/// Whether vector tiles of `engine` are on their way
+fn vector_tiles_loading(engine: &mut Engine) -> bool {
+    let (vector_tiles, layers) = engine.vector_tiles();
+
+    vector_tiles.loading(layers)
 }

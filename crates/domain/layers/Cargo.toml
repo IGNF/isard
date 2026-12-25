@@ -107,6 +107,10 @@ name = "mvt"
 harness = false
 
 [[bench]]
+name = "vector_tiles"
+harness = false
+
+[[bench]]
 name = "reprojection"
 harness = false
 

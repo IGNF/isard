@@ -5,6 +5,7 @@ use crate::engine::Engine;
 use crate::render::layers::extrusions::ExtrusionLayer;
 use isard_graphic_engine::renderer::feature_tables::FeatureTables;
 use isard_layers::feature_layers::style::{FeatureStyle, StyledFeatures};
+use isard_layers::feature_layers::tables::with_features;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -39,7 +40,7 @@ impl Engine {
         let mut style = Some(style);
         let styles = &mut self.feature_styles;
 
-        self.map.with_features(id, key, |features: &mut FeatureTables| {
+        with_features(&mut self.map.layers, id, key, |features: &mut FeatureTables| {
             let Some(style) = style.take() else { return };
             let features_style = styles
                 .entry((id, key))
@@ -67,8 +68,9 @@ impl Engine {
     pub fn set_feature_properties(&mut self, id: u32, properties: &str, key: Option<u32>) -> Result<(), JsError> {
         let mut count = None;
 
-        self.map
-            .with_features(id, key, |features: &mut FeatureTables| count = Some(features.count));
+        with_features(&mut self.map.layers, id, key, |features: &mut FeatureTables| {
+            count = Some(features.count)
+        });
 
         let Some(count) = count else { return Ok(()) };
         let styled = self
@@ -88,7 +90,7 @@ impl Engine {
 
         for (&(layer, key), styled) in self.feature_styles.iter_mut().filter(|((layer, _), _)| *layer == id) {
             if let Some(mask) = styled.set_time(now) {
-                self.map.with_features(layer, key, |features: &mut FeatureTables| {
+                with_features(&mut self.map.layers, layer, key, |features: &mut FeatureTables| {
                     features.set_mask(&shared.memory, mask);
                 });
                 changed = true;

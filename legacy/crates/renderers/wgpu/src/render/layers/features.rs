@@ -22,6 +22,7 @@ pub mod volumes;
 
 use crate::engine::Engine;
 pub use isard_graphic_engine::renderer::feature_tables::FeatureTables;
+use isard_layers::feature_layers::tables::with_features;
 use isard_rhi::memory::Gpu;
 
 impl Engine {
@@ -31,6 +32,6 @@ impl Engine {
         let shared = self.shared.clone();
         let gpu: &dyn Gpu = &shared.memory;
 
-        self.map.with_features(id, key, |features| f(features, gpu));
+        with_features(&mut self.map.layers, id, key, |features| f(features, gpu));
     }
 }

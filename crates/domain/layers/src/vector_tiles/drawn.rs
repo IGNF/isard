@@ -30,11 +30,13 @@ use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, M
 use isard_graphic_engine::renderer::feature_tables::{FeatureTables, FeatureUniforms, Layout};
 use isard_graphic_engine::renderer::material::PIECE_BYTES;
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, DrapeStyle};
+use isard_graphic_engine::renderer::pages::bounds;
 use isard_graphic_engine::renderer::tiles::{self, SublayerSlots, TileFrame};
 use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::prisms::prism_heights;
 use isard_graphic_engine::scene::world_shift;
 use isard_graphic_engine::streaming::Streaming;
+use isard_map::camera::tiles::key_tile;
 use isard_map::camera::visible;
 use isard_rhi::memory::{Gpu, Group, Object};
 use std::ops::Range;
@@ -108,6 +110,8 @@ pub struct VectorLayer {
     pub streaming: Streaming<Tile>,
     /// The nodes drawn this frame, in order (the drawing's, the picking's numbers)
     drawn: Vec<u32>,
+    /// Its source is said (`loading::VectorTileLoading::set_source`): its tree is the source's, brought to each view
+    pub sourced: bool,
     /// Its buildings' walls show their windows (`setFacades`)
     pub facades: bool,
     /// A raster layer draped on its buildings' roofs, or every face (`setDrape`)
@@ -160,6 +164,7 @@ impl VectorLayer {
             written: (Vec::new(), Vec::new()),
             streaming: Streaming::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES),
             drawn: Vec::new(),
+            sourced: false,
             facades: false,
             drape: None,
             slots: SublayerSlots::new(gpu),
@@ -382,6 +387,34 @@ impl VectorLayer {
 
             self.page_levels.push(rank);
         }
+    }
+
+    /// As a mask of raster layers (its polygons cut them): the areas (min, max; Mercator) of the tiles it wants that are
+    /// still to come, none of its tiles drawn in their place. A raster layer it cuts waits there, rather than show
+    /// whole outside a mask not known yet
+    #[must_use]
+    pub fn to_come(&self) -> Vec<(DVec2, DVec2)> {
+        let streaming = &self.streaming;
+
+        streaming
+            .wanted()
+            .iter()
+            .filter(|&&node| streaming.may_come(node))
+            .map(|&node| bounds(key_tile(streaming.tree().key(node))))
+            .filter(|&(min, max)| {
+                let center = (min + max) / 2.0;
+
+                !self.tiles().any(|(_, tile)| {
+                    center.cmpge(tile.grid.min).all()
+                        && center.cmplt(tile.grid.min + DVec2::splat(tile.grid.size)).all()
+                })
+            })
+            .collect()
+    }
+
+    /// Its opacity as a whole (`opacity`), kept within 0 and 1
+    pub fn set_opacity(&mut self, opacity: f32) {
+        self.opacity = opacity.clamp(0.0, 1.0);
     }
 
     /// The nodes drawn this frame, in order

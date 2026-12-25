@@ -24,3 +24,5 @@ pub use isard_layers::lidar::{
     pick::PointCloudPoint,
     style::{CLASSIFICATIONS, ClassStyle, ELEVATION_RAMP, Edl, PointCloudStyle, PointColor, PointStyle, SizeMode},
 };
+/// What the engine holds a layer of its map as (`Engine::vector_tiles`' layers)
+pub use layer::Layer;

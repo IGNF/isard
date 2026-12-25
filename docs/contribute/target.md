@@ -212,7 +212,7 @@ November 2026)*.
 
 Done for the vector tiles (30 November 2026): `graphic-engine::spatial` and `graphic-engine::streaming`, the adapter
 `layers::vector_tiles::source`, the traversal run in step 3 of the frame function (`FrameSource::stream`) on both renderers
-(`legacy/crates/engine/src/vector_tiles.rs`, the camera's measure of a tile `map::camera::tiles`), the same tiles in the same
+(`crates/domain/layers/src/vector_tiles/loading.rs`, the camera's measure of a tile `map::camera::tiles`), the same tiles in the same
 order as the former selection on the recorded views (`tests/fixtures/vector-tiles-in-view.json`) and the same requests
 over a sequence of views (`tests/fixtures/vector-tiles-streaming.json`, one difference stated). The thresholds:
 a request once wanted 200 ms while the view moves (Cesium's foveated delay), cancelled once unwanted 250 ms, 64 in
@@ -297,11 +297,11 @@ exported classes, not of an interface the page implements.
 
 Step 7.4: a vector tile layer's tasks are the domain's (`isard_layers::vector_tiles::layer::VectorTileTasks`: the
 `Tasks` host, the style's version broadcast, the tiles asked under each version, those to restyle, the dispatch of a
-frame's work given each node's key and whether its source tile is held). The legacy engine keeps the per-layer maps
-and the frame steps' loops over them (`dispatch_vector_tile_tasks`, `take_vector_tile_results`), and what a host asks
-of the vector layers is one trait implemented once for `Map` (`VectorTileMap`), which the native application reaches
-on wgpu and on Metal alike; each host only makes its layer (`add_vector_tiles`: wgpu wraps the scene's with its lines'
-sorting, D2). Those go to `isard-map` with slice 8.
+frame's work given each node's key and whether its source tile is held). The per-layer maps and the frame steps' loops over them are the domain's too
+(`isard_layers::vector_tiles::loading::VectorTileLoading`: `take_results`, `stream`, `upload_next`, `show_labels`,
+`dispatch_tasks`), held beside the map's layers and given them at each call; the native application reaches it on wgpu
+and on Metal alike, and each host only makes its layer (`add_vector_tiles`: wgpu wraps the layer drawn,
+`vector_tiles::drawn`, with its lines' sorting, D2).
 
 **Fetching by URL** (the question of 25 November) stays in isard: given a URL, isard downloads through the `Fetch`
 port, in the browser as natively. The application can change the requests (headers, tokens, signed URLs) or replace

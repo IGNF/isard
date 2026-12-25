@@ -15,6 +15,8 @@ use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::graph::{Id, ORDER};
 use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_graphic_engine::streaming::budgets::Memory;
+use isard_layers::lidar::layer::upload_next_node;
+use isard_layers::vector_tiles::loading::labels::LabelImages;
 use isard_layers::xyz::host::DecodedImage;
 use isard_layers::xyz::layer::UNCLIPPED;
 use isard_rhi::encode::Commands as _;
@@ -50,9 +52,11 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
         }
         self.poll_probe();
         // The vector tiles and model files the native threads finished (the page hands its workers' over itself)
-        self.map.take_vector_tile_results(isard_system::platform::now());
+        self.map
+            .vector_tiles
+            .take_results(&mut self.map.layers, isard_system::platform::now());
         // What the point clouds' tasks gave, taken in by their layers (the page hands its workers' over itself)
-        self.map.receive_point_clouds();
+        isard_layers::lidar::layer::receive_all(&mut self.map.layers);
         #[cfg(not(target_arch = "wasm32"))]
         self.take_model_files();
     }
@@ -76,7 +80,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
 
         self.place_things();
 
-        self.map.stream_vector_tiles(&view, moving, now)
+        self.stream_vector_tiles(&view, moving, now)
     }
 
     fn now(&self) -> f64 {
@@ -89,12 +93,22 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
     }
 
     fn upload_next(&mut self) -> bool {
-        if self.map.vector_tiles_waiting() {
-            return self.map.upload_next_vector_tile(&self.shared.memory)
-                || self.map.upload_next_point_node(&self.shared.memory);
+        let map = &mut self.map;
+        let gpu = &self.shared.memory;
+
+        if map.vector_tiles.waiting() {
+            let mut images = LabelImages {
+                sprites: &mut map.sprites,
+                atlases: &mut map.atlases,
+            };
+
+            return map
+                .vector_tiles
+                .upload_next(gpu, &mut map.layers, map.frame, &mut images)
+                || upload_next_node(&mut map.layers, gpu, map.frame);
         }
 
-        self.map.upload_next_point_node(&self.shared.memory)
+        upload_next_node(&mut map.layers, gpu, map.frame)
     }
 
     fn draw(&mut self, (): ()) -> Result<bool, String> {
@@ -103,7 +117,14 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
 
         self.map.atlases.upload(&shared.memory)?;
         // The vector tiles' labels, joined again when their tiles drawn changed
-        if let Err(error) = self.map.show_vector_tile_labels(&shared.memory) {
+        // The style layers' zoom ranges are judged by the map's zoom, not by their tiles'
+        let zoom = self.map.nav.camera.zoom;
+        let shown = self
+            .map
+            .vector_tiles
+            .show_labels(&shared.memory, &mut self.map.layers, zoom);
+
+        if let Err(error) = shown {
             isard_system::platform::warn(&format!("isard: the vector tiles' labels not shown: {error}"));
         }
 
@@ -137,6 +158,15 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
 
 #[wasm_bindgen]
 impl Engine {
+    /// Brings its vector tile layers' tiles to `view` at `now` (ms), the camera `moving` or not
+    /// (`VectorTileLoading::stream`); the time of the next frame needed though nothing changes
+    fn stream_vector_tiles(&mut self, view: &View, moving: bool, now: f64) -> Option<f64> {
+        let map = &mut self.map;
+
+        map.vector_tiles
+            .stream(&mut map.layers, (view, &map.nav.relief_tops), (map.frame, moving, now))
+    }
+
     /// Draws a frame: the backdrop, the ground; returns true while tiles are still loading (a new frame will be asked
     /// through `redraw`)
     pub fn render(&mut self) -> bool {
@@ -171,7 +201,7 @@ impl Engine {
 
         // The vector tiles left past the frame's upload step (`FrameSource::upload_next`): a frame asked for them, as
         // the page draws a frame only when asked
-        let tiles_waiting = self.map.vector_tiles_waiting();
+        let tiles_waiting = self.map.vector_tiles.waiting();
 
         if tiles_waiting {
             (self.redraw)();
@@ -231,7 +261,7 @@ impl Engine {
         // An immersive session's first eye selects the vector tiles its view wants (its second draws what the first
         // chose); the camera's view selected them in the frame's own step (`FrameSource::stream`)
         if placing == Placing::Eye {
-            let wake = self.map.stream_vector_tiles(view, moving, now);
+            let wake = self.stream_vector_tiles(view, moving, now);
 
             self.wake_at(wake);
         }
@@ -278,7 +308,7 @@ impl Engine {
             terrain.release_all();
         }
         // After the draw, the vector tiles' tasks started (as Cesium sends its requests)
-        self.map.dispatch_vector_tile_tasks();
+        self.map.vector_tiles.dispatch_tasks(&self.map.layers);
 
         loading || tiles_waiting
     }

@@ -17,7 +17,6 @@
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use glam::DVec3;
-use isard_engine::map::LayerSlots;
 use isard_graphic_engine::renderer::custom::{CustomBlend, CustomMaterial, CustomTopology};
 use isard_layers::custom::CustomLayer;
 use isard_rhi::memory::{ArrayFormat, Gpu};

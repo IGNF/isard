@@ -366,14 +366,18 @@ impl Engine {
         };
         let kept = kept.map_or(follow::KEPT, |kept| kept as usize);
 
-        self.map.add_follow(request, zoom.unwrap_or(follow::ZOOM), kept)
+        self.map.follows.add(request, zoom.unwrap_or(follow::ZOOM), kept)
     }
 
     /// Brings follow `id`'s tiles to the view of the last frame: what the page downloads, cancels and drops; undefined
     /// for a follow stopped
     #[wasm_bindgen(js_name = updateFollow)]
     pub fn update_follow(&mut self, id: u32) -> Option<FollowAsks> {
-        let work = self.map.update_follow(id, isard_system::platform::now())?;
+        // The view of the last frame, or the camera's
+        let nav = &self.map.nav;
+        let view = nav.drawn.clone().unwrap_or_else(|| nav.camera.view());
+        let now = isard_system::platform::now();
+        let work = self.map.follows.update(id, &view, &nav.relief_tops, now)?;
         let (load, urls) = work.load.into_iter().unzip();
 
         Some(FollowAsks {
@@ -389,7 +393,7 @@ impl Engine {
     /// the layer has them already (no other tile shown, no tile's features arrived or dropped since the last call)
     #[wasm_bindgen(js_name = followShown)]
     pub fn follow_shown(&mut self, id: u32) -> Option<Vec<u32>> {
-        self.map.follow_shown(id)
+        self.map.follows.take_shown(id)
     }
 
     /// Follow `id`'s tile `node` answered: arrived (`arrived`), or failed (asked again after a pause). True when it
@@ -397,13 +401,14 @@ impl Engine {
     #[wasm_bindgen(js_name = followAnswered)]
     pub fn follow_answered(&mut self, id: u32, node: u32, arrived: bool) -> bool {
         self.map
-            .follow_answered(id, node, arrived, isard_system::platform::now())
+            .follows
+            .answered(id, node, arrived, isard_system::platform::now())
     }
 
     /// Stops following `id`
     #[wasm_bindgen(js_name = removeFollow)]
     pub fn remove_follow(&mut self, id: u32) {
-        self.map.follows.remove(&id);
+        self.map.follows.remove(id);
     }
 
     /// Model-view-projection matrix (16 numbers, column-major, WebGL's clip depth) of the local frame at a longitude,

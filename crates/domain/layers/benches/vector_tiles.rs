@@ -1,6 +1,6 @@
 //! The vector tiles a view wants, by the streaming's traversal over a tree kept from frame to frame
 //! (`isard_graphic_engine::streaming`), on views from above, pitched, over relief and on the globe, to levels 14 and
-//! 18: what a frame of a flight costs. `cargo bench -p isard-engine --bench vector_tiles`
+//! 18: what a frame of a flight costs. `cargo bench -p isard-layers --bench vector_tiles`
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use isard_graphic_engine::streaming::Streaming;

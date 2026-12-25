@@ -44,6 +44,52 @@ pub struct Follow {
     changed: bool,
 }
 
+/// The WFS services a map follows, each under the id it was given
+#[derive(Default)]
+pub struct Follows(std::collections::BTreeMap<u32, Follow>);
+
+impl Follows {
+    /// Follows the WFS features `request` asks for, by tiles of level `zoom`, `kept` tiles kept out of view: its id
+    pub fn add(&mut self, request: GetFeature, zoom: u8, kept: usize) -> u32 {
+        let id = self.0.keys().next_back().map_or(0, |id| id + 1);
+
+        self.0.insert(id, Follow::new(request, zoom, kept));
+
+        id
+    }
+
+    /// Stops following `id`
+    pub fn remove(&mut self, id: u32) {
+        self.0.remove(&id);
+    }
+
+    /// Brings follow `id`'s tiles to `view` under the relief's `tops` at `now` (ms): what the page downloads, cancels
+    /// and drops; None for a follow stopped
+    pub fn update(&mut self, id: u32, view: &View, tops: &ReliefTops, now: f64) -> Option<FollowWork> {
+        Some(self.0.get_mut(&id)?.update(view, tops, now))
+    }
+
+    /// Follow `id`'s tiles shown, loaded, when the layer's features are to be set again (`Follow::take_shown`)
+    pub fn take_shown(&mut self, id: u32) -> Option<Vec<u32>> {
+        self.0.get_mut(&id)?.take_shown()
+    }
+
+    /// Follow `id`'s tile `node` arrived (`arrived`) or failed at `now` (ms); true when it arrived and is still wanted,
+    /// false for the page to drop its features
+    pub fn answered(&mut self, id: u32, node: u32, arrived: bool, now: f64) -> bool {
+        let Some(follow) = self.0.get_mut(&id) else {
+            return false;
+        };
+
+        if arrived {
+            return follow.loaded(node);
+        }
+        follow.failed(node, now);
+
+        false
+    }
+}
+
 /// What the page is asked to do after an update
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FollowWork {

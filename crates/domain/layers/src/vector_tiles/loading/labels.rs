@@ -1,0 +1,283 @@
+//! The labels of a map's vector tile layers: each layer's tiles' labels as they came, kept while the tile is, shown in
+//! the symbol layer the application named; the labels of a tile not drawn at the map's zoom asked alone of a labels
+//! task. The steps `VectorTileLoading` runs for them.
+
+use super::{ArrivedTile, VectorTileLoading};
+use crate::labels::layer::{SymbolLayer, TiledLabels};
+use crate::labels::tile::{TileLabels, in_atlases};
+use crate::maplibre_style::sprites::Sprites;
+use crate::vector_tiles::drawn::VectorLayer;
+use crate::vector_tiles::layer::VectorTileTasks;
+use crate::vector_tiles::packed::Packed;
+use isard_graphic_engine::renderer::glyph_atlas::Atlases;
+use isard_map::camera::tiles::tile_key;
+use isard_map::map::layer::Layer;
+use isard_map::map::layers::Layers;
+use isard_rhi::memory::Gpu;
+use std::collections::HashMap;
+
+/// Where a tile's labels find their images: the map's sprites (a style's icons, cut into the icon atlas the first time
+/// a label shows one) and its atlases (the glyphs, the icons)
+pub struct LabelImages<'a> {
+    /// The images of the styles' sprites, by name
+    pub sprites: &'a mut Sprites,
+    /// The glyph atlas and the icon atlas
+    pub atlases: &'a mut Atlases,
+}
+
+/// The ids of the labels tasks start here (`VectorTileTasks::ask_labels`), past those of the tiles' nodes
+pub(super) const LABELS_TASKS: u32 = 1 << 31;
+
+/// The labels of a vector tile layer (`VectorTileLayer::with_labels`): the symbol layer they show in, and each tile's
+/// labels as it came, kept while the tile is (`crate::labels::layer::TiledLabels`). The labels show from tiles
+/// no deeper than the map's zoom (`TiledLabels::label_tiles`): those of a tile drawn, or else asked alone of a labels
+/// task
+#[derive(Default)]
+pub struct VectorTileLabels {
+    /// The symbol layer that shows them (`VectorTileLoading::set_labels`; None: not said yet)
+    symbols: Option<u32>,
+    /// The prefix of its style's sprites' images among the map's (`Sprites::add`)
+    sprites: String,
+    pub(super) tiles: TiledLabels,
+    /// The labels tasks in flight: the tile each asks the labels of, by the task's id
+    asked: HashMap<u32, u64>,
+    /// The id of the next labels task, past `LABELS_TASKS`
+    next_task: u32,
+    /// The tiles whose labels task failed, asked again from that time (ms)
+    failed: HashMap<u64, f64>,
+    /// The tiles drawn when the labels come alone were last let go (`TiledLabels::let_go_alone`)
+    drawn: Vec<u64>,
+}
+
+impl VectorTileLabels {
+    /// The labels of `label_tiles` (`TiledLabels::label_tiles` of the tiles `drawn`) not here asked of `tasks` (cut
+    /// down to level `deepest`) at `now` (ms), the labels tasks no longer wanted cancelled, the labels come alone let go
+    /// once no tile drawn lies in them
+    fn ask(&mut self, (label_tiles, drawn): (&[u64], &[u64]), tasks: &mut VectorTileTasks, deepest: u8, now: f64) {
+        if self.drawn != drawn {
+            self.tiles.let_go_alone(drawn);
+            self.drawn = drawn.to_vec();
+        }
+        self.asked.retain(|&task, tile| {
+            let wanted = label_tiles.contains(tile);
+
+            if !wanted {
+                tasks.cancel(task);
+            }
+
+            wanted
+        });
+        self.failed.retain(|_, &mut at| at > now);
+
+        let missing: Vec<u64> = self
+            .tiles
+            .missing(label_tiles)
+            .filter(|tile| !self.failed.contains_key(tile) && !self.asked.values().any(|asked| asked == tile))
+            .collect();
+
+        for tile in missing {
+            let task = LABELS_TASKS | self.next_task;
+
+            if !tasks.ask_labels(task, tile, deepest) {
+                return;
+            }
+            self.asked.insert(task, tile);
+            self.next_task = (self.next_task + 1) % LABELS_TASKS;
+        }
+    }
+
+    /// The labels tasks in flight cancelled and those of the labels come alone asked again (the tiles are cut again
+    /// under a new style: those labels stay until their new ones come, as the tiles drawn do)
+    pub(super) fn ask_again(&mut self, tasks: &mut VectorTileTasks) {
+        for (task, _) in self.asked.drain() {
+            tasks.cancel(task);
+        }
+        self.failed.clear();
+        self.tiles.alone_outdated();
+    }
+
+    /// Whether labels tasks are in flight
+    pub(super) fn asked(&self) -> bool {
+        !self.asked.is_empty()
+    }
+
+    /// The tile labels task `task` asks the labels of, while it is awaited
+    pub(super) fn task_tile(&self, task: u32) -> Option<u64> {
+        self.asked.get(&task).copied()
+    }
+
+    /// Labels task `task` failed: its tile's labels are asked again from `again` (ms)
+    pub(super) fn task_failed(&mut self, task: u32, again: f64) {
+        if let Some(tile) = self.asked.remove(&task) {
+            self.failed.insert(tile, again);
+        }
+    }
+}
+
+impl VectorTileLoading {
+    /// The labels of vector tile layer `id` (its style's, `VectorTileLayer::with_labels`) shown in symbol layer
+    /// `symbols`: the labels of its tiles drawn, joined each time they change (`show_labels`), their icons the map's
+    /// sprite images named after `sprites` (the prefix given to `Sprites::add`)
+    pub fn set_labels(&mut self, id: u32, symbols: u32, sprites: &str) {
+        let labels = self.labels.entry(id).or_default();
+
+        labels.symbols = Some(symbols);
+        sprites.clone_into(&mut labels.sprites);
+    }
+
+    /// The labels of the style vector tile layer `id` has (`VectorTileLayer::with_labels`), come after it (their sprites
+    /// loaded meanwhile): its tiles stay, a labels task of each brings its labels; in place of other labels, its tiles
+    /// are cut again. Nothing before its style is set
+    pub fn set_label_style<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32, labels: String) {
+        let Some(tasks) = self.tasks.get_mut(&id).filter(|tasks| tasks.max_zoom().is_some()) else {
+            return;
+        };
+        let replaced = tasks.set_labels(labels.clone());
+
+        self.show_labels_of(id, &labels);
+        if replaced {
+            self.forget_tiles(layers, id, true);
+        }
+    }
+
+    /// The tiles' labels of vector tile layer `id` shown by the zoom ranges of the style layers of `labels`
+    /// (`VectorTileLayer::with_labels`); those of the same style the engine before kept (after a GPU loss) taken, at
+    /// their places in the atlases moved with them
+    pub(super) fn show_labels_of(&mut self, id: u32, labels: &str) {
+        let moved = self.moved_labels.iter().position(|(style, _)| style == labels);
+        let entry = self.labels.entry(id).or_default();
+
+        if let Some(at) = moved {
+            entry.tiles = self.moved_labels.swap_remove(at).1;
+        }
+        entry.tiles.set_zooms(labels);
+    }
+
+    /// The labels labels task `task` of vector tile layer `id` brought in `tile`, placed in the atlases of `images` and
+    /// kept as labels come alone; dropped when the task is no longer awaited
+    pub(super) fn labels_alone_arrived(
+        &mut self,
+        id: u32,
+        task: u32,
+        tile: &ArrivedTile,
+        images: &mut LabelImages<'_>,
+    ) {
+        let Some(kept) = self.labels.get_mut(&id) else {
+            return;
+        };
+        let Some(key) = kept.asked.remove(&task) else {
+            return;
+        };
+
+        if let Some((source, labels)) = placed_labels(&kept.sprites, tile, images) {
+            kept.tiles.insert_alone(key, source, labels);
+        }
+    }
+
+    /// The labels of `tile`, tile `node` of vector tile layer `id`, if the layer has some, their glyphs and icons placed
+    /// in the atlases of `images`: the tile's key, then its source tile's and its labels, None come without them
+    /// (`Packed::labels_later`: a labels task of the tile brings them). None for a tile restyled (its labels kept)
+    pub(super) fn arrived_labels<T: Layer>(
+        &self,
+        layers: &Layers<T>,
+        (id, node): (u32, u32),
+        tile: &ArrivedTile,
+        images: &mut LabelImages<'_>,
+    ) -> Option<(u64, Option<(u64, TileLabels)>)> {
+        let kept = self.labels.get(&id)?;
+        let key = layers.scene_layer::<VectorLayer>(id)?.streaming.tree().key(node);
+
+        if Packed::read(&tile.packed).ok()?.labels_later {
+            return Some((key, None));
+        }
+
+        Some((key, Some(placed_labels(&kept.sprites, tile, images)?)))
+    }
+
+    /// The frame's step for the vector tiles' labels, before its draw: each vector tile layer with labels gives its
+    /// symbol layer the labels of its tiles drawn, each drawn deeper than the map's zoom giving way to its tile at that
+    /// level (`TiledLabels::label_tiles`, whose labels not here are asked alone, `VectorTileLabels::ask`), joined
+    /// (`TiledLabels::joined`) when they or the style layers the map's `zoom` shows changed (the style layers' zoom
+    /// ranges are judged by the map's zoom, not by their tiles')
+    ///
+    /// # Errors
+    ///
+    /// The labels need a table past the GPU's largest texture (the symbol layer keeps its labels)
+    pub fn show_labels<T: Layer>(&mut self, gpu: &dyn Gpu, layers: &mut Layers<T>, zoom: f64) -> Result<(), String> {
+        let mut joined = Vec::new();
+        let now = isard_system::platform::now();
+
+        for (&id, labels) in &mut self.labels {
+            let (Some(symbols), Some(layer), Some(stream), Some(tasks)) = (
+                labels.symbols,
+                layers.scene_layer::<VectorLayer>(id),
+                self.streams.get(&id),
+                self.tasks.get_mut(&id),
+            ) else {
+                continue;
+            };
+            let tree = layer.streaming.tree();
+            let drawn: Vec<u64> = layer.drawn().iter().map(|&node| tree.key(node)).collect();
+            // The map's zoom floored, within the source's levels
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "clamped to a level"
+            )]
+            let level = zoom.floor().clamp(0.0, f64::from(stream.source.deepest)) as u8;
+            let source_level = tasks.max_zoom().unwrap_or(u8::MAX);
+            let label_tiles = TiledLabels::label_tiles(&drawn, level.max(stream.source.first_level), source_level);
+
+            labels.ask((&label_tiles, &drawn), tasks, stream.source.deepest, now);
+            if let Some(list) = labels.tiles.joined(&label_tiles, zoom) {
+                joined.push((symbols, list));
+            }
+        }
+        for (symbols, list) in joined {
+            if let Some(layer) = layers.scene_layer_mut::<SymbolLayer>(symbols) {
+                layer.set_labels(
+                    gpu,
+                    (&list.anchors, &list.boxes, &list.styles),
+                    &list.quads,
+                    &list.paths,
+                )?;
+            }
+        }
+
+        Ok(())
+    }
+
+    /// The tiles' labels of every vector tile layer, by the labels' style, taken for the engine made in this one's
+    /// place with the atlases their quads point into (after a GPU loss): `moved_labels` there
+    pub fn take_tile_labels(&mut self) -> Vec<(String, TiledLabels)> {
+        let tasks = &self.tasks;
+
+        std::mem::take(&mut self.labels)
+            .into_iter()
+            .filter_map(|(id, labels)| Some((tasks.get(&id)?.labels()?.to_owned(), labels.tiles)))
+            .collect()
+    }
+}
+
+/// The labels `tile` carries, their glyphs and icons placed in the atlases of `images` (its icons the sprite images
+/// named after `prefix`), with the key of its source tile; None for a tile restyled
+fn placed_labels(prefix: &str, tile: &ArrivedTile, images: &mut LabelImages<'_>) -> Option<(u64, TileLabels)> {
+    let read = Packed::read(&tile.packed).ok().filter(|read| !read.restyled)?;
+    let [sz, sx, sy] = tile.source.0;
+    let mut labels = read.labels();
+    // Its icons cut from their sprites' sheets into the icon atlas, those not there yet
+    let icon_places = images
+        .sprites
+        .icon_places(prefix, &labels.icons, &mut images.atlases.icons);
+
+    in_atlases(
+        &mut labels.quads,
+        (&labels.fonts, &labels.glyphs, &labels.bitmaps),
+        (&labels.label_icons, &icon_places),
+        &mut images.atlases.glyphs,
+    );
+    // Placed: their glyphs' bitmaps are the atlas's now
+    labels.bitmaps = Vec::new();
+
+    Some((tile_key(u8::try_from(sz).unwrap_or(u8::MAX), sx, sy), labels))
+}

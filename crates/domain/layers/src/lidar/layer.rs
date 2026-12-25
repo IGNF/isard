@@ -37,6 +37,8 @@ use isard_graphic_engine::spatial::HAS_CONTENT;
 use isard_graphic_engine::streaming::Streaming;
 use isard_map::camera::volumes::StreamedVolumes;
 use isard_map::map::host::LayerHost;
+use isard_map::map::layer::Layer;
+use isard_map::map::layers::Layers;
 use isard_rhi::memory::{Buffer, Gpu};
 use isard_system::HostedTasks;
 use std::cell::RefCell;
@@ -711,6 +713,31 @@ impl Drop for PointCloudLayer {
             self.stop(request);
         }
     }
+}
+
+/// What the tasks of the point clouds among `layers` gave, taken in by each (the frame's first step)
+pub fn receive_all<T: Layer>(layers: &mut Layers<T>) {
+    for cloud in point_clouds_mut(layers) {
+        cloud.receive();
+    }
+}
+
+/// Uploads the first node come from its task of the point clouds among `layers` through `gpu`, in frame `frame` (the
+/// frame's upload step); whether others still wait
+pub fn upload_next_node<T: Layer>(layers: &mut Layers<T>, gpu: &dyn Gpu, frame: u64) -> bool {
+    let mut clouds = point_clouds_mut(layers).filter(|cloud| cloud.uploads_waiting());
+    let Some(first) = clouds.next() else {
+        return false;
+    };
+
+    first.upload_next(gpu, frame) || clouds.next().is_some()
+}
+
+/// The point cloud layers among `layers`, in their order
+fn point_clouds_mut<T: Layer>(layers: &mut Layers<T>) -> impl Iterator<Item = &mut PointCloudLayer> {
+    layers
+        .iter_mut()
+        .filter_map(|(_, layer)| layer.scene_mut()?.downcast_mut::<PointCloudLayer>())
 }
 
 #[cfg(test)]

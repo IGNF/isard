@@ -19,7 +19,6 @@ use isard_analysis::visibility::probe::{Probe, SIDE, Solid};
 use isard_analysis::visibility::viewshed::{Reach, relief_tiles};
 use isard_engine::layer::EngineHost;
 use isard_engine::map::{FrameHooks, LayerSlots, Layers, Map, Step, as_raster, as_raster_mut};
-use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due};
 use isard_graphic_engine::renderer::draw::Resources;
 use isard_graphic_engine::renderer::frame::nodes::Renderer;
@@ -41,13 +40,18 @@ use isard_layers::city::tiles3d::layer::{Tiles3dHost, Tiles3dLayer, Tiles3dOptio
 use isard_layers::feature_layers::fills::FillLayer;
 use isard_layers::feature_layers::lines::LineLayer;
 use isard_layers::feature_layers::style::{FeatureStyle, StyledFeatures};
+use isard_layers::feature_layers::tables::with_features;
 use isard_layers::imagery::klv;
 use isard_layers::imagery::layer::{ImageryFrame, NewPlace, PanoramaSet, SceneImage};
 use isard_layers::labels::features::{FeatureLabels, Labelling, label_features};
 use isard_layers::labels::glyphs;
 use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::labels::placement::SymbolStyle;
+use isard_layers::lidar::layer::PointCloudLayer;
 use isard_layers::maplibre_style::json::Json;
+use isard_layers::maplibre_style::sprites::Sprites;
+use isard_layers::vector_tiles::loading::VectorTileLoading;
+use isard_layers::vector_tiles::loading::labels::LabelImages;
 use isard_layers::xyz::layer::{RasterLayer, RasterOptions};
 use isard_layers::xyz::native::{Images, Native, set_images, set_network};
 use isard_map::camera::Pose;
@@ -588,7 +592,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
         }
         (self.buildings, self.labels, self.placed) = (buildings, labels, placed);
         // The vector tiles the threads finished
-        self.map.take_vector_tile_results(self.now);
+        self.map.vector_tiles.take_results(&mut self.map.layers, self.now);
         // The probe drawn after the last frame read back (Metal's memory waits for it), a frame asked for while it
         // changes the camera's answers
         if let Some(probe) = &mut self.probe
@@ -633,7 +637,13 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
             }
         }
 
-        self.map.stream_vector_tiles(&view, moving, self.now)
+        let map = &mut self.map;
+
+        map.vector_tiles.stream(
+            &mut map.layers,
+            (&view, &map.nav.relief_tops),
+            (map.frame, moving, self.now),
+        )
     }
 
     fn now(&self) -> f64 {
@@ -647,14 +657,26 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
     }
 
     fn upload_next(&mut self) -> bool {
-        self.map.upload_next_vector_tile(self.metal.memory())
+        let map = &mut self.map;
+        let mut images = LabelImages {
+            sprites: &mut map.sprites,
+            atlases: &mut map.atlases,
+        };
+
+        map.vector_tiles
+            .upload_next(self.metal.memory(), &mut map.layers, map.frame, &mut images)
     }
 
     fn draw(&mut self, output: Output<'_>) -> Result<bool, String> {
         // The glyphs and icons added since the last frame
         self.map.atlases.upload(self.metal.memory())?;
         // The vector tiles' labels, joined again when their tiles drawn changed
-        self.map.show_vector_tile_labels(self.metal.memory())?;
+        // The style layers' zoom ranges are judged by the map's zoom, not by their tiles'
+        let zoom = self.map.nav.camera.zoom;
+
+        self.map
+            .vector_tiles
+            .show_labels(self.metal.memory(), &mut self.map.layers, zoom)?;
         play_videos(self)?;
         self.draw_frame(output)
     }
@@ -662,7 +684,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
     fn purge(&mut self) {
         self.metal.memory().release();
         // After the draw, the vector tiles' tasks started
-        self.map.dispatch_vector_tile_tasks();
+        self.map.vector_tiles.dispatch_tasks(&self.map.layers);
     }
 }
 
@@ -892,7 +914,7 @@ impl Drawing {
         let view = map.nav.view.clone();
 
         // The vector tiles left past the frame's upload step (`FrameSource::upload_next`)
-        let tiles_waiting = map.vector_tiles_waiting();
+        let tiles_waiting = map.vector_tiles.waiting();
 
         let (preload, relief_tops) = (map.nav.preload_view.clone(), map.nav.relief_tops.clone());
         let flight = preload
@@ -1770,14 +1792,24 @@ fn fit_layer(layer: &CAMetalLayer, size: (u32, u32), ratio: f64) {
 
 /// The map on Metal as the application's layers feed it (the buildings), through `isard-engine`'s API
 impl MapTarget for Drawing {
+    type Layer = Box<dyn Layer>;
+
     fn add_vector_tiles(&mut self) -> Result<u32, String> {
         let layer = isard_layers::vector_tiles::drawn::VectorLayer::new(self.metal.memory());
 
-        Ok(self.map.add_vector_tiles(Box::new(layer)))
+        let id = self.map.layers.add(Box::new(layer));
+
+        self.map.vector_tiles.add(id);
+
+        Ok(id)
     }
 
-    fn vector_tiles(&mut self) -> &mut impl VectorTileMap {
-        &mut self.map
+    fn vector_tiles(&mut self) -> (&mut VectorTileLoading, &mut Layers<dyn Layer>) {
+        (&mut self.map.vector_tiles, &mut self.map.layers)
+    }
+
+    fn sprites(&mut self) -> &mut Sprites {
+        &mut self.map.sprites
     }
 
     fn camera_as_moved(&self) -> isard_map::camera::Camera {
@@ -1856,7 +1888,7 @@ impl MapTarget for Drawing {
         let gpu = self.metal.memory();
         let mut style = Some(style);
 
-        self.map.with_features(id, None, |features| {
+        with_features(&mut self.map.layers, id, None, |features| {
             let Some(style) = style.take() else { return };
             let mut styled = StyledFeatures::new(features.count);
             let (floats, mask) = styled.set_style(style, 0.0);
@@ -2098,7 +2130,7 @@ fn add_tiles3d(drawing: &mut Drawing, urls: &[String], http: Network, wake: &Wak
     }
 }
 
-/// The point clouds of `urls` over the map (`isard_engine::point_clouds`), through the GPU's memory, their contents
+/// The point clouds of `urls` over the map (`isard_layers::lidar::layer`), through the GPU's memory, their contents
 /// loaded on threads through `http` as with wgpu
 fn add_point_clouds(drawing: &mut Drawing, urls: &[String], http: isard_system::native::Network, wake: &Wake) {
     if urls.is_empty() {
@@ -2115,11 +2147,16 @@ fn add_point_clouds(drawing: &mut Drawing, urls: &[String], http: isard_system::
         );
         let gpu = drawing.metal.memory();
 
-        if let Err(error) = drawing
-            .map
-            .add_point_cloud(gpu, Some(url.clone()), crs, &drawing.redraw, |layer| Box::new(layer))
-        {
-            eprintln!("isard-native: the point cloud {url}: {error}");
+        let host = Rc::new(EngineHost {
+            redraw: drawing.redraw.clone(),
+        });
+        let tasks = drawing.map.point_cloud_tasks.clone();
+
+        match PointCloudLayer::new(gpu, Some(url.clone()), crs, tasks, host) {
+            Ok(layer) => {
+                drawing.map.layers.add(Box::new(layer));
+            }
+            Err(error) => eprintln!("isard-native: the point cloud {url}: {error}"),
         }
     }
 }

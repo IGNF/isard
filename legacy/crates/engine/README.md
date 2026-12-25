@@ -21,7 +21,8 @@ cargo test -p isard-engine
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `map`        | the map's layers in their drawing order (`Slot`), the raster sources and the layers over the ground, kept within the map's budgets       |
 | `layer`      | a layer as the engine holds it: what it tells of itself, its loading, what picking asks it on the CPU; a renderer's hooks go over it     |
-| `api`        | what a host hands the layers (a vector tile's mesh, style layers, a feature layer's style) from flat arrays, and what the map tells back |
+| `api`        | what a picking answers: the layers a picking pass draws, the feature its pixels show or the one picked on the CPU on the ground        |
+| `vector_masks` | the raster layers cut by a vector tile layer's polygons: the polygons drawn into pages of their own, first in the frame              |
 | `symbols`    | the labels: the glyph and icon atlases, a symbol layer's labels and style, their placement                                              |
 | `tiles3d`    | a 3D Tiles layer: its tileset loaded (meshes, points, external tilesets, splats), its draws listed for any backend                     |
 | `models`     | a model layer held until the map holds its layers (`HeldModels`): the domain's layer beside its model on the GPU, the relief under its instances, its drape |

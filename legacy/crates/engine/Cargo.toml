@@ -62,15 +62,6 @@ isard-layers = { path = "../../../crates/domain/layers", features = ["draco", "s
 # A tile's KTX2 images transcoded here (`isard_graphic_engine::renderer::images::ktx2`, `host::native::decode_images`)
 isard-graphic-engine = { path = "../../../crates/technique/graphic-engine", features = ["ktx2"] }
 
-
 [dev-dependencies]
-# The recorded views of the vector tiles' traversal (tests/fixtures/vector-tiles-in-view.json)
-serde_json = "1"
-# The vector tiles' traversal (benches/vector_tiles.rs)
-criterion.workspace = true
 # The memory without a GPU a raster source's tests make its pool in
 isard-rhi = { path = "../../../crates/systems/rhi", features = ["testing"] }
-
-[[bench]]
-name = "vector_tiles"
-harness = false

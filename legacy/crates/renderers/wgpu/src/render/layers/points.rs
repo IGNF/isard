@@ -1,4 +1,4 @@
-//! Point cloud layer on wgpu: the map's (`isard_engine::point_clouds`, `isard_layers::lidar::layer`: its files and
+//! Point cloud layer on wgpu: the map's (`isard_layers::lidar::layer`: its files and
 //! nodes streamed, loaded and uploaded, its draws listed for the graphic engine's `renderer::points` and `edl`), drawn
 //! here by the renderer's walk like every list; a point picked read back from its node's wgpu buffer.
 //!
@@ -21,7 +21,7 @@ pub struct PointCloudLayer {
     cloud: Cloud,
 }
 
-/// The map's layer drawn by wgpu, as the engine's map holds it (`Map::add_point_cloud`)
+/// The map's layer drawn by wgpu, as the engine's map holds it (`Engine::hold_point_cloud`)
 impl From<Cloud> for Box<dyn Layer> {
     fn from(cloud: Cloud) -> Self {
         Box::new(PointCloudLayer { cloud })

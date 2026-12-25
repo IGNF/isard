@@ -197,6 +197,22 @@ impl<T: Layer> Layers<T> {
             layer.forget(id);
         }
     }
+
+    /// The layer of this id if what it holds is a `S` (`Layer::scene`: the layer itself, or what a renderer's layer
+    /// wraps)
+    #[must_use]
+    pub fn scene_layer<S: 'static>(&self, id: u32) -> Option<&S> {
+        let (_, layer) = self.slots.iter().find(|(i, _)| *i == id)?;
+
+        layer.scene()?.downcast_ref()
+    }
+
+    /// The layer of this id if what it holds is a `S`, to change
+    pub fn scene_layer_mut<S: 'static>(&mut self, id: u32) -> Option<&mut S> {
+        let (_, layer) = self.slots.iter_mut().find(|(i, _)| *i == id)?;
+
+        layer.scene_mut()?.downcast_mut()
+    }
 }
 
 #[cfg(test)]
