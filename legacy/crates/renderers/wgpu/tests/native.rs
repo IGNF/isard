@@ -1702,7 +1702,9 @@ fn tileset_picture(name: &str, layers: usize, clip: bool, draped: bool) {
     if draped {
         let raster = add_test_raster(&mut engine, false);
 
-        ids.iter().for_each(|&id| engine.set_drape(id, Some(raster), true, 1.0));
+        for id in ids {
+            engine.set_drape(id, Some(raster), true, 1.0);
+        }
     }
     set_camera(&mut engine, TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
     draw_loaded(&mut engine);
