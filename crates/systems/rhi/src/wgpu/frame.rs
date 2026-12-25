@@ -61,12 +61,6 @@ impl Wgpu {
         (self.memory.clone(), self.pipelines.clone())
     }
 
-    /// Whether the time of the frames' parts is measured (`set_timed`)
-    #[must_use]
-    pub const fn timed(&self) -> bool {
-        self.timing.is_some()
-    }
-
     /// A view of `image` (a target of the memory) as a frame is drawn into it; None once it is freed
     #[must_use]
     pub fn attachment(&self, image: &Image) -> Option<wgpu::TextureView> {
@@ -153,6 +147,10 @@ impl Backend for Wgpu {
 
     fn samples(&self) -> u32 {
         self.device.samples
+    }
+
+    fn timed(&self) -> bool {
+        self.timing.is_some()
     }
 
     fn resize_frame(&mut self, size: (u32, u32)) {
@@ -258,6 +256,11 @@ impl<'f> Frame<'f> {
 
     pub(super) fn output(&self) -> &wgpu::TextureView {
         &self.output
+    }
+
+    /// The timestamps of a pass beside the frame's own, measured as `part`; None in a frame that is not measured
+    pub(super) fn timestamps(&mut self, part: TimedPart) -> Option<wgpu::RenderPassTimestampWrites<'f>> {
+        self.parts.as_mut()?.next(part)
     }
 
     pub(super) fn stencil_clear(&self) -> &'f wgpu::RenderPipeline {

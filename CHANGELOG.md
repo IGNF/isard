@@ -133,6 +133,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The page's engine draws its frame through the renderer every backend shares (`Renderer<Wgpu>::draw`, as the native
+  Metal application): same pictures, same passes. What changes on the page: an effect reading the features' ids
+  (`addEffect(…, { ids: true })`) gets them for the camera's view only, not on the copies of the world a flat map
+  shows at low zoom, and not for a custom layer the page picks itself; `gpuTimings()` counts the compute of a 3D
+  Tiles layer's splats and, with a custom WebGPU layer on the map, the passes before the page draws, to no part; an
+  effect's WGSL is compiled once when added (to report an error) and once when first drawn.
+
 - `legacy/crates/engine` (`isard-engine`) is deleted, nothing changed in what is drawn or loaded. What an engine holds
   is `isard_layers::layered_map::LayeredMap`: the map of `isard-map` and, beside it, what its layers share (the sprites,
   the fonts, the vector tiles' loading, the placed things, the task hosts, the clipping volume, the sight lines, the

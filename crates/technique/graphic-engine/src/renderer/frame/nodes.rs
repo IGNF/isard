@@ -12,11 +12,11 @@ use crate::renderer::encode::{
     self, Encoding, HostParts, KernelPipelines, MaterialPipelines, NodeViews, StencilUse, encode_dispatches,
     encode_list, encode_node,
 };
-use crate::renderer::graph::Drawn;
+use crate::renderer::graph::{self, Drawn, timed_part};
 use crate::renderer::picking::{self, Block};
 use crate::renderer::view::{Clip, NO_CLIP, Uniforms, ViewUniforms, cuts};
 use crate::shaders::Shader;
-use isard_rhi::encode::{Attachments, Backend, ColorFormat, Commands, Pipelines, RenderPass};
+use isard_rhi::encode::{Attachments, Backend, ColorFormat, Commands, Pipelines, RenderPass, TimedPart};
 use isard_rhi::memory::{Buffer, Gpu, Group, Image, Read};
 use isard_rhi::pipeline::{Topology, Vertices, Winding};
 
@@ -110,14 +110,19 @@ impl<B: Backend> Renderer<B> {
         if let Some(frame) = self.effect_images.1.first().filter(|_| !effects.is_empty()) {
             commands.frame_into(frame)?;
         }
-        self.encode(&mut commands, nodes, (backend.samples(), Some(clear)), host)?;
+        self.encode(
+            &mut commands,
+            nodes,
+            (backend.samples(), Some(clear)),
+            (host, backend.timed()),
+        )?;
         // The effects read the frame's view
         if let Some(view) = nodes
             .iter()
             .position(|node| node.target.is_none())
             .and_then(|at| self.views.get(at))
         {
-            self.encode_effects(&mut commands, effects, view)?;
+            self.encode_effects(&mut commands, effects, (view, backend.timed()))?;
         }
         backend.submit(commands)?;
 
@@ -138,7 +143,7 @@ impl<B: Backend> Renderer<B> {
 
         let mut commands = backend.commands()?;
 
-        self.encode(&mut commands, nodes, (backend.samples(), None), &())?;
+        self.encode(&mut commands, nodes, (backend.samples(), None), (&(), false))?;
 
         backend.submit(commands)
     }
@@ -277,13 +282,15 @@ impl<B: Backend> Renderer<B> {
         Ok(())
     }
 
-    /// `nodes`' passes in turn, the frame's of `frame_samples` a pixel, cleared the first time to `clear`
+    /// `nodes`' passes in turn, the frame's of `frame_samples` a pixel, cleared the first time to `clear`; the lists
+    /// the host left for itself drawn by `host`. `timed`: the frame's parts are measured, each drawn in a pass of its
+    /// own (`encode_timed_frame`), a target's pass counted to its first list's part
     fn encode<V, C: Commands<B::Pipelines>, H: for<'p> HostParts<C::Pass<'p>>>(
         &self,
         commands: &mut C,
         nodes: &[Drawn<'_, V>],
         (frame_samples, mut clear): (u32, Option<[f64; 4]>),
-        host: &H,
+        (host, timed): (&H, bool),
     ) -> Result<(), String> {
         for (node, view) in nodes.iter().zip(&self.views) {
             // A list drawn off the frame from a view of its own (a page of the ground, seen from above)
@@ -302,8 +309,18 @@ impl<B: Backend> Renderer<B> {
 
             match &node.target {
                 Some(target) => {
+                    let counted_to = node
+                        .parts
+                        .first()
+                        .and_then(|part| Some((part.node, part.lists.first()?)))
+                        .and_then(|(name, listed)| timed_part(name, 0, listed));
+
+                    if let Some(part) = counted_to.filter(|_| timed) {
+                        commands.time_next(part);
+                    }
                     commands.pass(&target.pass(), |pass| encode_node(pass, node, views, encoding, host))??;
                 }
+                None if timed => encode_timed_frame(commands, node, views, encoding, (clear.take(), host))?,
                 None => {
                     commands.frame_pass(clear.take(), None, |pass| {
                         encode_node(pass, node, views, encoding, host)
@@ -356,16 +373,23 @@ impl<B: Backend> Renderer<B> {
     }
 
     /// The `effects` in turn: each from the last one's image (the frame's for the first) into the other, the last one
-    /// into the frame's output
+    /// into the frame's output; each pass counted to the effects when the frame's parts are `timed`
     fn encode_effects<C: Commands<B::Pipelines>>(
         &self,
         commands: &mut C,
         effects: &[EffectDraw<'_>],
-        view: &Buffer,
+        (view, timed): (&Buffer, bool),
     ) -> Result<(), String> {
         let images = &self.effect_images.1;
 
         for (k, draw) in effects.iter().enumerate() {
+            if timed {
+                commands.time_next(TimedPart {
+                    kind: graph::timed::EFFECTS,
+                    item: None,
+                });
+            }
+
             let effect = self
                 .effects
                 .iter()
@@ -386,6 +410,60 @@ impl<B: Backend> Renderer<B> {
 
         Ok(())
     }
+}
+
+/// The frame's own `node` in a frame whose parts are measured: a pass for each run of its lists counted to the same
+/// part (`graph::timed_part`: the backdrop, the ground, each layer, the shadows, each kind of overlay), the first
+/// cleared to `clear`; the samples and the depth are kept from one pass to the next by the backend
+fn encode_timed_frame<P: Pipelines, V, C: Commands<P>, H: for<'p> HostParts<C::Pass<'p>>>(
+    commands: &mut C,
+    node: &Drawn<'_, V>,
+    views: NodeViews<'_>,
+    encoding: (&MaterialPipelines<P>, u32),
+    (mut clear, host): (Option<[f64; 4]>, &H),
+) -> Result<(), String> {
+    let mut overlay = 0;
+
+    for part in &node.parts {
+        let is_overlay = graph::FRAME
+            .iter()
+            .any(|of| of.name == part.node && of.id == graph::Id::Overlays);
+        let mut from = 0;
+
+        while let Some(first) = part.lists.get(from) {
+            let counted_to = timed_part(part.node, overlay, first);
+            let run = part.lists[from..]
+                .iter()
+                .take_while(|listed| timed_part(part.node, overlay, listed) == counted_to)
+                .count();
+            let drawn = Drawn {
+                view: node.view,
+                off_camera: node.off_camera,
+                clip: node.clip,
+                target: None,
+                parts: vec![graph::Part {
+                    node: part.node,
+                    pass: part.pass,
+                    lists: part.lists[from..from + run].to_vec(),
+                    copies: part.copies,
+                }],
+            };
+
+            commands.frame_pass(clear.take(), counted_to, |pass| {
+                encode_node(pass, &drawn, views, encoding, host)
+            })??;
+            from += run;
+        }
+        if is_overlay {
+            overlay += 1;
+        }
+    }
+    // A frame that draws nothing is cleared all the same
+    if clear.is_some() {
+        commands.frame_pass(clear, None, |_| ())?;
+    }
+
+    Ok(())
 }
 
 /// One effect over the whole pass, reading `input`

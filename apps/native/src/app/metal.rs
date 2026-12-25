@@ -1191,13 +1191,14 @@ fn scene_lists<'a>(
                 layers.push(Listed::from((list, &map.map.ground as &dyn Resources)));
             }
             (Step::Layer(i), _) => {
-                let Some((_, layer)) = map.map.layers.get(*i) else {
+                let Some((id, layer)) = map.map.layers.get(*i) else {
                     continue;
                 };
                 let layering = Layering {
                     repeats: layer.repeats(),
                     above_shadows: layer.above_shadows(),
                     columns: None,
+                    counted: isard_graphic_engine::renderer::graph::Counted::Layer(*id),
                 };
 
                 layers.extend(

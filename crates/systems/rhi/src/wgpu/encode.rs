@@ -864,12 +864,6 @@ impl<'e> WgpuCommands<'e> {
             frame: None,
         }
     }
-
-    /// The next pass timed by `timestamps` (the frame's GPU timing, the engine's until it is the renderer's), a render
-    /// pass or a compute pass
-    pub fn time_next(&mut self, timestamps: Option<wgpu::RenderPassTimestampWrites<'e>>) {
-        self.timestamps = timestamps;
-    }
 }
 
 impl<'e> WgpuCommands<'e, wgpu::CommandEncoder> {
@@ -974,6 +968,10 @@ impl<E: BorrowMut<wgpu::CommandEncoder>> Commands<WgpuPipelines> for WgpuCommand
         Ok(draw(&mut pass))
     }
 
+    fn time_next(&mut self, part: TimedPart) {
+        self.timestamps = self.frame.as_mut().and_then(|frame| frame.timestamps(part));
+    }
+
     fn frame_into(&mut self, picture: &Image) -> Result<(), String> {
         let view = self.memory.objects().attachment(picture);
 
@@ -989,7 +987,7 @@ impl<E: BorrowMut<wgpu::CommandEncoder>> Commands<WgpuPipelines> for WgpuCommand
         let frame = self.frame.as_ref().ok_or(NOT_A_FRAME)?;
         let output = std::slice::from_ref(frame.output());
         let encoder = BorrowMut::borrow_mut(&mut self.encoder);
-        let mut render = target_pass(encoder, (output, (false, true)), None, None).forget_lifetime();
+        let mut render = target_pass(encoder, (output, (false, true)), None, self.timestamps.take()).forget_lifetime();
         let mut pass = WgpuPass::new(&mut render, None, (self.memory, self.pipelines), frame.size());
 
         Ok(draw(&mut pass))

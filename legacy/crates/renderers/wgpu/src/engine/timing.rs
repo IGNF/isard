@@ -1,5 +1,6 @@
 //! The GPU time of the parts of a frame (`setGpuTiming`, read by `map.report()` and `bun run profile`), measured by
-//! the renderer's wgpu (`isard_rhi::wgpu::frame::Wgpu::set_timed`). Off until asked for.
+//! the renderer's wgpu (`isard_rhi::wgpu::frame::Wgpu::set_timed`): a timed frame draws each part in a pass of its own
+//! (`isard_graphic_engine::renderer::graph::timed_part`), its samples kept from one to the next. Off until asked for.
 
 use super::Engine;
 use wasm_bindgen::prelude::*;
@@ -13,7 +14,7 @@ impl Engine {
         self.wgpu.set_timed(on);
         (self.redraw)();
 
-        self.wgpu.timed()
+        isard_rhi::encode::Backend::timed(&self.wgpu)
     }
 
     /// The GPU time of the last frame measured: its number, then each part's code, layer id and milliseconds

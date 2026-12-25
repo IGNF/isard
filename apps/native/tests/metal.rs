@@ -3375,7 +3375,7 @@ fn blocks_with_effects() {
                     layering: isard_graphic_engine::renderer::graph::Layering {
                         repeats: l.repeats(),
                         above_shadows: l.above_shadows(),
-                        columns: None,
+                        ..isard_graphic_engine::renderer::graph::Layering::PLAIN
                     },
                 }
             })

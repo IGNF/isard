@@ -4,7 +4,7 @@
 //! draws, and its colors, are the caller's (`isard_layers::backdrop`).
 
 use super::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
-use super::graph::{Layering, Listed};
+use super::graph::{Counted, Layering, Listed};
 use super::ground::Grid;
 use crate::scene::tile_grid;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Group, Handle};
@@ -167,6 +167,7 @@ impl BackdropDraws {
             resources: self,
             layering: Layering {
                 repeats: false,
+                counted: Counted::Backdrop,
                 ..Layering::PLAIN
             },
         }

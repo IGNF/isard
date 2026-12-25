@@ -10,7 +10,7 @@ use isard_graphic_engine::renderer::draw::Pass;
 use isard_graphic_engine::renderer::effects::EffectFrame;
 use isard_graphic_engine::renderer::encode::{HostParts, draws_colors};
 use isard_graphic_engine::renderer::frame::LayerFrame;
-use isard_graphic_engine::renderer::graph::{Drawn, Id, Layering, Listed};
+use isard_graphic_engine::renderer::graph::{Drawn, Id, Listed};
 use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_graphic_engine::renderer::pages::slots::Masking;
 use isard_graphic_engine::streaming::budgets::Memory;
@@ -504,10 +504,8 @@ impl Engine {
             caps.iter().map(|(list, over)| Listed {
                 list,
                 resources: over,
-                layering: Layering {
-                    repeats: false,
-                    ..Layering::PLAIN
-                },
+                // Laid as the backdrop: once, counted to it
+                layering: self.backdrop.draws.listed().layering,
             }),
         );
 
@@ -842,6 +840,7 @@ impl Engine {
                 repeats: layer.repeats(),
                 above_shadows: layer.above_shadows(),
                 columns: swipe_columns(self.swipe.as_ref(), *id, self.pixel_ratio),
+                counted: isard_graphic_engine::renderer::graph::Counted::Layer(*id),
             },
             _ => Layering::PLAIN,
         };

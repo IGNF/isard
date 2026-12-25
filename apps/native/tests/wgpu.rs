@@ -3493,6 +3493,58 @@ fn add_vector_tile(engine: &mut Engine, (id, key): (u32, u32), center: DVec2, ti
     set_vector_tile_styles(engine, id, key, &styles.to_floats(), &[]);
 }
 
+/// A frame whose parts are timed on the GPU (`setGpuTiming`) is drawn in a pass a part and gives the picture of the
+/// untimed frame (`blocks_alone`'s); its times name the backdrop, the scene's depth and each of the two layers
+#[test]
+fn a_timed_frame_draws_the_same_picture() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let center = mercator_center();
+
+    add_blocks(&mut engine, center, &blocks_grid(), 30.0);
+    add_blocks(&mut engine, center, &TOWER, 40.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    if !engine.set_gpu_timing(true) {
+        let _ = writeln!(std::io::stderr(), "skipped: the adapter takes no timestamps");
+
+        return;
+    }
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("blocks-alone", &frame);
+
+    // The times come back a few frames later
+    let mut timings = Vec::new();
+
+    for _ in 0..8 {
+        engine.finish_gpu();
+        engine.render();
+        timings = engine.gpu_timings();
+        if !timings.is_empty() {
+            break;
+        }
+    }
+
+    // After the frame's number, three numbers a part: its kind (a small whole number), its layer's id or -1, its
+    // milliseconds
+    let kinds: Vec<u32> = timings.iter().skip(1).step_by(3).map(|&kind| kind as u32).collect();
+    let count = |kind: u32| kinds.iter().filter(|&&of| of == kind).count();
+
+    assert_eq!(
+        (count(0), count(3), count(2)),
+        (1, 1, 2),
+        "the backdrop, the scene's depth, two layers: {timings:?}"
+    );
+}
+
 /// The blocks of `blocks_in_the_sun` alone: no ground, no sun. The picture Metal draws the same layer to (its
 /// test `blocks`, from the scene's extrusion layer), compared with this one: two renderers, one scene
 #[test]

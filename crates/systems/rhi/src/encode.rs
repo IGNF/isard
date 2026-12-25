@@ -88,6 +88,12 @@ pub trait Backend {
     /// Samples a pixel of the frame's own pass
     fn samples(&self) -> u32;
 
+    /// Whether the time of the frames' parts on the GPU is measured: the renderer then draws a frame's parts each in
+    /// a pass of its own (`Commands::frame_pass`'s `timed`, `Commands::time_next`)
+    fn timed(&self) -> bool {
+        false
+    }
+
     /// The size of the next frames (device pixels): their depth and samples made again when it changed
     fn resize_frame(&mut self, size: (u32, u32));
 
@@ -135,6 +141,10 @@ pub trait Commands<P: Pipelines> {
         into: &PassInto<'_>,
         draw: impl for<'p> FnOnce(&mut Self::Pass<'p>) -> R,
     ) -> Result<R, String>;
+
+    /// The next pass that is not the frame's own (`pass`, `compute`) is measured as `part`, in a frame whose parts are
+    /// (`Backend::timed`); nothing otherwise
+    fn time_next(&mut self, _part: TimedPart) {}
 
     /// The frame's own pass, into its output (`Backend::begin`), with its depth and stencil, drawn by `draw` then ended;
     /// what `draw` returns. Its colors are cleared to `clear` (RGBA, 0 to 1) and its depth to 1, or both kept from the
