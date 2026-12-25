@@ -1030,6 +1030,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   a file of 30 MB. The readers' own exports are removed: `SqliteFile`,
   `geoPackageOf`, `parseWkb`, `parseGeoPackageGeometry` and the types `ReadBytes`, `SchemaEntry`, `SqlRow`, `SqlValue`
   (isard draws data, it is not a SQLite library: `openGeoPackage(url).contents()` and `.features(table)` stay).
+- The vector tiles that are not among the view's first are fetched at the `'low'` fetch priority (`'auto'` before): a
+  browser that treats `'high'` and `'auto'` alike for `fetch` (Chrome) handed its connections to the tiles in any
+  order, and where connections are few (HTTP/1.1, other downloads under way) the tile at the screen's center could come
+  after those around it.
 
 ### Added
 

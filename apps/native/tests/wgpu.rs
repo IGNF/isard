@@ -1676,8 +1676,8 @@ fn tiles3d_draped() {
     tileset_picture("tiles3d_draped", 1, false, true);
 }
 
-/// The model's tileset drawn natively by `layers` layers, cut by `TILESET_CLIP` when `clip`, the tests' raster layer on every face of its
-/// mesh when `draped`, compared with picture `name`
+/// The model's tileset drawn natively by `layers` layers, cut by `TILESET_CLIP` when `clip`, the tests' raster layer on
+/// every face of their mesh when `draped`, compared with picture `name`
 fn tileset_picture(name: &str, layers: usize, clip: bool, draped: bool) {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
         Ok(engine) => engine,
@@ -1704,7 +1704,9 @@ fn tileset_picture(name: &str, layers: usize, clip: bool, draped: bool) {
     if draped {
         let raster = add_test_raster(&mut engine, false);
 
-        engine.set_drape(ids[0], Some(raster), true, 1.0);
+        for id in ids {
+            engine.set_drape(id, Some(raster), true, 1.0);
+        }
     }
     set_camera(&mut engine, TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
     draw_loaded(&mut engine);
