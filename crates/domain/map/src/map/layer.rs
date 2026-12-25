@@ -172,7 +172,9 @@ pub trait Layer {
 }
 
 /// A layer held in a box is a layer: a map whose layers are of several types holds them as `Box<dyn Layer>`. Every
-/// method is passed on to the layer inside, none left to its default
+/// method is passed on to the layer inside, none left to its default: a method of `Layer` missing here would answer
+/// its default for every boxed layer, so clippy refuses this block while one is missing (`bun run lint`)
+#[deny(clippy::missing_trait_methods)]
 impl<T: Layer + ?Sized> Layer for Box<T> {
     fn update(&mut self, frame: &LayerFrame<'_, View, KeptAltitudes>, loading: &FrameLoading<'_>) -> bool {
         (**self).update(frame, loading)
