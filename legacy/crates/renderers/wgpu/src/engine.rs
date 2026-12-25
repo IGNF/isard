@@ -147,7 +147,8 @@ pub struct Engine {
     pub(crate) feature_styles:
         std::collections::HashMap<(u32, Option<u32>), isard_layers::feature_layers::style::StyledFeatures>,
     /// What wgpu draws the probes into, made with the first
-    probe_target: Option<picking::surface::ProbeTarget>,
+    /// What the probes are drawn into: the solid scene's depth packed in a color, and its depth
+    probe_target: Option<(isard_rhi::memory::Image, isard_rhi::memory::Image)>,
     background: [f32; 3],
     /// The tile mesh shared by the ground and the globe base
     grid: Grid,

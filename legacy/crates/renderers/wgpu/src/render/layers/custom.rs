@@ -15,7 +15,6 @@
 use crate::engine::Engine;
 use crate::js;
 use crate::layer::{Encode, Frame, Layer};
-use crate::render::shaders;
 use isard_graphic_engine::shaders::Shader;
 use isard_map::camera::Pose;
 use isard_map::camera::View;
@@ -110,7 +109,7 @@ fn deep_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 /// layer's textures (1, `layout`); its depth written, tested against the other layers'
 fn pick_pipeline(engine: &Engine, layout: &wgpu::BindGroupLayout, fragment: &str) -> wgpu::RenderPipeline {
     let device = &engine.wgpu.device.device;
-    let module = shaders::module(device, &Shader::CustomPick);
+    let module = crate::render::page_module(device, &Shader::CustomPick);
     pipeline(
         (device, &module),
         &[&engine.shared.view_layout, layout],
@@ -134,7 +133,7 @@ fn pick_pipeline(engine: &Engine, layout: &wgpu::BindGroupLayout, fragment: &str
 }
 
 fn module(device: &wgpu::Device) -> wgpu::ShaderModule {
-    shaders::module(device, &Shader::Custom)
+    crate::render::page_module(device, &Shader::Custom)
 }
 
 /// A pass over the screen of the module's `fragment` into `target`

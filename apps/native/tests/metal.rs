@@ -131,7 +131,15 @@ impl Renderer {
         size: (u32, u32),
         block: &pick::Block,
     ) -> Result<Read, String> {
-        self.nodes.borrow_mut().pick(&self.metal, view, lists, (size, block))
+        let (ground, layers) = lists;
+        let layers: Vec<_> = layers.iter().copied().map(Into::into).collect();
+
+        self.nodes.borrow_mut().pick(
+            &self.metal,
+            (view, &[], &isard_graphic_engine::renderer::view::NO_CLIP),
+            (ground.map(Into::into), &layers),
+            (size, block),
+        )
     }
 }
 

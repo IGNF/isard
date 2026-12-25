@@ -1,6 +1,6 @@
 //! Vector tiles drawn as geometry on wgpu: the scene's layer (`isard_layers::vector_tiles::drawn`: its tiles, its
 //! sublayers, its draw list and its lists off the frame: its fills and lines into the ground's pages),
-//! drawn from the scene's lists by `render::draw` through the renderer's
+//! drawn from the scene's lists by the renderer's
 //! `encode`. The JavaScript API is in `bindings`, the style's loading for the page in `style`.
 
 pub(crate) mod bindings;
@@ -53,11 +53,6 @@ impl Layer for VectorLayer {
     /// Its list in the frame graph, its stencil prepared per sublayer's part (`DrawList::split`); its fills and lines
     /// over the relief off the frame before it (`scene_stages`)
     fn scene_draws(&self) -> Option<(&DrawList, &dyn Resources)> {
-        Some((&self.scene.list, &self.scene))
-    }
-
-    /// Its list, drawn by `render::draw` in the frame's passes (the depth, the colors, the lights, the ids)
-    fn draws(&self) -> Option<(&DrawList, &dyn Resources)> {
         Some((&self.scene.list, &self.scene))
     }
 }

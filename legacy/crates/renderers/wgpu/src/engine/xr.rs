@@ -11,7 +11,7 @@ use crate::engine::frame::Placing;
 use crate::render::Shared;
 use glam::DMat4;
 use isard_graphic_engine::renderer::draw::Pass;
-use isard_graphic_engine::renderer::encode::{Encoding, StencilUse, encode_list};
+use isard_graphic_engine::renderer::encode::{Encoding, MaterialPipelines, StencilUse, encode_list};
 use isard_graphic_engine::renderer::immersive::LaidEye;
 use isard_graphic_engine::renderer::material::EyeLayer;
 use isard_map::camera::eyes::{eye_view, ray_vertices};
@@ -29,6 +29,8 @@ pub struct Xr {
     laid: LaidEye,
     /// What a list is encoded with for the materials reading a view: the eye's and its rays' read none
     view: Buffer,
+    /// The pipelines of the eye's two materials, which no frame draws: made with the first eye laid
+    pipelines: MaterialPipelines<isard_rhi::wgpu::encode::WgpuPipelines>,
     eye: Option<((u32, u32), wgpu::TextureView, Image)>,
 }
 
@@ -37,6 +39,7 @@ impl Xr {
         Self {
             laid: LaidEye::default(),
             view: memory.uniforms(16),
+            pipelines: MaterialPipelines::default(),
             eye: None,
         }
     }
@@ -91,7 +94,7 @@ impl Xr {
         self.laid.prepare(&*shared.memory, image, target.format, rays);
 
         let listed = self.laid.listed();
-        let mut pipelines = shared.pipelines.borrow_mut();
+        let pipelines = &mut self.pipelines;
 
         for (material, _) in listed.list.runs() {
             pipelines.make(&*shared.backend, (material, Pass::Offscreen), (1, false))?;
@@ -124,7 +127,7 @@ impl Xr {
             (
                 Pass::Offscreen,
                 &Encoding {
-                    pipelines: &pipelines,
+                    pipelines,
                     samples: 1,
                     clipped: false,
                     view: &self.view,

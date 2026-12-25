@@ -1,5 +1,5 @@
 //! The network layer on wgpu: its page API (`bindings`) and its part of the frame. The layer itself, without a GPU, is
-//! the target's (`isard_layers::networks::layer`), drawn from its list by `render::draw` through the renderer's
+//! the target's (`isard_layers::networks::layer`), drawn from its list by the renderer through the renderer's
 //! `encode`; on flat ground, where half floats can be drawn into, its halo as a heat map laid under the lines, drawn off
 //! the frame from the scene's stages.
 
@@ -47,10 +47,6 @@ crate::layer::delegate_state!(NetworkLayer, scene);
 impl Layer for NetworkLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         MapLayer::update(&mut self.scene, &frame.scene(), &frame.loading())
-    }
-
-    fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::list(&self.scene)
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {

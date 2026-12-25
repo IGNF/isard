@@ -12,7 +12,6 @@
 
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, Layer};
-use crate::render::shaders;
 use crate::render::shared::inputs::{Inputs, Region};
 use glam::DVec2;
 use isard_graphic_engine::renderer::draw::Material;
@@ -110,7 +109,7 @@ impl GroundLayer {
             label: Some("ground layer"),
             entries: &entries,
         });
-        let module = shaders::module(
+        let module = crate::render::page_module(
             device,
             &Shader::Ground {
                 inputs: &self.inputs.wgsl(2),

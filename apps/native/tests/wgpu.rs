@@ -1579,11 +1579,33 @@ fn models_follow_a_pan() {
     compare("models", &frame);
 }
 
+/// Whether `WAITING_FINER_TILE`'s request is answered at last: set when the test that keeps it waiting ends
+static FINER_TILE_LET_GO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Lets `WAITING_FINER_TILE`'s request go when dropped, so that the thread loading it ends with the test
+struct LetFinerTileGo;
+
+impl Drop for LetFinerTileGo {
+    fn drop(&mut self) {
+        FINER_TILE_LET_GO.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 /// The 3D Tiles tests' files, by URL: their tilesets and tiles
 fn tiles3d_file(url: &str) -> Option<Vec<u8>> {
     match url {
-        TILESET_MODEL => Some(model_glb()),
+        TILESET_MODEL | HALF_TILE | WAITING_TILE => Some(model_glb()),
         TILESET_URL => Some(tileset_json().into_bytes()),
+        HALF_TILESET_URL => Some(half_tileset_json().into_bytes()),
+        WAITING_TILESET_URL => Some(waiting_tileset_json().into_bytes()),
+        WAITING_FINER_TILE => {
+            // Kept waiting until the test is over: its parent stands in for it meanwhile
+            while !FINER_TILE_LET_GO.load(std::sync::atomic::Ordering::Relaxed) {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+
+            None
+        }
         KTX2_TILESET_URL => Some(ktx2_tileset_json().into_bytes()),
         FEATURES_TILESET_URL => Some(features_tileset_json().into_bytes()),
         SPLATS_TILESET_URL => Some(splats_tileset_json().into_bytes()),
@@ -1599,8 +1621,13 @@ fn tiles3d_file(url: &str) -> Option<Vec<u8>> {
 /// The 3D Tiles layers' contents loaded on a thread as the application loads them
 /// (`city::tiles3d::task::download_and_decode`), from the test's files (`tiles3d_file`)
 fn tiles3d_threads() -> isard_system::native::threads::Threads<()> {
+    tiles3d_threads_of(1)
+}
+
+/// The same on `threads` threads: more than one when a test keeps a request waiting
+fn tiles3d_threads_of(threads: usize) -> isard_system::native::threads::Threads<()> {
     isard_system::native::threads::Threads::new(
-        1,
+        threads,
         "isard 3d tiles",
         |_| Ok(()),
         |input, ()| {
@@ -1673,6 +1700,90 @@ fn tiles3d() {
 #[test]
 fn two_tiles3d_layers() {
     tileset_picture("tiles3d", 2, false, false);
+}
+
+/// Two 3D Tiles layers: the first draws its one tile, the finest it has (`half_tileset_json`: the models at half their
+/// size); the second draws a coarse tile standing in for a finer one still loading (`waiting_tileset_json`: the models
+/// at their size, so in front of the first's). The second is what is picked wherever a tile is, also where the first
+/// drew. Each layer marks the picking pass's stencil with its tiles' levels, a stand-in below the finest: were the
+/// stencil left as the first layer marked it, the second's stand-in would not be drawn where the first drew
+#[test]
+fn a_tileset_s_stand_in_is_picked_over_another_layer_s_finest_tile() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    // Dropped before the engine, whose thread waits for the finer tile
+    let _let_go = LetFinerTileGo;
+
+    serve(Rc::new(Server));
+    // A thread waits for the finer tile, the other loads the rest
+    engine.set_tiles3d_tasks(Box::new(tiles3d_threads_of(2)));
+
+    let [finest, stand_in] = [HALF_TILESET_URL, WAITING_TILESET_URL].map(|url| {
+        engine
+            .add_tiles3d(url.to_owned(), 16.0, None, None, None)
+            .expect("a 3D Tiles layer")
+    });
+
+    set_camera(&mut engine, TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
+
+    // Both draw their tile; the second's finer one never arrives, so the map never says it is loaded
+    let drawn = |engine: &Engine, id| engine.tiles3d_stats(id).expect("its counters").drawn;
+    let start = std::time::Instant::now();
+
+    while drawn(&engine, finest) + drawn(&engine, stand_in) < 2 {
+        assert!(
+            start.elapsed().as_secs_f64() < ANSWER_SECONDS,
+            "the two tiles drawn: {} and {}",
+            drawn(&engine, finest),
+            drawn(&engine, stand_in)
+        );
+        run_tasks();
+        engine.render();
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+
+    // The layers hit at the points of a grid over the canvas, looking in the layers of `only`
+    let mut hits = |only: Option<&[u32]>| -> Vec<u32> {
+        (8..HEIGHT)
+            .step_by(16)
+            .flat_map(|y| (8..WIDTH).step_by(16).map(move |x| (x, y)))
+            .filter_map(|(x, y)| {
+                let only = only.map(Box::from);
+                let pick = engine.request_pick(f64::from(x), f64::from(y), Some(0.0), only);
+
+                pick_answer(&mut engine, pick).hit.map(|hit| hit.layer)
+            })
+            .collect()
+    };
+    let (of_finest, of_stand_in) = (hits(Some(&[finest])).len(), hits(Some(&[stand_in])).len());
+    let of_both = hits(None);
+
+    // The scene is the one meant: the first layer's tile, half the size, covers fewer points, inside the second's
+    assert!(
+        of_finest > 3,
+        "the first layer's tile picked alone at {of_finest} points"
+    );
+    assert!(
+        of_stand_in > of_finest,
+        "the stand-in covers more: {of_stand_in} points, {of_finest}"
+    );
+    assert_eq!(
+        of_both.len(),
+        of_stand_in,
+        "both picked together cover what the stand-in covers"
+    );
+    assert!(
+        of_both.iter().all(|&layer| layer == stand_in),
+        "the stand-in in front picked at every point: {} of {} answer the other layer",
+        of_both.iter().filter(|&&layer| layer != stand_in).count(),
+        of_both.len()
+    );
 }
 
 /// `tiles3d` cut by `TILESET_CLIP` (`setClipVolume`): the top of its box and its pyramid gone, the faces the cut opens

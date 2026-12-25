@@ -1,5 +1,5 @@
 //! The model layer on wgpu: its page API and the arrival of its file. The layer itself is the engine's
-//! (`isard_layers::city::models::layer`: the domain's instances beside the model on the GPU), drawn from its list by `render::draw`
+//! (`isard_layers::city::models::layer`: the domain's instances beside the model on the GPU), drawn from its list by the renderer
 //! through the renderer's `encode`. Its file is loaded by the map's model tasks (`isard_layers::city::models::file`,
 //! the `Tasks` port): natively by the application's threads, which download and decode it, its images then decoded by
 //! the application's decoder; in a browser by the page's decoding workers (Draco and KTX2 decoded there, its images by
@@ -144,10 +144,6 @@ impl Layer for ModelFileLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         self.receive(frame);
         MapLayer::update(&mut self.scene, &frame.scene(), &frame.loading()) || self.loading
-    }
-
-    fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::list(&self.scene)
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {

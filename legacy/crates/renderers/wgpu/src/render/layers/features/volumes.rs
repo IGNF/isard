@@ -1,5 +1,5 @@
 //! The volume layer on wgpu: its page API. The layer itself, without a GPU, is the scene's
-//! (`isard_layers::city::volumes`), drawn from its list by `render::draw` through the renderer's `encode`.
+//! (`isard_layers::city::volumes`), drawn from its list by the renderer.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
@@ -33,10 +33,6 @@ crate::layer::delegate_state!(VolumeLayer, 0);
 impl Layer for VolumeLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         MapLayer::update(&mut self.0, &frame.scene(), &frame.loading())
-    }
-
-    fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::list(&self.0)
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {

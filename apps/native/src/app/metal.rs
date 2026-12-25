@@ -1562,17 +1562,23 @@ impl Drawing {
             _ => None,
         });
         // `pick_slots` names layers only
-        let layers: Vec<_> = slots
+        let layers: Vec<Listed<'_>> = slots
             .iter()
             .filter_map(|&(_, slot)| match map.map.layers.get(slot) {
-                Some((_, layer)) => layer.list(),
+                Some((_, layer)) => layer.list().map(Into::into),
                 _ => None,
             })
             .collect();
-        let ground = relief.as_ref().map(|list| (list, &map.map.ground as &dyn Resources));
-        let read = self
-            .renderer
-            .pick(&self.metal, view, (ground, &layers), (self.size, &block))?;
+        let ground = relief
+            .as_ref()
+            .map(|list| (list, &map.map.ground as &dyn Resources).into());
+        // The view alone: the application's map shows no copy of the world yet
+        let read = self.renderer.pick(
+            &self.metal,
+            (view, &[], &isard_graphic_engine::renderer::view::NO_CLIP),
+            (ground, &layers),
+            (self.size, &block),
+        )?;
 
         Ok(Some(Drawn {
             layers: map.map.pick_numbering(&slots),

@@ -1,7 +1,7 @@
 //! The symbol layer on wgpu: its page API and the glyphs and icons it adds to the map's atlases (packed by the
 //! renderer, `isard_graphic_engine::renderer::glyph_atlas`); its labels placed by the engine's
 //! `isard_layers::labels::placing::Placement`. The layer itself, without a GPU, is the target's (`isard_layers::labels::layer`),
-//! drawn from its list by `render::draw` through the renderer's `encode`.
+//! drawn from its list by the renderer.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
@@ -45,10 +45,6 @@ impl Layer for SymbolLayer {
         }
 
         false
-    }
-
-    fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::list(&self.scene)
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {

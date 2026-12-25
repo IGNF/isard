@@ -22,10 +22,6 @@ impl Layer for Tiles3dLayer {
     fn scene_draws(&self) -> Option<(&DrawList, &dyn Resources)> {
         MapLayer::list(self)
     }
-
-    fn draws(&self) -> Option<(&DrawList, &dyn Resources)> {
-        MapLayer::list(self)
-    }
 }
 
 #[wasm_bindgen(typescript_custom_section)]

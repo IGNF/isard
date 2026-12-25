@@ -1674,6 +1674,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Picking with two 3D Tiles layers on the map (`pick`, the hover): a coarse tile one layer draws while its finer
+  tiles load was not picked where another 3D Tiles layer drew, the layer behind answering instead. The picking pass
+  is now drawn by the renderer every backend shares, which clears the tiles' levels between two layers.
+
 - The camera a map starts with is no longer a move: the first frame counted as one, so the vector tiles' requests
   waited the camera still (`MOVING_MS`, 100 ms) at the map's start, and for ever under a clock that does not go on (the visual
   tests' frozen cases: `models` drew no ground under its vector basemap).

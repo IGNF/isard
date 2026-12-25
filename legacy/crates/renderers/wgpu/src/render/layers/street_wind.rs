@@ -17,10 +17,6 @@ impl Layer for StreetWindLayer {
         MapLayer::update(self, &frame.scene(), &frame.loading())
     }
 
-    fn draws(&self) -> Option<(&DrawList, &dyn Resources)> {
-        MapLayer::list(self)
-    }
-
     fn scene_draws(&self) -> Option<(&DrawList, &dyn Resources)> {
         MapLayer::list(self)
     }

@@ -40,10 +40,6 @@ impl Layer for PointCloudLayer {
         self.cloud.prepare(&scene, &loading)
     }
 
-    fn draws(&self) -> Option<(&DrawList, &dyn Resources)> {
-        Some((self.cloud.list(), &self.cloud))
-    }
-
     fn scene_draws(&self) -> Option<(&DrawList, &dyn Resources)> {
         Some((self.cloud.list(), &self.cloud))
     }

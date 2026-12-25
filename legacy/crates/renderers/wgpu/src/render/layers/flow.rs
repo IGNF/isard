@@ -1,6 +1,6 @@
 //! The flow layer on wgpu: its page API (`FlowLayer` of `fields/flow.api.ts`, generated from `isard_layers::fields::api`).
 //! The layer itself is `isard_layers::fields::layer` (its fields at their times, its particles and trails in
-//! `isard_graphic_engine`), drawn from its list by `render::draw`, stepped in each frame while it plays (`render`).
+//! `isard_graphic_engine`), drawn from its list by the renderer, stepped in each frame while it plays (`render`).
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
@@ -23,10 +23,6 @@ use wasm_bindgen::prelude::*;
 impl Layer for FlowLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         MapLayer::update(self, &frame.scene(), &frame.loading())
-    }
-
-    fn draws(&self) -> Option<(&DrawList, &dyn Resources)> {
-        MapLayer::list(self)
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn Resources)> {

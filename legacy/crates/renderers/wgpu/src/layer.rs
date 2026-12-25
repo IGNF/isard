@@ -127,11 +127,9 @@ macro_rules! delegate_state {
 pub(crate) use delegate_state;
 
 use crate::render::Shared;
-use crate::render::draw::{self, Encoder};
 use crate::render::layers::raster::{RasterLayer, RasterPass};
 use crate::render::shared::grid::Grid;
-use isard_graphic_engine::renderer::draw::{DrawList, Pass, Resources};
-use isard_graphic_engine::renderer::encode::StencilUse;
+use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_graphic_engine::streaming::budgets::Memory;
 use isard_map::camera::{Camera, View};
@@ -275,13 +273,13 @@ pub struct Encode<'a> {
     pub grid: &'a Grid,
     /// A clipping volume cuts the 3D layers: their pipelines' variants cut by it (`Material::clipped`, `Kernel::clipped`)
     pub clipped: bool,
-    /// What the layers share: the draw lists' materials (`render::draw::Materials`)
+    /// What the layers share
     pub shared: &'a Shared,
 }
 
 /// A layer drawn over the ground. `prepare` loads what the view needs, writes its buffers and makes its draw list
-/// (`scene_draws`), which the renderer draws in the frame; the picking pass and the probes still encode it here
-/// (`draws`, `encode_depth`, `encode_pick`). A layer drawing through wgpu itself has no list: `encode`
+/// (`scene_draws`), which the renderer draws in the frame, in the picking pass and for the probes. A layer the page
+/// draws through wgpu itself has no list: `encode`, and `encode_pick` when the page picks it
 pub trait Layer: Any + MapLayer {
     /// Its draw list of the frame and its resources as the core describes them, when it draws from them alone (none of
     /// its hooks its own): the scene's list the frame graph walks (`isard_graphic_engine::renderer::frame::walk`), as any backend draws
@@ -311,59 +309,18 @@ pub trait Layer: Any + MapLayer {
     /// asked through `redraw`)
     fn prepare(&mut self, frame: &Frame) -> bool;
 
-    /// Its draw list of the frame (`prepare`'s) and what its handles name on the GPU; None: it encodes its own draws
-    fn draws(&self) -> Option<(&DrawList, &dyn Resources)> {
-        None
-    }
-
-    /// Encodes its list into `pass` (a pass of its own, its stencil never cleared) in `at`
-    fn encode_in(&self, pass: &mut wgpu::RenderPass<'_>, at: Pass, encode: &Encode) {
-        if let Some(draws) = self.draws() {
-            let into = Encoder {
-                pass,
-                stencil: &mut StencilUse::default(),
-                clear: None,
-                size: encode.size,
-            };
-
-            draw::encode(into, draws, at, encode);
-        }
-    }
-
     /// Records into the frame's pass what it draws through wgpu itself, at its place among the layers (the page's own
     /// drawing laid over the frame, a ground layer's WGSL): the renderer draws every other layer from its list
     fn encode(&self, _pass: &mut wgpu::RenderPass<'_>, _encode: &Encode) {}
-
-    /// Records its solid surfaces' depth (blocks, meshes, models) into a scene's depth (`engine::scene`: the sun's map,
-    /// the camera's, a probe's, a viewshed's cube): the view's group of `encode` is the camera's or another sharing its
-    /// local frame (`off_camera()` in WGSL), what is drawn is what the frame selected. The pass has no color, its depth
-    /// the frame's format, single sampled (`render::depth_pipeline`)
-    fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        self.encode_in(pass, Pass::Depth, encode);
-    }
 
     /// The page draws it, into targets of its own, with the frame's `view` (the engine's work so far submitted, the
     /// page submitting its own)
     fn draw_page(&self, _gpu: (&wgpu::Device, &wgpu::Queue), _view: &View) {}
 
-    /// Its lights at night (`night`: how dark, 0 to 1), added to the frame once the night has darkened it, before the
-    /// labels: lit windows, glowing streets; depth tested against the frame, blended additively
-    fn encode_lights(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, _night: f32) {
-        self.encode_in(pass, Pass::Lights, encode);
-    }
-
-    /// Records its draws into a picking pass: each feature in `pick_color` of its number (`view.wgsl`; the view's
-    /// group of `encode` carries the layer's ordinal). The pass's target is `render::PICK_FORMAT`, single sampled, its
-    /// depth the frame's format
-    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        self.encode_in(pass, Pass::Pick, encode);
-    }
-
-    /// Records its draws into the features' ids the effects read: a picking pass over the whole canvas. Its picking
-    /// draws, and what the picking tests on the CPU instead (`pick_ground`: the fills)
-    fn encode_ids(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        self.encode_pick(pass, encode);
-    }
+    /// Records into a picking pass what it draws through wgpu itself (a layer of the page it picks): each feature in
+    /// `pick_color` of its number (`view.wgsl`; the view's group of `encode` carries the layer's ordinal). The pass's
+    /// target is `render::PICK_FORMAT`, single sampled, its depth the frame's format
+    fn encode_pick(&self, _pass: &mut wgpu::RenderPass<'_>, _encode: &Encode) {}
 
     /// Where the data of its feature picked (`hit`) lies on the GPU, to read back once picked (a point cloud's point:
     /// its vertex in its node's buffer): the buffer, the offset and the size (bytes, multiples of 4)

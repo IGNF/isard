@@ -7,12 +7,14 @@
 //! wgpu draws them: the solid scene's depth seen from the probe after the frame, into a target of its own, its block
 //! read back through the GPU's memory
 
-use crate::engine::{Engine, scene};
-use crate::layer::Encode;
-use isard_analysis::visibility::probe::{Look, SIDE};
+use crate::engine::Engine;
+use isard_analysis::visibility::probe::{Look, SIDE, Solid};
 #[cfg(target_arch = "wasm32")]
 use isard_analysis::visibility::sight::SightMeasure;
+use isard_graphic_engine::renderer::draw::Resources;
+use isard_graphic_engine::renderer::frame::depth_node;
 use isard_map::camera::View;
+use isard_rhi::memory::TargetFormat;
 use wasm_bindgen::prelude::*;
 
 #[cfg(target_arch = "wasm32")]
@@ -36,13 +38,6 @@ impl Engine {
 
         js_sys::Array::of3(&at.x.into(), &at.y.into(), &(altitude - ground).into()).into()
     }
-}
-
-/// What wgpu draws the probes into: the solid scene's depth (`SIDE` pixels square, packed in a color) and the view's
-/// group the probe looks with
-pub(in crate::engine) struct ProbeTarget {
-    target: scene::SceneDepth,
-    view: crate::render::shared::view::ViewGroup,
 }
 
 impl Engine {
@@ -82,57 +77,47 @@ impl Engine {
         }
     }
 
-    /// Draws the probe `look` and copies its block out: its read back through the GPU's memory
+    /// Draws the probe `look` with the renderer, off the frame, and copies its block out: its read back through the
+    /// GPU's memory. What of the solid scene it measures (`Look::solid`): the relief (round the probe alone for a
+    /// ground asked for), the layers' solid surfaces, or for a floor only the layers carrying their own ground
     fn probe_with(&mut self, look: &Look) -> isard_rhi::memory::Read {
-        // Taken out while the scene draws into it, put back after
-        let target = self.probe_target.take().unwrap_or_else(|| ProbeTarget {
-            target: scene::SceneDepth::new(&self.shared.memory, (SIDE, SIDE)),
-            view: self.view_binding.separate_group(&self.shared.memory),
+        let memory: &dyn isard_rhi::memory::Gpu = &*self.shared.memory;
+        let (color, depth) = self.probe_target.get_or_insert_with(|| {
+            let made = |format| {
+                memory
+                    .target(format, (SIDE, SIDE))
+                    .unwrap_or_else(|e| unreachable!("a probe's target within the device's textures: {e}"))
+            };
+
+            (made(TargetFormat::Packed), made(TargetFormat::Depth))
         });
-        let (device, queue) = (&self.wgpu.device.device, &self.wgpu.device.queue);
+        let map = &self.map.map;
+        let relief = (!matches!(look.solid, Solid::Floor | Solid::Layers) && map.terrain.is_some())
+            .then(|| map.ground.relief_list(look.solid == Solid::Relief));
+        let layers = map
+            .layers
+            .iter()
+            .filter(|(_, layer)| match look.solid {
+                Solid::All | Solid::Layers => true,
+                Solid::Floor => layer.carries_ground(),
+                Solid::Relief => false,
+            })
+            .filter_map(|(_, layer)| layer.scene_draws());
+        let lists = relief
+            .as_ref()
+            .map(|list| (list, &map.ground as &dyn Resources))
+            .into_iter()
+            .chain(layers)
+            .map(Into::into)
+            .collect();
+        // Asked before it is drawn: the commands drawing it copy it once done
+        let read = memory.read(color, Look::block());
+        let node = depth_node(&look.view, (&*color, &*depth), lists, "probe");
 
-        crate::render::shared::view::write_as(
-            queue,
-            &target.view.buffer,
-            &look.view,
-            (0, true),
-            &crate::render::shared::view::NO_CLIP,
-        );
-
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("surface probe"),
-        });
-        let encode = Encode {
-            view: &look.view,
-            view_group: &target.view.group,
-            view_uniforms: &target.view.uniforms,
-            size: (SIDE, SIDE),
-            ground: &self.raster_pass,
-            ground_drawn: &self.map.map.ground,
-            grid: &self.grid,
-            // The scene as it stands (`NO_CLIP`)
-            clipped: false,
-            shared: &self.shared,
-        };
-
-        {
-            let mut pass = target.target.pass(&mut encoder, true, None);
-
-            // The floor: the meshes carrying their own ground alone, the relief left out; a ground: the relief alone
-            self.encode_solid_depth(&mut pass, &encode, look.solid);
+        // A pipeline wgpu does not make is the engine's own fault: its errors on the device are reported by wgpu
+        if let Err(error) = self.renderer.get_mut().draw_off_frame(&self.wgpu, &[node]) {
+            panic!("a probe's depth: {error}");
         }
-
-        // Its block read back through the GPU's memory, copied after the pass
-        let image = target
-            .target
-            .own_image()
-            .unwrap_or_else(|| unreachable!("a probe's target is its own"));
-        let read = isard_rhi::memory::Gpu::read(&*self.shared.memory, image, Look::block());
-
-        self.shared.memory.encode_reads(&mut encoder);
-        queue.submit([encoder.finish()]);
-        self.shared.memory.map_reads();
-        self.probe_target = Some(target);
 
         read
     }

@@ -6,7 +6,7 @@
 //! Written once over `isard_rhi::encode::Backend` and compiled for each: no call per draw goes through a pointer.
 
 use crate::renderer::compute::{DispatchList, Dispatched};
-use crate::renderer::draw::{DrawList, Pass, Resources};
+use crate::renderer::draw::Pass;
 use crate::renderer::effects::{self, EffectDraw};
 use crate::renderer::encode::{
     self, Encoding, HostParts, KernelPipelines, MaterialPipelines, NodeViews, StencilUse, encode_dispatches,
@@ -14,14 +14,11 @@ use crate::renderer::encode::{
 };
 use crate::renderer::graph::{self, Drawn, timed_part};
 use crate::renderer::picking::{self, Block};
-use crate::renderer::view::{Clip, NO_CLIP, Uniforms, ViewUniforms, cuts};
+use crate::renderer::view::{Clip, Uniforms, ViewUniforms, cuts};
 use crate::shaders::Shader;
 use isard_rhi::encode::{Attachments, Backend, ColorFormat, Commands, Pipelines, RenderPass, TimedPart};
 use isard_rhi::memory::{Buffer, Gpu, Group, Image, Read};
 use isard_rhi::pipeline::{Topology, Vertices, Winding};
-
-/// A list and what its handles name, as a pass draws them
-type Listed<'a> = (&'a DrawList, &'a dyn Resources);
 
 /// An effect of the page (`effects::Effects`' id of it), its module and its pipeline
 struct Effect<P: Pipelines> {
@@ -148,10 +145,11 @@ impl<B: Backend> Renderer<B> {
         backend.submit(commands)
     }
 
-    /// What is under a screen point: the pickable `layers` drawn from `view` in the picking pass (`Pass::Pick`), each
-    /// feature in the color of its number and its layer's ordinal (its place in `layers`, from 1) in alpha, over the
-    /// relief's depth (`ground`: the hills hide what lies behind them), into the picking target of `size`; the pixels
-    /// of `block` on their way back through the memory (`Gpu::take`, then `Block::hit`)
+    /// What is under a screen point: the pickable `layers` drawn in the picking pass (`Pass::Pick`), each feature in
+    /// the color of its number and its layer's ordinal (its place in `layers`, from 1) in alpha, over the relief's
+    /// depth (`ground`: the hills hide what lies behind them), into the picking target of `size`; the pixels of `block`
+    /// on their way back through the memory (`Gpu::take`, then `Block::hit`). Drawn from `view`, cut by `clip`, and
+    /// again from each of the `copies` of the world for the lists that repeat on them (`Layering::repeats`)
     ///
     /// # Errors
     ///
@@ -159,39 +157,84 @@ impl<B: Backend> Renderer<B> {
     pub fn pick<V: Uniforms>(
         &mut self,
         backend: &B,
-        view: &V,
-        (ground, layers): (Option<Listed<'_>>, &[Listed<'_>]),
-        (size, block): ((u32, u32), &Block),
+        views: (&V, &[V], &Clip),
+        lists: (Option<graph::Listed<'_>>, &[graph::Listed<'_>]),
+        pixels: ((u32, u32), &Block),
     ) -> Result<Read, String> {
-        let memory = backend.memory();
+        self.pick_with(backend, views, lists, pixels, &())
+    }
 
-        write_pick_views(memory, &mut self.pick_views, ([view], &NO_CLIP), layers.len())?;
-        for (material, _) in ground.iter().chain(layers).flat_map(|(list, _)| list.runs()) {
+    /// `pick`, the layers the host draws itself (`draw::Placeholder`, in their place among `layers`) drawn by `host`
+    ///
+    /// # Errors
+    ///
+    /// As `pick`
+    pub fn pick_with<'f, V: Uniforms, H>(
+        &mut self,
+        backend: &'f B,
+        (view, copies, clip): (&V, &[V], &Clip),
+        (ground, layers): (Option<graph::Listed<'_>>, &[graph::Listed<'_>]),
+        (size, block): ((u32, u32), &Block),
+        host: &H,
+    ) -> Result<Read, String>
+    where
+        H: for<'p> HostParts<<B::Commands<'f> as Commands<B::Pipelines>>::Pass<'p>>,
+    {
+        let memory = backend.memory();
+        let clipped = cuts(clip);
+
+        write_pick_views(
+            memory,
+            &mut self.pick_views,
+            (std::iter::once(view).chain(copies), clip),
+            layers.len(),
+        )?;
+        for (material, _) in ground.iter().chain(layers).flat_map(|listed| listed.list.runs()) {
             self.materials
-                .make(backend.pipelines(), (material, Pass::Pick), (1, false))?;
+                .make(backend.pipelines(), (material, Pass::Pick), (1, clipped))?;
         }
 
         let target = picking::Target::at(&mut self.pick_target, memory, size)?;
         let mut commands = backend.commands()?;
         let (views, materials) = (&self.pick_views, &self.materials);
+        // The views written for one copy of the world: one a layer, one at least
+        let ordinals = layers.len().max(1);
 
         picking::draw_pass(&mut commands, target, block, |pass| {
+            // One for the whole pass: a layer leaving its own values in the stencil (a 3D Tiles layer, its tiles'
+            // levels) has it cleared for the next
             let mut stencil = StencilUse::default();
-            // The relief's depth drawn with the first layer's view, each layer with its own
+            // The relief's depth drawn with the first layer's views, each layer with its own
             let drawn = ground
                 .iter()
-                .map(|ground| (ground, &views[0]))
-                .chain(layers.iter().zip(views));
+                .map(|ground| (ground, 0))
+                .chain(layers.iter().enumerate().map(|(place, layer)| (layer, place)));
 
-            for (&(list, resources), view) in drawn {
-                let encoding = Encoding {
-                    pipelines: materials,
-                    samples: 1,
-                    clipped: false,
-                    view,
-                };
+            for (listed, place) in drawn {
+                let repeated = if listed.layering.repeats { copies.len() } else { 0 };
 
-                encode_list(pass, &mut stencil, (list, resources), (Pass::Pick, &encoding))?;
+                for copy in 0..=repeated {
+                    let view = views.get(copy * ordinals + place).ok_or("a picking pass's views")?;
+
+                    if let Some(part) = listed.resources.backend() {
+                        host.draw(pass, part, Pass::Pick, (view, copy));
+                        continue;
+                    }
+
+                    let encoding = Encoding {
+                        pipelines: materials,
+                        samples: 1,
+                        clipped,
+                        view,
+                    };
+
+                    encode_list(
+                        pass,
+                        &mut stencil,
+                        (listed.list, listed.resources),
+                        (Pass::Pick, &encoding),
+                    )?;
+                }
             }
 
             Ok(())

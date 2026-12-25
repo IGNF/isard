@@ -608,12 +608,17 @@ pub const TILESET_MODEL: &str = "https://tiles3d.test/model.glb";
 /// ground's at `CENTER` (east, north, up; column-major), refined no further
 #[must_use]
 pub fn tileset_json() -> String {
+    tileset_json_at(1.0)
+}
+
+/// `tileset_json`, its models at `scale` times their size about their origin
+fn tileset_json_at(scale: f64) -> String {
     let (lon, lat) = CENTER;
     let [east, north, up] = isard_geodesy::body::enu(lon, lat);
     let origin = isard_geodesy::body::to_ecef(lon, lat, 0.0);
     let transform: Vec<String> = [east, north, up]
         .iter()
-        .flat_map(|axis| [axis.x, axis.y, axis.z, 0.0])
+        .flat_map(|axis| [axis.x * scale, axis.y * scale, axis.z * scale, 0.0])
         .chain([origin.x, origin.y, origin.z, 1.0])
         .map(|v| format!("{v}"))
         .collect();
@@ -621,6 +626,34 @@ pub fn tileset_json() -> String {
     format!(
         r#"{{"asset":{{"version":"1.1"}},"geometricError":100,"root":{{"transform":[{}],"boundingVolume":{{"sphere":[0,0,0,200]}},"geometricError":0,"refine":"REPLACE","content":{{"uri":"model.glb"}}}}}}"#,
         transform.join(",")
+    )
+}
+
+/// Where `tiles3d`'s tileset at half its size is served (`half_tileset_json`), and its tile
+pub const HALF_TILESET_URL: &str = "https://tiles3d.test/half/tileset.json";
+pub const HALF_TILE: &str = "https://tiles3d.test/half/model.glb";
+/// Where the tileset whose finer tile never arrives is served (`waiting_tileset_json`), its coarse tile, and the
+/// finer one a test's server keeps waiting
+pub const WAITING_TILESET_URL: &str = "https://tiles3d.test/waiting/tileset.json";
+pub const WAITING_TILE: &str = "https://tiles3d.test/waiting/model.glb";
+pub const WAITING_FINER_TILE: &str = "https://tiles3d.test/waiting/finer.glb";
+
+/// `tiles3d`'s tileset, its models at half their size about their origin on the ground: inside `tiles3d`'s
+#[must_use]
+pub fn half_tileset_json() -> String {
+    tileset_json_at(0.5)
+}
+
+/// `tiles3d`'s tileset with a finer tile under its root, replacing it: while that tile is loading, the root is drawn
+/// in its place (a stand-in, at its level in the stencil)
+#[must_use]
+pub fn waiting_tileset_json() -> String {
+    let finer =
+        r#""children":[{"boundingVolume":{"sphere":[0,0,0,200]},"geometricError":0,"content":{"uri":"finer.glb"}}]"#;
+
+    tileset_json().replace(
+        r#""geometricError":0,"refine":"REPLACE","#,
+        &format!(r#""geometricError":100,"refine":"REPLACE",{finer},"#),
     )
 }
 

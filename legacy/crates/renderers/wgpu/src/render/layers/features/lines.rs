@@ -1,5 +1,5 @@
 //! The line layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is the target's
-//! (`isard_layers::feature_layers::lines`), drawn from its lists by `render::draw` through the renderer's `encode`,
+//! (`isard_layers::feature_layers::lines`), drawn from its lists by the renderer,
 //! those into the ground's pages over the relief among them (`isard_graphic_engine::renderer::draping`).
 
 use crate::engine::Engine;
@@ -36,10 +36,6 @@ crate::layer::delegate_state!(LineLayer, scene);
 impl Layer for LineLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         MapLayer::update(&mut self.scene, &frame.scene(), &frame.loading())
-    }
-
-    fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::list(&self.scene)
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {

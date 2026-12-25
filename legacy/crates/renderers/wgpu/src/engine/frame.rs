@@ -347,8 +347,6 @@ impl Engine {
     /// the page's draw (the renderer's purge, `FrameSource::purge`), before an immersive session's eyes
     pub(super) fn release_freed(&self) {
         isard_rhi::memory::Gpu::release(&*self.shared.memory);
-        // The custom materials no layer holds any more: their pipelines let go
-        self.shared.sweep_custom();
     }
 
     /// Prepares the slots bottom to top: each layer over the ground on its own, consecutive raster layers in one
@@ -737,11 +735,11 @@ fn slot_nodes<'a>(maskings: &'a [Masking<'a>], view: &'a View) -> Vec<Drawn<'a, 
 /// The layers the engine still draws through wgpu itself (the page's own WebGPU layers laid over the frame, a ground
 /// layer's WGSL over the ground's tiles), each at its place in the frame's pass: the renderer calls it where the scene
 /// has a placeholder for the layer (`Engine::placeholders`)
-struct OwnDraws<'a> {
-    engine: &'a Engine,
+pub(in crate::engine) struct OwnDraws<'a> {
+    pub engine: &'a Engine,
     /// The camera's view, then the copies of the world's
-    view: &'a View,
-    worlds: &'a [View],
+    pub view: &'a View,
+    pub worlds: &'a [View],
 }
 
 impl HostParts<WgpuPass<'_, '_>> for OwnDraws<'_> {
@@ -926,49 +924,7 @@ impl Engine {
                 || layer.scene_stages().iter().any(|(own, _)| std::ptr::eq(*own, list))
         })
     }
-
-    /// Records the solid scene's depth seen with `encode`'s view into a scene's depth (the sun's map, the camera's, a
-    /// probe's, a viewshed's cube): of the relief and the layers' solid surfaces (`Layer::encode_depth`), what `solid`
-    /// says
-    pub(super) fn encode_solid_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, solid: Solid) {
-        if !matches!(solid, Solid::Floor | Solid::Layers) && self.map.map.terrain.is_some() {
-            let around = solid == Solid::Relief;
-
-            // The ground is not cut by a clipping volume (it cuts the 3D layers): its depth neither, a hill seen hiding what
-            // lies behind it
-            let uncut = Encode {
-                clipped: false,
-                ..*encode
-            };
-            let relief = self.map.map.ground.relief_list(around);
-            let into = crate::render::draw::Encoder {
-                pass: &mut *pass,
-                stencil: &mut isard_graphic_engine::renderer::encode::StencilUse::default(),
-                clear: None,
-                size: encode.size,
-            };
-
-            crate::render::draw::encode(
-                into,
-                (&relief, &self.map.map.ground),
-                isard_graphic_engine::renderer::draw::Pass::Depth,
-                &uncut,
-            );
-        }
-        for (_, layer) in &self.map.map.layers {
-            if match solid {
-                Solid::All | Solid::Layers => true,
-                Solid::Floor => layer.carries_ground(),
-                Solid::Relief => false,
-            } {
-                layer.encode_depth(pass, encode);
-            }
-        }
-    }
 }
-
-/// What of the solid scene a depth is drawn of (`Engine::encode_solid_depth`): the engine's
-pub(super) use isard_analysis::visibility::probe::Solid;
 
 /// The columns of the canvas layer `id` shows in if it is a layer of the swipe (device pixels from the left), None
 /// for the others
@@ -1068,7 +1024,7 @@ impl Engine {
                     redraw();
                 });
             }
-            // A copy's pipelines made as it is first drawn (`render::draw`)
+            // A copy's pipelines made as it is first drawn (by the renderer)
             Ok(Due::Copy | Due::No) | Err(_) => {}
         }
     }

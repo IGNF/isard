@@ -1,9 +1,9 @@
 //! The fill layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is the target's
-//! (`isard_layers::feature_layers::fills`), drawn from its list by `render::draw` through the renderer's `encode`.
+//! (`isard_layers::feature_layers::fills`), drawn from its list by the renderer.
 
 use crate::engine::Engine;
-use crate::layer::{Encode, Frame, Layer};
-use isard_graphic_engine::renderer::draw::{DrawList, Pass};
+use crate::layer::{Frame, Layer};
+use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::scene::shapes::Polygons;
 pub use isard_layers::feature_layers::fills::FillLayer as SceneFills;
 use isard_map::map::layer::Layer as MapLayer;
@@ -35,22 +35,12 @@ impl Layer for FillLayer {
         MapLayer::update(&mut self.scene, &frame.scene(), &frame.loading())
     }
 
-    fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::list(&self.scene)
-    }
-
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         MapLayer::list(&self.scene)
     }
 
     fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         MapLayer::stages(&self.scene)
-    }
-
-    /// On flat ground: over the relief its fills are in the ground's pages, picked on the CPU (`pick_ground`)
-    fn encode_ids(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        pass.set_stencil_reference(0);
-        self.encode_in(pass, Pass::Pick, encode);
     }
 }
 

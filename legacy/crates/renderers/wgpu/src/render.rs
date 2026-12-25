@@ -1,8 +1,6 @@
 //! What the engine draws, each part with its pipelines and buffers
 
-pub mod draw;
 pub mod layers;
-pub mod shaders;
 pub mod shared;
 
 use std::rc::Rc;
@@ -25,13 +23,6 @@ pub struct Shared {
     pub empty_pool: wgpu::TextureView,
     /// wgpu's pipelines, the renderer's own (`Wgpu::shared`)
     pub backend: Rc<isard_rhi::wgpu::encode::WgpuPipelines>,
-    pub pipelines: std::cell::RefCell<
-        isard_graphic_engine::renderer::encode::MaterialPipelines<isard_rhi::wgpu::encode::WgpuPipelines>,
-    >,
-    /// The compute kernels' pipelines on wgpu, each made the first time it is dispatched (`engine::frame`'s dispatches)
-    pub kernels: std::cell::RefCell<
-        isard_graphic_engine::renderer::encode::KernelPipelines<isard_rhi::wgpu::encode::WgpuPipelines>,
-    >,
     /// Reads the images with their mipmaps (trilinear: a video's single level as well)
     pub images: wgpu::Sampler,
     /// The buffers and tables the layers hold by handle (`isard_rhi::memory`), the renderer's own (`Wgpu::shared`)
@@ -63,8 +54,6 @@ impl Shared {
             empty_heights: layers::raster::empty(device, wgpu::TextureFormat::R32Float),
             empty_pool: layers::raster::empty(device, wgpu::TextureFormat::Rgba8Unorm),
             backend,
-            pipelines: std::cell::RefCell::default(),
-            kernels: std::cell::RefCell::default(),
             images: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("images"),
                 mag_filter: wgpu::FilterMode::Linear,
@@ -84,12 +73,6 @@ impl Shared {
     /// The samples a pixel of a pipeline drawing into the frame, or into the picking pass (1)
     pub fn multisample(&self, pick: bool) -> wgpu::MultisampleState {
         multisample(if pick { 1 } else { self.samples })
-    }
-
-    /// Lets go the pipelines of the custom materials no layer holds any more (`custom::in_use`): their modules and
-    /// pipelines freed, made again if one comes back
-    pub fn sweep_custom(&self) {
-        self.pipelines.borrow_mut().sweep_custom();
     }
 
     /// A pipeline layout of these groups, after the view's
@@ -154,5 +137,52 @@ pub fn no_depth() -> wgpu::DepthStencilState {
         depth_compare: Some(wgpu::CompareFunction::Always),
         stencil: wgpu::StencilState::default(),
         bias: wgpu::DepthBiasState::default(),
+    }
+}
+
+/// The module of a shader the page's own drawing is laid with (a raw WebGPU layer's blit, a ground layer's WGSL):
+/// made on wgpu directly, past the renderer, which draws everything else from its materials
+pub fn page_module(device: &wgpu::Device, shader: &isard_graphic_engine::shaders::Shader) -> wgpu::ShaderModule {
+    device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some(shader.label()),
+        source: wgpu::ShaderSource::Wgsl(shader.source().into()),
+    })
+}
+
+/// The modules of this crate all made by `page_module`: every WGSL module is a `Shader`, validated as WebGPU takes it
+/// and translated to Metal (`crates/technique/graphic-engine/tests/shaders.rs`)
+#[cfg(test)]
+mod tests {
+    /// The sources of the crate (`src/`) making a module of their own, past `page_module`
+    fn modules_made_elsewhere(dir: &std::path::Path) -> Vec<String> {
+        std::fs::read_dir(dir)
+            .expect("the crate's sources")
+            .filter_map(Result::ok)
+            .flat_map(|entry| {
+                let path = entry.path();
+
+                if path.is_dir() {
+                    modules_made_elsewhere(&path)
+                } else if path.extension().is_some_and(|e| e == "rs")
+                    && !path.ends_with("src/render.rs")
+                    && std::fs::read_to_string(&path).is_ok_and(|s| s.contains(concat!("create_shader", "_module")))
+                {
+                    vec![path.display().to_string()]
+                } else {
+                    Vec::new()
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_module_is_made_here() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+
+        assert_eq!(
+            modules_made_elsewhere(&src),
+            Vec::<String>::new(),
+            "a module made past `page_module`"
+        );
     }
 }

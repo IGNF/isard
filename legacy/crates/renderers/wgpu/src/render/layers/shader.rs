@@ -54,15 +54,6 @@ impl Layer for CustomLayer {
         isard_map::map::layer::Layer::update(self, &frame.scene(), &frame.loading())
     }
 
-    fn draws(
-        &self,
-    ) -> Option<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        isard_map::map::layer::Layer::list(self)
-    }
-
     fn scene_draws(
         &self,
     ) -> Option<(
