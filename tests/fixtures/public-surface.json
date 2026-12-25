@@ -392,8 +392,8 @@
       "DescribedLayer": "type<P = Record<string, unknown>> = LayerDescription<P> & { id?: string; }",
       "Drape": {
         "": "interface",
-        "faces?": "'up' | 'all'",
-        "opacity?": "number",
+        "faces?": "'up' | 'all' | undefined",
+        "opacity?": "number | undefined",
         "raster": "RasterLayer"
       },
       "Edl": "type = boolean | EdlStyle",

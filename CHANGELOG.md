@@ -119,6 +119,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- Natively, a raster layer is draped on a 3D Tiles layer and on a model layer as in the page: `Engine::set_drape`
+  hands the drape to the layer itself (`Layer::set_drape`, said by the four layers a raster drapes on: 3D Tiles,
+  extrusions, a vector tiles layer's buildings, models), where it named each layer type, two of them in the page's
+  build only. Pictures of a raster draped on extrusions and on a 3D Tiles mesh compare wgpu and Metal.
+- `Drape` (what `setDrape` and the `drape` option take) is declared in Rust and generated with the other types: its
+  `faces` and `opacity` may be given `undefined`, and Python's `drape` keyword of `add_tiles3d` and `add_models` is
+  typed as the dictionary it takes.
 - A pick at a point (`pickFeature`, `pick`, `'hoverfeature'`) answers what is drawn there: lines, circles and a
   network's edges are no longer drawn 8 pixels wider in the picking pass, so a point 4 pixels beside a thin line no
   longer picks it (MapLibre's `queryRenderedFeatures` tests a point against the drawn width). A tolerance is the pick's

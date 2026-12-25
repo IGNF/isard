@@ -114,6 +114,21 @@ pub struct RasterStyle {
     pub saturation: f32,
 }
 
+/// A raster layer draped on a 3D layer's faces (3D Tiles, extrusions, a vector tiles layer's buildings, models), as
+/// Cesium's imagery on 3D Tiles: each point of a face takes the raster's color where it stands (its longitude and
+/// latitude, whatever its height)
+#[api(interface, types = "cartography/raster.api.ts: RasterLayer")]
+pub struct Drape {
+    /// The raster layer, on the same map (with `ground: false`, on the 3D layers only)
+    #[api(required, ts = "RasterLayer")]
+    pub raster: Page,
+    /// 'up': the faces looking up, the roofs (default); 'all': the walls too, the raster stretched down them
+    #[api(ts = "'up' | 'all'")]
+    pub faces: Option<String>,
+    /// 0 to 1 (default 1), times the raster layer's opacity
+    pub opacity: Option<f32>,
+}
+
 /// A blank tile of a server (`RasterOptions.blankTiles`)
 #[api(interface)]
 pub struct BlankTile {
