@@ -66,6 +66,13 @@ describe('evaluate', () => {
     expect(evaluate(['sqrt', 16], ctx)).toBe(4);
   });
 
+  test('to-rgba: the channels 0 to 255, the alpha 0 to 1', () => {
+    expect(evaluate(['to-rgba', '#ff8000'], ctx)).toEqual([255, 128, 0, 1]);
+    expect(evaluate(['to-rgba', ['rgba', 10, 20, 30, 0.5]], ctx)).toEqual([10, 20, 30, 0.5]);
+    expect(evaluate(['at', 3, ['to-rgba', 'transparent']], ctx)).toBe(0);
+    expect(evaluate(['to-rgba', 'not a color'], ctx)).toBeNull();
+  });
+
   test('strings and conversions', () => {
     expect(evaluate(['concat', ['get', 'name'], ' ', ['get', 'rank']], ctx)).toBe('Seine 2');
     expect(evaluate(['upcase', ['get', 'name']], ctx)).toBe('SEINE');
