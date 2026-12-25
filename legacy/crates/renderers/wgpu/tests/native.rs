@@ -544,7 +544,7 @@ fn globe_alone() {
         }
     };
 
-    engine.set_globe(true);
+    engine.set_projection(true, None);
     set_camera(&mut engine, CENTER.0, CENTER.1, GLOBE_ALONE_ZOOM, 0.0, 0.0);
     draw_loaded(&mut engine);
 

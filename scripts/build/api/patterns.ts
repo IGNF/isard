@@ -372,6 +372,9 @@ export interface MapMethod {
   args: string | undefined;
   /** The map's option the bindings take again through it (`time`), if any */
   option: string | undefined;
+  /** The function of `map/readings.ts` making its result from the call's (`convert = "surfaceHit"`: the engine's
+   * numbers made an object); undefined: the call's result as it is */
+  convert: string | undefined;
   /** Whether Python has it (`python = false`: a method taking a layer object, the page's) */
   python: boolean;
   /** Its type parameters (`generics = "P = Properties"`: a layer of any features' properties), if any */
@@ -959,6 +962,7 @@ const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
     from: text(method.api.from),
     args: text(method.api.args),
     option: text(method.api.option),
+    convert: text(method.api.convert),
     python: method.api.python !== false,
     generics: text(method.api.generics),
     kept: text(method.api.kept),

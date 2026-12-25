@@ -91,7 +91,7 @@ describe('options', () => {
     ]);
     expect(engine.last('setZoomRange')).toEqual([0, 22]);
     expect(engine.last('setMaxPitch')).toEqual([70]);
-    expect(engine.last('setGlobe')).toEqual([true]);
+    expect(engine.last('setProjection')?.[0]).toBe(true);
     expect(engine.last('setSky')).toEqual([true]);
     expect(engine.last('setAtmosphere')).toEqual([undefined]);
     expect(engine.last('setTerrain')).toEqual([undefined, [], []]);
@@ -142,7 +142,7 @@ describe('options', () => {
 
     expect(engine.last('setZoomRange')).toEqual([3, 12]);
     expect(engine.last('setMaxPitch')).toEqual([45]);
-    expect(engine.last('setGlobe')).toEqual([false]);
+    expect(engine.last('setProjection')?.[0]).toBe(false);
     expect(engine.last('setSky')).toEqual([false]);
     expect(engine.last('setImmediateLoading')).toEqual([false]);
     expect(engine.last('setBackground')).toEqual([1, 0, 0]);

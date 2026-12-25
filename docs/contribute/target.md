@@ -589,6 +589,14 @@ only computations. The code agrees: `addNetwork` draws a graph whose values the 
 agrees too: a data type displayed continuously goes to `isard-layers`. None of the engines read has a network module
 or military symbols (milsymbol is a library of its own), so the literature does not weigh here.
 
+### `map.ts`, a thin shell
+
+**Decided 23 December 2026 (D2 of slice 27).** The SDK's `GeoMap` (`packages/typescript/src/map.ts`) keeps only what
+the page itself owns: the canvas and its size, the DOM events, the layers' and the page objects' handles. Every option,
+setting, getter, event and computation is declared in Rust and generated (`map.api.ts`). `scripts/lint/map-surface.ts`
+(in `bun run lint`) holds the written list of `GeoMap`'s hand-written public methods: one outside it fails, and so does
+a listed name that no longer exists, so the list only shrinks.
+
 ### A map's description compared on the page
 
 **An exception (decided 23 December 2026, D6 of slice 27).** What changes from one map description to the next

@@ -451,6 +451,19 @@
         }
       ]
     },
+    "setProjection": {
+      "doc": "The projection: the globe (`globe`), or a flat view, in a projected CRS by its EPSG code (`plane`,\n`Projection::from_epsg`: Lambert-93, the CC zones, the UTM zones), Web Mercator's for none or another code",
+      "params": [
+        {
+          "name": "globe",
+          "type": "bool"
+        },
+        {
+          "name": "plane",
+          "type": "Option<u32>"
+        }
+      ]
+    },
     "setSky": {
       "doc": "Space behind the globe (stars, atmosphere halo), in the globe projection",
       "params": [
@@ -1366,6 +1379,30 @@
               },
               "name": "lon_lat",
               "type": "LonLat"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "surfaceHit",
+            "engine": "surface",
+            "returns": "{ lonLat: LonLat; height: number } | undefined"
+          },
+          "async": false,
+          "doc": "What is drawn under a screen point (CSS pixels), on the relief or standing on it (a roof, a wall, a mesh): its\nposition and its height above the relief, in metres; undefined where nothing was drawn. Read from the last copy\nof the scene's depth (taken once the camera stops, a pixel every 4 CSS pixels): at once, without waiting for the\nGPU",
+          "export": "pick_surface",
+          "flags": [],
+          "name": "pick_surface",
+          "params": [
+            {
+              "api": {
+                "py": "Sequence[float]",
+                "spread": true,
+                "ts": "Point"
+              },
+              "name": "point",
+              "type": "Point"
             }
           ],
           "returns": null
@@ -3961,14 +3998,6 @@
           "api": {
             "attribute": true
           },
-          "doc": "Default 'globe'",
-          "name": "projection",
-          "type": "Option<Projection>"
-        },
-        {
-          "api": {
-            "attribute": true
-          },
           "doc": "The basemap (default 'osm-positron'; 'none' off the Earth)",
           "name": "basemap",
           "type": "Option<Basemap>"
@@ -5339,6 +5368,17 @@
           "doc": "What the camera does not go through (`Collisions`), the defaults for what is left out: the relief, 2 m above\nit (`{}`)",
           "name": "collisions",
           "type": "Collisions"
+        },
+        {
+          "api": {
+            "args": "projectionArgs",
+            "default": "'globe'",
+            "engine": "setProjection",
+            "store": "projection"
+          },
+          "doc": "The globe, Web Mercator's plane (`'mercator'`) or a projected CRS's (`'EPSG:2154'`…), default 'globe'",
+          "name": "projection",
+          "type": "Projection"
         }
       ],
       "kind": "struct",
@@ -7925,6 +7965,120 @@
           "name": "Low"
         }
       ]
+    },
+    {
+      "api": {
+        "class": true,
+        "map_methods": true
+      },
+      "doc": "`GeoMap`'s quality and frame rate (`isard_graphic_engine::streaming::quality`, the map module's `MapModel`)",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "map": "quality",
+            "returns": "Quality"
+          },
+          "async": false,
+          "doc": "The map's quality: `'high'`, `'medium'` or `'low'` (as `GeoMapOptions.quality` says; `'auto'` the level it\nstepped down to)",
+          "export": "get_quality",
+          "flags": [],
+          "name": "get_quality",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "send": "sendQuality"
+          },
+          "async": false,
+          "doc": "Sets the map's quality (`GeoMapOptions.quality`); `'auto'` starts again from `'high'`",
+          "export": "set_quality",
+          "flags": [],
+          "name": "set_quality",
+          "params": [
+            {
+              "api": {
+                "py": "str",
+                "ts": "Quality | 'auto'"
+              },
+              "name": "quality",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "send": "sendTargetFrameRate"
+          },
+          "async": false,
+          "doc": "The frames a second the map draws at most (`GeoMapOptions.targetFrameRate`); undefined: the display's rate",
+          "export": "set_target_frame_rate",
+          "flags": [],
+          "name": "set_target_frame_rate",
+          "params": [
+            {
+              "api": {
+                "py": "float | None",
+                "ts": "number | undefined"
+              },
+              "name": "rate",
+              "type": "f64"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "QualityMethods"
+    },
+    {
+      "api": {
+        "internal": true,
+        "module": "map",
+        "record": true
+      },
+      "doc": "What a level of the map's quality draws (`qualitySettings`)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The highest pixel ratio drawn",
+          "name": "pixel_ratio",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The sun casts its shadows (its light and the night stay without)",
+          "name": "shadows",
+          "type": "bool"
+        },
+        {
+          "api": {},
+          "doc": "Multiplies the 3D Tiles' screen-space error",
+          "name": "error_scale",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "How far toward the horizon the vector tiles go, in distances of the screen center",
+          "name": "reach",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The most workers cutting the vector tiles, and decoding the 3D Tiles",
+          "name": "workers",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The decoded vector tiles the workers keep, all of them together, in megabytes of their heaps",
+          "name": "cached_megabytes",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "QualitySettings"
     },
     {
       "api": {
@@ -13600,6 +13754,31 @@
         }
       ],
       "returns": "Crs"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map",
+        "returns": "QualitySettings"
+      },
+      "async": false,
+      "doc": "What the level `name` draws (`'high'` for another name), on a touch screen (`touch`: the workers and their decoded\ntiles capped)",
+      "export": "qualitySettings",
+      "flags": [],
+      "kind": "function",
+      "name": "quality_settings",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        },
+        {
+          "name": "touch",
+          "type": "bool"
+        }
+      ],
+      "returns": "Vec<f64>"
     },
     {
       "api": {

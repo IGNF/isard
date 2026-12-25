@@ -5,6 +5,7 @@ Run together by `bun run lint` (after biome, before Cargo's fmt and clippy); eac
 | Script | Command | The rule |
 | --- | --- | --- |
 | `trades.ts`, `trades.json` | `bun scripts/lint/trades.ts` (`--write`: the docs' table made again) | the code cut into trades; a trade imports another only as `trades.json` declares, without cycles |
+| `map-surface.ts` | `bun scripts/lint/map-surface.ts` | `map.ts` a thin shell (D2): a public method of `GeoMap` outside its written list fails; declared methods go to `map.api.ts` |
 | `dependency-rule.ts` | `bun scripts/lint/dependency-rule.ts` | the pure crates depend on no GPU and no browser |
 | `crate-layout.ts` | `bun scripts/lint/crate-layout.ts` | each crate in Cargo's layout (`src/`, `tests/`, `benches/`, `data/`) |
 | `inline-tests.ts` | `bun scripts/lint/inline-tests.ts --check` (without `--check`: moves them back) | Rust unit tests inline at the end of their module |
