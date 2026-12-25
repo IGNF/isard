@@ -329,7 +329,10 @@ export const BUDGETS = {
   // 539.5 the tables as bytes read in one pass (`data/defense/symbols.bin`, 2.3 MB raw, 302 KB gzipped, and
   //      `glyphs.bin`, 40 KB gzipped), serde_json gone from the module: 513.8 KB measured (2752 KB raw); done for
   //      the first symbol's time (natively 8.1 ms before, 1.6 ms after), the bytes come with it          -36.2
-  'isard_military_symbols_bg.wasm': 539.5,
+  // 580.2 a symbol's fields written around its frame (`symbols/amplifiers.rs`): serde_json back in the module to read
+  //      them (a JSON object, as the layer's provider is given them), the widths milsymbol counts per character in
+  //      the tables: 552.6 KB measured (2837 KB raw)                                                     +40.7
+  'isard_military_symbols_bg.wasm': 580.2,
   /** The regrid module (bindings/regrid: a Web Mercator vector tile made from the tiles of a source in another grid by
    * `isard-layers::vector_tiles::regrid`), loaded by a basemap worker with the first such tile */
   // 90.0 set with the module (slice 13.5): 85.7 KB measured (the vector tiles' reader and writer, isard-geodesy's

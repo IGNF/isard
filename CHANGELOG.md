@@ -7,6 +7,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Military symbols drawn in Rust, without milsymbol: `isard_layers::defense::symbols::image(sidc, size, fields)` gives a
+  symbol of MIL-STD-2525 or APP-6 as an image (RGBA and its anchor) from its code, natively and, through the new
+  module `isard_military_symbols_bg.wasm` (`symbolImage`), in a browser. The frames, icons and modifiers are tables
+  written from milsymbol (MIT) by `scripts/dev/military-symbols.ts`, the icons' letters Arimo's outlines, the
+  rasterizer `tiny-skia`. First increment: MIL-STD-2525C's letter codes and MIL-STD-2525D and APP-6D's 20-digit
+  codes of the units, equipment, installations, air, sea and subsurface symbols, their affiliations, the present and
+  planned statuses, the echelons, headquarters, task force, feint and mobility, and the text fields around the frame
+  (designation, higher formation, date and time, quantity…: milsymbol's options, the image widened as milsymbol's).
+  Checked against milsymbol's rendering of 503 codes, 16 of them with fields. The SDK's
+  `addMilitarySymbols` still asks milsymbol: the module is not connected yet.
+
 - Natively, tactical graphics are drawn as on the web: `isard-native --tactical JSON` takes `addTacticalGraphics`'
   options (`width`, `fillOpacity`, `textSize`) with the graphics the page gives `tacticalGraphic` (`sidc`, `points`,
   `options`), made by the same `defense::tactical` and drawn as the page's four layers (filled arrows, solid and dashed
