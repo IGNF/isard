@@ -1527,18 +1527,26 @@ impl isard_system::Fetch for ModelServer {
 /// decoder: the picture `isard-metal` draws the same tile to (its test `tiles3d`, from the scene's 3D Tiles draws)
 #[test]
 fn tiles3d() {
-    tileset_picture("tiles3d", false);
+    tileset_picture("tiles3d", false, false);
 }
 
 /// `tiles3d` cut by `TILESET_CLIP` (`setClipVolume`): the top of its box and its pyramid gone, the faces the cut opens
 /// filled with `TILESET_SECTION`, as the docs say of the 3D Tiles (`Material::clipped`)
 #[test]
 fn tiles3d_clipped() {
-    tileset_picture("tiles3d_clipped", true);
+    tileset_picture("tiles3d_clipped", true, false);
 }
 
-/// The model's tileset drawn natively, cut by `TILESET_CLIP` when `clip`, compared with picture `name`
-fn tileset_picture(name: &str, clip: bool) {
+/// The tests' raster layer, off the ground, draped on every face of the tileset's mesh (`setDrape`), natively as in
+/// the page. `isard-metal` draws the same (its `tiles3d_draped`)
+#[test]
+fn tiles3d_draped() {
+    tileset_picture("tiles3d_draped", false, true);
+}
+
+/// The model's tileset drawn natively, cut by `TILESET_CLIP` when `clip`, the tests' raster layer on every face of its
+/// mesh when `draped`, compared with picture `name`
+fn tileset_picture(name: &str, clip: bool, draped: bool) {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
@@ -1550,11 +1558,17 @@ fn tileset_picture(name: &str, clip: bool) {
 
     serve(Rc::new(Server));
     engine.set_tiles3d_tasks(Box::new(tiles3d_threads()));
-    engine
+    let id = engine
         .add_tiles3d(TILESET_URL.to_owned(), 16.0, None, None, None)
         .expect("a 3D Tiles layer");
+
     if clip {
         engine.clip_by(Some(clip_box(TILESET_CLIP, Some(TILESET_SECTION))));
+    }
+    if draped {
+        let raster = add_test_raster(&mut engine, false);
+
+        engine.set_drape(id, Some(raster), true, 1.0);
     }
     set_camera(&mut engine, TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
     draw_loaded(&mut engine);
@@ -4232,7 +4246,15 @@ fn engine_with_a_raster_on(ground: bool) -> Option<(Engine, u32)> {
     };
 
     serve(Rc::new(Server));
-    let raster = engine.add_raster(
+
+    let raster = add_test_raster(&mut engine, ground);
+
+    Some((engine, raster))
+}
+
+/// Adds the tests' raster layer (served by `Server`), opaque, on the ground or off it: its id
+fn add_test_raster(engine: &mut Engine, ground: bool) -> u32 {
+    engine.add_raster(
         TILES.to_owned(),
         None,
         Some(0),
@@ -4244,9 +4266,7 @@ fn engine_with_a_raster_on(ground: bool) -> Option<(Engine, u32)> {
         Some(ground),
         None,
         None,
-    );
-
-    Some((engine, raster))
+    )
 }
 
 /// A raster layer off the ground draped on `blocks_alone`'s blocks (`setDrape`): on their roofs, the walls keeping their

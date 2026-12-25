@@ -370,6 +370,10 @@ impl isard_map::map::layer::Layer for ExtrusionLayer {
         self.drape.map(|d| d.raster)
     }
 
+    fn set_drape(&mut self, drape: Option<DrapeStyle>) {
+        self.drape = drape;
+    }
+
     fn pickable(&self) -> bool {
         self.list().passes.has(Pass::Pick)
     }

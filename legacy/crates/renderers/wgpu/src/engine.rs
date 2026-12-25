@@ -465,6 +465,23 @@ impl Engine {
         }
     }
 
+    /// A raster layer draped on the roofs, or all the faces, of a 3D Tiles layer, an extrusion layer, a vector tiles
+    /// layer's buildings or a model layer (`raster` undefined: none), as Cesium's imagery on 3D Tiles: each point of a
+    /// face takes the raster's color where it stands, its longitude and latitude whatever its height. The layer says
+    /// itself whether a raster drapes on it (`Layer::set_drape`)
+    #[wasm_bindgen(js_name = setDrape)]
+    pub fn set_drape(&mut self, id: u32, raster: Option<u32>, all_faces: bool, opacity: f32) {
+        let drape = raster.map(|raster| isard_graphic_engine::renderer::overlay::DrapeStyle {
+            raster,
+            all_faces,
+            opacity: opacity.clamp(0.0, 1.0),
+        });
+
+        if let Some((_, Slot::Layer(layer))) = self.map.layers.iter_mut().find(|(i, _)| *i == id) {
+            layer.set_drape(drape);
+        }
+    }
+
     /// Removes a layer and frees its GPU objects (as it drops)
     #[wasm_bindgen(js_name = removeLayer)]
     pub fn remove_layer(&mut self, id: u32) {

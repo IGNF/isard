@@ -922,6 +922,10 @@ impl<B: TileBackend + 'static> isard_map::map::layer::Layer for Tiles3dLayer<B> 
         self.drape.map(|d| d.raster)
     }
 
+    fn set_drape(&mut self, drape: Option<DrapeStyle>) {
+        self.drape = drape;
+    }
+
     fn pickable(&self) -> bool {
         !self.draws.scene.picked.is_empty()
     }
@@ -978,7 +982,8 @@ pub fn tile_place(view: &View, anchor: glam::DVec3) -> TilePlace {
 }
 
 /// The drape of a tile about `anchor` from its page table, once built
-fn tile_drape(table: &Drape, anchor: glam::DVec3) -> Option<TileDrape> {
+#[must_use]
+pub fn tile_drape(table: &Drape, anchor: glam::DVec3) -> Option<TileDrape> {
     let (first, level) = table.table()?;
 
     Some(TileDrape {
