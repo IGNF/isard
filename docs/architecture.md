@@ -515,9 +515,9 @@ it is today, where it goes, and why.
 ## Building and packaging
 
 `bun run build` (`scripts/build/build.ts`) compiles the crates to their modules, generates their bindings
-(wasm-bindgen), optimises them (wasm-opt), compiles the package's TypeScript, bundles the two workers on their own, and
+(wasm-bindgen), optimises them (wasm-opt), compiles the package's TypeScript, bundles the worker on its own, and
 checks the gzipped sizes against their budgets (`scripts/build/size.ts`): a build over budget fails. The npm package
-ships the modules, the workers and the ES modules side by side; `engine-loader.ts` finds them next to itself, at the
+ships the modules, the worker and the ES modules side by side; `engine-loader.ts` finds them next to itself, at the
 `assetsUrl` given, or where the [Vite plugin](./guide/getting-started#with-a-bundler) copied them.
 
 The [develop guide](./guide/develop) has the commands, the tests (Rust natively, TypeScript with `bun test`, the examples

@@ -370,7 +370,9 @@ describe(`the contract with MapLibre (tests/fixtures/maplibre-style.json, ${fixt
     const style = JSON.parse(new TextDecoder().decode(gunzipped(s.style))) as { layers: StyleLayer[] };
     const layers = new Map(style.layers.map((l) => [l.id, l]));
     const { layers: read } = new VectorTile(new PbfReader(gunzipped(s.tile)));
-    const feature = (layer: StyleLayer, index: number) => read[layer['source-layer'] ?? '']?.feature(index);
+    // A background has no feature: index -1
+    const feature = (layer: StyleLayer, index: number) =>
+      index < 0 ? undefined : read[layer['source-layer'] ?? '']?.feature(index);
     const differences: string[] = [];
 
     s.cases.forEach(([id, group, name, zoom, index, expected]) => {

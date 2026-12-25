@@ -288,10 +288,7 @@ const bundle = async (entries: string[], outdir: string, options: { split?: bool
     sourcemap: 'linked',
     conditions: ['isard-source'],
   } satisfies Partial<Bun.BuildConfig>;
-  const workers = [
-    join(root, pkg, 'src/workers/decoder.worker.ts'),
-    join(root, pkg, 'src/workers/decoder.page.ts'),
-  ];
+  const workers = [join(root, pkg, 'src/workers/decoder.worker.ts'), join(root, pkg, 'src/workers/decoder.page.ts')];
   // Workers on their own (a worker cannot share the page's chunks), entry points
   // split or not; the decoding jobs for a page without workers beside them, loaded by URL when first needed
   const builds = [

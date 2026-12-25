@@ -3,9 +3,15 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
 import { ogcSource } from '../../src/cartography/ogcapi.ts';
-import { recoverFromTrap } from '../../src/cartography/worker/module.ts';
+import { loadVectorTilesModule, recoverFromTrap } from '../../src/cartography/worker/module.ts';
 import { handleMessage } from '../../src/decoding/task-runner.ts';
-import { keptShare, type TaskAsked, type TaskReply, type TaskRequest } from '../../src/decoding/tasks.ts';
+import {
+  keptShare,
+  type Priority,
+  type TaskAsked,
+  type TaskReply,
+  type TaskRequest,
+} from '../../src/decoding/tasks.ts';
 import { setServicesUrl } from '../../src/services/module.ts';
 import type { StyleLayer } from '../../src/style/vectorstyle.ts';
 import type { RoofMode } from '../../src/types.api.ts';
@@ -17,7 +23,8 @@ import { type TaskFlags, taskInput } from '../shared/vector-tile-task.ts';
 
 /** The prepared tile a task answered, read back into its arrays, with its patterns */
 const tileOf = (answer: TaskReply) => {
-  if (answer.type !== 'result' || answer.task !== 'vectors') throw new Error(`no vector tile: ${JSON.stringify(answer)}`);
+  if (answer.type !== 'result' || answer.task !== 'vectors')
+    throw new Error(`no vector tile: ${JSON.stringify(answer)}`);
 
   return { ...unpacked(answer.words), patterns: answer.attached };
 };
@@ -168,12 +175,12 @@ const vectorLayer = (layers: StyleLayer[], roofs: RoofMode = 'data'): number => 
 const vectorWork = (
   key: number,
   tile: number[],
-  { covered, ...flags }: TaskFlags & { covered?: number[] } = {},
+  { covered, priority = 'auto', ...flags }: TaskFlags & { covered?: number[]; priority?: Priority } = {},
 ): TaskAsked => ({
   task: 'vectors',
   key,
   input: taskInput(1, tile, flags),
-  priority: 'auto',
+  priority,
   ...(covered && { covered: Float64Array.from(covered) }),
 });
 
@@ -230,6 +237,8 @@ const placedOf = (answer: TaskReply): Float64Array =>
  * overwritten, the allocator's state with it, as a bug writing past a buffer would, so that the next allocation reads
  * addresses past the memory and the module stops there. Its memory (`initVectorTiles` gives the instance there) */
 const overwriteMemory = async (): Promise<WebAssembly.Memory> => {
+  await loadVectorTilesModule();
+
   const { memory } = await initVectorTiles();
 
   new Uint8Array(memory.buffer).fill(0xff);
@@ -652,9 +661,7 @@ describe('vectors', () => {
     expect(tileOf(over).features.length).toBe(0);
     expect(tileOf(beside).features.length).toBe(2);
     // Its styles alone left out the same way: they number the same features
-    expect(tileOf(overStyles).styles.length).toBe(
-      tileOf(over).styles.length,
-    );
+    expect(tileOf(overStyles).styles.length).toBe(tileOf(over).styles.length);
   });
 });
 
@@ -750,8 +757,8 @@ describe('trees', () => {
     );
 
     const source = await ogcSource('https://s/tiles/WorldCRS84Quad');
-    const wood: StyleLayer = { id: 'wood', type: 'fill', source: 'planet', 'source-layer': 'landcover' };
-    const key = placingLayer([wood], source.tiles[0]);
+    const woods: StyleLayer = { id: 'wood', type: 'fill', source: 'planet', 'source-layer': 'landcover' };
+    const key = placingLayer([woods], source.tiles[0]);
 
     // Mercator tile 1/1/0, the north-east quarter of the world, trees 1000 km apart
     const answer = await ask(place(key, 'trees', [1, 1, 0], 1000, [1e6]));
@@ -800,7 +807,7 @@ describe('downloads', () => {
 
     const key = vectorLayer(fill);
 
-    expect(await ask({ ...vectorWork(key, [3, 1, 1]), priority: 'high' })).toMatchObject(PREPARED);
+    expect(await ask(vectorWork(key, [3, 1, 1], { priority: 'high' }))).toMatchObject(PREPARED);
 
     const [init] = requestsOf('https://t/3/1/1.pbf');
 
@@ -844,7 +851,11 @@ describe('downloads', () => {
     await settle();
     jest.advanceTimersByTime(800);
     await run;
-    expect(answerOf(id)).toMatchObject({ type: 'error', id, error: expect.stringContaining('https://t/3/2/2.pbf: HTTP 500') });
+    expect(answerOf(id)).toMatchObject({
+      type: 'error',
+      id,
+      error: expect.stringContaining('https://t/3/2/2.pbf: HTTP 500'),
+    });
     expect(requestsOf('https://t/3/2/2.pbf')).toHaveLength(3);
     tiles.set('https://t/3/2/2.pbf', square());
     expect(await ask(vectorWork(key, [3, 2, 2]))).toMatchObject(PREPARED);
@@ -873,7 +884,11 @@ describe('downloads', () => {
     expect(answerOf(id)).toBeUndefined();
     jest.advanceTimersByTime(1);
     await run;
-    expect(answerOf(id)).toMatchObject({ type: 'error', id, error: expect.stringContaining('https://t/3/3/2.pbf: timed out') });
+    expect(answerOf(id)).toMatchObject({
+      type: 'error',
+      id,
+      error: expect.stringContaining('https://t/3/3/2.pbf: timed out'),
+    });
     expect(requestsOf('https://t/3/3/2.pbf')).toHaveLength(1);
   });
 
@@ -881,23 +896,26 @@ describe('downloads', () => {
     tiles.set('https://t/14/16/16.pbf', square());
 
     const key = vectorLayer(fill);
+    // The messages of the channels the tasks open, counted: each is a turn of the event loop
+    const turns = { given: 0 };
+    const restoreChannel = setGlobals({
+      MessageChannel: class extends MessageChannel {
+        constructor() {
+          super();
+          this.port1.addEventListener('message', () => {
+            turns.given += 1;
+          });
+        }
+      },
+    });
     // Four tiles cut from the same source tile, asked together: one download
     const four = [0, 1, 2, 3].map((i) => start(vectorWork(key, [15, 32 + (i % 2), 32 + (i >> 1)], { deepest: 18 })));
-    const turns: number[] = [];
-    const turn = { n: 0, on: true };
-    const channel = new MessageChannel();
+    const turnOf = await Promise.all(four.map(({ run }) => run.then(() => turns.given)));
 
-    // The turns of the event loop counted, each reply marked with the one it came in
-    channel.port1.onmessage = () => {
-      turn.n += 1;
-      if (turn.on) channel.port2.postMessage(undefined);
-    };
-    channel.port2.postMessage(undefined);
-    await Promise.all(four.map(({ run }) => run.then(() => turns.push(turn.n))));
-    turn.on = false;
-    channel.port1.close();
+    restoreChannel();
     expect(requestsOf('https://t/14/16/16.pbf')).toHaveLength(1);
-    expect(new Set(turns).size).toBe(4);
+    // Each reply left in the turn of its own task, before the next one ran
+    expect(turnOf).toEqual([1, 2, 3, 4]);
   });
 
   test('a job aborted aborts its download, but not one another job still waits on', async () => {
@@ -1049,9 +1067,7 @@ describe('lamps', () => {
       ),
     );
 
-    const key = placingLayer([
-      { id: 'road_minor', type: 'line', source: 'planet', 'source-layer': 'transportation' },
-    ]);
+    const key = placingLayer([{ id: 'road_minor', type: 'line', source: 'planet', 'source-layer': 'transportation' }]);
     const answer = await ask(place(key, 'lamps', [14, 8301, 5600], 100000, [30]));
     const lamps = placedOf(answer);
 

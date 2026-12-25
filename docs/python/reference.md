@@ -74,9 +74,8 @@ assets_url: The folder isard's files are served from (its engine, `isard_webgpu_
     `isard_points_bg.wasm`, `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`,
     `isard_draco_bg.wasm`, `isard_ktx2_bg.wasm`, `isard_collada_bg.wasm`, `isard_ifc_bg.wasm`,
     `isard_vector_tiles_bg.wasm`, `isard_archives_bg.wasm`, `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm`,
-    `isard_grid_bg.wasm`, and its workers, `decoder.worker.js`, `basemap.worker.js`): one option for a bundler
-    that moves them, the `…Url` options below for each one. `isard/vite` sets it for the whole page; default
-    next to the module
+    `isard_grid_bg.wasm`, and its worker, `decoder.worker.js`): one option for a bundler that moves them, the
+    `…Url` options below for each one. `isard/vite` sets it for the whole page; default next to the module
 webgpu_wasm_url: Where to load the engine on WebGPU from (`isard_webgpu_bg.wasm`), when a bundler does not
     resolve the default URL
 points_wasm_url: Where the decoding workers load the point cloud module from (`isard_points_bg.wasm`, the LAZ
