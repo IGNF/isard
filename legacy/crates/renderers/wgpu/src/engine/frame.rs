@@ -497,6 +497,9 @@ impl Engine {
             .gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+
+        self.shared.memory.encode_mips(&mut encoder);
+
         let [r, g, b] = self.background.map(f64::from);
         let multisampled = self.gpu.msaa.is_some();
         // Timed, the frame is drawn in a pass a part: its samples and depth kept from one to the next
