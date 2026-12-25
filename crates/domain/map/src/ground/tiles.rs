@@ -5,14 +5,14 @@
 //! observers left to draw where the frame's relief does not cover them (`draw_around`). The renderer draws them
 //! (`isard_graphic_engine::renderer::ground`); MapLibre draws its terrain on its render source's covering tiles too.
 
-use super::source::{RASTER_PIXELS, XyzSource};
+use super::pyramid::{RASTER_PIXELS, XyzSource};
+use crate::camera::View;
+use crate::camera::tiles::key_tile;
+use crate::camera::tiles::{ReliefTops, StreamedTiles, TileId, TileMeasure};
 use glam::{DMat4, DVec2, DVec3};
 use isard_graphic_engine::renderer::ground::{Clock, Ground, GroundSource, GroundView};
 use isard_graphic_engine::renderer::pages::Tile;
 use isard_graphic_engine::streaming::Streaming;
-use isard_map::camera::View;
-use isard_map::camera::tiles::key_tile;
-use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileId, TileMeasure};
 use std::collections::HashSet;
 
 /// The deepest tiles of the ground drawn alone: as a raster layer's, past which the tiles only grow smaller than the

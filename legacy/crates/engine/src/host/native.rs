@@ -6,10 +6,10 @@
 
 use super::{Aborts, DecodedImage, DrawsTiles, Fetch, GivesGrid, Host, TileRequest};
 use isard_graphic_engine::renderer::images::{self, MeshImage, MeshImages};
-use isard_layers::relief::SIDE;
 use isard_layers::xyz::archive::{self, ArchivedTile};
 use isard_layers::xyz::nitf::{self, NitfTile};
 pub use isard_map::camera::tiles::TileId;
+use isard_map::ground::kept::SIDE;
 use isard_rhi::memory::Gpu;
 pub use isard_system::native::images::{Image, Images};
 use isard_system::native::local::{Abort, LocalFetch, LocalFuture, LocalNetwork};

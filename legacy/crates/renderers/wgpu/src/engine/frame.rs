@@ -1041,9 +1041,7 @@ impl Engine {
             .filter_map(|step| match *step {
                 Step::Rasters(draw) => Some(Walked::Ground(
                     draw,
-                    self.map
-                        .ground
-                        .list(draw, &isard_layers::xyz::ground::ground_view(view)),
+                    self.map.ground.list(draw, &isard_map::ground::tiles::ground_view(view)),
                 )),
                 Step::Layer(i) => match self.map.layers.get(i) {
                     Some((_, Slot::Layer(l))) if l.scene_draws().is_some() => Some(Walked::Layer(i)),

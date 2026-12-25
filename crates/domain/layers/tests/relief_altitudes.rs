@@ -17,10 +17,10 @@ use glam::DVec2;
 use isard_geodesy::body::Body;
 use isard_geodesy::crs::{lon_lat, mercator};
 use isard_geodesy::geoid;
-use isard_layers::relief::SIDE;
 use isard_layers::relief::altitudes::{apply_mask, fill_no_data, mark_no_data, no_data, to_ellipsoid};
-use isard_layers::relief::kept::{KeptAltitudes, kept_tile};
 use isard_map::camera::tiles::TileId;
+use isard_map::ground::kept::SIDE;
+use isard_map::ground::kept::{KeptAltitudes, kept_tile};
 use serde_json::{Value as Json, json};
 
 fn fixture_path(name: &str) -> String {

@@ -11,7 +11,6 @@
 use crate::Frame;
 use crate::city::models::blocks::InstanceBlocks;
 use crate::city::models::{ModelLayer, instance_data};
-use crate::relief::kept::KeptAltitudes;
 use glam::{DMat4, DVec2};
 use isard_graphic_engine::formats::gltf::animation::Rig;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Mesh as DrawMesh, Pass, Resources};
@@ -20,6 +19,7 @@ use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::models::{DrawnModel, InstanceRuns, ModelLook};
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use isard_map::camera::View;
+use isard_map::ground::kept::KeptAltitudes;
 use isard_rhi::memory::Gpu;
 use std::collections::{HashMap, HashSet};
 
@@ -313,8 +313,6 @@ impl HeldModels {
 
 /// Its draws: a primitive at the instances, its slot of uniforms, the palette, its image, the drape's table
 impl isard_map::map::layer::Layer for HeldModels {
-    type Altitudes = crate::relief::kept::KeptAltitudes;
-
     // Another frame asked for while its clip plays on the frames' time
     fn update(&mut self, frame: &Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
         Self::prepare(self, frame);

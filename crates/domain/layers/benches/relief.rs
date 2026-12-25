@@ -3,9 +3,9 @@
 //! `cargo bench -p isard-layers --bench relief`.
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use isard_layers::relief::SIDE;
 use isard_layers::relief::altitudes::to_ellipsoid;
 use isard_map::camera::tiles::TileId;
+use isard_map::ground::kept::SIDE;
 use std::hint::black_box;
 
 fn geoid_tiles(c: &mut Criterion) {

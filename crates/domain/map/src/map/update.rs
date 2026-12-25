@@ -77,8 +77,6 @@ mod tests {
     struct Tiles(Vec<u64>);
 
     impl Layer for Tiles {
-        type Altitudes = ();
-
         fn held(&self) -> usize {
             10 * self.0.iter().filter(|&&last| last != u64::MAX).count()
         }

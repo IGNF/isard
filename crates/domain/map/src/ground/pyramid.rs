@@ -1,12 +1,12 @@
 //! A tiled source's tiles as the engine streams them (`isard_graphic_engine::streaming`): a quadtree of Web Mercator
 //! tiles, one root, four children per tile down to the source's deepest level, each node's key its level, column and
-//! row (`isard_map::camera::tiles::tile_key`, `key_tile`), its geometric error its size over the pixels past which it
+//! row (`crate::camera::tiles::tile_key`, `key_tile`), its geometric error its size over the pixels past which it
 //! is refined. The rasters (`XyzSource`) and the vector tiles (`vector_tiles::source`) alike.
 
+use crate::camera::tiles::{key_tile, tile_key};
 use isard_geodesy::body::Body;
 use isard_graphic_engine::spatial::{HAS_CONTENT, Node};
 use isard_graphic_engine::streaming::Source;
-use isard_map::camera::tiles::{key_tile, tile_key};
 
 /// The deepest level a key holds (its column and row in 29 bits each)
 pub const MAX_LEVEL: u8 = 29;

@@ -8,7 +8,6 @@
 //! - `cog`: a Cloud-Optimized `GeoTIFF` (on `graphic_engine::formats::tiff`): its levels as a grid, its tiles as
 //!   images or values
 //! - `tile_matrix_set`: the levels a raster is served in, read from a WMTS's capabilities or OGC's JSON
-//! - `source`: a source's tiles as the quadtree the engine streams (`XyzSource`), a tile's key in it
 //! - `template`: a tile's URL from its source's template
 //! - `reprojection`: a source in another grid (Lambert-93, longitudes and latitudes, a WMS in its CRS) planned into
 //!   Web Mercator tiles: which source tiles each one draws from, and where its points fall in them
@@ -25,9 +24,7 @@ pub mod basemaps;
 pub mod cog;
 pub mod download;
 pub mod geoplateforme;
-pub mod ground;
 pub mod nitf;
 pub mod reprojection;
-pub mod source;
 pub mod template;
 pub mod tile_matrix_set;

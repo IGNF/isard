@@ -506,8 +506,8 @@ needs loaded, its buffers written through the GPU's memory, its draws listed, wi
 its lists (`dispatches`, `stages`, `list`), and after the frame what it may let go (`held`, `unloadable`, `unload`:
 `map::update::keep_to_budget` unloads the least recently drawn tiles whichever layer holds them). The other methods
 are what a layer tells of itself, each with a default (solid, pickable, over the shadows, its drape). The frame a
-layer reads is the graphic engine's `LayerFrame`; the relief's altitudes in it are a type of `isard-layers`, which
-`map` does not import: the trait names it as its associated type `Altitudes`. Until the raster sources are layers
+layer reads is the graphic engine's `LayerFrame`; the relief's altitudes in it are the map's own
+(`map::ground::kept::KeptAltitudes`). Until the raster sources are layers
 like the others (slice 27.3b), the map's frame itself (the raster groups, the drape given to each layer) is still
 walked by the former base (`legacy/crates/engine/src/map.rs`, `prepare_slots`).
 

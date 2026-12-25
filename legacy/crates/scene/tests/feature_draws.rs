@@ -16,10 +16,10 @@ use isard_layers::Frame;
 use isard_layers::feature_layers::circles::CircleLayer;
 use isard_layers::feature_layers::fills::FillLayer;
 use isard_layers::feature_layers::lines::LineLayer;
-use isard_layers::relief::kept::{KEPT_SIDE, KeptAltitudes, KeptTile, RANGE_CELLS};
 use isard_map::camera::tiles::TileId;
 use isard_map::camera::visible::layer_camera;
 use isard_map::camera::{Camera, View};
+use isard_map::ground::kept::{KEPT_SIDE, KeptAltitudes, KeptTile, RANGE_CELLS};
 use isard_rhi::memory::{ArrayFormat, Gpu, Numbers, Object};
 use isard_test_scenes::{
     CENTER, FILL_COLORS, FILL_POLYGONS, HEIGHT, LINES, RELIEF_POLYGON, SPACE_LINE, WIDTH, WORLD_METRES, circle_points,

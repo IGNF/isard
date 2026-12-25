@@ -9,12 +9,12 @@
 //! the layer's data, one feature once by its id where it crosses tiles (`isard_data::features::gather`).
 
 use super::sources::wfs::GetFeature;
-use crate::xyz::source::{RASTER_PIXELS, XyzSource};
 use glam::DVec3;
 use isard_graphic_engine::streaming::Streaming;
 use isard_map::camera::View;
 use isard_map::camera::tiles::key_tile;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
+use isard_map::ground::pyramid::{RASTER_PIXELS, XyzSource};
 use std::f64::consts::PI;
 
 /// How far the tiles are asked for, in distances from the camera to the view's center: the same whatever the map's

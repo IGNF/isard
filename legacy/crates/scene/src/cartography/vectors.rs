@@ -828,8 +828,6 @@ impl VectorLayer {
 }
 
 impl isard_map::map::layer::Layer for VectorLayer {
-    type Altitudes = isard_layers::relief::kept::KeptAltitudes;
-
     // Listed, then its sublayers' uniforms written (`finish`)
     fn update(&mut self, frame: &isard_layers::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
         if Self::prepare(self, frame) {

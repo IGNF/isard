@@ -1,6 +1,6 @@
 //! `isard tiles`: the tiles a camera chooses, without a GPU. The camera of `isard-map` (`camera::Camera`) set
 //! as the page sets it, its frame's view made (`Camera::view`), then the tiles the ground drawn alone streams in a
-//! fresh view (`isard_layers::xyz::ground::GroundTiles`: the graphic engine's streaming over the quadtree at 362
+//! fresh view (`isard_map::ground::tiles::GroundTiles`: the graphic engine's streaming over the quadtree at 362
 //! pixels, levels 0 to 20, as the map draws them): the count at each level, the most wanted first, and on the globe
 //! its blend with the plane.
 //!
@@ -9,9 +9,9 @@
 use crate::Args;
 use isard_geodesy::crs::lon_lat;
 use isard_graphic_engine::renderer::pages::Tile;
-use isard_layers::xyz::ground::GroundTiles;
 use isard_map::camera::tiles::ReliefTops;
 use isard_map::camera::{Camera, GLOBE_FULL, GLOBE_NONE, View};
+use isard_map::ground::tiles::GroundTiles;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
@@ -116,7 +116,7 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
     }
     let _ = writeln!(
         out,
-        "{} tiles (isard_layers::xyz::ground::GroundTiles::update)",
+        "{} tiles (isard_map::ground::tiles::GroundTiles::update)",
         selected.len()
     );
     for (z, count) in &levels {

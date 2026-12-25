@@ -623,8 +623,6 @@ impl PointCloudLayer {
 }
 
 impl isard_map::map::layer::Layer for PointCloudLayer {
-    type Altitudes = crate::relief::kept::KeptAltitudes;
-
     // What its tasks gave taken in, its nodes uploaded within the frame's upload time (one at least), then its frame
     fn update(&mut self, frame: &crate::Frame<'_>, loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
         self.receive();

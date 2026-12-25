@@ -3,10 +3,10 @@
 //! north, a big-endian signed-magnitude 16-bit height in metres above the geoid (EGM96), -32767 where it has none.
 //! Read whole: a cell is some 3 MB at level 1 (3″), 25 MB at level 2 (1″). The relief's tiles are sampled from it.
 
-use super::SIDE;
 use glam::DVec2;
 use isard_geodesy::crs::lon_lat;
 use isard_map::camera::tiles::TileId;
+use isard_map::ground::kept::SIDE;
 use std::fmt;
 
 /// A cell read: its south-west corner, its posts' spacing (degrees), their counts, their heights

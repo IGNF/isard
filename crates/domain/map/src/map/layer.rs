@@ -8,6 +8,7 @@
 
 use super::update::FrameLoading;
 use crate::camera::View;
+use crate::ground::kept::KeptAltitudes;
 use glam::DVec2;
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
 use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid};
@@ -20,14 +21,10 @@ use std::any::Any;
 
 /// A layer of the map
 pub trait Layer {
-    /// The relief's altitudes kept on the CPU, as the layers read them in a frame (`isard-layers`' own type: the map
-    /// does not import it)
-    type Altitudes: ?Sized;
-
     /// Before a frame: loads what the view needs, writes its buffers through the GPU's memory (`frame.gpu`) and lists
     /// its draws, within the map's budgets (`loading`). Whether it asks for another frame (still loading, still
     /// fading, a clip playing)
-    fn update(&mut self, _frame: &LayerFrame<'_, View, Self::Altitudes>, _loading: &FrameLoading<'_>) -> bool {
+    fn update(&mut self, _frame: &LayerFrame<'_, View, KeptAltitudes>, _loading: &FrameLoading<'_>) -> bool {
         false
     }
 

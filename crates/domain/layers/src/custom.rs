@@ -3,7 +3,6 @@
 //! (`isard_graphic_engine::renderer::custom::draws`).
 
 use crate::Frame;
-use crate::relief::kept::KeptAltitudes;
 use glam::DVec3;
 use isard_graphic_engine::renderer::custom::CustomMaterial;
 use isard_graphic_engine::renderer::custom::draws::CustomDraws;
@@ -36,8 +35,6 @@ impl CustomLayer {
 }
 
 impl Layer for CustomLayer {
-    type Altitudes = KeptAltitudes;
-
     // Its uniforms written and its draw listed: it asks for no other frame
     fn update(&mut self, frame: &Frame<'_>, _loading: &FrameLoading<'_>) -> bool {
         self.draws.prepare(frame, &frame.view.enu_matrix(self.anchor));

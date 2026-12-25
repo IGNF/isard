@@ -1,14 +1,14 @@
 //! The raster tiles a view wants on the streaming traversal (`isard_graphic_engine::streaming` over
-//! `xyz::source::XyzSource`, measured by `isard_map::camera::tiles::StreamedTiles` at 362 CSS pixels), against the
+//! `ground::pyramid::XyzSource`, measured by `isard_map::camera::tiles::StreamedTiles` at 362 CSS pixels), against the
 //! former selection's, recorded in `tests/fixtures/raster-tiles-in-view.json` (recorded from the former selection, deleted in slice 27.0, levels 0 to 19): the same
 //! tiles, in the same order, for every view that does not hold the previous one's (`held`: the hysteresis follows the
 //! view before, not the measure alone).
 
 use isard_graphic_engine::streaming::Streaming;
-use isard_layers::xyz::source::{RASTER_PIXELS, XyzSource};
 use isard_map::camera::Camera;
 use isard_map::camera::tiles::key_tile;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileId, TileMeasure};
+use isard_map::ground::pyramid::{RASTER_PIXELS, XyzSource};
 use serde_json::Value as Json;
 use std::collections::HashMap;
 

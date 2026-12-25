@@ -3,10 +3,10 @@
 //! `elevationAt`, follow the composed surface. A source stops at its finest level: its finer tiles are cut from its
 //! tile of that level (`cut_from_ancestor`).
 
-use super::SIDE;
 use glam::DVec2;
 use isard_geodesy::crs::mercator;
 use isard_map::camera::tiles::TileId;
+use isard_map::ground::kept::SIDE;
 
 const PIXELS: usize = SIDE * SIDE;
 

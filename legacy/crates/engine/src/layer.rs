@@ -1,9 +1,5 @@
 //! The layers as the engine's hosts hold them: a host's layer wrapping a scene's layer forwards what the map asks of
-//! it (`delegate_state`), a host without a renderer of its own holds the map's layers as they are (`DynLayer`). The
-//! contract itself is the map's (`isard_map::map::layer::Layer`).
-
-/// A layer of the map as a host drawing through the GPU's memory alone holds it (natively: Metal)
-pub type DynLayer = dyn isard_map::map::layer::Layer<Altitudes = isard_layers::relief::kept::KeptAltitudes>;
+//! it (`delegate_state`). The contract itself is the map's (`isard_map::map::layer::Layer`).
 
 /// A host's layer wrapping a scene's layer (`$field`: its field holding it) with what its host adds (a renderer's
 /// sorting, a page's callback, a loading): what it tells of itself the scene layer's (`isard_map::map::layer::Layer`, its update and its lists apart: its
@@ -12,8 +8,6 @@ pub type DynLayer = dyn isard_map::map::layer::Layer<Altitudes = isard_layers::r
 macro_rules! delegate_state {
     ($wrapper:ty, $field:tt) => {
         impl isard_map::map::layer::Layer for $wrapper {
-            type Altitudes = isard_layers::relief::kept::KeptAltitudes;
-
             fn commit_placement(&mut self) {
                 self.$field.commit_placement();
             }

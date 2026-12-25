@@ -50,15 +50,15 @@ use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::labels::placement as symbols_core;
 use isard_layers::networks::layer::NetworkLayer;
 use isard_layers::relief::encodings::Encoding;
-use isard_layers::relief::kept::KeptAltitudes;
 use isard_layers::relief::terrain_levels;
 use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_layers::vector_tiles::mesh::{TileFills, TileLines};
-use isard_layers::xyz::ground::ground_view;
 use isard_map::camera::sunlight;
 use isard_map::camera::tiles::ReliefTops;
 use isard_map::camera::tiles::TileId;
 use isard_map::camera::{Camera, View};
+use isard_map::ground::kept::KeptAltitudes;
+use isard_map::ground::tiles::ground_view;
 use isard_map::map::layer::Layer as _;
 use isard_map::map::update::FrameLoading;
 use isard_metal::draw::Renderer;
@@ -800,7 +800,7 @@ fn ground_under(
     let overlaid = layer
         .overlaid(camera.zoom, camera.bearing)
         .expect("its tiles over the ground");
-    let mut own = isard_layers::xyz::ground::GroundTiles::default();
+    let mut own = isard_map::ground::tiles::GroundTiles::default();
     let tiles = own.update(view, &ReliefTops::default());
     let mut sources: Vec<&mut RasterTiles> = raster.into_iter().collect();
     let index = ground
@@ -3158,7 +3158,7 @@ fn blocks_in_the_sun() {
 /// as a host without wgpu holds them (`isard_map::map::layer::Layer`): prepared, listed and laid through it
 #[test]
 fn blocks_with_effects() {
-    use isard_engine::layer::DynLayer;
+    use isard_map::map::layer::Layer;
 
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
@@ -3167,7 +3167,7 @@ fn blocks_with_effects() {
     };
     let gpu = renderer.memory();
     let center = mercator_center();
-    let mut layers: Vec<Box<DynLayer>> = vec![
+    let mut layers: Vec<Box<dyn Layer>> = vec![
         Box::new(layer(gpu, center, &grid(), 30.0)),
         Box::new(layer(gpu, center, &TOWER, 40.0)),
     ];

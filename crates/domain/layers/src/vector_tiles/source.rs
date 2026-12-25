@@ -1,17 +1,17 @@
 //! A source of vector tiles as the engine streams it, and its tiles past its deepest level.
 //!
 //! - `VectorTileSource`: the source's tiles as a quadtree of `graphic_engine::spatial`, which
-//!   `graphic_engine::streaming` traverses: the quadtree of `xyz::source` (its keys, its nodes), down to the deepest
+//!   `graphic_engine::streaming` traverses: the quadtree of `isard_map::ground::pyramid` (its keys, its nodes), down to the deepest
 //!   level drawn.
 //! - `Deeper`: a tile past the source's deepest level (overzoom, as MapLibre does) is cut from its tile of the deepest
 //!   level, its features' points scaled into its units. The one place of that arithmetic: the styles of a tile
 //!   (`styles`), and the former base's cut of the native application (`isard_core::cartography::vector_tiles::cut`).
 
-use crate::xyz::source::{MAX_LEVEL, tile_node};
 use glam::DVec2;
 use isard_graphic_engine::spatial::Node;
 use isard_graphic_engine::streaming::Source;
 use isard_map::camera::tiles::key_tile;
+use isard_map::ground::pyramid::{MAX_LEVEL, tile_node};
 
 /// A tile is refined once it covers more than this on screen (CSS pixels): twice the 362 pixels of the ground's
 /// tiles, as the vector tiles always were. The geometric error of a level is its tiles' size over this, so that the
@@ -51,7 +51,7 @@ impl VectorTileSource {
         }
     }
 
-    /// Tile `z/x/y` as a node (`xyz::source::tile_node`), refined past `REFINE_PIXELS`, with content from the first
+    /// Tile `z/x/y` as a node (`isard_map::ground::pyramid::tile_node`), refined past `REFINE_PIXELS`, with content from the first
     /// level
     fn node(self, z: u8, x: u32, y: u32) -> Node {
         tile_node((z, x, y), REFINE_PIXELS, z >= self.first_level)

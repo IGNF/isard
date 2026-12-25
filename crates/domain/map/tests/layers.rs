@@ -10,8 +10,6 @@ use std::collections::BTreeMap;
 struct Named(String);
 
 impl Layer for Named {
-    type Altitudes = ();
-
     fn forget(&mut self, _id: u32) {}
 }
 

@@ -2,8 +2,8 @@
 //! the validity mask an `ArcGIS` image service appends (`format=bsq`, `altitudes::apply_mask`). The one reading of such
 //! a grid, in the browser and natively.
 
-use super::SIDE;
 use super::altitudes::apply_mask;
+use isard_map::ground::kept::SIDE;
 use std::fmt;
 
 /// Bytes of a grid's floats, and of the mask that may follow them

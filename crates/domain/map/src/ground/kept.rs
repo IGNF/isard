@@ -3,11 +3,12 @@
 //! range of altitudes over an extent, the highest ground of each tile lifting the tiles' selection over the relief
 //! (`ReliefTops`), the ancestor a tile's no-data is filled from.
 
-use super::SIDE;
+use crate::camera::tiles::TileId;
 use glam::DVec2;
-use isard_map::camera::tiles::TileId;
 use std::collections::HashMap;
 
+/// Side of an elevation tile, altitudes
+pub const SIDE: usize = 256;
 /// Side of the copy of an elevation tile kept on the CPU, to know the altitude under a point
 pub const KEPT_SIDE: usize = 32;
 /// Side of the grid of lowest and highest altitudes kept for an elevation tile (blocks of 32 pixels): how high the

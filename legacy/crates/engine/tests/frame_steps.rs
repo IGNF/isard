@@ -29,8 +29,6 @@ struct TestLayer {
 }
 
 impl Layer for TestLayer {
-    type Altitudes = ();
-
     fn overlaid(&self, _zoom: f64, _bearing: f64, _relief: bool) -> Option<Overlaid> {
         self.into_pages.then(Overlaid::default)
     }

@@ -48,5 +48,8 @@ pub mod xyz;
 
 /// What a layer over the ground reads to prepare a frame (`isard_graphic_engine::renderer::frame::LayerFrame`): the
 /// map's view and the relief's altitudes kept on the CPU
-pub type Frame<'a> =
-    isard_graphic_engine::renderer::frame::LayerFrame<'a, isard_map::camera::View, relief::kept::KeptAltitudes>;
+pub type Frame<'a> = isard_graphic_engine::renderer::frame::LayerFrame<
+    'a,
+    isard_map::camera::View,
+    isard_map::ground::kept::KeptAltitudes,
+>;

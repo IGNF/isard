@@ -1,7 +1,7 @@
 //! A raster source's tiles without a network: its tree streamed by the view (`isard_graphic_engine::streaming` over
-//! `isard_layers::xyz::source::XyzSource`, each loaded tile's content its slot), its pool in the GPU's memory
+//! `isard_map::ground::pyramid::XyzSource`, each loaded tile's content its slot), its pool in the GPU's memory
 //! (`renderer::pages::Pool`), the tiles the ground draws it over this frame, how it shows. The relief's altitudes kept
-//! on the CPU are the relief's (`isard_layers::relief::kept`). The host's requests, arrivals and image copies are the
+//! on the CPU are the relief's (`isard_map::ground::kept`). The host's requests, arrivals and image copies are the
 //! engine's (`isard_engine::raster::RasterSource`), which hands over each tile as it arrives (`install`,
 //! `install_heights`). Drawn by the ground (`GroundSource`) and read over the ground (`pages`); as the relief, its
 //! altitudes under a point and its tops lift what is drawn.
@@ -15,11 +15,11 @@ use isard_graphic_engine::renderer::pages::{self, Pool, Sample, SourcePages, Til
 use isard_graphic_engine::streaming::{
     COVER_LEVELS, Counts, Load, Measure, Policy, REPLACING_LEVELS, Streaming, View as StreamView,
 };
-use isard_layers::relief::kept::{KeptAltitudes, kept_tile};
-use isard_layers::xyz::source::{RASTER_PIXELS, XyzSource};
 use isard_map::camera::View;
 use isard_map::camera::tiles::key_tile;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileId, TileMeasure};
+use isard_map::ground::kept::{KeptAltitudes, kept_tile};
+use isard_map::ground::pyramid::{RASTER_PIXELS, XyzSource};
 use isard_rhi::memory::{ArrayFormat, Gpu, Image};
 use std::collections::HashSet;
 

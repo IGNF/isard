@@ -424,8 +424,6 @@ pub fn scene_images<'a>(
 
 /// Drawn by the frame's walk over the frame, on the camera's view alone
 impl isard_map::map::layer::Layer for SceneImage {
-    type Altitudes = crate::relief::kept::KeptAltitudes;
-
     fn repeats(&self) -> bool {
         false
     }
@@ -433,8 +431,6 @@ impl isard_map::map::layer::Layer for SceneImage {
 
 /// Drawn by the frame's walk over the frame, on the camera's view alone
 impl isard_map::map::layer::Layer for PanoramaSet {
-    type Altitudes = crate::relief::kept::KeptAltitudes;
-
     fn repeats(&self) -> bool {
         false
     }

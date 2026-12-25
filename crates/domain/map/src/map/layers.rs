@@ -209,8 +209,6 @@ mod tests {
     }
 
     impl Layer for Linked {
-        type Altitudes = ();
-
         fn forget(&mut self, id: u32) {
             self.forgotten.push(id);
         }

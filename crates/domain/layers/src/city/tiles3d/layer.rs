@@ -30,7 +30,6 @@ use super::content::Mesh;
 use super::metadata::Properties;
 use super::source::{COVERAGE_LEVELS, Tiles3dSource};
 use crate::city::splats::{self, Placement};
-use crate::relief::kept::KeptAltitudes;
 use draws::Draws;
 use glam::{DMat4, DVec2};
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
@@ -654,8 +653,6 @@ impl Tiles3dLayer {
 }
 
 impl Layer for Tiles3dLayer {
-    type Altitudes = KeptAltitudes;
-
     fn update(&mut self, frame: &crate::Frame<'_>, loading: &FrameLoading<'_>) -> bool {
         self.prepare(frame, loading)
     }

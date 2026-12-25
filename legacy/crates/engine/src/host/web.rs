@@ -4,10 +4,10 @@
 //! console are `isard_system::web`'s.
 
 use super::{Aborts, DecodedImage, DrawsTiles, Fetch, GivesGrid, Host, TileRequest};
-use isard_layers::relief::SIDE;
 use isard_layers::xyz::archive::ArchivedTile;
 use isard_layers::xyz::nitf::NitfTile;
 use isard_map::camera::tiles::TileId;
+use isard_map::ground::kept::SIDE;
 use isard_system::web::images::{Images, bitmap_options};
 use isard_system::web::rules::{self, allowed_url, fetch_priority};
 use isard_system::{DecodeSize, Decoded, ImageDecode, Priority};

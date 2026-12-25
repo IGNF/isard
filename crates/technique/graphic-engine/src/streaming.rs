@@ -12,7 +12,7 @@
 //!
 //! What streaming knows of a node is only what the tree and the view say: its key (opaque), its children, its error on
 //! screen. It never knows what a tile, a level or a style is: the source's adapter does (`vector_tiles::source`,
-//! `xyz::source`).
+//! `isard_map::ground::pyramid`).
 //!
 //! A node with nothing there (`missing`: a 404) is never asked again until the source changes, its nearest ancestor
 //! that can load asked for in its place and standing in for good (MapLibre's `findLoadedParent`). A source asks for

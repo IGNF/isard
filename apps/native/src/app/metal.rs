@@ -19,7 +19,6 @@ use isard_analysis::visibility::probe::{Probe, SIDE, Solid};
 use isard_analysis::visibility::viewshed::{Reach, relief_tiles};
 use isard_engine::host::EngineHost;
 use isard_engine::host::native::{Images, decode_images, set_images, set_network};
-use isard_engine::layer::DynLayer;
 use isard_engine::map::{FrameHooks, LayerSlots, Layers, Map, Slot, Step};
 use isard_engine::raster::{DrawContext, RasterOptions, RasterSource};
 use isard_engine::vector_tiles::VectorTileMap;
@@ -48,11 +47,12 @@ use isard_layers::labels::glyphs;
 use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::labels::placement::SymbolStyle;
 use isard_layers::maplibre_style::json::Json;
-use isard_layers::xyz::ground::ground_view;
 use isard_map::camera::Pose;
 use isard_map::camera::View as CameraView;
 use isard_map::camera::sunlight;
 use isard_map::camera::tiles::TileId;
+use isard_map::ground::tiles::ground_view;
+use isard_map::map::layer::Layer;
 use isard_map::navigation::controls::{Finger, Key, Scroll};
 use isard_map::navigation::{Movement, Navigation, Surfaces};
 use isard_metal::draw::Renderer;
@@ -86,11 +86,11 @@ const CLEAR: [f64; 4] = {
 /// The source tiles kept in memory for the levels cut from them (the application's, as on wgpu)
 const SOURCE_TILES: usize = 64;
 
-/// The map's engine on Metal: its layers the map's as they are (`DynLayer`), nothing of the backend's beside a raster's tiles
+/// The map's engine on Metal: its layers the map's as they are (`dyn Layer`), nothing of the backend's beside a raster's tiles
 use isard_layers::fields::layer::FlowLayer;
 use isard_layers::fields::street_wind::StreetWindLayer;
 
-type MetalMap = Map<DynLayer, ()>;
+type MetalMap = Map<dyn Layer, ()>;
 
 /// The map's view, basemap and cache, as the command line asks
 pub struct Options {
@@ -1602,8 +1602,8 @@ struct Hooks<'a> {
     moving: bool,
 }
 
-impl FrameHooks<DynLayer, ()> for Hooks<'_> {
-    fn place_labels(&mut self, map: &MetalMap, layers: &mut Layers<DynLayer, ()>) {
+impl FrameHooks<dyn Layer, ()> for Hooks<'_> {
+    fn place_labels(&mut self, map: &MetalMap, layers: &mut Layers<dyn Layer, ()>) {
         let relief = map
             .terrain
             .as_ref()
@@ -1619,7 +1619,12 @@ impl FrameHooks<DynLayer, ()> for Hooks<'_> {
         );
     }
 
-    fn prepare_layer(&mut self, map: &MetalMap, layer: &mut DynLayer, drape: Option<&RasterSource<()>>) -> bool {
+    fn prepare_layer(
+        &mut self,
+        map: &MetalMap,
+        layer: &mut (dyn Layer + 'static),
+        drape: Option<&RasterSource<()>>,
+    ) -> bool {
         let frame = isard_scene::Frame {
             gpu: self.gpu,
             camera: isard_map::camera::visible::layer_camera(&map.nav.camera, self.view),

@@ -84,7 +84,7 @@ impl RasterPass {
         for run in runs {
             pass.set_vertex_buffer(1, self.instances_of(ground.first + run.start, ground.first + run.end));
             pass.draw_indexed(
-                indices(ground.lifted, isard_layers::xyz::ground::ground_view(view).curved),
+                indices(ground.lifted, isard_map::ground::tiles::ground_view(view).curved),
                 0,
                 0..run.end - run.start,
             );

@@ -6,11 +6,11 @@ use super::Relief;
 use super::blank::Blank;
 use super::sources::SourceImages;
 use crate::host::{self, Abort, DecodedImage, Decoders, DrawsTiles, Fetch, Host, TileLoader, TileRequest};
-use isard_layers::relief::SIDE;
 use isard_layers::relief::altitudes::{mark_no_data, to_ellipsoid};
 use isard_layers::relief::source::Downloads;
 use isard_layers::xyz::reprojection::Plan;
 use isard_map::camera::tiles::TileId;
+use isard_map::ground::kept::SIDE;
 use std::cell::Cell;
 use std::rc::Rc;
 

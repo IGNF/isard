@@ -155,7 +155,7 @@ pub struct Encode<'a> {
 /// buffers (every layer's before the pass), `encode` records its draws into the frame's pass, in the layers' order. A
 /// layer whose `prepare` makes a draw list (`draws`) encodes nothing itself: the backend encodes its list in each pass
 /// it takes part in (`render::draw::encode`, the defaults of `encode`, `encode_depth`, `encode_lights`, `encode_pick`)
-pub trait Layer: Any + MapLayer<Altitudes = isard_layers::relief::kept::KeptAltitudes> {
+pub trait Layer: Any + MapLayer {
     /// Its draw list of the frame and its resources as the core describes them, when it draws from them alone (none of
     /// its hooks its own): the scene's list the frame graph walks (`isard_graphic_engine::renderer::frame::walk`), as any backend draws
     /// it; None: the backend's part, a placeholder in its place (`Engine::placeholders`)

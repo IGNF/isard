@@ -815,7 +815,7 @@ impl<C> RasterSource<C> {
 
     /// The relief's altitudes kept on the CPU (an elevation source)
     #[must_use]
-    pub fn kept_altitudes(&self) -> Option<&isard_layers::relief::kept::KeptAltitudes> {
+    pub fn kept_altitudes(&self) -> Option<&isard_map::ground::kept::KeptAltitudes> {
         self.tiles.kept_altitudes()
     }
 }
@@ -854,7 +854,7 @@ impl<C> RasterSource<C> {
                 }),
                 body,
                 geoid: terrain_geoid(Some(resolved.geoid), &body),
-                size: isard_layers::relief::SIDE as i32,
+                size: isard_map::ground::kept::SIDE as i32,
                 loader: None,
                 grid: None,
                 cog: None,

@@ -8,9 +8,9 @@ use super::Grid;
 use crate::host::{self, Fetch, Host, TileRequest};
 use futures_util::FutureExt;
 use futures_util::future::{LocalBoxFuture, Shared};
-use isard_layers::relief::SIDE;
 use isard_layers::xyz::cog;
 use isard_map::camera::tiles::TileId;
+use isard_map::ground::kept::SIDE;
 use std::cell::RefCell;
 use std::rc::Rc;
 

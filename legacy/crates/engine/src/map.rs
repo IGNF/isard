@@ -1,7 +1,7 @@
 //! A map's layers as the engine holds them, without a GPU: each with its id in its drawing order, the raster sources
 //! (the ground, composited over the relief) and the layers drawn over it (`Slot`), and what they hold kept within the
 //! map's budgets (the tiles on the GPU, those kept decoded on the CPU). The backend's layer type is `L` (wgpu's `Layer`
-//! trait objects, a native host's `DynLayer`s), what it draws with a raster source besides its tiles `C`.
+//! trait objects, a native host's `dyn Layer`s), what it draws with a raster source besides its tiles `C`.
 
 use crate::raster::{DrawContext, RasterSource};
 use crate::vector_masks::is_vector_mask;
@@ -10,8 +10,8 @@ use isard_graphic_engine::renderer::ground::{GroundSource, Look};
 use isard_graphic_engine::streaming::budgets::Unloadable;
 use isard_graphic_engine::streaming::budgets::{LoadingProfile, MEMORY_BUDGET, tiles_budget};
 use isard_layers::relief::presets::TerrainOptions;
-use isard_layers::xyz::ground::ground_view;
 use isard_map::camera::tiles::TileId;
+use isard_map::ground::tiles::ground_view;
 use isard_map::map::layer::Layer;
 use isard_map::navigation::Navigation;
 use isard_rhi::memory::Gpu;
@@ -30,7 +30,7 @@ pub struct Map<L: ?Sized, C> {
     /// (`isard_graphic_engine::renderer::ground`), drawn by the backend from its lists
     pub ground: isard_graphic_engine::renderer::ground::Ground,
     /// The tiles of the ground drawn alone (no raster layer under the others), streamed by the view
-    pub ground_tiles: isard_layers::xyz::ground::GroundTiles,
+    pub ground_tiles: isard_map::ground::tiles::GroundTiles,
     /// The frames drawn
     pub frame: u64,
     /// How its tiles load and show
@@ -133,7 +133,7 @@ pub fn follow_camera<C>(
 pub fn frame_relief<C>(
     source: &RasterSource<C>,
     exaggeration: f32,
-) -> Option<isard_graphic_engine::renderer::frame::Relief<'_, isard_layers::relief::kept::KeptAltitudes>> {
+) -> Option<isard_graphic_engine::renderer::frame::Relief<'_, isard_map::ground::kept::KeptAltitudes>> {
     Some(isard_graphic_engine::renderer::frame::Relief {
         pages: source.pages(),
         exaggeration,
@@ -150,7 +150,7 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             layers: Layers::default(),
             terrain: None,
             ground: isard_graphic_engine::renderer::ground::Ground::default(),
-            ground_tiles: isard_layers::xyz::ground::GroundTiles::default(),
+            ground_tiles: isard_map::ground::tiles::GroundTiles::default(),
             frame: 0,
             loading: LoadingProfile::IMMEDIATE,
             uploads_until: 0.0,
@@ -283,8 +283,6 @@ pub type Layers<L, C> = isard_map::map::layers::Layers<Slot<L, C>>;
 /// over the ground lets go of what it held of a layer removed, and tells the tiles it holds; a raster source holds its
 /// pool, counted apart (`tiles_budget`)
 impl<L: Layer + ?Sized, C> Layer for Slot<L, C> {
-    type Altitudes = L::Altitudes;
-
     fn forget(&mut self, id: u32) {
         if let Self::Layer(layer) = self {
             layer.forget(id);
@@ -707,7 +705,7 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
             let clock = self.clock(ctx.now);
 
             if let Some((terrain, exaggeration)) = &mut self.terrain {
-                isard_layers::xyz::ground::draw_around(
+                isard_map::ground::tiles::draw_around(
                     &mut self.ground,
                     ctx.view,
                     around,
@@ -1030,8 +1028,6 @@ mod tests {
     struct Linked(Vec<u32>);
 
     impl Layer for Linked {
-        type Altitudes = ();
-
         fn forget(&mut self, id: u32) {
             self.0.push(id);
         }
@@ -1046,8 +1042,6 @@ mod tests {
     }
 
     impl Layer for Paged {
-        type Altitudes = ();
-
         fn overlaid(&self, _zoom: f64, _bearing: f64, _relief: bool) -> Option<Overlaid> {
             self.paged.map(|opacity| Overlaid {
                 opacity,

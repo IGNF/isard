@@ -3,11 +3,11 @@
 
 use crate::labels::layer::SymbolLayer;
 use crate::labels::placement::{Relief, Scene};
-use crate::relief::kept::KeptAltitudes;
 use glam::DVec2;
 use isard_graphic_engine::renderer::collisions;
 use isard_graphic_engine::renderer::frame::Relief as ReliefPages;
 use isard_map::camera::{Camera, View};
+use isard_map::ground::kept::KeptAltitudes;
 use isard_map::map::layer::Layer as _;
 
 /// Runs `place` on the placement's scene of `camera` and `view` over `relief` (its tiles and exaggeration, if any)
