@@ -635,6 +635,12 @@ impl<C> Streaming<C> {
         self.state(node).is_some_and(|s| s.requested.is_some())
     }
 
+    /// Whether the content of `node` may still come: not held, and its source did not say it has none (`missing`)
+    #[must_use]
+    pub fn may_come(&self, node: u32) -> bool {
+        !self.holds(node) && self.state(node).is_some_and(|s| !s.absent)
+    }
+
     /// Takes what the engine is asked to do since the last time
     pub fn take_work(&mut self) -> Work<C> {
         std::mem::take(&mut self.work)

@@ -1,39 +1,37 @@
 ---
 name: add-a-worker-message
-description: The steps to add work to isard's workers (a new message or job type in basemap.worker.ts, decoder.worker.ts) — the type in the protocol, the job, the reply and its transfers, the call through the pool on the page side, cancellation, the test. Use when a layer needs a worker to compute something new (« ajouter un message worker »), or when moving a computation from the main thread to a worker.
+description: The steps to add work to isard's workers — a new task in the one protocol (decoding/tasks.ts), its computation in the wasm module of its trade, its function in the trade's worker/ folder, its case in the task runner, its call through the pool or the engine's Tasks port, cancellation, the test. Use when a layer needs a worker to compute something new (« ajouter un message worker »), or when moving a computation from the main thread to a worker.
 ---
 
 # Add a message to a worker
 
-The rules are in `worker-boundary`. Here, the steps, for the basemap worker (`basemap`). The task worker
-(`workers/decoder.worker.ts`) takes no new message: a new kind of work is a task's name in `decoding/tasks.ts`
-(`TaskAsked`, `TaskResult`), its function in the `worker/` folder of its trade, a case in `decoding/task-runner.ts`,
-and on the Rust side a `WebTasks::new(host, name)` given to its layer (`isard_system::web::tasks`).
+The rules are in `worker-boundary`. There is one worker (`workers/decoder.worker.ts`) and it takes no new message: a
+new kind of work is a new task, by its name. The computation is written in Rust, in the crate of its trade; the worker is
+the web implementation of the `Tasks` port of `isard-system`, threads its native one.
 
 ## The steps
 
-The steps below are those of `main`. In the target (workshop of 26/11), work goes through the `Tasks` port of
-`isard-system`: a work type and bytes in, bytes out, with the computation in Rust in the module of its trade. The SDK's
-workers are only its web implementation, threads its native implementation: no computation job is written in
-TypeScript any more.
-
-1. **The request type**: a variant of `BasemapWork`, and the reply type: a variant of `BasemapReply`, in
-   `packages/typescript/src/decoding/basemap/protocol.ts`. The doc says what the request contains and the unit of each
-   number.
-2. **The computation**, in the `worker/` folder of its trade: `cartography/worker/`, `city/worker/`.
-   It is a function `(r: Renderer, work: WorkOf<'myType'>) => Promise<…>`. If the computation exists in Rust in a pure
-   crate, call it through its wasm module instead of rewriting it in TS (#536).
-3. **The job**: an entry in the `jobs` table of `packages/typescript/src/workers/basemap.worker.ts`. It returns
-   `[reply, transfers]`, or `undefined` for "nothing there" (reply `missing`). Every `ArrayBuffer` of the reply goes
-   in the transfers.
-4. **Cancellation**: before long work or after an `await`, the job checks `aborted.has(work.id)` and returns
-   `undefined`. The result of a cancelled request is not posted as a result.
-5. **Page side**: `pool.request(pool.worker(vz, vx, vy), work, owner, signal)` (`map/workerpool.ts:187`). Keep the same
-   worker for the same source tile, with an `AbortSignal` and an owner (the layer), so that its destruction cancels its
-   requests.
-6. **The test**: `packages/typescript/test/workers/basemap.worker.test.ts` for the message, and the computation's test
-   in `test/<trade>/` (pure function, without a worker).
-7. **Measure**: new work on the data path is measured against main (`perf-measure`).
+1. **The computation**, in the pure crate of its trade: bytes in, 8-byte words out, a function the native threads call
+   too (`isard_layers::vector_tiles::task::run`). Its wasm module exports it in one call (`add-a-wasm-export`), which
+   takes the task's `AbortSignal` if it downloads.
+2. **The task's types**: a variant of `TaskAsked` and one of `TaskResult` in
+   `packages/typescript/src/decoding/tasks.ts`. The doc says what the input contains and the unit of each number.
+3. **Its function**, in the `worker/` folder of its trade (`cartography/worker/`, `city/worker/`, `lidar/worker/`,
+   `weather/worker/`): `(asked, running) => Promise<Answer>`. It loads the module, calls it and returns
+   `[result, transfers]`; every `ArrayBuffer` of the result goes in the transfers. A failure is thrown: the runner
+   answers it as an error.
+4. **Its case** in `run` of `packages/typescript/src/decoding/task-runner.ts`.
+5. **Who starts it**:
+   - the engine: `WebTasks::new(host, name)` given to its layer (`isard_system::web::tasks`), the result handed back
+     to the engine by the layer's `TaskHost`;
+   - the page: `pool.run(asked, signal, { affinity })` (`decoding/task-pool.ts`). The same `affinity` for the tasks
+     that share a source tile or a file: they go to the worker that keeps it.
+6. **What its tasks share** (a layer's style): broadcast once under the layer's key (`TaskPool.broadcast`), forgotten
+   with it (`unshare`), not sent with each task.
+7. **Cancellation**: `running.signal` is given to the module; after an `await`, a task cancelled stops there.
+8. **The test**: through the protocol (`handleMessage` with a `start`, as
+   `packages/typescript/test/workers/vector-tiles.test.ts`), and the computation's own in its crate.
+9. **Measure**: new work on the data path is measured against main (`perf-measure`).
 
 ## Common mistakes
 

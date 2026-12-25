@@ -2239,6 +2239,40 @@
     },
     {
       "api": {
+        "interface": true,
+        "types": "cartography/raster.api.ts: RasterLayer"
+      },
+      "doc": "A raster layer draped on a 3D layer's faces (3D Tiles, extrusions, a vector tiles layer's buildings, models), as\nCesium's imagery on 3D Tiles: each point of a face takes the raster's color where it stands (its longitude and\nlatitude, whatever its height)",
+      "fields": [
+        {
+          "api": {
+            "required": true,
+            "ts": "RasterLayer"
+          },
+          "doc": "The raster layer, on the same map (with `ground: false`, on the 3D layers only)",
+          "name": "raster",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "ts": "'up' | 'all'"
+          },
+          "doc": "'up': the faces looking up, the roofs (default); 'all': the walls too, the raster stretched down them",
+          "name": "faces",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "0 to 1 (default 1), times the raster layer's opacity",
+          "name": "opacity",
+          "type": "Option<f32>"
+        }
+      ],
+      "kind": "struct",
+      "name": "Drape"
+    },
+    {
+      "api": {
         "union": true
       },
       "doc": "Eye-Dome Lighting: on or off, or tuned",
@@ -4104,7 +4138,7 @@
           "api": {
             "ts": "string | URL"
           },
-          "doc": "Where the basemap workers load the vector tiles module from (`isard_vector_tiles_bg.wasm`: the vector tiles read, and\nthose drawn as geometry, `vectorTiles().vectors()`, made ready for the GPU off the main thread), when a bundler\ndoes not resolve the default URL. Loaded with the first vector tile; without it, no vector tile is read. The archives\nmodule (`isard_archives_bg.wasm`: the tiles of `pmtiles://` and `mbtiles://` files) and the NITF module\n(`isard_nitf_bg.wasm`: a NITF file's images) are loaded from beside it",
+          "doc": "Where the workers load the vector tiles module from (`isard_vector_tiles_bg.wasm`: the vector tiles read, and\nthose drawn as geometry, `vectorTiles().vectors()`, made ready for the GPU off the main thread), when a bundler\ndoes not resolve the default URL. Loaded with the first vector tile; without it, no vector tile is read. The archives\nmodule (`isard_archives_bg.wasm`: the tiles of `pmtiles://` and `mbtiles://` files) and the NITF module\n(`isard_nitf_bg.wasm`: a NITF file's images) are loaded from beside it",
           "name": "vector_tiles_wasm_url",
           "type": "Option<Page>"
         },
@@ -4117,14 +4151,6 @@
           "type": "Option<Page>"
         },
         {
-          "api": {
-            "ts": "string | URL"
-          },
-          "doc": "Where to load the vector basemap worker from, when a bundler does not resolve the default URL",
-          "name": "basemap_worker_url",
-          "type": "Option<Page>"
-        },
-        {
           "api": {},
           "doc": "Glyphs of the symbol layers: a URL with `{fontstack}` and `{range}` (MapLibre's glyph format; default\nOpenFreeMap's fonts, Noto Sans). A vector basemap's labels take the glyphs of its style",
           "name": "glyphs",
@@ -4134,7 +4160,7 @@
           "api": {
             "ts": "number | false"
           },
-          "doc": "Workers decoding 3D Tiles and the model layers' files off the main thread: a count, or false to decode on the main\nthread (default: cores - 1, 1 to 4; without workers a model's file is decoded by the same jobs in the page, loaded\nwith the first model). False (or 0) also decodes the PNG relief and reprojects the equirectangular rasters on the main thread,\nelse done by the vector basemap's workers",
+          "doc": "Workers decoding 3D Tiles and the model layers' files off the main thread: a count, or false to decode on the main\nthread (default: cores - 1, 1 to 4; without workers a model's file is decoded by the same jobs in the page, loaded\nwith the first model). False (or 0) also decodes the PNG relief and reprojects the equirectangular rasters on the main thread,\nelse done by the vector tiles' workers",
           "name": "workers",
           "type": "Option<Page>"
         },
@@ -8185,13 +8211,12 @@
         },
         {
           "api": {
-            "check": "checkMask",
             "companion": "maskChanged",
             "convert": "sendMask",
             "setting": "mask"
           },
           "async": false,
-          "doc": "Where it shows: within a mask, or outside it (undefined: everywhere); a change loads its tiles again",
+          "doc": "Where it shows: within a mask, or outside it (undefined: everywhere); a change of polygons\nloads its tiles again; a vector tiles' layer or another raster layer cuts it as it is drawn",
           "export": "set_mask",
           "flags": [],
           "name": "set_mask",
@@ -8213,7 +8238,7 @@
             "setting": "source"
           },
           "async": false,
-          "doc": "Where its tiles come from, set by its base (another time shown, a mask of data, drawn for another key): its\ntiles shown kept until replaced",
+          "doc": "Where its tiles come from, set by its base (another time shown): its tiles shown kept until replaced",
           "export": "set_source",
           "flags": [],
           "name": "set_source",
@@ -8339,7 +8364,7 @@
           "api": {
             "ts": "RasterMask"
           },
-          "doc": "Shown within polygons only, or outside them: on the ground and on what it is draped on (`setMask`; default\neverywhere)",
+          "doc": "Shown within polygons only, or outside them: on the ground and on what it is draped on (`setMask`; default\neverywhere); a mask of vector tiles or of another raster layer cuts it on the ground only",
           "name": "mask",
           "type": "Option<Page>"
         },

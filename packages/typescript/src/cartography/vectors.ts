@@ -40,7 +40,7 @@ export interface VectorLayerStyle {
 
 /** How the engine streams the layer's tiles (`setVectorTileLoading`): the levels with content from `firstLevel`, the
  * source's deepest level `maxzoom` (the engine cuts its tiles further, down to its overzoom level), how far toward the horizon (the quality's reach), where its tasks run (the page's side of its `Tasks`:
- * the basemap workers), and what aborts every task in flight (an engine made anew numbers its tiles anew: an answer for a former number would be taken
+ * the workers), and what aborts every task in flight (an engine made anew numbers its tiles anew: an answer for a former number would be taken
  * for another tile) */
 export interface VectorTileLoading {
   firstLevel: number;

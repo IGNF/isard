@@ -1,55 +1,31 @@
-/** The workers' work on vector tiles, driven through their messages, with a recording Canvas 2D and vector tiles
- * written by hand: the vector layers' tiles, the placed things and the NITF tiles as tasks of the task worker
- * (`decoding/task-runner.ts`), the images drawn by the `render` remainder (`workers/basemap.worker.ts`). The tests
- * were written for the basemap worker's messages: `send` and `ask` hand each to the one that does it now */
+/** The task worker's work on vector tiles and on the tiles of files (`decoding/task-runner.ts`), driven through the
+ * page's messages, with vector tiles written by hand */
 
 import { afterAll, afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
 import { ogcSource } from '../../src/cartography/ogcapi.ts';
 import { recoverFromTrap } from '../../src/cartography/worker/module.ts';
-import type { BasemapRequest, BasemapWork as RenderWork } from '../../src/decoding/basemap/protocol.ts';
-import { image } from '../../src/decoding/basemap/tiles.ts';
 import { handleMessage } from '../../src/decoding/task-runner.ts';
-import {
-  keptShare,
-  type Priority,
-  type TaskAsked,
-  type TaskModules,
-  type TaskReply,
-  type TileVectors,
-} from '../../src/decoding/tasks.ts';
+import { keptShare, type TaskAsked, type TaskReply, type TaskRequest } from '../../src/decoding/tasks.ts';
 import { setServicesUrl } from '../../src/services/module.ts';
 import type { StyleLayer } from '../../src/style/vectorstyle.ts';
 import type { RoofMode } from '../../src/types.api.ts';
-import type { RequestRules } from '../../src/util/requests.ts';
-import { readVectorTile, vectorTilesMemory } from '../../src/wasm/isard_vector_tiles.js';
+import initVectorTiles, { VectorTileTaskStyle } from '../../src/wasm/isard_vector_tiles.js';
+import { bytes, command, string, uint, varint, zigzag } from '../data/mvt-writer.ts';
 import { setGlobals } from '../shared/fakes.ts';
 import { unpacked } from '../shared/packed-tile.ts';
 import { type TaskFlags, taskInput } from '../shared/vector-tile-task.ts';
 
-/** A worker's prepared tile read back into its arrays, with its patterns */
-const tileOf = ({ packed, patterns }: TileVectors) => ({ ...unpacked(packed), patterns });
+/** The prepared tile a task answered, read back into its arrays, with its patterns */
+const tileOf = (answer: TaskReply) => {
+  if (answer.type !== 'result' || answer.task !== 'vectors') throw new Error(`no vector tile: ${JSON.stringify(answer)}`);
 
-// ── A vector tile writer (protobuf) ──
-
-const varint = (value: number): number[] => {
-  let v = value;
-  const out: number[] = [];
-
-  do {
-    const b = v & 0x7f;
-
-    v = Math.floor(v / 128);
-    out.push(v > 0 ? b | 0x80 : b);
-  } while (v > 0);
-
-  return out;
+  return { ...unpacked(answer.words), patterns: answer.attached };
 };
-const zigzag = (n: number) => (n < 0 ? -2 * n - 1 : 2 * n);
-const tag = (field: number, wire: number) => varint((field << 3) | wire);
-const bytes = (field: number, data: number[]) => [...tag(field, 2), ...varint(data.length), ...data];
-const string = (field: number, s: string) => bytes(field, [...new TextEncoder().encode(s)]);
-const uint = (field: number, v: number) => [...tag(field, 0), ...varint(v)];
-const command = (id: number, count: number) => varint((count << 3) | id);
+
+/** What a task answers for a vector tile prepared */
+const PREPARED = { type: 'result', task: 'vectors' };
+
+// ── The vector tiles ──
 
 /** A layer of features, each a point (type 1) or a line (type 2) through its points (tile units); `text` the `name`
  * property of them all */
@@ -98,69 +74,14 @@ const polygonLayer = (name: string, rings: [number, number][][], hauteur: number
   return bytes(3, [...string(1, name), ...properties, ...bytes(2, feature), ...uint(5, 4096)]);
 };
 
-// ── A recording canvas ──
-
-type Op = [name: string, value: unknown[]];
-
-class FakeCanvas {
-  static all: FakeCanvas[] = [];
-  ops: Op[] = [];
-  transferred = 0;
-  constructor(
-    readonly width: number,
-    readonly height: number,
-  ) {
-    FakeCanvas.all.push(this);
-  }
-  getContext() {
-    const ops = this.ops;
-
-    return new Proxy(
-      {},
-      {
-        get: (_, name: string) => {
-          if (name === 'getImageData') return () => ({ data: new Uint8ClampedArray(4), imageData: true });
-          if (name === 'createPattern') return () => ({ setTransform() {} });
-
-          return (...args: unknown[]) => ops.push([name, args]);
-        },
-        set: (_, name: string, value: unknown) => {
-          ops.push([`=${name}`, [value]]);
-
-          return true;
-        },
-      },
-    );
-  }
-  transferToImageBitmap() {
-    this.transferred += 1;
-
-    return { transferred: true, close() {} };
-  }
-}
+// ── The worker's scope ──
 
 /** A tile's bytes, a status, `hang`: a server that never answers, until the request is aborted, or `stall`: one that
  * never answers at all */
 const tiles = new Map<string, Uint8Array<ArrayBuffer> | number | 'hang' | 'stall'>();
-/** A work as the tests ask it: an image of the remainder, or a task of the task worker under its layer's name */
-type BasemapWork =
-  | RenderWork
-  | { type: 'vectors'; key: string; input: Uint8Array<ArrayBuffer>; covered?: number[]; priority?: Priority }
-  | { type: 'place'; key: string; z: number; x: number; y: number; input: Uint8Array<ArrayBuffer>; priority?: Priority }
-  | { type: 'nitfTile'; url: string; priority: Priority };
 
-/** An answer as the tests read it */
-type BasemapResponse = { id: number } & (
-  | { image: ImageBitmap }
-  | { missing: true }
-  | { error: string; malformed?: true }
-  | { vectors: TileVectors }
-  | { placed: BigUint64Array<ArrayBuffer> }
-  | { picture: Uint8Array<ArrayBuffer> }
-);
-
-const posted: BasemapResponse[] = [];
-const bitmaps: { source: unknown; options: unknown }[] = [];
+/** The replies of the worker, in their order */
+const posted: TaskReply[] = [];
 /** The server: a tile's bytes, a status (none: 404), or no answer until aborted; the requests it was sent, through
  * the module's `fetch` too */
 const server = mock(async (url: string, init?: RequestInit) => {
@@ -184,111 +105,30 @@ const server = mock(async (url: string, init?: RequestInit) => {
   // The vector tiles module as a server sends it
   return new Response(body, url.endsWith('.wasm') ? { headers: { 'content-type': 'application/wasm' } } : {});
 });
-const restore = setGlobals({
-  OffscreenCanvas: FakeCanvas,
-  fetch: server,
-  createImageBitmap: async (source: unknown, options?: unknown) => {
-    bitmaps.push({ source, options });
-
-    return { width: 256, height: 256, close() {} };
-  },
-  postMessage: (message: BasemapResponse) => posted.push(message),
-  ImageData: class {
-    constructor(
-      readonly data: Uint8ClampedArray,
-      readonly width: number,
-      readonly height: number,
-    ) {}
-  },
-});
+const restore = setGlobals({ fetch: server });
 afterAll(restore);
 
-// The remainder's entry, once the globals it uses are there: its `onmessage`
-await import('../../src/workers/basemap.worker.ts');
-const renderWorker = (globalThis as unknown as { onmessage: (e: { data: BasemapRequest }) => Promise<void> }).onmessage;
-
-/** The numbers the task worker knows the tests' layers by */
-const shareKeys = new Map<string, number>();
-const shareKey = (key: string): number => {
-  const known = shareKeys.get(key) ?? shareKeys.size + 1;
-
-  shareKeys.set(key, known);
-
-  return known;
-};
-/** The tasks waiting for their last reply, by id */
-const waiting = new Map<number, () => void>();
-
-/** A reply of the task worker as the tests read it */
-const taskReply = (reply: TaskReply): void => {
-  const { id } = reply;
-
-  if (reply.type === 'error') posted.push({ id, error: reply.error });
-  else if (reply.task === 'vectors') posted.push({ id, vectors: { packed: reply.words, patterns: reply.attached } });
-  else if (reply.task === 'place') posted.push({ id, placed: reply.words });
-  else if (reply.task === 'nitfTile' && reply.attached) posted.push({ id, picture: reply.attached });
-  else posted.push({ id, missing: true });
-  waiting.get(id)?.();
-  waiting.delete(id);
-};
-
-/** A task of the tests started in the task worker: settled with its reply */
-const runTask = (asked: TaskAsked, id: number): Promise<void> =>
-  new Promise((resolve) => {
-    waiting.set(id, resolve);
-    handleMessage({ type: 'start', id, ...asked }, taskReply);
-  });
-
-type Sent =
-  | { type: 'modules' | 'vectorTilesModule'; url: string }
-  | { type: 'requests'; rules: RequestRules }
-  | Extract<BasemapRequest, { type: 'init' }>
-  | { type: 'vectorStyle'; key: string; version: number; style: Uint8Array<ArrayBuffer> }
-  | { type: 'abort'; id: number }
-  | (BasemapWork & { id: number });
-
-/** A message of the tests handed to who does it now: the task worker, the remainder, or both */
-const onmessage = async ({ data }: { data: Sent }): Promise<void> => {
-  const noReply = () => undefined;
-
-  if (data.type === 'modules' || data.type === 'vectorTilesModule') {
-    const modules = { vectorTiles: data.url } as TaskModules;
-    const formats = { astc: false, bptc: false, etc: false, s3tc: false };
-
-    handleMessage({ type: 'modules', modules, formats, keptBytes: keptShare(2) }, noReply);
-  } else if (data.type === 'requests') {
-    handleMessage(data, noReply);
-    await renderWorker({ data });
-  } else if (data.type === 'init') {
-    const state = new TextEncoder().encode(JSON.stringify({ tiles: data.tiles, layers: data.layers }));
-
-    handleMessage({ type: 'broadcast', task: 'place', key: shareKey(data.key), version: 1, state }, noReply);
-    await renderWorker({ data });
-  } else if (data.type === 'vectorStyle') {
-    const { version, style: state } = data;
-
-    handleMessage({ type: 'broadcast', task: 'vectors', key: shareKey(data.key), version, state }, noReply);
-  } else if (data.type === 'abort') {
-    handleMessage({ type: 'cancel', id: data.id }, noReply);
-    await renderWorker({ data });
-  } else if (data.type === 'render') {
-    await renderWorker({ data });
-  } else if (data.type === 'vectors') {
-    const { id, input, covered, priority = 'auto' } = data;
-    const boxes = covered ? { covered: Float64Array.from(covered) } : {};
-
-    await runTask({ task: 'vectors', key: shareKey(data.key), input, priority, ...boxes }, id);
-  } else if (data.type === 'place') {
-    const { id, input, priority = 'auto' } = data;
-
-    await runTask({ task: 'place', key: shareKey(data.key), input, priority }, id);
-  } else if (data.type === 'nitfTile') {
-    await runTask({ task: 'nitfTile', url: data.url, priority: data.priority }, data.id);
-  }
-};
+/** A message that answers nothing */
+const send = (message: TaskRequest): void => handleMessage(message, () => undefined);
 
 // Where the modules are, as the pool says to each worker it starts: known from then on, nothing loaded
-await onmessage({ data: { type: 'modules', url: 'https://t/isard_vector_tiles_bg.wasm' } });
+send({
+  type: 'modules',
+  modules: {
+    vectorTiles: 'https://t/isard_vector_tiles_bg.wasm',
+    tiles3d: '',
+    draco: '',
+    ktx2: '',
+    collada: '',
+    ifc: '',
+    points: '',
+    sog: '',
+    potree: '',
+    grid: '',
+  },
+  formats: { astc: false, bptc: false, etc: false, s3tc: false },
+  keptBytes: keptShare(2),
+});
 const requestsAfterModules = server.mock.calls.length;
 
 // The vector tiles module the build made (scripts/build/build.ts), served as the page would: the worker reads its tiles
@@ -300,62 +140,57 @@ tiles.set(
 
 beforeEach(() => {
   posted.length = 0;
-  bitmaps.length = 0;
-  FakeCanvas.all = [];
 });
 
-let keys = 0;
-/** A renderer of these layers, its key */
-const renderer = async (layers: StyleLayer[], rasters = {}): Promise<string> => {
-  const key = `k${keys++}`;
+/** The number of the next layer sharing a state with its tasks */
+const keys = { next: 1 };
+/** The style layers the things of a layer are placed on, broadcast to the worker, the layer's key */
+const placingLayer = (layers: StyleLayer[], source = 'https://t/{z}/{x}/{y}.pbf'): number => {
+  const key = keys.next++;
+  const state = new TextEncoder().encode(JSON.stringify({ tiles: source, layers }));
 
-  await onmessage({
-    data: { type: 'init', key, tiles: 'https://t/{z}/{x}/{y}.pbf', maxzoom: 14, layers, rasters, workers: 2 },
-  });
+  send({ type: 'broadcast', task: 'place', key, version: 1, state });
 
   return key;
 };
 
-let taskStyles = 0;
-/** A vector layer's style as its engine broadcasts it to the workers (`vectorStyle`, written by `TaskStyle::to_json`),
- * its key */
-const vectorLayer = async (layers: StyleLayer[], roofs: RoofMode = 'data'): Promise<string> => {
-  const key = `t${taskStyles++}`;
+/** A vector layer's style as its engine broadcasts it to the workers (written by `TaskStyle::to_json`), its key */
+const vectorLayer = (layers: StyleLayer[], roofs: RoofMode = 'data'): number => {
+  const key = keys.next++;
   const json = JSON.stringify({ tiles: 'https://t/{z}/{x}/{y}.pbf', maxzoom: 14, roofs, layers });
 
-  await onmessage({ data: { type: 'vectorStyle', key, version: 1, style: new TextEncoder().encode(json) } });
+  send({ type: 'broadcast', task: 'vectors', key, version: 1, state: new TextEncoder().encode(json) });
 
   return key;
 };
 
 /** The task of vector tile `tile` of layer `key`, as the engine starts it; `styles`: its styles alone */
 const vectorWork = (
-  key: string,
+  key: number,
   tile: number[],
   { covered, ...flags }: TaskFlags & { covered?: number[] } = {},
-): BasemapWork => ({
-  type: 'vectors',
+): TaskAsked => ({
+  task: 'vectors',
   key,
   input: taskInput(1, tile, flags),
-  ...(covered && { covered }),
+  priority: 'auto',
+  ...(covered && { covered: Float64Array.from(covered) }),
 });
 
-let ids = 0;
-const ask = async (work: BasemapWork): Promise<BasemapResponse> => {
-  const id = ++ids;
+const ids = { next: 1 };
+/** Starts a task without waiting for its reply: its id, and its last reply */
+const start = (asked: TaskAsked): { id: number; run: Promise<TaskReply> } => {
+  const id = ids.next++;
+  const run = new Promise<TaskReply>((resolve) => {
+    handleMessage({ type: 'start', id, ...asked }, (reply) => {
+      posted.push(reply);
+      resolve(reply);
+    });
+  });
 
-  await onmessage({ data: { ...work, id } });
-
-  const answer = posted.find((m) => m.id === id);
-
-  if (!answer) throw new Error('no answer');
-
-  return answer;
+  return { id, run };
 };
-
-/** The values a canvas property was given, in order */
-const sets = (canvas: FakeCanvas | undefined, name: string) =>
-  (canvas?.ops ?? []).filter(([n]) => n === `=${name}`).map(([, [v]]) => v);
+const ask = (asked: TaskAsked): Promise<TaskReply> => start(asked).run;
 
 /** The kinds of street furniture in the order of their numbers (`isard_layers::city::placed::furniture::Kind`) */
 const FURNITURE = ['shelter', 'bin', 'postbox', 'fountain', 'rack', 'bench'];
@@ -363,10 +198,10 @@ const FURNITURE = ['shelter', 'bin', 'postbox', 'fountain', 'rack', 'bench'];
 /** The numbers of a thing placed: longitude, latitude, scale, heading, rank, kind */
 const PLACED_NUMBERS = 6;
 
-/** A `place` work: a placing task's input as the engine writes it (`isard_layers::city::placed::layer::PlacingTask`:
+/** A `place` task: a placing task's input as the engine writes it (`isard_layers::city::placed::layer::PlacingTask`:
  * what, level, column, row, the most in a tile, the spacings) */
 const place = (
-  key: string,
+  key: number,
   what: 'trees' | 'lamps' | 'furniture',
   [z, x, y]: number[],
   max: number,
@@ -384,111 +219,31 @@ const place = (
     view.setFloat64(18 + 8 * i, metres, true);
   });
 
-  return { type: 'place' as const, key, z: z ?? 0, x: x ?? 0, y: y ?? 0, input };
+  return { task: 'place' as const, key, input, priority: 'auto' as const };
 };
 
-/** The things a `place` answer placed, six numbers each */
-const placedOf = (answer: object): Float64Array =>
-  'placed' in answer && answer.placed instanceof BigUint64Array
-    ? new Float64Array(answer.placed.buffer)
-    : new Float64Array();
+/** The things a `place` task placed, six numbers each */
+const placedOf = (answer: TaskReply): Float64Array =>
+  answer.type === 'result' && answer.task === 'place' ? new Float64Array(answer.words.buffer) : new Float64Array();
 
-describe('render', () => {
-  test('a line with a gap is one wide line (casing); a tile without background is read back unpremultiplied', async () => {
-    tiles.set(
-      'https://t/4/1/1.pbf',
-      Uint8Array.from(
-        layer('roads', 2, [
-          [0, 0],
-          [100, 100],
-        ]),
-      ),
-    );
+/** A real trap of the module, without an export made for it (each export takes any input without panicking): its memory
+ * overwritten, the allocator's state with it, as a bug writing past a buffer would, so that the next allocation reads
+ * addresses past the memory and the module stops there. Its memory (`initVectorTiles` gives the instance there) */
+const overwriteMemory = async (): Promise<WebAssembly.Memory> => {
+  const { memory } = await initVectorTiles();
 
-    const key = await renderer([
-      {
-        id: 'road',
-        type: 'line',
-        source: 'osm',
-        'source-layer': 'roads',
-        paint: { 'line-width': 2, 'line-gap-width': 4, 'line-color': '#f00' },
-      },
-    ]);
-    const answer = await ask({ type: 'render', key, z: 5, x: 2, y: 2, size: 512 });
+  new Uint8Array(memory.buffer).fill(0xff);
 
-    expect('image' in answer).toBe(true);
-
-    const canvas = FakeCanvas.all[0];
-
-    // (gap + 2 × width) CSS pixels, 2 canvas pixels each at 512 px
-    expect(sets(canvas, 'lineWidth')).toEqual([16]);
-    expect(canvas?.ops.some(([n]) => n === 'stroke')).toBe(true);
-    expect(canvas?.transferred).toBe(0);
-    expect(bitmaps.at(-1)).toEqual({
-      source: expect.objectContaining({ imageData: true }),
-      options: { premultiplyAlpha: 'none' },
-    });
-  });
-
-  test('an opaque background: the canvas is moved out as it is, and reused by the next tile', async () => {
-    tiles.set(
-      'https://t/4/3/3.pbf',
-      Uint8Array.from(
-        layer('roads', 2, [
-          [0, 0],
-          [100, 100],
-        ]),
-      ),
-    );
-
-    const key = await renderer([{ id: 'bg', type: 'background', paint: { 'background-color': '#fff' } }]);
-
-    await ask({ type: 'render', key, z: 5, x: 6, y: 6, size: 1024 });
-    expect(FakeCanvas.all.length).toBe(1);
-    expect(FakeCanvas.all[0]?.transferred).toBe(1);
-    expect(bitmaps).toEqual([]);
-    await ask({ type: 'render', key, z: 5, x: 7, y: 6, size: 1024 });
-    expect(FakeCanvas.all.length).toBe(1);
-    expect(FakeCanvas.all[0]?.transferred).toBe(2);
-
-    // A background of partial opacity is no opaque tile
-    const faint = await renderer([
-      { id: 'bg', type: 'background', paint: { 'background-color': '#fff', 'background-opacity': 0.5 } },
-    ]);
-
-    await ask({ type: 'render', key: faint, z: 5, x: 6, y: 7, size: 1024 });
-    expect(FakeCanvas.all[0]?.transferred).toBe(2);
-    expect(bitmaps.length).toBe(1);
-  });
-
-  test('a missing vector tile with nothing else drawn: no image', async () => {
-    tiles.set('https://t/4/5/5.pbf', 404);
-
-    const key = await renderer([{ id: 'road', type: 'line', source: 'osm', 'source-layer': 'roads' }]);
-
-    expect(await ask({ type: 'render', key, z: 5, x: 10, y: 10, size: 256 })).toEqual({ id: ids, missing: true });
-  });
-
-  test("a style's raster layer is drawn under the others, with its opacity, from the source tile covering it", async () => {
-    tiles.set('https://t/4/6/6.pbf', 404);
-    tiles.set('https://r/5/12/12.png', Uint8Array.of(1));
-
-    const key = await renderer([{ id: 'relief', type: 'raster', source: 'relief', paint: { 'raster-opacity': 0.5 } }], {
-      relief: { tiles: 'https://r/{z}/{x}/{y}.png', maxzoom: 10, tileSize: 256 },
-    });
-    const answer = await ask({ type: 'render', key, z: 5, x: 12, y: 12, size: 128 });
-
-    expect('image' in answer).toBe(true);
-
-    const canvas = FakeCanvas.all[0];
-
-    expect(sets(canvas, 'globalAlpha')).toEqual([1, 0.5, 1]);
-
-    const draw = canvas?.ops.find(([n]) => n === 'drawImage');
-
-    expect(draw?.[1].slice(1)).toEqual([0, 0, 256, 256, 0, 0, 128, 128]);
-  });
-});
+  return memory;
+};
+/** What the module throws at its next allocation, bytes copied in */
+const nextAllocation = (): unknown => {
+  try {
+    return new VectorTileTaskStyle(1, new Uint8Array(8));
+  } catch (error) {
+    return error;
+  }
+};
 
 describe('module traps', () => {
   test('a trap of the module: its instance made again, the next tiles read', async () => {
@@ -509,57 +264,45 @@ describe('module traps', () => {
       ),
     );
 
-    const key = await vectorLayer([{ id: 'a', type: 'fill', source: 'plan', 'source-layer': 'bati_surf' }]);
+    const key = vectorLayer([{ id: 'a', type: 'fill', source: 'plan', 'source-layer': 'bati_surf' }]);
 
-    const memory = vectorTilesMemory();
     const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
-    // A real trap of the module, without an export made for it (each export takes any input without panicking): its
-    // memory overwritten, the allocator's state with it, as a bug writing past a buffer would, so that the next
-    // allocation, copying a tile in, reads addresses past the memory and the module stops there
-    new Uint8Array(memory.buffer).fill(0xff);
-
-    const trapped = (() => {
-      try {
-        readVectorTile(new Uint8Array(8));
-      } catch (error) {
-        return error;
-      }
-    })();
+    const memory = await overwriteMemory();
+    const trapped = nextAllocation();
 
     expect(trapped).toBeInstanceOf(WebAssembly.RuntimeError);
     expect(recoverFromTrap(trapped)).toBe(true);
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
     // The instance made again: a new memory
-    expect(vectorTilesMemory()).not.toBe(memory);
+    expect((await initVectorTiles()).memory).not.toBe(memory);
     // A malformed tile is not a trap: the caller's
     expect(recoverFromTrap(new Error('mvt: a field cut short'))).toBe(false);
     // The next tile read by the new instance, through the worker
-    expect(await ask(vectorWork(key, [2, 3, 2]))).toHaveProperty('vectors');
+    expect(await ask(vectorWork(key, [2, 3, 2]))).toMatchObject(PREPARED);
   });
 
   test('a trap while a tile is prepared: an error of that tile, prepared again by the new instance when asked again', async () => {
-    const key = await vectorLayer([{ id: 'a', type: 'fill', source: 'plan', 'source-layer': 'bati_surf' }]);
+    const key = vectorLayer([{ id: 'a', type: 'fill', source: 'plan', 'source-layer': 'bati_surf' }]);
     // Its bytes read and kept by the worker first
     const first = await ask(vectorWork(key, [2, 3, 2]));
 
-    expect('vectors' in first && tileOf(first.vectors).sublayer.length).toBe(1);
+    expect(tileOf(first).sublayer.length).toBe(1);
 
     const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    // The module's memory overwritten, as in the test above: the next allocation, the tile's bytes copied in, traps
-    new Uint8Array(vectorTilesMemory().buffer).fill(0xff);
+    // The next allocation, the task's input copied in, traps
+    await overwriteMemory();
 
     const failed = await ask(vectorWork(key, [2, 3, 2]));
 
-    expect('error' in failed && failed.error).toContain('trapped');
-    expect('malformed' in failed).toBe(false);
+    expect(failed).toMatchObject({ type: 'error', aborted: false, error: expect.stringContaining('trapped') });
     warn.mockRestore();
 
     // Asked again (the page's backoff, `TileRequests`): its style compiled again in the new instance, the tile there
     const again = await ask(vectorWork(key, [2, 3, 2]));
 
-    expect('vectors' in again && Array.from(tileOf(again.vectors).features)).toEqual([0, 0]);
+    expect(Array.from(tileOf(again).features)).toEqual([0, 0]);
   });
 });
 
@@ -582,7 +325,7 @@ describe('vectors', () => {
       Uint8Array.from([...polygonLayer('bati_surf', [building], 12), ...layer('route', 2, road, 'A1')]),
     );
 
-    const key = await vectorLayer([
+    const key = vectorLayer([
       { id: 'bg', type: 'background', paint: { 'background-color': '#ff0000', 'background-opacity': 0.5 } },
       {
         id: 'bati',
@@ -606,7 +349,7 @@ describe('vectors', () => {
       },
     ]);
     const answer = await ask(vectorWork(key, [1, 1, 0]));
-    const tile = 'vectors' in answer ? tileOf(answer.vectors) : undefined;
+    const tile = tileOf(answer);
 
     // The background, the building, the road: one styled feature each, numbered layer after layer
     // Per styled feature its layer and index there, a background's layer past the layers
@@ -626,7 +369,7 @@ describe('vectors', () => {
     // Restyled: the styles alone, of the same features
     const again = await ask(vectorWork(key, [1, 1, 0], { restyle: true }));
 
-    expect('vectors' in again && [...tileOf(again.vectors).styles]).toEqual([...styles]);
+    expect([...tileOf(again).styles]).toEqual([...styles]);
   });
 
   test('with the vector tiles module: the tile made ready for the GPU in the worker, its prisms if asked', async () => {
@@ -640,14 +383,14 @@ describe('vectors', () => {
     // A tile of level 14: smaller than a square of the grid the fills are cut along (no cut)
     tiles.set('https://t/14/8192/5000.pbf', Uint8Array.from([...polygonLayer('bati_surf', [square], 3)]));
 
-    const key = await vectorLayer([
+    const key = vectorLayer([
       { id: 'bati', type: 'fill', source: 'plan', 'source-layer': 'bati_surf', paint: { 'fill-color': '#00ff00' } },
     ]);
 
     const flat = await ask(vectorWork(key, [14, 8192, 5000]));
     const prism = await ask(vectorWork(key, [14, 8192, 5000], { prism: true }));
-    const mesh = 'vectors' in flat ? tileOf(flat.vectors).mesh : undefined;
-    const walls = 'vectors' in prism ? tileOf(prism.vectors).mesh : undefined;
+    const mesh = tileOf(flat).mesh;
+    const walls = tileOf(prism).mesh;
 
     // One square: its 4 vertices (24 bytes each) and 2 triangles, all of the building's feature
     expect(mesh?.vertices.length).toBe(4 * 24);
@@ -685,14 +428,14 @@ describe('vectors', () => {
 
     tiles.set('https://t/14/8300/5010.pbf', Uint8Array.from([...polygonLayer('landuse', [quarter], 0)]));
 
-    const key = await vectorLayer([
+    const key = vectorLayer([
       // Drawn from zoom 15 only: hidden under it, whatever the tile
       { id: 'near', type: 'fill', source: 'planet', 'source-layer': 'landuse', filter: ['>=', ['zoom'], 15] },
     ]);
     const vectorsOf = async (z: number, x: number, y: number, deepest?: number) => {
       const answer = await ask(vectorWork(key, [z, x, y], deepest === undefined ? {} : { deepest }));
 
-      return 'vectors' in answer ? tileOf(answer.vectors) : undefined;
+      return tileOf(answer);
     };
     const polygonsOf = (t: Awaited<ReturnType<typeof vectorsOf>>) => (t?.fills.polygonStart.length ?? 1) - 1;
     const source = await vectorsOf(14, 8300, 5010);
@@ -714,7 +457,7 @@ describe('vectors', () => {
   test("a circle layer's points, each its styled feature", async () => {
     tiles.set('https://t/14/8301/5011.pbf', Uint8Array.from(layer('poi', 1, [[1024, 2048]])));
 
-    const key = await vectorLayer([
+    const key = vectorLayer([
       {
         id: 'dots',
         type: 'circle',
@@ -730,7 +473,7 @@ describe('vectors', () => {
       },
     ]);
     const answer = await ask(vectorWork(key, [14, 8301, 5011]));
-    const tile = 'vectors' in answer ? tileOf(answer.vectors) : undefined;
+    const tile = tileOf(answer);
 
     // Its point in Mercator, its sublayer's points from 0 to 1
     expect([...(tile?.circles?.points ?? [])]).toEqual([(8301 + 0.25) / 2 ** 14, (5011 + 0.5) / 2 ** 14]);
@@ -748,7 +491,7 @@ describe('vectors', () => {
 
     tiles.set('https://t/14/8302/5012.pbf', Uint8Array.from(polygonLayer('landuse', [square], 0)));
 
-    const key = await vectorLayer([
+    const key = vectorLayer([
       { id: 'plain', type: 'fill', source: 'planet', 'source-layer': 'landuse', paint: { 'fill-color': '#0f0' } },
       { id: 'dotted', type: 'fill', source: 'planet', 'source-layer': 'landuse', paint: { 'fill-pattern': 'dots' } },
       {
@@ -760,14 +503,14 @@ describe('vectors', () => {
       },
     ]);
     const answer = await ask(vectorWork(key, [14, 8302, 5012]));
-    const tile = 'vectors' in answer ? tileOf(answer.vectors) : undefined;
+    const tile = tileOf(answer);
 
     expect(tile?.patterns).toEqual(['dots', 'bricks']);
 
     // Restyled: the styles and the names again
     const again = await ask(vectorWork(key, [14, 8302, 5012], { restyle: true }));
 
-    expect('vectors' in again && again.vectors.patterns).toEqual(['dots', 'bricks']);
+    expect(tileOf(again).patterns).toEqual(['dots', 'bricks']);
   });
 
   test("a fill's outline as a line of its sublayer", async () => {
@@ -780,7 +523,7 @@ describe('vectors', () => {
 
     tiles.set('https://t/3/4/2.pbf', Uint8Array.from([...polygonLayer('landuse', [square], 0)]));
 
-    const key = await vectorLayer([
+    const key = vectorLayer([
       {
         id: 'landuse',
         type: 'fill',
@@ -793,7 +536,7 @@ describe('vectors', () => {
       },
     ]);
     const answer = await ask(vectorWork(key, [3, 4, 2]));
-    const tile = 'vectors' in answer ? tileOf(answer.vectors) : undefined;
+    const tile = tileOf(answer);
     // Two styled features: the fill, then its outline (the same feature, the same sublayer)
     expect(Array.from(tile?.features ?? [])).toEqual([0, 0, 0, 0]);
     expect([...(tile?.sublayer ?? [])]).toEqual([0, 0]);
@@ -816,7 +559,7 @@ describe('vectors', () => {
 
     tiles.set('https://t/14/8192/5001.pbf', Uint8Array.from([...polygonLayer('building', [square], 12)]));
 
-    const key = await vectorLayer([
+    const key = vectorLayer([
       {
         id: 'building-3d',
         type: 'fill-extrusion',
@@ -831,7 +574,7 @@ describe('vectors', () => {
     ]);
 
     const answer = await ask(vectorWork(key, [14, 8192, 5001]));
-    const tile = 'vectors' in answer ? tileOf(answer.vectors) : undefined;
+    const tile = tileOf(answer);
     // Raised, not filled: its fill ranges empty, its blocks a roof and four walls
     const mesh = tile?.mesh;
 
@@ -859,7 +602,7 @@ describe('vectors', () => {
 
     tiles.set('https://t/14/8192/5002.pbf', Uint8Array.from([...polygonLayer('building', [house, across], 9)]));
 
-    const key = await vectorLayer(
+    const key = vectorLayer(
       [
         {
           id: 'building-3d',
@@ -873,7 +616,7 @@ describe('vectors', () => {
     );
 
     const answer = await ask(vectorWork(key, [14, 8192, 5002]));
-    const tile = 'vectors' in answer ? tileOf(answer.vectors) : undefined;
+    const tile = tileOf(answer);
 
     // More triangles than two flat roofs over their walls (a roof and four walls each: `isard-layers`'s tests say how
     // a roof is built, a cut building's over its whole outline)
@@ -890,7 +633,7 @@ describe('vectors', () => {
 
     tiles.set('https://t/14/8192/5002.pbf', Uint8Array.from([...polygonLayer('building', [house], 9)]));
 
-    const key = await vectorLayer([
+    const key = vectorLayer([
       {
         id: 'building-3d',
         type: 'fill-extrusion',
@@ -906,11 +649,11 @@ describe('vectors', () => {
     const [over, beside] = [await cut([0.004, -85, 0.008, 85]), await cut([0.01, -85, 0.02, 85])];
     const overStyles = await cut([0.004, -85, 0.008, 85], true);
 
-    expect('vectors' in over ? tileOf(over.vectors).features.length : -1).toBe(0);
-    expect('vectors' in beside ? tileOf(beside.vectors).features.length : -1).toBe(2);
+    expect(tileOf(over).features.length).toBe(0);
+    expect(tileOf(beside).features.length).toBe(2);
     // Its styles alone left out the same way: they number the same features
-    expect('vectors' in overStyles ? tileOf(overStyles.vectors).styles.length : -1).toBe(
-      'vectors' in over ? tileOf(over.vectors).styles.length : -2,
+    expect(tileOf(overStyles).styles.length).toBe(
+      tileOf(over).styles.length,
     );
   });
 });
@@ -926,7 +669,7 @@ describe('trees', () => {
 
     tiles.set('https://t/14/8300/5600.pbf', Uint8Array.from([...polygonLayer('landcover', [wood], 0)]));
 
-    const key = await renderer([{ id: 'landcover_wood', type: 'fill', source: 'planet', 'source-layer': 'landcover' }]);
+    const key = placingLayer([{ id: 'landcover_wood', type: 'fill', source: 'planet', 'source-layer': 'landcover' }]);
     const answer = await ask(place(key, 'trees', [14, 8300, 5600], 100000, [20]));
     const all = placedOf(answer);
     const few = await ask(place(key, 'trees', [14, 8300, 5600], 500, [20]));
@@ -1007,19 +750,8 @@ describe('trees', () => {
     );
 
     const source = await ogcSource('https://s/tiles/WorldCRS84Quad');
-    const key = 'regridded';
-
-    await onmessage({
-      data: {
-        type: 'init',
-        key,
-        tiles: source.tiles[0] ?? '',
-        maxzoom: 0,
-        layers: [{ id: 'wood', type: 'fill', source: 'planet', 'source-layer': 'landcover' }],
-        rasters: {},
-        workers: 2,
-      },
-    });
+    const wood: StyleLayer = { id: 'wood', type: 'fill', source: 'planet', 'source-layer': 'landcover' };
+    const key = placingLayer([wood], source.tiles[0]);
 
     // Mercator tile 1/1/0, the north-east quarter of the world, trees 1000 km apart
     const answer = await ask(place(key, 'trees', [1, 1, 0], 1000, [1e6]));
@@ -1049,17 +781,11 @@ describe('downloads', () => {
         1,
       ),
     );
-  const rules = async (headers: [string, Record<string, string>][], origins?: string[]) =>
-    onmessage({ data: { type: 'requests', rules: { headers, origins, channel: undefined } } });
+  const rules = (headers: [string, Record<string, string>][], origins?: string[]) =>
+    send({ type: 'requests', rules: { headers, origins, channel: undefined } });
   /** The promises waiting on the server or the module settled, without waiting on a timer */
   const settle = async () => {
     for (let i = 0; i < 50; i += 1) await Promise.resolve();
-  };
-  /** A job sent without waiting for its answer: its id, and its run */
-  const start = (work: BasemapWork) => {
-    const id = ++ids;
-
-    return { id, run: onmessage({ data: { ...work, id } }) };
   };
   const answerOf = (id: number) => posted.find((m) => m.id === id);
 
@@ -1070,13 +796,11 @@ describe('downloads', () => {
 
   test("a tile downloaded by the module through the worker's fetch: its priority, the rules' headers, abortable", async () => {
     tiles.set('https://t/3/1/1.pbf', square());
-    await rules([['https://t/', { Authorization: 'Bearer token' }]]);
+    rules([['https://t/', { Authorization: 'Bearer token' }]]);
 
-    const key = await vectorLayer(fill);
+    const key = vectorLayer(fill);
 
-    expect(await ask({ type: 'vectors', key, input: taskInput(1, [3, 1, 1]), priority: 'high' })).toHaveProperty(
-      'vectors',
-    );
+    expect(await ask({ ...vectorWork(key, [3, 1, 1]), priority: 'high' })).toMatchObject(PREPARED);
 
     const [init] = requestsOf('https://t/3/1/1.pbf');
 
@@ -1090,7 +814,7 @@ describe('downloads', () => {
     jest.useFakeTimers();
     tiles.set('https://t/3/1/2.pbf', 503);
 
-    const key = await vectorLayer(fill);
+    const key = vectorLayer(fill);
     const { id, run } = start(vectorWork(key, [3, 1, 2]));
 
     await settle();
@@ -1105,14 +829,14 @@ describe('downloads', () => {
     jest.advanceTimersByTime(800);
     await run;
     expect(requestsOf('https://t/3/1/2.pbf')).toHaveLength(3);
-    expect(answerOf(id)).toHaveProperty('vectors');
+    expect(answerOf(id)).toMatchObject(PREPARED);
   });
 
   test('an error status three times: the tile fails with it, and is asked again the next time', async () => {
     jest.useFakeTimers();
     tiles.set('https://t/3/2/2.pbf', 500);
 
-    const key = await vectorLayer(fill);
+    const key = vectorLayer(fill);
     const { id, run } = start(vectorWork(key, [3, 2, 2]));
 
     await settle();
@@ -1120,19 +844,19 @@ describe('downloads', () => {
     await settle();
     jest.advanceTimersByTime(800);
     await run;
-    expect(answerOf(id)).toEqual({ id, error: expect.stringContaining('https://t/3/2/2.pbf: HTTP 500') });
+    expect(answerOf(id)).toMatchObject({ type: 'error', id, error: expect.stringContaining('https://t/3/2/2.pbf: HTTP 500') });
     expect(requestsOf('https://t/3/2/2.pbf')).toHaveLength(3);
     tiles.set('https://t/3/2/2.pbf', square());
-    expect(await ask(vectorWork(key, [3, 2, 2]))).toHaveProperty('vectors');
+    expect(await ask(vectorWork(key, [3, 2, 2]))).toMatchObject(PREPARED);
   });
 
   test('a 410 is no tile there, as a 404, never asked again', async () => {
     tiles.set('https://t/3/2/3.pbf', 410);
 
-    const key = await vectorLayer(fill);
+    const key = vectorLayer(fill);
 
     // No tile there: the layer's tile prepared without features, not an error
-    expect(await ask(vectorWork(key, [3, 2, 3]))).toHaveProperty('vectors');
+    expect(await ask(vectorWork(key, [3, 2, 3]))).toMatchObject(PREPARED);
     expect(requestsOf('https://t/3/2/3.pbf')).toHaveLength(1);
   });
 
@@ -1140,7 +864,7 @@ describe('downloads', () => {
     jest.useFakeTimers();
     tiles.set('https://t/3/3/2.pbf', 'hang');
 
-    const key = await vectorLayer(fill);
+    const key = vectorLayer(fill);
     const { id, run } = start(vectorWork(key, [3, 3, 2]));
 
     await settle();
@@ -1149,26 +873,49 @@ describe('downloads', () => {
     expect(answerOf(id)).toBeUndefined();
     jest.advanceTimersByTime(1);
     await run;
-    expect(answerOf(id)).toEqual({ id, error: expect.stringContaining('https://t/3/3/2.pbf: timed out') });
+    expect(answerOf(id)).toMatchObject({ type: 'error', id, error: expect.stringContaining('https://t/3/3/2.pbf: timed out') });
     expect(requestsOf('https://t/3/3/2.pbf')).toHaveLength(1);
+  });
+
+  test('the tiles of one source tile come one by one: each task takes a turn of the event loop once it is there', async () => {
+    tiles.set('https://t/14/16/16.pbf', square());
+
+    const key = vectorLayer(fill);
+    // Four tiles cut from the same source tile, asked together: one download
+    const four = [0, 1, 2, 3].map((i) => start(vectorWork(key, [15, 32 + (i % 2), 32 + (i >> 1)], { deepest: 18 })));
+    const turns: number[] = [];
+    const turn = { n: 0, on: true };
+    const channel = new MessageChannel();
+
+    // The turns of the event loop counted, each reply marked with the one it came in
+    channel.port1.onmessage = () => {
+      turn.n += 1;
+      if (turn.on) channel.port2.postMessage(undefined);
+    };
+    channel.port2.postMessage(undefined);
+    await Promise.all(four.map(({ run }) => run.then(() => turns.push(turn.n))));
+    turn.on = false;
+    channel.port1.close();
+    expect(requestsOf('https://t/14/16/16.pbf')).toHaveLength(1);
+    expect(new Set(turns).size).toBe(4);
   });
 
   test('a job aborted aborts its download, but not one another job still waits on', async () => {
     tiles.set('https://t/9/1/1.pbf', 'hang');
     tiles.set('https://t/9/1/2.pbf', 'hang');
 
-    const key = await vectorLayer(fill);
+    const key = vectorLayer(fill);
     const alone = start(vectorWork(key, [9, 1, 1]));
     const first = start(vectorWork(key, [9, 1, 2]));
     const second = start(vectorWork(key, [9, 1, 2]));
 
     await settle();
-    await onmessage({ data: { type: 'abort', id: alone.id } });
-    await onmessage({ data: { type: 'abort', id: first.id } });
+    send({ type: 'cancel', id: alone.id });
+    send({ type: 'cancel', id: first.id });
     await alone.run;
     expect(requestsOf('https://t/9/1/1.pbf')[0]?.signal?.aborted).toBe(true);
     expect(requestsOf('https://t/9/1/2.pbf')[0]?.signal?.aborted).toBe(false);
-    await onmessage({ data: { type: 'abort', id: second.id } });
+    send({ type: 'cancel', id: second.id });
     await Promise.all([first.run, second.run]);
     expect(requestsOf('https://t/9/1/2.pbf')[0]?.signal?.aborted).toBe(true);
   });
@@ -1180,9 +927,9 @@ describe('downloads', () => {
     tiles.set('https://t/9/2/2.pbf', square());
     tiles.set('https://t/9/2/3.pbf', square());
 
-    const key = await vectorLayer(fill);
+    const key = vectorLayer(fill);
 
-    expect(await ask(vectorWork(key, [9, 2, 3]))).toHaveProperty('vectors');
+    expect(await ask(vectorWork(key, [9, 2, 3]))).toMatchObject(PREPARED);
 
     const pending = start(vectorWork(key, [9, 2, 1]));
 
@@ -1190,53 +937,36 @@ describe('downloads', () => {
 
     const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    // A real trap, as in `a trap of the module` above: the memory overwritten, the next allocation reading past it
-    new Uint8Array((vectorTilesMemory() as WebAssembly.Memory).buffer).fill(0xff);
-    try {
-      readVectorTile(new Uint8Array(8));
-    } catch (error) {
-      expect(recoverFromTrap(error)).toBe(true);
-    }
+    await overwriteMemory();
+    expect(recoverFromTrap(nextAllocation())).toBe(true);
     warn.mockRestore();
     await pending.run;
-    expect(answerOf(pending.id)).toEqual({
+    expect(answerOf(pending.id)).toMatchObject({
+      type: 'error',
       id: pending.id,
       error: expect.stringContaining('trapped'),
     });
     // Its request was the former instance's: left to end, its answer dropped
-    expect(await ask(vectorWork(key, [9, 2, 2]))).toHaveProperty('vectors');
+    expect(await ask(vectorWork(key, [9, 2, 2]))).toMatchObject(PREPARED);
     tiles.set('https://t/9/2/1.pbf', square());
-    expect(await ask(vectorWork(key, [9, 2, 1]))).toHaveProperty('vectors');
+    expect(await ask(vectorWork(key, [9, 2, 1]))).toMatchObject(PREPARED);
     expect(requestsOf('https://t/9/2/1.pbf')).toHaveLength(2);
-  });
-
-  test("an image of the style's raster sources: its response's Blob, asked once with its priority, its error said", async () => {
-    tiles.set('https://r/1/0/0.png', Uint8Array.from([0x89, 0x50, 0x4e, 0x47]));
-    tiles.set('https://r/1/0/1.png', 500);
-
-    expect(await image('https://r/1/0/0.png', 'low')).toMatchObject({ width: 256 });
-    expect(bitmaps.at(-1)?.source).toBeInstanceOf(Blob);
-    expect(Reflect.get(requestsOf('https://r/1/0/0.png')[0] ?? {}, 'priority')).toBe('low');
-    expect(image('https://r/1/0/1.png')).rejects.toThrow('https://r/1/0/1.png: HTTP 500');
-    await settle();
-    expect(requestsOf('https://r/1/0/1.png')).toHaveLength(1);
-    expect(await image('https://r/1/0/2.png')).toBeUndefined();
   });
 
   test('outside the allowed origins: never asked, no tile there', async () => {
     tiles.set('https://t/3/3/3.pbf', square());
-    await rules([], ['https://elsewhere.example']);
+    rules([], ['https://elsewhere.example']);
 
     // The refusal reported by the rules, once
     const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
-    const key = await vectorLayer(fill);
+    const key = vectorLayer(fill);
     const answer = await ask(vectorWork(key, [3, 3, 3]));
     const reported = warn.mock.calls.length;
 
-    await rules([]);
+    rules([]);
     warn.mockRestore();
     // No tile there: the layer's tile prepared without features, not an error
-    expect(answer).toHaveProperty('vectors');
+    expect(answer).toMatchObject(PREPARED);
     expect(requestsOf('https://t/3/3/3.pbf')).toHaveLength(0);
     expect(reported).toBe(1);
   });
@@ -1266,14 +996,16 @@ describe("the map's other layers", () => {
     tiles.set('https://t/isard_nitf_bg.wasm', await file('../../src/wasm/isard_nitf_bg.wasm'));
     tiles.set('https://f/rgb.ntf', await file('../../../../tests/fixtures/nitf/rgb.ntf'));
 
-    const answer = await ask({ type: 'nitfTile', url: 'nitf://https://f/rgb.ntf/0/0/0/0', priority: 'auto' });
+    const answer = await ask({ task: 'nitfTile', url: 'nitf://https://f/rgb.ntf/0/0/0/0', priority: 'auto' });
 
     expect(server.mock.calls.map(([url]) => url)).toContain('https://t/isard_nitf_bg.wasm');
     // A BMP (`graphic-engine`'s `formats::bmp`)
-    expect('picture' in answer && [...answer.picture.subarray(0, 2)]).toEqual([0x42, 0x4d]);
+    expect(answer.type === 'result' && answer.task === 'nitfTile' && [...(answer.attached ?? []).slice(0, 2)]).toEqual([
+      0x42, 0x4d,
+    ]);
 
     // A file that cannot be read: the error answered, for the page to say (`reportingFirstFailure`)
-    expect(await ask({ type: 'nitfTile', url: 'nitf://https://f/none.ntf/0/0/0/0', priority: 'auto' })).toMatchObject({
+    expect(await ask({ task: 'nitfTile', url: 'nitf://https://f/none.ntf/0/0/0/0', priority: 'auto' })).toMatchObject({
       error: expect.stringContaining('none.ntf'),
     });
   });
@@ -1317,7 +1049,7 @@ describe('lamps', () => {
       ),
     );
 
-    const key = await renderer([
+    const key = placingLayer([
       { id: 'road_minor', type: 'line', source: 'planet', 'source-layer': 'transportation' },
     ]);
     const answer = await ask(place(key, 'lamps', [14, 8301, 5600], 100000, [30]));
@@ -1413,7 +1145,7 @@ describe('street furniture', () => {
       ]),
     );
 
-    const key = await renderer([{ id: 'road', type: 'line', source: 'planet', 'source-layer': 'transportation' }]);
+    const key = placingLayer([{ id: 'road', type: 'line', source: 'planet', 'source-layer': 'transportation' }]);
     const answer = await ask(place(key, 'furniture', [14, 8302, 5600], 100000));
     const found = placedOf(answer);
 

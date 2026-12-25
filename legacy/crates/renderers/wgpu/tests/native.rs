@@ -74,6 +74,13 @@ impl LocalNetwork for Server {
             return Box::pin(std::future::ready(Some(answer)));
         }
 
+        // A relief's tiles, the same everywhere
+        if url.starts_with(HEIGHTS.trim_end_matches("{z}/{x}/{y}.png")) {
+            let answer = Answer::new(200, encode_png(&height_pixels(), (256, 256)));
+
+            return Box::pin(std::future::ready(Some(answer)));
+        }
+
         let tile = url
             .strip_prefix("https://tiles.test/")
             .and_then(|path| path.strip_suffix(".png"))
@@ -493,6 +500,49 @@ fn five_raster_layers_over_relief() {
     );
 }
 
+/// A grey layer over a layer in colors on the hill's relief, cut by the layer under it (`setRasterDataMask`): kept
+/// where the other's colors, read as Terrarium altitudes, are at sea level or above (its red at 128 or more), its
+/// own tiles coarser than the other's. The picture `isard-metal` draws too
+#[test]
+fn masked_raster_layer_over_relief() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    serve(Rc::new(Server));
+    set_hill(&mut engine);
+
+    let [colors, grey] = [(19, 1.0), (8, 0.0)].map(|(max_z, saturation)| {
+        engine.add_raster(
+            TILES.to_owned(),
+            None,
+            Some(0),
+            Some(max_z),
+            1.0,
+            saturation,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+    });
+
+    engine.set_raster_data_mask(grey, Some(colors), false, Some(vec![0.0, 30000.0]), false);
+    engine.set_max_pitch(70.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("masked-raster-layer-over-relief", &frame);
+}
+
 /// `layers` (deepest level, opacity, saturation) over the hill's relief, seen at `zoom` and `pitch`, compared with
 /// picture `name`
 fn raster_layers(layers: &[(u8, f32, f32)], (zoom, pitch): (f64, f64), name: &str) {
@@ -683,6 +733,79 @@ fn raster_mask() {
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("raster-mask", &frame);
+}
+
+/// A relief's tiles in Terrarium, by URL: a slope rising eastwards across each tile
+const HEIGHTS: &str = "https://heights.test/{z}/{x}/{y}.png";
+
+/// The pixels of a tile of `HEIGHTS`: from 96 m under the sea at its west edge to 159 m at its east one, a metre a
+/// pixel (Terrarium: red × 256 + green + blue / 256 - 32768)
+fn height_pixels() -> Vec<u8> {
+    (0..256u32 * 256)
+        .flat_map(|i| {
+            let coded = 32768 - 96 + i % 256;
+
+            [(coded >> 8) as u8, coded as u8, 0, 255]
+        })
+        .collect()
+}
+
+/// A raster layer cut by a mask of data (`setRasterDataMask`): shown where another raster layer's altitudes are at sea
+/// level or above, the eastern five eighths of each tile, cut as it is drawn into the ground's pages
+/// (`renderer::draping`'s `PageMask`), the other layer's own colors showing in the west. Then cut outside the other
+/// layer's alpha, opaque everywhere: nothing of it left, the frame the other layer's alone
+#[test]
+fn raster_data_mask() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    serve(Rc::new(Server));
+
+    let add = |engine: &mut Engine, url: &str| {
+        engine.add_raster(
+            url.to_owned(),
+            None,
+            Some(0),
+            Some(19),
+            1.0,
+            1.0,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+    };
+    let relief = add(&mut engine, HEIGHTS);
+
+    set_camera(&mut engine, CENTER.0, CENTER.1, 12.0, 30.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let relief_alone = engine.read_frame().expect("a headless frame read back");
+    let raster = add(&mut engine, TILES);
+
+    engine.set_raster_data_mask(raster, Some(relief), false, Some(vec![0.0, 9000.0]), false);
+    draw_loaded(&mut engine);
+    compare(
+        "raster-data-mask",
+        &engine.read_frame().expect("a headless frame read back"),
+    );
+
+    engine.set_raster_data_mask(raster, Some(relief), true, None, false);
+    draw_loaded(&mut engine);
+
+    let cut_whole = engine.read_frame().expect("a headless frame read back");
+
+    assert!(
+        cut_whole.pixels() == relief_alone.pixels(),
+        "a layer outside an opaque mask shows nothing"
+    );
 }
 
 /// A probe of the surface (`surface_at`): the top of the tower measured from above, drawn off the frame and read back
@@ -1527,18 +1650,26 @@ impl isard_system::Fetch for ModelServer {
 /// decoder: the picture `isard-metal` draws the same tile to (its test `tiles3d`, from the scene's 3D Tiles draws)
 #[test]
 fn tiles3d() {
-    tileset_picture("tiles3d", false);
+    tileset_picture("tiles3d", false, false);
 }
 
 /// `tiles3d` cut by `TILESET_CLIP` (`setClipVolume`): the top of its box and its pyramid gone, the faces the cut opens
 /// filled with `TILESET_SECTION`, as the docs say of the 3D Tiles (`Material::clipped`)
 #[test]
 fn tiles3d_clipped() {
-    tileset_picture("tiles3d_clipped", true);
+    tileset_picture("tiles3d_clipped", true, false);
 }
 
-/// The model's tileset drawn natively, cut by `TILESET_CLIP` when `clip`, compared with picture `name`
-fn tileset_picture(name: &str, clip: bool) {
+/// The tests' raster layer, off the ground, draped on every face of the tileset's mesh (`setDrape`), natively as in
+/// the page. `isard-metal` draws the same (its `tiles3d_draped`)
+#[test]
+fn tiles3d_draped() {
+    tileset_picture("tiles3d_draped", false, true);
+}
+
+/// The model's tileset drawn natively, cut by `TILESET_CLIP` when `clip`, the tests' raster layer on every face of its
+/// mesh when `draped`, compared with picture `name`
+fn tileset_picture(name: &str, clip: bool, draped: bool) {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
@@ -1550,11 +1681,17 @@ fn tileset_picture(name: &str, clip: bool) {
 
     serve(Rc::new(Server));
     engine.set_tiles3d_tasks(Box::new(tiles3d_threads()));
-    engine
+    let id = engine
         .add_tiles3d(TILESET_URL.to_owned(), 16.0, None, None, None)
         .expect("a 3D Tiles layer");
+
     if clip {
         engine.clip_by(Some(clip_box(TILESET_CLIP, Some(TILESET_SECTION))));
+    }
+    if draped {
+        let raster = add_test_raster(&mut engine, false);
+
+        engine.set_drape(id, Some(raster), true, 1.0);
     }
     set_camera(&mut engine, TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
     draw_loaded(&mut engine);
@@ -2390,7 +2527,7 @@ fn style_layers(kinds: &[u8]) -> String {
 /// A tile's polygons: points, ring starts, polygon starts, features, each sublayer's first polygon
 type TilePolygons<'a> = (&'a [f64], &'a [u32], &'a [u32], &'a [u32], &'a [u32]);
 
-/// Tile `key` of vector tile layer `id` installed as the basemap workers make it: its polygons (points, ring starts,
+/// Tile `key` of vector tile layer `id` installed as the workers make it: its polygons (points, ring starts,
 /// polygon starts, features, each sublayer's first polygon) and its lines (points, line starts, features, each
 /// sublayer's first line) made ready for the GPU, flat (`vector_tiles::tessellate`, the polygons of the extrusion
 /// sublayers among `kinds` raised into blocks), packed and given to `vectorTileArrived`
@@ -4326,8 +4463,31 @@ fn vector_style_raster_between() {
     compare("vector-style-raster-between", &frame);
 }
 
+/// A raster layer cut by a vector tile layer's polygons (`set_raster_data_mask` naming that layer): shown in a square
+/// and another over its corner, then outside them. The vector layer itself shows nothing. `isard-metal` draws the
+/// same (its `raster_vector_mask`)
+#[test]
+fn raster_vector_mask() {
+    let Some((mut engine, raster)) = engine_with_a_raster_on(true) else {
+        return;
+    };
+    let mask = add_vector_fills(&mut engine, &style_layers(&[0, 0]), (11.0, 0.0), &TWO_SQUARES);
+
+    for (outside, name) in [(false, "raster-vector-mask"), (true, "raster-vector-mask-outside")] {
+        engine.set_raster_data_mask(raster, Some(mask), outside, None, false);
+        draw_loaded(&mut engine);
+        compare(name, &engine.read_frame().expect("a headless frame read back"));
+    }
+}
+
 /// A headless engine with the tests' raster layer, opaque, under what a test adds; none without an adapter
 fn engine_with_a_raster() -> Option<Engine> {
+    engine_with_a_raster_on(true).map(|(engine, _)| engine)
+}
+
+/// The same with the raster layer's id, the layer drawn on the ground or off it (`ground: false`: only on the 3D
+/// layers it is draped on)
+fn engine_with_a_raster_on(ground: bool) -> Option<(Engine, u32)> {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
@@ -4338,6 +4498,14 @@ fn engine_with_a_raster() -> Option<Engine> {
     };
 
     serve(Rc::new(Server));
+
+    let raster = add_test_raster(&mut engine, ground);
+
+    Some((engine, raster))
+}
+
+/// Adds the tests' raster layer (served by `Server`), opaque, on the ground or off it: its id
+fn add_test_raster(engine: &mut Engine, ground: bool) -> u32 {
     engine.add_raster(
         TILES.to_owned(),
         None,
@@ -4347,12 +4515,33 @@ fn engine_with_a_raster() -> Option<Engine> {
         1.0,
         None,
         None,
+        Some(ground),
         None,
         None,
-        None,
-    );
+    )
+}
 
-    Some(engine)
+/// A raster layer off the ground draped on `blocks_alone`'s blocks (`setDrape`): on their roofs, the walls keeping their
+/// colors, then on every face, the raster stretched down the walls. `isard-metal` draws the same (its `blocks_draped`)
+#[test]
+fn blocks_draped() {
+    let Some((mut engine, raster)) = engine_with_a_raster_on(false) else {
+        return;
+    };
+    let center = mercator_center();
+    let blocks = [
+        add_blocks(&mut engine, center, &blocks_grid(), 30.0),
+        add_blocks(&mut engine, center, &TOWER, 40.0),
+    ];
+
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    for (all_faces, name) in [(false, "blocks-draped-roofs"), (true, "blocks-draped")] {
+        for id in blocks {
+            engine.set_drape(id, Some(raster), all_faces, 1.0);
+        }
+        draw_loaded(&mut engine);
+        compare(name, &engine.read_frame().expect("a headless frame read back"));
+    }
 }
 
 /// Two squares of a vector style, an orange one then a blue one over it, as `add_vector_fills` takes them

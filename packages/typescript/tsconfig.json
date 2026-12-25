@@ -8,7 +8,6 @@
   "include": ["src"],
   "exclude": [
     "src/workers",
-    "src/decoding/basemap",
     "src/cartography/worker",
     "src/city/worker",
     "src/lidar/worker",

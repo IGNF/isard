@@ -4,26 +4,13 @@ import type { VectorLayer } from '../../src/cartography/vectors.api.ts';
 import { patternPlaces } from '../../src/cartography/vectortiles/companions.ts';
 import type { LoadedStyle } from '../../src/cartography/vectortiles/style.ts';
 import { VectorTiles } from '../../src/cartography/vectortiles.ts';
-import type { BasemapRequest } from '../../src/decoding/basemap/protocol.ts';
 import type { TaskPlace } from '../../src/decoding/task-pool.ts';
 import type { TaskAsked, TaskName, TaskResult, TileVectors } from '../../src/decoding/tasks.ts';
-import { BasemapWorkers, type PoolWorker } from '../../src/map/workerpool.ts';
 import type { GeoMap } from '../../src/map.ts';
 import type { Style } from '../../src/style/vectorstyle.ts';
 import type { Engine, TaskHost } from '../../src/wasm/isard_webgpu.js';
 import { setGlobals } from '../shared/fakes.ts';
 import { inputTile, taskInput } from '../shared/vector-tile-task.ts';
-
-class FakeWorker {
-  messages: BasemapRequest[] = [];
-  onmessage: PoolWorker['onmessage'] = null;
-  onerror: PoolWorker['onerror'] = null;
-  onmessageerror: PoolWorker['onmessageerror'] = null;
-  postMessage(message: BasemapRequest) {
-    this.messages.push(message);
-  }
-  terminate() {}
-}
 
 /** What the tests' pool was asked, as the messages of its one worker */
 type Message =
@@ -77,26 +64,6 @@ const restore = setGlobals({
   requestAnimationFrame: (callback: (now: number) => void) => setTimeout(() => callback(performance.now()), 0),
 });
 afterAll(restore);
-
-describe('workers', () => {
-  test('a renderer tells the workers how many they are (each keeps its share of the decoded tiles)', () => {
-    const workers: FakeWorker[] = [];
-    const pool = new BasemapWorkers(3, 'worker.js', () => {
-      const w = new FakeWorker();
-
-      workers.push(w);
-
-      return w as unknown as PoolWorker;
-    });
-
-    pool.broadcast({ type: 'init', key: 'v0:r0', tiles: 't', maxzoom: 14, layers: [] });
-    pool.broadcast({ type: 'drop', key: 'v0:r0' });
-    workers.forEach((w) => {
-      expect(w.messages[0]).toMatchObject({ type: 'init', workers: 3 });
-      expect(w.messages[1]).toEqual({ type: 'drop', key: 'v0:r0' });
-    });
-  });
-});
 
 describe('vectors', () => {
   /** A prepared tile, packed (its content the engine's to read: opaque here) */
@@ -186,7 +153,6 @@ describe('vectors', () => {
       detach: () => {},
       dropVectorTiles: () => {},
       getCamera: () => ({ center: [0, 0], zoom: 2, pitch: 0, bearing: 0 }),
-      vectorTilesUrl: 'https://t/isard_vector_tiles_bg.wasm',
       // How far toward the horizon the tiles go (the map's quality)
       quality: { reach: Number.POSITIVE_INFINITY },
       on: (type: string, f: () => void) => {

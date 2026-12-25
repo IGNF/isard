@@ -54,7 +54,7 @@ packages/typescript/src/
                 in columns and GeoArrow, the formats: Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, XML, zip, SQLite; a WFS followed
   networks/     the network layers
   relief/       the relief's tiles (terrain.ts), several reliefs composed, DTED, ground shaders
-  weather/      a model's GRIB2 and NetCDF files read into grids (the grid module, loaded by the basemap workers),
+  weather/      a model's GRIB2 and NetCDF files read into grids (the grid module, loaded by the workers),
                 the flow layers
   lidar/        point clouds (COPC, EPT, Potree, VPC), splats
   city/         extrusions and roofs, 3D Tiles, models (glTF, COLLADA, IFC), trees (where they grow: woods.ts; what
@@ -70,14 +70,14 @@ packages/typescript/src/
   defense/      military symbols, tactical graphics (isard/military)
   analysis/     lines of sight, viewsheds, the clipping volume
   map/          GeoMap's parts: the layers' order, overlays and controls, frame loop, hover picking, engines,
-                the basemap workers' pool, the canvas, credits, the description of a map, effects, immersive sessions. The page's `MapModel`
+                the workers' pool, the canvas, credits, the description of a map, effects, immersive sessions. The page's `MapModel`
                 (bindings/map) keeps the layers' order, the clock and the sun across its engines; `clock.ts` is only
                 the frame glue over it; `description-state.ts` brings the map to another description (`setSpec`)
   layers/       the layers' base (layers.ts), custom and shader layers
   style/        MapLibre's style expressions the page and the workers' jobs evaluate (vectorstyle.ts; those of
                 vectors() in Rust, isard-layers::maplibre_style), the feature layers' style floats
   decoding/     the 3D Tiles decoding workers: their pool (the tile loader), their protocol, the Draco and KTX2 modules' loading; basemap/:
-                what the basemap workers' jobs share (their messages, protocol.ts; their state, the geometry)
+                what the workers' jobs share (their messages, protocol.ts; their state, the geometry)
   ui/           markers, popups, panels, controls, their CSS, the mouse, touch and keys
   util/         geodesy on the page (geo.ts), colors, math, requests (the page's headers: requests.ts; those that
                 fail: fetch.ts), glTF binaries, GeoJSON's types, guards of outside data, byte reading, the sun,

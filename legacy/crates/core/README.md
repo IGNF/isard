@@ -15,7 +15,7 @@ flowchart LR
   end
   geodesy["isard-geodesy<br/>ellipsoids · geoid · projections"] --> core
   core --> gpu["renderers/wgpu<br/>f32 relative to the camera"]
-  core --> workers["its vector tiles module (feature module),<br/>in the basemap workers"]
+  core --> workers["its vector tiles module (feature module),<br/>in the workers"]
 ```
 
 ```sh

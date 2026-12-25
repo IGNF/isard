@@ -276,7 +276,7 @@ export const BUDGETS = {
   //       projections for the map conversion, serde_json for the summary); beside web-ifc's 1.6 MB
   'isard_ifc_bg.wasm': 105.6,
   /** The vector tiles module (bindings/vector-tiles: the vector tiles read, those of `vectors()` styled, cut to the tile
-   * and made ready for the GPU), loaded by the basemap workers with the first tile */
+   * and made ready for the GPU), loaded by the workers with the first tile */
   // 36  buildings extruded there too (earcut's roofs, the walls)                                  +2.5
   // 37  bends of the lines' pieces (for their joins and offset)                                   +0.6
   // 38  buildings' roofs                                                                          +5.7
@@ -322,7 +322,7 @@ export const BUDGETS = {
   //       (bytes accepted)                                                                                 +51.6
   'isard_archives_bg.wasm': 192.0,
   /** The NITF module (bindings/nitf: the images of a NITF file as raster layers and their tiles made from its blocks
-   * by `isard-layers::xyz::nitf`), loaded by the page or a basemap worker with the first NITF file */
+   * by `isard-layers::xyz::nitf`), loaded by the page or a worker with the first NITF file */
   // 110.6 set with the module (slice 13.6): 105.3 KB measured (`graphic-engine`'s `formats::nitf` with `zune-jpeg`
   //      for the JPEG blocks, `isard-layers`' `xyz::nitf`, the `Fetch` port, wasm-bindgen's futures and the allocator),
   //      the SDK's TypeScript reader gone from the page and the workers; out of the archives module, so that a
@@ -343,13 +343,13 @@ export const BUDGETS = {
   //      the tables: 552.6 KB measured (2837 KB raw)                                                     +40.7
   'isard_military_symbols_bg.wasm': 580.2,
   /** The regrid module (bindings/regrid: a Web Mercator vector tile made from the tiles of a source in another grid by
-   * `isard-layers::vector_tiles::regrid`), loaded by a basemap worker with the first such tile */
+   * `isard-layers::vector_tiles::regrid`), loaded by a worker with the first such tile */
   // 90.0 set with the module (slice 13.5): 85.7 KB measured (the vector tiles' reader and writer, isard-geodesy's
   //      built-in projections, serde_json for the grid its URL carries, wasm-bindgen's futures), the SDK's TypeScript
   //      (`regrid.ts`, `clip.ts`, `mvt-writer.ts`) gone from the workers; out of the vector tiles module, which every
   //      map's workers compile (49 KB more there when tried), so that only a map with such a source pays for it
   'isard_regrid_bg.wasm': 90.0,
-  /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
+  /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7
   // 66  GRIB2's CCSDS packing (AROME's, ECMWF's open data)                                        +2.4
@@ -385,7 +385,7 @@ export const BUDGETS = {
   //     written), the registry of names and the application's objects, the class `Crs`                      +34.6
   // 47.5 the proj4 reader moved to the texts module, which hands this one a definition's parameters: 45.2 KB
   //      measured (its WebAssembly 69 KB raw, the registry of names and the class `Crs`; main's 49.6)       -20.5
-  // 43.9 the proj4 definitions no longer kept for the basemap workers, which load no geodesy module since slice 13
+  // 43.9 the proj4 definitions no longer kept for the workers, which load no geodesy module since slice 13
   //      (`registerCrsDefinitions`, `crsDefinitionNames`, `crsDefinitionParameters`, `crsDefinitionCount` and
   //      `isComputedCrs` gone): 41.8 KB measured                                                             -3.6
   isard_geodesy: 43.9,
@@ -573,47 +573,8 @@ export const BUDGETS = {
   // 19   the Draco and KTX2 modules' glue now the 3D Tiles module's, its TypeScript image preparation and Draco
   //      calls gone (slice 27.2c; 18.1 KB measured)                                                         +1.2
   // 26.3 the vector layers' tiles, the placed things, the COG and NITF tiles run here too: the glue of the vector
-  //      tiles, archives, NITF and regrid modules (slice 27.2b; 25.0 KB measured; `basemap.worker.js` lost them)  +7.3
+  //      tiles, archives, NITF and regrid modules (slice 27.2b; 25.0 KB measured; the worker gone)  +7.3
   'decoder.worker.js': 26.3,
-  /** The basemap worker (vector tiles cut and styled, drawn into mask images; labels, trees, relief) */
-  // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
-  // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3
-  // 11    icons of the labels                                                                     +0.7
-  // 11.8  PMTiles archives (`pmtiles://` sources)                                                 +1.6
-  // 13.5  polygons of vector tiles for extrusions                                                 +0.4
-  // 14    fills and lines of the vector tiles cut for the engine                                  +1.2
-  // 15.5  bindings of the vector tiles module                                                     +1.1
-  // 17    trees scattered over the woods                                                          +0.6
-  // 18    their cells bounded per tile                                                            +0.1
-  // 18.5  grid module's bindings, the grids read there                                            +0.8
-  // 19.5  streets' buildings laid on their grid (`streetWind`)                                    +0.4
-  // 20    texts along lines every `symbol-spacing`                                                +0.3
-  // 21    buildings' roofs (`roof:shape` read)                                                    +0.1
-  // 21.5  labels on the roofs of the buildings they stand in                                      +0.5
-  // 22    landmarks: the buildings holding a theatre, a museum, a church…                        +0.1
-  // 22.5  street lamps placed along the streets                                                  +0.3
-  // 23    street furniture from the points of interest, benches along the paths                  +0.7
-  // 24    helpers shared (tile URLs, roofs read, things beside a line): less compressible        +0.1
-  // 25    decoded tiles' coordinates in one buffer a layer, their cache weighed in bytes          +0.3
-  // 25.5  their features' properties as indices into a layer's keys and values                   +0.2
-  // 27    Cloud-Optimized GeoTIFFs' tiles decoded (LZW, predictors), their values for the relief    +1.5
-  // 27.5  its requests timed while a report records (`map.report()`)                               +0.2
-  // 28    its requests checked against the allowed origins, the refused reported to the page (#262)    +0.2
-  // 31.2  MBTiles files' vector tiles read in place: the SQLite reader (pages, B-trees, records) in the worker +3.2
-  // 33.2  NITF images drawn in the worker: blocks uncompressed, JPEG and CADRG's VQ, tiles of their grids made there  +2
-  // 37.2  vector tiles in another grid redrawn as Web Mercator ones: the built-in CRSs (LCC, TM, polar) and the cut   +4
-  // 39.4  the vector tiles read by the module's MVT reader: the TypeScript reader gone, the columns shown to the jobs,
-  //       the module made again after a trap (37.3 KB measured)                                               +0.1
-  // 42.5 the grid module's glue grown by the grids' task (its futures), imported for the street wind until slice 22.5
-  //      moves it (40.5 KB measured)                                                                      +3.3
-  // 37.9 the street wind out of the basemap workers (slice 22.5), the grid module's glue with it (36.1 KB measured) -4.6
-  // 26.0 the reprojected rasters' mosaics out of the workers (slices 13.4 and 13.6: the engine plans every grid, COG
-  //      and NITF among them; `resample.ts` gone), 24.7 KB measured                                         -11.9
-  // 22.8 the vector tiles of another grid recomposed in Rust (slice 13.5: `regrid.ts`, `clip.ts`, `mvt-writer.ts` and
-  //      the geodesy module's glue out of the workers; 21.7 KB measured)                                       -3.2
-  // 20.9 the geodesy module no longer loaded nor the page's CRSs registered (the messages `geodesy` and `crs` gone:
-  //      nothing in a worker used them since slice 13), 19.9 KB measured                                      -1.9
-  'basemap.worker.js': 20.9,
   /** The decoding jobs as a file for a page without decoding workers (`workers: false`), loaded by URL when its first
    * job is asked for; the same code as `decoder.worker.js`, plus the module that hands the jobs to the page */
   // 8.1  set when the page's decoding jobs became a file of their own, out of the viewer's and the demo's bundles
@@ -715,7 +676,6 @@ export const checkSizes = (): boolean => {
       'wasm/isard_regrid.js',
     ],
     'decoder.worker.js': ['decoder.worker.js'],
-    'basemap.worker.js': ['basemap.worker.js'],
     'decoder.page.js': ['decoder.page.js'],
   };
 

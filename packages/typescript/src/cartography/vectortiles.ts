@@ -9,20 +9,16 @@
  * rivers from the basemap's data over a flood layer, for instance, restyled with `extraLayers`.
  *
  * The layers are made in `vectortiles/` (one module each), from what they use of the instance
- * (`VectorTilesContext`); the style's loading is in `vectortiles/style.ts`. The workers also draw tiles into images
- * for a mask of a raster layer (`tileLoader`).
+ * (`VectorTilesContext`); the style's loading is in `vectortiles/style.ts`.
  */
 
 import { ExtrusionLayerBase } from '../city/extrusions.ts';
 import type { ModelLayer } from '../city/models.api.ts';
-import type { BasemapWork, Sprite } from '../decoding/basemap/protocol.ts';
 import { newShareKey, type TaskPool } from '../decoding/task-pool.ts';
 import type { TaskAsked } from '../decoding/tasks.ts';
 import type { Layer } from '../layers/layers.ts';
-import { BasemapWorkers, defaultWorkerCount, defaultWorkerUrl, rendererKey, tilePriority } from '../map/workerpool.ts';
 import type { GeoMap } from '../map.ts';
 import { flatExtrusion, type Style, type StyleLayer } from '../style/vectorstyle.ts';
-import { clamp } from '../util/math.ts';
 import { GLYPHS_URL } from './glyphs.ts';
 import { type LoadedSprite, loadSprites, spriteSources } from './icons.ts';
 import type { SymbolLayer } from './symbols.api.ts';
@@ -70,9 +66,6 @@ export interface VectorTilesOptions {
   /** Workers preparing the tiles (default cores - 1, 1 to 4). The vector tiles of a map share its workers (and the
    * source tiles they keep); another count gives these tiles workers of their own */
   workers?: number;
-  /** Where to load the worker that draws its tiles into images from (a raster layer's mask), when a bundler does not
-   * resolve the default URL (default the map's `basemapWorkerUrl`) */
-  workerUrl?: string | URL;
   /** Credits of the tiles, shown while its vector layers are on the map (default: OpenFreeMap's for its styles, the
    * IGN's for PLAN.IGN's) */
   attribution?: string;
@@ -91,11 +84,6 @@ export class VectorTiles {
   private destroyed = false;
   /** The states its layers' tasks share in the pool's workers, forgotten there on destroy */
   private readonly shared: { task: 'vectors' | 'place'; key: number }[] = [];
-  /** REMAINDER (deleted with the `render` job, slice 15.4): the basemap workers that draw its tiles into images,
-   * started with the first mask, their URL, and the renderers sent to them */
-  private renderPool: BasemapWorkers | undefined;
-  private readonly renderWorkerUrl: string | URL | undefined;
-  private renderers = 0;
   private readonly cleanup: (() => void)[] = [];
   /** Credits of its vector layers */
   private readonly attribution: string | undefined;
@@ -120,7 +108,6 @@ export class VectorTiles {
 
     this.pool = pool;
     this.ownPool = own;
-    this.renderWorkerUrl = options.workerUrl;
 
     const style = options.style ?? OPENFREEMAP_STYLES.positron;
 
@@ -233,77 +220,8 @@ export class VectorTiles {
   }
 
   /**
-   * @internal REMAINDER (deleted with the `render` job, slice 15.4). Images of the map's tiles drawn by the basemap
-   * workers from these vector tiles (for a raster layer's mask): the style's layers `drawn` and `extraLayers` (of its
-   * source) after them, `size` pixels a side, the style evaluated at the tile's own zoom; a tile past the source's
-   * deepest level drawn from its tile of that level
-   */
-  tileLoader(
-    drawn: (layer: StyleLayer) => boolean,
-    extraLayers: StyleLayer[],
-    size: number,
-  ): (z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null> {
-    const renderer = this.renderer(drawn, extraLayers);
-
-    // Its failure is reported by `ready` and each tile
-    renderer.catch(() => undefined);
-
-    return async (z, x, y, signal) => {
-      const { key, maxzoom, pool } = await renderer;
-      // The vector tile it is drawn from (see the worker)
-      const vz = clamp(z - 1, 0, maxzoom);
-      const shift = z - vz;
-      const priority = tilePriority(z, x, y, this.map.getCamera());
-      const work: BasemapWork = { type: 'render', key, z, x, y, size, priority };
-
-      if (this.destroyed) throw new DOMException('isard: vector tiles destroyed', 'AbortError');
-
-      const response = await this.map.track(pool.request(pool.worker(vz, x >> shift, y >> shift), work, this, signal));
-
-      return 'image' in response ? response.image : null;
-    };
-  }
-
-  /** REMAINDER (deleted with the `render` job, slice 15.4). Sends a renderer of these layers to every basemap worker
-   * (started with the first one), with the style's sprites if a layer has a pattern */
-  private async renderer(
-    select: (layer: StyleLayer) => boolean,
-    extra: StyleLayer[],
-  ): Promise<{ key: string; maxzoom: number; pool: BasemapWorkers }> {
-    const { style, tiles, maxzoom, rasters } = await this.ready;
-    const layers = [...style.layers.filter(select), ...extra];
-    const patterns = layers.some((l) => l.paint?.['fill-pattern'] !== undefined);
-    // The images are downloaded once, copied to each worker
-    const sprites: Sprite[] = patterns && style.sprite ? await this.loadSprites(style.sprite) : [];
-
-    if (this.destroyed) throw new DOMException('isard: vector tiles destroyed', 'AbortError');
-    if (!this.renderPool) {
-      const url = this.renderWorkerUrl ?? defaultWorkerUrl();
-
-      this.renderPool = new BasemapWorkers(defaultWorkerCount(this.map.quality.workers), url);
-      this.renderPool.broadcast({ type: 'vectorTilesModule', url: this.map.vectorTilesUrl });
-    }
-
-    const key = rendererKey(this.namespace, this.renderers++);
-
-    this.renderPool.broadcast({
-      type: 'init',
-      key,
-      tiles,
-      maxzoom,
-      layers,
-      rasters,
-      glyphs: style.glyphs ?? GLYPHS_URL,
-      cached: this.map.quality.cachedMegabytes,
-      ...(sprites.length ? { sprites } : {}),
-    });
-
-    return { key, maxzoom, pool: this.renderPool };
-  }
-
-  /**
    * Trees on the style's woods, forests and grass (or the fill layers `layers` keeps) as 3D models, from street level
-   * (`minZoom`, default 15): the basemap workers scatter them over the polygons of the vector tiles around the view, `spacing`
+   * (`minZoom`, default 15): the workers scatter them over the polygons of the vector tiles around the view, `spacing`
    * metres apart (by style layer: 9 in woods, 25 on grass, by default) on a jittered grid, the same trees whenever a
    * tile comes back; the engine draws them all in one instanced draw, on the relief. A low-poly tree by default (its
    * `colors`), or your own glTF (`url`, `data`, about 10 metres high, standing on its origin). Dense around the
@@ -541,6 +459,5 @@ export class VectorTiles {
     });
     this.shared.length = 0;
     if (this.ownPool) this.pool.destroy();
-    this.renderPool?.terminate();
   }
 }

@@ -134,12 +134,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   workers as the basemap workers had, at least one), so a vector tile does not wait behind a 3D Tiles decoding. The
   source tiles a worker keeps for its tasks are kept by the vector tiles module itself (least recently used, weighed
   in bytes, the worker's share of the quality's `cachedMegabytes`): a task's source tile is no longer copied into the
-  module at each task. `basemap.worker.js` only draws the images of a raster layer's mask by vector tiles now, started
-  with the first such mask: `basemapWorkerUrl` and `VectorTilesOptions.workerUrl` name that worker alone, and
-  `VectorTilesOptions.workers` gives a `VectorTiles` task workers of its own. The first vector tile that fails is
-  reported by the page (once), whatever the failure; a download in flight when the vector tiles module traps is left
-  to end, its answer dropped, instead of being aborted. `decoder.worker.js` 19 → 25 KB gzip (the modules' glue moved
-  from `basemap.worker.js`), `isard_vector_tiles_bg.wasm` 247 → 263 KB gzip.
+  module at each task. `basemap.worker.js` is gone, and with it the options `basemapWorkerUrl` (Python's
+  `basemap_worker_url`) and `VectorTilesOptions.workerUrl`, and the package's `./basemap.worker.js` export: `workerUrl`
+  names the one worker. `VectorTilesOptions.workers` gives a `VectorTiles` task workers of its own. The first vector
+  tile that fails is reported by the page (once), whatever the failure; a download in flight when the vector tiles
+  module traps is left to end, its answer dropped, instead of being aborted. `decoder.worker.js` 19 → 25 KB gzip (the
+  modules' glue moved from `basemap.worker.js`), `isard_vector_tiles_bg.wasm` 247 → 263 KB gzip.
 
 - A pick at a point (`pickFeature`, `pick`, `'hoverfeature'`) answers what is drawn there: lines, circles and a
   network's edges are no longer drawn 8 pixels wider in the picking pass, so a point 4 pixels beside a thin line no
@@ -984,6 +984,30 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The vector tiles cut from one source tile are each shown as soon as they are ready: the worker runs their tasks one a
   turn of its event loop, not all of them before the first answer; and they are
   not labelled before a labels task has read the labels' glyphs, their labels then thrown away.
+- A raster layer masked by a vector tiles' layer (`mask: { vectorTiles, layer, filter }`) is cut by the engine: the
+  polygons are drawn into pages of their own over the ground's (`Ground::draw_mask`, `isard-engine`'s `vector_masks`),
+  the raster drawn through them. What changes: the edge is as sharp as the ground at any zoom; the raster's own tiles
+  are all fetched (none is left out for being wholly out of the mask) and it is not drawn where the vector tiles still
+  load; a raster in another grid can be masked so (it threw); a raster draped on a 3D layer is not cut there by it;
+  the other side of the same polygons loads nothing again; the vector tiles' credits are shown. The Canvas 2D drawing of
+  tiles in the basemap workers (`render`), `VectorTiles.tileLoader` and the wasm `setRasterSource`'s loader are gone.
+- A raster layer masked by another raster layer (`mask: { raster }`, with `range` and `encoding` for its altitudes) is
+  cut by the engine, on the web and natively alike: drawn into the ground's composed pages through the other layer's
+  tile there (wasm `setRasterDataMask`; `renderer::draping`'s `PageMask` and `MaskPages`, `compose_page.wgsl`). The page
+  no longer fetches both layers' tiles a second time, decodes the altitudes and cuts each tile on a canvas (the
+  TypeScript `decodeHeights` is gone: an encoding's weights are `relief::encodings::Encoding::weights`, read by the
+  CPU and the GPU). What changes: the masked layer's own tiles are all fetched (none is left out for being wholly out
+  of the mask); the other layer is read as the map loads it (its `minZoom`, its own mask, its tiles of the time shown),
+  and where it has no tile loaded the masked layer is not drawn; a raster in another grid, a COG included, can be
+  masked by a raster and mask one (it threw); a raster draped on a 3D layer is not cut there by a raster mask;
+  `setMask` with another raster loads no tile again.
+- Natively, a raster layer is draped on a 3D Tiles layer and on a model layer as in the page: `Engine::set_drape`
+  hands the drape to the layer itself (`Layer::set_drape`, said by the four layers a raster drapes on: 3D Tiles,
+  extrusions, a vector tiles layer's buildings, models), where it named each layer type, two of them in the page's
+  build only. Pictures of a raster draped on extrusions and on a 3D Tiles mesh compare wgpu and Metal.
+- `Drape` (what `setDrape` and the `drape` option take) is declared in Rust and generated with the other types: its
+  `faces` and `opacity` may be given `undefined`, and Python's `drape` keyword of `add_tiles3d` and `add_models` is
+  typed as the dictionary it takes.
 
 ### Added
 
@@ -1727,6 +1751,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A label's glyph packed at the top or left edge of the glyph atlas had its border smeared outwards (the sampler
   clamped at the edge read the glyph's own texels instead of the blank around it), thickening its halo by up to half
   a texel: the atlas keeps a blank row and column along those edges, as between its glyphs
+- A page of the ground with nothing under the vector layers drawn into it is cleared before they draw: it kept what its
+  place in the GPU's memory held before, a former tile's or a former style's drawing.
 
 ### Removed
 

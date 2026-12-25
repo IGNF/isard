@@ -9,7 +9,7 @@ authors.workspace = true
 repository.workspace = true
 description = "The archives module (isard_archives_bg.wasm): the tiles of PMTiles archives and MBTiles files read in place by isard-layers' xyz::archive, loaded with the first of them"
 
-# One WebAssembly file, built by scripts/build/build.ts and loaded by the page or a basemap worker with the first file
+# One WebAssembly file, built by scripts/build/build.ts and loaded by the page or a worker with the first file
 [lib]
 crate-type = ["cdylib"]
 

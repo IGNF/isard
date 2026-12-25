@@ -14,16 +14,13 @@ const isVector = (name: BasemapName): name is keyof typeof VECTOR_BASEMAPS => Ob
 /** The basemap and the hillshade of a map, replaced together */
 export class BasemapLayers {
   private readonly map: GeoMap;
-  /** URL of the vector basemaps' workers */
-  private readonly workerUrl: string | URL;
   private basemap: Layer | undefined;
   private hillshade: RasterLayer | undefined;
   /** The vector basemap, if any: its tiles' workers and its labels */
   private vector: { tiles: VectorTiles; labels: SymbolLayer } | undefined;
 
-  constructor(map: GeoMap, workerUrl: string | URL) {
+  constructor(map: GeoMap) {
     this.map = map;
-    this.workerUrl = workerUrl;
   }
 
   /** Removes the basemap and the hillshade, then adds the basemap `name` (none for 'none') */
@@ -39,7 +36,6 @@ export class BasemapLayers {
     if (isVector(name)) {
       const tiles = new VectorTiles(map, {
         style: VECTOR_BASEMAPS[name],
-        ...(this.workerUrl ? { workerUrl: this.workerUrl } : {}),
         // A backdrop, as the image of the style it was: its buildings flat in their color
         flatBuildings: true,
       });

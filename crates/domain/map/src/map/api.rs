@@ -526,7 +526,7 @@ pub struct GeoMapOptions {
     pub preset: Option<Page>,
     /// The folder isard's files are served from (its engine, `isard_webgpu_bg.wasm`, its modules, `isard_points_bg.wasm`,
     /// `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`, `isard_draco_bg.wasm`, `isard_ktx2_bg.wasm`,
-    /// `isard_collada_bg.wasm`, `isard_ifc_bg.wasm`, `isard_vector_tiles_bg.wasm`, `isard_archives_bg.wasm`, `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm`, `isard_grid_bg.wasm`, and its workers, `decoder.worker.js`, `basemap.worker.js`): one option for a bundler that moves them, the `…Url` options
+    /// `isard_collada_bg.wasm`, `isard_ifc_bg.wasm`, `isard_vector_tiles_bg.wasm`, `isard_archives_bg.wasm`, `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm`, `isard_grid_bg.wasm`, and its worker, `decoder.worker.js`): one option for a bundler that moves them, the `…Url` options
     /// below for each one. `isard/vite` sets it for the whole page; default next to the module
     #[api(ts = "string | URL")]
     pub assets_url: Option<Page>,
@@ -542,7 +542,7 @@ pub struct GeoMapOptions {
     /// the first tile or model
     #[api(ts = "string | URL")]
     pub tiles3d_wasm_url: Option<Page>,
-    /// Where the basemap workers load the vector tiles module from (`isard_vector_tiles_bg.wasm`: the vector tiles read, and
+    /// Where the workers load the vector tiles module from (`isard_vector_tiles_bg.wasm`: the vector tiles read, and
     /// those drawn as geometry, `vectorTiles().vectors()`, made ready for the GPU off the main thread), when a bundler
     /// does not resolve the default URL. Loaded with the first vector tile; without it, no vector tile is read. The archives
     /// module (`isard_archives_bg.wasm`: the tiles of `pmtiles://` and `mbtiles://` files) and the NITF module
@@ -553,16 +553,13 @@ pub struct GeoMapOptions {
     /// `map.readGrids`), when a bundler does not resolve the default URL. Loaded with the first file
     #[api(ts = "string | URL")]
     pub grid_wasm_url: Option<Page>,
-    /// Where to load the vector basemap worker from, when a bundler does not resolve the default URL
-    #[api(ts = "string | URL")]
-    pub basemap_worker_url: Option<Page>,
     /// Glyphs of the symbol layers: a URL with `{fontstack}` and `{range}` (MapLibre's glyph format; default
     /// OpenFreeMap's fonts, Noto Sans). A vector basemap's labels take the glyphs of its style
     pub glyphs: Option<String>,
     /// Workers decoding 3D Tiles and the model layers' files off the main thread: a count, or false to decode on the main
     /// thread (default: cores - 1, 1 to 4; without workers a model's file is decoded by the same jobs in the page, loaded
     /// with the first model). False (or 0) also decodes the PNG relief and reprojects the equirectangular rasters on the main thread,
-    /// else done by the vector basemap's workers
+    /// else done by the vector tiles' workers
     #[api(ts = "number | false")]
     pub workers: Option<Page>,
     /// Where to load the decoding worker from, when a bundler does not resolve the default URL

@@ -1,4 +1,4 @@
-//! The label candidates against the basemap workers' job they replaced (`tests/fixtures/label-candidates.json`, written
+//! The label candidates against the workers' job they replaced (`tests/fixtures/label-candidates.json`, written
 //! from that job, `worker/labels.ts`, by a script deleted with it): the same tiles of the
 //! `vector-3d` and `vector` examples with their styles, the glyph ranges the visual tests recorded measuring the texts
 //! along lines, and every label's text, place and style values (along lines, those whose text fits on its line, as

@@ -1,5 +1,5 @@
 //! A vector tile's geometry against its characterization (`tests/fixtures/vector-tile-geometry.json`, recorded once
-//! from the former cut, the basemap worker's TypeScript, and the former tessellation, which this task replaced, at main
+//! from the former cut, the worker's TypeScript, and the former tessellation, which this task replaced, at main
 //! 228724bc; the recorder's text is in the description of the pull request that ported the cut): every array the
 //! engine is given, its length, a hash of its bytes (FNV-1a, as
 //! `packages/typescript/test/decoding/vector-tile-geometry-fingerprint.ts` computes it) and its sum. Bit for bit: the

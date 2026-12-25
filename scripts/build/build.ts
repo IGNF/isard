@@ -103,7 +103,7 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     // https://github.com/wasm-bindgen/wasm-bindgen/pull/4909. "Experimental" means it may change between versions,
     // hence wasm-bindgen pinned (Cargo.toml): read its documentation again when raising it
     bindgen: ['--experimental-reset-state-function'],
-    why: 'the vector tiles downloaded through the Fetch port (HTTP alone, the files of tiles read by the archives module) and read, and those of `vectors()` styled, cut and made ready for the GPU in one call (isard-layers and isard-system, through bindings/vector-tiles), in the basemap workers, with the first tile',
+    why: 'the vector tiles downloaded through the Fetch port (HTTP alone, the files of tiles read by the archives module) and read, and those of `vectors()` styled, cut and made ready for the GPU in one call (isard-layers and isard-system, through bindings/vector-tiles), in the workers, with the first tile',
   },
   {
     name: 'isard_archives',
@@ -111,7 +111,7 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     cargo: ['-p', 'isard-bindings-archives'],
     // Its instance made again with a fresh memory after a trap (`cartography/module-beside.ts`), as the vector tiles module's
     bindgen: ['--experimental-reset-state-function'],
-    why: "the tiles of PMTiles archives and MBTiles files read in place (isard-layers' xyz::archive, through bindings/archives), in the page or a basemap worker, with the first of them",
+    why: "the tiles of PMTiles archives and MBTiles files read in place (isard-layers' xyz::archive, through bindings/archives), in the page or a worker, with the first of them",
   },
   {
     name: 'isard_regrid',
@@ -119,7 +119,7 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     cargo: ['-p', 'isard-bindings-regrid'],
     // Its instance made again with a fresh memory after a trap (`cartography/module-beside.ts`), as the archives module's
     bindgen: ['--experimental-reset-state-function'],
-    why: "the Web Mercator tiles of a vector source in another grid made from its tiles (isard-layers' vector_tiles::regrid, through bindings/regrid), in a basemap worker, with the first such tile",
+    why: "the Web Mercator tiles of a vector source in another grid made from its tiles (isard-layers' vector_tiles::regrid, through bindings/regrid), in a worker, with the first such tile",
   },
   {
     name: 'isard_nitf',
@@ -127,7 +127,7 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     cargo: ['-p', 'isard-bindings-nitf'],
     // Its instance made again with a fresh memory after a trap (`cartography/module-beside.ts`), as the archives module's
     bindgen: ['--experimental-reset-state-function'],
-    why: "the images of a NITF file and their tiles made from its blocks (isard-layers' xyz::nitf, through bindings/nitf), in the page or a basemap worker, with the first NITF file",
+    why: "the images of a NITF file and their tiles made from its blocks (isard-layers' xyz::nitf, through bindings/nitf), in the page or a worker, with the first NITF file",
   },
   {
     name: 'isard_military_symbols',
@@ -290,7 +290,6 @@ const bundle = async (entries: string[], outdir: string, options: { split?: bool
   } satisfies Partial<Bun.BuildConfig>;
   const workers = [
     join(root, pkg, 'src/workers/decoder.worker.ts'),
-    join(root, pkg, 'src/workers/basemap.worker.ts'),
     join(root, pkg, 'src/workers/decoder.page.ts'),
   ];
   // Workers on their own (a worker cannot share the page's chunks), entry points
@@ -349,8 +348,8 @@ const buildPackage = async (): Promise<void> => {
   // their modules leaving their declarations alone
   await bundle([], `${pkg}/dist`, { empty: false });
 
-  // The workers' tasks, each in its trade's `worker/` folder, and what the `render` remainder's worker shares
-  ['decoding/basemap', 'cartography/worker', 'city/worker'].forEach((folder) => {
+  // The workers' tasks, each in its trade's `worker/` folder
+  ['cartography/worker', 'city/worker'].forEach((folder) => {
     const workerModules = join(dist, folder);
 
     if (!existsSync(workerModules)) return;

@@ -18,6 +18,6 @@ describe('assetUrl', () => {
       'https://app.example.org/isard/isard_tiles3d_bg.wasm',
     );
     delete (globalThis as { isardAssetsUrl?: string }).isardAssetsUrl;
-    expect(String(assetUrl('basemap.worker.js', undefined))).toMatch(/\/basemap\.worker\.js$/);
+    expect(String(assetUrl('decoder.page.js', undefined))).toMatch(/\/decoder\.page\.js$/);
   });
 });

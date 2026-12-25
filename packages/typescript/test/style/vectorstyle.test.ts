@@ -2,8 +2,8 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { decode } from '../../src/data/mvt.ts';
-import { value } from '../../src/decoding/basemap/tiles.ts';
+import { VectorTile } from '@mapbox/vector-tile';
+import { PbfReader } from 'pbf';
 import {
   type Context,
   color,
@@ -16,17 +16,21 @@ import {
   styleRasters,
 } from '../../src/style/vectorstyle.ts';
 import { isRecord } from '../../src/util/guards.ts';
-import initVectorTiles from '../../src/wasm/isard_vector_tiles.js';
-
-// The tiles' reader, in the vector tiles module (built by `bun run build`)
-await initVectorTiles({
-  module_or_path: readFileSync(join(import.meta.dir, '../../src/wasm/isard_vector_tiles_bg.wasm')),
-});
 
 const ctx: Context = {
   zoom: 12,
   type: 'LineString',
   properties: { name: 'Seine', class: 'river', width: 4, rank: 2, empty: '' },
+};
+
+/** A style layer's property for a feature, `fallback` where it gives none; an array that is no expression is a literal
+ * (`text-font`, `line-dasharray`) */
+const value = (layer: StyleLayer, group: 'paint' | 'layout', key: string, at: Context, fallback: unknown) => {
+  const given = layer[group]?.[key];
+
+  if (given === undefined) return fallback;
+
+  return (Array.isArray(given) && !isExpression(given) ? given : evaluate(given, at)) ?? fallback;
 };
 
 describe('evaluate', () => {
@@ -365,8 +369,8 @@ describe(`the contract with MapLibre (tests/fixtures/maplibre-style.json, ${fixt
   test.each(fixture.styles.map((s) => [s.name, s] as const))("a style's values and filters: %s", (_, s) => {
     const style = JSON.parse(new TextDecoder().decode(gunzipped(s.style))) as { layers: StyleLayer[] };
     const layers = new Map(style.layers.map((l) => [l.id, l]));
-    const tile = decode(gunzipped(s.tile));
-    const feature = (layer: StyleLayer, index: number) => tile.get(layer['source-layer'] ?? '')?.features[index];
+    const { layers: read } = new VectorTile(new PbfReader(gunzipped(s.tile)));
+    const feature = (layer: StyleLayer, index: number) => read[layer['source-layer'] ?? '']?.feature(index);
     const differences: string[] = [];
 
     s.cases.forEach(([id, group, name, zoom, index, expected]) => {

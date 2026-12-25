@@ -116,6 +116,10 @@ macro_rules! delegate_state {
             fn drape(&self) -> Option<u32> {
                 self.$field.drape()
             }
+
+            fn set_drape(&mut self, drape: Option<isard_graphic_engine::renderer::overlay::DrapeStyle>) {
+                self.$field.set_drape(drape);
+            }
         }
     };
 }

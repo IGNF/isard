@@ -1,6 +1,6 @@
 //! The layer of the things placed in a vector basemap's tiles around the view (trees, street lamps, street furniture).
 //! It follows the camera: the tiles of the source's deepest level around the view, a task each (`run`, on the page's
-//! basemap workers or the application's threads, through the `Tasks` port), and from what they placed the instances of
+//! workers or the application's threads, through the `Tasks` port), and from what they placed the instances of
 //! each of its model layers: all of them near the ground under the camera, past it fewer and fewer by rank (a
 //! simplified model there when the kind has one), at most so many.
 

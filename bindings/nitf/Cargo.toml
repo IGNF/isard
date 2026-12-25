@@ -9,7 +9,7 @@ authors.workspace = true
 repository.workspace = true
 description = "The NITF module (isard_nitf_bg.wasm): the images of a NITF file as raster layers and their tiles made from its blocks by isard-layers' xyz::nitf, loaded with the first NITF file"
 
-# One WebAssembly file, built by scripts/build/build.ts and loaded by the page or a basemap worker with the first file
+# One WebAssembly file, built by scripts/build/build.ts and loaded by the page or a worker with the first file
 [lib]
 crate-type = ["cdylib"]
 

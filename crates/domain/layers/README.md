@@ -22,13 +22,13 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 
 | Module | |
 |---|---|
-| `vector_tiles::mvt` | a Mapbox Vector Tile (MVT 2.1) read into columns, the one reader of isard: the SDK's basemap workers through the vector tiles module (`isard_vector_tiles_bg.wasm`, `bindings/vector-tiles`), the native application and the LiDAR HD index alike |
+| `vector_tiles::mvt` | a Mapbox Vector Tile (MVT 2.1) read into columns, the one reader of isard: the SDK's workers through the vector tiles module (`isard_vector_tiles_bg.wasm`, `bindings/vector-tiles`), the native application and the LiDAR HD index alike |
 | `vector_tiles::styles` | the styles of a tile's features as `vectors()` draws them, style layer after style layer (its filter at the whole zooms the tile is drawn over, overzoom, the 3D buildings' places left out, the landmarks), for the workers and the native application alike |
 | `vector_tiles::cut` | a tile's styled features cut to the tile in Mercator: polygons ring by ring with their roofs, lines simplified, circles, backgrounds; past the source's deepest level from its tile there (overzoom, `vector_tiles::source`) |
 | `vector_tiles::mesh` | a cut tile made ready for the GPU: fills triangulated sublayer by sublayer, lines in pieces, buildings extruded (`city::extrusion`) |
 | `vector_tiles::source` | the source's tiles as the quadtree `graphic-engine::streaming` traverses (`VectorTileSource`: four children a tile down to the deepest level, content from the source's first level, a level's error its size over 724 pixels; a tile's key, level, column and row, those of `xyz::source`), `source_tile` (the source tile a tile is cut from), and a tile past the source's deepest level cut from its tile there (overzoom) |
 | `vector_tiles::pick` | a picked feature of a vector tile read alone from its source tile's MVT bytes, kept once per source tile on the engine's side (as MapLibre does): its properties, its style layer and source layer; no copy of the properties kept per tile |
-| `vector_tiles::prepare` | the task that prepares a tile for the engine in one call (read, styled, cut, made ready for the GPU): the basemap workers' and the native application's |
+| `vector_tiles::prepare` | the task that prepares a tile for the engine in one call (read, styled, cut, made ready for the GPU): the workers' and the native application's |
 | `vector_tiles::layer` | a layer's style as the application changed it, and what each change asks of its tiles (rules, styles, a new cut), and its tasks (`VectorTileTasks`: the `Tasks` host where its tiles are prepared, the style's versions, the tiles asked and restyled) |
 | `vector_tiles::rules` | the rules a vector layer draws its style layers by (`isard-data::style::layer::LayerRule`), and which of its lines glow at night (`is_street`) |
 | `vector_tiles::task` | a tile asked of the `Tasks` port (`isard-system`): its input, the style broadcast to the workers, and the one function the workers and the native threads run (`run`, `download_and_run` through `Fetch`) |
@@ -174,8 +174,7 @@ cannot tell from the rasterizers' difference: a fault that changes 13 pixels or 
 
 `tests/fixtures/mvt.json` holds what `@mapbox/vector-tile` (MapLibre GL JS's reader) reads of recorded tiles (Paris
 from OpenFreeMap and PLAN IGN, the Alps, the world, a German OGC API, the LiDAR HD index) and of small tiles written
-for the edges. It is made by `bun scripts/test/mvt-fixture.ts`, never by hand, and read by `tests/mvt.rs` and by the
-SDK's `packages/typescript/test/data/mvt.test.ts`. A malformed tile is isard's own rule: an error for the whole tile.
+for the edges. It is made by `bun scripts/test/mvt-fixture.ts`, never by hand, and read by `tests/mvt.rs`. A malformed tile is isard's own rule: an error for the whole tile.
 
 `tests/fixtures/maplibre-style.json` holds what `@maplibre/maplibre-gl-style-spec` (MapLibre GL JS's own evaluation)
 gives of expressions and filters written for the edges and of the values and filters of recorded styles (Liberty,

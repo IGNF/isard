@@ -270,35 +270,6 @@ impl TileLayer {
         &self.feature_tag_start
     }
 
-    /// The keys' and the string values' text
-    #[must_use]
-    pub fn text(&self) -> &str {
-        &self.text
-    }
-
-    /// Per key, its range of `text`, in ascending order
-    #[must_use]
-    pub fn key_text(&self) -> &[[u32; 2]] {
-        &self.key_text
-    }
-
-    /// Per value, what it is
-    #[must_use]
-    pub fn value_types(&self) -> &[ValueType] {
-        &self.value_types
-    }
-
-    /// Per value, its number (a boolean's 0 or 1, a string's 0)
-    #[must_use]
-    pub fn value_numbers(&self) -> &[f64] {
-        &self.value_numbers
-    }
-
-    /// Per value, a string's range of `text` (an empty one for a number or a boolean), in ascending order
-    #[must_use]
-    pub fn value_text(&self) -> &[[u32; 2]] {
-        &self.value_text
-    }
 }
 
 /// A feature of a layer: its place in the layer's columns

@@ -14,19 +14,22 @@ use isard_data::style::layer::{self, LayerRule, ZoomCurve, stops_of};
 use isard_engine::models::HeldModels;
 use isard_engine::tiles3d::tile_mesh;
 use isard_graphic_engine::renderer::collisions;
+use isard_graphic_engine::renderer::draping::{AltitudeRange, Cut, MaskPages, PageMask};
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::{Scene, SceneAnalyses, SceneImages, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;
-use isard_graphic_engine::renderer::ground::{Clock, Grid, Ground, Look};
+use isard_graphic_engine::renderer::ground::{Clock, Grid, Ground, GroundSource, Look, OVERLAID_SIDE};
 use isard_graphic_engine::renderer::images;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
+use isard_graphic_engine::renderer::overlay::{Drape, DrapeStyle};
+use isard_graphic_engine::renderer::pages::{Pool, Sample, Tile as GroundTile};
 use isard_graphic_engine::renderer::picking as pick;
 use isard_graphic_engine::renderer::projections::panorama::PanoramaImages;
 use isard_graphic_engine::renderer::projections::projectors::{ProjectorImage, SIDE};
 use isard_graphic_engine::renderer::projections::quads::QuadImage;
 use isard_graphic_engine::renderer::tiles::{ReadyTile, UploadedTile};
 use isard_graphic_engine::renderer::tiles3d::{
-    FINEST, Look as TileLook, Ordered, SplatsInto, Tile, TileDraws, TilesFrame,
+    DrapeLook, FINEST, Look as TileLook, Ordered, SplatsInto, Tile, TileDraws, TilesFrame,
 };
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
@@ -43,6 +46,7 @@ use isard_layers::imagery::projector::Projector;
 use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::labels::placement as symbols_core;
 use isard_layers::networks::layer::NetworkLayer;
+use isard_layers::relief::encodings::Encoding;
 use isard_layers::relief::kept::KeptAltitudes;
 use isard_layers::relief::terrain_levels;
 use isard_layers::vector_tiles::mesh as vector_tiles;
@@ -385,6 +389,42 @@ fn blocks() {
     compare(&renderer, &view, &lists, "blocks-alone");
     // `isard-wgpu`'s `blocks_clipped`: cut by `CITY_CLIP`, the blocks' pipelines the cut variant
     compare_cut(&renderer, (&view, &city_clip(&view)), &lists, "blocks_clipped");
+}
+
+/// `isard-wgpu`'s `blocks_draped`: a raster layer draped on the blocks' roofs, then on every face
+#[test]
+fn blocks_draped() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let mut layers = [layer(gpu, center, &grid(), 30.0), layer(gpu, center, &TOWER, 40.0)];
+    let camera = camera();
+    let view = camera.view();
+    let raster = raster(gpu, &view, &ReliefTops::default());
+    let frame = Frame {
+        drape: Some(raster.pages()),
+        ..frame(gpu, (&camera, &view))
+    };
+
+    gpu.release();
+    for (all_faces, name) in [(false, "blocks-draped-roofs"), (true, "blocks-draped")] {
+        for layer in &mut layers {
+            layer.drape = Some(DrapeStyle {
+                raster: 0,
+                all_faces,
+                opacity: 1.0,
+            });
+            layer.prepare(&frame);
+        }
+
+        let lists: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
+
+        compare(&renderer, &view, &lists, name);
+    }
 }
 
 /// A picture of `projections` as the native host gives it: its pixels and its size
@@ -899,20 +939,17 @@ fn vector_fills_over_a_raster(
     compare(&renderer, &view, &lists, name);
 }
 
+/// `isard-wgpu`'s two squares of a vector style, an orange one then a blue one over it
+const TWO_SQUARES: [Square; 2] = [
+    (0, ((-3000.0, 2000.0), 16000.0, 0.0, [0.95, 0.6, 0.1, 1.0])),
+    (1, ((5000.0, -4000.0), 14000.0, 0.0, [0.1, 0.4, 0.9, 1.0])),
+];
+
 /// `isard-wgpu`'s `vector_style_translucent`: a vector style at half its opacity as a whole, its pages drawn by a draw
 /// of the ground of their own over the raster's
 #[test]
 fn vector_style_translucent() {
-    vector_fills_over_a_raster(
-        &[
-            (0, ((-3000.0, 2000.0), 16000.0, 0.0, [0.95, 0.6, 0.1, 1.0])),
-            (1, ((5000.0, -4000.0), 14000.0, 0.0, [0.1, 0.4, 0.9, 1.0])),
-        ],
-        10.0,
-        (19, 1.0),
-        (0, 0.5),
-        "vector-style-translucent",
-    );
+    vector_fills_over_a_raster(&TWO_SQUARES, 10.0, (19, 1.0), (0, 0.5), "vector-style-translucent");
 }
 
 /// `isard-wgpu`'s `vector_style_raster_between`: a style's background drawn under a half opaque raster layer of few
@@ -1287,6 +1324,209 @@ fn raster_layers_over_relief() {
         let list = ground.list(index, &ground_view(&view));
         let mut lists = ground.compositions(index);
 
+        lists.push((&list, &ground));
+        compare(&renderer, &view, &lists, name);
+    }
+}
+
+/// A raster source cut by a mask of data: its tiles, and the tiles of the source that cuts it
+struct Masked {
+    tiles: RasterTiles,
+    mask: MaskPages,
+}
+
+/// Either source of `masked_raster_layer_over_relief`'s group
+enum Source {
+    Whole(RasterTiles),
+    Masked(Masked),
+}
+
+impl Source {
+    fn tiles(&self) -> &RasterTiles {
+        match self {
+            Self::Whole(tiles) | Self::Masked(Masked { tiles, .. }) => tiles,
+        }
+    }
+
+    fn tiles_mut(&mut self) -> &mut RasterTiles {
+        match self {
+            Self::Whole(tiles) | Self::Masked(Masked { tiles, .. }) => tiles,
+        }
+    }
+}
+
+impl GroundSource for Source {
+    fn pool(&self) -> &Pool {
+        GroundSource::pool(self.tiles())
+    }
+
+    fn max_z(&self) -> u8 {
+        GroundSource::max_z(self.tiles())
+    }
+
+    fn tiles(&self) -> &[GroundTile] {
+        GroundSource::tiles(self.tiles())
+    }
+
+    fn look(&self) -> Look {
+        GroundSource::look(self.tiles())
+    }
+
+    fn sample(&mut self, tile: GroundTile, clock: Clock) -> Sample {
+        GroundSource::sample(self.tiles_mut(), tile, clock)
+    }
+
+    fn heights(&mut self, tile: GroundTile, frame: u64) -> [f32; 4] {
+        GroundSource::heights(self.tiles_mut(), tile, frame)
+    }
+
+    fn masked(&self) -> bool {
+        matches!(self, Self::Masked(_))
+    }
+
+    fn mask(&self, tile: GroundTile) -> Option<PageMask> {
+        match self {
+            Self::Whole(_) => None,
+            Self::Masked(masked) => masked.mask.over(tile),
+        }
+    }
+}
+
+/// `isard-wgpu`'s `masked_raster_layer_over_relief`: a grey layer over a layer in colors on the hill's relief, cut by
+/// the layer under it where its colors, read as Terrarium altitudes, are below sea level
+/// (`renderer::draping::PageMask`)
+#[test]
+fn masked_raster_layer_over_relief() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut camera = Camera::new(CENTER.0, CENTER.1, 10.0);
+
+    camera.set_max_pitch(70.0);
+    camera.set_view(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let mut relief = Source::Whole(relief(gpu, &mut camera));
+    let view = camera.view();
+    let tops = ReliefTops::new(relief.tiles().kept_altitudes().expect("altitudes").tops(1.0));
+    let colors = raster_to(gpu, &view, &tops, 19);
+    let mut grey = raster_to(gpu, &view, &tops, 8);
+
+    grey.look.saturation = 0.0;
+
+    let above_sea = Cut {
+        outside: false,
+        altitudes: Some(AltitudeRange {
+            weights: Encoding::Terrarium.weights().map(|weight| weight as f32),
+            range: [0.0, 30000.0],
+        }),
+    };
+    let mask = MaskPages::of(GroundSource::pool(&colors), above_sea);
+    let mut sources = [Source::Whole(colors), Source::Masked(Masked { tiles: grey, mask })];
+    let mut group: Vec<&mut Source> = sources.iter_mut().collect();
+    let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
+    let clock = Clock {
+        frame: LOADING_FRAMES + 1,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+    let index = ground
+        .draw(
+            gpu,
+            &ground_view(&view),
+            &mut group,
+            Some((&mut relief, 1.0)),
+            clock,
+            None,
+            None,
+        )
+        .expect("tiles to draw");
+
+    ground.upload(gpu);
+
+    let list = ground.list(index, &ground_view(&view));
+    let mut lists = ground.compositions(index);
+
+    lists.push((&list, &ground));
+    compare(&renderer, &view, &lists, "masked-raster-layer-over-relief");
+}
+
+/// `isard-wgpu`'s `raster_vector_mask`: a raster layer cut by a vector layer's polygons, drawn into pages of their own
+/// (`Ground::draw_mask`), the raster shown in them, then outside them
+#[test]
+fn raster_vector_mask() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut layer = VectorLayer::new(gpu);
+
+    layer.set_rules(vec![
+        LayerRule::new(layer::Kind::Fill),
+        LayerRule::new(layer::Kind::Fill),
+    ]);
+
+    let tile = vector_tile_content(&layer, gpu, mercator_center(), (&TWO_SQUARES, &[]));
+
+    show_vector_tiles(&mut layer, vec![tile]);
+
+    let mut camera = camera();
+
+    camera.set_view(CENTER.0, CENTER.1, 11.0, 0.0, 0.0);
+
+    let view = camera.view();
+    let clock = Clock {
+        frame: LOADING_FRAMES + 1,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+
+    for (outside, name) in [(false, "raster-vector-mask"), (true, "raster-vector-mask-outside")] {
+        let tiles = raster_to(gpu, &view, &ReliefTops::default(), 19);
+        let mut asked = GroundSource::tiles(&tiles).to_vec();
+
+        asked.sort_unstable();
+
+        let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
+        let overlaid = layer
+            .overlaid(camera.zoom, camera.bearing)
+            .expect("its tiles over the ground");
+        let drawn = ground
+            .draw_mask(gpu, OVERLAID_SIDE, &asked, &overlaid, clock.frame)
+            .expect("pages for the mask");
+        let pages = ground.pages(drawn).expect("the mask's pages");
+        let mask = MaskPages::of(
+            pages.pool(),
+            Cut {
+                outside,
+                altitudes: None,
+            },
+        );
+
+        layer.take_pages(Some(pages));
+
+        let mut masked = Source::Masked(Masked { tiles, mask });
+        let index = ground
+            .draw(gpu, &ground_view(&view), &mut [&mut masked], None, clock, None, None)
+            .expect("tiles to draw");
+        let frame = frame(gpu, (&camera, &view));
+
+        gpu.release();
+        if layer.prepare(&frame) {
+            layer.finish(&frame);
+        }
+        ground.upload(gpu);
+
+        let list = ground.list(index, &ground_view(&view));
+        let mut lists = pages_lists(&ground, drawn, &layer);
+
+        lists.extend(ground.compositions(index));
         lists.push((&list, &ground));
         compare(&renderer, &view, &lists, name);
     }
@@ -1956,14 +2196,20 @@ fn models() {
 /// the scene's 3D Tiles draws (`isard_graphic_engine::renderer::tiles3d`), its mesh made as `isard-wgpu`'s layer makes it
 #[test]
 fn tiles3d() {
-    tileset_picture("tiles3d", false);
+    tileset_picture("tiles3d", false, false);
 }
 
 /// `isard-wgpu`'s `tiles3d_clipped`: the tile cut by `TILESET_CLIP`, its sections filled, the meshes' pipelines the cut
 /// variant (`CLIPPED` 1)
 #[test]
 fn tiles3d_clipped() {
-    tileset_picture("tiles3d_clipped", true);
+    tileset_picture("tiles3d_clipped", true, false);
+}
+
+/// `isard-wgpu`'s `tiles3d_draped`: the tests' raster layer draped on every face of the tileset's mesh
+#[test]
+fn tiles3d_draped() {
+    tileset_picture("tiles3d_draped", false, true);
 }
 
 /// The model's tile drawn by Metal from the scene's list, cut by `TILESET_CLIP` when `clip`, compared with wgpu's
@@ -1977,7 +2223,12 @@ fn root_tile(json: &[u8], url: &str) -> isard_layers::city::tiles3d::tileset::Ti
     tiles.swap_remove(0)
 }
 
-fn tileset_picture(name: &str, clip: bool) {
+/// How far round the scenes' center the tileset's drape's page table reaches (Mercator; some 100 metres): past its mesh
+const TILESET_REACH: f64 = 4e-6;
+
+/// `isard-wgpu`'s `tileset_picture`: the model's tileset from the scene's 3D Tiles draws, cut by `TILESET_CLIP` when
+/// `clip`, the tests' raster layer on every face of its mesh when `draped`, compared with wgpu's picture `name`
+fn tileset_picture(name: &str, clip: bool, draped: bool) {
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
 
@@ -2008,14 +2259,27 @@ fn tileset_picture(name: &str, clip: bool) {
 
     let view = camera.view();
     let mut draws = TileDraws::default();
+    // The raster draped on the mesh: its page table over the tile, as the layer builds it over the tile's volume
+    let raster = raster(gpu, &view, &ReliefTops::default());
+    let source = raster.pages();
+    let mut table = Drape::default();
+
+    if draped {
+        // The tileset stands at the scenes' center
+        let center = mercator_center();
+        let reach = DVec2::splat(TILESET_REACH);
+
+        table.update(gpu, (center - reach, center + reach), source);
+    }
+
     let ordered = Ordered {
         tile: 0,
         reference: FINEST,
         content: &tile,
         fade: 1.0,
         place: isard_engine::tiles3d::tile_place(&view, tile.mesh.anchor),
-        drape: None,
-        page: None,
+        drape: isard_engine::tiles3d::tile_drape(&table, tile.mesh.anchor),
+        page: table.texture().map(isard_rhi::memory::Table::object),
     };
     let look = TileLook {
         color: None,
@@ -2023,7 +2287,11 @@ fn tileset_picture(name: &str, clip: bool) {
         facades: false,
         point_size: 2.0,
         colored: false,
-        drape: None,
+        drape: draped.then(|| DrapeLook {
+            strength: source.strength,
+            all_faces: true,
+            pool: source.pool.image().object(),
+        }),
     };
 
     draws.prepare((gpu, &tiles_frame()), std::iter::once(ordered), &look);

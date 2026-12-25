@@ -237,7 +237,7 @@ The task downloads its own data, in the worker, through the `Fetch` port, so tha
 thread. The `Tasks` contract stays "input bytes give output bytes", the type being the host's (one host per kind
 and layer), with one optional field: an affinity
 key (for a vector tile, the source tile), so that the tasks of one source tile go to the same worker and keep its
-cache of decoded tiles. On the web, the one `Tasks` host is `isard_system::web::tasks::WebTasks` (slice 27.2a): built with its task's name, it hands each task to the page's pool (`decoding/task-pool.ts`), whose one worker script loads the module of that name; one protocol (`decoding/tasks.ts`: `start`, `cancel`, `forget`, `broadcast`, a result in 8-byte words), MapLibre's form. The pool sends the tasks of one key to the same worker; the vector tiles keep their own TS host (`cartography/vectortiles/companions.ts`) until slice 27.2b moves them onto it; natively the key is ignored. Request limits, priorities and cancellation belong to `streaming`, not to `Tasks`.
+cache of decoded tiles. On the web, the one `Tasks` host is `isard_system::web::tasks::WebTasks` (slice 27.2a): built with its task's name, it hands each task to the page's pool (`decoding/task-pool.ts`), whose one worker script loads the module of that name; one protocol (`decoding/tasks.ts`: `start`, `cancel`, `forget`, `broadcast`, a result in 8-byte words), MapLibre's form. The pool sends the tasks of one key to the same worker; natively the key is ignored. Request limits, priorities and cancellation belong to `streaming`, not to `Tasks`.
 
 **The decoded tiles a worker keeps** are its own: a least recently used cache weighed in bytes, per source tile, in
 the task of `vector_tiles` (the LRU type of `streaming`). It has one owner and costs no message; the overzoomed tiles
@@ -250,8 +250,7 @@ labels through the same function on `isard-system::native`. The source tiles a w
 module's since slice 27.2b (`isard_layers::vector_tiles::source_tiles`, a least recently used cache weighed in bytes;
 `bindings/vector-tiles`' `source` shares a tile's download among the tasks asking for it and aborts it with the last
 of them): the `vectors` and `place` tasks are one call of the module each, run by the one task worker on a pool of
-their own. The TypeScript cache (`decoding/basemap/tiles.ts`) is left to the `render` remainder alone (the images of
-a raster layer's mask, deleted by slice 15.4), and the images of a style's
+their own. The images of a style's
 raster sources keep their TypeScript fetch until they go through the `ImageDecode` port (slice 15; through the
 module, a request cost 11 to 13 µs more: the port's browser side hands the response's `Blob` to `createImageBitmap`,
 as the engine's raster tiles do since slice 12); its retries go to
