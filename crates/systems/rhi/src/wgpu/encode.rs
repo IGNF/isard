@@ -282,6 +282,8 @@ impl Pipelines for WgpuPipelines {
                     format: match *color {
                         ColorFormat::Frame => self.frame,
                         ColorFormat::Rgba8 => RGBA8,
+                        ColorFormat::Bgra8 => wgpu::TextureFormat::Bgra8Unorm,
+                        ColorFormat::Rgba16Float => wgpu::TextureFormat::Rgba16Float,
                         ColorFormat::Target(format) => target_format(format),
                     },
                     blend: blend(step.blend),

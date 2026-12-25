@@ -20,6 +20,8 @@ mod scene;
 mod tactical;
 mod target;
 mod vectors;
+#[cfg(target_vendor = "apple")]
+mod window;
 
 use controls::Controls;
 use isard_layers::xyz::native::{Images, set_images, set_network};

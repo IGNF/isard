@@ -82,6 +82,8 @@ impl Pipelines for MetalPipelines {
             .map(|color| match *color {
                 ColorFormat::Frame => self.frame,
                 ColorFormat::Rgba8 => COLOR,
+                ColorFormat::Bgra8 => MTLPixelFormat::BGRA8Unorm,
+                ColorFormat::Rgba16Float => MTLPixelFormat::RGBA16Float,
                 ColorFormat::Target(format) => pixel_format(format),
             })
             .collect();
