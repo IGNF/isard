@@ -116,6 +116,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   options (`data`, `sidc` and the `symbol` fields as MapLibre expressions, `size`, `height`, `overlap`) and draws the
   points with isard's own symbols (`defense::symbols::DrawnSymbols`) through the page's `SymbolImages`, on wgpu and on
   Metal.
+- Military symbols drawn in Rust, without milsymbol: `isard_layers::defense::symbols::image(sidc, size, fields)` gives a
+  symbol of MIL-STD-2525 or APP-6 as an image (RGBA and its anchor) from its code, natively and, through the new
+  module `isard_military_symbols_bg.wasm` (`symbolImage`), in a browser. The frames, icons and modifiers are tables
+  written from milsymbol (MIT) by `scripts/dev/military-symbols.ts`, the icons' letters Arimo's outlines, the
+  rasterizer `tiny-skia`. First increment: MIL-STD-2525C's letter codes and MIL-STD-2525D and APP-6D's 20-digit
+  codes of the units, equipment, installations, air, sea and subsurface symbols, their affiliations, the present and
+  planned statuses, the echelons, headquarters, task force, feint and mobility, and the text fields around the frame
+  (designation, higher formation, date and time, quantity…: milsymbol's options, the image widened as milsymbol's).
+  Checked against milsymbol's rendering of 503 codes, 16 of them with fields. The SDK's
+  `addMilitarySymbols` still asks milsymbol: the module is not connected yet.
 
 ### Changed
 
@@ -957,6 +967,37 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `Drape` (what `setDrape` and the `drape` option take) is declared in Rust and generated with the other types: its
   `faces` and `opacity` may be given `undefined`, and Python's `drape` keyword of `add_tiles3d` and `add_models` is
   typed as the dictionary it takes.
+- A vector basemap's fills and lines no longer wait for the style's sprites: its tiles are asked at once, its labels
+  given to the layer once their icons are loaded and brought by a labels task of each tile, without cutting it again
+  (as MapLibre asks its tiles before the sprite is in). Only the tiles that show a pattern wait for the sprites. The
+  map is not idle until the labels are there. The same natively.
+- A style's `raster` layer out of its zoom range (OpenFreeMap Liberty's hillshade, zoom 0 to 7, over a city) loads no
+  tile: `vectors()` adds it to the map the first time the zoom shows it.
+- The vector tiles cut from one source tile are each shown as soon as they are ready: the worker runs their tasks one a
+  turn of its event loop, not all of them before the first answer; and they are
+  not labelled before a labels task has read the labels' glyphs, their labels then thrown away.
+- `setQuality`, `getQuality` and `setTargetFrameRate` declared in Rust and generated (`map.api.ts`, Python's
+  `get_quality`, `set_quality`, `set_target_frame_rate` added); the quality's levels and 'auto' stepping down are
+  `isard_graphic_engine::streaming::quality`, kept by the map module's `MapModel` (`map/quality.ts` removed). The
+  frame loop asks the map module once a frame whatever the quality (before: only under 'auto').
+- `setProjection` declared as a setting (`projection` moved from `GeoMapOptions` to `GeoMapSettings`, same flattened
+  field): one engine call `setProjection(globe, plane)` in place of `setGlobe` and `setPlane`, sent with the other
+  declared settings once the map adopts a new engine.
+- `pickSurface` declared in Rust and generated: a map method's result can be made by a converter (`convert`, from
+  `map/readings.ts`).
+- A followed WFS (`followWfs`): its defaults (the Géoplateforme, level 15, 5000 features, 64 tiles kept) and whether
+  the layer's features are to be set again are the engine's follow's (`isard_layers::feature_layers::follow`); the
+  engine's `addFollow` takes undefined for a default, `followShown` gives undefined while the layer has its tiles.
+- Lint: a public method of `GeoMap` (`map.ts`) outside the list of `scripts/lint/map-surface.ts` fails (decision D2).
+- A COLLADA model runs in one call of the COLLADA module in the decoding workers (slice 27.2d), as natively
+  (`city::models::file::decode_collada`, one implementation): the module downloads its textures through the `Fetch`
+  port, side by side (each at the URL the page gave for its path, else next to the document; one that fails is left
+  out, its material taking its color), decodes the document and decodes its images by `createImageBitmap` in the
+  worker (before: by the page, one after the other, on the main thread); a texture that does not decode is null,
+  said in the console. The document itself is still downloaded by the worker while the module loads. The module's
+  exports `colladaImages` and `decodeCollada` become `runColladaTask` (internal). A model layer's task is now named
+  by its file's format (`glb`, `collada`, `ifc`, `ModelFormat::name`) and its input is the file's URL: the worker
+  picks the module from the name, and `readModelInput` is gone.
 
 ### Added
 
@@ -1563,13 +1604,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A page of the ground with nothing under the vector layers drawn into it is cleared before they draw: it kept what its
   place in the GPU's memory held before, a former tile's or a former style's drawing.
 
-- A vector basemap's labels (`VectorTiles.labels`) come with the tiles of the vector layer of the same tiles that draws
-  its fills and lines (`vectors()`), as MapLibre's layers share their source's tiles: each tile is asked of the workers
-  and cut once, where a second engine layer asked for every tile again for its labels alone (`models` 68 tasks for its
-  first image, now 36; `buildings` 24, now 13; `vector-3d` 25, now 13). The tiles' tasks wait for the labels'
-  sprites, as MapLibre's tiles wait for their glyphs and icons. Without such a vector layer (labels alone, or added
-  before it, or that layer removed), the labels keep a layer of tiles of their own.
-
 - The camera a map starts with is no longer a move: the first frame counted as one, so the vector tiles' requests
   waited the camera still (`MOVING_MS`, 100 ms) at the map's start, and for ever under a clock that does not go on (the visual
   tests' frozen cases: `models` drew no ground under its vector basemap).
@@ -1700,6 +1734,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A label's glyph packed at the top or left edge of the glyph atlas had its border smeared outwards (the sampler
   clamped at the edge read the glyph's own texels instead of the blank around it), thickening its halo by up to half
   a texel: the atlas keeps a blank row and column along those edges, as between its glyphs
+- A vector basemap's labels (`VectorTiles.labels`) come with the tiles of the vector layer of the same tiles that draws
+  its fills and lines (`vectors()`), as MapLibre's layers share their source's tiles: each tile is asked of the workers
+  and cut once, where a second engine layer asked for every tile again for its labels alone (`models` 68 tasks for its
+  first image, now 36; `buildings` 24, now 13; `vector-3d` 25, now 13). The tiles' tasks wait for the labels'
+  sprites; they no longer wait for their labels' glyphs: a tile whose fonts are still downloading is drawn at once and
+  a labels task of its tile brings its labels (first basemap image on Fast 4G: `basic` 4.82 s, now 4.08 s as on main;
+  `buildings`' basemap whole at 7.67 s, now 5.48 s, main 5.74 s), and a task's glyph ranges download side by side, not
+  one after the other. Without such a vector layer (labels alone, or added
+  before it, or that layer removed), the labels keep a layer of tiles of their own.
 
 ### Removed
 

@@ -15,6 +15,7 @@ pub mod update;
 
 use crate::time::clock::Clock;
 use crate::time::sun::Sun;
+use isard_graphic_engine::streaming::quality::{MapQuality, Quality};
 use layers::Layers;
 
 /// The map: its layers (`T`: what its host holds of each), its clock, the sun set
@@ -25,6 +26,8 @@ pub struct Map<T> {
     pub clock: Clock,
     /// The sun casting shadows (`setSun`); none without
     pub sun: Option<Sun>,
+    /// What it draws less of on a device that cannot keep up (`setQuality`); `High` until its application says
+    pub quality: MapQuality,
 }
 
 impl<T> Map<T> {
@@ -35,6 +38,7 @@ impl<T> Map<T> {
             layers: Layers::default(),
             clock: Clock::new(time),
             sun: None,
+            quality: MapQuality::new(Some(Quality::High)),
         }
     }
 

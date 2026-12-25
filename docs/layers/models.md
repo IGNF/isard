@@ -203,7 +203,8 @@ scales, instanced nodes), in metres (its `unit`) and turned from its up axis (`Z
 its materials' diffuse colors, transparencies and textures, fetched next to the document. Lights, cameras, animations
 and skins are left out. The document is read in Rust (`isard_graphic_engine::formats::collada`) off the page's
 thread, in the decoding workers by the COLLADA module (`isard_collada_bg.wasm`, loaded with the first COLLADA
-model; natively on a thread), as the glTF files are. Its bytes given as `data` are read the same, its textures then
+model, while the document downloads; it downloads the textures and decodes their images there too; natively on a
+thread), as the glTF files are. Its bytes given as `data` are read the same, its textures then
 given by `images`, their bytes by their paths as the document writes them:
 
 ```ts

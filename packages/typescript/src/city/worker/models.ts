@@ -1,76 +1,49 @@
 /**
- * A model layer's file as a task worker runs it (`decoding/task-runner.ts`): a glTF binary downloaded, read and its
- * images prepared in one call of the 3D Tiles module (`city/worker/tiles3d.ts`), a COLLADA document by the COLLADA module, an IFC file by web-ifc and the IFC module (`city/worker/ifc.ts`);
- * each a mesh in words (`Mesh::to_words`), as the threads hand a model over natively.
+ * A model layer's file as a task worker runs it (`decoding/task-runner.ts`), by the task's name, its format: a glTF
+ * binary in one call of the 3D Tiles module (`city/worker/tiles3d.ts`), a COLLADA document in one call of the COLLADA
+ * module, an IFC file by web-ifc and the IFC module (`city/worker/ifc.ts`); each a mesh in words (`Mesh::to_words`), as
+ * the threads hand a model over natively. The task's input is the file's URL. The file is downloaded while its module
+ * loads (a map's first model is its module's first task: downloaded after it, the model would wait for both, one after
+ * the other).
  */
 
 import { type Answer, moduleReady, type Running } from '../../decoding/task-modules.ts';
-import { type ModelGiven, readModelInput, WEB_IFC } from '../../decoding/tasks.ts';
-import { fetchOk, request } from '../../util/fetch.ts';
-import initCollada, { colladaImages, decodeCollada } from '../../wasm/isard_collada.js';
-import { runIfc } from './ifc.ts';
+import { type ModelGiven, modelUrl } from '../../decoding/tasks.ts';
+import { fetchOk } from '../../util/fetch.ts';
+import initCollada, * as colladaModule from '../../wasm/isard_collada.js';
 import { runModelInModules, tiles3dReady } from './tiles3d.ts';
 
 /** A model's request: at rest, urgent (Fetch Priority: not yet in TypeScript's lib) */
 const urgent = (signal: AbortSignal): RequestInit & { priority: 'high' } => ({ signal, priority: 'high' });
 
-/** A COLLADA document's place: none, its layer places it */
-const IDENTITY = Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+/** A model's file at the URL `input` names, downloaded while module `ready` loads */
+const downloaded = async (input: Uint8Array, signal: AbortSignal, ready: () => Promise<unknown>) => {
+  const [response] = await Promise.all([fetchOk(modelUrl(input), urgent(signal)), ready()]);
 
-/**
- * A model layer's glTF binary (`input`: its format and URL) by the 3D Tiles module, downloaded while the module loads
- * (a map's first model is the module's first task: downloaded after it, the model would wait for both, one after the
- * other): its words and images transferred
- */
-const runGlb = async (input: Uint8Array, url: string, { signal }: Running): Promise<Answer> => {
-  const [response] = await Promise.all([fetchOk(url, urgent(signal)), tiles3dReady()]);
-  const content = new Uint8Array(await response.arrayBuffer());
+  return new Uint8Array(await response.arrayBuffer());
+};
+
+/** A model layer's glTF binary by the 3D Tiles module: its words and images transferred */
+export const runGlb = async (input: Uint8Array, { signal }: Running): Promise<Answer> => {
+  const content = await downloaded(input, signal, tiles3dReady);
   const { words, images, transfer } = await runModelInModules(input, content);
 
-  return [{ task: 'model', words, attached: images }, transfer];
+  return [{ task: 'glb', words, attached: images }, transfer];
 };
 
 /**
- * A COLLADA document (`addModels({ format: 'collada' })`) decoded by the COLLADA module (loaded with the first one,
- * compiled while the document downloads) into a mesh in words. Its textures are those the page gave (`images`), else
- * fetched next to it; one that fails is left empty (its material takes its color). An abort while they download fails
- * the task
+ * A COLLADA document (`addModels({ format: 'collada' })`) by the COLLADA module, which downloads its textures (those
+ * the page gave, `images`, else next to it; one that fails left empty, its material taking its color), decodes it and
+ * its images: its words and images transferred. An abort while its textures download fails the task
  */
-const runCollada = async (url: string, images: Record<string, string>, { signal }: Running): Promise<Answer> => {
-  const colladaReady = () => moduleReady('collada', initCollada);
-
-  colladaReady().catch(() => undefined);
-
-  const init = urgent(signal);
-  const document = new Uint8Array(await (await fetchOk(url, init)).arrayBuffer());
-
-  await colladaReady();
-
-  const paths = colladaImages(document);
-  const textures = await Promise.all(
-    paths.map(async (path) => {
-      // A path that does not resolve (against a `blob:` document's URL) fails as a request that fails
-      const response = await Promise.resolve()
-        .then(() => request(images[path] ?? new URL(path, url), init))
-        .catch(() => undefined);
-
-      return response?.ok ? new Uint8Array(await response.arrayBuffer()) : new Uint8Array();
-    }),
+export const runCollada = async (input: Uint8Array, given: ModelGiven, { signal }: Running): Promise<Answer> => {
+  const content = await downloaded(input, signal, () => moduleReady('collada', initCollada, colladaModule));
+  const { words, images, transfer } = await colladaModule.runColladaTask(
+    modelUrl(input),
+    content,
+    given.images ?? {},
+    signal,
   );
 
-  signal.throwIfAborted();
-
-  const words = decodeCollada(document, paths, textures, IDENTITY);
-
-  return [{ task: 'model', words }, [words.buffer]];
-};
-
-/** A model task, by its file's format; `given`: what the page gives with that file */
-export const runModel = (input: Uint8Array, given: ModelGiven, running: Running): Promise<Answer> => {
-  const { format, url } = readModelInput(input);
-
-  if (format === 'collada') return runCollada(url, given.images ?? {}, running);
-  if (format === 'ifc') return runIfc(url, given.webIfc ?? WEB_IFC, running);
-
-  return runGlb(input, url, running);
+  return [{ task: 'collada', words, attached: images }, transfer];
 };

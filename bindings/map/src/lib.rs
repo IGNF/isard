@@ -14,6 +14,7 @@
 mod basemaps;
 mod geoplateforme;
 mod map;
+mod quality;
 mod template;
 mod time;
 mod widgets;

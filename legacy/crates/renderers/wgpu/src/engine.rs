@@ -321,9 +321,9 @@ impl Engine {
     }
 
     /// Follows a WFS as the camera moves (`followWfs`, `isard_layers::feature_layers::follow`): the features of type
-    /// `type_name` at `url` (a WFS 2.0 with GeoJSON output), in `srs_name` (undefined: EPSG:4326), `count` at most a
-    /// tile, `params` added to each request (name, value, name, value…), by tiles of level `zoom`, `kept` tiles kept
-    /// out of view. Its id, for `updateFollow`
+    /// `type_name` at `url` (a WFS 2.0 with GeoJSON output; undefined: the Géoplateforme's), in `srs_name` (undefined:
+    /// EPSG:4326), `count` at most a tile, `params` added to each request (name, value, name, value…), by tiles of level
+    /// `zoom`, `kept` tiles kept out of view (undefined: the follow's defaults). Its id, for `updateFollow`
     #[wasm_bindgen(js_name = addFollow)]
     #[expect(
         clippy::too_many_arguments,
@@ -331,27 +331,30 @@ impl Engine {
     )]
     pub fn add_follow(
         &mut self,
-        url: String,
+        url: Option<String>,
         type_name: String,
         srs_name: Option<String>,
-        count: u32,
+        count: Option<u32>,
         params: Vec<String>,
-        zoom: u8,
-        kept: u32,
+        zoom: Option<u8>,
+        kept: Option<u32>,
     ) -> u32 {
+        use isard_layers::feature_layers::{follow, sources::wfs};
+
         let mut values = params.into_iter();
         let params = std::iter::from_fn(|| Some((values.next()?, values.next()?))).collect();
-        let request = isard_layers::feature_layers::sources::wfs::GetFeature {
-            url,
+        let request = wfs::GetFeature {
+            url: url.unwrap_or_else(|| wfs::GEOPLATEFORME.to_owned()),
             type_name,
             bounds: [0.0; 4],
             srs_name,
-            count,
+            count: count.unwrap_or(follow::COUNT),
             start: 0,
             params,
         };
+        let kept = kept.map_or(follow::KEPT, |kept| kept as usize);
 
-        self.map.add_follow(request, zoom, kept as usize)
+        self.map.add_follow(request, zoom.unwrap_or(follow::ZOOM), kept)
     }
 
     /// Brings follow `id`'s tiles to the view of the last frame: what the page downloads, cancels and drops; undefined
@@ -370,11 +373,11 @@ impl Engine {
         })
     }
 
-    /// Follow `id`'s tiles the view shows, loaded (their nodes): those whose features the layer draws
-    #[must_use]
+    /// Follow `id`'s tiles the view shows, loaded (their nodes): those whose features the layer draws; undefined while
+    /// the layer has them already (no other tile shown, no tile's features arrived or dropped since the last call)
     #[wasm_bindgen(js_name = followShown)]
-    pub fn follow_shown(&self, id: u32) -> Vec<u32> {
-        self.map.follow_shown(id).to_vec()
+    pub fn follow_shown(&mut self, id: u32) -> Option<Vec<u32>> {
+        self.map.follow_shown(id)
     }
 
     /// Follow `id`'s tile `node` answered: arrived (`arrived`), or failed (asked again after a pause). True when it

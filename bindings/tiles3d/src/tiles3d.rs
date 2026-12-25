@@ -16,7 +16,6 @@
 #[cfg(feature = "ktx2")]
 use isard_graphic_engine::formats::ktx2;
 use isard_graphic_engine::formats::{draco, gltf, texture};
-use isard_layers::city::models::file::ModelFormat;
 use isard_layers::city::tiles3d::task::{self, Loaded, Tiles3dTask};
 use isard_system::web::images;
 use isard_system::web::{Browser, rules};
@@ -92,14 +91,14 @@ pub fn run_tiles3d_task(
     future_to_promise(run(task, formats, content, draco))
 }
 
-/// A model layer's glTF binary (`input`: `ModelFormat::task_input`, its URL) run: `content`, the file the worker
+/// A model layer's glTF binary run (`input`: its URL, the input of a `glb` task): `content`, the file the worker
 /// downloaded while this module loaded (and the geometry of its Draco primitives in `draco`, once decoded), decoded at
 /// rest, y-up turned to z-up (as natively, `city::models::file::decode`), its images prepared for the GPU (never
 /// compressed). A file with what this module does not decode is handed back (`TaskHandOver`)
 ///
 /// # Errors
 ///
-/// `input` is not a glTF binary's, or the file or one of its images does not decode
+/// `input` is not text, or the file or one of its images does not decode
 #[wasm_bindgen(js_name = runModelTask, unchecked_return_type = "Promise<TaskOutput | TaskHandOver>")]
 pub fn run_model_task(
     input: &[u8],
@@ -107,11 +106,9 @@ pub fn run_model_task(
     content: Uint8Array,
     #[wasm_bindgen(unchecked_param_type = "import('./isard_draco.js').DracoGeometry[] | undefined")] draco: JsValue,
 ) -> Promise {
-    let model = match ModelFormat::read_task_input(input) {
-        Ok((ModelFormat::Glb, url)) => Ok(Run::Model(url.to_owned())),
-        Ok(_) => Err("runModelTask: a glTF binary only".to_owned()),
-        Err(error) => Err(error),
-    };
+    let model = std::str::from_utf8(input)
+        .map(|url| Run::Model(url.to_owned()))
+        .map_err(|e| format!("a model task's input: {e}"));
 
     future_to_promise(run(model, formats, Some(content), draco))
 }
@@ -411,13 +408,8 @@ fn started(bytes: &[u8], mime: &str, formats: &JsValue) -> Result<JsValue, JsVal
     #[cfg(not(feature = "ktx2"))]
     let _ = formats;
 
-    let options = web_sys::BlobPropertyBag::new();
-
-    options.set_type(mime);
-
-    let blob = web_sys::Blob::new_with_u8_array_sequence_and_options(&Array::of1(&Uint8Array::from(bytes)), &options)?;
-
-    images::decoding(&blob, DecodeSize::Own)
+    images::encoded(bytes, mime)
+        .and_then(|blob| images::decoding(&blob, DecodeSize::Own))
         .map(Into::into)
         .map_err(|e| JsError::new(&e.to_string()).into())
 }

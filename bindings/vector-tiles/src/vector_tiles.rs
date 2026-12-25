@@ -268,8 +268,10 @@ impl VectorTileTaskStyle {
 /// The task of a vector tile (`task::run_labelled`, the one the native threads run too): the tile `input` names, read
 /// from `source` (its source tile's bytes; empty: its backgrounds alone) under `style`, cut, made ready for the GPU and
 /// packed, with its labels; or its features' styles alone packed when the task restyles it. `covered`: where 3D
-/// buildings take the place of raised ones (west, south, east, north each, degrees). The glyph ranges its labels lack
-/// are fetched first (the worker's first tiles of a font), through the worker's `fetch`, and the tile run again
+/// buildings take the place of raised ones (west, south, east, north each, degrees). A tile whose labels lack glyph
+/// ranges (the worker's first tiles of a font) goes without them, marked so (`packed::labels_later`): its fills and
+/// lines drawn at once, a labels task of its tile brings them; a labels task fetches the ranges first, through the
+/// worker's `fetch`, and runs again
 ///
 /// # Errors
 ///
@@ -288,12 +290,21 @@ pub fn run_vector_tile_task(
     });
     let (style, version) = (Rc::clone(&style.style), style.version);
     let again = match &first {
-        Ok((_, (.., missing))) if !missing.is_empty() => Some((source.to_vec(), covered.to_vec())),
+        Ok((task, (.., missing))) if !missing.is_empty() && task.labels_alone => {
+            Some((source.to_vec(), covered.to_vec()))
+        }
         _ => None,
     };
 
     wasm_bindgen_futures::future_to_promise(async move {
-        let (task, (packed, patterns, _, missing)) = first.map_err(|e| JsError::new(&e))?;
+        let (task, (mut packed, patterns, _, missing)) = first.map_err(|e| JsError::new(&e))?;
+
+        // A tile drawn does not wait for its labels' glyphs: it goes now, a labels task of its tile brings them
+        if !missing.is_empty() && !task.labels_alone && style.labels.is_some() {
+            isard_layers::vector_tiles::packed::labels_later(&mut packed);
+
+            return Ok(PreparedVectorTile { packed, patterns }.into());
+        }
         let (Some(l), Some((source, covered))) = (&style.labels, again) else {
             return Ok(PreparedVectorTile { packed, patterns }.into());
         };
