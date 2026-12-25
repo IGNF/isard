@@ -10,12 +10,12 @@
 
 use glam::{DVec2, DVec3, DVec4};
 use isard_analysis::visibility::sight::SightMeasure;
+use isard_graphic_engine::renderer::depth_copy::DepthCopy;
 use isard_map::camera::cube::{DOWN, face_view};
 use isard_map::camera::{Camera, View};
 use isard_map::ground::Ground;
 use isard_map::navigation::{Arm, EyeTop};
 use isard_rhi::memory::{Gpu, Read};
-use isard_graphic_engine::renderer::depth_copy::DepthCopy;
 use std::cell::RefCell;
 use std::collections::HashMap;
 

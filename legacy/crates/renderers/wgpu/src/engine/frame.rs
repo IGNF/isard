@@ -608,7 +608,9 @@ impl Engine {
                     outlines: [self.map.sights.lists(), self.map.viewshed.outlines()].concat(),
                     tints: self.map.viewshed.tints(),
                 },
-                depth_copy: depth_copy.as_ref().map(isard_graphic_engine::renderer::depth_copy::DepthCopy::listed),
+                depth_copy: depth_copy
+                    .as_ref()
+                    .map(isard_graphic_engine::renderer::depth_copy::DepthCopy::listed),
                 clip: self.map.clip_in(view),
                 images: self.scene_images(observed_relief.as_ref()),
             },

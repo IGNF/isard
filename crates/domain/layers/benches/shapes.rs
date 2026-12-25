@@ -1,6 +1,5 @@
-//! Benchmarks of the hot paths of `isard-core`: the pieces of a network, label placement, the
-//! triangulation of fills. `cargo bench -p isard-core` (add a filter: `cargo
-//! bench -p isard-core -- pieces`)
+//! Benchmarks of what the feature and network layers' shapes are made of: the pieces of a network and those in view,
+//! the triangulation of fills. `cargo bench -p isard-layers --bench shapes` (add a filter: `-- pieces`)
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use glam::DVec2;

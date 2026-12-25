@@ -7,15 +7,15 @@ use crate::render::layers::raster::caps::{self, Caps};
 use crate::render::shaders;
 use crate::render::shared::grid::Grid;
 use crate::render::{self, Shared};
+use isard_graphic_engine::renderer::backdrop::uniforms_size;
 use isard_graphic_engine::renderer::draw::Material;
 use isard_graphic_engine::renderer::ground;
 use isard_graphic_engine::scene::tile_grid;
 use isard_graphic_engine::shaders::Shader;
+use isard_layers::backdrop;
 use isard_rhi::memory::Group;
 use isard_rhi::wgpu::memory::GroupKey;
 use isard_rhi::wgpu::pipeline::ALPHA;
-use isard_graphic_engine::renderer::backdrop::uniforms_size;
-use isard_layers::backdrop;
 use std::rc::Rc;
 use wgpu::util::DeviceExt;
 
@@ -197,8 +197,8 @@ fn caps_pipeline(shared: &Shared, layout: &wgpu::BindGroupLayout) -> wgpu::Rende
 
 #[cfg(test)]
 mod tests {
-    use isard_graphic_engine::renderer::draw::Material;
     use isard_graphic_engine::renderer::backdrop::uniforms_size;
+    use isard_graphic_engine::renderer::draw::Material;
 
     /// The bytes of the uniforms (group 0, binding 0) a module declares, as naga lays them out
     fn declared(source: &str) -> Option<u32> {

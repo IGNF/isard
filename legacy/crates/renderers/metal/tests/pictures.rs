@@ -33,11 +33,11 @@ use isard_graphic_engine::renderer::tiles3d::{
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::backdrop::{Backdrop, depth};
-use isard_layers::custom::CustomLayer;
 use isard_layers::city::extrusion::ExtrusionLayer;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::city::models::{Instance, ModelLayer};
 use isard_layers::city::volumes::VolumeLayer;
+use isard_layers::custom::CustomLayer;
 use isard_layers::feature_layers::circles::CircleLayer;
 use isard_layers::feature_layers::fills::FillLayer;
 use isard_layers::feature_layers::lines::LineLayer;
@@ -2683,8 +2683,16 @@ fn vector_blocks() {
 
     let ground_list = ground.list(index, &ground_view(&view));
     let sunlit = [
-        (sunlight::sunlight(220.0, 35.0, 0.6, 0.0), 0.0, "vector-blocks-in-the-sun"),
-        (sunlight::sunlight(f64::NAN, f64::NAN, 0.0, 0.9), 0.9, "vector-blocks-at-night"),
+        (
+            sunlight::sunlight(220.0, 35.0, 0.6, 0.0),
+            0.0,
+            "vector-blocks-in-the-sun",
+        ),
+        (
+            sunlight::sunlight(f64::NAN, f64::NAN, 0.0, 0.9),
+            0.9,
+            "vector-blocks-at-night",
+        ),
     ];
 
     for (sun, night, name) in sunlit {
@@ -3058,7 +3066,12 @@ fn globe_alone() {
     let mut backdrop = Backdrop::new(gpu, Rc::new(Grid::new(gpu)));
 
     backdrop.prepare(gpu, &view, depth(&view, None));
-    compare(&renderer, &view, &[(backdrop.draws.list(), &backdrop.draws)], "globe-alone");
+    compare(
+        &renderer,
+        &view,
+        &[(backdrop.draws.list(), &backdrop.draws)],
+        "globe-alone",
+    );
 }
 
 /// `isard-wgpu`'s `custom_layer`: a custom layer (`isard_graphic_engine::renderer::custom`: an application's own WGSL, a native host's
@@ -3071,9 +3084,8 @@ fn custom_layer() {
         return;
     };
     let gpu = renderer.memory();
-    let mut layer =
-        CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
-            .expect("a material well described");
+    let mut layer = CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+        .expect("a material well described");
     let camera = camera();
     let view = camera.view();
 
@@ -3093,14 +3105,16 @@ fn custom_layer_inputs() {
         return;
     };
     let gpu = renderer.memory();
-    let mut layer =
-        CustomLayer::new(gpu, custom_inputs_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
-            .expect("a material well described");
+    let mut layer = CustomLayer::new(gpu, custom_inputs_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+        .expect("a material well described");
     let camera = camera();
     let view = camera.view();
 
     layer.draws.set_attributes(gpu, &[&CUSTOM_SQUARE, &CUSTOM_SQUARE_UV]);
-    layer.draws.set_uniform(gpu, "tint", &CUSTOM_TINT).expect("its tint declared");
+    layer
+        .draws
+        .set_uniform(gpu, "tint", &CUSTOM_TINT)
+        .expect("its tint declared");
     layer
         .draws
         .set_texture(
@@ -3113,7 +3127,12 @@ fn custom_layer_inputs() {
         .expect("its checker declared");
     gpu.release();
     layer.update(&frame(gpu, (&camera, &view)), &FrameLoading::alone(0.0));
-    compare(&renderer, &view, &[(layer.draws.list(), &layer.draws)], "custom-layer-inputs");
+    compare(
+        &renderer,
+        &view,
+        &[(layer.draws.list(), &layer.draws)],
+        "custom-layer-inputs",
+    );
 }
 
 /// The camera's depth copied small through the frame's graph (`isard_graphic_engine::renderer::depth_copy`, `Material::DepthCopy`) and read
@@ -3128,9 +3147,8 @@ fn depth_copy() {
         return;
     };
     let gpu = renderer.memory();
-    let mut layer =
-        CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
-            .expect("a material well described");
+    let mut layer = CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+        .expect("a material well described");
     let camera = camera();
     let view = camera.view();
     let mut targets = Targets::default();
@@ -3151,9 +3169,15 @@ fn depth_copy() {
 
     // A move: a frame asked for, asked again at every move once past (a glide outlasting the first); the first still
     // frame copies the view the camera stopped on
-    assert_eq!(frame_at(0.0, true), Due::Later(isard_graphic_engine::renderer::depth_copy::STOPPED_MS));
+    assert_eq!(
+        frame_at(0.0, true),
+        Due::Later(isard_graphic_engine::renderer::depth_copy::STOPPED_MS)
+    );
     assert_eq!(frame_at(16.0, true), Due::No);
-    assert_eq!(frame_at(160.0, true), Due::Later(isard_graphic_engine::renderer::depth_copy::STOPPED_MS));
+    assert_eq!(
+        frame_at(160.0, true),
+        Due::Later(isard_graphic_engine::renderer::depth_copy::STOPPED_MS)
+    );
     assert_eq!(frame_at(320.0, false), Due::Copy);
 
     let scene = Scene {
@@ -3206,9 +3230,8 @@ fn probe_top() {
         return;
     };
     let gpu = renderer.memory();
-    let mut layer =
-        CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
-            .expect("a material well described");
+    let mut layer = CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+        .expect("a material well described");
     let camera = camera();
     let view = camera.view();
     let target = (

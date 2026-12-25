@@ -16,7 +16,6 @@ workspace = true
 # The camera and its view (`isard_map::camera`)
 isard-map = { path = "../../../../crates/domain/map" }
 bytemuck = "1"
-isard-core = { path = "../../core" }
 isard-analysis = { path = "../../../../crates/domain/analysis" }
 # The WGSL of every module (`shaders::Shader`)
 isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine" }

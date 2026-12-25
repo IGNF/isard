@@ -19,8 +19,8 @@ use crate::layer::{Frame, Layer};
 use glam::DVec3;
 use isard_engine::map::LayerSlots;
 use isard_graphic_engine::renderer::custom::{CustomBlend, CustomMaterial, CustomTopology};
-use isard_rhi::memory::{ArrayFormat, Gpu};
 use isard_layers::custom::CustomLayer;
+use isard_rhi::memory::{ArrayFormat, Gpu};
 use wasm_bindgen::prelude::*;
 
 /// The topology by its name
@@ -141,7 +141,9 @@ impl Engine {
         if let Some((layer, gpu)) = self.wgsl_layer_mut(id) {
             let size = u8::try_from(size).unwrap_or(u8::MAX);
 
-            layer.draws.set_attribute(gpu, name, data, (size, instanced))
+            layer
+                .draws
+                .set_attribute(gpu, name, data, (size, instanced))
                 .map_err(|error| format!("shader layer: {error}"))?;
         }
 
@@ -192,7 +194,9 @@ impl Engine {
     #[wasm_bindgen(js_name = setShaderUniform)]
     pub fn set_shader_uniform(&mut self, id: u32, name: &str, values: &[f64]) -> Result<(), crate::host::Error> {
         if let Some((layer, gpu)) = self.wgsl_layer_mut(id) {
-            layer.draws.set_uniform(gpu, name, values)
+            layer
+                .draws
+                .set_uniform(gpu, name, values)
                 .map_err(|error| format!("shader layer: {error}"))?;
         }
 
@@ -231,7 +235,9 @@ impl Engine {
         })?;
 
         if let Some((layer, gpu)) = self.wgsl_layer_mut(id) {
-            layer.draws.set_texture(gpu, name, texels, (width, height, depth), data.as_deref())
+            layer
+                .draws
+                .set_texture(gpu, name, texels, (width, height, depth), data.as_deref())
                 .map_err(|error| format!("shader layer: {error}"))?;
         }
 
@@ -261,7 +267,9 @@ impl Engine {
         data: &[u8],
     ) -> Result<(), crate::host::Error> {
         if let Some((shader, gpu)) = self.wgsl_layer_mut(id) {
-            shader.draws.update_texture(gpu, name, ((x, y), (width, height), layer), data)
+            shader
+                .draws
+                .update_texture(gpu, name, ((x, y), (width, height), layer), data)
                 .map_err(|error| format!("shader layer: {error}"))?;
         }
 

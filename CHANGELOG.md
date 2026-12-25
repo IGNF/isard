@@ -119,6 +119,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A Rust host's WGSL layer (`Engine::wgsl_layer_mut`) sets its attributes, indices, textures and uniforms on
+  `layer.draws`, and its place by `layer.anchor`; the layer is `isard_layers::custom::CustomLayer`.
+
 - Natively, a raster layer is draped on a 3D Tiles layer and on a model layer as in the page: `Engine::set_drape`
   hands the drape to the layer itself (`Layer::set_drape`, said by the four layers a raster drapes on: 3D Tiles,
   extrusions, a vector tiles layer's buildings, models), where it named each layer type, two of them in the page's

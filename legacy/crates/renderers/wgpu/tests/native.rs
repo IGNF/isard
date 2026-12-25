@@ -3890,7 +3890,10 @@ fn custom_layer_inputs() {
     let (layer, gpu) = engine.wgsl_layer_mut(id).expect("the custom layer added");
 
     layer.draws.set_attributes(gpu, &[&CUSTOM_SQUARE, &CUSTOM_SQUARE_UV]);
-    layer.draws.set_uniform(gpu, "tint", &CUSTOM_TINT).expect("its tint declared");
+    layer
+        .draws
+        .set_uniform(gpu, "tint", &CUSTOM_TINT)
+        .expect("its tint declared");
     layer
         .draws
         .set_texture(

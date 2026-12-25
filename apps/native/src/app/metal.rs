@@ -965,8 +965,11 @@ impl Drawing {
         if let (Some(depth), Some(map_of_sun)) = (self.targets.camera_depth(), self.targets.sun_map()) {
             let flat = map.terrain.is_none() && view.globe.factor <= 0.0;
 
-            self.shadows
-                .prepare(gpu, &sunlight::shadow_frame(&view, &sun_view, size, flat), (depth, map_of_sun));
+            self.shadows.prepare(
+                gpu,
+                &sunlight::shadow_frame(&view, &sun_view, size, flat),
+                (depth, map_of_sun),
+            );
         }
 
         // The images in the scene: their frame, read on the camera's depth of the solid scene
