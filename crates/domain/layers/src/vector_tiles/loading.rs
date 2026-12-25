@@ -11,8 +11,9 @@
 //!
 //! One `VectorTileLoading` per map, beside its layers (`isard_map::map::layers::Layers`), which every call that reaches
 //! a layer is given: whatever draws the map (wgpu's engine, the native application on Metal) holds both and calls the
-//! frame's steps in their order (`take_results`, `stream`, `upload_next`, `show_labels`, `dispatch_tasks`). The labels
-//! of the tiles are in `labels`.
+//! frame's steps in their order (`take_results`, `stream`, `upload_next`, `show_labels`, `dispatch_tasks`), with its
+//! clock and its console where a step reports a failure (`isard_map::map::host::LayerHost`). The labels of the tiles
+//! are in `labels`.
 //!
 //! The camera's measure of a tile is `isard_map::camera::tiles::TileMeasure`.
 
@@ -36,6 +37,7 @@ use isard_graphic_engine::streaming::{RETRY_FIRST_MS, Work};
 use isard_map::camera::View;
 use isard_map::camera::tiles::key_tile;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
+use isard_map::map::host::LayerHost;
 use isard_map::map::layer::Layer;
 use isard_map::map::layers::Layers;
 use isard_rhi::memory::Gpu;
@@ -321,9 +323,9 @@ impl VectorTileLoading {
     }
 
     /// The frame's first step for the vector tiles: the tiles their tasks finished since the last frame (natively: on
-    /// the web the page hands each over itself, `arrived`), waiting for their upload; those that failed asked for
-    /// again after a pause
-    pub fn take_results<T: Layer>(&mut self, layers: &mut Layers<T>, now: f64) {
+    /// the web the page hands each over itself, `arrived`), waiting for their upload; those that failed said in the
+    /// `host`'s console and asked for again after a pause from `now` (ms)
+    pub fn take_results<T: Layer>(&mut self, layers: &mut Layers<T>, now: f64, host: &dyn LayerHost) {
         let finished: Vec<(u32, u32, isard_system::Output)> = self
             .tasks
             .iter_mut()
@@ -334,7 +336,7 @@ impl VectorTileLoading {
             let arrived = output.and_then(|packed| self.arrived(layers, id, node, packed, Vec::new()));
 
             if let Err(error) = arrived {
-                isard_system::platform::warn(&format!("isard: a vector tile not prepared: {error}"));
+                host.warn(&format!("isard: a vector tile not prepared: {error}"));
                 self.failed(layers, id, node, now);
             }
         }
@@ -491,13 +493,15 @@ impl VectorTileLoading {
     /// The frame's upload step for the vector tiles (`isard_graphic_engine::renderer::frame::upload`), in frame
     /// `frame`: uploads the first tile come from its task, drawn by this frame (which streamed its tiles before their
     /// upload), its labels placed in the atlases of `images`; a tile cut without the source bytes it needs is asked for
-    /// again, one malformed or past the GPU's limits reported and asked for again. Whether others still wait
+    /// again, one malformed or past the GPU's limits said in the `host`'s console and asked for again (by the host's
+    /// clock). Whether others still wait
     pub fn upload_next<T: Layer>(
         &mut self,
         gpu: &dyn Gpu,
         layers: &mut Layers<T>,
         frame: u64,
         images: &mut LabelImages<'_>,
+        host: &dyn LayerHost,
     ) -> bool {
         let Some((id, node, tile)) = self.arrived.pop_front() else {
             return false;
@@ -525,10 +529,10 @@ impl VectorTileLoading {
                 }
             }
             Ok(Installed::Dropped) => {}
-            Ok(Installed::Again) => self.failed(layers, id, node, isard_system::platform::now()),
+            Ok(Installed::Again) => self.failed(layers, id, node, host.now()),
             Err(error) => {
-                isard_system::platform::warn(&format!("isard: a vector tile not drawn: {error}"));
-                self.failed(layers, id, node, isard_system::platform::now());
+                host.warn(&format!("isard: a vector tile not drawn: {error}"));
+                self.failed(layers, id, node, host.now());
             }
         }
 

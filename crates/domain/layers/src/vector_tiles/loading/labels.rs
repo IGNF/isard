@@ -197,15 +197,19 @@ impl VectorTileLoading {
     /// The frame's step for the vector tiles' labels, before its draw: each vector tile layer with labels gives its
     /// symbol layer the labels of its tiles drawn, each drawn deeper than the map's zoom giving way to its tile at that
     /// level (`TiledLabels::label_tiles`, whose labels not here are asked alone, `VectorTileLabels::ask`), joined
-    /// (`TiledLabels::joined`) when they or the style layers the map's `zoom` shows changed (the style layers' zoom
+    /// (`TiledLabels::joined`) when they or the style layers the map's `zoom` shows changed, at `now` (ms) (the style layers' zoom
     /// ranges are judged by the map's zoom, not by their tiles')
     ///
     /// # Errors
     ///
     /// The labels need a table past the GPU's largest texture (the symbol layer keeps its labels)
-    pub fn show_labels<T: Layer>(&mut self, gpu: &dyn Gpu, layers: &mut Layers<T>, zoom: f64) -> Result<(), String> {
+    pub fn show_labels<T: Layer>(
+        &mut self,
+        gpu: &dyn Gpu,
+        layers: &mut Layers<T>,
+        (zoom, now): (f64, f64),
+    ) -> Result<(), String> {
         let mut joined = Vec::new();
-        let now = isard_system::platform::now();
 
         for (&id, labels) in &mut self.labels {
             let (Some(symbols), Some(layer), Some(stream), Some(tasks)) = (

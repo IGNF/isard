@@ -592,7 +592,13 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
         }
         (self.buildings, self.labels, self.placed) = (buildings, labels, placed);
         // The vector tiles the threads finished
-        self.map.vector_tiles.take_results(&mut self.map.layers, self.now);
+        let host = EngineHost {
+            redraw: self.redraw.clone(),
+        };
+
+        self.map
+            .vector_tiles
+            .take_results(&mut self.map.layers, self.now, &host);
         // The probe drawn after the last frame read back (Metal's memory waits for it), a frame asked for while it
         // changes the camera's answers
         if let Some(probe) = &mut self.probe
@@ -657,6 +663,9 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
     }
 
     fn upload_next(&mut self) -> bool {
+        let host = EngineHost {
+            redraw: self.redraw.clone(),
+        };
         let map = &mut self.map;
         let mut images = LabelImages {
             sprites: &mut map.sprites,
@@ -664,7 +673,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
         };
 
         map.vector_tiles
-            .upload_next(self.metal.memory(), &mut map.layers, map.frame, &mut images)
+            .upload_next(self.metal.memory(), &mut map.layers, map.frame, &mut images, &host)
     }
 
     fn draw(&mut self, output: Output<'_>) -> Result<bool, String> {
@@ -674,9 +683,11 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
         // The style layers' zoom ranges are judged by the map's zoom, not by their tiles'
         let zoom = self.map.nav.camera.zoom;
 
-        self.map
-            .vector_tiles
-            .show_labels(self.metal.memory(), &mut self.map.layers, zoom)?;
+        self.map.vector_tiles.show_labels(
+            self.metal.memory(),
+            &mut self.map.layers,
+            (zoom, isard_system::platform::now()),
+        )?;
         play_videos(self)?;
         self.draw_frame(output)
     }

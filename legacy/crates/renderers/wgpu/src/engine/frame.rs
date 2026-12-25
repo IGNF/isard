@@ -52,9 +52,11 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
         }
         self.poll_probe();
         // The vector tiles and model files the native threads finished (the page hands its workers' over itself)
+        let host = self.layer_host();
+
         self.map
             .vector_tiles
-            .take_results(&mut self.map.layers, isard_system::platform::now());
+            .take_results(&mut self.map.layers, isard_system::platform::now(), &host);
         // What the point clouds' tasks gave, taken in by their layers (the page hands its workers' over itself)
         isard_layers::lidar::layer::receive_all(&mut self.map.layers);
         #[cfg(not(target_arch = "wasm32"))]
@@ -93,6 +95,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
     }
 
     fn upload_next(&mut self) -> bool {
+        let host = self.layer_host();
         let map = &mut self.map;
         let gpu = &self.shared.memory;
 
@@ -104,7 +107,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
 
             return map
                 .vector_tiles
-                .upload_next(gpu, &mut map.layers, map.frame, &mut images)
+                .upload_next(gpu, &mut map.layers, map.frame, &mut images, &host)
                 || upload_next_node(&mut map.layers, gpu, map.frame);
         }
 
@@ -119,10 +122,11 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
         // The vector tiles' labels, joined again when their tiles drawn changed
         // The style layers' zoom ranges are judged by the map's zoom, not by their tiles'
         let zoom = self.map.nav.camera.zoom;
-        let shown = self
-            .map
-            .vector_tiles
-            .show_labels(&shared.memory, &mut self.map.layers, zoom);
+        let shown = self.map.vector_tiles.show_labels(
+            &shared.memory,
+            &mut self.map.layers,
+            (zoom, isard_system::platform::now()),
+        );
 
         if let Err(error) = shown {
             isard_system::platform::warn(&format!("isard: the vector tiles' labels not shown: {error}"));
@@ -158,6 +162,13 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
 
 #[wasm_bindgen]
 impl Engine {
+    /// The clock and the console a frame's step reports a failure with (`VectorTileLoading`)
+    pub(crate) fn layer_host(&self) -> isard_engine::layer::EngineHost {
+        isard_engine::layer::EngineHost {
+            redraw: self.redraw.clone(),
+        }
+    }
+
     /// Brings its vector tile layers' tiles to `view` at `now` (ms), the camera `moving` or not
     /// (`VectorTileLoading::stream`); the time of the next frame needed though nothing changes
     fn stream_vector_tiles(&mut self, view: &View, moving: bool, now: f64) -> Option<f64> {

@@ -159,7 +159,7 @@ const PARTS: Part[] = [
     y: 396,
     w: 170,
     h: 150,
-    info: 'The map without a GPU (legacy/crates/engine: the camera and its moves, the layers and their loading within budgets, its host behind ports) and its scene (legacy/crates/scene: each layer’s state and draw lists, the frame’s graph), drawn by the renderer on wgpu, exported to JavaScript. Built through WebGPU for a page. The same engine runs natively, drawn by wgpu or by Metal without it (crates/systems/rhi).',
+    info: 'The map without a GPU (legacy/crates/engine: the camera and its moves, the layers and their loading within budgets, its host behind ports) and its layers (crates/domain/layers: each layer’s state and draw lists), drawn by the renderer on wgpu, exported to JavaScript. Built through WebGPU for a page. The same engine runs natively, drawn by wgpu or by Metal without it (crates/systems/rhi).',
     files: [
       'legacy/crates/engine/src/map.rs',
       'crates/technique/graphic-engine/src/renderer/frame.rs',
@@ -203,7 +203,7 @@ const PARTS: Part[] = [
     h: 64,
     info: 'Everything drawn over the ground, in its order: lines, circles, fills, extrusions, networks, vector tiles drawn as geometry, models, custom layers; then the viewsheds and the swipe.',
     files: [
-      'legacy/crates/scene/src/',
+      'crates/domain/layers/src/',
       'crates/technique/graphic-engine/src/renderer/material.rs',
       'legacy/crates/renderers/wgpu/src/render/layers/',
     ],
