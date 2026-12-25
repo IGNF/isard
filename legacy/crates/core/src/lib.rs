@@ -4,7 +4,6 @@
 //!
 //! The base, which every trade uses:
 //!
-//! - `view`: what the camera sees: the camera and its projections, anchors, the sun
 //! - `draw`: what the draw lists of the renderer (`isard_graphic_engine::renderer`) take from the camera and the tiles:
 //!   the view's uniforms, a layer's anchor over the ground, the page's effects
 //! - `raster`: what a raster layer's mask leaves of a tile (slice 15)
@@ -13,4 +12,3 @@
 
 pub mod draw;
 pub mod raster;
-pub mod view;

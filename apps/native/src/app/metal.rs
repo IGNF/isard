@@ -5,7 +5,7 @@
 //! wgpu: they feed the map through `MapTarget`), moved by the same controls as on wgpu and on the page
 //! (`super::controls`: a drag pans with inertia, the wheel's zoom eased round the cursor, a right drag turns and tilts,
 //! the keys ease the camera, W A S D E Q fly at street level), lit by the sun of a summer evening with its shadows
-//! (`isard_scene::shadows`), with the labels of OpenFreeMap's tiles (`labels`, placed at once each frame); the night
+//! (`isard_graphic_engine::renderer::shadows`), with the labels of OpenFreeMap's tiles (`labels`, placed at once each frame); the night
 //! (`--night`, N toggles it), the streets lit.
 
 use super::Arrived;
@@ -24,6 +24,7 @@ use isard_engine::models::HeldModels;
 use isard_engine::probe::{Probe, SIDE, Solid};
 use isard_engine::raster::{DrawContext, RasterOptions, RasterSource};
 use isard_engine::vector_tiles::VectorTileMap;
+use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due};
 use isard_graphic_engine::renderer::draw::Resources;
 use isard_graphic_engine::renderer::frame::{Scene, SceneAnalyses, Targets, depth_node, walk};
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
@@ -31,6 +32,7 @@ use isard_graphic_engine::renderer::ground::{Grid, Look};
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
 use isard_graphic_engine::renderer::projections::projectors::SIDE as PROJECTOR_SIDE;
+use isard_graphic_engine::renderer::shadows::{Shadows, Sun};
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
@@ -46,14 +48,13 @@ use isard_layers::maplibre_style::json::Json;
 use isard_layers::xyz::ground::ground_view;
 use isard_map::camera::Pose;
 use isard_map::camera::View as CameraView;
+use isard_map::camera::sunlight;
 use isard_map::camera::tiles::TileId;
 use isard_map::navigation::controls::{Finger, Key, Scroll};
 use isard_map::navigation::{Movement, Navigation, Surfaces};
 use isard_metal::draw::Renderer;
 use isard_rhi::memory::{Gpu, Image, ImageSource, TargetFormat};
 use isard_scene::backdrop::Backdrop;
-use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due};
-use isard_scene::shadows::{Shadows, Sun};
 use isard_system::native::local::run_tasks;
 use isard_system::native::{Network, cache_folder};
 use objc2::rc::Retained;
@@ -924,7 +925,7 @@ impl Drawing {
             relief_tops: map.nav.relief_tops.clone(),
         };
         let gpu = self.renderer.memory();
-        let sun_view = self.shadows.sun_view(&view);
+        let sun_view = sunlight::sun_view(&view, &self.shadows.sun);
         let mut hooks = Hooks {
             night: self.shadows.night(),
             placement: &mut self.placement,
@@ -965,7 +966,7 @@ impl Drawing {
             let flat = map.terrain.is_none() && view.globe.factor <= 0.0;
 
             self.shadows
-                .prepare(gpu, (&view, &sun_view), (size, flat), (depth, map_of_sun));
+                .prepare(gpu, &sunlight::shadow_frame(&view, &sun_view, size, flat), (depth, map_of_sun));
         }
 
         // The images in the scene: their frame, read on the camera's depth of the solid scene
@@ -1436,9 +1437,9 @@ fn add_images(drawing: &mut Drawing, options: &Options, http: &Network) -> Resul
 fn sun(night: bool) -> Sun {
     let (azimuth, altitude, opacity, dusk) = super::map::sun();
     let sun = if night {
-        Sun::new(f64::NAN, f64::NAN, 0.0, 1.0)
+        sunlight::sunlight(f64::NAN, f64::NAN, 0.0, 1.0)
     } else {
-        Sun::new(azimuth, altitude, opacity, dusk)
+        sunlight::sunlight(azimuth, altitude, opacity, dusk)
     };
 
     sun.unwrap_or_else(|| unreachable!("the application's sun and night"))

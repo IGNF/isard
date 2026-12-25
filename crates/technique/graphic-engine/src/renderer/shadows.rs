@@ -1,7 +1,7 @@
 //! The sun's shadows and the night, without a GPU. The solid scene (the relief, buildings, trees and models, 3D Tiles:
 //! the layers' `Pass::Depth`) is drawn from the sun into a depth map, an orthographic view along its rays over the
-//! ground around the view's center (`Shadows::sun_view`), then from the camera into a depth of its own, both before the
-//! frame (the backend's targets, `isard_graphic_engine::renderer::graph`'s "sun depth" and "scene depth"). Once the layers under the
+//! ground around the view's center (the map's, `isard_map::camera::sunlight`), then from the camera into a depth of its own, both before the
+//! frame (`graph`'s "sun depth" and "scene depth"). Once the layers under the
 //! labels are drawn, a pass over the screen (`Material::Shade`) puts each pixel back in the local frame from that depth
 //! (the plane z = 0 where nothing was drawn, without relief) and darkens it where the sun's map holds something nearer
 //! the sun: multiplied into the frame, the colors and the shading under the shadows stay (`scene.wgsl`).
@@ -11,18 +11,17 @@
 //! (`Pass::Lights`), which the tint does not darken. Without the sun, its map is drawn from straight above: the heights
 //! of what stands around each pixel, whose share of the sky lights it, the streets between the buildings darker than
 //! their roofs. The labels are drawn over all of it.
+//!
+//! Technique level: the sun is a direction and two colors (`Sun`), the views numbers (`ShadowFrame`); the caller works
+//! them out from its camera and from where the sun stands.
 
-use glam::DVec3;
-use isard_core::view::sun::{sun_light, sun_view, toward_sun};
-use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
-use isard_graphic_engine::renderer::view::{clip_matrix, matrix};
-use isard_graphic_engine::shaders::SHADOW_MAP;
-use isard_map::camera::View;
-use isard_rhi::memory::{Buffer, Gpu, Object};
-use isard_rhi::memory::{Group, Handle};
+use super::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
+use super::frame;
+use super::view::{axis, clip_matrix, matrix};
+use crate::shaders::SHADOW_MAP;
+use glam::{DMat4, DVec3};
+use isard_rhi::memory::{Buffer, Gpu, Group, Handle, Object};
 
-/// Radius of the ground the sun's map covers around the view's center, in distances from the camera to the center
-const REACH: f64 = 1.6;
 /// How far around a pixel the night looks for the sky the buildings hide (metres): a street's width or two
 const SKY_METRES: f64 = 25.0;
 
@@ -40,22 +39,25 @@ pub struct Sun {
     pub light: [[f32; 3]; 2],
 }
 
-impl Sun {
-    /// At `azimuth` (degrees clockwise from north) and `altitude` (degrees above the horizon), the shadows' `opacity`
-    /// (0 to 1; none under the horizon or not a number), how dark the `night` is (0 to 1); None: neither shadows nor
-    /// night, nothing drawn
-    #[must_use]
-    pub fn new(azimuth: f64, altitude: f64, opacity: f32, night: f32) -> Option<Self> {
-        let shadows = azimuth.is_finite() && altitude.is_finite() && altitude > 0.0 && opacity > 0.0;
-        let night = if night.is_finite() { night.clamp(0.0, 1.0) } else { 0.0 };
-
-        (shadows || night > 0.0).then(|| Self {
-            toward: shadows.then(|| toward_sun(azimuth, altitude.min(90.0))),
-            opacity: opacity.min(1.0),
-            night,
-            light: sun_light(altitude),
-        })
-    }
+/// What the darkening pass reads of a frame's views, in the camera's local frame
+#[derive(Clone, Copy, Debug)]
+pub struct ShadowFrame<'a> {
+    /// The camera's clip space to its local frame
+    pub inverse: &'a DMat4,
+    /// The camera's position
+    pub eye: DVec3,
+    /// Units of the local frame per metre of altitude
+    pub vertical: f64,
+    /// The local frame to the sun's clip space
+    pub sun: &'a DMat4,
+    /// Half the width of the ground the sun's map covers
+    pub sun_radius: f64,
+    /// The depth the sun's view spans
+    pub sun_depth: f64,
+    /// The canvas (device pixels)
+    pub size: (u32, u32),
+    /// The ground is the plane z = 0 where nothing was drawn (no relief)
+    pub flat: bool,
 }
 
 /// The darkening pass's uniforms (`scene.wgsl`'s `Shade`)
@@ -72,9 +74,6 @@ struct ShadeUniforms {
     sky_light: [f32; 4],
     size: [f32; 4],
 }
-
-/// The side of the sun's map (texels)
-pub const MAP: u32 = SHADOW_MAP;
 
 /// The sun, the darkening pass's uniforms and its draw, the depths it reads (the backend's targets)
 pub struct Shadows {
@@ -103,32 +102,9 @@ impl Shadows {
         self.sun.night
     }
 
-    /// The view of the sun over the ground around `view`'s center (from straight above without its shadows)
-    #[must_use]
-    pub fn sun_view(&self, view: &View) -> View {
-        let center = DVec3::new(0.0, 0.0, view.lift);
-        // The tallest things around: a tower's 1000 metres
-        let height = 1000.0 * view.vertical;
-
-        sun_view(
-            view,
-            self.sun.toward.unwrap_or(DVec3::Z),
-            center,
-            view.center_distance * REACH,
-            height,
-        )
-    }
-
-    /// Writes the frame's uniforms and lists the pass: from `view` and the sun's (`sun_view`), over a canvas of `size`
-    /// (device pixels), reading `depths` (the camera's depth in a color, the sun's map's depth); `flat`: the ground the
-    /// plane z = 0 where nothing was drawn
-    pub fn prepare(
-        &mut self,
-        gpu: &dyn Gpu,
-        (view, sun): (&View, &View),
-        (size, flat): ((u32, u32), bool),
-        depths: (Object, Object),
-    ) {
+    /// Writes the uniforms of `frame` and lists the pass, reading `depths` (the camera's depth in a color, the sun's
+    /// map's depth)
+    pub fn prepare(&mut self, gpu: &dyn Gpu, frame: &ShadowFrame<'_>, depths: (Object, Object)) {
         let Sun {
             toward,
             opacity,
@@ -137,32 +113,26 @@ impl Shadows {
         } = self.sun;
         let direction = toward.unwrap_or(DVec3::Z).normalize();
         // The width of a texel of the sun's map (the local frame's units), and over the sun's depth range
-        let radius = view.center_distance * REACH;
-        let texel = 2.0 * radius / f64::from(MAP);
+        let texel = 2.0 * frame.sun_radius / f64::from(SHADOW_MAP);
 
         gpu.write(
             &self.uniforms,
             0,
             bytemuck::bytes_of(&ShadeUniforms {
-                inverse: matrix(&view.inverse),
-                light: clip_matrix(&sun.view_proj),
-                sun: [
-                    direction.x as f32,
-                    direction.y as f32,
-                    direction.z as f32,
-                    if toward.is_some() { 1.0 } else { 0.0 },
-                ],
-                eye: [view.eye.x as f32, view.eye.y as f32, view.eye.z as f32, night],
-                area: [0.0, 0.0, texel as f32, radius as f32],
+                inverse: matrix(frame.inverse),
+                light: clip_matrix(frame.sun),
+                sun: axis(direction, if toward.is_some() { 1.0 } else { 0.0 }),
+                eye: axis(frame.eye, f64::from(night)),
+                area: [0.0, 0.0, texel as f32, frame.sun_radius as f32],
                 params: [
-                    (texel / sun.far.max(1e-9)) as f32,
+                    (texel / frame.sun_depth.max(1e-9)) as f32,
                     opacity,
-                    if flat { 1.0 } else { 0.0 },
-                    (SKY_METRES * view.vertical) as f32,
+                    if frame.flat { 1.0 } else { 0.0 },
+                    (SKY_METRES * frame.vertical) as f32,
                 ],
                 sun_light: [sun_r, sun_g, sun_b, 0.0],
                 sky_light: [sky_r, sky_g, sky_b, 0.0],
-                size: [size.0 as f32, size.1 as f32, 0.0, 0.0],
+                size: [frame.size.0 as f32, frame.size.1 as f32, 0.0, 0.0],
             }),
         );
         self.depths = Some(depths);
@@ -182,8 +152,8 @@ impl Shadows {
 
     /// As the frame's walk draws them: their list, the night, from the `sun`'s view
     #[must_use]
-    pub fn drawn<'a, View>(&'a self, sun: &'a View) -> isard_graphic_engine::renderer::frame::Shadows<'a, View> {
-        isard_graphic_engine::renderer::frame::Shadows {
+    pub fn drawn<'a, View>(&'a self, sun: &'a View) -> frame::Shadows<'a, View> {
+        frame::Shadows {
             list: (&self.list, self as &dyn Resources).into(),
             night: self.night(),
             sun,
@@ -210,5 +180,49 @@ impl Resources for Shadows {
         Some(Bindings::Shade {
             shade: Group::new(&self.uniforms, &[Some(camera), None, Some(map), None]),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use isard_rhi::memory::Numbers;
+
+    #[test]
+    fn the_uniforms_are_as_scene_wgsl_lays_them() {
+        // Two matrices, then 7 vec4
+        assert_eq!(size_of::<ShadeUniforms>(), 4 * (16 * 2 + 4 * 7));
+    }
+
+    #[test]
+    fn the_pass_is_one_triangle_over_the_screen_once_prepared() {
+        let gpu = Numbers::default();
+        let sun = Sun {
+            toward: None,
+            opacity: 0.0,
+            night: 1.0,
+            light: [[1.0; 3]; 2],
+        };
+        let mut shadows = Shadows::new(&gpu, sun);
+
+        assert_eq!(shadows.list().draws().len(), 0);
+
+        let depth = gpu.uniforms(16).object();
+
+        shadows.prepare(
+            &gpu,
+            &ShadowFrame {
+                inverse: &DMat4::IDENTITY,
+                eye: DVec3::Z,
+                vertical: 1.0,
+                sun: &DMat4::IDENTITY,
+                sun_radius: 10.0,
+                sun_depth: 100.0,
+                size: (4, 4),
+                flat: true,
+            },
+            (depth, depth),
+        );
+        assert_eq!(shadows.list().draws().len(), 1);
     }
 }

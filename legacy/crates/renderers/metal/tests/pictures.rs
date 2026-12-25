@@ -25,6 +25,7 @@ use isard_graphic_engine::renderer::picking as pick;
 use isard_graphic_engine::renderer::projections::panorama::PanoramaImages;
 use isard_graphic_engine::renderer::projections::projectors::{ProjectorImage, SIDE};
 use isard_graphic_engine::renderer::projections::quads::QuadImage;
+use isard_graphic_engine::renderer::shadows::{Shadows, Sun};
 use isard_graphic_engine::renderer::tiles::{ReadyTile, UploadedTile};
 use isard_graphic_engine::renderer::tiles3d::{
     DrapeLook, FINEST, Look as TileLook, Ordered, SplatsInto, Tile, TileDraws, TilesFrame,
@@ -49,6 +50,7 @@ use isard_layers::relief::terrain_levels;
 use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_layers::vector_tiles::mesh::{TileFills, TileLines};
 use isard_layers::xyz::ground::ground_view;
+use isard_map::camera::sunlight;
 use isard_map::camera::tiles::ReliefTops;
 use isard_map::camera::tiles::TileId;
 use isard_map::camera::{Camera, View};
@@ -60,7 +62,6 @@ use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile as VectorTile;
 use isard_scene::effects::Effects;
 use isard_scene::raster::{Kind, RasterTiles};
-use isard_scene::shadows::{Shadows, Sun};
 use isard_test_scenes::*;
 use std::io::Write;
 use std::path::PathBuf;
@@ -289,7 +290,7 @@ fn compare_sunlit(
 ) {
     let gpu = renderer.memory();
     let mut shadows = Shadows::new(gpu, sun);
-    let sun_view = shadows.sun_view(view);
+    let sun_view = sunlight::sun_view(view, &shadows.sun);
     let mut targets = Targets::default();
 
     targets
@@ -297,8 +298,7 @@ fn compare_sunlit(
         .expect("the frame's targets");
     shadows.prepare(
         gpu,
-        (view, &sun_view),
-        ((WIDTH, HEIGHT), true),
+        &sunlight::shadow_frame(view, &sun_view, (WIDTH, HEIGHT), true),
         (
             targets.camera_depth().expect("the camera's depth"),
             targets.sun_map().expect("the sun's map"),
@@ -1081,7 +1081,7 @@ fn frame_time() {
     let mut layer = vector_blocks_layer(gpu);
     let mut raster = raster(gpu, &camera().view(), &ReliefTops::default());
     let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
-    let mut shadows = Shadows::new(gpu, Sun::new(f64::NAN, f64::NAN, 0.0, 0.9).expect("a night"));
+    let mut shadows = Shadows::new(gpu, sunlight::sunlight(f64::NAN, f64::NAN, 0.0, 0.9).expect("a night"));
     let mut targets = Targets::default();
 
     targets
@@ -1114,12 +1114,11 @@ fn frame_time() {
             ground.upload(gpu);
 
             let ground_list = ground.list(index, &ground_view(&view));
-            let sun_view = shadows.sun_view(&view);
+            let sun_view = sunlight::sun_view(&view, &shadows.sun);
 
             shadows.prepare(
                 gpu,
-                (&view, &sun_view),
-                ((WIDTH, HEIGHT), true),
+                &sunlight::shadow_frame(&view, &sun_view, (WIDTH, HEIGHT), true),
                 (
                     targets.camera_depth().expect("the camera's depth"),
                     targets.sun_map().expect("the sun's map"),
@@ -2672,8 +2671,8 @@ fn vector_blocks() {
 
     let ground_list = ground.list(index, &ground_view(&view));
     let sunlit = [
-        (Sun::new(220.0, 35.0, 0.6, 0.0), 0.0, "vector-blocks-in-the-sun"),
-        (Sun::new(f64::NAN, f64::NAN, 0.0, 0.9), 0.9, "vector-blocks-at-night"),
+        (sunlight::sunlight(220.0, 35.0, 0.6, 0.0), 0.0, "vector-blocks-in-the-sun"),
+        (sunlight::sunlight(f64::NAN, f64::NAN, 0.0, 0.9), 0.9, "vector-blocks-at-night"),
     ];
 
     for (sun, night, name) in sunlit {
@@ -2881,7 +2880,7 @@ fn raster_alone() {
 
 /// `isard-wgpu`'s `blocks_in_the_sun`: `blocks_alone`'s blocks over `raster_alone`'s raster, the sun casting their
 /// shadows (azimuth 220°, altitude 35°, opacity 0.6): the blocks' depth drawn from the sun into its map and from the
-/// camera, then the frame, the ground and the blocks, and the shadows multiplied into it (`isard_scene::shadows`), the
+/// camera, then the frame, the ground and the blocks, and the shadows multiplied into it (`isard_graphic_engine::renderer::shadows`), the
 /// passes of the frame's graph drawn by `isard-metal` in turn (`Renderer::draw_nodes`)
 #[test]
 fn blocks_in_the_sun() {
@@ -2925,7 +2924,7 @@ fn blocks_in_the_sun() {
         (&view, &[], (&ground_list, &ground)),
         &blocks,
         (
-            Sun::new(220.0, 35.0, 0.6, 0.0).expect("a sun casting shadows"),
+            sunlight::sunlight(220.0, 35.0, 0.6, 0.0).expect("a sun casting shadows"),
             "blocks-in-the-sun",
         ),
     );

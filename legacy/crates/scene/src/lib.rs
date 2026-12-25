@@ -13,7 +13,6 @@ pub mod cartography;
 pub mod custom;
 pub mod effects;
 pub mod raster;
-pub mod shadows;
 
 /// What a layer of the scene reads to prepare a frame: the target's (`isard_layers::Frame`)
 pub use isard_layers::Frame;

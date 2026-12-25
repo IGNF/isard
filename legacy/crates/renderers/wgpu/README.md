@@ -95,7 +95,7 @@ flowchart TB
     (`isard_rhi::wgpu::encode::WgpuPipelines`), the groups of a draw made from their description
     (`isard_rhi::memory::Group`) with layouts read from the WGSL (`isard_graphic_engine::shaders::reflected`). The layer
     holds no wgpu group or pipeline: another backend makes its own from the same description.
-- The sun's shadows and the night (the scene's, `isard_scene::shadows`, drawn by `engine/scene.rs` with its targets;
+- The sun's shadows and the night (the renderer's, `isard_graphic_engine::renderer::shadows`, drawn by `engine/scene.rs` with its targets;
   `scene.wgsl`): the solid scene's depth from the sun (a depth
   map read by comparison) and from the camera (its depth packed in a color, `view.wgsl`'s `fragment_depth`) before the
   frame's pass (`Layer::encode_depth`, `render::depth_pipeline`; the
