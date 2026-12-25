@@ -26,6 +26,8 @@ use isard_layers::labels::layer::{SymbolLayer, TiledLabels};
 use isard_layers::labels::tile::in_atlases;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::sprites::Sprite;
+use isard_layers::vector_tiles::drawn::VectorLayer;
+use isard_layers::vector_tiles::drawn::tile::Tile;
 use isard_layers::vector_tiles::layer::{Group, Restyle, VectorTileLayer, VectorTileTasks};
 use isard_layers::vector_tiles::mvt;
 use isard_layers::vector_tiles::packed::Packed;
@@ -37,8 +39,6 @@ use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
 use isard_map::camera::tiles::{key_tile, tile_key};
 use isard_map::map::layer::Layer;
 use isard_rhi::memory::Gpu;
-use isard_scene::cartography::vectors::VectorLayer;
-use isard_scene::cartography::vectors::tile::Tile;
 use isard_system::Tasks;
 use std::collections::HashMap;
 
@@ -807,9 +807,9 @@ impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
 mod tests {
     use super::*;
     use isard_graphic_engine::streaming::Streaming;
+    use isard_layers::vector_tiles::drawn::KEPT_BYTES;
     use isard_map::camera::Camera;
     use isard_map::camera::tiles::TileId;
-    use isard_scene::cartography::vectors::KEPT_BYTES;
     use serde_json::Value as Json;
     use std::collections::HashMap;
 

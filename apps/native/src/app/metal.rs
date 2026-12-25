@@ -1635,7 +1635,7 @@ impl FrameHooks<dyn Layer, Native, ()> for Hooks<'_> {
         layer: &mut (dyn Layer + 'static),
         drape: Option<SourcePages<'_>>,
     ) -> bool {
-        let frame = isard_scene::Frame {
+        let frame = isard_layers::Frame {
             gpu: self.gpu,
             camera: isard_map::camera::visible::layer_camera(&map.nav.camera, self.view),
             view: self.view,
@@ -1771,7 +1771,7 @@ fn fit_layer(layer: &CAMetalLayer, size: (u32, u32), ratio: f64) {
 /// The map on Metal as the application's layers feed it (the buildings), through `isard-engine`'s API
 impl MapTarget for Drawing {
     fn add_vector_tiles(&mut self) -> Result<u32, String> {
-        let layer = isard_scene::cartography::vectors::VectorLayer::new(self.metal.memory());
+        let layer = isard_layers::vector_tiles::drawn::VectorLayer::new(self.metal.memory());
 
         Ok(self.map.add_vector_tiles(Box::new(layer)))
     }

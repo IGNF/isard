@@ -28,7 +28,6 @@ const PURE = [
   'isard-widgets',
   'isard-analysis',
   'isard-graphic-engine',
-  'isard-scene',
 ];
 /** What they never depend on, but through the features below */
 const FORBIDDEN = /^(wgpu(-.*)?|naga|web-sys|js-sys|wasm-bindgen(-.*)?|isard-wgpu|isard-tools|isard-native)$/;

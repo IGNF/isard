@@ -5,7 +5,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   crateDependencies,
-  cratePaths,
   cycles,
   type Edge,
   isTable,
@@ -113,22 +112,10 @@ test("the docs' table made from the table, and that of domain.md from trades.jso
   expect(withTable(domain, trades)).toBe(domain);
 });
 
-test("a Rust source's crate paths, its comments left out", () => {
-  const source = [
-    '//! Uses `crate::city` in its docs only',
-    'use crate::view::camera::View;',
-    'use crate::city::extrusion::{self, Block};',
-    '    let t = crate::raster::cache::Sample::NONE; // crate::imagery',
-    '/// crate::analysis',
-  ].join('\n');
-
-  expect(cratePaths(source)).toEqual(['view', 'city', 'raster']);
-});
-
 test("a crate's dependencies on the others, its tests' and benchmarks' left out", () => {
   const manifest = [
     '[dependencies]',
-    'isard-scene = { path = "../scene" }',
+    'isard-engine = { path = "../engine" }',
     'isard-geodesy = { path = "../../../crates/domain/geodesy" }',
     'lidar = { package = "isard-lidar", path = "../lidar" }',
     'serde_json = "1"',
@@ -138,7 +125,7 @@ test("a crate's dependencies on the others, its tests' and benchmarks' left out"
     'isard-tools = { path = "../tools" }',
   ].join('\n');
 
-  expect(crateDependencies(manifest)).toEqual(['scene', 'geodesy', 'lidar', 'tiles3d']);
+  expect(crateDependencies(manifest)).toEqual(['engine', 'geodesy', 'lidar', 'tiles3d']);
 });
 
 test('a malformed table names its faulty field', () => {

@@ -18,14 +18,14 @@ touched. If this file and the repo diverge, the repo wins: report the gap.
 1. **Performance above everything.** A change of the drawing, the workers or the data path is measured against main
    (skill `perf-measure`, `cargo bench` with a baseline). A byte cost can be accepted on purpose (`scripts/build/size.ts`, its
    history line); a time cost cannot.
-2. **Crates follow layers.** `isard-core`: pure computation. `isard-scene` (`legacy/crates/scene`): the scene without GPU, by trade like the core. `isard-wgpu`
+2. **Crates follow layers.** `isard-core`: pure computation. `isard-wgpu`
    (`legacy/crates/renderers/wgpu`) and `isard-rhi` (`crates/systems/rhi`, the wgpu and Metal backends): the only ones that know the GPU; their pictures
    and shared test scenes in `apps/native/tests/`; `isard-wgpu` is also the engine exported to the web.
    `isard-tools` (`apps/tools`): the `isard` command line. A trade has its own crate only if it is **loaded
    separately** (its wasm module downloaded only if the map uses it: `lidar`, `weather`, `tiles3d`) or **owned
    separately** (`geodesy`, pure, tested against PROJ). Otherwise it is a folder of its layer's crate: no small crate.
 3. **Folders follow trades**, same English names everywhere: `legacy/crates/core/src/<trade>/`,
-   `legacy/crates/scene/src/<trade>/`, `legacy/crates/renderers/wgpu/src/render/<trade>/` (after #501), `packages/typescript/src/<trade>/`.
+   `legacy/crates/renderers/wgpu/src/render/<trade>/` (after #501), `packages/typescript/src/<trade>/`.
 4. **The base contains only what every trade uses.** A module used by a single trade goes in that
    trade.
 5. **The graph between trades is declared** (`uses` in `scripts/lint/trades.json`) and checked by `scripts/lint/trades.ts`: no

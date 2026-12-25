@@ -17,7 +17,7 @@ feature of a crate of `crates/` (`bindings/README.md`). The former base keeps it
 change.
 
 1. **The logic first, outside the export**: in `isard-engine` (`legacy/crates/engine/src/api.rs`, a method of `Map`), and the
-   computation in `isard-core` or `isard-scene`. It is tested in Rust without a browser.
+   computation in the target's crates (`crates/`). It is tested in Rust without a browser.
 2. **The export, thin**, in the trade's `bindings.rs` under `legacy/crates/renderers/wgpu/src/` (for example
    `render/layers/vectors/bindings.rs`), in a `#[wasm_bindgen] impl Engine` block:
    ```rust

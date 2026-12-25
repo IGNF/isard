@@ -105,10 +105,10 @@ impl Frame<'_> {
         }
     }
 
-    /// The frame as the scene's layers prepare it (`isard_scene::Frame`): no GPU object but the memory's port
+    /// The frame as the scene's layers prepare it (`isard_layers::Frame`): no GPU object but the memory's port
     #[must_use]
-    pub fn scene(&self) -> isard_scene::Frame<'_> {
-        isard_scene::Frame {
+    pub fn scene(&self) -> isard_layers::Frame<'_> {
+        isard_layers::Frame {
             gpu: &self.shared.memory,
             camera: isard_map::camera::visible::layer_camera(self.camera, self.view),
             view: self.view,

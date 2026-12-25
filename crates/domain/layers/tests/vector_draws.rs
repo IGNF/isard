@@ -2,9 +2,8 @@
 //! (`tests/fixtures/vector-draws.json`, recorded once on the list the scene's layer made before it moved to the
 //! graphic engine), on the tiles of `tests/fixtures/vector-tile-geometry.json`: Paris and the Alps under Liberty, Paris
 //! under PLAN IGN, the world and the sea under Positron, some tiles' parts out of view (over the relief the fills and
-//! lines are drawn into the ground's pages by the same list, off the frame). Here because it reads the recordings of the visual tests and builds the scene's tiles. The
-//! fixture stays at the root of `tests/fixtures` as `vector-tiles-in-view.json` does: the characterization must outlive
-//! `legacy/crates/scene`, and moves with this test to the crate that takes the tile over.
+//! lines are drawn into the ground's pages by the same list, off the frame).
+//! The fixture stays at the root of `tests/fixtures` as `vector-tiles-in-view.json` does.
 
 use isard_data::style::layer::{Kind, LayerAtZoom, LayerRule};
 use isard_graphic_engine::renderer::draw::DrawList;
@@ -13,13 +12,13 @@ use isard_layers::city::RoofMode;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::maplibre_style::Style;
 use isard_layers::maplibre_style::json::Json as StyleJson;
+use isard_layers::vector_tiles::drawn::tile::Tile;
 use isard_layers::vector_tiles::mesh::TileFills;
 use isard_layers::vector_tiles::packed::{Packed, pack};
 use isard_layers::vector_tiles::prepare::prepare;
 use isard_layers::vector_tiles::rules::rules;
 use isard_layers::vector_tiles::styles::TileAt;
 use isard_rhi::memory::{Gpu, Numbers};
-use isard_scene::cartography::vectors::tile::Tile;
 use serde_json::{Value as Json, json};
 use std::io::Read as _;
 

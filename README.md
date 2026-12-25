@@ -171,7 +171,6 @@ architecture, `legacy/crates/` the former base, frozen (fixes only) while its no
 ```
 crates/domain/geodesy/                 ellipsoids, the French geoid, the projections, the meridians' convergence             tested natively
 bindings/geodesy/               the geodesy module: the SDK's built-in CRSs on crates/domain/geodesy, its JavaScript boundary only
-legacy/crates/scene/            the scene without a GPU: each layer's state and draw lists, the frame's graph walked  tested natively
 legacy/crates/engine/           the map without a GPU: camera moves, layers, budgets, its host's ports (web, native)  tested natively
 legacy/crates/renderers/wgpu/   the engine exported to JavaScript, on wgpu (WebGPU); natively too
 apps/tools/                     the command line isard: data reprojected, heights, panoramas prepared before the map  tested natively

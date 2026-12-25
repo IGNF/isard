@@ -19,7 +19,6 @@ bytemuck = { version = "1", features = ["derive"] }
 isard-analysis = { path = "../../../../crates/domain/analysis" }
 # Its host: the clock, the tasks, the network, the decoded images
 isard-engine = { path = "../../engine" }
-isard-scene = { path = "../../scene" }
 # The GPU's memory and pipelines on wgpu: the device, the memory port, the pipelines' states
 isard-rhi = { path = "../../../../crates/systems/rhi", features = ["wgpu"] }
 isard-geodesy = { path = "../../../../crates/domain/geodesy" }

@@ -39,8 +39,8 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
   the geometry the GPU gets; `crates/domain/geodesy` holds the domain computations
   they place things by (the bodies' ellipsoids, the geoid, the projections, the meridians' convergence). Tested
   natively (`cargo test`).
-- **The engine without a GPU**: `legacy/crates/scene` and `legacy/crates/engine`. The layers' draw lists and the
-  frame's walk (`legacy/crates/scene`, on the renderer's draw lists, materials and graph:
+- **The engine without a GPU**: `crates/domain/layers` and `legacy/crates/engine`. The layers' draw lists
+  (`crates/domain/layers`, on the renderer's draw lists, materials and graph:
   `isard_graphic_engine::renderer`); the map itself (`legacy/crates/engine`): its camera and how it moves, its layers and their loading
   within its budgets, the frame prepared in its order, the API a host feeds it with (vector tiles, styles, labels).
   What it asks of a GPU goes through a port (`isard_rhi::memory`: buffers, images, read back) any renderer
@@ -111,7 +111,6 @@ every layer, so that a geodesist, a cartographer or someone who knows lidar find
                     geodesy  data  networks  relief  weather  lidar  city  cartography  imagery  defense  analysis
 the SDK             packages/typescript/src/<trade>/ and test/<trade>/       + its base: map/, layers/, ui/, react/,
                                                                                bind/, workers/, style/, util/…
-the scene           legacy/crates/scene/src/<trade>/                                + the frame, its graph, the ground
 the renderers       legacy/crates/renderers/wgpu/src/render/<trade>/ (after #501)  + the passes, picking, the GPU's objects
 the core (pure)     crates/domain/layers/src/<trade>/                                 + the view, the draw list
 crates of a trade   geodesy (owned apart), lidar, weather (loaded apart: their own WebAssembly modules)
@@ -138,7 +137,6 @@ the base every trade uses. A trade has a crate of its own only when its WebAssem
 | `crates/domain/layers`             | the base: the selection of tiles in view and their loading state, the raster tiles' pool the ground's imagery, the relief and the draped layers share (`raster`), a frame's draw list and its passes (`draw`), polygons, lines and points made ready for the GPU (`mesh`), the styles; the trades, a folder each: `cartography` (the vector tiles made ready for the GPU, exported to the basemap workers as the vector tiles module, feature `module`; label placement; a raster in a projected CRS's own grid), `relief` (the altitudes cleaned and raised to the ellipsoid), `city` (extruded buildings and their roofs, models), `analysis` (viewsheds, lines of sight, the clipping volume), `imagery` (panoramas, projectors) |
 | `legacy/crates/engine`           | the engine without a GPU, which both renderers drive (#538): its host behind ports (`host`: the clock, the tasks, the warnings, the network, the decoded images; in a browser and natively), the map's layers in their order within its budgets (`map`, holding `isard_map::navigation`), the raster sources (`raster`), the API a host hands the layers' data through (`api`)                                                                                                                        |
 | `legacy/crates/renderers/wgpu`   | the renderer on wgpu, its engine exported to JavaScript and built natively too (its host the engine's, below): the scene's lists and the frame's graph encoded (`render::draw`, `engine/frame.rs`), the layers' page API (`render/`), what it still draws with its own pipelines (parts of the ground's and the backdrop's passes: the polar caps, the relief's depth round the viewsheds; the effects, viewsheds, panoramas and projectors, the page's custom layers, the immersive sessions), picking                                                                                                                                                                                                                                         |
-| `legacy/crates/scene`            | the scene without a GPU (#529), being filled: the layers' state and what they prepare each frame, drawn by any backend from the core's draw lists; cut by trade as the core: the vector tiles (`cartography::vectors`), the circles, lines and fills (`data::*`), an application's WGSL layer (`custom`); at the base the frame (`backdrop`, `shadows`, `effects`, `graph`: the frame walked from its graph), the ground's draws and a raster source's tiles (`ground`, `raster`), the overlay, feature tables and fills over the relief they share                                                                                                                                                          |
 | `apps/tools`                     | the command line `isard`, native: GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes to true north, the projections checked against PROJ; each crate played on its own (`inspect`, `tiles`, `draws`); built and run in the checks (`bun run test:tools`)                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 It ships as one WebAssembly module per `bindings/` crate, each loaded only when needed (sizes near their budgets in `scripts/build/size.ts`, which `bun run lint` holds them to; `bun run build` prints today's):
@@ -370,7 +368,7 @@ buffer, mapped asynchronously (`map_async`) and read a frame or two later, so th
                  ├─ the flight stepped and the controls (keys, wheel, inertia) applied (isard_map::navigation);
                  │  camera settled on the relief; tiles in view walked (isard_map::camera::tiles, by isard_graphic_engine::streaming)
                  ├─ labels placed, the top layer first, in one collision grid (isard_graphic_engine::renderer::collisions)
-                 ├─ the layers prepared (legacy/crates/scene): each its draw list in the core's types, its memory by handle;
+                 ├─ the layers prepared (crates/domain/layers): each its draw list in the core's types, its memory by handle;
                  │  the dispatches run (a 3D tile's splats sorted and projected)
                  ├─ the frame's graph walked (isard_graphic_engine::renderer::frame::walk over isard_graphic_engine::renderer::graph::FRAME),
                  │  each node encoded by the backend, wgpu or Metal alike, in its order:

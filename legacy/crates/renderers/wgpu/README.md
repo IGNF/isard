@@ -47,7 +47,7 @@ flowchart TB
       over the graphic engine's ground, `isard_graphic_engine::renderer::ground`), `ground` (ground layers), `features` (group 2: the per-feature tables; `lines`, `circles`,
       `fills`), `symbols` (the labels and the glyph and icon atlases), `extrusions` (buildings, colored by a
       network's values when linked: the target's layer, `isard_layers::city::extrusion::layer`), `vectors` (vector tiles drawn as
-      geometry: the scene's layer, `isard_scene::cartography::vectors`, wrapped with wgpu's own passes: the features' ids), `network` (its levels of detail, its halo as a heat map: `network/heat.rs`),
+      geometry: the scene's layer, `isard_layers::vector_tiles::drawn`, wrapped with wgpu's own passes: the features' ids), `network` (its levels of detail, its halo as a heat map: `network/heat.rs`),
       `flow`, `tiles3d` (3D Tiles: `backend` and `gpu` the uploads into the graphic engine's meshes; the frame's draws,
       the stand-in parents sorted by the stencil (`Stencil::Level`) and the splats' sort and projection are the graphic
       engine's, `isard_graphic_engine::renderer::{tiles3d, splats}`, its dispatches walked by the renderer), `models`

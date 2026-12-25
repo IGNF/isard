@@ -5,7 +5,7 @@
 > prepared in its order, the API a host feeds the layers with, and what the map measures by drawing (its probes).
 > `isard-wgpu` (in a browser and natively) and the native app's Metal mode (`--backend metal`) both run it.
 >
-> **Why apart from `isard-scene`.** The scene is pure: a layer's state and draws given what arrived, no I/O, tested in
+> **Why apart from the layers (`isard-layers`).** A layer is pure: its state and draws given what arrived, no I/O, tested in
 > milliseconds. The engine is what makes things arrive: its host behind ports: `isard-system`'s for the clock, the
 > tasks and the warnings, `host`'s own for a raster source's requests and decoded images, implemented by a browser
 > (`host::web`, web-sys and js-sys on wasm32) and by a native app (`host::native`). It never touches a GPU: what it keeps there goes through the core's memory port

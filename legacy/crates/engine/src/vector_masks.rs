@@ -12,10 +12,10 @@ use glam::DVec2;
 use isard_graphic_engine::renderer::draping::MaskPages;
 use isard_graphic_engine::renderer::ground::{GroundSource, OVERLAID_SIDE};
 use isard_graphic_engine::renderer::pages::{Tile, bounds};
+use isard_layers::vector_tiles::drawn::VectorLayer;
 use isard_layers::xyz::host::RasterHost;
 use isard_map::map::layer::Layer;
 use isard_rhi::memory::Gpu;
-use isard_scene::cartography::vectors::VectorLayer;
 
 /// The vector layers that cut a raster layer in a frame
 #[derive(Default)]

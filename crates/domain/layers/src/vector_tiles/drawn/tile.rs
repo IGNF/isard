@@ -1,6 +1,7 @@
 //! A tile of a vector layer: its feature tables, the buffers of its fills, lines, circles and blocks, its anchor
 //! (group 1) and its group (2: its tables, its sublayers' feature uniforms)
 
+use crate::vector_tiles::mesh as vector_tiles;
 use glam::DVec2;
 use isard_graphic_engine::renderer::feature_tables::FeatureTables;
 use isard_graphic_engine::renderer::overlay::Overlay;
@@ -9,7 +10,6 @@ use isard_graphic_engine::renderer::tiles::{DrawnTile, SLOT};
 use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::shapes;
 use isard_graphic_engine::scene::shapes::OwnedPolygons;
-use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_rhi::memory::Group;
 use isard_rhi::memory::{Buffer, Gpu};
 use std::ops::Range;
@@ -45,7 +45,7 @@ pub struct Tile {
     pub serial: u64,
     /// What tells its features apart for the picking: its source tile's bytes, its source layers, each feature's
     /// layer and index there (`setVectorTileFeatures`); None until given
-    pub features_read: Option<isard_layers::vector_tiles::pick::TileFeatures>,
+    pub features_read: Option<crate::vector_tiles::pick::TileFeatures>,
     /// The last frame that drew it: the map's memory budget lets go of the tiles drawn the least recently first
     pub drawn_in: u64,
 }

@@ -20,8 +20,6 @@ isard-layers = { path = "../../../crates/domain/layers", features = ["tiles3d", 
 # The source tiles of a tile of another grid fetched together (`raster::fetch`)
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 isard-data = { path = "../../../crates/technique/data" }
-# The scene's layers, their state without a GPU
-isard-scene = { path = "../scene" }
 isard-geodesy = { path = "../../../crates/domain/geodesy" }
 # The camera and its view (`isard_map::camera`)
 isard-map = { path = "../../../crates/domain/map" }

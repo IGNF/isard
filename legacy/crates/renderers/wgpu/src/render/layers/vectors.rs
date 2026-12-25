@@ -1,4 +1,4 @@
-//! Vector tiles drawn as geometry on wgpu: the scene's layer (`isard_scene::cartography::vectors`: its tiles, its
+//! Vector tiles drawn as geometry on wgpu: the scene's layer (`isard_layers::vector_tiles::drawn`: its tiles, its
 //! sublayers, its draw list and its lists off the frame: its fills and lines into the ground's pages),
 //! drawn from the scene's lists by `render::draw` through the renderer's
 //! `encode`. The JavaScript API is in `bindings`, the style's loading for the page in `style`.
@@ -14,14 +14,14 @@ use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 /// A layer of vector tiles drawn as geometry: the scene's (its tiles, sublayers and lists)
 pub struct VectorLayer {
     /// The scene's layer
-    pub scene: isard_scene::cartography::vectors::VectorLayer,
+    pub scene: isard_layers::vector_tiles::drawn::VectorLayer,
 }
 
 impl VectorLayer {
     /// An empty layer: no sublayer until `set_sublayers`, no tile until a tile comes
     pub fn new(shared: &Shared) -> Self {
         Self {
-            scene: isard_scene::cartography::vectors::VectorLayer::new(&shared.memory),
+            scene: isard_layers::vector_tiles::drawn::VectorLayer::new(&shared.memory),
         }
     }
 }

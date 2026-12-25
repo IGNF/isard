@@ -15,13 +15,13 @@ use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::feature_layers::follow::{Follow, FollowWork};
 use isard_layers::feature_layers::sources::wfs::GetFeature;
+use isard_layers::vector_tiles::drawn::VectorLayer;
+use isard_layers::vector_tiles::drawn::tile::Tile;
 use isard_layers::vector_tiles::mesh::TileFills;
 use isard_layers::vector_tiles::packed::Packed;
 use isard_layers::xyz::host::RasterHost;
 use isard_map::map::layer::Layer;
 use isard_rhi::memory::Gpu;
-use isard_scene::cartography::vectors::VectorLayer;
-use isard_scene::cartography::vectors::tile::Tile;
 
 /// A vector tile come from its task (the page's workers, the native application's threads), waiting for its upload
 /// at a frame's upload step, in its budget (`upload_next_vector_tile`)

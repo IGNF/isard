@@ -13,13 +13,15 @@
 //!
 //! The page clips the geometry to its tile: the tiles meet at their edges without overlapping. A tile is in `tile`.
 //!
-//! During the transition this layer holds the streaming of its tiles (`Streaming<Tile>`): the draw list it says names
-//! each tile's meshes by node, resolved at draw time, so the contents must be reachable from it. The content lives in
-//! its node and nothing of it in `isard-layers`; its final holder is `isard-map` (slice 8b).
+//! The layer holds the streaming of its tiles (`Streaming<Tile>`): the draw list it says names each tile's meshes by
+//! node, resolved at draw time, so the contents must be reachable from it.
 
 pub mod tile;
 
 use crate::Frame;
+use crate::city::extrusion::BlockUniforms;
+use crate::vector_tiles::mesh::TilePiece;
+use crate::vector_tiles::style_layers::{feature_ranges, ground_translation, pattern_origin, untranslated};
 use glam::DVec2;
 use isard_data::style::layer::LayerStyle;
 use isard_data::style::layer::{Kind, LayerAtZoom, LayerRule};
@@ -33,9 +35,6 @@ use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::prisms::prism_heights;
 use isard_graphic_engine::scene::world_shift;
 use isard_graphic_engine::streaming::Streaming;
-use isard_layers::city::extrusion::BlockUniforms;
-use isard_layers::vector_tiles::mesh::TilePiece;
-use isard_layers::vector_tiles::style_layers::{feature_ranges, ground_translation, pattern_origin, untranslated};
 use isard_map::camera::visible;
 use isard_rhi::memory::{Gpu, Group, Object};
 use std::ops::Range;
@@ -102,7 +101,7 @@ pub struct VectorLayer {
     page_camera: (DVec2, f64),
     /// The sublayers' slots as last written (the feature uniforms, what they draw): written again when they change
     written: (Vec<u8>, Vec<u8>),
-    /// Its source's tree, each node's tile in it, and which nodes the view wants (`isard_engine::vector_tiles`
+    /// Its source's tree, each node's tile in it, and which nodes the view wants (`super::loading`
     /// brings it to each frame's view). The tiles out of view stay on the GPU, shown again at once if the view comes
     /// back to them (a zoom out and in again), let go past the streaming's budget (`KEPT_BYTES`) or, the least recently
     /// drawn first, past the map's memory budget
@@ -807,8 +806,7 @@ impl VectorLayer {
         &self,
         key: u32,
         index: u32,
-    ) -> Result<Option<(usize, isard_layers::vector_tiles::pick::PickedFeature)>, isard_layers::vector_tiles::mvt::Error>
-    {
+    ) -> Result<Option<(usize, crate::vector_tiles::pick::PickedFeature)>, crate::vector_tiles::mvt::Error> {
         let Some(tile) = self.streaming.content(key) else {
             return Ok(None);
         };
@@ -829,7 +827,7 @@ impl VectorLayer {
 
 impl isard_map::map::layer::Layer for VectorLayer {
     // Listed, then its sublayers' uniforms written (`finish`)
-    fn update(&mut self, frame: &isard_layers::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
+    fn update(&mut self, frame: &crate::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
         if Self::prepare(self, frame) {
             self.finish(frame);
         }

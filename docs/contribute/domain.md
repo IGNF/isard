@@ -32,8 +32,8 @@ when a WebAssembly module, the package's modules or a worker grows past its budg
 ### 2. The crates follow the layers
 
 Rust's crates are cut by layer, not by trade: **`isard-core`**, the computations, pure (no GPU, no browser, no I/O);
-**`isard-scene`**, the layers' state and what they prepare each frame, without a GPU (their draws in the core's lists,
-their GPU memory by handle); **`isard-engine`**, the engine both renderers drive, without a GPU but with its host (a
+**`isard-layers`** (`crates/domain/layers`), the layers' state and what they prepare each frame, without a GPU (their
+draws in the renderer's lists, their GPU memory by handle); **`isard-engine`**, the engine both renderers drive, without a GPU but with its host (a
 browser's or the application's: the clock, the tasks, the network, the images), filled step by step
 ([#538](https://github.com/IGNF/isard/issues/538)); **the renderers**, the only crates that know the GPU, `isard-wgpu` (`legacy/crates/renderers/wgpu`)
 and the backends of `isard-rhi` (`crates/systems/rhi`), on which the graphic engine's renderer draws the same lists and
@@ -43,8 +43,8 @@ gets a crate of its own only when it is **loaded separately**, for performance (
 the maps that use it: `lidar`, `weather`, `tiles3d`), or **owned separately** and kept pure and self-contained
 (`geodesy`). Otherwise it is a folder of its layer's crate: there are no small crates such as an `isard-networks`.
 
-`isard-scene` and `isard-engine` are two crates, not one, because they differ by what they may touch: the scene is
-pure (no I/O either: a layer's state and draws given what arrived, tested in milliseconds), the engine is the map that
+The layers and `isard-engine` are apart because they differ by what they may touch: a layer is
+pure (no I/O either: its state and draws given what arrived, tested in milliseconds), the engine is the map that
 makes things arrive, its host behind ports a browser or a native app implements. `scripts/lint/dependency-rule.ts`
 holds them to it (`PURE`, `GPU_FREE`). The pictures both renderers draw of the same scenes are the
 native application's tests (`apps/native/tests/`).
@@ -73,8 +73,7 @@ the applications; the size budgets, which fail the build when a module loaded on
 ### 3. The folders follow the trades, with the same names everywhere
 
 Inside each layer, the code is cut by trade, in a folder named after it, the same English name in every layer: the
-core's `crates/domain/layers/src/<trade>/`, the scene's `legacy/crates/scene/src/<trade>/` (its layers without a GPU, #529; its base at
-the root: the ground, the overlay, the feature tables), the engine's `render/<trade>/` (once the draw list of
+core's `crates/domain/layers/src/<trade>/` (the layers without a GPU with them, #529), the engine's `render/<trade>/` (once the draw list of
 [#501](https://github.com/IGNF/isard/issues/501) is in), the SDK's `packages/typescript/src/<trade>/` and its tests'
 `packages/typescript/test/<trade>/`. The trades are geodesy, data, networks, relief, weather, lidar, city,
 cartography, imagery, defense and analysis ([the table](#the-trades)).
@@ -199,7 +198,7 @@ the trade when it has one there.
 | **weather** | A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow | `src/weather/` | `crates/domain/layers/src/fields` | analysis, geodesy |
 | **lidar** | Point clouds (COPC, LAZ, EPT, Potree): their formats, their layer, a point picked | `src/lidar/` | `crates/domain/layers/src/lidar` | data, geodesy |
 | **city** | Buildings and the 3D city: extrusions and roofs, 3D Tiles, IFC, glTF and COLLADA models, trees, volumes | `src/city/` | `crates/domain/layers/src/city` | data, geodesy, networks |
-| **cartography** | Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map | `src/cartography/` | `crates/domain/layers/src/xyz`, `legacy/crates/scene/src/cartography` | city, data, geodesy, relief, services, weather |
+| **cartography** | Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map | `src/cartography/` | `crates/domain/layers/src/xyz` | city, data, geodesy, relief, services, weather |
 | **imagery** | Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken | `src/imagery/` | `crates/domain/layers/src/imagery` | city, geodesy |
 | **defense** | Military symbols and tactical graphics (isard/military) | `src/defense/` | `crates/domain/layers/src/defense` | cartography, data |
 | **analysis** | Lines of sight, viewsheds, clipping volumes, the wind through a city's streets | `src/analysis/` | `crates/domain/analysis` | geodesy |
@@ -214,7 +213,7 @@ need goes to the lower trade, or to the base when every trade uses it).
 ## By subject
 
 A question of geodesy, projections or labels usually has three answers: the computation, in a pure crate; the drawing, in
-the scene (`legacy/crates/scene/src`, without a GPU) and the renderers (`legacy/crates/renderers/wgpu/src`, mostly `render/`); the API and the data, in the trade's folder of the package
+the trade's layer (`crates/domain/layers/src/<trade>/`, without a GPU) and the renderers (`legacy/crates/renderers/wgpu/src`, mostly `render/`); the API and the data, in the trade's folder of the package
 (`packages/typescript/src/<trade>/`). The domain's computations also run before the map, in the command line
 (`apps/tools`).
 
