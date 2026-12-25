@@ -8037,7 +8037,7 @@
             "setting": "mask"
           },
           "async": false,
-          "doc": "Where it shows: within a mask, or outside it (undefined: everywhere); a change loads its tiles again",
+          "doc": "Where it shows: within a mask, or outside it (undefined: everywhere); a change of polygons or of a vector\ntiles' layer loads its tiles again, another raster layer cuts it as it is drawn",
           "export": "set_mask",
           "flags": [],
           "name": "set_mask",
@@ -8059,7 +8059,7 @@
             "setting": "source"
           },
           "async": false,
-          "doc": "Where its tiles come from, set by its base (another time shown, a mask of data, drawn for another key): its\ntiles shown kept until replaced",
+          "doc": "Where its tiles come from, set by its base (another time shown, a vector tiles' mask, drawn for another key): its\ntiles shown kept until replaced",
           "export": "set_source",
           "flags": [],
           "name": "set_source",
@@ -8185,7 +8185,7 @@
           "api": {
             "ts": "RasterMask"
           },
-          "doc": "Shown within polygons only, or outside them: on the ground and on what it is draped on (`setMask`; default\neverywhere)",
+          "doc": "Shown within polygons only, or outside them: on the ground and on what it is draped on (`setMask`; default\neverywhere); a mask of another raster layer cuts it on the ground only",
           "name": "mask",
           "type": "Option<Page>"
         },

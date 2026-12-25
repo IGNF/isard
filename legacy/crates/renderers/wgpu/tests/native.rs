@@ -74,6 +74,13 @@ impl LocalNetwork for Server {
             return Box::pin(std::future::ready(Some(answer)));
         }
 
+        // A relief's tiles, the same everywhere
+        if url.starts_with(HEIGHTS.trim_end_matches("{z}/{x}/{y}.png")) {
+            let answer = Answer::new(200, encode_png(&height_pixels(), (256, 256)));
+
+            return Box::pin(std::future::ready(Some(answer)));
+        }
+
         let tile = url
             .strip_prefix("https://tiles.test/")
             .and_then(|path| path.strip_suffix(".png"))
@@ -493,6 +500,49 @@ fn five_raster_layers_over_relief() {
     );
 }
 
+/// A grey layer over a layer in colors on the hill's relief, cut by the layer under it (`setRasterDataMask`): kept
+/// where the other's colors, read as Terrarium altitudes, are at sea level or above (its red at 128 or more), its
+/// own tiles coarser than the other's. The picture `isard-metal` draws too
+#[test]
+fn masked_raster_layer_over_relief() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    serve(Rc::new(Server));
+    set_hill(&mut engine);
+
+    let [colors, grey] = [(19, 1.0), (8, 0.0)].map(|(max_z, saturation)| {
+        engine.add_raster(
+            TILES.to_owned(),
+            None,
+            Some(0),
+            Some(max_z),
+            1.0,
+            saturation,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+    });
+
+    engine.set_raster_data_mask(grey, Some(colors), false, Some(vec![0.0, 30000.0]), false);
+    engine.set_max_pitch(70.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("masked-raster-layer-over-relief", &frame);
+}
+
 /// `layers` (deepest level, opacity, saturation) over the hill's relief, seen at `zoom` and `pitch`, compared with
 /// picture `name`
 fn raster_layers(layers: &[(u8, f32, f32)], (zoom, pitch): (f64, f64), name: &str) {
@@ -683,6 +733,79 @@ fn raster_mask() {
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("raster-mask", &frame);
+}
+
+/// A relief's tiles in Terrarium, by URL: a slope rising eastwards across each tile
+const HEIGHTS: &str = "https://heights.test/{z}/{x}/{y}.png";
+
+/// The pixels of a tile of `HEIGHTS`: from 96 m under the sea at its west edge to 159 m at its east one, a metre a
+/// pixel (Terrarium: red × 256 + green + blue / 256 - 32768)
+fn height_pixels() -> Vec<u8> {
+    (0..256u32 * 256)
+        .flat_map(|i| {
+            let coded = 32768 - 96 + i % 256;
+
+            [(coded >> 8) as u8, coded as u8, 0, 255]
+        })
+        .collect()
+}
+
+/// A raster layer cut by a mask of data (`setRasterDataMask`): shown where another raster layer's altitudes are at sea
+/// level or above, the eastern five eighths of each tile, cut as it is drawn into the ground's pages
+/// (`renderer::draping`'s `PageMask`), the other layer's own colors showing in the west. Then cut outside the other
+/// layer's alpha, opaque everywhere: nothing of it left, the frame the other layer's alone
+#[test]
+fn raster_data_mask() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    serve(Rc::new(Server));
+
+    let add = |engine: &mut Engine, url: &str| {
+        engine.add_raster(
+            url.to_owned(),
+            None,
+            Some(0),
+            Some(19),
+            1.0,
+            1.0,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+    };
+    let relief = add(&mut engine, HEIGHTS);
+
+    set_camera(&mut engine, CENTER.0, CENTER.1, 12.0, 30.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let relief_alone = engine.read_frame().expect("a headless frame read back");
+    let raster = add(&mut engine, TILES);
+
+    engine.set_raster_data_mask(raster, Some(relief), false, Some(vec![0.0, 9000.0]), false);
+    draw_loaded(&mut engine);
+    compare(
+        "raster-data-mask",
+        &engine.read_frame().expect("a headless frame read back"),
+    );
+
+    engine.set_raster_data_mask(raster, Some(relief), true, None, false);
+    draw_loaded(&mut engine);
+
+    let cut_whole = engine.read_frame().expect("a headless frame read back");
+
+    assert!(
+        cut_whole.pixels() == relief_alone.pixels(),
+        "a layer outside an opaque mask shows nothing"
+    );
 }
 
 /// A probe of the surface (`surface_at`): the top of the tower measured from above, drawn off the frame and read back

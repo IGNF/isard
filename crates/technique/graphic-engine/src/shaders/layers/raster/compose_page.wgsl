@@ -1,5 +1,7 @@
 // A raster layer drawn into a page of the ground composed off the frame (`renderer::draping`): its tile fading in
-// over its stand-in, its saturation and opacity, premultiplied; the blending lays it over the layers drawn before it
+// over its stand-in, its saturation and opacity, premultiplied; the blending lays it over the layers drawn before it.
+// Cut by its mask when it has one: kept where another pool's tile is opaque, or where the altitudes its colors encode
+// lie in a range; or the reverse
 
 struct Layer {
   // The uv rect of the tile in its slot, of its stand-in in its own
@@ -9,11 +11,20 @@ struct Layer {
   slots: vec4<f32>,
   // Opacity, saturation
   look: vec4<f32>,
+  // The uv rect of the page in its mask's tile
+  mask_uv: vec4<f32>,
+  // The slot of its mask's tile (< 0: no mask), 1 when kept outside the mask, 1 when the mask is read as altitudes
+  mask: vec4<f32>,
+  // What the mask's red, green and blue bytes are multiplied by and the constant added (an altitude, metres), then
+  // the lowest and highest altitudes kept
+  mask_weights: vec4<f32>,
+  mask_range: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> layer: Layer;
 @group(0) @binding(1) var tiles_sampler: sampler;
 @group(0) @binding(2) var tiles: texture_2d_array<f32>;
+@group(0) @binding(3) var mask_tiles: texture_2d_array<f32>;
 
 struct Out {
   @builtin(position) position: vec4<f32>,
@@ -33,6 +44,24 @@ fn vertex(@builtin(vertex_index) i: u32) -> Out {
   return out;
 }
 
+// How much of the layer its mask keeps at a point of the page: all of it without a mask
+fn kept(page: vec2<f32>) -> f32 {
+  if (layer.mask.x < 0.0) {
+    return 1.0;
+  }
+
+  let texel = textureSampleLevel(mask_tiles, tiles_sampler, mix(layer.mask_uv.xy, layer.mask_uv.zw, page), i32(layer.mask.x), 0.0);
+  var within = texel.a;
+
+  if (layer.mask.z > 0.0) {
+    let altitude = dot(texel.rgb * 255.0, layer.mask_weights.xyz) + layer.mask_weights.w;
+
+    within = f32(altitude >= layer.mask_range.x && altitude <= layer.mask_range.y);
+  }
+
+  return mix(within, 1.0 - within, layer.mask.y);
+}
+
 @fragment
 fn fragment(in: Out) -> @location(0) vec4<f32> {
   let front = textureSampleLevel(tiles, tiles_sampler, mix(layer.front.xy, layer.front.zw, in.page), i32(max(layer.slots.x, 0.0)), 0.0);
@@ -45,7 +74,7 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
   }
 
   let grey = dot(c.rgb, vec3<f32>(0.299, 0.587, 0.114));
-  let a = c.a * layer.look.x;
+  let a = c.a * layer.look.x * kept(in.page);
 
   return vec4<f32>(mix(vec3<f32>(grey), c.rgb, layer.look.y) * a, a);
 }

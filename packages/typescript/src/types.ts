@@ -91,13 +91,13 @@ export interface Placement {
   before?: Layer;
 }
 
-/** Where a raster layer shows (`RasterOptions.mask`): its tiles left out are not fetched, those the polygons cross cut
- * along their edges, as sharp as the tiles' pixels */
 /**
  * Where a raster layer shows (`RasterOptions.mask`): within polygons, or outside them with `outside` (a nautical chart
- * at sea, the polygons the land). GeoJSON polygons (`polygons`); the polygons of a vector tiles' source layer
- * (`vectorTiles`, `layer`, a MapLibre `filter`: a coastline, a municipality), drawn for each tile by their workers; the
- * alpha of another raster layer's tiles (`raster`). The tiles the mask leaves wholly out are not fetched
+ * at sea, the polygons the land). GeoJSON polygons (`polygons`), cut by the engine in each tile as it arrives; the
+ * polygons of a vector tiles' source layer (`vectorTiles`, `layer`, a MapLibre `filter`: a coastline, a municipality),
+ * drawn for each tile by their workers; another raster layer's tiles (`raster`: their alpha, or their altitudes), read
+ * by the engine where the ground draws the layer. With polygons and vector tiles, the tiles the mask leaves wholly out
+ * are not fetched
  */
 export type RasterMask =
   | {
@@ -115,7 +115,9 @@ export type RasterMask =
       outside?: boolean;
     }
   | {
-      /** Its tiles' alpha: shown where they are opaque; or, with `range`, its altitudes */
+      /** Another raster layer of the map: shown where its tiles are opaque; or, with `range`, by its altitudes. Read
+       * where the ground draws the masked layer (not where it is draped on a 3D layer), at the other layer's own
+       * levels, its own mask counted; nothing is shown where the other layer has no tile loaded */
       raster: RasterLayer;
       /** Shown where the other raster's altitudes lie in this range (metres, inclusive): its tiles a relief's PNG in
        * `encoding` (land and sea from an elevation: `[0, 9000]`) */

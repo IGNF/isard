@@ -57,17 +57,22 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
         },
         Shader::ComposePage => Reflected {
             resources: vec![
-                (0, 0, Binding::Uniforms(64)),
+                (0, 0, Binding::Uniforms(128)),
                 (0, 1, Binding::Sampler(Sampling::Linear)),
                 (
                     0,
                     2,
                     Binding::Texture(Sample::Float { filterable: true }, Dimension::D2Array),
                 ),
+                (
+                    0,
+                    3,
+                    Binding::Texture(Sample::Float { filterable: true }, Dimension::D2Array),
+                ),
             ],
             uses: vec![
-                ("vertex".to_owned(), vec![false, false, false]),
-                ("fragment".to_owned(), vec![true, true, true]),
+                ("vertex".to_owned(), vec![false, false, false, false]),
+                ("fragment".to_owned(), vec![true, true, true, true]),
             ],
         },
         Shader::Globe => Reflected {

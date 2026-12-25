@@ -3,8 +3,8 @@
  * (`isard_layers::xyz::api`, `raster.api.ts`): where its tiles come from (a URL's template or a PMTiles or MBTiles
  * file, both read by the engine, in Web Mercator or another grid the engine plans, a COG's read with its first tile;
  * the application's loader), the
- * map's time it follows (`{time}`), its tiles as another raster's mask reads them and a vector basemap's tiles drawn
- * again (both until slice 15); and the converters sending its settings to the engine.
+ * map's time it follows (`{time}`), its tiles cut in the page by a vector tiles' mask and a vector basemap's tiles
+ * drawn again (both until slice 15); and the converters sending its settings to the engine.
  */
 
 import type { Geometry, Position } from '../data/features.ts';
@@ -18,7 +18,7 @@ import type { RasterMask } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import { absoluteUrl, cogGrid, isArchiveUrl, isCog } from './archives.ts';
 import type { RasterOptions } from './raster.api.ts';
-import { ancestorTiles, isDataMask, maskedTiles, maskTiles, type TileDraw, urlTiles } from './raster-mask.ts';
+import { isVectorTilesMask, maskedTiles, maskTiles, type TileDraw, urlTiles } from './raster-mask.ts';
 
 /** Where a raster's tiles come from besides its URL: the page's loader giving them (none: the engine fetches the URL's
  * template, planning a grid's tiles itself), its zooms (none: those of the engine's grid) */
@@ -76,7 +76,7 @@ const engineGrid = (options: RasterOptions) => {
 const isCogSource = ({ url, loader }: RasterOptions): boolean => !loader && isCog(url);
 
 /** Whether the engine plans a raster's tiles from another grid (a COG's among them; not a file's, read by the engine in
- * its own grid): the page cannot read them as images for a data mask */
+ * its own grid): the page cannot read them as images to cut them by a vector tiles' mask */
 const enginePlans = (options: RasterOptions): boolean => {
   const { grid = 'mercator', url, loader } = options;
 
@@ -120,8 +120,8 @@ export abstract class RasterLayerBase extends Layer {
   #shown: string | undefined;
   /** What its tiles are drawn for besides their URL (a vector basemap's style zoom): another loads them again */
   #drawnFor = '';
-  /** Whether its mask is data on the map, cutting its tiles as they load (a change of it loads them again) */
-  #dataMasked: boolean;
+  /** Whether its mask is a vector tiles' layer, cutting its tiles as they load (a change of it loads them again) */
+  #cutAsLoaded: boolean;
   readonly #source: RasterSource;
 
   /** @internal */
@@ -132,7 +132,7 @@ export abstract class RasterLayerBase extends Layer {
     super(map);
     this.#source = sourceOf(options);
     this.checkMask(options.mask);
-    this.#dataMasked = isDataMask(options.mask);
+    this.#cutAsLoaded = isVectorTilesMask(options.mask);
     if (options.time) this.whenRemoved.push(map.clock.watch(() => this.timeChanged()));
   }
 
@@ -150,36 +150,21 @@ export abstract class RasterLayerBase extends Layer {
     this.setSource(this.engineSource());
   }
 
-  /** @internal The image of its tile `z`/`x`/`y` as it is served, without its mask (another raster's mask): past its
-   * deepest level, its ancestor's part */
-  tileImage(z: number, x: number, y: number, signal: AbortSignal): Promise<ImageBitmap | null> {
-    const url = this.url();
-    const { loader, maxZoom = 19 } = this.#source;
-
-    return ancestorTiles(loader ?? urlTiles(url), maxZoom)(z, x, y, signal);
-  }
-
-  /** @internal Its mask changed (`setMask`): a mask of data on the map, before or now, cuts its tiles as they load */
+  /** @internal Its mask changed (`setMask`): a mask of a vector tiles' layer, before or now, cuts its tiles as they
+   * load */
   protected maskChanged(mask: RasterMask | undefined): void {
-    const reload = this.#dataMasked || isDataMask(mask);
+    const reload = this.#cutAsLoaded || isVectorTilesMask(mask);
 
-    this.#dataMasked = isDataMask(mask);
+    this.#cutAsLoaded = isVectorTilesMask(mask);
     if (reload) this.setSource(this.engineSource());
   }
 
-  /** Whether the page can cut its tiles by a mask of data, as it reads them: not where the engine plans them from
-   * another grid and draws them on the GPU, its own or the other raster's of the mask (until the engine draws the masks,
-   * slice 15) */
-  private cutBy(mask: Exclude<RasterMask, { polygons: unknown }>): boolean {
-    return !enginePlans(this.options) && !('raster' in mask && enginePlans(mask.raster.options));
-  }
-
-  /** @internal Throws where its mask is data on the map it cannot be cut by (`cutBy`): before `setMask` keeps or sends
-   * anything, and at its creation */
+  /** @internal Throws where its mask is a vector tiles' layer and the page cannot cut its tiles (the engine plans them
+   * from another grid and draws them on the GPU): before `setMask` keeps or sends anything, and at its creation */
   protected checkMask(mask: RasterMask | undefined): void {
-    if (isDataMask(mask) && !this.cutBy(mask)) {
+    if (isVectorTilesMask(mask) && enginePlans(this.options)) {
       throw new Error(
-        'isard: a raster in another grid than Web Mercator can neither be masked by data on the map nor mask another raster yet: use a mask of polygons',
+        "isard: a raster in another grid than Web Mercator cannot be masked by a vector tiles' layer yet: use a mask of polygons or of another raster",
       );
     }
   }
@@ -239,20 +224,20 @@ export abstract class RasterLayerBase extends Layer {
     return { url: template, time: this.#shown, loader: this.drawn(url) };
   }
 
-  /** The URL of the tiles at the time shown, for those the page reads (masks) */
+  /** The URL of the tiles at the time shown, for those the page reads (a vector tiles' mask) */
   private url(): string {
     const time = this.#shown;
 
     return time === undefined ? this.options.url : urlAtTime(this.options.url, time);
   }
 
-  /** What draws its tiles at `url` (none: the engine fetches them), within its mask when the mask is data on the map */
+  /** What draws its tiles at `url` (none: the engine fetches them), within its mask when it is a vector tiles' layer */
   private drawn(url: string): TileDraw | undefined {
     const { loader } = this.#source;
     const mask = this.getMask();
     const { size = 256 } = this.options;
 
-    if (!isDataMask(mask) || !this.cutBy(mask)) return loader;
+    if (!isVectorTilesMask(mask)) return loader;
 
     const tiles = loader ?? urlTiles(url);
 
@@ -329,13 +314,22 @@ export const maskRings = ({
   };
 };
 
-/** @internal Sends a mask of GeoJSON polygons to the engine, which cuts the tiles' slots; none for another mask (the
+/** @internal Sends a mask to the engine: GeoJSON polygons cut the tiles' slots (`setRasterMask`), another raster
+ * layer's tiles cut the layer where the ground draws it (`setRasterDataMask`); neither for a vector tiles' layer (the
  * tiles cut as they load, `RasterLayerBase.maskChanged`) */
 export const sendMask = (engine: Engine, id: number, mask: RasterMask | undefined): void => {
   const polygons = mask && 'polygons' in mask ? mask : undefined;
+  const other = mask && 'raster' in mask ? mask : undefined;
   const { coordinates, lengths, rings } = polygons
     ? maskRings(polygons)
     : { coordinates: new Float64Array(), lengths: new Uint32Array(), rings: new Uint32Array() };
 
   engine.setRasterMask(id, coordinates, lengths, rings, polygons?.outside ?? false);
+  engine.setRasterDataMask(
+    id,
+    other?.raster.id,
+    other?.outside ?? false,
+    other?.range && Float64Array.from(other.range),
+    other?.encoding === 'mapbox',
+  );
 };

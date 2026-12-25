@@ -102,21 +102,37 @@ describe('layers', () => {
     expect(engine.last('setRasterMask')?.[2]).toEqual(new Uint32Array());
   });
 
-  test("a mask of data on the map: the tiles cut as they load (a loader), the engine's polygons cleared", async () => {
+  test("a mask of another raster layer: sent to the engine with its side, range and encoding, the tiles still the engine's; none: cleared", async () => {
     const { map, engine } = await create();
     const other = map.addRaster({ url: 'https://other.example/{z}/{x}/{y}.png' });
     const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png' });
 
-    expect(engine.calls.filter(([name]) => name === 'setRasterSource')).toEqual([]);
     raster.setMask({ raster: other, outside: true });
+    expect(engine.last('setRasterDataMask')).toEqual([raster.id, other.id, true, undefined, false]);
+    // The engine fetches the tiles itself and cuts them where it draws them: no polygons, no loader of the page
+    expect(engine.last('setRasterMask')?.[2]).toEqual(new Uint32Array());
+    expect(engine.calls.filter(([name]) => name === 'setRasterSource')).toEqual([]);
+
+    raster.setMask({ raster: other, range: [5, 9000], encoding: 'mapbox' });
+    expect(engine.last('setRasterDataMask')).toEqual([raster.id, other.id, false, Float64Array.from([5, 9000]), true]);
+    raster.setMask(undefined);
+    expect(engine.last('setRasterDataMask')).toEqual([raster.id, undefined, false, undefined, false]);
+  });
+
+  test("a mask of a vector tiles' layer: the tiles cut as they load (a loader), the engine's masks cleared", async () => {
+    const { map, engine } = await create();
+    const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png' });
+
+    raster.setMask({ vectorTiles: map.vectorTiles(), layer: 'water' });
 
     const [id, url, , loader] = engine.last('setRasterSource') ?? [];
 
     expect(id).toBe(raster.id);
     expect(url).toBe('https://tiles.example/{z}/{x}/{y}.png');
-    // The engine fetches the tiles no more: the page does, cut by the other raster's
+    // The engine fetches the tiles no more: the page does, cut by the vector tiles' polygons
     expect(typeof loader).toBe('function');
     expect(engine.last('setRasterMask')?.[2]).toEqual(new Uint32Array());
+    expect(engine.last('setRasterDataMask')?.[1]).toBeUndefined();
     // Back to no mask: the engine fetches them again
     raster.setMask(undefined);
     expect(engine.last('setRasterSource')?.[3]).toBeUndefined();

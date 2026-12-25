@@ -86,14 +86,23 @@ const relief = map.addRaster({ url: 'https://…/terrarium/{z}/{x}/{y}.png', max
 ortho.setMask({ raster: relief, range: [5, 9000] }); // the orthophotos above 5 m
 ```
 
-Each tile's mask is an image of the tile, read before the tile: the vector tiles' polygons drawn by their workers (past
-their deepest level, from their tile there), the other raster's tile (past its `maxZoom`, its ancestor's part). A tile
-wholly out of the mask is not fetched, a tile wholly in it drawn as it is, the others have their pixels out of the mask
-cleared in the page before the engine takes them: as sharp as the mask's tile, its edge following the vector tiles'
-polygons as their level draws them. The raster's tiles are then fetched by the page (its URL's `{z}`, `{x}`, `{y}`), or
-its loader's. A raster in [another grid](#other-grids) or in [longitudes and latitudes](#equirectangular-tiles) (a
-COG, a GeoPackage's tiles and a NITF image among them) is drawn from its source tiles by the GPU: it can neither be masked by data
-nor be another raster's mask yet, and `addRaster` or `setMask` throws; a mask of polygons cuts it.
+Another raster layer cuts the layer in the engine, where the ground draws it: the ground composes its raster layers
+into a page a tile, and the masked layer is drawn into the page through the
+other layer's tile there (its alpha, or its colors read as altitudes and tested against `range`, both bounds kept;
+past the other layer's `maxZoom`, its ancestor's part). Nothing is fetched twice and nothing is done per frame: a page
+is composed again only when a tile of either layer changes. The other layer is a layer of the map, loaded as the view
+asks (`opacity: 0` hides it); its own mask counts, and where it has no tile loaded the masked layer is not drawn. Both
+layers may be in any grid, a COG included. The cut is the ground's: a 3D layer the masked raster is
+draped on (`drape`) shows it whole. `setMask` with another raster, range or side loads nothing again.
+
+A vector tiles' mask is still an image of each tile, read before the tile: the layer's polygons drawn by the vector
+tiles' workers (past their deepest level, from their tile there). A tile wholly out of the mask is not fetched, a tile
+wholly in it drawn as it is, the others have their pixels out of the mask cleared in the page before the engine takes
+them: as sharp as the mask's tile, its edge following the polygons as their level draws them. The raster's tiles are
+then fetched by the page (its URL's `{z}`, `{x}`, `{y}`), or its loader's. A raster in [another grid](#other-grids) or
+in [longitudes and latitudes](#equirectangular-tiles) (a COG, a GeoPackage's tiles and a NITF image among them) is
+drawn from its source tiles by the GPU: a vector tiles' layer cannot mask it yet, and `addRaster` or `setMask` throws;
+a mask of polygons or of another raster cuts it.
 
 ## PMTiles
 

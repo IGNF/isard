@@ -4,7 +4,7 @@
 //! trait objects, a native host's `DynLayer`s), what it draws with a raster source besides its tiles `C`.
 
 use crate::raster::{DrawContext, RasterSource};
-use isard_graphic_engine::renderer::draping::Overlaid;
+use isard_graphic_engine::renderer::draping::{MaskPages, Overlaid};
 use isard_graphic_engine::renderer::ground::{GroundSource, Look};
 use isard_graphic_engine::streaming::budgets::Unloadable;
 use isard_graphic_engine::streaming::budgets::{LoadingProfile, MEMORY_BUDGET, tiles_budget};
@@ -14,6 +14,7 @@ use isard_map::camera::tiles::TileId;
 use isard_map::map::layer::Layer;
 use isard_map::navigation::Navigation;
 use isard_rhi::memory::Gpu;
+use std::collections::HashMap;
 
 /// A map without a GPU: its camera, its layers and its relief, its frames counted, how its tiles load and what they
 /// may hold. A backend's engine holds one and draws it
@@ -574,6 +575,7 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
         let mut layers = std::mem::take(&mut self.layers);
 
         hooks.place_labels(self, &mut layers);
+        read_data_masks(&mut layers);
 
         // The relief's ground under everything even when no raster layer draws it first: the ground layers draw its
         // tiles again
@@ -666,9 +668,12 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
             paged_to = run.map_or(j, |run| run.end);
             i = j;
         }
+        // A mask's tiles arrived in this frame, after the layers they cut read them: their pages in the next
+        let masks_late = data_masks_changed(&layers);
+
         self.layers = layers;
         // Pages past the frame's budget (`draping`): composed in the next frames, the camera still or not
-        if self.ground.pages_late() {
+        if self.ground.pages_late() || masks_late {
             loading = true;
             (ctx.redraw)();
         }
@@ -824,6 +829,67 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
 
         (draws, loading)
     }
+}
+
+/// The raster layers cut by a mask of data (`RasterSource::set_data_mask`), each with its mask's layer
+fn data_masked<L: Layer + ?Sized, C>(layers: &Layers<L, C>) -> Vec<(u32, u32)> {
+    layers
+        .iter()
+        .filter_map(|(id, slot)| match slot {
+            Slot::Raster(source) => Some((*id, source.data_mask()?.by)),
+            Slot::Layer(_) => None,
+        })
+        .collect()
+}
+
+/// Gives each raster layer cut by a mask of data the tiles its mask's layer holds as the frame begins, copied again
+/// only when they changed (`RasterSource::set_mask_pages`), and has the mask's layer load the tiles the cut layer is
+/// drawn over, besides its own view's (another tile size: other levels). A layer that cuts none keeps none
+fn read_data_masks<L: Layer + ?Sized, C>(layers: &mut Layers<L, C>) {
+    let masked = data_masked(layers);
+    let mut wanted: HashMap<u32, Vec<TileId>> = HashMap::new();
+
+    for &(id, by) in &masked {
+        let drawn = layers.raster(id).map(|source| GroundSource::tiles(source).to_vec());
+        let tiles = drawn
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(z, x, y)| TileId::new(z, x, y));
+
+        wanted.entry(by).or_default().extend(tiles);
+    }
+    for (id, slot) in layers.iter_mut() {
+        if let Slot::Raster(source) = slot {
+            source.set_around(wanted.remove(&id).unwrap_or_default());
+        }
+    }
+    for (id, by) in masked {
+        let (Some(source), by) = (layers.raster(id), layers.raster(by)) else {
+            continue;
+        };
+
+        if by.is_some_and(|by| !source.mask_changed(by)) {
+            continue;
+        }
+
+        let cut = source.data_mask().map(|mask| mask.cut);
+        let pages = by.zip(cut).map(|(by, cut)| MaskPages::of(GroundSource::pool(by), cut));
+
+        if let Some(source) = layers.raster_mut(id) {
+            source.set_mask_pages(pages);
+        }
+    }
+}
+
+/// Whether the tiles of a mask's layer changed since the layer it cuts read them (`read_data_masks`)
+fn data_masks_changed<L: Layer + ?Sized, C>(layers: &Layers<L, C>) -> bool {
+    data_masked(layers).into_iter().any(|(id, by)| {
+        let (Some(source), Some(by)) = (layers.raster(id), layers.raster(by)) else {
+            return false;
+        };
+
+        source.mask_changed(by)
+    })
 }
 
 /// Whether two raster layers show in the same columns of the canvas (the same side of a swipe, or all of it): one

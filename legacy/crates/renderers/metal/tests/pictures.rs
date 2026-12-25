@@ -14,12 +14,14 @@ use isard_data::style::layer::{self, LayerRule, ZoomCurve, stops_of};
 use isard_engine::models::HeldModels;
 use isard_engine::tiles3d::tile_mesh;
 use isard_graphic_engine::renderer::collisions;
+use isard_graphic_engine::renderer::draping::{AltitudeRange, Cut, MaskPages, PageMask};
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::{Scene, SceneAnalyses, SceneImages, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;
-use isard_graphic_engine::renderer::ground::{Clock, Grid, Ground, Look};
+use isard_graphic_engine::renderer::ground::{Clock, Grid, Ground, GroundSource, Look};
 use isard_graphic_engine::renderer::images;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
+use isard_graphic_engine::renderer::pages::{Pool, Sample, Tile as GroundTile};
 use isard_graphic_engine::renderer::picking as pick;
 use isard_graphic_engine::renderer::projections::panorama::PanoramaImages;
 use isard_graphic_engine::renderer::projections::projectors::{ProjectorImage, SIDE};
@@ -43,6 +45,7 @@ use isard_layers::imagery::projector::Projector;
 use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::labels::placement as symbols_core;
 use isard_layers::networks::layer::NetworkLayer;
+use isard_layers::relief::encodings::Encoding;
 use isard_layers::relief::kept::KeptAltitudes;
 use isard_layers::relief::terrain_levels;
 use isard_layers::vector_tiles::mesh as vector_tiles;
@@ -1290,6 +1293,132 @@ fn raster_layers_over_relief() {
         lists.push((&list, &ground));
         compare(&renderer, &view, &lists, name);
     }
+}
+
+/// A raster source cut by a mask of data: its tiles, and the tiles of the source that cuts it
+struct Masked {
+    tiles: RasterTiles,
+    mask: MaskPages,
+}
+
+/// Either source of `masked_raster_layer_over_relief`'s group
+enum Source {
+    Whole(RasterTiles),
+    Masked(Masked),
+}
+
+impl Source {
+    fn tiles(&self) -> &RasterTiles {
+        match self {
+            Self::Whole(tiles) | Self::Masked(Masked { tiles, .. }) => tiles,
+        }
+    }
+
+    fn tiles_mut(&mut self) -> &mut RasterTiles {
+        match self {
+            Self::Whole(tiles) | Self::Masked(Masked { tiles, .. }) => tiles,
+        }
+    }
+}
+
+impl GroundSource for Source {
+    fn pool(&self) -> &Pool {
+        GroundSource::pool(self.tiles())
+    }
+
+    fn max_z(&self) -> u8 {
+        GroundSource::max_z(self.tiles())
+    }
+
+    fn tiles(&self) -> &[GroundTile] {
+        GroundSource::tiles(self.tiles())
+    }
+
+    fn look(&self) -> Look {
+        GroundSource::look(self.tiles())
+    }
+
+    fn sample(&mut self, tile: GroundTile, clock: Clock) -> Sample {
+        GroundSource::sample(self.tiles_mut(), tile, clock)
+    }
+
+    fn heights(&mut self, tile: GroundTile, frame: u64) -> [f32; 4] {
+        GroundSource::heights(self.tiles_mut(), tile, frame)
+    }
+
+    fn masked(&self) -> bool {
+        matches!(self, Self::Masked(_))
+    }
+
+    fn mask(&self, tile: GroundTile) -> Option<PageMask> {
+        match self {
+            Self::Whole(_) => None,
+            Self::Masked(masked) => masked.mask.over(tile),
+        }
+    }
+}
+
+/// `isard-wgpu`'s `masked_raster_layer_over_relief`: a grey layer over a layer in colors on the hill's relief, cut by
+/// the layer under it where its colors, read as Terrarium altitudes, are below sea level
+/// (`renderer::draping::PageMask`)
+#[test]
+fn masked_raster_layer_over_relief() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut camera = Camera::new(CENTER.0, CENTER.1, 10.0);
+
+    camera.set_max_pitch(70.0);
+    camera.set_view(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let mut relief = Source::Whole(relief(gpu, &mut camera));
+    let view = camera.view();
+    let tops = ReliefTops::new(relief.tiles().kept_altitudes().expect("altitudes").tops(1.0));
+    let colors = raster_to(gpu, &view, &tops, 19);
+    let mut grey = raster_to(gpu, &view, &tops, 8);
+
+    grey.look.saturation = 0.0;
+
+    let above_sea = Cut {
+        outside: false,
+        altitudes: Some(AltitudeRange {
+            weights: Encoding::Terrarium.weights().map(|weight| weight as f32),
+            range: [0.0, 30000.0],
+        }),
+    };
+    let mask = MaskPages::of(GroundSource::pool(&colors), above_sea);
+    let mut sources = [Source::Whole(colors), Source::Masked(Masked { tiles: grey, mask })];
+    let mut group: Vec<&mut Source> = sources.iter_mut().collect();
+    let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
+    let clock = Clock {
+        frame: LOADING_FRAMES + 1,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+    let index = ground
+        .draw(
+            gpu,
+            &ground_view(&view),
+            &mut group,
+            Some((&mut relief, 1.0)),
+            clock,
+            None,
+            None,
+        )
+        .expect("tiles to draw");
+
+    ground.upload(gpu);
+
+    let list = ground.list(index, &ground_view(&view));
+    let mut lists = ground.compositions(index);
+
+    lists.push((&list, &ground));
+    compare(&renderer, &view, &lists, "masked-raster-layer-over-relief");
 }
 
 /// The picture `name` of a fill or line layer over `raster_over_relief`'s ground, as the map's frame draws it: what the

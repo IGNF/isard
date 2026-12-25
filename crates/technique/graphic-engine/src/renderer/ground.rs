@@ -8,7 +8,7 @@
 //! (`upload`) and draws them in the frame's order (`Material::Ground`, `Bindings` of `group`): a buffer written during
 //! a frame holds its last content for every draw of it.
 
-use crate::renderer::draping::{ComposedPages, Overlaid, PageLayer};
+use crate::renderer::draping::{ComposedPages, Overlaid, PageLayer, PageMask};
 use crate::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources};
 use crate::renderer::material::INSTANCE;
 use crate::renderer::pages::{Pool, Sample, Tile, bounds};
@@ -96,6 +96,15 @@ pub trait GroundSource {
     fn sample(&mut self, tile: Tile, clock: Clock) -> Sample;
     /// Where the altitudes of `tile` are in its pool (`Cache::heights`)
     fn heights(&mut self, tile: Tile, frame: u64) -> [f32; 4];
+    /// Whether a mask of data cuts it (another source's tiles: `draping::MaskPages`): its pages are composed then,
+    /// even when it is alone
+    fn masked(&self) -> bool {
+        false
+    }
+    /// What cuts it in the page of `tile` when it is `masked`; none while its mask has no tile there yet
+    fn mask(&self, _tile: Tile) -> Option<PageMask> {
+        None
+    }
 }
 
 /// A draw recorded this frame: its instances in the frame's, its uniforms, its pages (none: the backend's empty pool),
@@ -451,11 +460,12 @@ impl Ground {
 
     /// Records one draw for a group of sources (prepared for this frame, consecutive and shown in the same columns of
     /// the canvas), in relief over `terrain` (prepared too) when given: its vertical exaggeration. A single source is
-    /// read from its own pool; several are composed into a page a tile first (`draping`, made in `gpu`'s memory), only
-    /// where what they show changed. `fog`: color and range of the atmosphere's fog. `overlaid`: what the layers after
-    /// the group draw into its pages (a vector style's fills and lines), and the ground's own tiles, drawn when no
-    /// source has any: a page a tile then, even for one source or none. Returns the draw's index, None when there is
-    /// no tile to draw, or nothing of the sources to show and no page (their tiles all missing)
+    /// read from its own pool unless a mask of data cuts it; several are composed into a page a tile first (`draping`,
+    /// made in `gpu`'s memory), only where what they show changed. `fog`: color and range of the atmosphere's fog.
+    /// `overlaid`: what the layers after the group draw into its pages (a vector style's fills and lines), and the
+    /// ground's own tiles, drawn when no source has any: a page a tile then, even for one source or none. Returns the
+    /// draw's index, None when there is no tile to draw, or nothing of the sources to show and no page (their tiles
+    /// all missing)
     #[expect(
         clippy::too_many_arguments,
         reason = "the ground's draw: what it reads, each its own"
@@ -488,7 +498,9 @@ impl Ground {
             (None, Some(base)) => sources[base].pool().slots(),
             _ => tiles.len().next_power_of_two().max(OVERLAID_SLOTS),
         };
-        let composed = (sources.len() > 1 || overlaid.is_some())
+        // A source cut by a mask of data is cut in its page: composed even when alone
+        let masked = sources.iter().any(|source| source.masked());
+        let composed = (sources.len() > 1 || overlaid.is_some() || masked)
             .then(|| self.composed_pages(gpu, sources, (slots, own.is_some()), overlaid.is_some()))
             .flatten();
         let over = overlaid.map(|(overlaid, _)| overlaid);
@@ -675,10 +687,20 @@ fn compose<S: GroundSource>(
         let layers: Vec<PageLayer<'_>> = sources
             .iter()
             .zip(&samples)
-            .map(|(source, &sample)| PageLayer {
-                pool: source.pool(),
-                sample,
-                look: source.look(),
+            .map(|(source, &sample)| {
+                let mask = source.mask(tile);
+
+                PageLayer {
+                    pool: source.pool(),
+                    // A masked source is not drawn where its mask has no tile yet
+                    sample: if source.masked() && mask.is_none() {
+                        Sample::NONE
+                    } else {
+                        sample
+                    },
+                    look: source.look(),
+                    mask,
+                }
             })
             .collect();
 

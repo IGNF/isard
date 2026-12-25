@@ -30,6 +30,9 @@ use crate::render::shared::view::ViewBinding;
 use glam::DVec2;
 use isard_core::raster::mask::Mask;
 use isard_engine::map::LayerSlots;
+use isard_engine::raster::DataMask;
+use isard_graphic_engine::renderer::draping::{AltitudeRange, Cut};
+use isard_layers::relief::encodings::Encoding;
 use isard_map::camera::View;
 use isard_map::map::layers::Rank;
 use isard_rhi::wgpu::device::Device;
@@ -462,6 +465,36 @@ impl Engine {
     pub fn set_raster_mask(&mut self, id: u32, coordinates: &[f64], lengths: &[u32], rings: &[u32], outside: bool) {
         if let Some(layer) = self.raster_mut(id) {
             layer.set_mask((!lengths.is_empty()).then(|| Mask::new(coordinates, lengths, rings, outside)));
+        }
+    }
+
+    /// A raster layer shown where another raster layer's tiles keep it (`raster`; none: everywhere), or `outside`
+    /// them: where they are opaque, or with `range` where the altitudes their colors encode (`mapbox`: Terrain-RGB,
+    /// else Terrarium) lie between its two numbers (metres, both kept). Cut as it is drawn into the ground's pages
+    #[wasm_bindgen(js_name = setRasterDataMask)]
+    pub fn set_raster_data_mask(
+        &mut self,
+        id: u32,
+        raster: Option<u32>,
+        outside: bool,
+        range: Option<Vec<f64>>,
+        mapbox: bool,
+    ) {
+        let encoding = if mapbox { Encoding::Mapbox } else { Encoding::Terrarium };
+        let altitudes = range.and_then(|range| match range[..] {
+            [min, max] => Some(AltitudeRange {
+                weights: encoding.weights().map(|weight| weight as f32),
+                range: [min as f32, max as f32],
+            }),
+            _ => None,
+        });
+        let mask = raster.filter(|&by| by != id).map(|by| DataMask {
+            by,
+            cut: Cut { outside, altitudes },
+        });
+
+        if let Some(layer) = self.raster_mut(id) {
+            layer.set_data_mask(mask);
         }
     }
 

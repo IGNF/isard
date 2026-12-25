@@ -2223,7 +2223,6 @@
         "setSource": "(source: EngineSource | undefined) => void",
         "setStyle": "(style: Partial<RasterStyle>) => void",
         "static new": "new (map: GeoMap, options: RasterOptions): RasterLayer",
-        "tileImage": "(z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null>",
         "worksFor": "Layer | undefined"
       },
       "RasterLayerStats": {

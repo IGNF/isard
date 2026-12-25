@@ -119,6 +119,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A raster layer masked by another raster layer (`mask: { raster }`, with `range` and `encoding` for its altitudes) is
+  cut by the engine, on the web and natively alike: drawn into the ground's composed pages through the other layer's
+  tile there (wasm `setRasterDataMask`; `renderer::draping`'s `PageMask` and `MaskPages`, `compose_page.wgsl`). The page
+  no longer fetches both layers' tiles a second time, decodes the altitudes and cuts each tile on a canvas (the
+  TypeScript `decodeHeights` is gone: an encoding's weights are `relief::encodings::Encoding::weights`, read by the
+  CPU and the GPU). What changes: the masked layer's own tiles are all fetched (none is left out for being wholly out
+  of the mask); the other layer is read as the map loads it (its `minZoom`, its own mask, its tiles of the time shown),
+  and where it has no tile loaded the masked layer is not drawn; a raster in another grid, a COG included, can be
+  masked by a raster and mask one (it threw); a raster draped on a 3D layer is not cut there by a raster mask;
+  `setMask` with another raster loads no tile again. A vector tiles' mask is unchanged.
+
 - A pick at a point (`pickFeature`, `pick`, `'hoverfeature'`) answers what is drawn there: lines, circles and a
   network's edges are no longer drawn 8 pixels wider in the picking pass, so a point 4 pixels beside a thin line no
   longer picks it (MapLibre's `queryRenderedFeatures` tests a point against the drawn width). A tolerance is the pick's
