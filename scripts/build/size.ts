@@ -266,7 +266,10 @@ export const BUDGETS = {
    * decoding workers with the first COLLADA model */
   // 70.5 set with the module: 67.1 KB measured, most of it the COLLADA reader (formats::collada), then quick-xml's
   //      parser (no default feature: no encodings, no serde), f64 parsing and the hash maps (twiggy)
-  'isard_collada_bg.wasm': 70.5,
+  // 90.7 slice 27.2d: the whole task in the module, as natively (its textures through the Fetch port with the page's
+  //      request rules, side by side; its images decoded by createImageBitmap): 86.4 KB measured, the task's future
+  //      the largest function (twiggy)                                                                          +20.2
+  'isard_collada_bg.wasm': 90.7,
   /** The IFC module (bindings/ifc: an IFC file's STEP text read by isard-layers' city::ifc, its parts put together),
    * loaded by the decoding workers with the first IFC model; web-ifc, which meshes it, is fetched beside it */
   // 105.6 set with the module: 100.6 KB measured (the STEP reader, the product classes' table, isard-geodesy's
@@ -333,7 +336,10 @@ export const BUDGETS = {
   // 539.5 the tables as bytes read in one pass (`data/defense/symbols.bin`, 2.3 MB raw, 302 KB gzipped, and
   //      `glyphs.bin`, 40 KB gzipped), serde_json gone from the module: 513.8 KB measured (2752 KB raw); done for
   //      the first symbol's time (natively 8.1 ms before, 1.6 ms after), the bytes come with it          -36.2
-  'isard_military_symbols_bg.wasm': 539.5,
+  // 580.2 a symbol's fields written around its frame (`symbols/amplifiers.rs`): serde_json back in the module to read
+  //      them (a JSON object, as the layer's provider is given them), the widths milsymbol counts per character in
+  //      the tables: 552.6 KB measured (2837 KB raw)                                                     +40.7
+  'isard_military_symbols_bg.wasm': 580.2,
   /** The regrid module (bindings/regrid: a Web Mercator vector tile made from the tiles of a source in another grid by
    * `isard-layers::vector_tiles::regrid`), loaded by a basemap worker with the first such tile */
   // 90.0 set with the module (slice 13.5): 85.7 KB measured (the vector tiles' reader and writer, isard-geodesy's
@@ -422,7 +428,9 @@ export const BUDGETS = {
   //      module, not here (107.2 KB with them and serde_json), so that the first map compiles no more than before
   // 45.8 the minimap's view and outline there (slice 25.6, `isard_widgets::minimap`): 43.6 KB measured, +0.5 KB (two
   //      functions and their records; the coordinates' text went to the geodesy texts module instead)        +2.5
-  isard_map: 45.8,
+  // 49.0 the map's quality there (slice 27.7f, `isard_graphic_engine::streaming::quality`: its levels and 'auto'
+  //      kept by `MapModel`): 46.7 KB measured, +0.9 KB, budget measured + 5 %
+  isard_map: 49.0,
   /** The imagery module (bindings/imagery on crates/domain/layers' imagery: a drone video's KLV metadata read and its
    * cameras, the panoramas' walk), embedded in base64 in a module of the package and compiled at its first call, with
    * its bindings */

@@ -37,6 +37,7 @@ web-sys = { version = "0.3.106", optional = true, features = [
   "AbortController",
   "AbortSignal",
   "Blob",
+  "BlobPropertyBag",
   "ColorSpaceConversion",
   "DomException",
   "Headers",

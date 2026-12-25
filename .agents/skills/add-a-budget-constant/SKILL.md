@@ -21,7 +21,7 @@ description: The steps to add or change a budget or fine-tuning constant in isar
    `crates/domain/layers/src/vector_tiles/source.rs` (it was in the TS and in the native app). To fix:
    `VECTOR_MOVE_REFRESH_MS` (TS) and `MOVE_REFRESH_MS` (native).
 4. **If it depends on the device or on quality**, it is not a constant: it is a field of `QualitySettings`
-   (`packages/typescript/src/map/quality.ts:14`, for example `cachedMegabytes`), with its value per quality.
+   (`crates/technique/graphic-engine/src/streaming/quality.rs`, for example `cached_megabytes`), with its value per quality.
 5. **Changing its value is a performance change**: measure before and after against main (`perf-measure`), and the new
    figure replaces the old one in the doc.
 

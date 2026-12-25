@@ -5,6 +5,7 @@
  */
 
 import { type Answer, moduleReady, type Running } from '../../decoding/task-modules.ts';
+import { modelUrl } from '../../decoding/tasks.ts';
 import { fetchOk } from '../../util/fetch.ts';
 import { checkUrl } from '../../util/requests.ts';
 import initIfc, { IfcFile } from '../../wasm/isard_ifc.js';
@@ -158,18 +159,22 @@ const meshIfc = (api: WebIfcApi, model: number, products: number[]) => {
 const ifcFiles = new Map<number, IfcFile>();
 
 /**
- * An IFC file (`addModels({ format: 'ifc' })`): fetched while web-ifc (from its folder, `base`) and the IFC module
+ * An IFC file (`addModels({ format: 'ifc' })`, at the URL `input` names): fetched while web-ifc (from its folder, `base`) and the IFC module
  * load, read by the IFC module (its storeys, elements and place), then meshed storey by storey (`meshStoreys`), each
  * storey before the last answered as it is ready (`more`). The file is kept for its elements' properties until the
  * layer goes (`forgetIfc`). An abort while it downloads or between two storeys fails the task
  */
-export const runIfc = async (url: string, base: string, { id, signal, more }: Running): Promise<Answer> => {
+export const runIfc = async (input: Uint8Array, base: string, { id, signal, more }: Running): Promise<Answer> => {
   // web-ifc is imported from there
   checkUrl(base);
 
   // Fetch priority: not yet in TypeScript's lib
   const init: RequestInit & { priority?: 'high' | 'low' } = { signal, priority: 'high' };
-  const [response, api] = await Promise.all([fetchOk(url, init), webIfc(base), moduleReady('ifc', initIfc)]);
+  const [response, api] = await Promise.all([
+    fetchOk(modelUrl(input), init),
+    webIfc(base),
+    moduleReady('ifc', initIfc),
+  ]);
   const document = new Uint8Array(await response.arrayBuffer());
   const file = new IfcFile(document);
   const ended: Answer[] = [];
@@ -178,8 +183,8 @@ export const runIfc = async (url: string, base: string, { id, signal, more }: Ru
     await meshStoreys(api, document, file, signal, ({ storey, words, summary, last }) => {
       const attached = { storey, ...(summary === undefined ? {} : { summary }) };
 
-      if (last) ended.push([{ task: 'model', words, attached, kept: true }, [words.buffer]]);
-      else more({ task: 'model', words, attached }, [words.buffer]);
+      if (last) ended.push([{ task: 'ifc', words, attached, kept: true }, [words.buffer]]);
+      else more({ task: 'ifc', words, attached }, [words.buffer]);
     });
 
     const [answer] = ended;
