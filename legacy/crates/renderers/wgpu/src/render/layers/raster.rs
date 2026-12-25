@@ -18,7 +18,6 @@
 //! - `mask`: the masks applied in the pools
 //! - `pass`: the GPU pass, its shader `ground.wgsl`
 
-pub mod caps;
 #[cfg(target_arch = "wasm32")]
 pub mod page;
 pub(crate) mod pass;
@@ -26,68 +25,14 @@ pub(crate) mod pass;
 pub use pass::RasterPass;
 pub(crate) use pass::empty;
 
-use isard_graphic_engine::renderer::ground::{self, GroundSource};
-use isard_map::camera::View;
-use std::rc::Rc;
-
 /// A raster source on wgpu: the engine's (`isard_layers::xyz::layer`), its polar caps with it
-pub type RasterLayer = isard_layers::xyz::layer::RasterLayer<crate::host::Platform, caps::Caps>;
-
-/// A raster source's polar caps on wgpu (`caps::Caps`): where its grid reaches past Web Mercator's tiles
-pub trait SourceCaps {
-    /// Its polar caps from its grid and URL, where its grid reaches past Web Mercator's tiles; else none, the globe's
-    /// color there; drawn as instances of the ground's grid `tiles`
-    fn set_caps(&mut self, memory: &isard_rhi::wgpu::memory::Memory, tiles: Rc<ground::Grid>);
-
-    /// Its polar caps to draw: on the ground, shown
-    fn caps(&self) -> Option<&caps::Caps>;
-
-    /// Its polar caps' images loaded and written for the globe of the frame's `view`; `redraw` asks for a frame as
-    /// they arrive
-    fn prepare_caps(&mut self, memory: &isard_rhi::wgpu::memory::Memory, view: &View, redraw: &Rc<dyn Fn()>);
-
-    /// Frees the images copied into the pool and the caps this frame, once the frame is submitted
-    fn release_all(&mut self);
-}
+pub type RasterLayer =
+    isard_layers::xyz::layer::RasterLayer<crate::host::Platform, isard_layers::xyz::caps::Caps<crate::host::Platform>>;
 
 /// A raster layer among the engine's layers: the map updates it before the others (`Layer::update`, in
 /// `Map::update`) and the ground draws its tiles, so it prepares and encodes nothing here
 impl crate::layer::Layer for RasterLayer {
     fn prepare(&mut self, _frame: &crate::layer::Frame) -> bool {
         false
-    }
-}
-
-impl SourceCaps for RasterLayer {
-    fn set_caps(&mut self, memory: &isard_rhi::wgpu::memory::Memory, tiles: Rc<ground::Grid>) {
-        let grid = self.options.grid.clone().filter(|grid| grid.reaches_caps());
-        let url = self.options.url.clone();
-
-        match (&mut self.caps, grid) {
-            (Some(caps), Some(_)) => caps.set_url(url),
-            (caps, grid) => *caps = grid.and_then(|grid| caps::Caps::new(memory, tiles, (grid, url)).ok()),
-        }
-    }
-
-    fn caps(&self) -> Option<&caps::Caps> {
-        let look = self.look();
-        let shows = self.options.ground && look.opacity > 0.0;
-
-        self.caps.as_ref().filter(|caps| shows && caps.shows())
-    }
-
-    fn prepare_caps(&mut self, memory: &isard_rhi::wgpu::memory::Memory, view: &View, redraw: &Rc<dyn Fn()>) {
-        let look = self.look();
-
-        if let Some(caps) = &mut self.caps {
-            caps.prepare(memory, view.globe.factor, (look.opacity, look.saturation), redraw);
-        }
-    }
-
-    fn release_all(&mut self) {
-        isard_map::map::layer::Layer::frame_drawn(self);
-        if let Some(caps) = &mut self.caps {
-            caps.release();
-        }
     }
 }

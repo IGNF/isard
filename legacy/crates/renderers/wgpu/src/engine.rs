@@ -22,7 +22,6 @@ pub use timing::PassTimes;
 
 use crate::layer::Layer;
 use crate::render::Shared;
-use crate::render::layers::raster::SourceCaps;
 use crate::render::layers::raster::{RasterLayer, RasterPass};
 use crate::render::shared::grid::Grid;
 use crate::render::shared::view::ViewBinding;
@@ -101,7 +100,8 @@ pub(in crate::engine) use ground;
 #[wasm_bindgen]
 pub struct Engine {
     /// The map without a GPU (`isard_engine::map::Map`): its camera, its layers, its relief, its budgets
-    pub(crate) map: isard_engine::map::Map<dyn Layer, crate::host::Platform, crate::render::layers::raster::caps::Caps>,
+    pub(crate) map:
+        isard_engine::map::Map<dyn Layer, crate::host::Platform, isard_layers::xyz::caps::Caps<crate::host::Platform>>,
     pub(crate) gpu: Device,
     pixel_ratio: f64,
     /// Asks the page for a new frame (the `redraw` callback of `create`)

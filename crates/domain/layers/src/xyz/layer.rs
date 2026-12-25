@@ -161,7 +161,7 @@ pub struct RasterLayer<H: RasterHost, C = ()> {
     /// the frame began (`set_mask_pages`)
     data_mask: Option<DataMask>,
     mask_pages: Option<MaskPages>,
-    /// What the backend draws with it besides its tiles (wgpu: its polar caps, `isard-wgpu`'s `raster::caps`)
+    /// What the backend draws with it besides its tiles (its polar caps, `super::caps::Caps`; `()` for a backend that draws none)
     pub caps: Option<C>,
     /// Its server's blank tiles, the page's and those known of its URL (`Blank::of`)
     blank: Rc<Blank>,

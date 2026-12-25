@@ -1,33 +1,30 @@
 //! The polar caps of a raster layer: past Web Mercator's last latitude (85.05°), where no tile reaches, each pole's
 //! image an azimuthal view of the pole drawn from the layer's grid (longitudes and latitudes, a polar grid), laid on a
-//! disc of the globe (`isard_graphic_engine::renderer::polar_caps`). The engine plans each pole from the layer's grid and fetches the
-//! mosaic of its source images (`isard_layers::xyz::grid::Grid::cap`); the GPU draws the pole from it as it draws a
+//! disc of the globe (`isard_graphic_engine::renderer::polar_caps`). The layer plans each pole from the layer's grid and fetches the
+//! mosaic of its source images (`super::grid::Grid::cap`); the GPU draws the pole from it as it draws a
 //! reprojected tile (`isard_graphic_engine::renderer::pages::slots::Job::Reproject`).
 //! Asked for once the globe shows, kept in a target of two layers (the north, the south).
 
-use crate::host::{Abort, Image};
+use super::grid::Grid;
+use super::host::{Aborts, Mosaic, RasterHost};
+use super::layer::RasterLayer;
 use isard_graphic_engine::renderer::ground;
 use isard_graphic_engine::renderer::pages::slots::{Job, MaskJobs, Masking};
 use isard_graphic_engine::renderer::polar_caps::PolarCaps;
-use isard_layers::xyz::host::{Aborts, Mosaic};
 use isard_rhi::memory::{Gpu, TargetFormat};
-use isard_rhi::wgpu::memory::Memory;
 use std::cell::RefCell;
 use std::rc::Rc;
-
-/// A grid of the host the crate is built for
-type Grid = isard_layers::xyz::grid::Grid<crate::host::Platform>;
 
 /// Pixels across a cap's image: some 1.1 km a pixel, finer than the globe shows it before it turns into the plane
 pub const CAP_PX: u32 = 1024;
 
 /// A pole's mosaic arrived, not drawn yet
-type Inbox = Rc<RefCell<Vec<(u32, Mosaic<Image>)>>>;
+type Inbox<H> = Rc<RefCell<Vec<(u32, Mosaic<<H as RasterHost>::Image>)>>>;
 
 /// A raster layer's polar caps: their grid and source, their images, what arrived
-pub struct Caps {
+pub struct Caps<H: RasterHost> {
     /// The layer's grid, which plans them
-    grid: Rc<Grid>,
+    grid: Rc<Grid<H>>,
     /// The layer's URL template, their source tiles'
     url: String,
     /// The poles' images, drawn by the GPU, and their draws over the globe
@@ -37,20 +34,20 @@ pub struct Caps {
     /// Both asked for (once the globe shows), and which are in the images
     asked: bool,
     ready: [bool; 2],
-    abort: Option<Abort>,
-    inbox: Inbox,
+    abort: Option<H::Abort>,
+    inbox: Inbox<H>,
     /// Copied this frame: closed once it is submitted (`release`)
-    uploaded: Vec<Mosaic<Image>>,
+    uploaded: Vec<Mosaic<H::Image>>,
 }
 
-impl Caps {
+impl<H: RasterHost> Caps<H> {
     /// The caps of a source at `url` in `grid`, drawn as instances of the ground's grid `tiles`, none asked for
     /// yet
     ///
     /// # Errors
     ///
     /// When the GPU makes no target of `CAP_PX` a side
-    pub fn new(memory: &Memory, tiles: Rc<ground::Grid>, (grid, url): (Rc<Grid>, String)) -> Result<Self, String> {
+    pub fn new(memory: &dyn Gpu, tiles: Rc<ground::Grid>, (grid, url): (Rc<Grid<H>>, String)) -> Result<Self, String> {
         let images = memory.target_layers(TargetFormat::Colors, (CAP_PX, CAP_PX), 2, false)?;
 
         Ok(Self {
@@ -78,7 +75,7 @@ impl Caps {
 
     /// Asks for both caps once the globe shows (`globe`: its factor), queues the drawing of those arrived, lists
     /// the poles there with the layer's `look` (its opacity, its saturation); `redraw` asked for as each arrives
-    pub fn prepare(&mut self, memory: &Memory, globe: f64, look: (f32, f32), redraw: &Rc<dyn Fn()>) {
+    pub fn prepare(&mut self, memory: &dyn Gpu, globe: f64, look: (f32, f32), redraw: &Rc<dyn Fn()>) {
         if globe > 0.0 && !self.asked {
             self.request(redraw);
         }
@@ -121,7 +118,7 @@ impl Caps {
 
     /// Asks for both caps; one the source has nothing for, or that fails, stays the globe's color
     fn request(&mut self, redraw: &Rc<dyn Fn()>) {
-        let Some(abort) = Abort::start() else {
+        let Some(abort) = H::Abort::start() else {
             return;
         };
 
@@ -135,7 +132,7 @@ impl Caps {
                 redraw.clone(),
             );
 
-            isard_system::platform::spawn(async move {
+            H::spawn(async move {
                 if let Ok(mosaic) = grid.cap(&url, pole == 0, CAP_PX, &abort).await
                     && !abort.aborted()
                 {
@@ -148,12 +145,53 @@ impl Caps {
     }
 }
 
-impl Drop for Caps {
+impl<H: RasterHost> Drop for Caps<H> {
     fn drop(&mut self) {
         if let Some(abort) = self.abort.take() {
             abort.abort();
         }
         self.inbox.borrow_mut().clear();
         self.release();
+    }
+}
+
+/// A raster layer with its polar caps: made with it, prepared before its tiles, let go with its images
+impl<H: RasterHost> RasterLayer<H, Caps<H>> {
+    /// Its polar caps from its grid and URL, where its grid reaches past Web Mercator's tiles; else none, the globe's
+    /// color there; drawn as instances of the ground's grid `tiles`
+    pub fn set_caps(&mut self, memory: &dyn Gpu, tiles: Rc<ground::Grid>) {
+        let grid = self.options.grid.clone().filter(|grid| grid.reaches_caps());
+        let url = self.options.url.clone();
+
+        match (&mut self.caps, grid) {
+            (Some(caps), Some(_)) => caps.set_url(url),
+            (caps, grid) => *caps = grid.and_then(|grid| Caps::new(memory, tiles, (grid, url)).ok()),
+        }
+    }
+
+    /// Its polar caps to draw: on the ground, shown
+    pub fn caps(&self) -> Option<&Caps<H>> {
+        let look = isard_graphic_engine::renderer::ground::GroundSource::look(self);
+        let shows = self.options.ground && look.opacity > 0.0;
+
+        self.caps.as_ref().filter(|caps| shows && caps.shows())
+    }
+
+    /// Its polar caps' images loaded and written for the globe of the frame's `view`; `redraw` asks for a frame as
+    /// they arrive
+    pub fn prepare_caps(&mut self, memory: &dyn Gpu, view: &isard_map::camera::View, redraw: &Rc<dyn Fn()>) {
+        let look = isard_graphic_engine::renderer::ground::GroundSource::look(self);
+
+        if let Some(caps) = &mut self.caps {
+            caps.prepare(memory, view.globe.factor, (look.opacity, look.saturation), redraw);
+        }
+    }
+
+    /// Frees the images copied into the pool and the caps this frame, once the frame is submitted
+    pub fn release_all(&mut self) {
+        isard_map::map::layer::Layer::frame_drawn(self);
+        if let Some(caps) = &mut self.caps {
+            caps.release();
+        }
     }
 }

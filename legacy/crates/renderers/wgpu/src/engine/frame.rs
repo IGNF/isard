@@ -7,7 +7,6 @@ use super::timing::{self, Part};
 use super::{Engine, as_raster, as_raster_mut, scene};
 use crate::layer::{Encode, Frame, Layer};
 use crate::render::layers::raster::RasterLayer;
-use crate::render::layers::raster::SourceCaps;
 use crate::render::shared::view::write_as;
 use isard_graphic_engine::renderer::encode::StencilUse;
 use isard_graphic_engine::renderer::frame::LayerFrame;
@@ -427,10 +426,7 @@ impl Engine {
             let Some(source) = as_raster(&**slot) else {
                 continue;
             };
-            let caps = source
-                .caps
-                .as_ref()
-                .map(crate::render::layers::raster::caps::Caps::drawing);
+            let caps = source.caps.as_ref().map(isard_layers::xyz::caps::Caps::drawing);
 
             for masking in std::iter::once(source.masking()).chain(caps) {
                 self.encode_slots(encoder, encode, &masking);
@@ -1526,7 +1522,8 @@ fn ground_list(walked: &[Walked], draw: usize) -> Option<&isard_graphic_engine::
 }
 
 /// The map of this frame (`isard_map::map::Map`), its relief a raster layer of the page
-type Map = isard_engine::map::MapOf<dyn Layer, crate::host::Platform, crate::render::layers::raster::caps::Caps>;
+type Map =
+    isard_engine::map::MapOf<dyn Layer, crate::host::Platform, isard_layers::xyz::caps::Caps<crate::host::Platform>>;
 
 /// What the map's preparation asks of the engine (`isard_map::map::update::FrameHooks`): the labels placed, a layer prepared
 /// with the engine's frame, a raster source's polar caps, the columns of the swipe, the atmosphere's fog
