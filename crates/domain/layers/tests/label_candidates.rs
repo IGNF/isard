@@ -591,11 +591,9 @@ fn a_tile_task_packs_its_labels_with_the_tile() {
     let first = Packed::read(&first).unwrap();
 
     assert!(first.labels_later && first.label_layers.is_empty() && !first.fill_points.is_empty());
-    assert!(
-        !Packed::read(&packed(14, 8297, 5634, true))
-            .unwrap()
-            .label_layers
-            .is_empty()
+    assert_ne!(
+        Packed::read(&packed(14, 8297, 5634, true)).unwrap().label_layers.len(),
+        0
     );
 
     let (whole, quarter) = (
