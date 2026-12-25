@@ -573,7 +573,7 @@ fn a_tile_task_packs_its_labels_with_the_tile() {
     let plain = TaskStyle::to_json(&layers, fixture["tiles"].as_str().unwrap(), 14, RoofMode::Data);
     let style = TaskStyle::read(TaskStyle::with_labels(&plain, &layers, glyphs, false).as_bytes()).unwrap();
     // A tile of the source's deepest level, and one of its quarters two levels deeper: the labels placed in it alone
-    let packed = |z: u8, x: u32, y: u32| {
+    let packed = |z: u8, x: u32, y: u32, labels_alone: bool| {
         let task = VectorTileTask {
             version: 0,
             key: tile_key(z, x, y),
@@ -581,12 +581,27 @@ fn a_tile_task_packs_its_labels_with_the_tile() {
             prism: false,
             with_source: false,
             restyle: false,
-            labels_alone: false,
+            labels_alone,
         };
 
         block_on(download_and_run(&recorded, &recorded, &style, &task.to_bytes())).unwrap()
     };
-    let (whole, quarter) = (packed(14, 8297, 5634), packed(16, 8297 * 4 + 1, 5634 * 4 + 2));
+    // The first tile goes without its labels, their glyphs not read yet; a labels task reads them
+    let first = packed(14, 8297, 5634, false);
+    let first = Packed::read(&first).unwrap();
+
+    assert!(first.labels_later && first.label_layers.is_empty() && !first.fill_points.is_empty());
+    assert!(
+        !Packed::read(&packed(14, 8297, 5634, true))
+            .unwrap()
+            .label_layers
+            .is_empty()
+    );
+
+    let (whole, quarter) = (
+        packed(14, 8297, 5634, false),
+        packed(16, 8297 * 4 + 1, 5634 * 4 + 2, false),
+    );
     let (whole, quarter) = (Packed::read(&whole).unwrap(), Packed::read(&quarter).unwrap());
 
     assert!(whole.label_layers.len() > 100, "{} labels", whole.label_layers.len());
