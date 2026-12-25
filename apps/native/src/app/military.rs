@@ -218,6 +218,27 @@ pub(crate) mod tests {
 
     /// How long the frames are drawn: until loaded, then through the symbols' fade in, on the clock
     pub(crate) const DRAWN: Duration = Duration::from_millis(800);
+    /// The least frames drawn in that time: a machine with no GPU draws two or three, the symbols not all there
+    const FRAMES: u32 = 20;
+    /// The longest they are drawn
+    const SLOWEST: Duration = Duration::from_secs(60);
+
+    /// Draws `engine`'s frames until all is loaded, then for `DRAWN` and `FRAMES`
+    pub(crate) fn draw_loaded(engine: &mut Engine) {
+        let start = Instant::now();
+        let mut loaded = start;
+        let mut frames = 0;
+
+        while loaded.elapsed() < DRAWN || frames < FRAMES {
+            assert!(start.elapsed() < SLOWEST, "still drawing after {SLOWEST:?}");
+            if engine.render() {
+                loaded = Instant::now();
+                frames = 0;
+            } else {
+                frames += 1;
+            }
+        }
+    }
 
     /// Compares a frame (`WIDTH` × `HEIGHT` RGBA pixels) with `data/military.png` as the engine's native pictures are
     /// (pixelmatch's color distance, the same threshold and share of pixels)
@@ -261,11 +282,7 @@ pub(crate) mod tests {
         add_military_symbols(&mut engine, &options()).expect("the symbols");
         engine.move_to(VIEW, Movement::Jump);
 
-        let start = Instant::now();
-
-        while start.elapsed() < DRAWN {
-            engine.render();
-        }
+        draw_loaded(&mut engine);
 
         let frame = engine.read_frame().expect("a headless frame read back");
 

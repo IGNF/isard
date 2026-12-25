@@ -1,5 +1,5 @@
 /** Public types of the `isard` package still written by hand: those that name a layer's handle (`Layer`), a raster's
- * mask and drape, the map's report. The others are declared in Rust (`types.api.ts`), named again here for the SDK's
+ * mask, the map's report. The others are declared in Rust (`types.api.ts`), named again here for the SDK's
  * own modules */
 
 import type { RasterLayer } from './cartography/raster.api.ts';
@@ -30,6 +30,7 @@ export type {
   ClockOptions,
   Collisions,
   ConicProjection,
+  Drape,
   FeatureColor,
   FeatureTime,
   FirstPersonView,
@@ -91,13 +92,12 @@ export interface Placement {
   before?: Layer;
 }
 
-/** Where a raster layer shows (`RasterOptions.mask`): its tiles left out are not fetched, those the polygons cross cut
- * along their edges, as sharp as the tiles' pixels */
 /**
  * Where a raster layer shows (`RasterOptions.mask`): within polygons, or outside them with `outside` (a nautical chart
- * at sea, the polygons the land). GeoJSON polygons (`polygons`); the polygons of a vector tiles' source layer
- * (`vectorTiles`, `layer`, a MapLibre `filter`: a coastline, a municipality), drawn for each tile by their workers; the
- * alpha of another raster layer's tiles (`raster`). The tiles the mask leaves wholly out are not fetched
+ * at sea, the polygons the land). GeoJSON polygons (`polygons`), cut by the engine in each tile as it arrives; the
+ * polygons of a vector tiles' source layer (`vectorTiles`, `layer`, a MapLibre `filter`: a coastline, a municipality),
+ * or another raster layer's tiles (`raster`: their alpha, or their altitudes), read by the engine where it draws the layer,
+ * on the ground and on the 3D layers it is draped on. With polygons, the tiles the mask leaves wholly out are not fetched
  */
 export type RasterMask =
   | {
@@ -107,6 +107,8 @@ export type RasterMask =
       outside?: boolean;
     }
   | {
+      /** Shown where these tiles' polygons are, drawn as sharp as the ground at each zoom; nothing is shown until they
+       * are loaded */
       vectorTiles: VectorTiles;
       /** The source layer of its polygons (`water`, `landuse`…) */
       layer: string;
@@ -115,7 +117,8 @@ export type RasterMask =
       outside?: boolean;
     }
   | {
-      /** Its tiles' alpha: shown where they are opaque; or, with `range`, its altitudes */
+      /** Another raster layer of the map: shown where its tiles are opaque; or, with `range`, by its altitudes. Read at
+       * the other layer's own levels, its own mask counted; nothing is shown where the other layer has no tile loaded */
       raster: RasterLayer;
       /** Shown where the other raster's altitudes lie in this range (metres, inclusive): its tiles a relief's PNG in
        * `encoding` (land and sea from an elevation: `[0, 9000]`) */
@@ -124,18 +127,6 @@ export type RasterMask =
       encoding?: PngEncoding;
       outside?: boolean;
     };
-
-/** A raster layer draped on a 3D layer's faces (3D Tiles, extrusions, a vector tiles layer's buildings, models), as
- * Cesium's imagery on 3D Tiles: each point of a face takes the raster's color where it stands (its longitude and
- * latitude, whatever its height) */
-export interface Drape {
-  /** The raster layer, on the same map (with `ground: false`, on the 3D layers only) */
-  raster: RasterLayer;
-  /** 'up': the faces looking up, the roofs (default); 'all': the walls too, the raster stretched down them */
-  faces?: 'up' | 'all';
-  /** 0 to 1 (default 1), times the raster layer's opacity */
-  opacity?: number;
-}
 
 /** The GPU time of a frame (`GeoMap.gpuTimings`), in all and by part (ms) */
 export interface MapGpuTimings {

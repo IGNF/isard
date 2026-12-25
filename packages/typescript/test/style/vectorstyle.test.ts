@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { decode } from '../../src/data/mvt.ts';
-import { value } from '../../src/decoding/basemap/tiles.ts';
 import {
   type Context,
   color,
@@ -27,6 +26,16 @@ const ctx: Context = {
   zoom: 12,
   type: 'LineString',
   properties: { name: 'Seine', class: 'river', width: 4, rank: 2, empty: '' },
+};
+
+/** A style layer's property for a feature, `fallback` where it gives none; an array that is no expression is a literal
+ * (`text-font`, `line-dasharray`) */
+const value = (layer: StyleLayer, group: 'paint' | 'layout', key: string, at: Context, fallback: unknown) => {
+  const given = layer[group]?.[key];
+
+  if (given === undefined) return fallback;
+
+  return (Array.isArray(given) && !isExpression(given) ? given : evaluate(given, at)) ?? fallback;
 };
 
 describe('evaluate', () => {

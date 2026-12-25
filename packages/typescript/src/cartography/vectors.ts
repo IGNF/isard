@@ -57,6 +57,10 @@ export interface VectorTileLoading {
  * `VectorTiles`.
  */
 export abstract class VectorLayerBase extends Layer {
+  /** @internal Its tiles stream as far as the view goes, whatever the quality's reach: the mask of a raster layer, which
+   * would show whole, or not at all, past it */
+  wholeView = false;
+
   /** @internal What its `VectorTiles` does for it until the slices of 3D Tiles and labels */
   protected readonly host: VectorLayerCompanionsApi;
   /** How the engine streams its tiles, sent again to an engine made anew */
@@ -186,7 +190,7 @@ export abstract class VectorLayerBase extends Layer {
     const { firstLevel, maxzoom, reach, tasks } = this.loading;
 
     engine.setVectorTileTasks(id, tasks);
-    engine.setVectorTileLoading(id, firstLevel, maxzoom, reach);
+    engine.setVectorTileLoading(id, firstLevel, maxzoom, this.wholeView ? Number.POSITIVE_INFINITY : reach);
   }
 
   /** @internal Its style as loaded (`VectorLayerStyleInput`): drawn, broadcast by the engine to its tasks, the properties

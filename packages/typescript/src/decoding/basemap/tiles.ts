@@ -1,24 +1,11 @@
 /** The state a basemap worker shares among its jobs: the renderers (a style's layers over a source), the decoded vector
- * tiles and raster images it keeps, the requests in progress, and the style's values as its jobs read them */
+ * tiles it keeps, the requests in progress */
 
-import { tileBytes as archivedTileBytes, isArchiveUrl, isGeoPackageUrl } from '../../cartography/archives.ts';
+import { tileBytes as archivedTileBytes, isArchiveUrl } from '../../cartography/archives.ts';
 import { isRegriddedTile, regriddedTile } from '../../cartography/regrid.ts';
 import { decode, decodedBytes, type TileLayer } from '../../data/mvt.ts';
-import {
-  type Context,
-  color,
-  css,
-  evaluate,
-  isExpression,
-  type RasterSource,
-  type StyleLayer,
-} from '../../style/vectorstyle.ts';
-import { httpError } from '../../util/fetch.ts';
-import { latitude, longitude, tileUrl } from '../../util/geo.ts';
-import { isRecord } from '../../util/guards.ts';
+import type { StyleLayer } from '../../style/vectorstyle.ts';
 import { Lru } from '../../util/lru.ts';
-import { clamp } from '../../util/math.ts';
-import { allowedUrl, ruleHeaders } from '../../util/requests.ts';
 import type { VectorTile } from '../../wasm/isard_vector_tiles.js';
 import { downloadTile } from '../../wasm/isard_vector_tiles.js';
 import { loadVectorTilesModule, moduleDownload, recoverFromTrap, vectorTilesModule } from './module.ts';
@@ -28,55 +15,7 @@ export interface Renderer {
   tiles: string;
   maxzoom: number;
   layers: StyleLayer[];
-  rasters: Record<string, RasterSource>;
-  sprites: Sprite[];
-  /** The style's glyph URL (`{fontstack}`, `{range}`): the lengths of the texts along lines */
-  glyphs?: string;
-  /** Fill patterns by icon name, cut from the sprites once */
-  patterns: Map<string, OffscreenCanvas | undefined>;
 }
-
-/** A sprite of the style: its id, its index as the server gave it (`{ name: { x, y, width, height, pixelRatio } }`) and
- * its sheet */
-export interface Sprite {
-  id: string;
-  index: Record<string, unknown>;
-  image: ImageBitmap;
-}
-
-/** An image of a sprite's index: its rectangle in the sheet (pixels) and its pixels per CSS pixel */
-interface SheetImage {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  pixelRatio?: number;
-}
-
-const isSheetImage = (value: unknown): value is SheetImage =>
-  isRecord(value) &&
-  [value.x, value.y, value.width, value.height].every((v) => typeof v === 'number') &&
-  (value.pixelRatio === undefined || typeof value.pixelRatio === 'number');
-
-/** The name an image has in the index of sprite `id`, from its name in the style: its own in the `default` sprite,
- * what follows `id:` in another; undefined for an image of another sprite */
-const nameInSprite = (id: string, name: string): string | undefined => {
-  if (id === 'default') return name;
-
-  return name.startsWith(`${id}:`) ? name.slice(id.length + 1) : undefined;
-};
-
-/** An image of the sprites, by its name in the style, and its sheet */
-export const spriteIcon = (r: Renderer, name: string): { icon: SheetImage; image: ImageBitmap } | undefined => {
-  for (const sprite of r.sprites) {
-    const own = nameInSprite(sprite.id, name);
-    const icon = own === undefined ? undefined : sprite.index[own];
-
-    if (isSheetImage(icon)) return { icon, image: sprite.image };
-  }
-
-  return undefined;
-};
 
 export const renderers = new Map<string, Renderer>();
 /** Megabytes of decoded tiles kept by the pool, shared among its workers (a vector tile always goes to the same
@@ -97,44 +36,6 @@ export const cache = new Lru<string, Promise<Map<string, TileLayer> | undefined>
 /** The bytes of decoded tiles one worker of `workers` keeps, of the pool's `cached` megabytes */
 export const cacheShare = (workers: number, cached = CACHE_MB): number =>
   Math.max(MIN_SHARE_MB, Math.ceil(cached / Math.max(1, workers))) << 20;
-/** Longest wait for an image's server to answer (ms): past it the connection is taken as hung, the request fails and
- * the image is asked again, rather than every view of it waiting on it (the vector tiles': `isard-layers`'s
- * `xyz::download`) */
-const ANSWER_TIMEOUT_MS = 10_000;
-/** Longest an image's body may take once its server answered (ms): a slow link (a mobile network) brings it slowly,
- * not never; given up before it, it would be asked again and again */
-const BODY_TIMEOUT_MS = 120_000;
-
-/** An image's request, its response used by `use`: given up when its server has not answered after
- * `ANSWER_TIMEOUT_MS` or its body is not in after `BODY_TIMEOUT_MS`. Here until the `ImageDecode` port, whose
- * browser side can hand the response itself to `createImageBitmap`: through the vector tiles module, a request cost
- * 11 to 13 µs more */
-const timed = async <T>(url: string, priority: Priority, use: (response: Response) => Promise<T>): Promise<T> => {
-  // Refused (`setAllowedOrigins`, reported): no image there, never asked again
-  if (!allowedUrl(url)) return use(new Response(null, { status: 204 }));
-
-  const controller = new AbortController();
-  const giveUp = (reason: string) => () => controller.abort(new DOMException(reason, 'TimeoutError'));
-  const answer = setTimeout(giveUp(`${url}: no answer`), ANSWER_TIMEOUT_MS);
-  const body = setTimeout(giveUp(`${url}: too slow`), BODY_TIMEOUT_MS);
-
-  try {
-    const init: PriorityInit = { priority, signal: controller.signal };
-    // Checked above: the rules' headers only
-    const response = await fetch(url, ruleHeaders(url, init));
-
-    clearTimeout(answer);
-
-    return await use(response);
-  } finally {
-    clearTimeout(answer);
-    clearTimeout(body);
-  }
-};
-
-/** `RequestInit` with the fetch priority, which the TypeScript DOM library may not know yet */
-type PriorityInit = RequestInit & { priority?: Priority };
-
 /** Requests in progress, and those of them aborted (both forgotten once answered) */
 export const active = new Set<number>();
 export const aborted = new Set<number>();
@@ -148,45 +49,6 @@ export const abortDownloads = (job: number): void => {
   downloads.forEach(({ controller, jobs }) => {
     if (jobs.delete(job) && jobs.size === 0) controller.abort();
   });
-};
-
-/** Images of the raster sources by URL. An image dropped is freed once settled, after the renders that awaited it have
- * drawn it (they draw without awaiting again) */
-const images = new Lru<string, Promise<ImageBitmap | undefined>>(64, (evicted) =>
-  evicted.then(
-    (bitmap) => setTimeout(() => bitmap?.close(), 0),
-    () => undefined,
-  ),
-);
-
-/** An image of a raster source (shared by every renderer); undefined where the source has none */
-export const image = (url: string, priority: Priority = 'auto'): Promise<ImageBitmap | undefined> => {
-  const hit = images.get(url);
-
-  if (hit) return hit;
-
-  const pending = (async () => {
-    // A tile of a file that holds them (`pmtiles://…/{z}/{x}/{y}`, `mbtiles://…` by the module, `gpkg://…`)
-    const archived = isArchiveUrl(url) || isGeoPackageUrl(url) ? archivedTileBytes(url, priority) : false;
-
-    if (archived) {
-      const bytes = await archived;
-
-      return bytes && createImageBitmap(new Blob([bytes]));
-    }
-
-    return timed(url, priority, async (response) => {
-      if (response.status === 404 || response.status === 204) return undefined;
-      if (!response.ok) throw httpError(url, response.status);
-
-      return createImageBitmap(await response.blob());
-    });
-  })();
-
-  pending.catch(() => images.delete(url));
-  images.set(url, pending);
-
-  return pending;
 };
 
 /** The bytes each decoded tile was read from: the vector tiles module prepares a tile from them (`geometry.ts`) */
@@ -314,48 +176,4 @@ export const tile = (
   cache.set(url, pending);
 
   return pending;
-};
-
-/** The vector tile to draw a raster tile from, and where the raster tile lies in it (tile units) */
-export const source = (r: Renderer, z: number, x: number, y: number) => {
-  const vz = clamp(z - 1, 0, r.maxzoom);
-  const d = z - vz;
-  const n = 2 ** Math.max(0, d);
-  const [vx, vy] = d >= 0 ? [Math.floor(x / n), Math.floor(y / n)] : [x, y];
-  const url = tileUrl(r.tiles, vz, vx, vy);
-  // Fraction of the vector tile covered, and the offset in it
-  const part = 1 / n;
-
-  return { url, vz, vx, vy, part, ox: (x % n) * part, oy: (y % n) * part };
-};
-
-export const value = (layer: StyleLayer, group: 'paint' | 'layout', key: string, ctx: Context, fallback: unknown) => {
-  const v = layer[group]?.[key];
-
-  if (v === undefined) return fallback;
-
-  // An array that is not an expression is a literal value (`text-font`, `text-offset`, `line-dasharray`)
-  const out = Array.isArray(v) && !isExpression(v) ? v : evaluate(v, ctx);
-
-  return out === undefined || out === null ? fallback : out;
-};
-
-/** A color with an opacity, for the canvas */
-export const paint = (c: unknown, opacity: number): string => {
-  const rgba = color(c) ?? [0, 0, 0, 1];
-
-  return css([rgba[0], rgba[1], rgba[2], rgba[3] * opacity]);
-};
-
-export const shown = (layer: StyleLayer, zoom: number): boolean => {
-  if (layer.layout?.visibility === 'none') return false;
-
-  return zoom >= (layer.minzoom ?? 0) && zoom < (layer.maxzoom ?? 24);
-};
-
-/** Longitude and latitude of a point of tile (z, x, y) in tile units */
-export const lonLat = (z: number, x: number, y: number, extent: number, px: number, py: number): [number, number] => {
-  const n = 2 ** z;
-
-  return [longitude((x + px / extent) / n), latitude((y + py / extent) / n)];
 };

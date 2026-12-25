@@ -1,10 +1,10 @@
-/** The vector basemap worker, driven through its messages: a recording Canvas 2D, vector tiles written by hand */
+/** The vector basemap worker, driven through its messages, vector tiles written by hand */
 
 import { afterAll, afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
 import { ogcSource } from '../../src/cartography/ogcapi.ts';
 import { recoverFromTrap } from '../../src/decoding/basemap/module.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork, TileVectors } from '../../src/decoding/basemap/protocol.ts';
-import { cacheShare, image } from '../../src/decoding/basemap/tiles.ts';
+import { cacheShare } from '../../src/decoding/basemap/tiles.ts';
 import { setServicesUrl } from '../../src/services/module.ts';
 import type { StyleLayer } from '../../src/style/vectorstyle.ts';
 import type { RoofMode } from '../../src/types.api.ts';
@@ -85,52 +85,12 @@ const polygonLayer = (name: string, rings: [number, number][][], hauteur: number
   return bytes(3, [...string(1, name), ...properties, ...bytes(2, feature), ...uint(5, 4096)]);
 };
 
-// ── A recording canvas ──
-
-type Op = [name: string, value: unknown[]];
-
-class FakeCanvas {
-  static all: FakeCanvas[] = [];
-  ops: Op[] = [];
-  transferred = 0;
-  constructor(
-    readonly width: number,
-    readonly height: number,
-  ) {
-    FakeCanvas.all.push(this);
-  }
-  getContext() {
-    const ops = this.ops;
-
-    return new Proxy(
-      {},
-      {
-        get: (_, name: string) => {
-          if (name === 'getImageData') return () => ({ data: new Uint8ClampedArray(4), imageData: true });
-          if (name === 'createPattern') return () => ({ setTransform() {} });
-
-          return (...args: unknown[]) => ops.push([name, args]);
-        },
-        set: (_, name: string, value: unknown) => {
-          ops.push([`=${name}`, [value]]);
-
-          return true;
-        },
-      },
-    );
-  }
-  transferToImageBitmap() {
-    this.transferred += 1;
-
-    return { transferred: true, close() {} };
-  }
-}
+// ── The worker's scope ──
 
 /** A tile's bytes, a status, `hang`: a server that never answers, until the request is aborted, or `stall`: one that
  * never answers at all */
 const tiles = new Map<string, Uint8Array<ArrayBuffer> | number | 'hang' | 'stall'>();
 const posted: BasemapResponse[] = [];
-const bitmaps: { source: unknown; options: unknown }[] = [];
 /** The server: a tile's bytes, a status (none: 404), or no answer until aborted; the requests it was sent, through
  * the module's `fetch` too */
 const server = mock(async (url: string, init?: RequestInit) => {
@@ -155,21 +115,8 @@ const server = mock(async (url: string, init?: RequestInit) => {
   return new Response(body, url.endsWith('.wasm') ? { headers: { 'content-type': 'application/wasm' } } : {});
 });
 const restore = setGlobals({
-  OffscreenCanvas: FakeCanvas,
   fetch: server,
-  createImageBitmap: async (source: unknown, options?: unknown) => {
-    bitmaps.push({ source, options });
-
-    return { width: 256, height: 256, close() {} };
-  },
   postMessage: (message: BasemapResponse) => posted.push(message),
-  ImageData: class {
-    constructor(
-      readonly data: Uint8ClampedArray,
-      readonly width: number,
-      readonly height: number,
-    ) {}
-  },
 });
 afterAll(restore);
 
@@ -191,17 +138,15 @@ await onmessage({ data: { type: 'vectorTilesModule', url: 'https://t/isard_vecto
 
 beforeEach(() => {
   posted.length = 0;
-  bitmaps.length = 0;
-  FakeCanvas.all = [];
 });
 
 let keys = 0;
 /** A renderer of these layers, its key */
-const renderer = async (layers: StyleLayer[], rasters = {}): Promise<string> => {
+const renderer = async (layers: StyleLayer[]): Promise<string> => {
   const key = `k${keys++}`;
 
   await onmessage({
-    data: { type: 'init', key, tiles: 'https://t/{z}/{x}/{y}.pbf', maxzoom: 14, layers, rasters, workers: 2 },
+    data: { type: 'init', key, tiles: 'https://t/{z}/{x}/{y}.pbf', maxzoom: 14, layers, workers: 2 },
   });
 
   return key;
@@ -244,10 +189,6 @@ const ask = async (work: BasemapWork): Promise<BasemapResponse> => {
   return answer;
 };
 
-/** The values a canvas property was given, in order */
-const sets = (canvas: FakeCanvas | undefined, name: string) =>
-  (canvas?.ops ?? []).filter(([n]) => n === `=${name}`).map(([, [v]]) => v);
-
 /** The kinds of street furniture in the order of their numbers (`isard_layers::city::placed::furniture::Kind`) */
 const FURNITURE = ['shelter', 'bin', 'postbox', 'fountain', 'rack', 'bench'];
 
@@ -283,103 +224,6 @@ const placedOf = (answer: object): Float64Array =>
   'placed' in answer && answer.placed instanceof BigUint64Array
     ? new Float64Array(answer.placed.buffer)
     : new Float64Array();
-
-describe('render', () => {
-  test('a line with a gap is one wide line (casing); a tile without background is read back unpremultiplied', async () => {
-    tiles.set(
-      'https://t/4/1/1.pbf',
-      Uint8Array.from(
-        layer('roads', 2, [
-          [0, 0],
-          [100, 100],
-        ]),
-      ),
-    );
-
-    const key = await renderer([
-      {
-        id: 'road',
-        type: 'line',
-        source: 'osm',
-        'source-layer': 'roads',
-        paint: { 'line-width': 2, 'line-gap-width': 4, 'line-color': '#f00' },
-      },
-    ]);
-    const answer = await ask({ type: 'render', key, z: 5, x: 2, y: 2, size: 512 });
-
-    expect('image' in answer).toBe(true);
-
-    const canvas = FakeCanvas.all[0];
-
-    // (gap + 2 × width) CSS pixels, 2 canvas pixels each at 512 px
-    expect(sets(canvas, 'lineWidth')).toEqual([16]);
-    expect(canvas?.ops.some(([n]) => n === 'stroke')).toBe(true);
-    expect(canvas?.transferred).toBe(0);
-    expect(bitmaps.at(-1)).toEqual({
-      source: expect.objectContaining({ imageData: true }),
-      options: { premultiplyAlpha: 'none' },
-    });
-  });
-
-  test('an opaque background: the canvas is moved out as it is, and reused by the next tile', async () => {
-    tiles.set(
-      'https://t/4/3/3.pbf',
-      Uint8Array.from(
-        layer('roads', 2, [
-          [0, 0],
-          [100, 100],
-        ]),
-      ),
-    );
-
-    const key = await renderer([{ id: 'bg', type: 'background', paint: { 'background-color': '#fff' } }]);
-
-    await ask({ type: 'render', key, z: 5, x: 6, y: 6, size: 1024 });
-    expect(FakeCanvas.all.length).toBe(1);
-    expect(FakeCanvas.all[0]?.transferred).toBe(1);
-    expect(bitmaps).toEqual([]);
-    await ask({ type: 'render', key, z: 5, x: 7, y: 6, size: 1024 });
-    expect(FakeCanvas.all.length).toBe(1);
-    expect(FakeCanvas.all[0]?.transferred).toBe(2);
-
-    // A background of partial opacity is no opaque tile
-    const faint = await renderer([
-      { id: 'bg', type: 'background', paint: { 'background-color': '#fff', 'background-opacity': 0.5 } },
-    ]);
-
-    await ask({ type: 'render', key: faint, z: 5, x: 6, y: 7, size: 1024 });
-    expect(FakeCanvas.all[0]?.transferred).toBe(2);
-    expect(bitmaps.length).toBe(1);
-  });
-
-  test('a missing vector tile with nothing else drawn: no image', async () => {
-    tiles.set('https://t/4/5/5.pbf', 404);
-
-    const key = await renderer([{ id: 'road', type: 'line', source: 'osm', 'source-layer': 'roads' }]);
-
-    expect(await ask({ type: 'render', key, z: 5, x: 10, y: 10, size: 256 })).toEqual({ id: ids, missing: true });
-  });
-
-  test("a style's raster layer is drawn under the others, with its opacity, from the source tile covering it", async () => {
-    tiles.set('https://t/4/6/6.pbf', 404);
-    tiles.set('https://r/5/12/12.png', Uint8Array.of(1));
-
-    const key = await renderer([{ id: 'relief', type: 'raster', source: 'relief', paint: { 'raster-opacity': 0.5 } }], {
-      relief: { tiles: 'https://r/{z}/{x}/{y}.png', maxzoom: 10, tileSize: 256 },
-    });
-    const answer = await ask({ type: 'render', key, z: 5, x: 12, y: 12, size: 128 });
-
-    expect('image' in answer).toBe(true);
-
-    const canvas = FakeCanvas.all[0];
-
-    expect(sets(canvas, 'globalAlpha')).toEqual([1, 0.5, 1]);
-
-    const draw = canvas?.ops.find(([n]) => n === 'drawImage');
-
-    expect(draw?.[1].slice(1)).toEqual([0, 0, 256, 256, 0, 0, 128, 128]);
-  });
-});
 
 describe('module traps', () => {
   test('a trap of the module: its instance made again, the next tiles read', async () => {
@@ -907,7 +751,6 @@ describe('trees', () => {
         tiles: source.tiles[0] ?? '',
         maxzoom: 0,
         layers: [{ id: 'wood', type: 'fill', source: 'planet', 'source-layer': 'landcover' }],
-        rasters: {},
         workers: 2,
       },
     });
@@ -1100,19 +943,6 @@ describe('downloads', () => {
     tiles.set('https://t/9/2/1.pbf', square());
     expect(await ask(vectorWork(key, [9, 2, 1]))).toHaveProperty('vectors');
     expect(requestsOf('https://t/9/2/1.pbf')).toHaveLength(2);
-  });
-
-  test("an image of the style's raster sources: its response's Blob, asked once with its priority, its error said", async () => {
-    tiles.set('https://r/1/0/0.png', Uint8Array.from([0x89, 0x50, 0x4e, 0x47]));
-    tiles.set('https://r/1/0/1.png', 500);
-
-    expect(await image('https://r/1/0/0.png', 'low')).toMatchObject({ width: 256 });
-    expect(bitmaps.at(-1)?.source).toBeInstanceOf(Blob);
-    expect(Reflect.get(requestsOf('https://r/1/0/0.png')[0] ?? {}, 'priority')).toBe('low');
-    expect(image('https://r/1/0/1.png')).rejects.toThrow('https://r/1/0/1.png: HTTP 500');
-    await settle();
-    expect(requestsOf('https://r/1/0/1.png')).toHaveLength(1);
-    expect(await image('https://r/1/0/2.png')).toBeUndefined();
   });
 
   test('outside the allowed origins: never asked, no tile there', async () => {

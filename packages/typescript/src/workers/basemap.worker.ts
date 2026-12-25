@@ -1,19 +1,13 @@
 /**
- * Worker of the vector basemaps: fetches and decodes vector tiles (kept for the tiles that share them), draws their
- * fills, lines and circles with a MapLibre style into images (Canvas 2D, off the main thread) for the masks of raster
- * layers, with the style's raster layers under them, and lists the label candidates of the style's symbol layers (their texts
- * and icons) for the page to shape and place. Extrusions are drawn flat, as fills. Or it cuts the fills, lines and
- * buildings of a tile into geometry for the engine to draw as such (`vectors`: prepared by the vector tiles module in
- * one call, styled per feature, cut to the tile and made ready for the GPU). It also reads the tiles of the files of
- * the map's other layers: a COG's (an image, or its values) and a NITF image's.
+ * Worker of the vector basemaps: fetches and decodes vector tiles (kept for the jobs that share them), cuts the fills,
+ * lines and buildings of a tile into geometry for the engine to draw, with its labels (`vectors`: prepared by the vector
+ * tiles module in one call, styled per feature, cut to the tile and made ready for the GPU), and places trees, lamps and
+ * street furniture over it (`place`). It also reads the tiles of the files of the map's other layers: a COG's (an image,
+ * or its values) and a NITF image's.
  *
- * A raster tile of level z covers 256 CSS pixels at map zoom z - 1 (MapLibre's 512 px convention): it is drawn from
- * the vector tile of level z - 1 (or the deepest one the source has), with the style at that zoom.
- *
- * This module answers the page's messages (typed in `../decoding/basemap/protocol.ts`), each work run by its job (`jobs`); the
- * jobs are in their trades' `worker/` folders: the images (`cartography/worker/`), the trees, lamps and furniture
- * placed (`city/worker/`); what they share in `decoding/basemap/`: their messages (`protocol.ts`), their state
- * (`tiles.ts`), a tile prepared for the engine with its labels (`geometry.ts`, by the vector tiles module),
+ * This module answers the page's messages (typed in `../decoding/basemap/protocol.ts`), each work run by its job; the trees,
+ * lamps and furniture are placed in `city/worker/`; what the jobs share is in `decoding/basemap/`: their messages
+ * (`protocol.ts`), their state (`tiles.ts`), a tile prepared for the engine with its labels (`geometry.ts`, by the vector tiles module),
  * points along lines (`lines.ts`).
  */
 
@@ -33,7 +27,6 @@ import type {
   BasemapWork,
   WorkOf,
 } from '../decoding/basemap/protocol.ts';
-import { render } from '../cartography/worker/raster.ts';
 import {
   abortDownloads,
   aborted,
@@ -41,7 +34,6 @@ import {
   cache,
   cacheShare,
   MalformedTile,
-  type Renderer,
   renderers,
 } from '../decoding/basemap/tiles.ts';
 
@@ -56,22 +48,15 @@ const post = (message: BasemapResponse, transfer: Transferable[] = []) =>
 /** An answer and the buffers it hands over; undefined: nothing there (`missing`) */
 type Answer = [reply: BasemapReply, transfer: Transferable[]] | undefined;
 
-/** The works of a renderer's tiles (the others read a tile of another layer from its file, `fileTile`, or are a
- * vector layer's tasks, `vectorTask`) */
-type TileWork = Exclude<BasemapWork, { type: 'cog' | 'nitfTile' | 'vectors' }>['type'];
+/** The things placed in a tile of a renderer's source, their buffer handed over */
+const placeTask = async (work: WorkOf<'place'>): Promise<Answer> => {
+  const r = renderers.get(work.key);
 
-/** The job of each work on a renderer's tiles: its answer */
-const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer> } = {
-  render: async (r, work) => {
-    const image = await render(r, work);
+  if (!r) throw new Error(`isard: no renderer ${work.key}`);
 
-    return image ? [{ image }, [image]] : undefined;
-  },
-  place: async (r, work) => {
-    const placed = await place(r, work);
+  const placed = await place(r, work);
 
-    return placed && [{ placed }, [placed.buffer]];
-  },
+  return placed && [{ placed }, [placed.buffer]];
 };
 
 /** A vector layer's task (`geometry.ts`): its tile prepared with its labels (or its styles alone, restyled), its
@@ -80,25 +65,6 @@ const vectorTask = async (work: WorkOf<'vectors'>): Promise<Answer> => {
   const vectors = await tileVectors(work);
 
   return vectors && [{ vectors }, [vectors.packed.buffer]];
-};
-
-/** The answer to a work: a vector layer's task, or a renderer's job */
-const answerOf = (work: Extract<BasemapWork, { type: TileWork | 'vectors' }> & { id: number }): Promise<Answer> => {
-  if (work.type === 'vectors') return vectorTask(work);
-
-  return run(renderer(work.key), work.type, work);
-};
-
-/** Runs the job of a work of type `type` */
-const run = <T extends TileWork>(r: Renderer, type: T, work: WorkOf<T>): Promise<Answer> => jobs[type](r, work);
-
-/** The renderer of key `key` */
-const renderer = (key: string): Renderer => {
-  const r = renderers.get(key);
-
-  if (!r) throw new Error(`isard: no renderer ${key}`);
-
-  return r;
 };
 
 // Its requests, while a page's report records
@@ -131,10 +97,6 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
       tiles: data.tiles,
       maxzoom: data.maxzoom,
       layers: data.layers,
-      rasters: data.rasters ?? {},
-      sprites: data.sprites ?? [],
-      ...(data.glyphs ? { glyphs: data.glyphs } : {}),
-      patterns: new Map(),
     });
 
     return;
@@ -146,12 +108,6 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
   }
   if (data.type === 'drop') {
     dropTaskStyle(data.key);
-    const r = renderers.get(data.key);
-
-    // Its copy of the sprites, and its style in the vector tiles module (but one of an instance gone with a trap)
-    r?.sprites.forEach((sprite) => {
-      sprite.image.close();
-    });
     renderers.delete(data.key);
 
     return;
@@ -172,7 +128,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
   active.add(data.id);
 
   try {
-    const answer = await answerOf(data);
+    const answer = await (data.type === 'vectors' ? vectorTask(data) : placeTask(data));
 
     if (answer) post({ id: data.id, ...answer[0] }, answer[1]);
     else post({ id: data.id, missing: true });

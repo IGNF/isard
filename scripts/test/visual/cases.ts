@@ -31,7 +31,8 @@ const STILL = new Set(['threejs', 'wind', 'wind-france', 'wind-streets']);
  * (`vectors()`), flat and over the relief with no basemap, two small COGs of tests/visual/data (an image draped
  * on a relief, read by the Rust COG reader; made by `uv run scripts/test/visual-cog-data.py`), and the small 3D data
  * of the opt-in 3D examples there (a photomesh's root b3dm, a tile of Bâtiments 3D, SPZ splats, an IFC file; made by
- * `python3 scripts/test/visual-tiles3d-data.py`), so that their decoding tasks are drawn on every run
+ * `python3 scripts/test/visual-tiles3d-data.py`), so that their decoding tasks are drawn on every run, and a raster
+ * layer cut by vector tiles' polygons and by another raster layer's altitudes
  */
 const VIEWS: Record<string, [example: string, view: string]> = {
   'moon-tycho': ['moon', 'tycho'],
@@ -45,6 +46,8 @@ const VIEWS: Record<string, [example: string, view: string]> = {
   'batiments-3d-small': ['batiments-3d', 'small'],
   'splats-small': ['splats', 'small'],
   'ifc-small': ['ifc', 'small'],
+  'raster-mask-water': ['raster-mask', 'water'],
+  'raster-mask-altitudes': ['raster-mask', 'altitudes'],
 };
 
 /**
@@ -96,8 +99,7 @@ const VIEWPORTS: Record<string, [number, number]> = {
  *   measure), the orthophotos on Bâtiments 3D's roofs and the building found in it, the private stream,
  *   LiDAR HD (a WMTS over France, the points found by the WFS), the virtual point cloud (64 million points), the COGs
  *   over the Mont Blanc, the relief of several sources, the Gaussian splats, the EPT of Los Angeles, the Potree lion.
- * - Changing from a machine to another or moving: the WFS followed, the performance report, the raster within an
- *   area, the map in time, the models along paths, the video in the scene, the drone's video.
+ * - Changing from a machine to another or moving: the WFS followed, the performance report, the map in time, the models along paths, the video in the scene, the drone's video.
  */
 const OPT_IN = new Set([
   'pointcloud-potree',
@@ -126,7 +128,6 @@ const OPT_IN = new Set([
   'lidar-hd',
   'vpc',
   'cog',
-  'raster-mask',
   'time-series',
   'model-paths',
   'video',

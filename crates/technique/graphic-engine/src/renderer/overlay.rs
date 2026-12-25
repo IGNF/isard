@@ -123,6 +123,8 @@ impl DrapeStyle {
 /// The page table of a pool over an extent: the relief's under a layer, a raster's draped on a 3D Tiles tile
 pub struct Drape {
     texture: Option<Table>,
+    /// The pool the table was built from, by its texture array: a raster cut by a mask is read from another
+    pool: Option<Object>,
     /// Pool generation the table was built from (0: never), and its extent
     generation: u64,
     extent: (DVec2, DVec2),
@@ -135,6 +137,7 @@ impl Default for Drape {
     fn default() -> Self {
         Self {
             texture: None,
+            pool: None,
             generation: 0,
             extent: (DVec2::ZERO, DVec2::ZERO),
             first: (0, 0),
@@ -170,22 +173,24 @@ impl Drape {
     }
 
     /// Rebuilds the table of the extent `min`..`max` if the pool changed there since (a tile in or out over it), or
-    /// the extent changed. Not on every change of the pool: each elevation tile arriving anywhere rebuilt every draped
-    /// layer's table, frame after frame while the relief streamed in
+    /// the extent or the pool is another. Not on every change of the pool: each elevation tile arriving anywhere
+    /// rebuilt every draped layer's table, frame after frame while the relief streamed in
     pub fn update(&mut self, gpu: &dyn Gpu, (min, max): (DVec2, DVec2), source: SourcePages) {
         let generation = source.pool.generation();
+        let pool = Some(source.pool.image().object());
 
         if generation == self.generation {
             return;
         }
 
-        let same = self.texture.is_some() && self.generation != 0 && self.extent == (min, max);
+        let same = self.texture.is_some() && self.generation != 0 && self.pool == pool && self.extent == (min, max);
         let elsewhere = same && source.pool.changed_outside(self.generation, (min, max)) == Some(true);
 
         self.generation = generation;
         if elsewhere {
             return;
         }
+        self.pool = pool;
         self.extent = (min, max);
 
         let table = pages::table(min, max, source.max_z, source.pool.loaded());
@@ -353,6 +358,8 @@ fn raster_uniforms(table: &Drape, origin: DVec2, drape: Option<(SourcePages, Dra
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::renderer::pages::Pool;
+    use isard_rhi::memory::{ArrayFormat, Numbers};
 
     #[test]
     fn the_uniforms_are_as_overlay_wgsl_lays_them() {
@@ -386,5 +393,34 @@ mod tests {
         let old = (origin - center).as_vec2() * world as f32 + offset * world as f32;
 
         assert!((old.as_dvec2() - exact).length() > 1.0);
+    }
+
+    #[test]
+    fn a_layer_given_another_pool_reads_its_tiles() {
+        let gpu = Numbers::default();
+        let pool = |tile| {
+            let mut pool = Pool::new(&gpu, ArrayFormat::Rgba8, 4, 2).expect("a pool");
+
+            pool.take(tile, 0.0);
+
+            pool
+        };
+        // A raster's own tiles, then its pages cut by a mask, made after them, and back; a table's level is its
+        // source's deepest, which tells here the one it was built from
+        let (own, cut) = (pool((3, 0, 0)), pool((5, 0, 0)));
+        let extent = (DVec2::ZERO, DVec2::splat(0.01));
+        let mut drape = Drape::default();
+        let mut level = |pool, max_z| {
+            let strength = [1.0; 2];
+
+            drape.update(&gpu, extent, SourcePages { pool, max_z, strength });
+
+            drape.table().map(|(_, level)| level)
+        };
+
+        assert_eq!(
+            [level(&own, 3), level(&cut, 5), level(&own, 3)],
+            [Some(3), Some(5), Some(3)]
+        );
     }
 }

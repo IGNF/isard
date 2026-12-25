@@ -129,19 +129,24 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
-- A vector basemap's fills and lines no longer wait for the style's sprites: its tiles are asked at once, its labels
-  given to the layer once their icons are loaded and brought by a labels task of each tile, without cutting it again
-  (as MapLibre asks its tiles before the sprite is in). Only the tiles that show a pattern wait for the sprites. The
-  map is not idle until the labels are there. The same natively.
-- A style's `raster` layer out of its zoom range (OpenFreeMap Liberty's hillshade, zoom 0 to 7, over a city) loads no
-  tile: `vectors()` adds it to the map the first time the zoom shows it.
-- The vector tiles that are not among the view's first are fetched at the `'low'` fetch priority (`'auto'` before): a
-  browser that treats `'high'` and `'auto'` alike for `fetch` (Chrome) handed its connections to the tiles in any
-  order, and where connections are few (HTTP/1.1, other downloads under way) the tile at the screen's center could come
-  after those around it.
-- The vector tiles cut from one source tile are each shown as soon as they are ready: the worker runs their tasks one a
-  turn of its event loop, not all of them before the first answer; and they are
-  not labelled before a labels task has read the labels' glyphs, their labels then thrown away.
+- A raster layer masked by a vector tiles' layer (`mask: { vectorTiles, layer, filter }`) is cut by the engine: the
+  polygons are drawn into pages of their own over the ground's (`Ground::draw_mask`, `isard-engine`'s `vector_masks`),
+  the raster drawn through them. What changes: the edge is as sharp as the ground at any zoom; the raster's own tiles
+  are all fetched (none is left out for being wholly out of the mask) and it is not drawn where the vector tiles still
+  load; a raster in another grid can be masked so (it threw);
+  the other side of the same polygons loads nothing again; the vector tiles' credits are shown. The Canvas 2D drawing of
+  tiles in the basemap workers (`render`), `VectorTiles.tileLoader` and the wasm `setRasterSource`'s loader are gone.
+
+- A raster layer masked by another raster layer (`mask: { raster }`, with `range` and `encoding` for its altitudes) is
+  cut by the engine, on the web and natively alike: drawn into the ground's composed pages through the other layer's
+  tile there (wasm `setRasterDataMask`; `renderer::draping`'s `PageMask` and `MaskPages`, `compose_page.wgsl`). The page
+  no longer fetches both layers' tiles a second time, decodes the altitudes and cuts each tile on a canvas (the
+  TypeScript `decodeHeights` is gone: an encoding's weights are `relief::encodings::Encoding::weights`, read by the
+  CPU and the GPU). What changes: the masked layer's own tiles are all fetched (none is left out for being wholly out
+  of the mask); the other layer is read as the map loads it (its `minZoom`, its own mask, its tiles of the time shown),
+  and where it has no tile loaded the masked layer is not drawn; a raster in another grid, a COG included, can be
+  masked by a raster and mask one (it threw);
+  `setMask` with another raster loads no tile again.
 
 - A pick at a point (`pickFeature`, `pick`, `'hoverfeature'`) answers what is drawn there: lines, circles and a
   network's edges are no longer drawn 8 pixels wider in the picking pass, so a point 4 pixels beside a thin line no
@@ -955,6 +960,22 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   declared settings now reach a new engine once the map adopts it (after its task host, before its camera and layers)
   rather than within its creation: the same calls, in another order (`tests/fixtures/map-engine-state.json`).
   `project`, `unproject` and `surfaceAt` are generated too. `map/engine-settings.ts` is folded into `settings.ts`.
+- Natively, a raster layer is draped on a 3D Tiles layer and on a model layer as in the page: `Engine::set_drape`
+  hands the drape to the layer itself (`Layer::set_drape`, said by the four layers a raster drapes on: 3D Tiles,
+  extrusions, a vector tiles layer's buildings, models), where it named each layer type, two of them in the page's
+  build only. Pictures of a raster draped on extrusions and on a 3D Tiles mesh compare wgpu and Metal.
+- `Drape` (what `setDrape` and the `drape` option take) is declared in Rust and generated with the other types: its
+  `faces` and `opacity` may be given `undefined`, and Python's `drape` keyword of `add_tiles3d` and `add_models` is
+  typed as the dictionary it takes.
+- A vector basemap's fills and lines no longer wait for the style's sprites: its tiles are asked at once, its labels
+  given to the layer once their icons are loaded and brought by a labels task of each tile, without cutting it again
+  (as MapLibre asks its tiles before the sprite is in). Only the tiles that show a pattern wait for the sprites. The
+  map is not idle until the labels are there. The same natively.
+- A style's `raster` layer out of its zoom range (OpenFreeMap Liberty's hillshade, zoom 0 to 7, over a city) loads no
+  tile: `vectors()` adds it to the map the first time the zoom shows it.
+- The vector tiles cut from one source tile are each shown as soon as they are ready: the worker runs their tasks one a
+  turn of its event loop, not all of them before the first answer; and they are
+  not labelled before a labels task has read the labels' glyphs, their labels then thrown away.
 - `setQuality`, `getQuality` and `setTargetFrameRate` declared in Rust and generated (`map.api.ts`, Python's
   `get_quality`, `set_quality`, `set_target_frame_rate` added); the quality's levels and 'auto' stepping down are
   `isard_graphic_engine::streaming::quality`, kept by the map module's `MapModel` (`map/quality.ts` removed). The
@@ -977,6 +998,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   exports `colladaImages` and `decodeCollada` become `runColladaTask` (internal). A model layer's task is now named
   by its file's format (`glb`, `collada`, `ifc`, `ModelFormat::name`) and its input is the file's URL: the worker
   picks the module from the name, and `readModelInput` is gone.
+- The vector tiles that are not among the view's first are fetched at the `'low'` fetch priority (`'auto'` before): a
+  browser that treats `'high'` and `'auto'` alike for `fetch` (Chrome) handed its connections to the tiles in any
+  order, and where connections are few (HTTP/1.1, other downloads under way) the tile at the screen's center could come
+  after those around it.
 - `openGeoPackage` reads a file with the archives module, the Rust reader of `map.addGeoPackage` and of MBTiles files:
   the second SQLite and WKB readers, in TypeScript, are gone. A table the file does not have is an error (it was an
   empty collection), and past 64 MB a file on a server that ignores range requests is an error, as for its tiles. A
@@ -1587,15 +1612,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
-- A vector basemap's labels (`VectorTiles.labels`) come with the tiles of the vector layer of the same tiles that draws
-  its fills and lines (`vectors()`), as MapLibre's layers share their source's tiles: each tile is asked of the workers
-  and cut once, where a second engine layer asked for every tile again for its labels alone (`models` 68 tasks for its
-  first image, now 36; `buildings` 24, now 13; `vector-3d` 25, now 13). The tiles' tasks wait for the labels'
-  sprites; they no longer wait for their labels' glyphs: a tile whose fonts are still downloading is drawn at once and
-  a labels task of its tile brings its labels (first basemap image on Fast 4G: `basic` 4.82 s, now 4.08 s as on main;
-  `buildings`' basemap whole at 7.67 s, now 5.48 s, main 5.74 s), and a task's glyph ranges download side by side, not
-  one after the other. Without such a vector layer (labels alone, or added
-  before it, or that layer removed), the labels keep a layer of tiles of their own.
+- A page of the ground with nothing under the vector layers drawn into it is cleared before they draw: it kept what its
+  place in the GPU's memory held before, a former tile's or a former style's drawing.
 
 - The camera a map starts with is no longer a move: the first frame counted as one, so the vector tiles' requests
   waited the camera still (`MOVING_MS`, 100 ms) at the map's start, and for ever under a clock that does not go on (the visual
@@ -1727,6 +1745,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A label's glyph packed at the top or left edge of the glyph atlas had its border smeared outwards (the sampler
   clamped at the edge read the glyph's own texels instead of the blank around it), thickening its halo by up to half
   a texel: the atlas keeps a blank row and column along those edges, as between its glyphs
+- A vector basemap's labels (`VectorTiles.labels`) come with the tiles of the vector layer of the same tiles that draws
+  its fills and lines (`vectors()`), as MapLibre's layers share their source's tiles: each tile is asked of the workers
+  and cut once, where a second engine layer asked for every tile again for its labels alone (`models` 68 tasks for its
+  first image, now 36; `buildings` 24, now 13; `vector-3d` 25, now 13). The tiles' tasks wait for the labels'
+  sprites; they no longer wait for their labels' glyphs: a tile whose fonts are still downloading is drawn at once and
+  a labels task of its tile brings its labels (first basemap image on Fast 4G: `basic` 4.82 s, now 4.08 s as on main;
+  `buildings`' basemap whole at 7.67 s, now 5.48 s, main 5.74 s), and a task's glyph ranges download side by side, not
+  one after the other. Without such a vector layer (labels alone, or added
+  before it, or that layer removed), the labels keep a layer of tiles of their own.
 - Two 3D Tiles layers on the same map draw again (the `swipe-mesh` example): the second one's tiles in the scene's depth
   needed the stencil the first had marked cleared, in a pass that could not clear it, and the engine stopped at the
   first frame showing both (`RuntimeError: unreachable`, then a black page).

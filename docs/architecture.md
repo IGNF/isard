@@ -291,7 +291,7 @@ Two workers keep the heavy work off the main thread:
 
 - **`basemap.worker.js`** draws the vector basemaps: it fetches and decodes the vector tiles (MVT, PMTiles), cuts
   their fills, lines and buildings into geometry (`vectors()`), styled per feature and made ready for the GPU by the
-  vector tiles module, draws a vector layer into the images a raster layer's mask is made of (Canvas 2D), scatters the trees of their woods (`trees()`), and lists the labels for the page to shape and place. It also decodes
+  vector tiles module, scatters the trees of their woods (`trees()`), and lists the labels for the page to shape and place. It also decodes
   the relief's PNG tiles, reads the tiles of a COG and of a NITF file, makes the Web Mercator tiles of a vector source
   in another grid, and reads a model's GRIB2 and
   NetCDF files into grids with the grid module (`map.readGrids`). Its entry answers the page's messages, each work run by its job (a

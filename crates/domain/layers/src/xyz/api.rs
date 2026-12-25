@@ -1,7 +1,7 @@
 //! The raster layer of the public API (`map.addRaster`), declared once for every binding: its options, its settings and
 //! the engine's calls behind them. Never compiled: wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target
 //! writes the class from it (`cartography/raster.api.ts`) over its hand-written base (`cartography/raster.ts`: where its
-//! tiles come from, the map's time it follows, its mask's tiles), which also holds its converters.
+//! tiles come from, the map's time it follows, the layer of its mask's polygons), which also holds its converters.
 
 /// Raster tiles (basemaps, overlays): Web Mercator tiles of a URL, or reprojected from another `grid` (longitudes and
 /// latitudes, Lambert-93, UTM…), a Cloud-Optimized GeoTIFF, a PMTiles archive or an MBTiles file, or tiles the
@@ -31,17 +31,12 @@ impl RasterLayer {
     )]
     fn set_style(style: RasterStyle) {}
 
-    /// Where it shows: within a mask, or outside it (undefined: everywhere); a change loads its tiles again
-    #[api(
-        setting = "mask",
-        convert = "sendMask",
-        check = "checkMask",
-        companion = "maskChanged"
-    )]
+    /// Where it shows: within a mask, or outside it (undefined: everywhere); a change of polygons
+    /// loads its tiles again; a vector tiles' layer or another raster layer cuts it as it is drawn
+    #[api(setting = "mask", convert = "sendMask", companion = "maskChanged")]
     fn set_mask(#[api(ts = "RasterMask | undefined")] mask: Option<Page>) {}
 
-    /// Where its tiles come from, set by its base (another time shown, a mask of data, drawn for another key): its
-    /// tiles shown kept until replaced
+    /// Where its tiles come from, set by its base (another time shown): its tiles shown kept until replaced
     #[api(setting = "source", convert = "sendSource", internal)]
     fn set_source(#[api(ts = "EngineSource | undefined")] source: Option<Page>) {}
 }
@@ -112,6 +107,21 @@ pub struct RasterStyle {
     pub opacity: f32,
     /// 0 = greyscale, 1 = original colors
     pub saturation: f32,
+}
+
+/// A raster layer draped on a 3D layer's faces (3D Tiles, extrusions, a vector tiles layer's buildings, models), as
+/// Cesium's imagery on 3D Tiles: each point of a face takes the raster's color where it stands (its longitude and
+/// latitude, whatever its height)
+#[api(interface, types = "cartography/raster.api.ts: RasterLayer")]
+pub struct Drape {
+    /// The raster layer, on the same map (with `ground: false`, on the 3D layers only)
+    #[api(required, ts = "RasterLayer")]
+    pub raster: Page,
+    /// 'up': the faces looking up, the roofs (default); 'all': the walls too, the raster stretched down them
+    #[api(ts = "'up' | 'all'")]
+    pub faces: Option<String>,
+    /// 0 to 1 (default 1), times the raster layer's opacity
+    pub opacity: Option<f32>,
 }
 
 /// A blank tile of a server (`RasterOptions.blankTiles`)

@@ -13,6 +13,7 @@ use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
 use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid};
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::LayerFrame;
+use isard_graphic_engine::renderer::overlay::DrapeStyle;
 use isard_graphic_engine::renderer::picking::Nodes;
 use isard_graphic_engine::streaming::budgets::Unloadable;
 use std::any::Any;
@@ -53,6 +54,9 @@ pub trait Layer {
     fn drape(&self) -> Option<u32> {
         None
     }
+
+    /// Drapes a raster layer on its faces (`setDrape`), or none; a layer nothing is draped on keeps none
+    fn set_drape(&mut self, _drape: Option<DrapeStyle>) {}
 
     /// Whether its features can be picked (under the pointer, in a click)
     fn pickable(&self) -> bool {

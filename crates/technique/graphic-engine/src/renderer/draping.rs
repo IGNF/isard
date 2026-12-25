@@ -11,6 +11,11 @@
 //! composed. At rest no page is composed. The slots of the pages the ground drew least recently are taken back when
 //! the pool is full. Which layers form a group (consecutive raster layers shown in the same columns of the canvas) is
 //! the caller's.
+//!
+//! A layer may be cut by a mask of data as it is drawn into a page (`PageMask`): kept where another pool's tile over
+//! the page is opaque, or where the altitudes its colors encode lie in a range, or the reverse (`Cut`). The other
+//! pool is read through a copy of its table of tiles (`MaskPages`), so that a layer can be cut by a layer of its own
+//! group.
 
 use crate::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use crate::renderer::graph::Target;
@@ -49,6 +54,90 @@ pub struct PageLayer<'a> {
     pub sample: Sample,
     /// Its opacity and saturation (its columns are the ground's draw's)
     pub look: Look,
+    /// What cuts it in the page (none: all of it drawn)
+    pub mask: Option<PageMask>,
+}
+
+/// How a mask's tile cuts a layer: where the layer is kept
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cut {
+    /// Kept where the mask leaves it out, and the reverse
+    pub outside: bool,
+    /// The mask's colors read as altitudes, the layer kept where they lie in a range (none: kept by the mask's alpha)
+    pub altitudes: Option<AltitudeRange>,
+}
+
+/// The altitudes a mask keeps a layer at, read from the colors of its tiles
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AltitudeRange {
+    /// What a pixel's red, green and blue bytes are multiplied by, and the constant added: its altitude (metres)
+    pub weights: [f32; 4],
+    /// The lowest and the highest altitude kept (metres, both kept)
+    pub range: [f32; 2],
+}
+
+/// What cuts a layer in the page of a tile: the tile of another pool over it
+#[derive(Clone, Copy)]
+pub struct PageMask {
+    /// The other pool's image
+    pool: Object,
+    /// The slot of its tile over the page's (the tile itself, or its nearest ancestor), and the page's uv rect in it
+    at: (u16, [f32; 4]),
+    /// When that slot last changed (`pages::Page::generation`): the page is composed again then
+    generation: u64,
+    cut: Cut,
+}
+
+/// The tiles of a pool a layer is cut by, as they were when the frame began: the pool's image and a copy of which
+/// tile is in which slot. A copy, because the pool's owner is prepared and drawn in the same frame, possibly in the
+/// same group as the layer it cuts
+pub struct MaskPages {
+    image: Rc<Image>,
+    /// The slot of each tile, and when it last changed (`pages::Page::generation`)
+    slots: HashMap<Tile, (u16, u64)>,
+    generation: u64,
+    cut: Cut,
+}
+
+impl MaskPages {
+    /// The tiles `pool` holds now, cutting a layer as `cut` says
+    #[must_use]
+    pub fn of(pool: &Pool, cut: Cut) -> Self {
+        Self {
+            image: pool.shared_image(),
+            slots: pool
+                .loaded()
+                .filter_map(|(tile, slot)| Some((tile, (slot, pool.page(slot)?.generation))))
+                .collect(),
+            generation: pool.generation(),
+            cut,
+        }
+    }
+
+    /// The generation of the pool it was copied at (`Pool::generation`): another, and it is out of date
+    #[must_use]
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// What cuts the page of `tile`: the pool's tile there, else its nearest ancestor's part over it; none while the
+    /// pool has neither (the layer is not drawn there yet)
+    #[must_use]
+    pub fn over(&self, tile: Tile) -> Option<PageMask> {
+        let (z, x, y) = tile;
+
+        (0..=z).find_map(|up| {
+            let ancestor = (z - up, x >> up, y >> up);
+            let &(slot, generation) = self.slots.get(&ancestor)?;
+
+            Some(PageMask {
+                pool: self.image.object(),
+                at: (slot, crop(tile, ancestor)),
+                generation,
+                cut: self.cut,
+            })
+        })
+    }
 }
 
 /// The uniforms of a layer drawn into a page, as `compose_page.wgsl` reads them
@@ -59,8 +148,15 @@ struct LayerUniforms {
     back: [f32; 4],
     /// Slot of the tile, of its stand-in (-1: none), the fade-in, unused
     slots: [f32; 4],
-    /// Opacity, saturation, unused
+    /// Opacity, saturation, 1 when its colors are written straight (`Colors::Straight`), unused
     look: [f32; 4],
+    /// The uv rect of the page in its mask's tile
+    mask_uv: [f32; 4],
+    /// Slot of its mask's tile (-1: no mask), 1 when kept outside the mask, 1 when the mask is read as altitudes
+    mask: [f32; 4],
+    /// `AltitudeRange::weights`, then its range
+    mask_weights: [f32; 4],
+    mask_range: [f32; 4],
 }
 
 /// What the layers after a group draw into its pages over its raster layers (a vector style's fills and lines, off
@@ -128,6 +224,15 @@ struct Page {
     frame: u64,
 }
 
+/// How the colors of composed pages are written
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub(crate) enum Colors {
+    /// Times their alpha: the ground lays the page over the frame
+    Premultiplied,
+    /// As a raster layer's own tiles: a 3D layer reads the page draped on it (`Ground::draw_cut`)
+    Straight,
+}
+
 /// The pages of a group of layers: their pool, which tile is in which slot, the compositions of this frame (a list a
 /// page, a draw a layer) and their uniforms
 pub struct ComposedPages {
@@ -143,11 +248,14 @@ pub struct ComposedPages {
     overlaid: bool,
     /// A page waits for a later frame, past this frame's budget
     late: bool,
-    /// No budget: every page composed in the frame that asks for it (`Ground::in_one_frame`)
+    /// No budget: every page composed in the frame that asks for it (`Ground::in_one_frame`, a mask's pages)
     pub(crate) unbounded: bool,
-    /// The uniforms of the frame's layer draws (a slot of `UNIFORM_STRIDE` each), the pool each reads
+    /// How their colors are written
+    pub(crate) colors: Colors,
+    /// The uniforms of the frame's layer draws (a slot of `UNIFORM_STRIDE` each), the pool each reads and its mask's
+    /// (its own again without a mask: the binding is never empty)
     uniforms: Vec<u8>,
-    draws: Vec<Object>,
+    draws: Vec<(Object, Object)>,
     buffer: Option<Buffer>,
 }
 
@@ -168,6 +276,7 @@ impl ComposedPages {
             overlaid: false,
             late: false,
             unbounded: false,
+            colors: Colors::Premultiplied,
             uniforms: Vec::new(),
             draws: Vec::new(),
             buffer: None,
@@ -202,7 +311,7 @@ impl ComposedPages {
 
         self.overlaid |= overlaid.is_some();
 
-        let fingerprint = fingerprint(layers, overlaid);
+        let fingerprint = fingerprint(layers, overlaid, self.colors);
         let budget = if overlaid.is_some() {
             OVERLAID_PER_FRAME
         } else {
@@ -226,7 +335,12 @@ impl ComposedPages {
                 self.late = true;
                 return whole(page.slot);
             }
-            Some(page) => page.slot,
+            // Drawn again in its slot: a change for the layers it cuts (`MaskPages`)
+            Some(page) => {
+                self.pool.refreshed(page.slot);
+
+                page.slot
+            }
             None => {
                 // A page layers draw into, past the frame's budget: its nearest ancestor's shown until a later frame,
                 // nothing without one
@@ -309,6 +423,19 @@ impl ComposedPages {
         Some(shown)
     }
 
+    /// Lets go of the pages not asked for at `frame`: who reads the pool by its table would see them out of date
+    pub fn keep_asked(&mut self, frame: u64) {
+        self.pages.retain(|_, page| {
+            let asked = page.frame == frame;
+
+            if !asked {
+                self.pool.free(page.slot);
+            }
+
+            asked
+        });
+    }
+
     /// A slot for `tile`: a free one, else the one of the page the ground drew least recently, unless drawn this
     /// `frame`
     fn free_slot(&mut self, tile: Tile, frame: u64) -> Option<u16> {
@@ -341,12 +468,14 @@ impl ComposedPages {
         list.clear(Passes::NONE.with(Pass::Offscreen));
         for layer in layers.iter().filter(|layer| layer.sample.front.is_some()) {
             let handle = Handle(self.draws.len() as u32);
-            let uniforms = layer_uniforms(layer);
+            let uniforms = layer_uniforms(layer, self.colors);
             let at = self.uniforms.len();
 
             self.uniforms.resize(at + UNIFORM_STRIDE as usize, 0);
             self.uniforms[at..at + size_of::<LayerUniforms>()].copy_from_slice(bytemuck::bytes_of(&uniforms));
-            self.draws.push(layer.pool.image().object());
+            let pool = layer.pool.image().object();
+
+            self.draws.push((pool, layer.mask.map_or(pool, |mask| mask.pool)));
             list.push_spans(
                 Material::ComposePage,
                 (handle, handle),
@@ -410,10 +539,11 @@ impl Resources for ComposedPages {
 
     fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {
         let k = draw.bindings.0 as usize;
-        let pool = *self.draws.get(k)?;
+        let (pool, mask) = *self.draws.get(k)?;
 
         Some(Bindings::Own {
-            group: Group::new(self.buffer.as_ref()?, &[None, Some(pool)]).at(k as u32 * UNIFORM_STRIDE as u32),
+            group: Group::new(self.buffer.as_ref()?, &[None, Some(pool), Some(mask)])
+                .at(k as u32 * UNIFORM_STRIDE as u32),
         })
     }
 
@@ -427,6 +557,8 @@ impl Resources for ComposedPages {
 
         Some(Target {
             layer: self.slots[k],
+            // A page no raster layer has anything in: what its slot held cleared before the layers after draw in it
+            clear_when_empty: true,
             mips: if the_frames_last { &self.slots } else { &[] },
             ..Target::new(vec![self.pool.image()], None)
         })
@@ -646,11 +778,12 @@ fn whole(slot: u16) -> Sample {
 }
 
 /// What is drawn into a page: each layer's pool, slots and uv rects, its fade-in to the 8 bits of a page's texel, its
-/// opacity and saturation; what the layers after draw over them
-fn fingerprint(layers: &[PageLayer<'_>], overlaid: Option<u64>) -> u64 {
+/// opacity and saturation, its mask (the other pool, its tile there, its generation, how it cuts); what the layers
+/// after draw over them; how its colors are written
+fn fingerprint(layers: &[PageLayer<'_>], overlaid: Option<u64>, colors: Colors) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
 
-    overlaid.hash(&mut hasher);
+    (overlaid, colors).hash(&mut hasher);
     for layer in layers {
         let Sample { front, back, fade } = layer.sample;
 
@@ -662,22 +795,55 @@ fn fingerprint(layers: &[PageLayer<'_>], overlaid: Option<u64>) -> u64 {
         ((fade * 255.0).round() as u8).hash(&mut hasher);
         layer.look.opacity.to_bits().hash(&mut hasher);
         layer.look.saturation.to_bits().hash(&mut hasher);
+        if let Some(mask) = layer.mask {
+            let (weights, range) = mask
+                .cut
+                .altitudes
+                .map_or(([0.0; 4], [0.0; 2]), |a| (a.weights, a.range));
+
+            (mask.pool, mask.at.0, mask.generation, mask.cut.outside).hash(&mut hasher);
+            (
+                mask.at.1.map(f32::to_bits),
+                weights.map(f32::to_bits),
+                range.map(f32::to_bits),
+            )
+                .hash(&mut hasher);
+        }
     }
 
     hasher.finish()
 }
 
-/// The uniforms of `layer`'s draw into a page
-fn layer_uniforms(layer: &PageLayer<'_>) -> LayerUniforms {
+/// The uniforms of `layer`'s draw into a page, its colors written as `colors` says
+fn layer_uniforms(layer: &PageLayer<'_>, colors: Colors) -> LayerUniforms {
     let Sample { front, back, fade } = layer.sample;
     let uv = |s: Option<(u16, [f32; 4])>| s.map_or([0.0; 4], |(_, uv)| uv);
     let slot = |s: Option<(u16, [f32; 4])>| s.map_or(-1.0, |(slot, _)| f32::from(slot));
+
+    let flag = |set: bool| if set { 1.0 } else { 0.0 };
+    let altitudes = layer.mask.and_then(|mask| mask.cut.altitudes);
 
     LayerUniforms {
         front: uv(front),
         back: uv(back),
         slots: [slot(front), slot(back), fade, 0.0],
-        look: [layer.look.opacity, layer.look.saturation, 0.0, 0.0],
+        look: [
+            layer.look.opacity,
+            layer.look.saturation,
+            flag(colors == Colors::Straight),
+            0.0,
+        ],
+        mask_uv: layer.mask.map_or([0.0; 4], |mask| mask.at.1),
+        mask: layer.mask.map_or([-1.0, 0.0, 0.0, 0.0], |mask| {
+            [
+                f32::from(mask.at.0),
+                flag(mask.cut.outside),
+                flag(altitudes.is_some()),
+                0.0,
+            ]
+        }),
+        mask_weights: altitudes.map_or([0.0; 4], |a| a.weights),
+        mask_range: altitudes.map_or([0.0; 4], |a| [a.range[0], a.range[1], 0.0, 0.0]),
     }
 }
 
@@ -731,6 +897,7 @@ mod tests {
                 fade,
             },
             look: LOOK,
+            mask: None,
         }
     }
 
@@ -888,6 +1055,67 @@ mod tests {
     }
 
     #[test]
+    fn a_page_is_composed_again_when_its_layer_s_mask_changes() {
+        let (photos, mut relief) = (source(), source());
+        let above = Cut {
+            outside: false,
+            altitudes: Some(AltitudeRange {
+                weights: [256.0, 1.0, 1.0 / 256.0, -32768.0],
+                range: [0.0, 9000.0],
+            }),
+        };
+        // The relief has the parent of the page's tile only: its south-east quarter cuts the page
+        let parent = (TILE.0 - 1, TILE.1 >> 1, TILE.2 >> 1);
+        let slot = relief.take(parent, 0.0).expect("a slot");
+        let masked = |mask: &MaskPages| PageLayer {
+            mask: mask.over(TILE),
+            ..layer(&photos, 0, 1.0)
+        };
+        let mut pages = pages(2);
+        let composed = |pages: &mut ComposedPages, mask: &MaskPages, frame| {
+            pages.begin_frame();
+            pages.page(TILE, &[masked(mask)], None, frame);
+
+            pages.lists().count()
+        };
+        let mask = MaskPages::of(&relief, above);
+        let at = mask.over(TILE).expect("the parent's part").at;
+
+        assert_eq!(at, (slot, crop(TILE, parent)));
+        assert!(mask.over((3, 0, 0)).is_none(), "no tile of the relief there");
+        assert_eq!(composed(&mut pages, &mask, 1), 1);
+        assert_eq!(composed(&mut pages, &mask, 2), 0, "the same mask: nothing composed");
+
+        // Turned over, then the relief's own tile arrived
+        let outside = MaskPages::of(&relief, Cut { outside: true, ..above });
+
+        assert_eq!(composed(&mut pages, &outside, 3), 1);
+        relief.take(TILE, 0.0).expect("a slot");
+        assert_eq!(
+            composed(&mut pages, &MaskPages::of(&relief, Cut { outside: true, ..above }), 4),
+            1
+        );
+    }
+
+    #[test]
+    fn a_page_not_asked_for_at_a_frame_is_let_go_for_who_reads_the_pool() {
+        let plan = source();
+        let mut pages = pages(4);
+        let beside = (TILE.0, TILE.1 + 1, TILE.2);
+
+        pages.page(TILE, &[layer(&plan, 0, 1.0)], None, 1);
+        pages.page(beside, &[layer(&plan, 1, 1.0)], None, 1);
+        pages.begin_frame();
+        pages.page(beside, &[layer(&plan, 1, 1.0)], None, 2);
+        pages.keep_asked(2);
+
+        assert_eq!(
+            pages.pool().loaded().map(|(tile, _)| tile).collect::<Vec<_>>(),
+            [beside]
+        );
+    }
+
+    #[test]
     fn nothing_is_composed_where_no_layer_has_anything() {
         let plan = source();
         let mut pages = pages(2);
@@ -895,6 +1123,7 @@ mod tests {
             pool: &plan,
             sample: Sample::NONE,
             look: LOOK,
+            mask: None,
         };
 
         assert_eq!(pages.page(TILE, &[empty, empty], None, 1), Sample::NONE);

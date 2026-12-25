@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { vectorTilesModule } from '../../src/decoding/basemap/module.ts';
 import type { BasemapRequest, BasemapResponse } from '../../src/decoding/basemap/protocol.ts';
-import { BasemapWorkers, type PoolWorker, rendererKey, tilePriority, workerIndex } from '../../src/map/workerpool.ts';
+import { BasemapWorkers, type PoolWorker, rendererKey, workerIndex } from '../../src/map/workerpool.ts';
 
 /** A worker stand-in that keeps the messages it gets */
 class FakeWorker {
@@ -247,21 +247,5 @@ describe("the modules' location", () => {
 
     expect(workers.map((w) => w.modules)).toEqual([undefined, undefined]);
     p.terminate();
-  });
-});
-
-describe('tilePriority', () => {
-  const camera = { center: [0, 0] as [number, number], zoom: 4 };
-
-  test('high near the center, low far away or finer than the view', () => {
-    // Level 5 tiles cover zoom 4; the center is at tile (16, 16)
-    expect(tilePriority(5, 16, 16, camera)).toBe('high');
-    expect(tilePriority(5, 18, 16, camera)).toBe('auto');
-    expect(tilePriority(5, 25, 16, camera)).toBe('low');
-    expect(tilePriority(8, 128, 128, camera)).toBe('low');
-  });
-
-  test('across the antimeridian, the short way', () => {
-    expect(tilePriority(5, 0, 16, { center: [179, 0], zoom: 4 })).toBe('high');
   });
 });

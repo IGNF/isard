@@ -1,8 +1,10 @@
 /** The layers on the map: lines in space, rasters draped, map.add, removal */
+
 import { describe, expect, test } from 'bun:test';
 import { VectorLayer } from '../../src/cartography/vectors.api.ts';
 import { VectorTiles } from '../../src/cartography/vectortiles.ts';
 import type { Feature, FeatureCollection, Position } from '../../src/data/features.ts';
+import type { Layer } from '../../src/layers/layers.ts';
 import type { Drape } from '../../src/types.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
@@ -102,24 +104,50 @@ describe('layers', () => {
     expect(engine.last('setRasterMask')?.[2]).toEqual(new Uint32Array());
   });
 
-  test("a mask of data on the map: the tiles cut as they load (a loader), the engine's polygons cleared", async () => {
+  test("a mask of another raster layer: sent to the engine with its side, range and encoding, the tiles still the engine's; none: cleared", async () => {
     const { map, engine } = await create();
     const other = map.addRaster({ url: 'https://other.example/{z}/{x}/{y}.png' });
     const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png' });
 
-    expect(engine.calls.filter(([name]) => name === 'setRasterSource')).toEqual([]);
     raster.setMask({ raster: other, outside: true });
-
-    const [id, url, , loader] = engine.last('setRasterSource') ?? [];
-
-    expect(id).toBe(raster.id);
-    expect(url).toBe('https://tiles.example/{z}/{x}/{y}.png');
-    // The engine fetches the tiles no more: the page does, cut by the other raster's
-    expect(typeof loader).toBe('function');
+    expect(engine.last('setRasterDataMask')).toEqual([raster.id, other.id, true, undefined, false]);
+    // The engine fetches the tiles itself and cuts them where it draws them: no polygons, no loader of the page
     expect(engine.last('setRasterMask')?.[2]).toEqual(new Uint32Array());
-    // Back to no mask: the engine fetches them again
+    expect(engine.calls.filter(([name]) => name === 'setRasterSource')).toEqual([]);
+
+    raster.setMask({ raster: other, range: [5, 9000], encoding: 'mapbox' });
+    expect(engine.last('setRasterDataMask')).toEqual([raster.id, other.id, false, Float64Array.from([5, 9000]), true]);
     raster.setMask(undefined);
-    expect(engine.last('setRasterSource')?.[3]).toBeUndefined();
+    expect(engine.last('setRasterDataMask')).toEqual([raster.id, undefined, false, undefined, false]);
+  });
+
+  test("a mask of a vector tiles' layer: a hidden vector layer of its polygons cuts the raster in the engine, kept for the same polygons, removed with the mask or the raster", async () => {
+    const { map, engine } = await create();
+    const layers = () => (map as unknown as { layers: Layer[] }).layers;
+    const vectorTiles = map.vectorTiles();
+    const raster = map.addRaster({
+      url: 'https://tiles.example/{z}/{x}/{y}.png',
+      mask: { vectorTiles, layer: 'water' },
+    });
+    const cut = layers().find((l) => l.worksFor === raster);
+
+    if (!(cut instanceof VectorLayer)) throw new Error('no layer of the polygons');
+    expect(engine.last('setRasterDataMask')).toEqual([raster.id, cut.id, false, undefined, false]);
+    // The other side of the same polygons: the same layer, the raster's tiles not loaded again
+    raster.setMask({ vectorTiles, layer: 'water', outside: true });
+    expect(engine.last('setRasterDataMask')).toEqual([raster.id, cut.id, true, undefined, false]);
+    expect(engine.args('setRasterSource')).toEqual([]);
+    // Others: another layer in its place
+    raster.setMask({ vectorTiles, layer: 'landuse', filter: ['==', ['get', 'class'], 'park'] });
+    expect(cut.removed).toBe(true);
+    expect(layers().filter((l) => l.worksFor === raster)).toHaveLength(1);
+    raster.setMask(undefined);
+    expect(engine.last('setRasterDataMask')?.[1]).toBeUndefined();
+    expect(layers().filter((l) => l.worksFor === raster)).toEqual([]);
+
+    raster.setMask({ vectorTiles, layer: 'water' });
+    raster.remove();
+    expect(layers().filter((l) => l.worksFor === raster)).toEqual([]);
   });
 
   test('a raster draped on 3D Tiles: its id, faces and opacity sent, none once taken away; a raster off the ground', async () => {

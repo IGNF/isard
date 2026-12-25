@@ -38,8 +38,9 @@ use crate::host::{Abort, Aborts, DecodedImage, Fetch, TileLoader};
 use blank::Blank;
 use isard_core::raster::TILE;
 use isard_core::raster::mask::{Cover, Mask};
+use isard_graphic_engine::renderer::draping::{Cut, MaskPages, PageMask};
 use isard_graphic_engine::renderer::ground::{Clock, GroundSource, Look};
-use isard_graphic_engine::renderer::pages::Sample;
+use isard_graphic_engine::renderer::pages::{Pool, Sample};
 use isard_graphic_engine::streaming::budgets::LoadingProfile as Loading;
 use isard_layers::relief::altitudes as relief;
 use isard_layers::xyz::reprojection::{Matrix, Plan, Reprojection, SourceCrs};
@@ -281,6 +282,16 @@ pub struct RasterStats {
 /// Columns of the canvas a raster layer shows in when it is not cut by a swipe (device pixels)
 pub const UNCLIPPED: [f32; 2] = isard_graphic_engine::renderer::draping::NO_COLUMNS;
 
+/// A mask of data a raster layer is cut by: another raster layer's tiles, or a vector tile layer's polygons
+/// (`crate::vector_masks`), read where the layer is drawn
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DataMask {
+    /// The other layer
+    pub by: u32,
+    /// Where its tiles keep the layer: by their alpha or their altitudes, within or outside
+    pub cut: Cut,
+}
+
 /// A raster source: its tiles streamed into a texture-array pool (`RasterTiles`), their requests and uploads; drawn
 /// by the ground, or read as the relief
 pub struct RasterSource<C = ()> {
@@ -305,6 +316,10 @@ pub struct RasterSource<C = ()> {
     around: Vec<TileId>,
     /// Where it shows (`set_mask`): within polygons, or outside them
     mask: Option<Mask>,
+    /// The mask of data it is cut by in the ground's pages (`set_data_mask`), and the tiles the other layer held as
+    /// the frame began (`set_mask_pages`)
+    data_mask: Option<DataMask>,
+    mask_pages: Option<MaskPages>,
     /// What the backend draws with it besides its tiles (wgpu: its polar caps, `isard-wgpu`'s `raster::caps`)
     pub caps: Option<C>,
     /// Its server's blank tiles, the page's and those known of its URL (`Blank::of`)
@@ -353,6 +368,8 @@ impl<C> RasterSource<C> {
             destination: 0,
             around: Vec::new(),
             mask: None,
+            data_mask: None,
+            mask_pages: None,
             caps: None,
         }
     }
@@ -675,8 +692,12 @@ impl<C> RasterSource<C> {
         });
     }
 
-    /// Shows the layer within the mask's polygons only, or outside them (None: everywhere); its tiles loaded again
+    /// Shows the layer within the mask's polygons only, or outside them (None: everywhere); its tiles loaded again,
+    /// unless it had no such mask and has none still
     pub fn set_mask(&mut self, mask: Option<Mask>) {
+        if self.mask.is_none() && mask.is_none() {
+            return;
+        }
         self.mask = mask;
         self.abort_requests();
         self.tiles.masks_mut().clear();
@@ -684,12 +705,39 @@ impl<C> RasterSource<C> {
         self.tiles.forget();
     }
 
-    /// Loads its tiles from another URL template or loader (another time of a series): the tiles of the pool drawn
+    /// Shows the layer where another layer's tiles keep it (`DataMask`; None: everywhere): cut as it is drawn
+    /// into the ground's pages (`isard_graphic_engine::renderer::draping`), its own tiles left as they are
+    pub fn set_data_mask(&mut self, mask: Option<DataMask>) {
+        self.data_mask = mask;
+        self.mask_pages = None;
+    }
+
+    /// The mask of data it is cut by
+    #[must_use]
+    pub fn data_mask(&self) -> Option<DataMask> {
+        self.data_mask
+    }
+
+    /// Gives it the tiles its mask's layer holds as a frame begins (none: the layer is gone, nothing of this one is
+    /// drawn)
+    pub fn set_mask_pages(&mut self, pages: Option<MaskPages>) {
+        self.mask_pages = pages;
+    }
+
+    /// Whether the tiles its mask's layer holds in `pool` changed since it was given them (`set_mask_pages`): its pages
+    /// are out of date
+    #[must_use]
+    pub fn mask_changed(&self, pool: &Pool) -> bool {
+        self.mask_pages
+            .as_ref()
+            .is_none_or(|pages| pages.generation() != pool.generation())
+    }
+
+    /// Loads its tiles from another URL template (another time of a series), or its loader again: the tiles of the pool drawn
     /// until each one's new image replaces it, the requests of the old source given up
-    pub fn set_source(&mut self, url: String, loader: Option<TileLoader>) {
+    pub fn set_source(&mut self, url: String) {
         self.blank = Rc::new(Blank::of(&url, &self.options.blank));
         self.options.url = url;
-        self.options.loader = loader;
         self.abort_requests();
         self.tiles.invalidate();
     }
@@ -886,6 +934,14 @@ impl<C> GroundSource for RasterSource<C> {
     fn heights(&mut self, tile: isard_graphic_engine::renderer::pages::Tile, frame: u64) -> [f32; 4] {
         self.tiles.heights(tile, frame)
     }
+
+    fn masked(&self) -> bool {
+        self.data_mask.is_some()
+    }
+
+    fn mask(&self, tile: isard_graphic_engine::renderer::pages::Tile) -> Option<PageMask> {
+        self.mask_pages.as_ref()?.over(tile)
+    }
 }
 
 #[cfg(test)]
@@ -895,8 +951,8 @@ mod tests {
     use isard_map::camera::tiles::ReliefTops;
     use isard_rhi::memory::Numbers;
 
-    #[test]
-    fn the_answer_to_a_request_cancelled_does_not_fail_the_new_one() {
+    /// A raster layer on the ground, none of its tiles loaded
+    fn source() -> RasterSource<()> {
         let options = RasterOptions {
             url: "https://tiles.test/{z}/{x}/{y}.png".into(),
             min_z: 0,
@@ -916,7 +972,25 @@ mod tests {
             saturation: 1.0,
             clip: UNCLIPPED,
         };
-        let mut source = RasterSource::<()>::new(&Numbers::default(), options, look);
+
+        RasterSource::new(&Numbers::default(), options, look)
+    }
+
+    #[test]
+    fn a_layer_without_a_mask_of_polygons_keeps_its_tiles_when_told_it_has_none() {
+        let mut source = source();
+        let loaded = GroundSource::pool(&source).generation();
+
+        source.set_mask(None);
+        assert_eq!(GroundSource::pool(&source).generation(), loaded);
+
+        source.set_mask(Some(Mask::new(&[0.0, 0.0, 1.0, 0.0, 1.0, 1.0], &[3], &[1], false)));
+        assert_ne!(GroundSource::pool(&source).generation(), loaded, "its tiles cut again");
+    }
+
+    #[test]
+    fn the_answer_to_a_request_cancelled_does_not_fail_the_new_one() {
+        let mut source = source();
         let mut camera = Camera::new(2.35, 48.85, 12.0);
 
         (camera.width, camera.height) = (1280.0, 800.0);

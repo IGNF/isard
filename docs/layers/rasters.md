@@ -86,14 +86,21 @@ const relief = map.addRaster({ url: 'https://…/terrarium/{z}/{x}/{y}.png', max
 ortho.setMask({ raster: relief, range: [5, 9000] }); // the orthophotos above 5 m
 ```
 
-Each tile's mask is an image of the tile, read before the tile: the vector tiles' polygons drawn by their workers (past
-their deepest level, from their tile there), the other raster's tile (past its `maxZoom`, its ancestor's part). A tile
-wholly out of the mask is not fetched, a tile wholly in it drawn as it is, the others have their pixels out of the mask
-cleared in the page before the engine takes them: as sharp as the mask's tile, its edge following the vector tiles'
-polygons as their level draws them. The raster's tiles are then fetched by the page (its URL's `{z}`, `{x}`, `{y}`), or
-its loader's. A raster in [another grid](#other-grids) or in [longitudes and latitudes](#equirectangular-tiles) (a
-COG, a GeoPackage's tiles and a NITF image among them) is drawn from its source tiles by the GPU: it can neither be masked by data
-nor be another raster's mask yet, and `addRaster` or `setMask` throws; a mask of polygons cuts it.
+Another raster layer cuts the layer in the engine, where it is drawn: the ground composes its raster layers
+into a page a tile, and the masked layer is drawn into the page through the
+other layer's tile there (its alpha, or its colors read as altitudes and tested against `range`, both bounds kept;
+past the other layer's `maxZoom`, its ancestor's part). Nothing is fetched twice and nothing is done per frame: a page
+is composed again only when a tile of either layer changes. The other layer is a layer of the map, loaded as the view
+asks (`opacity: 0` hides it); its own mask counts, and where it has no tile loaded the masked layer is not drawn. Both
+layers may be in any grid, a COG included. The 3D layers the masked raster is draped on (`drape`) show the same cut,
+from pages composed for them. `setMask` with another raster, range or side loads nothing again.
+
+A vector tiles' layer cuts the layer in the same place: the engine draws the source layer's polygons into a page of
+their own for each page of the ground, as it draws a `vectors()` layer's fills there, and the masked layer is drawn
+through it. The edge is as sharp as the ground's pages at every zoom, past the raster's `maxZoom` too, and follows the
+polygons of the vector tiles' level. The raster is not drawn where the vector tiles are still loading; where their source
+has no tile, there are no polygons. All the raster's tiles in view are fetched, and it may be in any grid. The other side
+of the same polygons (`outside`) loads nothing again.
 
 ## PMTiles
 
