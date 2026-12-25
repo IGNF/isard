@@ -231,7 +231,9 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
         type: 'vectors',
         key: this.key,
         input,
-        priority: urgent ? 'high' : 'auto',
+        // 'low' for the others: a browser that gives `fetch` one priority for 'high' and 'auto' (Chrome) would hand
+        // its connections to the tiles in any order, a tile far away before the ones at the screen's center
+        priority: urgent ? 'high' : 'low',
         ...covered,
       };
       // The worker reports its own failures (a download, a trap of its module)

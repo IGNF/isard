@@ -1650,26 +1650,33 @@ impl isard_system::Fetch for ModelServer {
 /// decoder: the picture `isard-metal` draws the same tile to (its test `tiles3d`, from the scene's 3D Tiles draws)
 #[test]
 fn tiles3d() {
-    tileset_picture("tiles3d", false, false);
+    tileset_picture("tiles3d", 1, false, false);
+}
+
+/// Two 3D Tiles layers of the same tileset draw the picture of one: in the frame as in the solid scene's depth, each
+/// layer marks the stencil with its tiles' levels, cleared before the next one's
+#[test]
+fn two_tiles3d_layers() {
+    tileset_picture("tiles3d", 2, false, false);
 }
 
 /// `tiles3d` cut by `TILESET_CLIP` (`setClipVolume`): the top of its box and its pyramid gone, the faces the cut opens
 /// filled with `TILESET_SECTION`, as the docs say of the 3D Tiles (`Material::clipped`)
 #[test]
 fn tiles3d_clipped() {
-    tileset_picture("tiles3d_clipped", true, false);
+    tileset_picture("tiles3d_clipped", 1, true, false);
 }
 
 /// The tests' raster layer, off the ground, draped on every face of the tileset's mesh (`setDrape`), natively as in
 /// the page. `isard-metal` draws the same (its `tiles3d_draped`)
 #[test]
 fn tiles3d_draped() {
-    tileset_picture("tiles3d_draped", false, true);
+    tileset_picture("tiles3d_draped", 1, false, true);
 }
 
-/// The model's tileset drawn natively, cut by `TILESET_CLIP` when `clip`, the tests' raster layer on every face of its
-/// mesh when `draped`, compared with picture `name`
-fn tileset_picture(name: &str, clip: bool, draped: bool) {
+/// The model's tileset drawn natively by `layers` layers, cut by `TILESET_CLIP` when `clip`, the tests' raster layer on
+/// every face of their mesh when `draped`, compared with picture `name`
+fn tileset_picture(name: &str, layers: usize, clip: bool, draped: bool) {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
@@ -1681,9 +1688,13 @@ fn tileset_picture(name: &str, clip: bool, draped: bool) {
 
     serve(Rc::new(Server));
     engine.set_tiles3d_tasks(Box::new(tiles3d_threads()));
-    let id = engine
-        .add_tiles3d(TILESET_URL.to_owned(), 16.0, None, None, None)
-        .expect("a 3D Tiles layer");
+    let ids: Vec<u32> = (0..layers)
+        .map(|_| {
+            engine
+                .add_tiles3d(TILESET_URL.to_owned(), 16.0, None, None, None)
+                .expect("a 3D Tiles layer")
+        })
+        .collect();
 
     if clip {
         engine.clip_by(Some(clip_box(TILESET_CLIP, Some(TILESET_SECTION))));
@@ -1691,7 +1702,7 @@ fn tileset_picture(name: &str, clip: bool, draped: bool) {
     if draped {
         let raster = add_test_raster(&mut engine, false);
 
-        engine.set_drape(id, Some(raster), true, 1.0);
+        ids.iter().for_each(|&id| engine.set_drape(id, Some(raster), true, 1.0));
     }
     set_camera(&mut engine, TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
     draw_loaded(&mut engine);

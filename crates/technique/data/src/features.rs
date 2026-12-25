@@ -18,6 +18,7 @@ pub mod attributes;
 pub mod formats;
 pub mod gather;
 pub mod geometry;
+pub mod mixed_geometries;
 pub mod writer;
 
 pub use attributes::{Attributes, Column};

@@ -37,7 +37,7 @@ use isard_map::camera::View;
 use isard_map::map::layers::Rank;
 use isard_rhi::wgpu::device::Device;
 use std::any::Any;
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
@@ -147,6 +147,9 @@ pub struct Engine {
     grid: Grid,
     /// Clears the frame's stencil (`FramePass`)
     stencil_clear: wgpu::RenderPipeline,
+    /// Clears the stencil of the solid scene's depth between two layers marking it (`encode_depth_lists`), made with the
+    /// first of these depths
+    depth_stencil_clear: OnceCell<wgpu::RenderPipeline>,
     /// Space behind the globe, the plane's sky, the globe's sphere and its caps
     backdrop: Backdrop,
     /// The frame's view as the ground and the layers read it
@@ -234,6 +237,7 @@ impl Engine {
             backdrop: Backdrop::new(&shared, grid.scene()),
             grid,
             stencil_clear: crate::render::stencil_clear(&gpu.device, target),
+            depth_stencil_clear: OnceCell::new(),
             effects: crate::render::passes::effects::Effects::new(&shared.memory),
             effect_slots: Vec::new(),
             copy_views: (0..4).map(|_| view_binding.separate_group(&shared.memory)).collect(),

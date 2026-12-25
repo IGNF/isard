@@ -998,6 +998,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   exports `colladaImages` and `decodeCollada` become `runColladaTask` (internal). A model layer's task is now named
   by its file's format (`glb`, `collada`, `ifc`, `ModelFormat::name`) and its input is the file's URL: the worker
   picks the module from the name, and `readModelInput` is gone.
+- The vector tiles that are not among the view's first are fetched at the `'low'` fetch priority (`'auto'` before): a
+  browser that treats `'high'` and `'auto'` alike for `fetch` (Chrome) handed its connections to the tiles in any
+  order, and where connections are few (HTTP/1.1, other downloads under way) the tile at the screen's center could come
+  after those around it.
+- `openGeoPackage` reads a file with the archives module, the Rust reader of `map.addGeoPackage` and of MBTiles files:
+  the second SQLite and WKB readers, in TypeScript, are gone. A table the file does not have is an error (it was an
+  empty collection), and past 64 MB a file on a server that ignores range requests is an error, as for its tiles. A
+  table's pages are asked for together, up to 1 MB a request, rather than one by one: 61 requests instead of 7,521 for
+  a file of 30 MB. The readers' own exports are removed: `SqliteFile`,
+  `geoPackageOf`, `parseWkb`, `parseGeoPackageGeometry` and the types `ReadBytes`, `SchemaEntry`, `SqlRow`, `SqlValue`
+  (isard draws data, it is not a SQLite library: `openGeoPackage(url).contents()` and `.features(table)` stay).
 
 ### Added
 
@@ -1743,6 +1754,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `buildings`' basemap whole at 7.67 s, now 5.48 s, main 5.74 s), and a task's glyph ranges download side by side, not
   one after the other. Without such a vector layer (labels alone, or added
   before it, or that layer removed), the labels keep a layer of tiles of their own.
+- Two 3D Tiles layers on the same map draw again (the `swipe-mesh` example): the second one's tiles in the scene's depth
+  needed the stencil the first had marked cleared, in a pass that could not clear it, and the engine stopped at the
+  first frame showing both (`RuntimeError: unreachable`, then a black page).
 
 ### Removed
 
