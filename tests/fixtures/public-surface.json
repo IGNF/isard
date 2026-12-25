@@ -409,11 +409,13 @@
         "enabled": "boolean",
         "remove": "() => void",
         "setEnabled": "(enabled: boolean) => void",
-        "setValues": "(values: ArrayLike<number>) => void"
+        "setValues": "(values: ArrayLike<number>) => void",
+        "values": "ArrayLike<number>"
       },
       "EffectOptions": {
         "": "interface",
         "depth?": "boolean",
+        "enabled?": "boolean",
         "ids?": "boolean",
         "order?": "number",
         "values?": "ArrayLike<number>",
@@ -952,9 +954,11 @@
         "protected changed": "(changes: number) => void",
         "protected clipVolumeChanged": "(volume: ClipVolume | undefined) => void",
         "protected credit": "(layer: Layer, credit: string | undefined) => void",
+        "protected enter": "<T extends InScene>(item: T) => T",
         "protected host": "GeoMap",
         "protected place": "<L extends Layer>(layer: L, before: Layer | undefined) => L",
         "protected readonly model": "MapModel",
+        "protected readonly scene": "SceneHost",
         "protected readonly settings": "Settings",
         "protected sendKept": "() => void",
         "protected sendQuality": "(quality: Quality | 'auto') => void",
@@ -1143,6 +1147,10 @@
         "attach": "(engine: Engine) => void",
         "dispose": "() => void",
         "forgetEngine": "() => void",
+        "getBounds": "() => [ west: number, south: number, east: number, north: number ]",
+        "getTexture": "(name: string) => GroundTexture | undefined",
+        "getUniform": "(name: string) => GroundUniform | undefined",
+        "getVisible": "() => boolean",
         "id": "number",
         "moveBefore": "(other: Layer | undefined) => void",
         "protected create": "(engine: Engine) => number",
@@ -1159,7 +1167,7 @@
         "setTexture": "(name: string, texture: GroundTexture) => void",
         "setUniform": "(name: string, value: number | readonly number[]) => void",
         "setVisible": "(visible: boolean) => void",
-        "static new": "new (map: LayerHost, options: GroundOptions): GroundLayer",
+        "static new": "new (map: GeoMap, options: GroundOptions): GroundLayer",
         "updateTexture": "(name: string, data: ArrayBufferView, region: { x?: number; y?: number; layer?: number; width: number; height: number; }) => void",
         "worksFor": "Layer | undefined"
       },
@@ -1169,19 +1177,19 @@
         "before?": "Layer",
         "bounds?": "[ west: number, south: number, east: number, north: number ]",
         "code": "string",
-        "textures?": "Record<string, GroundTexture>",
-        "uniforms?": "Record<string, GroundUniform>"
+        "textures?": "Record<string, GroundTexture> | undefined",
+        "uniforms?": "Record<string, GroundUniform> | undefined"
       },
       "GroundTexture": {
         "": "interface",
-        "data?": "ArrayBufferView",
-        "depth?": "number",
+        "data?": "ArrayBufferView | undefined",
+        "depth?": "number | undefined",
         "format": "string",
         "height": "number",
         "width": "number"
       },
       "GroundUniform": "type = number | readonly number[] | { type: string; value: number | readonly number[]; }",
-      "HandWrittenLayerSpec": "type<P = Record<string, unknown>> = ({ type: 'ground'; } & GroundOptions) | ({ type: 'shader'; } & ShaderLayerOptions) | ({ type: 'trees'; } & TreeOptions<P>)",
+      "HandWrittenLayerSpec": "type<P = Record<string, unknown>> = { type: 'trees'; } & TreeOptions<P>",
       "HoverPicking": {
         "": "interface",
         "layers?": "readonly Layer[]",
@@ -1315,7 +1323,7 @@
         "worksFor": "Layer | undefined"
       },
       "LayerDescription": "type<P = Record<string, unknown>> = Exclude<LayerSpec<P>, { type: FeatureType; }> | WithDataUrl<Extract<LayerSpec<P>, { type: FeatureType; }>> | LoadedLayerSpec",
-      "LayerSpec": "type<P = Record<string, unknown>> = FeatureLayerSpec<P> | ({ type: 'flow'; } & FlowOptions) | ({ type: 'models'; } & ModelOptions) | ({ type: 'network'; } & NetworkOptions) | ({ type: 'pointcloud'; } & PointCloudOptions) | ({ type: 'raster'; } & RasterOptions) | ({ type: 'streetWind'; } & StreetWindOptions) | ({ type: 'tiles3d'; } & Tiles3dOptions) | ({ type: 'splats'; } & SplatsOptions) | HandWrittenLayerSpec<P>",
+      "LayerSpec": "type<P = Record<string, unknown>> = FeatureLayerSpec<P> | ({ type: 'flow'; } & FlowOptions) | ({ type: 'ground'; } & GroundOptions) | ({ type: 'models'; } & ModelOptions) | ({ type: 'network'; } & NetworkOptions) | ({ type: 'pointcloud'; } & PointCloudOptions) | ({ type: 'raster'; } & RasterOptions) | ({ type: 'shader'; } & ShaderLayerOptions) | ({ type: 'streetWind'; } & StreetWindOptions) | ({ type: 'tiles3d'; } & Tiles3dOptions) | ({ type: 'splats'; } & SplatsOptions) | HandWrittenLayerSpec<P>",
       "LineLayer": {
         "": "class<P = Properties>",
         "attach": "(engine: Engine) => void",
@@ -2315,7 +2323,7 @@
       "ShaderAttribute": {
         "": "interface",
         "data": "ArrayLike<number>",
-        "instanced?": "boolean",
+        "instanced?": "boolean | undefined",
         "size": "1 | 2 | 3 | 4"
       },
       "ShaderLayer": {
@@ -2323,6 +2331,14 @@
         "attach": "(engine: Engine) => void",
         "dispose": "() => void",
         "forgetEngine": "() => void",
+        "getAltitude": "() => number",
+        "getAnchor": "() => LonLat",
+        "getAttribute": "(name: string) => ShaderAttribute | undefined",
+        "getCounts": "() => { vertices?: number | undefined; instances?: number | undefined; }",
+        "getIndices": "() => ArrayLike<number> | undefined",
+        "getTexture": "(name: string) => GroundTexture | undefined",
+        "getUniform": "(name: string) => GroundUniform | undefined",
+        "getVisible": "() => boolean",
         "id": "number",
         "moveBefore": "(other: Layer | undefined) => void",
         "protected create": "(engine: Engine) => number",
@@ -2342,27 +2358,27 @@
         "setTexture": "(name: string, texture: GroundTexture) => void",
         "setUniform": "(name: string, value: number | readonly number[]) => void",
         "setVisible": "(visible: boolean) => void",
-        "static new": "new (map: LayerHost, options: ShaderLayerOptions): ShaderLayer",
+        "static new": "new (map: GeoMap, options: ShaderLayerOptions): ShaderLayer",
         "updateTexture": "(name: string, data: ArrayBufferView, region: { x?: number; y?: number; layer?: number; width: number; height: number; }) => void",
         "worksFor": "Layer | undefined"
       },
       "ShaderLayerOptions": {
         "": "interface",
-        "altitude?": "number",
+        "altitude?": "number | undefined",
         "anchor": "LonLat",
-        "attributes?": "Record<string, ShaderAttribute>",
+        "attributes?": "Record<string, ShaderAttribute> | undefined",
         "before?": "Layer",
         "blend?": "'alpha' | 'additive' | 'opaque'",
         "code": "string",
-        "cull?": "boolean",
+        "cull?": "boolean | undefined",
         "indices?": "ArrayLike<number>",
-        "instances?": "number",
-        "pickable?": "boolean",
-        "solid?": "boolean",
-        "textures?": "Record<string, GroundTexture>",
+        "instances?": "number | undefined",
+        "pickable?": "boolean | undefined",
+        "solid?": "boolean | undefined",
+        "textures?": "Record<string, GroundTexture> | undefined",
         "topology?": "'triangles' | 'triangle-strip' | 'lines' | 'line-strip' | 'points'",
-        "uniforms?": "Record<string, GroundUniform>",
-        "vertices?": "number"
+        "uniforms?": "Record<string, GroundUniform> | undefined",
+        "vertices?": "number | undefined"
       },
       "ShapefileParts": {
         "": "interface",
@@ -2496,9 +2512,9 @@
       "SwipeOptions": {
         "": "interface",
         "layers": "readonly Layer[]",
-        "other?": "readonly Layer[]",
+        "other?": "readonly Layer[] | undefined",
         "position": "number",
-        "side?": "'left' | 'right'"
+        "side?": "'left' | 'right' | undefined"
       },
       "SymbolLayer": {
         "": "class<P = Properties>",
@@ -3461,9 +3477,8 @@
         "layer": "CustomLayerInterface",
         "order?": "number"
       },
-      "Effect": "const: ({ wgsl, depth = false, ids = false, order = 0, values, enabled = true, }: EffectProps) => ReactNode",
-      "EffectProps": {
-        "": "interface",
+      "Effect": "const: ({ wgsl, order = 0, depth = false, ids = false, values, enabled = true, }: EffectProps) => ReactNode",
+      "Effect(__0: EffectOptions)": {
         "depth?": "boolean",
         "enabled?": "boolean",
         "ids?": "boolean",
@@ -3471,6 +3486,7 @@
         "values?": "ArrayLike<number>",
         "wgsl": "string"
       },
+      "EffectProps": "type = EffectOptions",
       "Extrusions": "const: <P = Record<string, unknown>>(props: Omit<LayerProps<P, 'extrusions'>, 'type'>) => ReactNode",
       "Fills": "const: <P = Record<string, unknown>>(props: Omit<LayerProps<P, 'fills'>, 'type'>) => ReactNode",
       "FirstPerson": "const: (view: FirstPersonProps) => ReactNode",
@@ -3590,9 +3606,11 @@
         "protected changed": "(changes: number) => void",
         "protected clipVolumeChanged": "(volume: ClipVolume | undefined) => void",
         "protected credit": "(layer: Layer, credit: string | undefined) => void",
+        "protected enter": "<T extends InScene>(item: T) => T",
         "protected host": "GeoMap",
         "protected place": "<L extends Layer>(layer: L, before: Layer | undefined) => L",
         "protected readonly model": "MapModel",
+        "protected readonly scene": "SceneHost",
         "protected readonly settings": "Settings",
         "protected sendKept": "() => void",
         "protected sendQuality": "(quality: Quality | 'auto') => void",
@@ -3753,7 +3771,7 @@
         "ref?": "Ref<L | undefined>",
         "spacing?": "number"
       },
-      "Layer": "const: <P = Record<string, unknown>, T extends LayerType = \"ground\" | \"splats\" | \"volumes\" | \"circles\" | \"fills\" | \"lines\" | \"flow\" | \"models\" | \"network\" | \"pointcloud\" | \"raster\" | \"streetWind\" | \"tiles3d\" | \"shader\" | \"extrusions\" | \"symbols\" | \"trees\">(props: LayerProps<P, T>) => ReactNode",
+      "Layer": "const: <P = Record<string, unknown>, T extends LayerType = \"ground\" | \"splats\" | \"volumes\" | \"circles\" | \"fills\" | \"lines\" | \"flow\" | \"models\" | \"network\" | \"pointcloud\" | \"raster\" | \"shader\" | \"streetWind\" | \"tiles3d\" | \"extrusions\" | \"symbols\" | \"trees\">(props: LayerProps<P, T>) => ReactNode",
       "LayerHandle": {
         "": "type of the class",
         "attach": "(engine: Engine) => void",
@@ -3794,7 +3812,7 @@
         "volumes": "VolumeLayer<P>"
       },
       "LayerProps": "type<P = Record<string, unknown>, T extends LayerType = LayerType> = Extract<BoundLayerSpec<P>, { type: T; }> & { order?: number; onLayer?: (layer: LayerHandles<P>[T]) => void; ref?: Ref<LayerHandles<P>[T] | undefined>; }",
-      "LayerSpec": "type<P = Record<string, unknown>> = FeatureLayerSpec<P> | ({ type: 'flow'; } & FlowOptions) | ({ type: 'models'; } & ModelOptions) | ({ type: 'network'; } & NetworkOptions) | ({ type: 'pointcloud'; } & PointCloudOptions) | ({ type: 'raster'; } & RasterOptions) | ({ type: 'streetWind'; } & StreetWindOptions) | ({ type: 'tiles3d'; } & Tiles3dOptions) | ({ type: 'splats'; } & SplatsOptions) | HandWrittenLayerSpec<P>",
+      "LayerSpec": "type<P = Record<string, unknown>> = FeatureLayerSpec<P> | ({ type: 'flow'; } & FlowOptions) | ({ type: 'ground'; } & GroundOptions) | ({ type: 'models'; } & ModelOptions) | ({ type: 'network'; } & NetworkOptions) | ({ type: 'pointcloud'; } & PointCloudOptions) | ({ type: 'raster'; } & RasterOptions) | ({ type: 'shader'; } & ShaderLayerOptions) | ({ type: 'streetWind'; } & StreetWindOptions) | ({ type: 'tiles3d'; } & Tiles3dOptions) | ({ type: 'splats'; } & SplatsOptions) | HandWrittenLayerSpec<P>",
       "LayerType": "type = LayerSpec['type']",
       "Lines": "const: <P = Record<string, unknown>>(props: Omit<LayerProps<P, 'lines'>, 'type'>) => ReactNode",
       "LonLat": "type = [ lon: number, lat: number ]",
@@ -3922,7 +3940,7 @@
         "": "interface",
         "children?": "ReactNode",
         "position": "number",
-        "side?": "'left' | 'right'"
+        "side?": "'left' | 'right' | undefined"
       },
       "Symbols": "const: <P = Record<string, unknown>>(props: Omit<LayerProps<P, 'symbols'>, 'type'>) => ReactNode",
       "Trees": "const: (props: PartProps<TreesOptions, ModelLayer>) => ReactNode",
@@ -3969,7 +3987,7 @@
         "workerUrl?": "string | URL",
         "workers?": "number"
       },
-      "Viewshed": "const: (props: ViewshedOptions) => ReactNode",
+      "Viewshed": "const: (props: ViewshedProps) => ReactNode",
       "Viewshed(props: ViewshedOptions)": {
         "altitude?": "number | undefined",
         "coneColor?": "string | undefined",
@@ -3985,6 +4003,7 @@
         "visibleColor?": "string | undefined",
         "volume?": "boolean | undefined"
       },
+      "ViewshedProps": "type = ViewshedOptions",
       "Volumes": "const: <P = Record<string, unknown>>(props: Omit<LayerProps<P, 'volumes'>, 'type'>) => ReactNode",
       "geojson": "const: <P = Properties>(url: string) => Source<FeatureCollection<P>>",
       "gpx": "const: (url: string) => Source<FeatureFile>",

@@ -126,6 +126,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (designation, higher formation, date and time, quantity…: milsymbol's options, the image widened as milsymbol's).
   Checked against milsymbol's rendering of 503 codes, 16 of them with fields. The SDK's
   `addMilitarySymbols` still asks milsymbol: the module is not connected yet.
+- `GroundLayer`, `ShaderLayer` and `Effect` are made from their Rust declarations, with the getters they lacked:
+  `getBounds`, `getVisible`, `getTexture`, `getUniform` (ground), `getAnchor`, `getAltitude`, `getCounts`, `getIndices`,
+  `getAttribute`, `getTexture`, `getUniform`, `getVisible` (shader), `Effect.values`; and the option `enabled` of
+  `addEffect`. Python: `add_ground` and `add_shader_layer` are `Map`'s methods, each option a typed keyword.
 
 ### Changed
 
@@ -1034,6 +1038,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   browser that treats `'high'` and `'auto'` alike for `fetch` (Chrome) handed its connections to the tiles in any
   order, and where connections are few (HTTP/1.1, other downloads under way) the tile at the screen's center could come
   after those around it.
+- `map.setSpec` and `isard/react`'s `<Layer type="ground">` move a ground layer's changed `bounds` with `setBounds`
+  instead of making the layer again. `GroundLayer.setBounds` no longer writes into the options object it was made with.
+- `isard/react`: `EffectProps` is `EffectOptions` (its fields the same), `ViewshedProps` names `<Viewshed>`'s props.
+  `HandWrittenLayerSpec` holds the trees alone; the ground and shader layers' descriptions are in `LayerSpec` itself.
 
 ### Added
 

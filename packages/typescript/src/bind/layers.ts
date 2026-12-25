@@ -6,7 +6,6 @@
 
 import type { Layer } from '../layers/layers.ts';
 import { LAYER_CREATION_KEYS, LAYER_OWN_SETTERS, LAYER_STYLE_KEYS } from '../map/layer-descriptions.api.ts';
-import { HAND_WRITTEN_OWN_KEYS, setHandWritten } from '../map/layer-descriptions.hand-written.ts';
 import type { GeoMap, LayerSpec } from '../map.ts';
 
 /** A layer as a binding describes it: the options of `map.add`, and the values of its features or nodes
@@ -14,8 +13,7 @@ import type { GeoMap, LayerSpec } from '../map.ts';
 export type BoundLayerSpec<P = Record<string, unknown>> = LayerSpec<P> & { values?: Float32Array };
 
 /** Whether a layer of a type takes a key by a setter of its own */
-const isOwn = (type: LayerSpec['type'], key: string): boolean =>
-  LAYER_OWN_SETTERS[type]?.[key] !== undefined || HAND_WRITTEN_OWN_KEYS[type]?.has(key) === true;
+const isOwn = (type: LayerSpec['type'], key: string): boolean => LAYER_OWN_SETTERS[type]?.[key] !== undefined;
 
 /** The keys of a description and their values */
 const fields = (spec: BoundLayerSpec): Map<string, unknown> => new Map(Object.entries(spec));
@@ -74,7 +72,7 @@ const set = (layer: Layer, setter: string, ...args: unknown[]): void => {
 };
 
 /** Applies a change that keeps the layer (`rebuild: false`): each key by its setter (a value given undefined by the
- * setter's fallback), then the style */
+ * setter's fallback, a dictionary entry by entry, the keys one setter takes together in one call), then the style */
 export const applyLayerChange = (
   layer: Layer,
   next: BoundLayerSpec,
@@ -82,12 +80,23 @@ export const applyLayerChange = (
 ): void => {
   const setters = LAYER_OWN_SETTERS[next.type] ?? {};
 
-  Object.entries(change.own).forEach(([key, value]) => {
-    const [setter, fallback] = setters[key] ?? [];
+  /** The setters taking several keys, called already */
+  const together = new Set<string>();
 
-    if (setter) set(layer, setter, value ?? fallback);
+  Object.entries(change.own).forEach(([key, value]) => {
+    const own = setters[key];
+
+    if (!own) return;
+    if ('each' in own) {
+      Object.entries(value ?? {}).forEach(([name, entry]) => {
+        set(layer, own.each, name, entry);
+      });
+    } else if ('given' in own) {
+      if (together.has(own.setter)) return;
+      together.add(own.setter);
+      set(layer, own.setter, ...own.given({ ...next }));
+    } else set(layer, own[0], value ?? own[1]);
   });
-  if (HAND_WRITTEN_OWN_KEYS[next.type]) setHandWritten(layer, fields(next), change.own);
   if (Object.keys(change.style).length > 0) set(layer, 'setStyle', change.style);
 };
 

@@ -2,6 +2,9 @@
 //! vertices in metres east, north and up there. What it draws and its data on the GPU are the renderer's
 //! (`isard_graphic_engine::renderer::custom::draws`).
 
+#[cfg(isard_api)]
+pub mod api;
+
 use crate::Frame;
 use glam::DVec3;
 use isard_graphic_engine::renderer::custom::CustomMaterial;

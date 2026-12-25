@@ -10,7 +10,6 @@ export type { Camera } from '../wasm/isard_webgpu.js';
 export { Control, type ControlProps } from './Control.tsx';
 export { CustomLayer, type CustomLayerProps } from './CustomLayer.tsx';
 export { useMap, useMapEvent, useMapRedraw } from './context.ts';
-export { Effect, type EffectProps } from './Effect.tsx';
 export { useFrame } from './frame.ts';
 export { IsardMap, type IsardMapProps, type MapEventProps } from './IsardMap.tsx';
 export { Layer, type LayerProps, type LayerType } from './Layer.tsx';
@@ -42,4 +41,3 @@ export {
   VectorTiles,
   type VectorTilesProps,
 } from './VectorTiles.tsx';
-export { Viewshed } from './Viewshed.tsx';

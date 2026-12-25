@@ -100,7 +100,7 @@ const container = (): Element =>
 /** A component's calls through its life: mounted with each props in turn, then unmounted */
 const life = async (component: unknown, ...steps: object[]): Promise<unknown[][][]> => {
   const map = fakeMap();
-  const binding: Binding = { map, order: new LayerOrder(), viewsheds: new Map(), applyViewsheds: () => undefined };
+  const binding: Binding = { map, order: new LayerOrder() };
   const root = createRoot(container());
   const log: unknown[][][] = [];
   const render = (props: object): ReactNode =>
@@ -112,7 +112,6 @@ const life = async (component: unknown, ...steps: object[]): Promise<unknown[][]
 
   // React's DOM reads the window's current event: there for the test only
   Reflect.set(globalThis, 'window', page);
-  binding.applyViewsheds = () => calls.push(['map', 'setViewshed', written([...binding.viewsheds.values()])]);
   made = 0;
   for (const props of steps) {
     calls = [];

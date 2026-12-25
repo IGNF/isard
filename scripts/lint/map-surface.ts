@@ -61,10 +61,8 @@ const HAND_WRITTEN: Record<string, readonly string[]> = {
   ],
   // Still to declare in Rust (27.7c's leftovers): each one leaves this list once generated
   undeclared: [
-    'setSwipe',
     'follow',
     'geoidHeight',
-    'addEffect',
     'lineOfSight',
     'addLineOfSight',
     'attributions',
@@ -82,8 +80,6 @@ const HAND_WRITTEN: Record<string, readonly string[]> = {
     'load',
     'toSpec',
     'setSpec',
-    'addGround',
-    'addShaderLayer',
     'flowFieldsFromImage',
     'addPhoto',
     'addCrsGrid',

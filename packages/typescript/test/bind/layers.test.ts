@@ -130,10 +130,10 @@ describe('applyLayerChange', () => {
     });
     if (change && !change.rebuild) applyLayerChange(layer, next, change);
     expect(calls).toEqual([
+      ['anchor', [1, 2], 5],
       ['attribute', 'position', position],
       ['indices', [0]],
       ['counts', { vertices: undefined, instances: 4 }],
-      ['anchor', [1, 2], 5],
     ]);
   });
 });
