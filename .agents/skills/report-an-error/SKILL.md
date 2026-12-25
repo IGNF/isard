@@ -29,7 +29,7 @@ description: How isard tells its failures apart and reports them (normal absence
 - A tile that fails is forgotten and requested again after a pause that doubles (`TileRequests`, from 1 s to 30 s), not
   in a loop.
 - A wasm module that traps is made again with a fresh memory, the calls it was running failing (`recoverFromTrap` in
-  `cartography/worker/module.ts`): report it once.
+  `decoding/vector-tiles-module.ts`): report it once.
 
 ## Common mistakes
 

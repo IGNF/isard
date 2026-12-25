@@ -269,7 +269,6 @@ impl TileLayer {
     pub fn feature_tag_start(&self) -> &[u32] {
         &self.feature_tag_start
     }
-
 }
 
 /// A feature of a layer: its place in the layer's columns

@@ -8,7 +8,7 @@
 import { cogTile, sendRulesToArchives } from '../cartography/archives.ts';
 import { nitfTilePicture, sendRulesToNitf } from '../cartography/nitf.ts';
 import { decodeImage, decodePixels } from '../cartography/worker/images.ts';
-import { runVectors, setVectorStyle } from '../cartography/worker/vectors.ts';
+import { otherTile, runVectors, setVectorStyle } from '../cartography/worker/vectors.ts';
 import { forgetIfc, ifcProperties, runIfc } from '../city/worker/ifc.ts';
 import { runCollada, runGlb } from '../city/worker/models.ts';
 import { runPlace, setPlacingStyle } from '../city/worker/placed.ts';
@@ -44,7 +44,7 @@ const run = async (asked: TaskAsked, running: Running): Promise<Answer> => {
     case 'vectors':
       return runVectors(asked, running);
     case 'place':
-      return runPlace(asked, running);
+      return runPlace(asked, running, otherTile);
     case 'cog': {
       const attached = await cogTile(asked.url, 'auto', running.signal, asked.read);
       const handed = attached instanceof ImageBitmap ? attached : attached?.values.buffer;

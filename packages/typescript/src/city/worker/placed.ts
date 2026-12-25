@@ -6,10 +6,9 @@
  * layers things are placed on and their source's tile URL, compiled by the module.
  */
 
-import { vectorTilesModule, withModule } from '../../cartography/worker/module.ts';
-import { otherTile } from '../../cartography/worker/vectors.ts';
 import type { Answer, Running } from '../../decoding/task-modules.ts';
 import type { TaskAsked } from '../../decoding/tasks.ts';
+import { type ReadTile, vectorTilesModule, withModule } from '../../decoding/vector-tiles-module.ts';
 import { isRecord } from '../../util/guards.ts';
 import { PlacingStyle, runPlacingTask } from '../../wasm/isard_vector_tiles.js';
 
@@ -53,8 +52,12 @@ const placingStyle = (key: number): PlacingStyle => {
 };
 
 /** What task `asked` places in its tile, as the engine takes it (nothing where the source has no tile); cancelled
- * with `signal` */
-export const runPlace = async (asked: Extract<TaskAsked, { task: 'place' }>, { signal }: Running): Promise<Answer> => {
+ * with `signal`. `otherTile`: the reader of the tiles the module does not download (cartography's) */
+export const runPlace = async (
+  asked: Extract<TaskAsked, { task: 'place' }>,
+  { signal }: Running,
+  otherTile: ReadTile,
+): Promise<Answer> => {
   const words = await withModule('on a tile', () =>
     runPlacingTask(placingStyle(asked.key), asked.input, asked.priority, signal, otherTile),
   );

@@ -1,16 +1,20 @@
 /** The vector tiles module of a task worker (`isard_vector_tiles_bg.wasm`, `bindings/vector-tiles`): its loading, once,
  * with the page's request rules and the worker's share of source tiles, and its instance made again after a trap. It
  * downloads the vector tiles, keeps them for the tasks of the same tile, and runs the vector layers' tasks
- * (`vectors.ts`) and the placed things' (`city/worker/placed.ts`) */
+ * (`cartography/worker/vectors.ts`) and the placed things' (`city/worker/placed.ts`) */
 
-import { keptBytes, moduleReady } from '../../decoding/task-modules.ts';
-import { requestRules, sendRules } from '../../util/requests.ts';
+import { requestRules, sendRules } from '../util/requests.ts';
 import initVectorTiles, {
   __wbg_reset_state,
   setKeptBytes,
   setRequestHeaders,
   setUrlCheck,
-} from '../../wasm/isard_vector_tiles.js';
+} from '../wasm/isard_vector_tiles.js';
+import { keptBytes, moduleReady } from './task-modules.ts';
+import type { Priority } from './tasks.ts';
+
+/** Reads a tile the module does not download itself: of a file, or of a source in another grid (undefined: none there) */
+export type ReadTile = (url: string, priority: Priority, signal: AbortSignal) => Promise<Uint8Array | undefined>;
 
 /** Whether a trap was reported already, and the module's instance (counted up at each trap: what an object of the
  * module was made by, gone after the trap) */

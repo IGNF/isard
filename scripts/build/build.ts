@@ -95,7 +95,7 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     name: 'isard_vector_tiles',
     crate: 'isard_bindings_vector_tiles',
     cargo: ['-p', 'isard-bindings-vector-tiles'],
-    // `__wbg_reset_state`: its instance made again with a fresh memory after a trap (`cartography/worker/module.ts`).
+    // `__wbg_reset_state`: its instance made again with a fresh memory after a trap (`decoding/vector-tiles-module.ts`).
     // wasm-bindgen's own way to start a module again after a panic or a trap, the one Cloudflare's Rust Workers use in
     // production: https://blog.cloudflare.com/making-rust-workers-reliable and
     // https://developers.cloudflare.com/changelog/post/2025-09-19-workers-rs-panic-recovery/. The flag was added by

@@ -7,11 +7,11 @@
 
 import type { Answer, Running } from '../../decoding/task-modules.ts';
 import type { Priority, TaskAsked } from '../../decoding/tasks.ts';
+import { type ReadTile, vectorTilesModule, withModule } from '../../decoding/vector-tiles-module.ts';
 import { Lru } from '../../util/lru.ts';
 import { downloadTile, runVectorTileTask, VectorTileTaskStyle } from '../../wasm/isard_vector_tiles.js';
 import { tileBytes as archivedTileBytes } from '../archives.ts';
 import { isRegriddedTile, regriddedTile } from '../regrid.ts';
-import { vectorTilesModule, withModule } from './module.ts';
 
 /** The style a vector layer's engine broadcast, by the layer's key: its bytes and version, and compiled by the module
  * for the instance it belongs to (made again after a trap) */
@@ -82,7 +82,7 @@ const sourceTile = (url: string, priority: Priority): Promise<Uint8Array | undef
 /** The bytes of a tile the vector tiles module does not download itself (`bindings/vector-tiles`' `source`), undefined
  * where there is none: made by the regrid module from the tiles of a source in another grid (`regrid:`), or read from
  * its file by the archives module (`pmtiles://`, `mbtiles://`) */
-export const otherTile = (url: string, priority: Priority, signal: AbortSignal): Promise<Uint8Array | undefined> =>
+export const otherTile: ReadTile = (url, priority, signal) =>
   isRegriddedTile(url)
     ? regriddedTile(url, (source) => sourceTile(source, priority))
     : archivedTileBytes(url, priority, signal);

@@ -3,7 +3,6 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
 import { ogcSource } from '../../src/cartography/ogcapi.ts';
-import { loadVectorTilesModule, recoverFromTrap } from '../../src/cartography/worker/module.ts';
 import { handleMessage } from '../../src/decoding/task-runner.ts';
 import {
   keptShare,
@@ -12,6 +11,7 @@ import {
   type TaskReply,
   type TaskRequest,
 } from '../../src/decoding/tasks.ts';
+import { loadVectorTilesModule, recoverFromTrap } from '../../src/decoding/vector-tiles-module.ts';
 import { setServicesUrl } from '../../src/services/module.ts';
 import type { StyleLayer } from '../../src/style/vectorstyle.ts';
 import type { RoofMode } from '../../src/types.api.ts';
