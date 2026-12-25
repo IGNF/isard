@@ -135,6 +135,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   map is not idle until the labels are there. The same natively.
 - A style's `raster` layer out of its zoom range (OpenFreeMap Liberty's hillshade, zoom 0 to 7, over a city) loads no
   tile: `vectors()` adds it to the map the first time the zoom shows it.
+- The vector tiles that are not among the view's first are fetched at the `'low'` fetch priority (`'auto'` before): a
+  browser that treats `'high'` and `'auto'` alike for `fetch` (Chrome) handed its connections to the tiles in any
+  order, and where connections are few (HTTP/1.1, other downloads under way) the tile at the screen's center could come
+  after those around it.
 - The vector tiles cut from one source tile are each shown as soon as they are ready: the worker runs their tasks one a
   turn of its event loop, not all of them before the first answer; and they are
   not labelled before a labels task has read the labels' glyphs, their labels then thrown away.

@@ -240,13 +240,14 @@ describe('vectors', () => {
     // The engine streams the tiles: levels 0 to 18 (the source stops at 14), as far as the quality reaches
     expect(calls.find(([n]) => n === 'setVectorTileLoading')?.[1]).toEqual([7, 0, 14, Number.POSITIVE_INFINITY]);
 
-    // The engine asks for two tiles, the first urgent
+    // The engine asks for two tiles, the first urgent: the other's request at a lower fetch priority, so that it
+    // never takes a connection before the urgent one
     start(0, 2, 1, 1, true);
     start(1, 2, 2, 1, false);
     await flush();
     expect(asked().map((m) => [...inputTile(m.input), m.priority])).toEqual([
       [2, 1, 1, 'high'],
-      [2, 2, 1, 'auto'],
+      [2, 2, 1, 'low'],
     ]);
 
     const [a, b] = asked();
