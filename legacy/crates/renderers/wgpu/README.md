@@ -106,7 +106,7 @@ flowchart TB
 - Picking (`engine/picking/pick.rs`): `requestPick` draws the picking pass at once (`Layer::encode_pick`, the layer's ordinal
   in the view's group, `pick_color`; a batch's or tile's first handle in its anchor, `pick_base`) and copies its
   pixels into a buffer; `pollPick(id)` answers once it is mapped. `map.pick` and `pickFeature` are Promises. Fills on
-  the CPU (`Layer::pick_ground`). Pure parts in `isard_core::pick`.
+  the CPU (`Layer::pick_ground`). Pure parts in `isard_graphic_engine::renderer::picking`.
 - The decoding workers run the 3D Tiles module (`isard_tiles3d_bg.wasm`, `bindings/tiles3d` over `isard-layers`' `city::tiles3d::task`), not the
   engine: the engine takes what they decode. The tiles' loading state (`isard_graphic_engine::streaming::budgets`) and vertices
   (`isard_graphic_engine::renderer::meshes::vertices::points`) are shared there too.
@@ -145,7 +145,7 @@ flowchart TB
 - `pass`, `patch`, `class` and `from` are reserved words in WGSL too.
 - A switch of a pipeline (textured or not) as an `override` constant: branching on it is uniform, the samples and
   derivatives may follow it.
-- WebGPU has no `generateMipmap` (`render::shared::mips`); a compressed texture's first level must be a whole number of
+- WebGPU has no `generateMipmap` (`isard_rhi::wgpu::mips`, computed in the frame's encoder: `Memory::encode_mips`); a compressed texture's first level must be a whole number of
   blocks, its copies of whole blocks (`physical_size`).
 - `queue.write_buffer` goes through the page's transfer buffer to the GPU process: megabytes of it hold the main
   thread (`CommandBufferProxyImpl::WaitForToken` in a trace). A buffer's first content goes in at its creation
