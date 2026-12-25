@@ -8,8 +8,8 @@ use crate::layer::{Encode, Frame, Layer};
 use crate::render::layers::raster::RasterLayer;
 use isard_graphic_engine::renderer::draw::Pass;
 use isard_graphic_engine::renderer::effects::EffectFrame;
-use isard_graphic_engine::renderer::encode::{HostParts, draws_colors};
-use isard_graphic_engine::renderer::frame::LayerFrame;
+use isard_graphic_engine::renderer::encode::{HostParts, takes_ordinal};
+use isard_graphic_engine::renderer::frame::{LayerFrame, takes_part_in};
 use isard_graphic_engine::renderer::graph::{Drawn, Id, Listed};
 use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_graphic_engine::renderer::pages::slots::Masking;
@@ -573,8 +573,12 @@ impl Engine {
         if self.effects.wants_ids() {
             let ids: Vec<u32> = layers
                 .iter()
-                .filter(|listed| draws_colors(listed.list, Pass::Pick))
-                .filter_map(|listed| self.layer_of_list(listed.list))
+                .filter(|listed| takes_part_in(listed, Pass::Pick) && takes_ordinal(listed))
+                // A layer the engine draws itself by its placeholder's number, another by its list
+                .filter_map(|listed| match listed.resources.backend() {
+                    Some(layer) => Some(layer as usize),
+                    None => self.layer_of_list(listed.list),
+                })
                 .filter_map(|i| self.map.map.layers.get(i).map(|(id, _)| *id))
                 .collect();
 
@@ -747,11 +751,18 @@ impl HostParts<WgpuPass<'_, '_>> for OwnDraws<'_> {
             None => Some(self.view),
             Some(world) => self.worlds.get(world),
         };
-        let (Some((_, layer)), Some(view), Pass::Color) = (engine.map.map.layers.get(part as usize), view, kind) else {
+        let (Some((_, layer)), Some(view)) = (engine.map.map.layers.get(part as usize), view) else {
             return;
         };
+        // Over the frame, or into the features' ids an effect reads (the view's uniforms then carry its ordinal)
+        let draw = match kind {
+            Pass::Color => Layer::encode,
+            Pass::Pick => Layer::encode_pick,
+            _ => return,
+        };
 
-        layer.encode(
+        draw(
+            &**layer,
             pass.raw(),
             &Encode {
                 view,
@@ -807,8 +818,10 @@ impl Engine {
     fn placeholders(&self, steps: &[Step], view: &View) -> Vec<Walked> {
         use isard_graphic_engine::renderer::draw::{Pass, Passes, Placeholder};
 
-        // What the engine draws itself is laid over the frame: nothing of it in the depths
+        // What the engine draws itself is laid over the frame: nothing of it in the depths. One the page picks is also
+        // in the features' ids while an effect reads them
         let layer = Passes::NONE.with(Pass::Color);
+        let with_ids = self.effects.wants_ids();
 
         steps
             .iter()
@@ -822,6 +835,9 @@ impl Engine {
                 )),
                 Step::Layer(i) => match self.map.map.layers.get(i) {
                     Some((_, l)) if l.scene_draws().is_some() => Some(Walked::Layer(i)),
+                    Some((_, l)) if with_ids && l.has_ids() => {
+                        Some(Walked::Part(Placeholder::new(i as u32, layer.with(Pass::Pick))))
+                    }
                     Some((_, _)) => Some(Walked::Part(Placeholder::new(i as u32, layer))),
                     _ => None,
                 },

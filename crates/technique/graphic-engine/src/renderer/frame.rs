@@ -452,6 +452,13 @@ impl Targets {
     }
 }
 
+/// Whether the frame's graph draws `listed` in the layers' `pass`: a list with draws there, or a part the host draws
+/// itself in its place (`draw::Placeholder`) by the passes it declares, its list empty
+#[must_use]
+pub fn takes_part_in(listed: &Listed<'_>, pass: Pass) -> bool {
+    listed.list.draws_in(pass) || (listed.list.passes.has(pass) && listed.resources.backend().is_some())
+}
+
 /// The nodes of `scene`'s frame, in the graph's order, drawn into `targets` (`Targets::prepare`)
 #[must_use]
 pub fn walk<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets) -> Vec<Drawn<'a, View>> {
@@ -460,8 +467,7 @@ pub fn walk<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets) -> Vec<Draw
             .layers
             .iter()
             .copied()
-            // A backend's part in its place (`Placeholder`) by the passes it declares, its list empty
-            .filter(|l| l.list.draws_in(pass) || (l.list.passes.has(pass) && l.resources.backend().is_some()))
+            .filter(|listed| takes_part_in(listed, pass))
             .collect()
     };
     let solid = drawn_in(Pass::Depth);
@@ -554,7 +560,11 @@ pub fn walk<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets) -> Vec<Draw
                         off_camera: false,
                         clip: scene.clip,
                         target: pair(ids),
-                        parts: vec![part(Pass::Pick, drawn_in(Pass::Pick))],
+                        // On the copies of the world too, as the frame the effects are laid over
+                        parts: vec![Part {
+                            copies: scene.copies,
+                            ..part(Pass::Pick, drawn_in(Pass::Pick))
+                        }],
                     });
                 }
             }
@@ -1182,6 +1192,42 @@ mod tests {
         assert_eq!(frame.parts[0].copies.len(), 1);
         assert_eq!(frame.parts[0].lists.len(), 2);
         assert_eq!(frame.parts[0].lists[1].layering.columns, Some([0.0, 4.0]));
+    }
+
+    #[test]
+    fn the_features_ids_are_drawn_on_the_copies_of_the_world_as_the_frame_is() {
+        let gpu = Numbers::default();
+        let picked = Layer::new(Material::Points { lit: false }, None);
+        let view = View;
+        let copies = [View, View];
+        let scene = Scene {
+            view: &view,
+            backdrop: None,
+            ground: Vec::new(),
+            copies: &copies,
+            layers: vec![(&picked.list, &picked as &dyn Resources).into()],
+            shadows: None,
+            analyses: SceneAnalyses::default(),
+            depth_copy: None,
+            clip: NO_CLIP,
+            images: SceneImages::default(),
+        };
+        let mut targets = Targets::default();
+
+        // An effect reads the features' ids
+        targets
+            .prepare(&gpu, (8, 8), (false, false, true))
+            .expect("the targets");
+
+        let nodes = walk(&scene, &targets);
+        let ids = nodes
+            .iter()
+            .flat_map(|node| &node.parts)
+            .find(|part| part.pass == Pass::Pick)
+            .expect("the ids' pass");
+
+        assert_eq!(ids.lists.len(), 1);
+        assert_eq!(ids.copies.len(), 2);
     }
 
     #[test]

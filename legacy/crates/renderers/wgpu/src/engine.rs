@@ -457,15 +457,20 @@ impl Engine {
     pub fn add_effect(&mut self, wgsl: &str, order: f64, depth: bool, ids: bool) -> u32 {
         let memory = &*self.shared.memory;
         let id = self.effects.add(memory, wgsl, (order, depth, ids));
-        // Its WGSL compiled once here to know whether it does: the renderer makes its pipeline the first time it is
-        // drawn, and one that does not compile is never drawn
-        let device = memory.device();
-        let errors = device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let _module = crate::render::shaders::module(device, &isard_graphic_engine::shaders::Shader::Effect(wgsl));
+        // Its pipeline made by the renderer here, once, to know whether its WGSL compiles: one that does not is never
+        // drawn
+        let errors = memory.device().push_error_scope(wgpu::ErrorFilter::Validation);
+        let made = self.renderer.get_mut().make_effect(&self.wgpu, id, wgsl);
         let compiled = Rc::new(Cell::new(false));
         let (done, redraw) = (compiled.clone(), self.redraw.clone());
         // Popped now, its answer awaited: the scopes are a stack, another pushed before the task ran would be on top
         let popped = errors.pop();
+
+        if let Err(error) = made {
+            isard_system::platform::error(&format!("isard: an effect does not compile: {error}"));
+
+            return id;
+        }
 
         isard_system::platform::spawn(async move {
             if let Some(error) = popped.await {
@@ -496,6 +501,7 @@ impl Engine {
     #[wasm_bindgen(js_name = removeEffect)]
     pub fn remove_effect(&mut self, id: u32) {
         self.effects.remove(id);
+        self.renderer.get_mut().forget_effect(id);
         self.effects_compiled.retain(|(of, _)| *of != id);
     }
 

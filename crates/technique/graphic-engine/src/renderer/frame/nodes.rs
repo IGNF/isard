@@ -23,9 +23,9 @@ use isard_rhi::pipeline::{Topology, Vertices, Winding};
 /// A list and what its handles name, as a pass draws them
 type Listed<'a> = (&'a DrawList, &'a dyn Resources);
 
-/// An effect's WGSL (the page's), its module and its pipeline
+/// An effect of the page (`effects::Effects`' id of it), its module and its pipeline
 struct Effect<P: Pipelines> {
-    source: String,
+    id: u32,
     module: P::Module,
     pipeline: P::Pipeline,
 }
@@ -165,7 +165,7 @@ impl<B: Backend> Renderer<B> {
     ) -> Result<Read, String> {
         let memory = backend.memory();
 
-        write_pick_views(memory, &mut self.pick_views, (view, &NO_CLIP), layers.len())?;
+        write_pick_views(memory, &mut self.pick_views, ([view], &NO_CLIP), layers.len())?;
         for (material, _) in ground.iter().chain(layers).flat_map(|(list, _)| list.runs()) {
             self.materials
                 .make(backend.pipelines(), (material, Pass::Pick), (1, false))?;
@@ -248,8 +248,12 @@ impl<B: Backend> Renderer<B> {
                 .map(|node| node.view.uniforms((0, node.off_camera), &node.clip)),
         );
         for node in nodes {
-            // The copies of the world, one node's (the frame's)
-            if let Some(part) = node.parts.iter().find(|part| !part.copies.is_empty()) {
+            // The copies of the world, one node's (the frame's); a picking pass on them has its own views
+            if let Some(part) = node
+                .parts
+                .iter()
+                .find(|part| part.pass != Pass::Pick && !part.copies.is_empty())
+            {
                 write_views(
                     memory,
                     &mut self.copy_views,
@@ -259,15 +263,13 @@ impl<B: Backend> Renderer<B> {
                 );
             }
             for part in &node.parts {
-                // A picking pass's layers each with its ordinal (the features' ids the effects read)
+                // A picking pass's layers each with its ordinal (the features' ids the effects read), from the node's
+                // view then from each copy of the world
                 if part.pass == Pass::Pick {
-                    let layers = part
-                        .lists
-                        .iter()
-                        .filter(|listed| encode::draws_colors(listed.list, Pass::Pick))
-                        .count();
+                    let layers = part.lists.iter().filter(|listed| encode::takes_ordinal(listed)).count();
+                    let views = std::iter::once(node.view).chain(part.copies);
 
-                    write_pick_views(memory, &mut self.pick_views, (node.view, &node.clip), layers)?;
+                    write_pick_views(memory, &mut self.pick_views, (views, &node.clip), layers)?;
                 }
                 for (material, _) in part.lists.iter().flat_map(|listed| listed.list.runs()) {
                     self.materials.make(
@@ -344,32 +346,47 @@ impl<B: Backend> Renderer<B> {
             images.push(backend.frame_image());
         }
         for draw in effects {
-            if self.effects.iter().any(|effect| effect.source == draw.source) {
-                continue;
+            if !self.effects.iter().any(|effect| effect.id == draw.id) {
+                self.make_effect(backend, draw.id, draw.source)?;
             }
-
-            let pipelines = backend.pipelines();
-            let module = pipelines.module(&Shader::Effect(draw.source).source(), &effects::reflected(), &[])?;
-            let screen = Vertices {
-                buffers: &[],
-                topology: Topology::Triangles,
-                front: Winding::Counterclockwise,
-                cull: false,
-            };
-            let attachments = Attachments {
-                colors: &[ColorFormat::Frame],
-                depth: None,
-                samples: 1,
-            };
-
-            self.effects.push(Effect {
-                source: draw.source.to_owned(),
-                pipeline: pipelines.pipeline(&module, screen, attachments, &effects::STEP)?,
-                module,
-            });
         }
 
         Ok(())
+    }
+
+    /// Makes the pipeline of effect `id` from its WGSL `source`, once: when the effect is added, for a backend that
+    /// reports then what does not compile, or else the first time it is drawn
+    ///
+    /// # Errors
+    ///
+    /// A module or a pipeline the backend does not make
+    pub fn make_effect(&mut self, backend: &B, id: u32, source: &str) -> Result<(), String> {
+        let pipelines = backend.pipelines();
+        let module = pipelines.module(&Shader::Effect(source).source(), &effects::reflected(), &[])?;
+        let screen = Vertices {
+            buffers: &[],
+            topology: Topology::Triangles,
+            front: Winding::Counterclockwise,
+            cull: false,
+        };
+        let attachments = Attachments {
+            colors: &[ColorFormat::Frame],
+            depth: None,
+            samples: 1,
+        };
+
+        self.effects.push(Effect {
+            id,
+            pipeline: pipelines.pipeline(&module, screen, attachments, &effects::STEP)?,
+            module,
+        });
+
+        Ok(())
+    }
+
+    /// Lets go of the pipeline of effect `id`, removed from the page
+    pub fn forget_effect(&mut self, id: u32) {
+        self.effects.retain(|effect| effect.id != id);
     }
 
     /// The `effects` in turn: each from the last one's image (the frame's for the first) into the other, the last one
@@ -393,7 +410,7 @@ impl<B: Backend> Renderer<B> {
             let effect = self
                 .effects
                 .iter()
-                .find(|effect| effect.source == draw.source)
+                .find(|effect| effect.id == draw.id)
                 .ok_or("an effect's pipeline not made")?;
             let input = images[k % 2].object();
 
@@ -494,12 +511,12 @@ fn write_views(memory: &dyn Gpu, buffers: &mut Vec<Buffer>, uniforms: impl IntoI
     }
 }
 
-/// The uniforms of a picking pass from `view`: one for each of `layers` layers with its ordinal, from 1; one at least,
-/// the relief's depth's
-fn write_pick_views<V: Uniforms>(
+/// The uniforms of a picking pass drawn from each of `views` in turn: for each, one for each of `layers` layers with its
+/// ordinal, from 1; one at least, the relief's depth's
+fn write_pick_views<'v, V: Uniforms + 'v>(
     memory: &dyn Gpu,
     buffers: &mut Vec<Buffer>,
-    (view, clip): (&V, &Clip),
+    (views, clip): (impl IntoIterator<Item = &'v V>, &Clip),
     layers: usize,
 ) -> Result<(), String> {
     let last = u8::try_from(layers.max(1)).map_err(|_| "more than 255 layers picked")?;
@@ -507,7 +524,9 @@ fn write_pick_views<V: Uniforms>(
     write_views(
         memory,
         buffers,
-        (1..=last).map(|ordinal| view.uniforms((ordinal, false), clip)),
+        views
+            .into_iter()
+            .flat_map(|view| (1..=last).map(move |ordinal| view.uniforms((ordinal, false), clip))),
     );
 
     Ok(())
