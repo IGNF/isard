@@ -30,7 +30,7 @@ still proposed.
 
 A **functional core in an imperative shell**, close to a hexagonal architecture (ports and adapters):
 
-- **The core, pure**: `crates/domain/geodesy`, `crates/domain/map` (the camera and its views; the map's time: dates, steps, clock, sun), `legacy/crates/core`, `crates/domain/analysis`. No
+- **The core, pure**: `crates/domain/geodesy`, `crates/domain/map` (the camera and its views; the map's time: dates, steps, clock, sun), `crates/domain/layers`, `crates/domain/analysis`. No
   GPU, no browser, no I/O: they read no file, make no request and read no clock; what they need of the outside world
   is handed to them as arguments, and what they decide is handed back. Their functions take inputs and return
   outputs, and some keep state in memory (a tree's traversal, a raster's cache, a label's fade), updated by the
@@ -75,14 +75,14 @@ domain computation the map and the data prepared for it share, in `crates/domain
 
 **The ports.** Explicit where the halves meet: the wasm-bindgen API, the `#[wasm_bindgen] impl Engine` blocks of
 `legacy/crates/renderers/wgpu/src` and each format module's `module.rs` (`bindings/tiles3d`, `bindings/points`, `bindings/fields`,
-and `legacy/crates/core` for the vector tiles module), typed in the generated declarations. Inside the engine:
+and `crates/domain/layers` for the vector tiles module), typed in the generated declarations. Inside the engine:
 
 - **its host**: what the engine asks of a browser or of a native app. The clock, the tasks of the frame's thread
   and the warnings are `isard-system`'s (`Clock`, `native::local`, `web::console`, `native::console`), called through
-  `isard_engine::host`; a raster source's requests and decoded images are still `isard_engine::host`'s own trait,
-  implemented by `host::web` and `host::native`
+  `isard_system::platform`; a raster source's requests and decoded images are `isard_layers::xyz::host`'s trait
+  (`RasterHost`), implemented by the page's engine (`render/layers/raster/page.rs`) and by `isard_layers::xyz::native`
   ([the engine's host](#the-engine-s-host) below; [#500](https://github.com/IGNF/isard/issues/500), done): the rasters
-  fetched by `legacy/crates/engine/src/raster/fetch.rs`, the same engine built for the web and natively;
+  fetched by `crates/domain/layers/src/xyz/attempt.rs`, the same engine built for the web and natively;
 - **its GPU**: the layers' draws in the renderer's lists (`isard_graphic_engine::renderer::draw`), their memory by
   handle through the GPU interface's port (`isard_rhi::memory`), drawn by wgpu and by Metal alike ([the host contract](./contribute/host-contract));
   some layers still keep their own wgpu pipelines behind the `Layer` trait (`legacy/crates/renderers/wgpu/src/layer.rs`), a
@@ -113,7 +113,7 @@ the SDK             packages/typescript/src/<trade>/ and test/<trade>/       + i
                                                                                bind/, workers/, style/, util/…
 the scene           legacy/crates/scene/src/<trade>/                                + the frame, its graph, the ground
 the renderers       legacy/crates/renderers/wgpu/src/render/<trade>/ (after #501)  + the passes, picking, the GPU's objects
-the core (pure)     legacy/crates/core/src/<trade>/                                 + the view, the draw list
+the core (pure)     crates/domain/layers/src/<trade>/                                 + the view, the draw list
 crates of a trade   geodesy (owned apart), lidar, weather (loaded apart: their own WebAssembly modules)
 the tools           the command line isard
 ```
@@ -128,7 +128,7 @@ The core is built from eleven crates: six pure (no GPU, no I/O, tested natively:
 `lidar`, `weather`), the engine without a GPU (`engine`), two renderers (`renderers/wgpu`, `renderers/metal`) and their
 shared test scenes (`renderers/scenes`), and the command line (`tools`). Crates follow the layers (the pure
 computation, the scene and the map, the renderers, the command line);
-within `legacy/crates/core`, each trade has a folder (`cartography/`, `relief/`, `city/`, `imagery/`) beside
+within `crates/domain/layers`, each trade has a folder (`cartography/`, `relief/`, `city/`, `imagery/`) beside
 the base every trade uses. A trade has a crate of its own only when its WebAssembly module is loaded apart (`lidar`,
 `weather`, `tiles3d`) or when another team owns it (`geodesy`): [where the domain code lives](./contribute/domain).
 
@@ -136,7 +136,7 @@ the base every trade uses. A trade has a crate of its own only when its WebAssem
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `crates/domain/geodesy`          | the domain computations: the bodies (Earth, Moon, Mars) and their ECEF and east-north-up frames, the French geoid (mainland and overseas), the built-in projections (Lambert-93, the CC zones, UTM, the overseas and polar grids) forward and inverse with their meridians' convergence and scale factor, attitudes turned to true north; the SDK's built-in CRSs as its module (built by `bindings/geodesy`); the geoid's grids described by a manifest read at build time; checked against PROJ (`tests/fixtures/crs.json`, `geoid.json`)                                                                                                                                                                                                     |
 | `crates/domain/map`              | the map's state: the camera (`camera`: its `Pose`, the globe and flat views, framing, the tiles in view, the uniforms) and how it moves (`navigation`: the gestures, keys and wheel in `controls`, `easeTo` and `flyTo` in `flight`, the application's requests, the camera methods the SDKs are generated from), the ground the eye is kept above, the map's time (dates, steps, clock, sun) and its `map` module (the layers' order, the clock, the sun, the keys of a map's description); one implementation for the web, the native app and the Metal window                                                                                                                                                                                |
-| `legacy/crates/core`             | the base: the selection of tiles in view and their loading state, the raster tiles' pool the ground's imagery, the relief and the draped layers share (`raster`), a frame's draw list and its passes (`draw`), polygons, lines and points made ready for the GPU (`mesh`), the styles; the trades, a folder each: `cartography` (the vector tiles made ready for the GPU, exported to the basemap workers as the vector tiles module, feature `module`; label placement; a raster in a projected CRS's own grid), `relief` (the altitudes cleaned and raised to the ellipsoid), `city` (extruded buildings and their roofs, models), `analysis` (viewsheds, lines of sight, the clipping volume), `imagery` (panoramas, projectors) |
+| `crates/domain/layers`             | the base: the selection of tiles in view and their loading state, the raster tiles' pool the ground's imagery, the relief and the draped layers share (`raster`), a frame's draw list and its passes (`draw`), polygons, lines and points made ready for the GPU (`mesh`), the styles; the trades, a folder each: `cartography` (the vector tiles made ready for the GPU, exported to the basemap workers as the vector tiles module, feature `module`; label placement; a raster in a projected CRS's own grid), `relief` (the altitudes cleaned and raised to the ellipsoid), `city` (extruded buildings and their roofs, models), `analysis` (viewsheds, lines of sight, the clipping volume), `imagery` (panoramas, projectors) |
 | `legacy/crates/engine`           | the engine without a GPU, which both renderers drive (#538): its host behind ports (`host`: the clock, the tasks, the warnings, the network, the decoded images; in a browser and natively), the map's layers in their order within its budgets (`map`, holding `isard_map::navigation`), the raster sources (`raster`), the API a host hands the layers' data through (`api`)                                                                                                                        |
 | `legacy/crates/renderers/wgpu`   | the renderer on wgpu, its engine exported to JavaScript and built natively too (its host the engine's, below): the scene's lists and the frame's graph encoded (`render::draw`, `engine/frame.rs`), the layers' page API (`render/`), what it still draws with its own pipelines (parts of the ground's and the backdrop's passes: the polar caps, the relief's depth round the viewsheds; the effects, viewsheds, panoramas and projectors, the page's custom layers, the immersive sessions), picking                                                                                                                                                                                                                                         |
 | `legacy/crates/scene`            | the scene without a GPU (#529), being filled: the layers' state and what they prepare each frame, drawn by any backend from the core's draw lists; cut by trade as the core: the vector tiles (`cartography::vectors`), the circles, lines and fills (`data::*`), an application's WGSL layer (`custom`); at the base the frame (`backdrop`, `shadows`, `effects`, `graph`: the frame walked from its graph), the ground's draws and a raster source's tiles (`ground`, `raster`), the overlay, feature tables and fills over the relief they share                                                                                                                                                          |
@@ -178,8 +178,7 @@ back at once: picking, what is under a point and the GPU timings come a frame or
 ### The engine's host
 
 What the engine asks of its host goes through ports: `isard-system`'s for the clock, the tasks and the messages
-(`crates/systems/system`), the legacy engine's own for a raster source (`legacy/crates/engine/src/host.rs`, until the
-raster sources are `isard_layers::xyz`'s), implemented
+(`crates/systems/system`), the raster layers' own for a raster source (`crates/domain/layers/src/xyz/host.rs`), implemented
 by each host and chosen when the crate is built, so that calls go straight to it (nothing dynamic on a frame's paths
 nor in the WebAssembly module):
 
@@ -462,7 +461,7 @@ it is today, where it goes, and why.
 - **Domain tools in one crate** ([#499](https://github.com/IGNF/isard/issues/499)), _done_. `crates/domain/geodesy`
   holds the domain computations (ellipsoids, geoids, projections forward and inverse on any ellipsoid, the meridians'
   convergence and the scale factor, the ECEF and east-north-up frames, attitudes to true north), moved out of
-  `legacy/crates/core`: the engine runs them in the map, the SDK's built-in CRSs through its WebAssembly module (embedded in
+  `crates/domain/layers`: the engine runs them in the map, the SDK's built-in CRSs through its WebAssembly module (embedded in
   the package, compiled the first time a CRS needs it, its calls synchronous, the bulk paths one call for all their points), the
   native command line `apps/tools` before the map. The geoid's grids are described by a manifest read when the crate is
   built. _Why_: one source of truth per domain, kept by people who need not know the engine
@@ -470,7 +469,7 @@ it is today, where it goes, and why.
   against PROJ (`isard proj-check`, [#497](https://github.com/IGNF/isard/issues/497)).
 - **The engine's I/O behind ports** ([#500](https://github.com/IGNF/isard/issues/500)), _done_. What the engine asks
   of its host (the clock, the tasks, the warnings, the network, the decoded images) goes through
-  `isard_engine::host`, the browser's and a native app's implementations behind it; `renderers/wgpu` built natively
+  `isard_system::platform` and `isard_layers::xyz::host`, the browser's and a native app's implementations behind them; `renderers/wgpu` built natively
   (wgpu's Vulkan, Metal, DirectX 12), the native scenes drawn headless in its tests, the native app (`apps/native`)
   its first native host. _Why_: the engine tested without a
   browser and usable from a native host, the web modules within their size budgets and their pictures unchanged.

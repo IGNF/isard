@@ -31,6 +31,7 @@ use isard_layers::vector_tiles::mvt;
 use isard_layers::vector_tiles::packed::Packed;
 use isard_layers::vector_tiles::pick::PickedFeature;
 use isard_layers::vector_tiles::source::{REFINE_PIXELS, VectorTileSource};
+use isard_layers::xyz::host::RasterHost;
 use isard_map::camera::View;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
 use isard_map::camera::tiles::{key_tile, tile_key};
@@ -240,7 +241,7 @@ pub trait VectorTileMap {
     fn vector_feature(&mut self, id: u32, feature: (u32, u32)) -> Result<Option<(usize, PickedFeature)>, mvt::Error>;
 }
 
-impl<L: Layer + ?Sized, C> VectorTileMap for Map<L, C> {
+impl<L: Layer + ?Sized, H: RasterHost, C> VectorTileMap for Map<L, H, C> {
     type Layer = L;
 
     fn add_vector_tiles(&mut self, layer: Box<L>) -> u32 {
@@ -381,7 +382,7 @@ impl<L: Layer + ?Sized, C> VectorTileMap for Map<L, C> {
     }
 }
 
-impl<L: Layer + ?Sized, C> Map<L, C> {
+impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
     /// The frame's last step for the vector tiles: hands the work of the last frames to each vector tile layer's
     /// tasks (`VectorTileTasks::dispatch`); the tasks of the layers removed go with them
     pub fn dispatch_vector_tile_tasks(&mut self) {
@@ -427,7 +428,7 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
             let arrived = output.and_then(|packed| self.vector_tile_arrived(id, node, packed, Vec::new()));
 
             if let Err(error) = arrived {
-                crate::host::warn(&format!("isard: a vector tile not prepared: {error}"));
+                isard_system::platform::warn(&format!("isard: a vector tile not prepared: {error}"));
                 self.vector_tile_failed(id, node, now);
             }
         }
@@ -630,10 +631,10 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
                 }
             }
             Ok(Installed::Dropped) => {}
-            Ok(Installed::Again) => self.vector_tile_failed(id, node, crate::host::now()),
+            Ok(Installed::Again) => self.vector_tile_failed(id, node, isard_system::platform::now()),
             Err(error) => {
-                crate::host::warn(&format!("isard: a vector tile not drawn: {error}"));
-                self.vector_tile_failed(id, node, crate::host::now());
+                isard_system::platform::warn(&format!("isard: a vector tile not drawn: {error}"));
+                self.vector_tile_failed(id, node, isard_system::platform::now());
             }
         }
 
@@ -690,7 +691,7 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
         let mut joined = Vec::new();
         // The style layers' zoom ranges are judged by the map's zoom, not by their tiles'
         let zoom = self.nav.camera.zoom;
-        let now = crate::host::now();
+        let now = isard_system::platform::now();
 
         for (&id, labels) in &mut self.vector_labels {
             let (Some(symbols), Some(layer), Some(stream), Some(tasks)) = (

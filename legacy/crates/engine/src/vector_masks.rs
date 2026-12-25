@@ -1,10 +1,10 @@
-//! The masks of raster layers made of a vector tile layer's polygons (`RasterSource::set_data_mask` naming such a
+//! The masks of raster layers made of a vector tile layer's polygons (`RasterLayer::set_data_mask` naming such a
 //! layer): the polygons are drawn into pages of their own, one for each page of the ground a raster layer they cut is
 //! drawn into, and the raster layer is cut by these pages' alpha as by another raster layer's tiles
 //! (`isard_graphic_engine::renderer::draping::MaskPages`).
 //!
 //! Such a vector layer shows nothing itself: it is at the bottom of the stack, its pages drawn before everything else in
-//! the frame. The pages wanted are those the raster layer asked for in the frame before (`RasterSource::mask_asked`):
+//! the frame. The pages wanted are those the raster layer asked for in the frame before (`RasterLayer::mask_asked`):
 //! a page of the ground new in a frame reads the mask of its nearest ancestor, its own in the next.
 
 use crate::map::{FrameHooks, LayerSlots, Layers, Map, Step, data_masked};
@@ -12,6 +12,7 @@ use glam::DVec2;
 use isard_graphic_engine::renderer::draping::MaskPages;
 use isard_graphic_engine::renderer::ground::OVERLAID_SIDE;
 use isard_graphic_engine::renderer::pages::{Tile, bounds};
+use isard_layers::xyz::host::RasterHost;
 use isard_map::map::layer::Layer;
 use isard_rhi::memory::Gpu;
 use isard_scene::cartography::vectors::VectorLayer;
@@ -28,7 +29,7 @@ pub(crate) struct VectorMasks {
 impl VectorMasks {
     /// Whether a raster layer was drawn into a page its mask was not asked over: the mask's page is drawn in the next
     /// frame
-    pub fn late<L: Layer + ?Sized, C>(&self, layers: &Layers<L, C>) -> bool {
+    pub fn late<L: Layer + ?Sized, H: RasterHost, C>(&self, layers: &Layers<L, H, C>) -> bool {
         self.drawn.iter().any(|(id, tiles)| {
             asked_of(layers, *id)
                 .iter()
@@ -38,12 +39,12 @@ impl VectorMasks {
 }
 
 /// Whether layer `id` is a vector tile layer: as a mask, its polygons cut
-pub(crate) fn is_vector_mask<L: Layer + ?Sized, C>(layers: &Layers<L, C>, id: u32) -> bool {
+pub(crate) fn is_vector_mask<L: Layer + ?Sized, H: RasterHost, C>(layers: &Layers<L, H, C>, id: u32) -> bool {
     layers.scene_layer::<VectorLayer>(id).is_some()
 }
 
 /// The tiles of the pages the raster layers cut by layer `mask` were drawn into last, in order, each once
-fn asked_of<L: Layer + ?Sized, C>(layers: &Layers<L, C>, mask: u32) -> Vec<Tile> {
+fn asked_of<L: Layer + ?Sized, H: RasterHost, C>(layers: &Layers<L, H, C>, mask: u32) -> Vec<Tile> {
     let mut tiles: Vec<Tile> = data_masked(layers)
         .into_iter()
         .filter(|&(_, by)| by == mask)
@@ -57,7 +58,7 @@ fn asked_of<L: Layer + ?Sized, C>(layers: &Layers<L, C>, mask: u32) -> Vec<Tile>
     tiles
 }
 
-impl<L: Layer + ?Sized, C> Map<L, C> {
+impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
     /// Draws the polygons of each vector layer that cuts a raster layer into their pages, their steps the first of the
     /// frame, and gives the pages to the raster layers they cut. These vector layers are moved to the bottom of
     /// `layers`. No page is drawn where a vector tile is still to come: the raster layer waits there, rather than show
@@ -65,8 +66,8 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
     pub(crate) fn draw_vector_masks(
         &mut self,
         memory: &dyn Gpu,
-        layers: &mut Layers<L, C>,
-        hooks: &mut impl FrameHooks<L, C>,
+        layers: &mut Layers<L, H, C>,
+        hooks: &mut impl FrameHooks<L, H, C>,
         steps: &mut Vec<Step>,
     ) -> VectorMasks {
         let mut ids: Vec<u32> = data_masked(layers)

@@ -117,3 +117,39 @@ macro_rules! delegate_state {
         }
     };
 }
+
+/// The engine's side of a layer loading its own data: its clock, its console, a frame asked for now or later (`redraw`)
+pub struct EngineHost {
+    /// Asks for a frame
+    pub redraw: std::rc::Rc<dyn Fn()>,
+}
+
+impl isard_map::map::host::LayerHost for EngineHost {
+    fn now(&self) -> f64 {
+        isard_system::platform::now()
+    }
+
+    fn redraw(&self) {
+        (self.redraw)();
+    }
+
+    fn redraw_at(&self, at: f64) {
+        let redraw = self.redraw.clone();
+        let delay = at - isard_system::platform::now();
+
+        isard_system::platform::spawn(async move {
+            if delay > 0.0 {
+                isard_system::platform::sleep(delay).await;
+            }
+            redraw();
+        });
+    }
+
+    fn error(&self, message: &str) {
+        isard_system::platform::error(message);
+    }
+
+    fn warn(&self, message: &str) {
+        isard_system::platform::warn(message);
+    }
+}

@@ -265,7 +265,7 @@ pub fn loaded_style<'a>(http: &Shared, style: &'a OnceLock<Option<LoadedStyle>>)
             let url = basemap_style(BASEMAP)?;
 
             block_on(load_style(http, &NoArchives, StyleInput::Url(&url)))
-                .inspect_err(|error| isard_wgpu::host::warn(&format!("the basemap: {url}: {error}")))
+                .inspect_err(|error| isard_system::platform::warn(&format!("the basemap: {url}: {error}")))
                 .ok()
         })
         .as_ref()

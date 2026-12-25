@@ -3,7 +3,7 @@
 pub use crate::engine::{FramePass, PassTimes};
 use crate::render::Shared;
 use crate::render::draw::{self, Encoder};
-use crate::render::layers::raster::{RasterPass, RasterSource};
+use crate::render::layers::raster::{RasterLayer, RasterPass};
 use crate::render::shared::grid::Grid;
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Resources};
 use isard_graphic_engine::renderer::encode::StencilUse;
@@ -46,7 +46,7 @@ pub struct Frame<'a> {
     /// The sun's view (its shadow map's), with a sun or a night (`setSun`): what casts a shadow seen
     pub sun: Option<&'a View>,
     /// The relief: its elevation source and vertical exaggeration; None on flat ground
-    pub relief: Option<(&'a RasterSource, f32)>,
+    pub relief: Option<(&'a RasterLayer, f32)>,
     /// What the layers over the ground share
     pub shared: &'a Shared,
     /// The glyph and icon atlases of the symbol layers and patterns
@@ -68,7 +68,7 @@ pub struct Frame<'a> {
     /// When the frame's uploads to the GPU stop (ms, `host::now`'s clock; `Map::uploads_until`)
     pub uploads_until: f64,
     /// The raster layer draped on this layer (`Layer::drape`), when it is on the map
-    pub drape: Option<&'a RasterSource>,
+    pub drape: Option<&'a RasterLayer>,
     /// How dark the night is (0 to 1: the layers' lights, `Layer::encode_lights`)
     pub night: f32,
     /// The solid scene's depth from the camera in a color (`engine::scene`), when a layer asks for it or the sun's
@@ -114,11 +114,11 @@ impl Frame<'_> {
             relief: self
                 .relief
                 .and_then(|(source, exaggeration)| isard_engine::map::frame_relief(source, exaggeration)),
-            drape: self.drape.map(RasterSource::pages),
+            drape: self.drape.map(RasterLayer::pages),
             night: self.night,
             canvas: self.canvas,
             effect_ids: self.effect_ids,
-            now: crate::host::now(),
+            now: isard_system::platform::now(),
             float_targets: self.shared.float_targets,
             images: isard_graphic_engine::renderer::frame::FrameImages {
                 icons: self.atlases.icons.bound(),

@@ -1,14 +1,11 @@
-//! isard's engine without a GPU: what both renderers drive (`isard-wgpu`, `isard-metal`), being filled step by step
-//! (#538). For now its host: `isard_system`'s clock, tasks and warnings, and a raster source's requests and decoded images in
-//! a browser (`host::web`) and natively (`host::native`), a renderer copying an image into its textures its own way; how a host
-//! holds the map's layers (`layer`: the contract is `isard_map::map::layer::Layer`, the budgets
-//! `isard_graphic_engine::streaming::budgets`); the vector tiles streamed over the tree of their source (`vector_tiles`).
+//! isard's engine without a GPU: what both renderers drive (`isard-wgpu`, `isard-metal`), being emptied step by step
+//! (#538). What is left: the map's layers and its frame's steps (`map`), how a host holds the map's layers (`layer`: the contract is
+//! `isard_map::map::layer::Layer`, the budgets `isard_graphic_engine::streaming::budgets`), the vector tiles streamed
+//! over the tree of their source (`vector_tiles`).
 
 pub mod api;
-pub mod host;
 pub mod layer;
 pub mod map;
 pub mod point_clouds;
-pub mod raster;
 mod vector_masks;
 pub mod vector_tiles;

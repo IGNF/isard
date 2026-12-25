@@ -19,7 +19,7 @@
 //! fewer requests than `MAX_REQUESTS` with `max_requests`.
 //!
 //! What a source may ask besides the defaults is its `Policy`, each part off by default (the rasters set them all,
-//! `isard_scene::raster`):
+//! `isard_layers::xyz::tiles`):
 //! - the loaded descendants of a node still loading stand in for it where they tile it whole, or where no ancestor is
 //!   loaded (`replacing_levels`, `REPLACING_LEVELS` for the rasters: MapLibre's `_retainLoadedChildren`), its nearest
 //!   loaded ancestor first otherwise, as Cesium and the former raster cache; without it, those drawn before inside it

@@ -1102,7 +1102,6 @@ dependencies = [
  "criterion",
  "futures-util",
  "glam",
- "image",
  "isard-analysis",
  "isard-data",
  "isard-geodesy",
@@ -1164,6 +1163,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "glam",
+ "image",
  "image-webp",
  "isard-analysis",
  "isard-data",
@@ -1338,6 +1338,7 @@ name = "isard-wgpu"
 version = "2.38.1"
 dependencies = [
  "bytemuck",
+ "futures-util",
  "glam",
  "isard-analysis",
  "isard-data",

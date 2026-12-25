@@ -5,14 +5,15 @@
 
 use super::timing::{self, Part};
 use super::{Engine, Slot, scene};
-use crate::host::DecodedImage;
 use crate::layer::{Encode, Frame, Layer};
+use crate::render::layers::raster::RasterLayer;
 use crate::render::layers::raster::SourceCaps;
-use crate::render::layers::raster::{DrawContext, RasterSource, UNCLIPPED};
 use crate::render::shared::view::write_as;
 use isard_graphic_engine::renderer::encode::StencilUse;
 use isard_graphic_engine::renderer::graph::{Id, ORDER};
 use isard_graphic_engine::streaming::budgets::Memory;
+use isard_layers::xyz::host::DecodedImage;
+use isard_layers::xyz::layer::{DrawContext, UNCLIPPED};
 use isard_rhi::encode::Commands as _;
 use isard_rhi::wgpu::encode::WgpuCommands;
 
@@ -46,7 +47,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
         }
         self.poll_probe();
         // The vector tiles and model files the native threads finished (the page hands its workers' over itself)
-        self.map.take_vector_tile_results(crate::host::now());
+        self.map.take_vector_tile_results(isard_system::platform::now());
         // What the point clouds' tasks gave, taken in by their layers (the page hands its workers' over itself)
         self.map.receive_point_clouds();
         #[cfg(not(target_arch = "wasm32"))]
@@ -56,11 +57,11 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
     fn apply_changes(&mut self) {
         self.map.frame += 1;
         // The flight under way at the frame's time: a frame asked for while it goes on
-        if self.map.nav.advance_flight(crate::host::now()) {
+        if self.map.nav.advance_flight(isard_system::platform::now()) {
             (self.redraw)();
         }
         // The user's controls that go on by themselves: the wheel's eased zoom, the inertia, the street-level flight
-        self.step_controls(crate::host::now());
+        self.step_controls(isard_system::platform::now());
         // After the probes' answers: the top round the eye as fresh as it is
         self.follow_camera();
         self.map.nav.update_views();
@@ -76,7 +77,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
     }
 
     fn now(&self) -> f64 {
-        crate::host::now()
+        isard_system::platform::now()
     }
 
     fn start_uploads(&mut self) -> f64 {
@@ -100,7 +101,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
         self.map.atlases.upload(&shared.memory)?;
         // The vector tiles' labels, joined again when their tiles drawn changed
         if let Err(error) = self.map.show_vector_tile_labels(&shared.memory) {
-            crate::host::warn(&format!("isard: the vector tiles' labels not shown: {error}"));
+            isard_system::platform::warn(&format!("isard: the vector tiles' labels not shown: {error}"));
         }
 
         let view = self.map.nav.view.clone();
@@ -136,7 +137,7 @@ impl Engine {
     /// Draws a frame: the backdrop, the ground; returns true while tiles are still loading (a new frame will be asked
     /// through `redraw`)
     pub fn render(&mut self) -> bool {
-        self.advance_flows(crate::host::now());
+        self.advance_flows(isard_system::platform::now());
 
         let next = isard_graphic_engine::renderer::frame::frame(self, ())
             .unwrap_or_else(|e| unreachable!("wgpu reports its errors itself: {e}"));
@@ -293,8 +294,8 @@ impl Engine {
         let (cell, redraw) = (self.vector_wake.clone(), self.redraw.clone());
 
         cell.set(at);
-        crate::host::spawn(async move {
-            crate::host::sleep(at - crate::host::now()).await;
+        isard_system::platform::spawn(async move {
+            isard_system::platform::sleep(at - isard_system::platform::now()).await;
             if cell.get() <= at {
                 cell.set(f64::INFINITY);
             }
@@ -340,7 +341,11 @@ impl Engine {
     fn place_labels(
         &mut self,
         map: &Map,
-        layers: &mut isard_engine::map::Layers<dyn Layer, crate::render::layers::raster::caps::Caps>,
+        layers: &mut isard_engine::map::Layers<
+            dyn Layer,
+            crate::host::Platform,
+            crate::render::layers::raster::caps::Caps,
+        >,
         (ctx, placing): (&DrawContext, Placing),
     ) {
         use isard_engine::map::LayerSlots as _;
@@ -356,7 +361,7 @@ impl Engine {
             relief,
             (ctx.now, ctx.moving),
             placing,
-            &crate::host::now,
+            &isard_system::platform::now,
         ) {
             (self.redraw)();
         }
@@ -1514,7 +1519,7 @@ fn ground_list(walked: &[Walked], draw: usize) -> Option<&isard_graphic_engine::
 }
 
 /// The map's engine of this frame (`Map`)
-type Map = isard_engine::map::Map<dyn Layer, crate::render::layers::raster::caps::Caps>;
+type Map = isard_engine::map::Map<dyn Layer, crate::host::Platform, crate::render::layers::raster::caps::Caps>;
 
 /// What the map's preparation asks of the engine (`isard_engine::map::FrameHooks`): the labels placed, a layer prepared
 /// with the engine's frame, a raster source's polar caps, the columns of the swipe, the atmosphere's fog
@@ -1524,23 +1529,29 @@ struct Hooks<'a, 'b> {
     placing: Placing,
 }
 
-impl isard_engine::map::FrameHooks<dyn Layer, crate::render::layers::raster::caps::Caps> for Hooks<'_, '_> {
+impl isard_engine::map::FrameHooks<dyn Layer, crate::host::Platform, crate::render::layers::raster::caps::Caps>
+    for Hooks<'_, '_>
+{
     fn place_labels(
         &mut self,
         map: &Map,
-        layers: &mut isard_engine::map::Layers<dyn Layer, crate::render::layers::raster::caps::Caps>,
+        layers: &mut isard_engine::map::Layers<
+            dyn Layer,
+            crate::host::Platform,
+            crate::render::layers::raster::caps::Caps,
+        >,
     ) {
         self.engine.place_labels(map, layers, (self.ctx, self.placing));
     }
 
-    fn prepare_layer(&mut self, map: &Map, layer: &mut dyn Layer, drape: Option<&RasterSource>) -> bool {
+    fn prepare_layer(&mut self, map: &Map, layer: &mut dyn Layer, drape: Option<&RasterLayer>) -> bool {
         layer.prepare(&Frame {
             drape,
             ..self.engine.frame_state(map, self.ctx)
         })
     }
 
-    fn prepare_source(&mut self, source: &mut RasterSource) {
+    fn prepare_source(&mut self, source: &mut RasterLayer) {
         source.prepare_caps(&self.engine.shared.memory, self.ctx);
     }
 
@@ -1586,8 +1597,8 @@ impl Engine {
             Ok(Due::Later(ms)) => {
                 let redraw = self.redraw.clone();
 
-                crate::host::spawn(async move {
-                    crate::host::sleep(ms).await;
+                isard_system::platform::spawn(async move {
+                    isard_system::platform::sleep(ms).await;
                     redraw();
                 });
             }

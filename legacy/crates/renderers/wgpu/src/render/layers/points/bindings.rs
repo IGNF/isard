@@ -207,7 +207,7 @@ fn page_files(files: js_sys::Function) -> isard_layers::lidar::layer::OwnFiles {
             &options.into(),
         );
 
-        crate::host::spawn(async move {
+        isard_system::platform::spawn(async move {
             let found = async {
                 let promise: js_sys::Promise = called
                     .map_err(|e| format!("{e:?}"))?

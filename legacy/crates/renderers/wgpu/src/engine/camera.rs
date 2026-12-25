@@ -112,7 +112,7 @@ impl Engine {
 
         self.map.nav.drag(
             (&ground, &probes),
-            crate::host::now(),
+            isard_system::platform::now(),
             DVec2::new(x0, y0),
             DVec2::new(x1, y1),
         );
@@ -121,7 +121,7 @@ impl Engine {
     /// The drag released at a screen point: the pan kept going at its last speed (inertia), slowing down at each
     /// frame; whether it goes on
     pub fn release(&mut self, x: f64, y: f64) -> bool {
-        let going = self.map.nav.release(crate::host::now(), DVec2::new(x, y));
+        let going = self.map.nav.release(isard_system::platform::now(), DVec2::new(x, y));
 
         if going {
             (self.redraw)();
@@ -199,7 +199,7 @@ impl Engine {
 
         self.map
             .nav
-            .key((&ground, &probes), key, (shift, reduced), crate::host::now());
+            .key((&ground, &probes), key, (shift, reduced), isard_system::platform::now());
         (self.redraw)();
         true
     }
@@ -281,7 +281,7 @@ impl Engine {
 
     /// The time of this frame (ms) and whether the camera changed less than `MOVING_MS` ago, for the foveated loading
     pub(super) fn camera_motion(&mut self) -> (f64, bool) {
-        let now = crate::host::now();
+        let now = isard_system::platform::now();
 
         (now, self.map.nav.moving(now))
     }
@@ -544,7 +544,7 @@ impl Engine {
 
     /// Moves the camera to `pose` as `movement` says, from now: at once, or a flight advanced at each frame
     pub fn move_to(&mut self, pose: Pose, movement: Movement) {
-        self.map.nav.move_to(pose, movement, crate::host::now());
+        self.map.nav.move_to(pose, movement, isard_system::platform::now());
         (self.redraw)();
     }
 }

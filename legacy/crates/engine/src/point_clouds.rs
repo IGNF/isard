@@ -8,11 +8,12 @@ use crate::map::LayerSlots as _;
 pub use isard_layers::lidar::layer::{
     FilesSource, Inverse, Loading, OwnFiles, PointCloudCrs, PointCloudInfo, PointCloudLayer, PointCloudStats, Resolve,
 };
+use isard_layers::xyz::host::RasterHost;
 use isard_map::map::layer::Layer;
 use isard_rhi::memory::Gpu;
 use std::rc::Rc;
 
-impl<L: Layer + ?Sized, C> crate::map::Map<L, C> {
+impl<L: Layer + ?Sized, H: RasterHost, C> crate::map::Map<L, H, C> {
     /// Adds the point cloud of the file at `url` (none: its files set later) over the map's other layers, drawn through
     /// `gpu`, its files' CRS as `crs` resolves them and says of their altitudes, loaded by the map's point cloud tasks
     /// (`redraw` called when something arrives), held as its host holds its layers (`hold`); returns its id. Every backend adds its layers so: wgpu's
@@ -29,7 +30,7 @@ impl<L: Layer + ?Sized, C> crate::map::Map<L, C> {
         redraw: &Rc<dyn Fn()>,
         hold: fn(PointCloudLayer) -> Box<L>,
     ) -> Result<u32, String> {
-        let host = Rc::new(crate::host::EngineHost { redraw: redraw.clone() });
+        let host = Rc::new(crate::layer::EngineHost { redraw: redraw.clone() });
         let layer = PointCloudLayer::new(gpu, url, crs, self.point_cloud_tasks.clone(), host)?;
 
         Ok(self.layers.add(crate::map::Slot::Layer(hold(layer))))

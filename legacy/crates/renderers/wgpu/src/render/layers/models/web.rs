@@ -19,7 +19,7 @@ pub(super) async fn decode_image(bytes: &[u8], mime: &str) -> Option<Box<dyn Mes
     isard_system::web::images::Images::new(None, None)
         .decode(blob, DecodeSize::Own)
         .await
-        .inspect_err(|e| crate::host::warn(&format!("a model's image: {e}")))
+        .inspect_err(|e| isard_system::platform::warn(&format!("a model's image: {e}")))
         .ok()
         .map(|decoded| Box::new(PreparedImage(decoded.image.into())) as _)
 }

@@ -1,50 +1,22 @@
-//! What the legacy engine still asks of its host. The time, the tasks of the frame's thread and the console are
-//! `isard_system`'s (its `Clock` port, `native::local`, `web::console`, `native::console`), called here for the
-//! platform the crate is built for (`now`, `sleep`, `spawn`, `warn`, `error`). What is left here is a raster source's
-//! (`Host`), which goes with it to `isard_layers::xyz`: the raster tiles a request brings (`fetch_encoded_image`,
-//! decoded by `isard_system`'s `ImageDecode` port through `decode_image` and `decode_pixels`; `fetch_bytes`), the
-//! tiles an application draws itself (`TileLoader`), a raster's grid as it gives it (`SourceGrid`), the images copied
-//! into textures (`Image`).
+//! What loading a raster's tiles asks of the application holding the map (`RasterHost`): the tiles a request brings
+//! (`fetch_encoded_image`, decoded by `isard_system`'s `ImageDecode` port through `decode_image` and
+//! `decode_pixels`; `fetch_bytes`), the tiles an application draws itself (`DrawsTiles`), a raster's grid as it gives
+//! it (`GivesGrid`), the images copied into textures (`DecodedImage`), its clock, its tasks on the frame's thread and
+//! its console. A request's timeouts are here too (`give_up_after`, `with_timeouts`).
 //!
-//! `Host` is implemented by each host, the host chosen when the crate is built: the browser in WebAssembly (`web`),
-//! the native one elsewhere (`native`). Calls go straight to it (`Platform`), nothing dynamic on a frame's paths nor
-//! in the module.
+//! Each host implements `RasterHost` once: the browser in the page's engine, the native one in `super::native`. A
+//! raster is generic over it, so that calls go straight to the host: nothing dynamic on a frame's paths nor for a
+//! tile.
 
+use super::grid::GridSource;
 use isard_map::camera::tiles::TileId;
-use isard_system::Clock;
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::Duration;
 
-#[cfg(not(target_arch = "wasm32"))]
-pub mod native;
-#[cfg(target_arch = "wasm32")]
-pub mod web;
-
-/// The host the crate is built for
-#[cfg(not(target_arch = "wasm32"))]
-pub type Platform = native::Native;
-/// The host the crate is built for
-#[cfg(target_arch = "wasm32")]
-pub type Platform = web::Browser;
-
-/// A decoded image of the host
-pub type Image = <Platform as Host>::Image;
-/// The abort of a host's request
-pub type Abort = <Platform as Host>::Abort;
-/// The tiles an application draws itself
-pub type TileLoader = <Platform as Host>::TileLoader;
-/// A raster's grid as the application gives it (`addRaster`'s `grid`)
-pub type SourceGrid = <Platform as Host>::SourceGrid;
-/// What reads a decoded image's edges off the page's main thread
-pub type Decoders = <Platform as Host>::Decoders;
-
-/// An export's error: a JavaScript value in a browser, thrown to the page; a message natively
-#[cfg(target_arch = "wasm32")]
-pub type Error = wasm_bindgen::JsValue;
-/// An export's error: a JavaScript value in a browser, thrown to the page; a message natively
-#[cfg(not(target_arch = "wasm32"))]
-pub type Error = String;
+/// Age past which a request its server has not answered is given up as hung (ms): aborted and counted a failure
+pub const ANSWER_TIMEOUT_MS: f64 = super::download::ANSWER_TIMEOUT.as_millis() as f64;
+/// Age past which a request answered is given up all the same (ms): a slow link brings a tile's body slowly, not never
+pub const BODY_TIMEOUT_MS: f64 = super::download::BODY_TIMEOUT.as_millis() as f64;
 
 /// Why a tile could not be had
 #[derive(Clone, Copy)]
@@ -58,11 +30,11 @@ pub enum Fetch {
 }
 
 /// A raster tile's request
-pub struct TileRequest<'a> {
+pub struct TileRequest<'a, A> {
     /// The tile's URL
     pub url: &'a str,
     /// Its abort
-    pub abort: &'a Abort,
+    pub abort: &'a A,
     /// Set once its server answered (its body may still be on the way): a request answered is given more time
     pub responded: &'a Cell<bool>,
     /// Past the HTTP cache: a tile that failed before (the cache may hold the error)
@@ -72,7 +44,7 @@ pub struct TileRequest<'a> {
 }
 
 /// What a raster source asks of its host
-pub trait Host {
+pub trait RasterHost: Sized + 'static {
     /// A decoded image, straight alpha
     type Image: DecodedImage;
     /// An encoded image (a raster tile's answer), where the host holds it: the browser's `Blob`, bytes natively
@@ -83,7 +55,7 @@ pub trait Host {
     type TileLoader: DrawsTiles<Self::Image, Self::Abort>;
     /// A raster's grid as the application gives it (`addRaster`'s `grid`): the page's description in a browser, its
     /// CRS the page's geodesy module; the engine's own natively
-    type SourceGrid: GivesGrid;
+    type SourceGrid: GivesGrid<Self>;
     /// What reads a decoded image's edges off the page's main thread: the page's decoding workers in a browser
     /// (`setTileLoader`'s pool, none without workers); nothing natively, the decoded pixels at hand
     type Decoders: Clone + Default + 'static;
@@ -91,7 +63,7 @@ pub trait Host {
     /// A raster tile's encoded image, its server's answer. An answer of one of the source's `blank` tiles (byte
     /// length, FNV-1a 64: `is_blank`) is no tile
     fn fetch_encoded_image(
-        request: &TileRequest,
+        request: &TileRequest<'_, Self::Abort>,
         blank: &[(u32, u64)],
     ) -> impl Future<Output = Result<Self::Encoded, Fetch>>;
 
@@ -125,18 +97,32 @@ pub trait Host {
     ) -> impl Future<Output = Result<Vec<u8>, Fetch>>;
 
     /// A body in the module's memory: a relief's raw grid of altitudes, a DTED cell
-    fn fetch_bytes(request: &TileRequest) -> impl Future<Output = Result<Vec<u8>, Fetch>>;
+    fn fetch_bytes(request: &TileRequest<'_, Self::Abort>) -> impl Future<Output = Result<Vec<u8>, Fetch>>;
 
     /// The tile of a Cloud-Optimized `GeoTIFF` at the request's URL (`cog://<file>/<level>/<column>/<row>`) as an
     /// image of its pixels within the file's image, one sample colored by `colors` (else grey): read and decoded by
     /// `isard_layers::xyz::cog`, in the page's workers in a browser
     fn cog_image(
-        request: &TileRequest,
-        colors: Option<&isard_layers::xyz::cog::Colors>,
+        request: &TileRequest<'_, Self::Abort>,
+        colors: Option<&super::cog::Colors>,
     ) -> impl Future<Output = Result<Self::Image, Fetch>>;
 
     /// The values of the same tile (its first sample, NaN where there is no data) and their width and height
-    fn cog_values(request: &TileRequest) -> impl Future<Output = Result<(Vec<f32>, (u32, u32)), Fetch>>;
+    fn cog_values(
+        request: &TileRequest<'_, Self::Abort>,
+    ) -> impl Future<Output = Result<(Vec<f32>, (u32, u32)), Fetch>>;
+
+    /// Milliseconds on a monotonic, sub-millisecond clock: for time budgets within a frame, the tiles' ages, the fades
+    fn now() -> f64;
+
+    /// Resolves after `ms` milliseconds (at once for a time that is not one)
+    fn sleep(ms: f64) -> impl Future<Output = ()>;
+
+    /// Runs a task to its end, on the frame's thread
+    fn spawn(task: impl Future<Output = ()> + 'static);
+
+    /// Says a warning in the application's console
+    fn warn(message: &str);
 }
 
 /// A decoded image of the host, copied into textures
@@ -164,7 +150,7 @@ pub trait Aborts: Clone + 'static {
 }
 
 /// A decoded source image of a mosaic, shared by the mosaics of neighbouring tiles and by the cache of its grid
-/// (`crate::raster::Grid`): closed when the last of them lets it go
+/// (`super::grid::Grid`): closed when the last of them lets it go
 pub struct SourceImage<I: DecodedImage>(pub I);
 
 impl<I: DecodedImage> Drop for SourceImage<I> {
@@ -216,98 +202,63 @@ pub trait DrawsTiles<I: DecodedImage, A>: Clone + PartialEq + 'static {
     fn heights(&self, tile: TileId, abort: &A) -> impl Future<Output = Result<Vec<f32>, Fetch>>;
 }
 
-/// Gives a raster's grid to plan its tiles from (`crate::raster::Grid`)
-pub trait GivesGrid {
+/// Gives a raster's grid to plan its tiles from (`super::grid::Grid`)
+pub trait GivesGrid<H: RasterHost> {
     /// The grid, or what reads it from the raster's file; none where the application's description cannot be read
     /// (said on the console)
-    fn grid(self) -> Option<crate::raster::GridSource>;
+    fn grid(self) -> Option<GridSource<H>>;
 }
 
-/// The clock of the platform the crate is built for, on the frame's thread
-#[cfg(target_arch = "wasm32")]
-const fn clock() -> isard_system::web::Browser {
-    isard_system::web::Browser::new(None)
+/// A flag a request's tasks share
+pub type Flag = Rc<Cell<bool>>;
+
+/// Gives up a request after `ms` (aborted, `timed_out` set) unless it is `done` by then, or, for the answer's timeout,
+/// its server `responded`
+pub fn give_up_after<H: RasterHost>(
+    ms: f64,
+    abort: &H::Abort,
+    (responded, done, timed_out): (Option<&Flag>, &Flag, &Flag),
+) {
+    let (abort, responded, done, timed_out) = (abort.clone(), responded.cloned(), done.clone(), timed_out.clone());
+
+    H::spawn(async move {
+        H::sleep(ms).await;
+        if !done.get() && !responded.is_some_and(|r| r.get()) {
+            timed_out.set(true);
+            abort.abort();
+        }
+    });
 }
 
-/// The clock of the platform the crate is built for, on the frame's thread
-#[cfg(not(target_arch = "wasm32"))]
-const fn clock() -> isard_system::native::local::Local {
-    isard_system::native::local::Local
-}
+/// What `load` gives for a request of `url` of its own (not a tile's: several wait for it), given up past a tile's
+/// timeouts
+///
+/// # Errors
+///
+/// What `load` fails with, or `Fetch::Transient` when no request can start
+pub async fn with_timeouts<H: RasterHost, T>(
+    url: &str,
+    reload: bool,
+    urgent: bool,
+    load: impl AsyncFnOnce(&TileRequest<'_, H::Abort>) -> Result<T, Fetch>,
+) -> Result<T, Fetch> {
+    let abort = H::Abort::start().ok_or(Fetch::Transient)?;
+    let (responded, done, timed_out) = (Rc::default(), Rc::default(), Rc::default());
 
-/// Milliseconds on a monotonic, sub-millisecond clock: for time budgets within a frame, the tiles' ages, the fades
-#[must_use]
-pub fn now() -> f64 {
-    clock().now()
-}
+    give_up_after::<H>(ANSWER_TIMEOUT_MS, &abort, (Some(&responded), &done, &timed_out));
+    give_up_after::<H>(BODY_TIMEOUT_MS, &abort, (None, &done, &timed_out));
+    let request = TileRequest {
+        url,
+        abort: &abort,
+        responded: &responded,
+        reload,
+        urgent,
+    };
+    let loaded = load(&request).await;
 
-/// Resolves after `ms` milliseconds (at once for a time that is not one)
-pub async fn sleep(ms: f64) {
-    let duration = Duration::try_from_secs_f64(ms / 1000.0).unwrap_or_default();
+    done.set(true);
 
-    clock().sleep(duration).await;
-}
-
-/// Runs a task to its end, on this thread
-pub fn spawn(task: impl Future<Output = ()> + 'static) {
-    #[cfg(target_arch = "wasm32")]
-    wasm_bindgen_futures::spawn_local(task);
-    #[cfg(not(target_arch = "wasm32"))]
-    isard_system::native::local::spawn(task);
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-pub use isard_system::native::console::{error, warn};
-#[cfg(target_arch = "wasm32")]
-pub use isard_system::web::console::{error, warn};
-
-/// The engine's side of a layer loading its own data: its clock, its console, a frame asked for now or later (`redraw`)
-pub struct EngineHost {
-    /// Asks for a frame
-    pub redraw: Rc<dyn Fn()>,
-}
-
-impl isard_map::map::host::LayerHost for EngineHost {
-    fn now(&self) -> f64 {
-        now()
-    }
-
-    fn redraw(&self) {
-        (self.redraw)();
-    }
-
-    fn redraw_at(&self, at: f64) {
-        let redraw = self.redraw.clone();
-        let delay = at - now();
-
-        spawn(async move {
-            if delay > 0.0 {
-                sleep(delay).await;
-            }
-            redraw();
-        });
-    }
-
-    fn error(&self, message: &str) {
-        error(message);
-    }
-
-    fn warn(&self, message: &str) {
-        warn(message);
-    }
-}
-
-/// Whether a tile's body of `length` bytes may be one of a source's blank tiles (byte length, FNV-1a 64): its length
-/// checked first, free, its bytes read and hashed only when it matches (`is_blank`)
-#[must_use]
-pub fn may_be_blank(length: usize, blank: &[(u32, u64)]) -> bool {
-    blank.iter().any(|&(bytes, _)| bytes as usize == length)
-}
-
-/// Whether a tile's body is one of a source's blank tiles (a few kilobytes, a uniform image)
-#[must_use]
-pub fn is_blank(bytes: &[u8], blank: &[(u32, u64)]) -> bool {
-    may_be_blank(bytes.len(), blank) && blank.contains(&(bytes.len() as u32, isard_system::fnv1a(bytes)))
+    loaded
 }
 
 /// A tile's response status sorted as the `Fetch` port sorts it (`isard_system::ports::fetch::has_body`): missing

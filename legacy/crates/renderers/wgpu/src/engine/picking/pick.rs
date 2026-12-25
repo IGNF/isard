@@ -391,7 +391,7 @@ impl Engine {
 
         // A pass not drawn is told, the request then answered from the ground alone
         let read = read
-            .inspect_err(|e| crate::host::warn(&format!("isard: the picking pass: {e}")))
+            .inspect_err(|e| isard_system::platform::warn(&format!("isard: the picking pass: {e}")))
             .ok()?;
 
         self.shared.memory.encode_reads(&mut encoder);

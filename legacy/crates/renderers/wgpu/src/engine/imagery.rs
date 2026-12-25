@@ -7,7 +7,6 @@
 
 use crate::engine::Engine;
 use crate::engine::timing::{FrameParts, Part};
-use crate::host::DecodedImage;
 use crate::layer::{Encode, Frame, Layer};
 use crate::render::shared::view::{NO_CLIP, ViewGroup, write_as};
 use isard_engine::map::Slot;
@@ -18,6 +17,7 @@ use isard_graphic_engine::renderer::projections::projectors::SIDE;
 use isard_layers::imagery::klv;
 use isard_layers::imagery::layer::{ImageryFrame, NewPlace, PanoramaSet, SceneImage};
 use isard_layers::imagery::read::CameraCalibration;
+use isard_layers::xyz::host::DecodedImage;
 use isard_map::camera::View;
 use isard_map::camera::observer::Observer;
 use isard_rhi::memory::{Gpu as _, Image, Object, TargetFormat};
@@ -331,13 +331,14 @@ impl Engine {
     }
 }
 
-/// The export taking the host's image (`host::Image`): an `ImageBitmap` in a browser, decoded pixels natively
+/// The export taking the application's image (`host::GivenImage`): an `ImageBitmap` in a browser, decoded pixels natively
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 impl Engine {
     /// The image of camera `index` of the panorama set `id` shows (the images sharing the size of the first), which
     /// the engine takes (closes once copied)
     #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = setPanoramaImage))]
-    pub fn set_panorama_image(&mut self, id: u32, index: usize, image: crate::host::Image) {
+    pub fn set_panorama_image(&mut self, id: u32, index: usize, image: crate::host::GivenImage) {
+        let image = crate::host::Image::from(image);
         // The set found in the layers directly, the GPU's memory borrowed beside it
         let set = self.map.layers.iter_mut().find_map(|(i, slot)| match slot {
             Slot::Layer(layer) if i == id => (layer.as_mut() as &mut dyn Any).downcast_mut::<PanoramaSet>(),
@@ -356,7 +357,7 @@ impl Engine {
             Ok(false) => image.close(),
             Err(message) => {
                 image.close();
-                crate::host::warn(&format!("panorama image {index}: {message}"));
+                isard_system::platform::warn(&format!("panorama image {index}: {message}"));
             }
         }
     }
@@ -378,7 +379,7 @@ impl Engine {
             // A projector's angle of view up follows its image's width and height
             Ok(true) => self.place_projector(id, |_| {}),
             Ok(false) => (self.redraw)(),
-            Err(message) => crate::host::warn(&format!("projected image: {message}")),
+            Err(message) => isard_system::platform::warn(&format!("projected image: {message}")),
         }
     }
 }

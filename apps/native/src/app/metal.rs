@@ -17,10 +17,8 @@ use super::target::{MapTarget, Picked};
 use super::vectors::{BUILDINGS, LABELS, SharedStyle, VectorLayer};
 use isard_analysis::visibility::probe::{Probe, SIDE, Solid};
 use isard_analysis::visibility::viewshed::{Reach, relief_tiles};
-use isard_engine::host::EngineHost;
-use isard_engine::host::native::{Images, decode_images, set_images, set_network};
+use isard_engine::layer::EngineHost;
 use isard_engine::map::{FrameHooks, LayerSlots, Layers, Map, Slot, Step};
-use isard_engine::raster::{DrawContext, RasterOptions, RasterSource};
 use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due};
 use isard_graphic_engine::renderer::draw::Resources;
@@ -35,6 +33,7 @@ use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::backdrop::{self, Backdrop};
 use isard_layers::city::models::layer::HeldModels;
+use isard_layers::city::native::decode_images;
 use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
 use isard_layers::city::tiles3d::layer::{Tiles3dHost, Tiles3dLayer, Tiles3dOptions};
 use isard_layers::feature_layers::fills::FillLayer;
@@ -47,6 +46,8 @@ use isard_layers::labels::glyphs;
 use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::labels::placement::SymbolStyle;
 use isard_layers::maplibre_style::json::Json;
+use isard_layers::xyz::layer::{DrawContext, RasterLayer, RasterOptions};
+use isard_layers::xyz::native::{Images, Native, set_images, set_network};
 use isard_map::camera::Pose;
 use isard_map::camera::View as CameraView;
 use isard_map::camera::sunlight;
@@ -90,7 +91,7 @@ const SOURCE_TILES: usize = 64;
 use isard_layers::fields::layer::FlowLayer;
 use isard_layers::fields::street_wind::StreetWindLayer;
 
-type MetalMap = Map<dyn Layer, ()>;
+type MetalMap = Map<dyn Layer, Native, ()>;
 
 /// The map's view, basemap and cache, as the command line asks
 pub struct Options {
@@ -637,7 +638,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
 
     fn now(&self) -> f64 {
         // The clock of the map's upload budget (`Map::start_uploads`)
-        isard_engine::host::now()
+        isard_system::platform::now()
     }
 
     fn start_uploads(&mut self) -> f64 {
@@ -1462,7 +1463,7 @@ impl Drawing {
             // A pass not drawn is told, the request then answered from the ground alone (as on wgpu)
             let drawn = self
                 .draw_pick((steps, view), at, radius)
-                .inspect_err(|e| isard_engine::host::warn(&format!("isard-native: the picking pass: {e}")))
+                .inspect_err(|e| isard_system::platform::warn(&format!("isard-native: the picking pass: {e}")))
                 .ok()
                 .flatten();
             let ground = self
@@ -1602,8 +1603,8 @@ struct Hooks<'a> {
     moving: bool,
 }
 
-impl FrameHooks<dyn Layer, ()> for Hooks<'_> {
-    fn place_labels(&mut self, map: &MetalMap, layers: &mut Layers<dyn Layer, ()>) {
+impl FrameHooks<dyn Layer, Native, ()> for Hooks<'_> {
+    fn place_labels(&mut self, map: &MetalMap, layers: &mut Layers<dyn Layer, Native, ()>) {
         let relief = map
             .terrain
             .as_ref()
@@ -1615,7 +1616,7 @@ impl FrameHooks<dyn Layer, ()> for Hooks<'_> {
             relief,
             (self.now, self.moving),
             isard_layers::labels::placing::Placing::Camera,
-            &isard_engine::host::now,
+            &isard_system::platform::now,
         );
     }
 
@@ -1623,7 +1624,7 @@ impl FrameHooks<dyn Layer, ()> for Hooks<'_> {
         &mut self,
         map: &MetalMap,
         layer: &mut (dyn Layer + 'static),
-        drape: Option<&RasterSource<()>>,
+        drape: Option<&RasterLayer<Native, ()>>,
     ) -> bool {
         let frame = isard_scene::Frame {
             gpu: self.gpu,
@@ -1635,7 +1636,7 @@ impl FrameHooks<dyn Layer, ()> for Hooks<'_> {
                 .terrain
                 .as_ref()
                 .and_then(|(source, e)| isard_engine::map::frame_relief(source, *e)),
-            drape: drape.map(RasterSource::pages),
+            drape: drape.map(RasterLayer::pages),
             night: self.night,
             canvas: self.canvas,
             effect_ids: false,
@@ -1655,12 +1656,12 @@ impl FrameHooks<dyn Layer, ()> for Hooks<'_> {
 
 /// The Géoplateforme's basemap (orthophotos or PLAN IGN) from its WMTS, its blank tiles (known to the engine) counted
 /// as none
-fn basemap(gpu: &isard_rhi::metal::memory::Memory, map: &MetalMap, basemap: Basemap) -> RasterSource<()> {
+fn basemap(gpu: &isard_rhi::metal::memory::Memory, map: &MetalMap, basemap: Basemap) -> RasterLayer<Native, ()> {
     let (url, grid) = basemap.source();
     let (min_z, max_z) = basemap.zooms(grid.as_deref());
     let basemap = basemap.preset();
 
-    RasterSource::new(
+    RasterLayer::new(
         gpu,
         RasterOptions {
             url,
@@ -1679,7 +1680,7 @@ fn basemap(gpu: &isard_rhi::metal::memory::Memory, map: &MetalMap, basemap: Base
         Look {
             opacity: 1.0,
             saturation: basemap.saturation,
-            clip: isard_engine::raster::UNCLIPPED,
+            clip: isard_layers::xyz::layer::UNCLIPPED,
         },
     )
 }

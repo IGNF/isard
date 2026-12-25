@@ -1,7 +1,7 @@
-//! Raster tiles (WMTS / XYZ in Web Mercator, 256 px tiles): `RasterSource` loads the tiles of one layer, the ground
+//! Raster tiles (WMTS / XYZ in Web Mercator, 256 px tiles): `RasterLayer` loads the tiles of one layer, the ground
 //! draws a stack of up to four layers in a single pass (`isard_graphic_engine::renderer::ground`).
 //!
-//! Its tiles are a quadtree streamed by the view (`isard_scene::raster::RasterTiles`, on
+//! Its tiles are a quadtree streamed by the view (`super::tiles::RasterTiles`, on
 //! `isard_graphic_engine::streaming`): the tiles wanted, those drawn while others load, the requests to make, cancel
 //! and give up, the slots of its pool let go. This module makes the requests through the host, takes the tiles as they
 //! arrive and copies them into their slot a few per frame, within the frame's upload time, so a burst of arrivals never
@@ -12,44 +12,33 @@
 //! cracks between levels.
 //!
 //! A source in another grid than Web Mercator (`Grid`: a tile matrix set in Lambert-93, a COG, a NITF image) keeps the
-//! same tiles: each is planned as it is asked (`isard_layers::xyz::reprojection`), its source tiles are downloaded
+//! same tiles: each is planned as it is asked (`super::reprojection`), its source tiles are downloaded
 //! into a mosaic, and the GPU draws the tile into its slot from it (`isard_graphic_engine::renderer::pages::slots`).
 //!
-//! - `isard_layers::xyz`: the quadtree of the tiles (`source`), their URLs (`template`), their download's timeouts,
-//!   the plan of a tile of another grid (`reprojection`)
-//! - `sources`: the source images of another grid's tiles, kept for the neighbouring tiles
-//! - `file_grid`: a grid read from its file with its first tile (a COG)
-//! - `isard_layers::relief`: the altitudes made ready for the pool, their copy kept on the CPU
-//! - `isard_layers::xyz::mask`: what a layer's mask leaves of a tile (pure, shared)
-//! - `fetch`: one attempt at a tile through the host
-//! - `blank`: a server's answers for no data (white images past an orthophoto's coverage), counted as no tile
+//! - `isard_layers::xyz`: its tiles streamed (`tiles`), their URLs (`template`), their download's timeouts, the plan
+//!   of a tile of another grid (`reprojection`, `grid`, `file_grid`, `source_images`), one attempt at a tile through
+//!   the host (`attempt`, `host`), a server's answers for no data (`blank`), what a layer's mask leaves of a tile
+//!   (`mask`)
+//! - `crate::relief`: the altitudes made ready for the pool, their copy kept on the CPU
 
-pub mod blank;
-mod fetch;
-mod file_grid;
-mod sources;
-
-pub use file_grid::FileGrid;
-
-pub use fetch::Pixels;
-pub use isard_layers::relief::{terrain_geoid, terrain_levels};
-
-use crate::host::{Abort, Aborts, DecodedImage, Fetch, TileLoader};
-use blank::Blank;
-use isard_graphic_engine::renderer::draping::{Cut, MaskPages, PageMask};
+use super::attempt::{self, Pixels, Relief};
+use super::blank::Blank;
+use super::file_grid::FileGrid;
+use super::grid::Grid;
+use super::host::{ANSWER_TIMEOUT_MS, Aborts, BODY_TIMEOUT_MS, DecodedImage, Fetch, RasterHost, give_up_after};
+use super::mask::{Cover, DataMask, Mask};
+use super::tiles::{Kind, RasterTiles};
+use super::{download, template};
+use crate::relief::altitudes as relief;
+use isard_graphic_engine::renderer::draping::{MaskPages, PageMask};
 use isard_graphic_engine::renderer::ground::{Clock, GroundSource, Look};
 use isard_graphic_engine::renderer::pages::slots::Job;
 use isard_graphic_engine::renderer::pages::{Pool, Sample, Tile};
 use isard_graphic_engine::streaming::budgets::LoadingProfile as Loading;
-use isard_layers::relief::altitudes as relief;
-use isard_layers::xyz::mask::{Cover, Mask};
-use isard_layers::xyz::reprojection::{Matrix, Plan, Reprojection, SourceCrs};
-use isard_layers::xyz::{download, template};
 use isard_map::camera::View;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::pyramid::TILE;
 use isard_rhi::memory::Gpu;
-use isard_scene::raster::{Kind, RasterTiles};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
@@ -61,134 +50,15 @@ const SLOTS: usize = 256;
 /// GPU memory of the pool of a layer with larger tiles (bytes): its slot count follows, from 96 to `SLOTS`
 const POOL_BYTES: usize = 96 << 20;
 /// Pauses before the retries of a tile after a transient error (milliseconds; the last attempt has none): those of a
-/// tile's download (`isard_layers::xyz::download`), `RETRY_PAUSE` then twice that, `ATTEMPTS` attempts
+/// tile's download (`super::download`), `RETRY_PAUSE` then twice that, `ATTEMPTS` attempts
 const RETRY_PAUSES_MS: [f64; download::ATTEMPTS as usize] = [
     download::RETRY_PAUSE.as_millis() as f64,
     2.0 * download::RETRY_PAUSE.as_millis() as f64,
     0.0,
 ];
-/// Age past which a request its server has not answered is given up as hung (ms): aborted and counted a failure
-const ANSWER_TIMEOUT_MS: f64 = download::ANSWER_TIMEOUT.as_millis() as f64;
-/// Age past which a request answered is given up all the same (ms): a slow link brings a tile's body slowly, not never
-const BODY_TIMEOUT_MS: f64 = download::BODY_TIMEOUT.as_millis() as f64;
-
-/// A relief's source (`isard_layers::relief::source`) and the page's loaders it reads some sources with (a COG)
-#[derive(Clone)]
-pub struct Relief {
-    /// Its options, as given (their exaggeration aside)
-    pub options: isard_layers::relief::presets::TerrainOptions,
-    /// Where its altitudes come from
-    pub source: Rc<isard_layers::relief::source::ReliefSource>,
-    /// The page's loaders, by the index its options give them
-    pub loaders: Rc<[TileLoader]>,
-    /// The grids of its COGs, each read with its first tile, by the index its options give them
-    pub cogs: Rc<[Rc<FileGrid>]>,
-    /// The credits of its models
-    pub credits: Vec<String>,
-}
-
-/// A source in another grid than Web Mercator (`isard_layers::xyz::reprojection`): its grid and its CRS, each Web
-/// Mercator tile planned as it is asked for
-pub struct Grid {
-    /// Its levels and bounds, ready to plan tiles
-    pub reprojection: Reprojection,
-    /// Its CRS, converting the points of each plan
-    crs: RefCell<Box<dyn SourceCrs>>,
-    /// The source images its tiles were drawn from lately, for the next ones
-    sources: sources::SourceImages,
-    /// The values of a COG's source tiles a relief's tiles were sampled from lately
-    values: sources::Kept<isard_layers::xyz::cog::TileValues>,
-}
-
-/// A raster's grid: known as the raster is added, or its file's, read with its first tile (a COG's)
-pub enum GridSource {
-    /// A grid given whole
-    Known(Rc<Grid>),
-    /// The grid of the raster's file
-    File(Rc<FileGrid>),
-}
-
-impl Grid {
-    /// The grid of `matrices` over `bounds` (longitudes and latitudes) in `crs`
-    #[must_use]
-    pub fn new(matrices: Vec<Matrix>, bounds: Option<[f64; 4]>, mut crs: Box<dyn SourceCrs>) -> Self {
-        Self {
-            reprojection: Reprojection::new(matrices, bounds, crs.as_mut()),
-            crs: RefCell::new(crs),
-            sources: sources::SourceImages::default(),
-            values: sources::Kept::default(),
-        }
-    }
-
-    /// The grid of a COG: its levels as `matrices` over the box of its image in `crs` (`extent`: minimum x, minimum
-    /// y, maximum x, maximum y), one sample colored by `colors`
-    #[must_use]
-    pub fn of_cog(
-        matrices: Vec<Matrix>,
-        extent: [f64; 4],
-        mut crs: Box<dyn SourceCrs>,
-        colors: Option<isard_layers::xyz::cog::Colors>,
-    ) -> Self {
-        let bounds = isard_layers::xyz::cog::lon_lat_bounds(extent, crs.as_mut());
-        let mut grid = Self::new(matrices, bounds, crs);
-
-        grid.sources.colors = colors.map(Rc::new);
-        grid
-    }
-
-    /// The map zooms its levels span (`Reprojection::zooms`)
-    pub fn zooms(&self) -> (u8, u8) {
-        self.reprojection.zooms(self.crs.borrow_mut().as_mut())
-    }
-
-    /// Whether the source reaches past Web Mercator's tiles towards a pole: its polar caps are drawn
-    #[must_use]
-    pub fn reaches_caps(&self) -> bool {
-        self.reprojection.reaches_cap(true) || self.reprojection.reaches_cap(false)
-    }
-
-    /// The mosaic of a polar cap's image (the north or the south pole, `size` pixels a side) from the source at
-    /// `template`, drawn by the GPU as a tile of the grid is (`Reprojection::plan_cap`)
-    ///
-    /// # Errors
-    ///
-    /// `Fetch::Missing` where the source has nothing there, else as a tile's sources fail
-    pub async fn cap(
-        &self,
-        template: &str,
-        north: bool,
-        size: u32,
-        abort: &crate::host::Abort,
-    ) -> Result<crate::host::Mosaic<crate::host::Image>, Fetch> {
-        let plan = self
-            .reprojection
-            .plan_cap(template, north, f64::from(size), self.crs.borrow_mut().as_mut())
-            .ok_or(Fetch::Missing)?;
-        let responded = Cell::new(false);
-        let request = crate::host::TileRequest {
-            url: template,
-            abort,
-            responded: &responded,
-            reload: false,
-            urgent: false,
-        };
-
-        fetch::mosaic(&plan, &self.sources, &Rc::from([]), &request).await
-    }
-
-    /// The plan of Web Mercator tile `tile` of `size` pixels from the source at `template`; none where it has nothing
-    fn plan(&self, template: &str, tile: TileId, size: u32) -> Option<Plan> {
-        self.reprojection.plan_tile(
-            template,
-            (tile.z, tile.x, tile.y),
-            f64::from(size),
-            self.crs.borrow_mut().as_mut(),
-        )
-    }
-}
 
 /// What a raster source loads and how it is shown, from the page (`addRaster`, `addRelief`…)
-pub struct RasterOptions {
+pub struct RasterOptions<H: RasterHost> {
     /// Template: `{z}`, `{x}`, `{y}` (WMTS, XYZ) or `{bbox}` (WMS `GetMap` in EPSG:3857, `ArcGIS` `exportImage`: west,
     /// south, east, north in Mercator metres of the body)
     pub url: String,
@@ -199,7 +69,7 @@ pub struct RasterOptions {
     /// Composited on the ground; false: its tiles load as the ground's would, for the 3D layers it is draped on only
     pub ground: bool,
     /// Altitudes rather than images: the relief, its tiles read by its source (`url` then only names it)
-    pub relief: Option<Relief>,
+    pub relief: Option<Relief<H>>,
     /// The body the tiles cover: its size for `{bbox}`, its relief for the no-data of the altitudes
     pub body: isard_geodesy::body::Body,
     /// Altitudes raised by the French geoid height, to heights above the ellipsoid (those of 3D Tiles)
@@ -209,22 +79,22 @@ pub struct RasterOptions {
     /// Draws the tiles instead of fetching `url` (`host::DrawsTiles`): the page's `(z, x, y, signal) =>
     /// Promise<ImageBitmap | null>`, or `Promise<Float32Array | null>` of 256 × 256 altitudes for the relief (null: no
     /// tile here; a rejection: an error worth a retry)
-    pub loader: Option<TileLoader>,
+    pub loader: Option<H::TileLoader>,
     /// Its tiles in another grid than Web Mercator: each Web Mercator tile planned from the grid's source tiles at
     /// `url` (`grid_tile_url`'s template), fetched and drawn by the GPU; None: Web Mercator tiles
-    pub grid: Option<Rc<Grid>>,
+    pub grid: Option<Rc<Grid<H>>>,
     /// Its tiles a Cloud-Optimized `GeoTIFF`'s, `url` the file's: its grid read with its first tile, each Web Mercator
     /// tile then planned and drawn as another grid's
-    pub cog: Option<Rc<FileGrid>>,
+    pub cog: Option<Rc<FileGrid<H>>>,
     /// The server's blank tiles (a 200 for a place without data: white images past an orthophoto's border), each
     /// its byte length and the FNV-1a 64 of its bytes: such an answer counts as no tile, its ancestor standing in. The
     /// Géoplateforme's are known (`blank`)
     pub blank: Rc<[(u32, u64)]>,
 }
 
-impl RasterOptions {
+impl<H: RasterHost> RasterOptions<H> {
     /// Slots of the pool of this source
-    fn slots(&self) -> usize {
+    pub(crate) fn slots(&self) -> usize {
         if self.size <= TILE {
             return SLOTS;
         }
@@ -255,10 +125,8 @@ pub struct DrawContext<'a> {
     pub relief_tops: isard_map::camera::tiles::ReliefTops,
 }
 
-/// A flag a request's tasks share
-type Flag = Rc<Cell<bool>>;
 /// The answers arrived: each its node, its request's number, its tile
-type Inbox = Rc<RefCell<Vec<(u32, u64, TileId, Result<Pixels, Fetch>)>>>;
+type Inbox<H> = Rc<RefCell<Vec<(u32, u64, TileId, Result<Pixels<H>, Fetch>)>>>;
 
 /// Counters of a raster layer, for diagnostics
 #[derive(Default, Clone, Copy)]
@@ -282,33 +150,23 @@ pub struct RasterStats {
 /// Columns of the canvas a raster layer shows in when it is not cut by a swipe (device pixels)
 pub const UNCLIPPED: [f32; 2] = isard_graphic_engine::renderer::draping::NO_COLUMNS;
 
-/// A mask of data a raster layer is cut by: another raster layer's tiles, or a vector tile layer's polygons
-/// (`crate::vector_masks`), read where the layer is drawn
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DataMask {
-    /// The other layer
-    pub by: u32,
-    /// Where its tiles keep the layer: by their alpha or their altitudes, within or outside
-    pub cut: Cut,
-}
-
 /// A raster source: its tiles streamed into a texture-array pool (`RasterTiles`), their requests and uploads; drawn
 /// by the ground, or read as the relief
-pub struct RasterSource<C = ()> {
+pub struct RasterLayer<H: RasterHost, C = ()> {
     /// What it loads (zoom range clamped by `new`)
-    pub options: RasterOptions,
-    /// Its tiles: its tree and pool, the relief's altitudes on the CPU, its look (`isard_scene::raster`)
+    pub options: RasterOptions<H>,
+    /// Its tiles: its tree and pool, the relief's altitudes on the CPU, its look (`super::tiles`)
     tiles: RasterTiles,
     /// Requests in flight, by node: each its number (an answer to a request cancelled since, the node asked again,
     /// is told apart from the new request's) and its abort
-    requests: HashMap<u32, (u64, Abort)>,
+    requests: HashMap<u32, (u64, H::Abort)>,
     /// Requests made, the number of the last one
     requests_made: u64,
-    inbox: Inbox,
+    inbox: Inbox<H>,
     /// Arrived, waiting for their upload
-    queue: VecDeque<(u32, TileId, Pixels)>,
+    queue: VecDeque<(u32, TileId, Pixels<H>)>,
     /// Copied into the pool this frame: their images are closed once the frame is submitted (`release`)
-    uploaded: Vec<Pixels>,
+    uploaded: Vec<Pixels<H>>,
     /// When a frame is asked for (ms, `host::now`'s clock), `f64::INFINITY` when none: a request due, a retry
     wake: Rc<Cell<f64>>,
     /// The flight destination kept loaded (its generation, 0: none), and the tiles kept round a viewshed's observers
@@ -327,10 +185,10 @@ pub struct RasterSource<C = ()> {
     /// Its server's blank tiles, the page's and those known of its URL (`Blank::of`)
     blank: Rc<Blank>,
     /// What reads its images' edges off the page's main thread (`set_decoders`), for a source padded with white
-    decoders: Rc<crate::host::Decoders>,
+    decoders: Rc<H::Decoders>,
 }
 
-impl<C> RasterSource<C> {
+impl<H: RasterHost, C> RasterLayer<H, C> {
     /// The GPU memory of its pool (bytes), held from its creation
     #[must_use]
     pub fn pool_bytes(&self) -> usize {
@@ -342,7 +200,7 @@ impl<C> RasterSource<C> {
 
     /// Makes the pool (an empty texture array of `slots` tiles) and its tree, shown as `look` says; nothing is
     /// requested before the first frame
-    pub fn new(memory: &dyn Gpu, mut options: RasterOptions, look: Look) -> Self {
+    pub fn new(memory: &dyn Gpu, mut options: RasterOptions<H>, look: Look) -> Self {
         options.max_z = options.max_z.min(MAX_Z);
         options.min_z = options.min_z.min(options.max_z);
 
@@ -394,7 +252,7 @@ impl<C> RasterSource<C> {
 
     /// What reads its images' edges off the page's main thread: the page's decoding workers in a browser
     /// (`host::Host::Decoders`)
-    pub fn set_decoders(&mut self, decoders: crate::host::Decoders) {
+    pub fn set_decoders(&mut self, decoders: H::Decoders) {
         self.decoders = Rc::new(decoders);
     }
 
@@ -507,7 +365,7 @@ impl<C> RasterSource<C> {
 
         let mut uploaded = 0;
 
-        while uploaded == 0 || crate::host::now() < until {
+        while uploaded == 0 || H::now() < until {
             let Some((node, tile, mut pixels)) = self.queue.pop_front() else {
                 break;
             };
@@ -524,7 +382,7 @@ impl<C> RasterSource<C> {
 
     /// Puts a tile into a free slot of the pool (its altitudes, through the scene's tiles: written by the GPU's memory,
     /// their coarse copy kept for the CPU), its mask applied
-    fn upload(&mut self, memory: &dyn Gpu, (node, tile): (u32, TileId), pixels: &mut Pixels, now: f64) {
+    fn upload(&mut self, memory: &dyn Gpu, (node, tile): (u32, TileId), pixels: &mut Pixels<H>, now: f64) {
         if let Pixels::Heights(heights) = pixels {
             // Where the relief's coverage stops, its coarser tile goes on
             relief::fill_no_data(heights, tile, self.tiles.ancestor_heights(tile));
@@ -543,7 +401,7 @@ impl<C> RasterSource<C> {
                     // Every tile of every raster would fail alike: said once, the slot cleared rather than left blank
                     static REPORTED: std::sync::Once = std::sync::Once::new();
 
-                    REPORTED.call_once(|| crate::host::warn(&format!("isard: a raster tile not copied ({error})")));
+                    REPORTED.call_once(|| H::warn(&format!("isard: a raster tile not copied ({error})")));
                     self.tiles.masks_mut().push(Job::Clear(slot));
                     return;
                 }
@@ -559,8 +417,7 @@ impl<C> RasterSource<C> {
                     Err(error) => {
                         static REPORTED: std::sync::Once = std::sync::Once::new();
 
-                        REPORTED
-                            .call_once(|| crate::host::warn(&format!("isard: a reprojected tile not drawn ({error})")));
+                        REPORTED.call_once(|| H::warn(&format!("isard: a reprojected tile not drawn ({error})")));
                         self.tiles.masks_mut().push(Job::Clear(slot));
                         return;
                     }
@@ -592,7 +449,7 @@ impl<C> RasterSource<C> {
     /// up as a failure
     fn request(&mut self, node: u32, tile: TileId, (urgent, now): (bool, f64), redraw: &Rc<dyn Fn()>) {
         let inbox = self.inbox.clone();
-        let Some(abort) = Abort::start() else {
+        let Some(abort) = H::Abort::start() else {
             // No request can start: a failure, asked again after a pause
             self.tiles.failed(node, now);
             return;
@@ -620,22 +477,22 @@ impl<C> RasterSource<C> {
         let redraw = redraw.clone();
 
         self.requests.insert(node, (number, abort.clone()));
-        give_up_after(ANSWER_TIMEOUT_MS, &abort, (Some(&responded), &done, &timed_out));
-        give_up_after(BODY_TIMEOUT_MS, &abort, (None, &done, &timed_out));
-        crate::host::spawn(async move {
+        give_up_after::<H>(ANSWER_TIMEOUT_MS, &abort, (Some(&responded), &done, &timed_out));
+        give_up_after::<H>(BODY_TIMEOUT_MS, &abort, (None, &done, &timed_out));
+        H::spawn(async move {
             // Transient errors (network, server) are retried; "no tile here" and "fewer requests" are final
             let mut pixels = Err(Fetch::Transient);
 
             for (attempt, pause) in RETRY_PAUSES_MS.iter().enumerate() {
-                let fetched = fetch::attempt(&fetch::Attempt {
+                let fetched = attempt::attempt(&attempt::Attempt::<H> {
                     tile,
                     url: &url,
                     loader: loader.as_ref(),
                     grid: match &plan {
-                        None if let Some((cog, file)) = &cog => fetch::GridTile::File(cog, file),
-                        None => fetch::GridTile::Mercator,
-                        Some(Some((plan, grid))) => fetch::GridTile::Planned(plan, &grid.sources),
-                        Some(None) => fetch::GridTile::Outside,
+                        None if let Some((cog, file)) = &cog => attempt::GridTile::File(cog, file),
+                        None => attempt::GridTile::Mercator,
+                        Some(Some((plan, grid))) => attempt::GridTile::Planned(plan, &grid.sources),
+                        Some(None) => attempt::GridTile::Outside,
                     },
                     relief: elevation.as_ref().map(|relief| (relief, geoid, no_data)),
                     image: (size, &blank),
@@ -649,7 +506,7 @@ impl<C> RasterSource<C> {
 
                 match fetched {
                     Err(Fetch::Transient) if attempt + 1 < RETRY_PAUSES_MS.len() && !abort.aborted() => {
-                        crate::host::sleep(*pause).await;
+                        H::sleep(*pause).await;
                     }
                     answer => {
                         pixels = answer;
@@ -687,8 +544,8 @@ impl<C> RasterSource<C> {
         let (wake, redraw) = (self.wake.clone(), redraw.clone());
 
         wake.set(at);
-        crate::host::spawn(async move {
-            crate::host::sleep((at - now).max(0.0)).await;
+        H::spawn(async move {
+            H::sleep((at - now).max(0.0)).await;
             if wake.get().to_bits() == at.to_bits() {
                 wake.set(f64::INFINITY);
             }
@@ -794,7 +651,7 @@ impl<C> RasterSource<C> {
     /// Its counters now, for diagnostics
     #[must_use]
     pub fn stats(&self) -> RasterStats {
-        let counts = self.tiles.counts(crate::host::now());
+        let counts = self.tiles.counts(H::now());
 
         RasterStats {
             drawn: self.tiles.tiles().len(),
@@ -820,81 +677,7 @@ impl<C> RasterSource<C> {
     }
 }
 
-impl<C> RasterSource<C> {
-    /// The relief of `options` (their exaggeration aside: the map's) on `body`, some of its sources read by the
-    /// page's `loaders`. The one making of a relief, for the page's engine and the native application
-    /// (`map::Map::set_terrain`)
-    ///
-    /// # Errors
-    ///
-    /// A relief that cannot be (`presets::resolve`)
-    pub fn relief(
-        memory: &dyn Gpu,
-        options: isard_layers::relief::presets::TerrainOptions,
-        body: isard_geodesy::body::Body,
-        loaders: Rc<[TileLoader]>,
-        cogs: Rc<[Rc<FileGrid>]>,
-    ) -> Result<Self, String> {
-        let resolved = isard_layers::relief::presets::resolve(&options, &body).map_err(|e| format!("isard: {e}"))?;
-        let (min_z, max_z) = terrain_levels(&body, Some(resolved.max_z));
-        let source = Self::new(
-            memory,
-            RasterOptions {
-                // Its tiles come from its sources (`Relief::source`), not from a template
-                url: String::new(),
-                min_z,
-                max_z,
-                ground: true,
-                relief: Some(Relief {
-                    options,
-                    source: Rc::new(resolved.source),
-                    loaders,
-                    cogs,
-                    credits: resolved.credits,
-                }),
-                body,
-                geoid: terrain_geoid(Some(resolved.geoid), &body),
-                size: isard_map::ground::kept::SIDE as i32,
-                loader: None,
-                grid: None,
-                cog: None,
-                blank: Rc::from([]),
-            },
-            Look {
-                opacity: 1.0,
-                saturation: 1.0,
-                clip: UNCLIPPED,
-            },
-        );
-
-        Ok(source)
-    }
-
-    /// The credits of its models, a relief's
-    #[must_use]
-    pub fn credits(&self) -> &[String] {
-        self.options.relief.as_ref().map_or(&[], |relief| &relief.credits)
-    }
-
-    /// Whether it is the relief of these options on `body`, read with these loaders (its COGs are named by its
-    /// options): only its exaggeration may change
-    #[must_use]
-    pub fn is_relief(
-        &self,
-        options: &isard_layers::relief::presets::TerrainOptions,
-        body: &isard_geodesy::body::Body,
-        loaders: &[TileLoader],
-    ) -> bool {
-        self.options.body == *body
-            && self
-                .options
-                .relief
-                .as_ref()
-                .is_some_and(|relief| relief.options == *options && *relief.loaders == *loaders)
-    }
-}
-
-impl<C> Drop for RasterSource<C> {
+impl<H: RasterHost, C> Drop for RasterLayer<H, C> {
     /// Stops the downloads and frees the decoded images waiting outside the wasm heap
     fn drop(&mut self) {
         self.release();
@@ -902,21 +685,7 @@ impl<C> Drop for RasterSource<C> {
     }
 }
 
-/// Gives up a request after `ms` (aborted, `timed_out` set) unless it is `done` by then, or, for the answer's timeout,
-/// its server `responded`
-fn give_up_after(ms: f64, abort: &Abort, (responded, done, timed_out): (Option<&Flag>, &Flag, &Flag)) {
-    let (abort, responded, done, timed_out) = (abort.clone(), responded.cloned(), done.clone(), timed_out.clone());
-
-    crate::host::spawn(async move {
-        crate::host::sleep(ms).await;
-        if !done.get() && !responded.is_some_and(|r| r.get()) {
-            timed_out.set(true);
-            abort.abort();
-        }
-    });
-}
-
-impl<C> GroundSource for RasterSource<C> {
+impl<H: RasterHost, C> GroundSource for RasterLayer<H, C> {
     fn pool(&self) -> &isard_graphic_engine::renderer::pages::Pool {
         GroundSource::pool(&self.tiles)
     }
@@ -951,7 +720,7 @@ impl<C> GroundSource for RasterSource<C> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "native"))]
 mod tests {
     use super::*;
     use isard_map::camera::Camera;
@@ -979,7 +748,7 @@ mod tests {
             saturation: 1.0,
             clip: UNCLIPPED,
         };
-        let mut source = RasterSource::<()>::new(&Numbers::default(), options, look);
+        let mut source = RasterLayer::<crate::xyz::native::Native, ()>::new(&Numbers::default(), options, look);
         let mut camera = Camera::new(2.35, 48.85, 12.0);
 
         (camera.width, camera.height) = (1280.0, 800.0);
@@ -989,7 +758,7 @@ mod tests {
 
         let (asked, _) = source.tiles.take_requests();
         let (load, tile) = asked[0];
-        let abort = Abort::start().expect("an abort");
+        let abort = crate::xyz::native::Abort::start().expect("an abort");
 
         // Asked a second time after a cancel: the first request's late failure let go, the second's told
         source.requests.insert(load.node, (2, abort));

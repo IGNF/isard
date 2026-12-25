@@ -23,15 +23,16 @@ pub use timing::PassTimes;
 use crate::layer::Layer;
 use crate::render::Shared;
 use crate::render::layers::raster::SourceCaps;
-use crate::render::layers::raster::{RasterOptions, RasterPass, RasterSource};
+use crate::render::layers::raster::{RasterLayer, RasterPass};
 use crate::render::passes::backdrop::Backdrop;
 use crate::render::shared::grid::Grid;
 use crate::render::shared::view::ViewBinding;
 use glam::DVec2;
 use isard_engine::map::LayerSlots;
-use isard_engine::raster::DataMask;
 use isard_graphic_engine::renderer::draping::{AltitudeRange, Cut};
 use isard_layers::relief::encodings::Encoding;
+use isard_layers::xyz::layer::RasterOptions;
+use isard_layers::xyz::mask::DataMask;
 use isard_layers::xyz::mask::Mask;
 use isard_map::camera::View;
 use isard_map::map::layers::Rank;
@@ -79,7 +80,7 @@ struct Swipe {
 }
 
 /// A layer of the map: the ground's raster sources, the layers over it (`isard_engine::map::Slot`)
-type Slot = isard_engine::map::Slot<dyn Layer, crate::render::layers::raster::caps::Caps>;
+type Slot = isard_engine::map::Slot<dyn Layer, crate::host::Platform, crate::render::layers::raster::caps::Caps>;
 
 /// The engine's ground (`isard_engine::map::relief_ground`), borrowing only the field it reads: the camera's state
 /// (`nav`) stays free to move by it
@@ -95,7 +96,7 @@ pub(in crate::engine) use ground;
 #[wasm_bindgen]
 pub struct Engine {
     /// The map without a GPU (`isard_engine::map::Map`): its camera, its layers, its relief, its budgets
-    pub(crate) map: isard_engine::map::Map<dyn Layer, crate::render::layers::raster::caps::Caps>,
+    pub(crate) map: isard_engine::map::Map<dyn Layer, crate::host::Platform, crate::render::layers::raster::caps::Caps>,
     pub(crate) gpu: Device,
     pixel_ratio: f64,
     /// Asks the page for a new frame (the `redraw` callback of `create`)
@@ -198,7 +199,7 @@ impl Engine {
             Some(surface),
             size,
             (antialias.unwrap_or(true), limits),
-            crate::host::error,
+            isard_system::platform::error,
         )
         .await
         .map_err(|e| crate::js::thrown(format!("no device: {e}")))?;
@@ -358,7 +359,7 @@ impl Engine {
     /// for a follow stopped
     #[wasm_bindgen(js_name = updateFollow)]
     pub fn update_follow(&mut self, id: u32) -> Option<FollowAsks> {
-        let work = self.map.update_follow(id, crate::host::now())?;
+        let work = self.map.update_follow(id, isard_system::platform::now())?;
         let (load, urls) = work.load.into_iter().unzip();
 
         Some(FollowAsks {
@@ -381,7 +382,8 @@ impl Engine {
     /// arrived and is still wanted; false for the page to drop its features
     #[wasm_bindgen(js_name = followAnswered)]
     pub fn follow_answered(&mut self, id: u32, node: u32, arrived: bool) -> bool {
-        self.map.follow_answered(id, node, arrived, crate::host::now())
+        self.map
+            .follow_answered(id, node, arrived, isard_system::platform::now())
     }
 
     /// Stops following `id`
@@ -564,7 +566,7 @@ impl Engine {
     }
 
     /// The raster layer of this id
-    fn raster_mut(&mut self, id: u32) -> Option<&mut RasterSource> {
+    fn raster_mut(&mut self, id: u32) -> Option<&mut RasterLayer> {
         self.map.layers.raster_mut(id)
     }
 
@@ -654,15 +656,15 @@ impl Engine {
         grid: Option<crate::host::SourceGrid>,
         blank: Option<Box<[u32]>>,
     ) -> u32 {
-        use crate::host::GivesGrid;
+        use isard_layers::xyz::host::GivesGrid;
 
         let (grid, cog) = match grid.and_then(GivesGrid::grid) {
-            Some(isard_engine::raster::GridSource::Known(grid)) => (Some(grid), None),
-            Some(isard_engine::raster::GridSource::File(file)) => (None, Some(file)),
+            Some(isard_layers::xyz::grid::GridSource::Known(grid)) => (Some(grid), None),
+            Some(isard_layers::xyz::grid::GridSource::File(file)) => (None, Some(file)),
             None => (None, None),
         };
         let (grid_min, grid_max) = grid.as_ref().map_or((0, 19), |grid| grid.zooms());
-        let mut layer = RasterSource::new(
+        let mut layer = RasterLayer::new(
             &self.shared.memory,
             RasterOptions {
                 url: url_at_time(url, time),
@@ -688,7 +690,7 @@ impl Engine {
             isard_graphic_engine::renderer::ground::Look {
                 opacity,
                 saturation,
-                clip: crate::render::layers::raster::UNCLIPPED,
+                clip: isard_layers::xyz::layer::UNCLIPPED,
             },
         );
 

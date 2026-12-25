@@ -2,7 +2,7 @@
 //! `isard_map::ground::pyramid::XyzSource`, each loaded tile's content its slot), its pool in the GPU's memory
 //! (`renderer::pages::Pool`), the tiles the ground draws it over this frame, how it shows. The relief's altitudes kept
 //! on the CPU are the relief's (`isard_map::ground::kept`). The host's requests, arrivals and image copies are the
-//! engine's (`isard_engine::raster::RasterSource`), which hands over each tile as it arrives (`install`,
+//! raster layer's (`RasterLayer`), which hands over each tile as it arrives (`install`,
 //! `install_heights`). Drawn by the ground (`GroundSource`) and read over the ground (`pages`); as the relief, its
 //! altitudes under a point and its tops lift what is drawn.
 
@@ -94,7 +94,7 @@ impl RasterTiles {
             look,
             kind,
             source: if kind.elevation {
-                isard_layers::relief::source::tiles(kind.zooms)
+                crate::relief::source::tiles(kind.zooms)
             } else {
                 XyzSource {
                     first_level: kind.zooms.0,

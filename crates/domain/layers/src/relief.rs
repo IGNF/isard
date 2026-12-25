@@ -12,6 +12,7 @@ pub mod composed;
 pub mod dted;
 pub mod encodings;
 pub mod grid;
+pub mod layer;
 pub mod presets;
 pub mod source;
 

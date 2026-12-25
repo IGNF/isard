@@ -71,7 +71,7 @@ impl Engine {
             GRIDS => self.grid_reads.borrow_mut().settle(id, Ok(words)),
             STREET_WIND => self.map.street_wind_tasks.arrived(id, Ok(words)),
             MODEL => self.model_task_arrived(id, &words, attached, last),
-            _ => crate::host::error(&format!("a result of a task the engine did not start: {task}")),
+            _ => isard_system::platform::error(&format!("a result of a task the engine did not start: {task}")),
         }
         // A file of grids settles the page's promise: nothing of the map changed
         if task != GRIDS {
@@ -89,7 +89,7 @@ impl Engine {
             GRIDS => self.grid_reads.borrow_mut().settle(id, Err(error)),
             STREET_WIND => self.map.street_wind_tasks.arrived(id, Err(error)),
             MODEL => self.model_failed(id, &error),
-            _ => crate::host::error(&format!("a failure of a task the engine did not start: {task}")),
+            _ => isard_system::platform::error(&format!("a failure of a task the engine did not start: {task}")),
         }
         if task != GRIDS {
             (self.redraw)();

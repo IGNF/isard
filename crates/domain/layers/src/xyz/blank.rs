@@ -75,6 +75,19 @@ impl Blank {
     }
 }
 
+/// Whether a tile's body of `length` bytes may be one of a source's blank tiles (byte length, FNV-1a 64): its length
+/// checked first, free, its bytes read and hashed only when it matches (`is_blank`)
+#[must_use]
+pub fn may_be_blank(length: usize, blank: &[(u32, u64)]) -> bool {
+    blank.iter().any(|&(bytes, _)| bytes as usize == length)
+}
+
+/// Whether a tile's body is one of a source's blank tiles (a few kilobytes, a uniform image)
+#[must_use]
+pub fn is_blank(bytes: &[u8], blank: &[(u32, u64)]) -> bool {
+    may_be_blank(bytes.len(), blank) && blank.contains(&(bytes.len() as u32, isard_system::fnv1a(bytes)))
+}
+
 /// Whether one of an image's four edges (`edges`: four runs of `side` RGBA8 pixels) has `WHITE_RUN` white pixels in a
 /// row
 fn white_edge(edges: &[u8], side: usize) -> bool {

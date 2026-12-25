@@ -191,6 +191,16 @@ fn area(ring: &[DVec2]) -> f64 {
     shapes::area(ring) / 2.0
 }
 
+/// A mask of data a raster layer is cut by: another raster layer's tiles, or a vector tile layer's polygons
+/// , read where the layer is drawn
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DataMask {
+    /// The other layer
+    pub by: u32,
+    /// Where its tiles keep the layer: by their alpha or their altitudes, within or outside
+    pub cut: isard_graphic_engine::renderer::draping::Cut,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

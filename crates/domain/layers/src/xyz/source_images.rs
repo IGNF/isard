@@ -1,9 +1,8 @@
-//! The decoded source images of a raster of another grid (`super::Grid`), kept for the next tiles: neighbouring Web
+//! The decoded source images of a raster of another grid (`super::grid::Grid`), kept for the next tiles: neighbouring Web
 //! Mercator tiles are drawn from the same source tiles, each downloaded and decoded once while it is kept, a download
 //! shared by the tiles that wait for it. `OpenLayers`' reprojection keeps its source tiles in its tile cache the same way.
 
-use super::{ANSWER_TIMEOUT_MS, BODY_TIMEOUT_MS, give_up_after};
-use crate::host::{self, Abort, Aborts, Fetch, Host, Image, SourceImage, TileRequest};
+use super::host::{Fetch, RasterHost, SourceImage, TileRequest, with_timeouts};
 use futures_util::FutureExt;
 use futures_util::future::{LocalBoxFuture, Shared};
 use std::cell::{Cell, RefCell};
@@ -17,7 +16,7 @@ use std::rc::Rc;
 pub const SOURCE_IMAGES: usize = 96;
 
 /// A source image as its tiles wait for it: decoded, or nothing there (`Fetch::Missing`, kept too)
-pub type Decoded = Result<Rc<SourceImage<Image>>, Fetch>;
+pub type Decoded<I> = Result<Rc<SourceImage<I>>, Fetch>;
 
 /// A source tile on its way or arrived, shared by the tiles that wait for it
 type Loading<T> = Shared<LocalBoxFuture<'static, Result<T, Fetch>>>;
@@ -44,30 +43,42 @@ impl<T: Clone> Default for Kept<T> {
 }
 
 /// The source images of a raster of another grid
-#[derive(Default)]
-pub struct SourceImages {
-    images: Kept<Rc<SourceImage<Image>>>,
+pub struct SourceImages<H: RasterHost> {
+    images: Kept<Rc<SourceImage<H::Image>>>,
     /// The colors of a COG of one sample (`RasterOptions.ramp`, else grey over its values)
-    pub colors: Option<Rc<isard_layers::xyz::cog::Colors>>,
+    pub colors: Option<Rc<super::cog::Colors>>,
 }
 
-impl SourceImages {
+impl<H: RasterHost> Default for SourceImages<H> {
+    fn default() -> Self {
+        Self {
+            images: Kept::default(),
+            colors: None,
+        }
+    }
+}
+
+impl<H: RasterHost> SourceImages<H> {
     /// The source image at `url` decoded at `size`: the one kept, else downloaded with `request`'s `reload` and
     /// `urgent` (not its abort: the download is the tiles' that wait for it, under timeouts of its own). A failure is
     /// not kept: the retry of a tile downloads it again
+    ///
+    /// # Errors
+    ///
+    /// No image there (`Fetch::Missing`), or its download's or its decoding's failure
     pub async fn image(
         &self,
         url: &str,
         size: (u32, u32),
         blank: &Rc<[(u32, u64)]>,
-        request: &TileRequest<'_>,
-    ) -> Decoded {
+        request: &TileRequest<'_, H::Abort>,
+    ) -> Decoded<H::Image> {
         let (url, blank, reload, urgent) = (url.to_owned(), Rc::clone(blank), request.reload, request.urgent);
         let colors = self.colors.clone();
 
         self.images
             .kept((url.clone(), size), move || {
-                download(url, size, blank, colors, reload, urgent).boxed_local()
+                download::<H>(url, size, blank, colors, reload, urgent).boxed_local()
             })
             .await
     }
@@ -76,6 +87,10 @@ impl SourceImages {
 impl<T: Clone> Kept<T> {
     /// The source tile of `key` (its URL, and the size an image is decoded at) kept, else loaded by `load` and kept,
     /// the least recently used let go past `SOURCE_IMAGES`; its failure (other than `Fetch::Missing`) let go
+    ///
+    /// # Errors
+    ///
+    /// What `load` fails with
     pub async fn kept(
         &self,
         key: Key,
@@ -121,21 +136,21 @@ impl<T: Clone> Kept<T> {
 
 /// A source image downloaded and decoded at `size` (a COG's tile: its pixels within the file's image, colored by
 /// `colors`), given up past a tile's timeouts
-async fn download(
+async fn download<H: RasterHost>(
     url: String,
     size: (u32, u32),
     blank: Rc<[(u32, u64)]>,
-    colors: Option<Rc<isard_layers::xyz::cog::Colors>>,
+    colors: Option<Rc<super::cog::Colors>>,
     reload: bool,
     urgent: bool,
-) -> Decoded {
-    with_timeouts(&url, reload, urgent, async |request| {
-        let image = if isard_layers::xyz::cog::CogTile::of_url(request.url).is_some() {
-            host::Platform::cog_image(request, colors.as_deref()).await?
+) -> Decoded<H::Image> {
+    with_timeouts::<H, _>(&url, reload, urgent, async |request| {
+        let image = if super::cog::CogTile::of_url(request.url).is_some() {
+            H::cog_image(request, colors.as_deref()).await?
         } else {
-            let encoded = host::Platform::fetch_encoded_image(request, &blank).await?;
+            let encoded = H::fetch_encoded_image(request, &blank).await?;
 
-            host::Platform::decode_sized(encoded, size, request.abort).await?
+            H::decode_sized(encoded, size, request.abort).await?
         };
 
         Ok(Rc::new(SourceImage(image)))
@@ -143,40 +158,14 @@ async fn download(
     .await
 }
 
-/// What `load` gives for a request of `url` of its own (not a tile's: several wait for it), given up past a tile's
-/// timeouts
-pub async fn with_timeouts<T>(
-    url: &str,
-    reload: bool,
-    urgent: bool,
-    load: impl AsyncFnOnce(&TileRequest<'_>) -> Result<T, Fetch>,
-) -> Result<T, Fetch> {
-    let abort = <Abort as Aborts>::start().ok_or(Fetch::Transient)?;
-    let (responded, done, timed_out) = (Rc::default(), Rc::default(), Rc::default());
-
-    give_up_after(ANSWER_TIMEOUT_MS, &abort, (Some(&responded), &done, &timed_out));
-    give_up_after(BODY_TIMEOUT_MS, &abort, (None, &done, &timed_out));
-    let request = TileRequest {
-        url,
-        abort: &abort,
-        responded: &responded,
-        reload,
-        urgent,
-    };
-    let loaded = load(&request).await;
-
-    done.set(true);
-
-    loaded
-}
-
-#[cfg(test)]
+#[cfg(all(test, feature = "native"))]
 mod tests {
     use super::Decoded;
-    use crate::host::{Image, SourceImage};
-    use crate::raster::Grid;
+    use crate::xyz::geoplateforme;
+    use crate::xyz::grid::Grid;
+    use crate::xyz::host::SourceImage;
+    use crate::xyz::native::{Image, Native};
     use futures_util::FutureExt;
-    use isard_layers::xyz::geoplateforme;
     use isard_map::camera::tiles::TileId;
     use std::cell::Cell;
     use std::pin::pin;
@@ -184,7 +173,7 @@ mod tests {
     use std::task::{Context, Poll, Waker};
 
     /// The `lambert93` example's grid (the Géoplateforme's plan IGN in Lambert-93)
-    fn lambert93() -> (Grid, String) {
+    fn lambert93() -> (Grid<Native>, String) {
         let name = "2154_10cm_6_20";
         let template =
             geoplateforme::wmts_template("GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2.L93", "image/jpeg", "normal", name);
@@ -226,7 +215,8 @@ mod tests {
                 for source in &plan.sources {
                     let load = || {
                         loads.set(loads.get() + 1);
-                        let image: Decoded = Ok(Rc::new(SourceImage(Image::new(1, 1, vec![0; 4]).expect("4 bytes"))));
+                        let image: Decoded<Image> =
+                            Ok(Rc::new(SourceImage(Image::new(1, 1, vec![0; 4]).expect("4 bytes"))));
 
                         async move { image }.boxed_local()
                     };

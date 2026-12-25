@@ -1,19 +1,23 @@
-//! The native host of a raster source: the network the application gives (`set_network`: an
+//! The native host of a raster source (`Native`, the `RasterHost` of isard's own platform code): the network the application gives (`set_network`: an
 //! `isard_system::native::local::LocalNetwork`, which answers later), the images decoded on isard's decoding threads
 //! (`isard_system::native::images`, given with the application's wake by `set_images`), the tiles it draws itself
-//! (`Tiles`, `Caps`), the files read in place through the network (archives, NITF, COG). The tasks, the clock and
+//! (`Tiles`), the files read in place through the network (archives, NITF, COG). The tasks, the clock and
 //! the console are `isard_system`'s (`native::local`, `native::console`).
 
-use super::{Aborts, DecodedImage, DrawsTiles, Fetch, GivesGrid, Host, TileRequest};
-use isard_graphic_engine::renderer::images::{self, MeshImage, MeshImages};
-use isard_layers::xyz::archive::{self, ArchivedTile};
-use isard_layers::xyz::nitf::{self, NitfTile};
-pub use isard_map::camera::tiles::TileId;
+use super::archive::{self, ArchivedTile};
+use super::blank::is_blank;
+use super::cog;
+use super::file_grid::FileGrid;
+use super::grid::{Grid, GridSource};
+use super::host::{Aborts, DecodedImage, DrawsTiles, Fetch, GivesGrid, RasterHost, TileRequest, status};
+use super::nitf::{self, NitfTile};
+use futures_util::FutureExt;
+use isard_map::camera::tiles::TileId;
 use isard_map::ground::kept::SIDE;
-use isard_rhi::memory::Gpu;
 pub use isard_system::native::images::{Image, Images};
-use isard_system::native::local::{Abort, LocalFetch, LocalFuture, LocalNetwork};
-use isard_system::{Answer, DecodeSize, Decoded, ImageDecode};
+pub use isard_system::native::local::Abort;
+use isard_system::native::local::{Local, LocalFetch, LocalFuture, LocalNetwork};
+use isard_system::{Answer, Clock, DecodeSize, Decoded, ImageDecode};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -82,9 +86,9 @@ impl DrawsTiles<Image, Abort> for TileLoader {
     }
 }
 
-/// A grid the application made itself (`crate::raster::Grid::new`)
-impl GivesGrid for crate::raster::GridSource {
-    fn grid(self) -> Option<crate::raster::GridSource> {
+/// A grid the application made itself (`Grid::new`)
+impl GivesGrid<Native> for GridSource<Native> {
+    fn grid(self) -> Option<Self> {
         Some(self)
     }
 }
@@ -117,55 +121,14 @@ pub fn set_images(images: Images) {
 }
 
 /// The images' decoding threads (`set_images`)
-fn decoding_threads() -> Option<Images> {
+#[must_use]
+pub fn decoding_threads() -> Option<Images> {
     IMAGES.with(|i| i.borrow().clone())
-}
-
-/// An image of a 3D tile or a model, read: decoded by the threads (`set_images`), or a KTX2 (Basis Universal) file,
-/// transcoded as it is uploaded
-enum FileImage {
-    Decoded(Image),
-    Ktx2(Rc<[u8]>),
-}
-
-impl MeshImage for FileImage {
-    /// As the page's decoding workers make it: a KTX2 image transcoded to the best format the GPU reads, an opaque one
-    /// compressed in BC1 or ETC1 when `compress`, else RGBA8 mipmapped
-    fn upload(&self, gpu: &dyn Gpu, compress: bool) -> Result<(isard_rhi::memory::Image, usize), String> {
-        match self {
-            Self::Ktx2(bytes) => images::ktx2(gpu, bytes),
-            Self::Decoded(image) => images::decoded(gpu, image.pixels(), image.dimensions(), compress),
-        }
-    }
-}
-
-/// Reads a file's images (each its bytes and media type) on the decoding threads (`set_images`), given to `done` once
-/// all are, none where one cannot be read
-pub fn decode_images(encoded: Vec<(Rc<[u8]>, String)>, done: Box<dyn FnOnce(MeshImages)>) {
-    super::spawn(async move {
-        let mut read: MeshImages = Vec::with_capacity(encoded.len());
-
-        for (bytes, mime) in encoded {
-            read.push(file_image(bytes, &mime).await.map(|image| Box::new(image) as _));
-        }
-        done(read);
-    });
-}
-
-/// An image of a file (`bytes` of media type `mime`), at its own size, straight alpha; None if it cannot be read
-async fn file_image(bytes: Rc<[u8]>, mime: &str) -> Option<FileImage> {
-    if mime == "image/ktx2" {
-        return Some(FileImage::Ktx2(bytes));
-    }
-
-    let decoded = decoding_threads()?.decode(bytes.to_vec(), DecodeSize::Own).await.ok()?;
-
-    Some(FileImage::Decoded(decoded.image))
 }
 
 /// What a tile's file is read through: the application's network given up with the tile's abort, at the tile's
 /// priority
-fn file_fetch<'a>(request: &'a TileRequest<'_>) -> Result<(LocalFetch<'a>, isard_system::Priority), Fetch> {
+fn file_fetch<'a>(request: &'a TileRequest<'_, Abort>) -> Result<(LocalFetch<'a>, isard_system::Priority), Fetch> {
     let network = NETWORK.with(|n| n.borrow().clone()).ok_or(Fetch::Missing)?;
     let fetch = LocalFetch {
         network,
@@ -182,7 +145,7 @@ fn file_fetch<'a>(request: &'a TileRequest<'_>) -> Result<(LocalFetch<'a>, isard
 
 /// The bytes of a tile of a file (`pmtiles://<file>/{z}/{x}/{y}`, `mbtiles://…`), read in place through the network;
 /// none there is no tile, a file that could not be read an error, retried as a network's
-async fn archived(request: &TileRequest<'_>, tile: &ArchivedTile<'_>) -> Result<Vec<u8>, Fetch> {
+async fn archived(request: &TileRequest<'_, Abort>, tile: &ArchivedTile<'_>) -> Result<Vec<u8>, Fetch> {
     let (fetch, priority) = file_fetch(request)?;
     let bytes = archive::tile(&fetch, tile, priority)
         .await
@@ -193,9 +156,9 @@ async fn archived(request: &TileRequest<'_>, tile: &ArchivedTile<'_>) -> Result<
 }
 
 /// The picture of a tile of a NITF file's image (`nitf://<file>/<image>/{z}/{x}/{y}`), made from the file read whole
-/// through the network (`isard_layers::xyz::nitf`); past the image is no tile, a file that could not be read an
+/// through the network (`super::nitf`); past the image is no tile, a file that could not be read an
 /// error, retried as a network's
-async fn nitf_tile(request: &TileRequest<'_>, tile: &NitfTile<'_>) -> Result<Vec<u8>, Fetch> {
+async fn nitf_tile(request: &TileRequest<'_, Abort>, tile: &NitfTile<'_>) -> Result<Vec<u8>, Fetch> {
     let (fetch, priority) = file_fetch(request)?;
     let picture = nitf::tile(&fetch, tile, priority).await.map_err(|_| Fetch::Transient)?;
 
@@ -205,19 +168,17 @@ async fn nitf_tile(request: &TileRequest<'_>, tile: &NitfTile<'_>) -> Result<Vec
 
 /// A file that could not be read: said, and worth a retry
 fn unreadable(url: &str, error: &str) -> Fetch {
-    super::warn(&format!("isard: {url}: {error}"));
+    isard_system::native::console::warn(&format!("isard: {url}: {error}"));
     Fetch::Transient
 }
 
 /// The grid of the Cloud-Optimized `GeoTIFF` of a raster or of a relief, read from its file with its first tile
-/// (`isard_layers::xyz::cog`): in `crs`, else in the CRS of the EPSG code its keys give; one sample colored by `ramp`
+/// (`super::cog`): in `crs`, else in the CRS of the EPSG code its keys give; one sample colored by `ramp`
 /// (values and their colors, red, green, blue and alpha from 0 to 1), else grey between the least and greatest values
 /// of its coarsest level
 #[must_use]
-pub fn cog_grid(crs: Option<isard_geodesy::crs::Crs>, ramp: Option<Vec<(f64, [f64; 4])>>) -> crate::raster::GridSource {
-    use futures_util::FutureExt;
-
-    crate::raster::GridSource::File(Rc::new(crate::raster::FileGrid::new(Box::new(move |url| {
+pub fn cog_grid(crs: Option<isard_geodesy::crs::Crs>, ramp: Option<Vec<(f64, [f64; 4])>>) -> GridSource<Native> {
+    GridSource::File(Rc::new(FileGrid::new(Box::new(move |url| {
         let (url, crs, ramp) = (url.to_owned(), crs, ramp.clone());
 
         async move { open_cog(&url, crs, ramp).await }.boxed_local()
@@ -228,9 +189,7 @@ async fn open_cog(
     url: &str,
     crs: Option<isard_geodesy::crs::Crs>,
     ramp: Option<Vec<(f64, [f64; 4])>>,
-) -> Result<Rc<crate::raster::Grid>, Fetch> {
-    use isard_layers::xyz::cog;
-
+) -> Result<Rc<Grid<Native>>, Fetch> {
     let abort = <Abort as Aborts>::start().ok_or(Fetch::Transient)?;
     let fetch = LocalFetch {
         network: NETWORK.with(|n| n.borrow().clone()).ok_or(Fetch::Missing)?,
@@ -256,7 +215,7 @@ async fn open_cog(
         max: stops.iter().map(|stop| stop.0).fold(f64::NEG_INFINITY, f64::max),
     });
 
-    Ok(Rc::new(crate::raster::Grid::of_cog(
+    Ok(Rc::new(Grid::of_cog(
         file.matrices(),
         file.extent(),
         Box::new(crs),
@@ -265,7 +224,7 @@ async fn open_cog(
 }
 
 /// The answer to a GET of a tile's URL through the application's network, its status sorted
-async fn get(request: &TileRequest<'_>) -> Result<Vec<u8>, Fetch> {
+async fn get(request: &TileRequest<'_, Abort>) -> Result<Vec<u8>, Fetch> {
     let Some(network) = NETWORK.with(|n| n.borrow().clone()) else {
         return Err(Fetch::Missing);
     };
@@ -275,20 +234,38 @@ async fn get(request: &TileRequest<'_>) -> Result<Vec<u8>, Fetch> {
         .ok_or(Fetch::Transient)?;
 
     request.responded.set(true);
-    super::status(status)?;
+    self::status(status)?;
 
     Ok(body)
 }
 
-impl Host for Native {
+impl RasterHost for Native {
     type Image = Image;
     type Encoded = Vec<u8>;
     type Abort = Abort;
     type TileLoader = TileLoader;
-    type SourceGrid = crate::raster::GridSource;
+    type SourceGrid = GridSource<Self>;
     type Decoders = ();
 
-    async fn fetch_encoded_image(request: &TileRequest<'_>, blank: &[(u32, u64)]) -> Result<Vec<u8>, Fetch> {
+    fn now() -> f64 {
+        Local.now()
+    }
+
+    async fn sleep(ms: f64) {
+        let duration = std::time::Duration::try_from_secs_f64(ms / 1000.0).unwrap_or_default();
+
+        Local.sleep(duration).await;
+    }
+
+    fn spawn(task: impl Future<Output = ()> + 'static) {
+        isard_system::native::local::spawn(task);
+    }
+
+    fn warn(message: &str) {
+        isard_system::native::console::warn(message);
+    }
+
+    async fn fetch_encoded_image(request: &TileRequest<'_, Abort>, blank: &[(u32, u64)]) -> Result<Vec<u8>, Fetch> {
         let body = if let Some(tile) = ArchivedTile::of_url(request.url) {
             archived(request, &tile).await?
         } else if let Some(tile) = NitfTile::of_url(request.url) {
@@ -297,7 +274,7 @@ impl Host for Native {
             get(request).await?
         };
 
-        if super::is_blank(&body, blank) {
+        if is_blank(&body, blank) {
             return Err(Fetch::Missing);
         }
 
@@ -331,12 +308,7 @@ impl Host for Native {
         Ok(image)
     }
 
-    async fn cog_image(
-        request: &TileRequest<'_>,
-        colors: Option<&isard_layers::xyz::cog::Colors>,
-    ) -> Result<Image, Fetch> {
-        use isard_layers::xyz::cog;
-
+    async fn cog_image(request: &TileRequest<'_, Abort>, colors: Option<&cog::Colors>) -> Result<Image, Fetch> {
         let tile = cog::CogTile::of_url(request.url).ok_or(Fetch::Missing)?;
         let (fetch, priority) = file_fetch(request)?;
         let image = cog::image(&fetch, &tile, colors, priority)
@@ -368,9 +340,7 @@ impl Host for Native {
         }
     }
 
-    async fn cog_values(request: &TileRequest<'_>) -> Result<(Vec<f32>, (u32, u32)), Fetch> {
-        use isard_layers::xyz::cog;
-
+    async fn cog_values(request: &TileRequest<'_, Abort>) -> Result<(Vec<f32>, (u32, u32)), Fetch> {
         let tile = cog::CogTile::of_url(request.url).ok_or(Fetch::Missing)?;
         let (fetch, priority) = file_fetch(request)?;
         let values = cog::values(&fetch, &tile, priority)
@@ -387,7 +357,7 @@ impl Host for Native {
         images.decode_pixels(bytes, side).await.map_err(|_| Fetch::Transient)
     }
 
-    async fn fetch_bytes(request: &TileRequest<'_>) -> Result<Vec<u8>, Fetch> {
+    async fn fetch_bytes(request: &TileRequest<'_, Abort>) -> Result<Vec<u8>, Fetch> {
         get(request).await
     }
 }

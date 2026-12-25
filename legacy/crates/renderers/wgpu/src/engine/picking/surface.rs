@@ -52,7 +52,7 @@ impl Engine {
             return;
         };
 
-        if probe.poll(&self.shared.memory, crate::host::now()) || probe.pending() {
+        if probe.poll(&self.shared.memory, isard_system::platform::now()) || probe.pending() {
             (self.redraw)();
         }
     }
@@ -69,7 +69,7 @@ impl Engine {
 
             self.probe
                 .as_mut()
-                .and_then(|probe| probe.next((&view, center), &ground, crate::host::now()))
+                .and_then(|probe| probe.next((&view, center), &ground, isard_system::platform::now()))
         };
 
         if let Some(look) = look {
@@ -155,7 +155,7 @@ impl Engine {
 
         let ground = crate::engine::ground!(self);
         let probe = self.probe.as_mut()?;
-        let (top, wants) = probe.surface_at((lon, lat), &ground, crate::host::now());
+        let (top, wants) = probe.surface_at((lon, lat), &ground, isard_system::platform::now());
 
         if wants {
             (self.redraw)();
@@ -181,7 +181,7 @@ impl Engine {
         let (measure, wants) = probe.measure_sight(
             ends,
             (self.map.nav.drawn.as_ref(), &ground, terrain),
-            crate::host::now(),
+            isard_system::platform::now(),
         );
 
         if wants {
@@ -207,7 +207,7 @@ impl Engine {
             &self.shared.memory,
             (view, size, self.pixel_ratio as f32),
             probe,
-            (&ground, terrain, crate::host::now()),
+            (&ground, terrain, isard_system::platform::now()),
         );
     }
 
@@ -221,7 +221,7 @@ impl Engine {
         let Some(probe) = self.probe.as_mut() else {
             return 0.0;
         };
-        let (drawn, wants) = probe.relief_drawn((lon, lat), (&ground, terrain), crate::host::now());
+        let (drawn, wants) = probe.relief_drawn((lon, lat), (&ground, terrain), isard_system::platform::now());
 
         if wants {
             (self.redraw)();
@@ -239,7 +239,7 @@ macro_rules! probes {
         isard_analysis::visibility::probe::CameraProbes {
             depth: (&$engine.depth_copy, &$engine.shared.memory, $engine.pixel_ratio),
             probe: $probe,
-            now: $crate::host::now(),
+            now: isard_system::platform::now(),
             redraw: &*$engine.redraw,
             carries_ground: $engine.map.layers.iter().any(|(_, slot)| {
                 matches!(slot, $crate::engine::Slot::Layer(layer) if layer.carries_ground())

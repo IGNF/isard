@@ -9,7 +9,7 @@ Open the repository's root folder (`isard/`) in the editor, not one of its subfo
 
 `legacy/crates/renderers/wgpu` compiles for `wasm32` (the page's engine) and natively (Vulkan, Metal or DirectX 12), and
 parts of it exist for one only: the browser's adapter (`js.rs`, the immersive sessions, the page's custom layers)
-under `#[cfg(target_arch = "wasm32")]`, the native host (`engine/native.rs`, `isard_engine::host::native`) for the
+under `#[cfg(target_arch = "wasm32")]`, the native host (`engine/native.rs`, `isard_layers::xyz::native`) for the
 others. `legacy/crates/engine` is cut the same way (`host::web`, `host::native`), and
 `isard-metal`'s device and `apps/native`'s Metal mode build on Apple's systems only. An editor analyses the code for
 one target: what is `cfg`'d out for it shows no completion and no go-to-definition. The repository's settings point

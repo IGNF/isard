@@ -10,7 +10,6 @@ Rust, `biome.json` (format and lint) and `tsconfig.base.json` for TypeScript.
 crates/domain/geodesy/                 the domain computations: the bodies' ellipsoids (WGS 84, Moon, Mars), ECEF and east-north-up, the
                                 French geoid, the built-in projections with their convergence and scale factor, attitudes to true
                                 north; run by the engine and by the command line
-legacy/crates/core/             the base (camera and its flat views, tile selection, draw list, polygons, styles) and the trades'
                                 folders (cartography, city, networks, analysis, imagery); the vector tiles module of the basemap
                                 workers (its `module` feature)
 legacy/crates/scene/            the scene without a GPU: each layer's state and draw lists (a folder per trade), the frame's graph
@@ -91,7 +90,7 @@ packages/typescript/test/ the same folders, a test per module mostly; shared/: t
 packages/typescript/vite.js the Vite plugin (isard/vite)
 ```
 
-`crates/domain/geodesy`, `legacy/crates/core`, `legacy/crates/scene` and `crates/domain/analysis` have no GPU and no I/O: tested natively (the raster cache,
+`crates/domain/geodesy`, `crates/domain/layers`, `legacy/crates/scene` and `crates/domain/analysis` have no GPU and no I/O: tested natively (the raster cache,
 the 3D Tiles state, the styles, the labels' placement are there); `legacy/crates/engine` has no GPU (its host behind ports, a
 browser's or a native app's); `legacy/crates/renderers/wgpu` is built for WebAssembly and natively, `legacy/crates/renderers/metal`
 natively on Apple's systems. The package's pure
@@ -152,7 +151,7 @@ A layer crosses four parts, the same way each time; `addCircles` as an example:
 3. **The engine**: the layer itself, its state and draw list without a GPU (`CircleLayer` in
    `crates/domain/layers/src/feature_layers/circles.rs`, re-exported by `render/layers/features/circles.rs`), drawn each frame among the
    others (`engine/frame.rs`) by wgpu or Metal, its WGSL in the core, one source for every renderer (`crates/technique/graphic-engine/src/shaders/layers/features/circles.wgsl`). What does not need the GPU (geometry,
-   tile selection, label placement) lives in `legacy/crates/core`, the domain computations (projections, the geoid, the
+   tile selection, label placement) lives in `crates/domain/layers`, the domain computations (projections, the geoid, the
    convergence) in `crates/domain/geodesy`, tested natively (`cargo test`).
 4. **The example and the docs**: the example in its four versions, its page in `docs/` and its entry in
    `docs/examples/catalog.ts` (below), the method in `docs/api.md`.

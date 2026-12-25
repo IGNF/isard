@@ -54,8 +54,8 @@ flowchart TB
 | --------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | [`geodesy`](../../crates/domain/geodesy/)                   | `isard-geodesy`     | the domain computations: the bodies' ellipsoids, ECEF and east-north-up frames, the French geoid, the built-in projections forward and inverse with their convergence and scale factor, attitudes turned to true north; the SDK's built-in CRSs through its module (`bindings/geodesy`) | no                 |
 | [`renderers/wgpu`](renderers/wgpu/)     | `isard-wgpu`        | the engine exported to JavaScript, on wgpu (WebGPU): the ground, the layers, the passes, picking                                                                                                                                                                                      | yes                |
-| [`engine`](engine/)                     | `isard-engine`      | the map without a GPU, which every renderer drives: its camera and how it moves, its layers and their loading within the GPU's and the cache's budgets, the frame prepared in its order, its host behind ports (clock, tasks, network, images; a browser's or a native app's)                 | through wgpu       |
-| [`scene`](scene/)                       | `isard-scene`       | what is left of the former scene (#529): the vector tiles' layer and a raster source's tiles, their draw lists (slice 15)                                                                                                                                                             | no                 |
+| [`engine`](engine/)                     | `isard-engine`      | the map without a GPU, which every renderer drives: its camera and how it moves, its layers and their loading within the GPU's and the cache's budgets, the frame prepared in its order; a raster source's requests through its host (`isard_layers::xyz::host`)                 | through wgpu       |
+| [`scene`](scene/)                       | `isard-scene`       | what is left of the former scene (#529): the vector tiles' layer, its draw lists (slice 15)                                                                                                                                                             | no                 |
 | [`renderers/metal`](renderers/metal/)   | `isard-metal`       | the second renderer, Metal without wgpu (#529): the frame's graph walked on `isard-rhi`'s Metal backend, the scene's lists drawn from the same WGSL and material descriptions, compared with wgpu's pictures | no (native, Apple) |
 | [`renderers/scenes`](renderers/scenes/) | `isard-test-scenes` | the scenes the renderers' tests draw alike (their data, how two pictures are compared): a dev-dependency of the renderers                                                                                                                                                             | no (tests)         |
 
@@ -66,8 +66,8 @@ a layer), which opens the map in a window. Three classes, checked by `bun run li
 
 - **pure**: `geodesy`, `core`, `scene`, `tiles3d`, `lidar`, `weather`: no GPU, no browser, no I/O (but behind the
   features building their WebAssembly module), tested natively;
-- **without a GPU**: `engine`, whose host may be a browser (`host::web`, web-sys and js-sys on wasm32) or a native
-  app (`host::native`);
+- **without a GPU**: `engine`, generic over the host of its raster sources (`isard_layers::xyz::host::RasterHost`: the
+  browser's in `renderers/wgpu`, the native one `isard_layers::xyz::native`);
 - **the renderers**: `renderers/wgpu`, and `renderers/metal`, which never depends on wgpu, so that what it draws proves
   the scene needs nothing of it. Their GPU memory, pipelines and devices are the target's `isard-rhi` backends
   (`crates/systems/rhi`), their materials, draw lists and WGSL `isard-graphic-engine`'s; what stays here walks a

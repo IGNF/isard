@@ -19,10 +19,10 @@ mod target;
 mod vectors;
 
 use controls::Controls;
+use isard_layers::xyz::native::{Images, set_images, set_network};
 use isard_system::native::local::run_tasks;
 use isard_system::native::{Network, cache_folder};
 use isard_wgpu::Engine;
-use isard_wgpu::host::native::{Images, set_images, set_network};
 use map::{Basemap, Map, View};
 use network::Wake;
 use std::rc::Rc;
@@ -783,7 +783,7 @@ fn add_nitf(engine: &mut Engine, files: &DiskOrNetwork, url: &str) -> Result<(),
 
     for layer in layers.into_iter().flatten() {
         let corners = isard_layers::xyz::nitf::Corners::from(layer.corners);
-        let grid = isard_engine::raster::Grid::new(
+        let grid = isard_layers::xyz::grid::Grid::new(
             layer.grid.matrices.iter().map(Into::into).collect(),
             layer.grid.bounds,
             Box::new(corners),
@@ -800,7 +800,7 @@ fn add_nitf(engine: &mut Engine, files: &DiskOrNetwork, url: &str) -> Result<(),
             None,
             None,
             None,
-            Some(isard_engine::raster::GridSource::Known(std::rc::Rc::new(grid))),
+            Some(isard_layers::xyz::grid::GridSource::Known(std::rc::Rc::new(grid))),
             None,
         );
     }

@@ -1,17 +1,20 @@
 //! The polar caps of a raster layer: past Web Mercator's last latitude (85.05°), where no tile reaches, each pole's
 //! image an azimuthal view of the pole drawn from the layer's grid (longitudes and latitudes, a polar grid), laid on a
 //! disc of the globe (`backdrop::globe`, `caps.wgsl`). The engine plans each pole from the layer's grid and fetches the
-//! mosaic of its source images (`isard_engine::raster::Grid::cap`); the GPU draws the pole from it as it draws a
+//! mosaic of its source images (`isard_layers::xyz::grid::Grid::cap`); the GPU draws the pole from it as it draws a
 //! reprojected tile (`isard_graphic_engine::renderer::pages::slots::Job::Reproject`).
 //! Asked for once the globe shows, kept in a target of two layers (the north, the south).
 
-use crate::host::{Abort, Aborts, Image, Mosaic};
-use isard_engine::raster::Grid;
+use crate::host::{Abort, Image};
 use isard_graphic_engine::renderer::pages::slots::{Job, MaskJobs, Masking};
+use isard_layers::xyz::host::{Aborts, Mosaic};
 use isard_rhi::memory::{Gpu, TargetFormat};
 use isard_rhi::wgpu::memory::Memory;
 use std::cell::RefCell;
 use std::rc::Rc;
+
+/// A grid of the host the crate is built for
+type Grid = isard_layers::xyz::grid::Grid<crate::host::Platform>;
 
 /// Pixels across a cap's image: some 1.1 km a pixel, finer than the globe shows it before it turns into the plane
 pub const CAP_PX: u32 = 1024;
@@ -216,7 +219,7 @@ impl Caps {
                 redraw.clone(),
             );
 
-            crate::host::spawn(async move {
+            isard_system::platform::spawn(async move {
                 if let Ok(mosaic) = grid.cap(&url, pole == 0, CAP_PX, &abort).await
                     && !abort.aborted()
                 {

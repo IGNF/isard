@@ -17,6 +17,7 @@ use isard_layers::feature_layers::follow::{Follow, FollowWork};
 use isard_layers::feature_layers::sources::wfs::GetFeature;
 use isard_layers::vector_tiles::mesh::TileFills;
 use isard_layers::vector_tiles::packed::Packed;
+use isard_layers::xyz::host::RasterHost;
 use isard_map::map::layer::Layer;
 use isard_rhi::memory::Gpu;
 use isard_scene::cartography::vectors::VectorLayer;
@@ -49,7 +50,7 @@ pub enum Installed {
     Again,
 }
 
-impl<L: Layer + ?Sized, C> Map<L, C> {
+impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
     /// The rules of the style layers of vector tile layer `id`, in drawing order (`isard_layers::vector_tiles::rules`)
     pub fn set_vector_style_layers(&mut self, id: u32, rules: Vec<LayerRule>) {
         if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {

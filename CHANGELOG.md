@@ -119,6 +119,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The rasters are `isard-layers`' and the ground's tiles the map's, nothing changed in what is drawn or loaded: the
+  altitudes kept on the CPU, the tiles' pyramid and the ground's own tiles under the map (`isard_map::ground::{kept,
+  pyramid, tiles}`), `type Altitudes` gone from `Layer`; a raster's polygon mask in `isard_layers::xyz::mask`, its jobs
+  in the pool's slots in `isard_graphic_engine::renderer::pages::slots`; its tiles, its host (`RasterHost`), one
+  attempt at a tile, the blank tiles and the grids in `isard_layers::xyz::{tiles, host, native, attempt, blank, grid,
+  file_grid, source_images}`; the raster layer itself `isard_layers::xyz::layer::RasterLayer` (formerly
+  `isard_engine::raster::RasterSource`), the relief made from `setTerrain`'s options in `isard_layers::relief::layer`.
+  The page's raster types are the wgpu engine's (`render/layers/raster/page.rs`), the platform's clock, tasks and
+  console `isard_system::platform`. `legacy/crates/core`, `isard_engine::{host, raster}` and `isard_scene::raster`
+  are deleted.
+
 - The Rust 3D Tiles layer is `isard-layers`': `isard_engine::tiles3d` is `isard_layers::city::tiles3d::layer`, one
   `Tiles3dLayer` for every renderer (no `TileBackend` any more), made with where its tasks run, how its images are
   decoded and what it asks of its application (`Tiles3dHost`). What a layer asks of its application is

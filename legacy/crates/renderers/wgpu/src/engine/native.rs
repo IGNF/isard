@@ -1,7 +1,7 @@
 //! The engine natively: a map drawn into a window, or headless into a texture of its own, its frames read back; its
-//! host the application's (`isard_engine::host::native`)
+//! host the application's (`isard_layers::xyz::native`)
 use crate::Engine;
-use crate::host::native::Image;
+use isard_layers::xyz::native::Image;
 use isard_system::native::block_on;
 use std::rc::Rc;
 
@@ -34,7 +34,7 @@ impl Engine {
             Some(surface),
             (width, height),
             (antialias, wgpu::Limits::downlevel_defaults()),
-            crate::host::error,
+            isard_system::platform::error,
         ))?;
 
         Ok(Self::with_gpu(gpu, redraw))
@@ -69,7 +69,7 @@ impl Engine {
             None,
             (width, height),
             (antialias, wgpu::Limits::downlevel_defaults()),
-            crate::host::error,
+            isard_system::platform::error,
         ))?;
         let mut engine = Self::with_gpu(gpu, redraw);
 

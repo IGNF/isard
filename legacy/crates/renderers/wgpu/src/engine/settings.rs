@@ -148,7 +148,7 @@ impl Engine {
     /// the file has none: the page's archives module, its `GeoPackage`s
     #[wasm_bindgen(js_name = setArchiveReader)]
     pub fn set_archive_reader(&self, reader: Option<js_sys::Function>) {
-        crate::host::web::set_archive_reader(reader);
+        crate::render::layers::raster::page::set_archive_reader(reader);
     }
 }
 
@@ -173,13 +173,13 @@ impl Engine {
         loaders: Vec<crate::host::TileLoader>,
         cogs: Vec<crate::host::SourceGrid>,
     ) -> Result<Vec<String>, crate::host::Error> {
-        use crate::host::GivesGrid;
+        use isard_layers::xyz::host::GivesGrid;
 
         // A COG's grid is its file's, read with its first tile
         let cogs = cogs
             .into_iter()
             .filter_map(|cog| match cog.grid() {
-                Some(isard_engine::raster::GridSource::File(file)) => Some(file),
+                Some(isard_layers::xyz::grid::GridSource::File(file)) => Some(file),
                 _ => None,
             })
             .collect();

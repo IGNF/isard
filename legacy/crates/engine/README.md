@@ -19,11 +19,9 @@ cargo test -p isard-engine
 
 | Module       |                                                                                                                                         |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `host`       | `isard-system`'s clock, tasks and console called for the platform built for; a raster source's requests, their abort, its tiles decoded: `host::web`, `host::native` |
 | `map`        | the map's layers in their drawing order (`Slot`), the raster sources and the layers over the ground, kept within the map's budgets       |
 | `layer`      | a layer as the engine holds it: what it tells of itself, its loading, what picking asks it on the CPU; a renderer's hooks go over it     |
 | `api`        | what a host hands the layers (a vector tile's mesh, style layers, a feature layer's style) from flat arrays, and what the map tells back |
-| `raster`     | raster tiles (WMTS, XYZ): a source's tiles loaded and kept, a stack of up to four drawn in one pass                                     |
 | `symbols`    | the labels: the glyph and icon atlases, a symbol layer's labels and style, their placement                                              |
 | `tiles3d`    | a 3D Tiles layer: its tileset loaded (meshes, points, external tilesets, splats), its draws listed for any backend                     |
 | `models`     | a model layer held until the map holds its layers (`HeldModels`): the domain's layer beside its model on the GPU, the relief under its instances, its drape |

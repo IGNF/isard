@@ -6,6 +6,8 @@
 pub mod extrusion;
 pub mod ifc;
 pub mod models;
+#[cfg(feature = "native")]
+pub mod native;
 pub mod placed;
 #[cfg(feature = "tiles3d")]
 pub mod splats;

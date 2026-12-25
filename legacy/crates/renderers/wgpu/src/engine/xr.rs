@@ -275,7 +275,7 @@ impl Engine {
         let mut loading = false;
 
         // The vector tiles the native threads finished, uploaded by each eye's frame within its own budget
-        self.map.take_vector_tile_results(crate::host::now());
+        self.map.take_vector_tile_results(isard_system::platform::now());
         for (k, eye) in eyes.as_chunks::<EYE_NUMBERS>().0.iter().enumerate() {
             let Some((target, [x, y, w, h])) = target(k, [eye[0], eye[1], eye[2], eye[3]]) else {
                 continue;

@@ -1,16 +1,19 @@
-//! The browser as a raster source's host: `fetch` with the page's rules (`setRequestHeaders`, `setAllowedOrigins`:
+//! The browser as a raster source's host (`Browser`, an `isard_layers::xyz::host::RasterHost`): `fetch` with the page's rules (`setRequestHeaders`, `setAllowedOrigins`:
 //! `isard_system::web::rules`), images decoded by `createImageBitmap` off the main thread
 //! (`isard_system::web::images`), the page's loaders (functions returning promises). The clock, the timers and the
 //! console are `isard_system::web`'s.
 
-use super::{Aborts, DecodedImage, DrawsTiles, Fetch, GivesGrid, Host, TileRequest};
 use isard_layers::xyz::archive::ArchivedTile;
+use isard_layers::xyz::blank::{is_blank, may_be_blank};
+use isard_layers::xyz::file_grid::FileGrid;
+use isard_layers::xyz::grid::{Grid, GridSource};
+use isard_layers::xyz::host::{Aborts, DecodedImage, DrawsTiles, Fetch, GivesGrid, RasterHost, status};
 use isard_layers::xyz::nitf::NitfTile;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::kept::SIDE;
 use isard_system::web::images::{Images, bitmap_options};
 use isard_system::web::rules::{self, allowed_url, fetch_priority};
-use isard_system::{DecodeSize, Decoded, ImageDecode, Priority};
+use isard_system::{Clock, DecodeSize, Decoded, ImageDecode, Priority};
 use std::cell::RefCell;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -18,6 +21,26 @@ use wasm_bindgen_futures::JsFuture;
 
 /// The browser
 pub struct Browser;
+
+/// A decoded image of the page: an `ImageBitmap`, living outside the module's memory until it is closed
+pub struct PageImage(pub web_sys::ImageBitmap);
+
+impl From<web_sys::ImageBitmap> for PageImage {
+    fn from(bitmap: web_sys::ImageBitmap) -> Self {
+        Self(bitmap)
+    }
+}
+
+/// The abort of a page's request: an `AbortController`
+#[derive(Clone)]
+pub struct PageAbort(web_sys::AbortController);
+
+impl PageAbort {
+    /// The signal its request listens to
+    fn signal(&self) -> web_sys::AbortSignal {
+        self.0.signal()
+    }
+}
 
 #[wasm_bindgen]
 extern "C" {
@@ -97,9 +120,11 @@ impl isard_layers::xyz::reprojection::SourceCrs for PageCrs {
     }
 }
 
-impl GivesGrid for PageGrid {
-    fn grid(self) -> Option<crate::raster::GridSource> {
-        use crate::raster::{FileGrid, GridSource};
+/// A raster tile's request in the page
+type TileRequest<'a> = isard_layers::xyz::host::TileRequest<'a, PageAbort>;
+
+impl GivesGrid<Browser> for PageGrid {
+    fn grid(self) -> Option<GridSource<Browser>> {
         use futures_util::FutureExt;
 
         let Some(open) = self.open() else {
@@ -118,7 +143,7 @@ impl GivesGrid for PageGrid {
 
 /// The grid of the file at `url` as the page's `open` reads it; a file that could not be read is said on the console,
 /// and worth a retry
-async fn opened(open: &js_sys::Function, url: &str) -> Result<std::rc::Rc<crate::raster::Grid>, Fetch> {
+async fn opened(open: &js_sys::Function, url: &str) -> Result<std::rc::Rc<Grid<Browser>>, Fetch> {
     let failed = |thrown: JsValue| {
         web_sys::console::error_2(&JsValue::from_str(&format!("isard: {url} could not be read:")), &thrown);
         Fetch::Transient
@@ -134,7 +159,7 @@ async fn opened(open: &js_sys::Function, url: &str) -> Result<std::rc::Rc<crate:
 
 impl PageGrid {
     /// The grid of a description that holds it; none where it cannot be read (said on the console)
-    fn known(self) -> Option<std::rc::Rc<crate::raster::Grid>> {
+    fn known(self) -> Option<std::rc::Rc<Grid<Browser>>> {
         use isard_layers::xyz::reprojection::{Matrix, equirectangular};
 
         // A grid known by its corners alone (a NITF image's) has no CRS of the page: its unit square placed by them
@@ -184,22 +209,38 @@ impl PageGrid {
                 })
                 .filter(|colors| colors.rgba.len() == 1024);
 
-            return Some(std::rc::Rc::new(crate::raster::Grid::of_cog(
-                matrices, extent, crs, colors,
-            )));
+            return Some(std::rc::Rc::new(Grid::of_cog(matrices, extent, crs, colors)));
         }
 
-        Some(std::rc::Rc::new(crate::raster::Grid::new(matrices, bounds, crs)))
+        Some(std::rc::Rc::new(Grid::new(matrices, bounds, crs)))
     }
 }
 
-impl Host for Browser {
-    type Image = web_sys::ImageBitmap;
+impl RasterHost for Browser {
+    type Image = PageImage;
     type Encoded = web_sys::Blob;
-    type Abort = web_sys::AbortController;
+    type Abort = PageAbort;
     type TileLoader = PageTiles;
     type SourceGrid = PageGrid;
     type Decoders = Option<JsValue>;
+
+    fn now() -> f64 {
+        isard_system::web::Browser::new(None).now()
+    }
+
+    async fn sleep(ms: f64) {
+        let duration = std::time::Duration::try_from_secs_f64(ms / 1000.0).unwrap_or_default();
+
+        isard_system::web::Browser::new(None).sleep(duration).await;
+    }
+
+    fn spawn(task: impl Future<Output = ()> + 'static) {
+        wasm_bindgen_futures::spawn_local(task);
+    }
+
+    fn warn(message: &str) {
+        isard_system::web::console::warn(message);
+    }
 
     async fn fetch_encoded_image(request: &TileRequest<'_>, blank: &[(u32, u64)]) -> Result<web_sys::Blob, Fetch> {
         // A tile of a file the page reads (`setArchiveReader`): a PMTiles or MBTiles archive, a GeoPackage's tile table,
@@ -212,12 +253,12 @@ impl Host for Browser {
             body(&fetched(request).await?).await.map_err(|_| Fetch::Transient)?
         };
 
-        if super::may_be_blank(blob.size() as usize, blank) {
+        if may_be_blank(blob.size() as usize, blank) {
             let buffer = JsFuture::from(blob.array_buffer())
                 .await
                 .map_err(|_| Fetch::Transient)?;
 
-            if super::is_blank(&js_sys::Uint8Array::new(&buffer).to_vec(), blank) {
+            if is_blank(&js_sys::Uint8Array::new(&buffer).to_vec(), blank) {
                 return Err(Fetch::Missing);
             }
         }
@@ -229,8 +270,8 @@ impl Host for Browser {
         blob: web_sys::Blob,
         size: u32,
         edges: Option<&Option<JsValue>>,
-        abort: &web_sys::AbortController,
-    ) -> Result<(web_sys::ImageBitmap, Option<Vec<u8>>), Fetch> {
+        abort: &PageAbort,
+    ) -> Result<(PageImage, Option<Vec<u8>>), Fetch> {
         // The decoding workers only when the edges are read: their signal asked for then only
         let workers = edges.and_then(Option::as_ref);
         let images = Images::new(workers, workers.map(|_| abort.signal()));
@@ -241,27 +282,27 @@ impl Host for Browser {
         };
         let Decoded { image, edges } = images.decode(blob, size).await.map_err(|_| Fetch::Transient)?;
 
-        Ok((image, edges))
+        Ok((PageImage(image), edges))
     }
 
     async fn decode_sized(
         blob: web_sys::Blob,
         (width, height): (u32, u32),
-        _abort: &web_sys::AbortController,
-    ) -> Result<web_sys::ImageBitmap, Fetch> {
+        _abort: &PageAbort,
+    ) -> Result<PageImage, Fetch> {
         let Decoded { image, .. } = Images::new(None, None)
             .decode(blob, DecodeSize::Sized(width, height))
             .await
             .map_err(|_| Fetch::Transient)?;
 
-        Ok(image)
+        Ok(PageImage(image))
     }
 
     async fn decode_pixels(
         blob: web_sys::Blob,
         side: u32,
         decoders: &Option<JsValue>,
-        abort: &web_sys::AbortController,
+        abort: &PageAbort,
     ) -> Result<Vec<u8>, Fetch> {
         let images = Images::new(decoders.as_ref(), decoders.as_ref().map(|_| abort.signal()));
 
@@ -280,7 +321,7 @@ impl Host for Browser {
     async fn cog_image(
         request: &TileRequest<'_>,
         colors: Option<&isard_layers::xyz::cog::Colors>,
-    ) -> Result<web_sys::ImageBitmap, Fetch> {
+    ) -> Result<PageImage, Fetch> {
         let field = |object: &js_sys::Object, name: &str, value: JsValue| {
             js_sys::Reflect::set(object, &JsValue::from_str(name), &value).map_err(|_| Fetch::Transient)
         };
@@ -292,7 +333,11 @@ impl Host for Browser {
             field(&what, "max", colors.max.into())?;
         }
 
-        archived(request, &what).await?.dyn_into().map_err(|_| Fetch::Transient)
+        archived(request, &what)
+            .await?
+            .dyn_into()
+            .map(PageImage)
+            .map_err(|_| Fetch::Transient)
     }
 
     async fn cog_values(request: &TileRequest<'_>) -> Result<(Vec<f32>, (u32, u32)), Fetch> {
@@ -346,48 +391,45 @@ async fn archived(request: &TileRequest<'_>, cog: &JsValue) -> Result<JsValue, F
     Ok(tile)
 }
 
-impl DecodedImage for web_sys::ImageBitmap {
+impl DecodedImage for PageImage {
     fn size(&self) -> (u32, u32) {
-        (self.width(), self.height())
+        (self.0.width(), self.0.height())
     }
 
     fn close(&self) {
-        web_sys::ImageBitmap::close(self);
+        self.0.close();
     }
 
     fn source(&self) -> isard_rhi::memory::ImageSource<'_> {
-        isard_rhi::memory::ImageSource::Bitmap(self)
+        isard_rhi::memory::ImageSource::Bitmap(&self.0)
     }
 }
 
-impl Aborts for web_sys::AbortController {
+impl Aborts for PageAbort {
     fn start() -> Option<Self> {
-        web_sys::AbortController::new().ok()
+        web_sys::AbortController::new().ok().map(Self)
     }
 
     fn abort(&self) {
-        web_sys::AbortController::abort(self);
+        self.0.abort();
     }
 
     fn aborted(&self) -> bool {
-        self.signal().aborted()
+        self.0.signal().aborted()
     }
 }
 
 /// A page's raster tiles: `(z, x, y, signal) => Promise<ImageBitmap | Float32Array | null>`
-impl DrawsTiles<web_sys::ImageBitmap, web_sys::AbortController> for PageTiles {
-    async fn image(
-        &self,
-        tile: TileId,
-        size: u32,
-        abort: &web_sys::AbortController,
-    ) -> Result<web_sys::ImageBitmap, Fetch> {
+impl DrawsTiles<PageImage, PageAbort> for PageTiles {
+    async fn image(&self, tile: TileId, size: u32, abort: &PageAbort) -> Result<PageImage, Fetch> {
         let value = answer(self.call(tile, abort)).await?;
 
-        sized(value.dyn_into().map_err(|_| Fetch::Transient)?, size).await
+        sized(value.dyn_into().map_err(|_| Fetch::Transient)?, size)
+            .await
+            .map(PageImage)
     }
 
-    async fn heights(&self, tile: TileId, abort: &web_sys::AbortController) -> Result<Vec<f32>, Fetch> {
+    async fn heights(&self, tile: TileId, abort: &PageAbort) -> Result<Vec<f32>, Fetch> {
         let value = answer(self.call(tile, abort)).await?;
         let grid: js_sys::Float32Array = value.dyn_into().map_err(|_| Fetch::Transient)?;
 
@@ -401,7 +443,7 @@ impl DrawsTiles<web_sys::ImageBitmap, web_sys::AbortController> for PageTiles {
 
 impl PageTiles {
     /// The page's loader called for a tile
-    fn call(&self, tile: TileId, abort: &web_sys::AbortController) -> Result<JsValue, JsValue> {
+    fn call(&self, tile: TileId, abort: &PageAbort) -> Result<JsValue, JsValue> {
         let loader: &js_sys::Function = self.unchecked_ref();
 
         loader.call4(
@@ -451,7 +493,7 @@ async fn resize(bitmap: &web_sys::ImageBitmap, size: u32) -> Result<web_sys::Ima
     JsFuture::from(promise).await?.dyn_into()
 }
 
-/// The response of a tile's request, its status sorted (`super::status`); `responded` set once its server answered
+/// The response of a tile's request, its status sorted (`isard_layers::xyz::host::status`); `responded` set once its server answered
 async fn fetched(request: &TileRequest<'_>) -> Result<web_sys::Response, Fetch> {
     // Refused (`setAllowedOrigins`): never asked again
     if !allowed_url(request.url) {
@@ -461,7 +503,7 @@ async fn fetched(request: &TileRequest<'_>) -> Result<web_sys::Response, Fetch> 
     let response = fetch_response(request).await.map_err(|_| Fetch::Transient)?;
 
     request.responded.set(true);
-    super::status(response.status())?;
+    status(response.status())?;
 
     Ok(response)
 }

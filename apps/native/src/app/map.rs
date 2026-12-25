@@ -84,7 +84,12 @@ impl Basemap {
 
     /// Its tiles' template, and the grid they are in where it is not Web Mercator's
     #[must_use]
-    pub fn source(self) -> (String, Option<std::rc::Rc<isard_engine::raster::Grid>>) {
+    pub fn source(
+        self,
+    ) -> (
+        String,
+        Option<std::rc::Rc<isard_layers::xyz::grid::Grid<isard_layers::xyz::native::Native>>>,
+    ) {
         if self != Self::PlanLambert93 {
             return (self.preset().template(), None);
         }
@@ -96,7 +101,7 @@ impl Basemap {
         let lambert93 =
             isard_geodesy::crs::Crs::from_epsg(2154).unwrap_or_else(|| unreachable!("Lambert-93 is built in"));
         let set = geoplateforme::lambert93_grid(&name, first, deepest);
-        let grid = isard_engine::raster::Grid::new(
+        let grid = isard_layers::xyz::grid::Grid::new(
             set.matrices.iter().map(Into::into).collect(),
             set.bounds,
             Box::new(lambert93),
@@ -107,14 +112,14 @@ impl Basemap {
 
     /// Its zooms: its grid's where it has one, else its preset's
     #[must_use]
-    pub fn zooms(self, grid: Option<&isard_engine::raster::Grid>) -> (u8, u8) {
+    pub fn zooms(self, grid: Option<&isard_layers::xyz::grid::Grid<isard_layers::xyz::native::Native>>) -> (u8, u8) {
         grid.map_or_else(
             || {
                 let preset = self.preset();
 
                 (preset.min_zoom, preset.max_zoom)
             },
-            isard_engine::raster::Grid::zooms,
+            isard_layers::xyz::grid::Grid::zooms,
         )
     }
 
@@ -184,8 +189,8 @@ impl Map {
             None,
             None,
             None,
-            grid.map(isard_engine::raster::GridSource::Known),
-            // Its blank tiles, known to the engine (`isard_engine::raster`)
+            grid.map(isard_layers::xyz::grid::GridSource::Known),
+            // Its blank tiles, known to the engine (`isard_layers::xyz::layer`)
             None,
         );
         engine.move_to(

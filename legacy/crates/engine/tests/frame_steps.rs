@@ -2,13 +2,14 @@
 //! grouped by their columns of the canvas, the pages layers draw into, each layer over what is under it. The raster
 //! layers' tiles are drawn by the test itself, on a memory without a GPU.
 
-use isard_engine::host::native::{Image, TileId, TileLoader, Tiles};
-use isard_engine::host::{Abort, Fetch};
 use isard_engine::map::{FrameHooks, Layers, Map, Slot, Step};
-use isard_engine::raster::{DrawContext, RasterOptions, RasterSource, UNCLIPPED};
 use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid};
 use isard_graphic_engine::renderer::ground::{Look, UNIFORM_STRIDE};
+use isard_layers::xyz::host::Fetch;
+use isard_layers::xyz::layer::{DrawContext, RasterLayer, RasterOptions, UNCLIPPED};
+use isard_layers::xyz::native::{Abort, Image, Native, TileLoader, Tiles};
 use isard_map::camera::tiles::ReliefTops;
+use isard_map::camera::tiles::TileId;
 use isard_map::map::layer::Layer;
 use isard_rhi::memory::Numbers;
 use isard_system::native::local::{LocalFuture, run_tasks};
@@ -53,16 +54,16 @@ impl Tiles for WhiteTiles {
     }
 }
 
-type TestMap = Map<TestLayer, ()>;
+type TestMap = Map<TestLayer, Native, ()>;
 
 /// The backend's part of a frame: the columns of the canvas its layers show in, by id (the others: all of it)
 #[derive(Default)]
 struct Swipe(Vec<(u32, [f32; 2])>);
 
-impl FrameHooks<TestLayer, ()> for Swipe {
-    fn place_labels(&mut self, _map: &TestMap, _layers: &mut Layers<TestLayer, ()>) {}
+impl FrameHooks<TestLayer, Native, ()> for Swipe {
+    fn place_labels(&mut self, _map: &TestMap, _layers: &mut Layers<TestLayer, Native, ()>) {}
 
-    fn prepare_layer(&mut self, _map: &TestMap, _layer: &mut TestLayer, _drape: Option<&RasterSource>) -> bool {
+    fn prepare_layer(&mut self, _map: &TestMap, _layer: &mut TestLayer, _drape: Option<&RasterLayer<Native>>) -> bool {
         false
     }
 
@@ -104,7 +105,7 @@ fn add_raster(map: &mut TestMap, ground: bool) -> u32 {
         clip: UNCLIPPED,
     };
 
-    map.layers.add(Slot::Raster(Box::new(RasterSource::new(
+    map.layers.add(Slot::Raster(Box::new(RasterLayer::new(
         &Numbers::default(),
         options,
         look,
@@ -151,7 +152,7 @@ fn frame(map: &mut TestMap, swipe: &mut Swipe) -> (Vec<Step>, bool) {
         moving: false,
         preload: None,
         loading: map.loading,
-        now: isard_engine::host::now(),
+        now: isard_system::platform::now(),
         uploads_until: map.uploads_until,
         relief_tops: ReliefTops::default(),
     };

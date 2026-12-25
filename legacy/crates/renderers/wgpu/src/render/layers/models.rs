@@ -118,7 +118,7 @@ impl ModelFileLayer {
             ..
         } = arriving;
         let images = upload_images(gpu, images, false, |e| {
-            crate::host::warn(&format!("Model {}: a texture not read: {e}", self.url));
+            isard_system::platform::warn(&format!("Model {}: a texture not read: {e}", self.url));
         });
         let reach = isard_layers::city::models::reach(
             mesh.anchor,
@@ -410,7 +410,7 @@ impl Engine {
         };
         let (inbox, redraw) = (layer.inbox.clone(), self.redraw.clone());
 
-        crate::host::spawn(async move {
+        isard_system::platform::spawn(async move {
             let mut images: MeshImages = Vec::with_capacity(mesh.images.len());
 
             for (bytes, mime) in &mesh.images {
@@ -463,7 +463,7 @@ impl Engine {
                 redraw();
             });
 
-            crate::host::native::decode_images(encoded, given);
+            isard_layers::city::native::decode_images(encoded, given);
         }
     }
 }
@@ -499,7 +499,7 @@ impl Engine {
         self.map.model_files.arrived(id);
         if let Some(layer) = self.layer_mut::<ModelFileLayer>(id) {
             layer.loading = false;
-            crate::host::error(&format!("Model {}: {message}", layer.url));
+            isard_system::platform::error(&format!("Model {}: {message}", layer.url));
         }
     }
 }

@@ -5,7 +5,7 @@ or DirectX 12 (`libisard_wgpu`; `Engine::headless`: a frame drawn into a texture
 surface, the native application [`apps/native`](../../../../apps/native/)): what it asks of its host is behind ports
 (`host`, the browser's in `host::web`, the native one in `host::native`, its `Images` (`isard_system::native::images`) answering later from the
 host's threads), and a native host moves the camera through the same methods as the page (`pan`, `zoom_at`, `rotate`,
-`camera_as_moved`, `ground_mercator`). What needs no GPU is in `legacy/crates/core`
+`camera_as_moved`, `ground_mercator`). What needs no GPU is in `crates/domain/layers`
 (and the workers' modules), tested natively.
 
 ## A frame at a glance
@@ -43,7 +43,7 @@ flowchart TB
     (`images`, `projectors`, `quads`, `panorama`).
   - `render/`, three groups:
     - `layers/`, one module a kind of layer: `raster` (the sources' loading: requests, arrivals, the host's images copied, masks and caps, over the scene's
-      tiles, `isard_scene::raster`; the ground's groups for the ground layers,
+      tiles, `isard_layers::xyz::tiles`; the ground's groups for the ground layers,
       over the graphic engine's ground, `isard_graphic_engine::renderer::ground`), `ground` (ground layers), `features` (group 2: the per-feature tables; `lines`, `circles`,
       `fills`), `symbols` (the labels and the glyph and icon atlases), `extrusions` (buildings, colored by a
       network's values when linked: the target's layer, `isard_layers::city::extrusion::layer`), `vectors` (vector tiles drawn as
@@ -110,7 +110,7 @@ flowchart TB
 - The decoding workers run the 3D Tiles module (`isard_tiles3d_bg.wasm`, `bindings/tiles3d` over `isard-layers`' `city::tiles3d::task`), not the
   engine: the engine takes what they decode. The tiles' loading state (`isard_graphic_engine::streaming::budgets`) and vertices
   (`isard_graphic_engine::renderer::meshes::vertices::points`) are shared there too.
-- In `legacy/crates/core`, shared with the workers' modules and tested natively, the base: the line layers' pieces
+- In `crates/domain/layers`, shared with the workers' modules and tested natively, the base: the line layers' pieces
   (`mesh::polylines`); the layers' anchor is `isard_graphic_engine::renderer::overlay`, the fills' prisms
   (`isard_graphic_engine::scene::prisms`; their picking in `isard_graphic_engine::scene::shapes`), the raster tiles' pool and a 3D tile's drape rows are
   `isard_graphic_engine::renderer::pages`, the relief's altitudes `isard_layers::relief`; and each trade's folder: the labels, their placement and fading (`isard_layers::labels::placement::Labels`:
@@ -129,7 +129,7 @@ flowchart TB
 ## Pitfalls met
 
 - A texture of one layer is viewed as a 2D texture, which an array's binding refuses: use `render::array_layers`.
-- A copy from an `ImageBitmap` runs at submit: close the bitmaps after it (`RasterSource::release`).
+- A copy from an `ImageBitmap` runs at submit: close the bitmaps after it (`RasterLayer::release`).
 - A buffer written during a frame holds its last content for every draw of the frame: record the draws, write the
   buffers once, then encode.
 - A pass with a depth attachment needs every pipeline to declare it (`render::no_depth`).

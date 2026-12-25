@@ -52,7 +52,7 @@ impl Engine {
         );
 
         for error in &step.errors {
-            crate::host::warn(&format!("isard: {error}"));
+            isard_system::platform::warn(&format!("isard: {error}"));
         }
         self.wake_at(step.wake_at);
         if step.again {

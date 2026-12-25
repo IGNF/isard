@@ -197,7 +197,7 @@ impl Engine {
     /// worker's module): asked again after a pause, its parent drawn meanwhile
     #[wasm_bindgen(js_name = vectorTileFailed)]
     pub fn vector_tile_failed(&mut self, id: u32, key: u32) {
-        self.map.vector_tile_failed(id, key, crate::host::now());
+        self.map.vector_tile_failed(id, key, isard_system::platform::now());
         (self.redraw)();
     }
 

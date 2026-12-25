@@ -1,4 +1,4 @@
-//! How a raster source loads and draws a sequence of views on the streaming traversal (`isard_scene::raster::RasterTiles`
+//! How a raster source loads and draws a sequence of views on the streaming traversal (`isard_layers::xyz::tiles::RasterTiles`
 //! over `isard_graphic_engine::streaming`), against the former selection and cache recorded before slice 12.4
 //! (`tests/fixtures/raster-tiles-streaming.json`): the requests of each frame, the tiles the ground draws and what each
 //! draws (its own texture, the tile standing in, the fade), with arrivals, a tile not served (404), a tile that fails,
@@ -12,10 +12,10 @@
 
 use isard_graphic_engine::renderer::ground::{Clock, GroundSource, Look};
 use isard_graphic_engine::streaming::Load;
+use isard_layers::xyz::tiles::{Kind, RasterTiles};
 use isard_map::camera::Camera;
 use isard_map::camera::tiles::{ReliefTops, TileId};
 use isard_rhi::memory::Numbers;
-use isard_scene::raster::{Kind, RasterTiles};
 use serde_json::{Value as Json, json};
 use std::collections::HashMap;
 
