@@ -28,8 +28,8 @@ js-sys.workspace = true
 wasm-bindgen.workspace = true
 # The downloads' promises
 wasm-bindgen-futures = "0.4"
-# The downloads' abort, the page's; an encoded image handed to the browser as a `Blob`, decoded as an `ImageBitmap`
-web-sys = { version = "0.3.106", features = ["AbortSignal", "Blob", "BlobPropertyBag", "ImageBitmap"] }
+# The downloads' abort, the page's; the images decoded, `ImageBitmap`s
+web-sys = { version = "0.3.106", features = ["AbortSignal", "ImageBitmap"] }
 
 [features]
 # KTX2 images transcoded (basisu): the KTX2 module's (Draco geometry is the Draco module's, `bindings/draco`)
