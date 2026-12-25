@@ -33,8 +33,10 @@ pub struct Renderer<B: Backend> {
     materials: MaterialPipelines<B::Pipelines>,
     kernels: KernelPipelines<B::Pipelines>,
     effects: Vec<Effect<B::Pipelines>>,
-    /// The views' uniforms: one a node drawn
+    /// The views' uniforms: one for each view the frame's nodes are drawn from, written once a frame
     views: Vec<Buffer>,
+    /// For each node of the frame, in turn, its view's place in `views`
+    node_views: Vec<usize>,
     /// One a layer picked, its ordinal in it
     pick_views: Vec<Buffer>,
     /// One a copy of the world the frame reaches besides its view (`Part::copies`)
@@ -53,6 +55,7 @@ impl<B: Backend> Default for Renderer<B> {
             kernels: KernelPipelines::default(),
             effects: Vec::new(),
             views: Vec::new(),
+            node_views: Vec::new(),
             pick_views: Vec::new(),
             copy_views: Vec::new(),
             dispatch_views: Vec::new(),
@@ -117,7 +120,7 @@ impl<B: Backend> Renderer<B> {
         if let Some(view) = nodes
             .iter()
             .position(|node| node.target.is_none())
-            .and_then(|at| self.views.get(at))
+            .and_then(|at| self.views.get(*self.node_views.get(at)?))
         {
             self.encode_effects(&mut commands, effects, (view, backend.timed()))?;
         }
@@ -283,13 +286,27 @@ impl<B: Backend> Renderer<B> {
     fn prepare<V: Uniforms>(&mut self, backend: &B, nodes: &[Drawn<'_, V>]) -> Result<(), String> {
         let memory = backend.memory();
 
-        write_views(
-            memory,
-            &mut self.views,
-            nodes
-                .iter()
-                .map(|node| node.view.uniforms((0, node.off_camera), &node.clip)),
-        );
+        // A view's uniforms written once, for the first node drawn from it: the nodes after it drawn from the same
+        // view (the camera's depth, the frame, the features' ids) read the same buffer
+        let mut written = 0;
+
+        self.node_views.clear();
+        for (k, node) in nodes.iter().enumerate() {
+            let same_view = |before: &Drawn<'_, V>| {
+                std::ptr::eq(before.view, node.view) && before.off_camera == node.off_camera && before.clip == node.clip
+            };
+            let place = if let Some(before) = nodes[..k].iter().position(same_view) {
+                self.node_views[before]
+            } else {
+                let uniforms = node.view.uniforms((0, node.off_camera), &node.clip);
+
+                write_view(memory, &mut self.views, written, &uniforms);
+                written += 1;
+                written - 1
+            };
+
+            self.node_views.push(place);
+        }
         for node in nodes {
             // The copies of the world, one node's (the frame's); a picking pass on them has its own views
             if let Some(part) = node
@@ -337,7 +354,9 @@ impl<B: Backend> Renderer<B> {
         (frame_samples, mut clear): (u32, Option<[f64; 4]>),
         (host, timed): (&H, bool),
     ) -> Result<(), String> {
-        for (node, view) in nodes.iter().zip(&self.views) {
+        for (node, view) in nodes.iter().zip(&self.node_views) {
+            let view = &self.views[*view];
+
             // A list drawn off the frame from a view of its own (a page of the ground, seen from above)
             let own_view = node
                 .parts
@@ -547,11 +566,16 @@ const fn samples<V>(node: &Drawn<'_, V>, frame: u32) -> u32 {
 /// `uniforms` written, each in a buffer of `buffers`, made when there are too few
 fn write_views(memory: &dyn Gpu, buffers: &mut Vec<Buffer>, uniforms: impl IntoIterator<Item = ViewUniforms>) {
     for (k, uniforms) in uniforms.into_iter().enumerate() {
-        if k == buffers.len() {
-            buffers.push(memory.uniforms(size_of::<ViewUniforms>() as u64));
-        }
-        memory.write(&buffers[k], 0, bytemuck::bytes_of(&uniforms));
+        write_view(memory, buffers, k, &uniforms);
     }
+}
+
+/// `uniforms` written in the buffer of `buffers` at `place`, made when `place` is one past the last
+fn write_view(memory: &dyn Gpu, buffers: &mut Vec<Buffer>, place: usize, uniforms: &ViewUniforms) {
+    if place == buffers.len() {
+        buffers.push(memory.uniforms(size_of::<ViewUniforms>() as u64));
+    }
+    memory.write(&buffers[place], 0, bytemuck::bytes_of(uniforms));
 }
 
 /// The uniforms of a picking pass drawn from each of `views` in turn: for each, one for each of `layers` layers with its
