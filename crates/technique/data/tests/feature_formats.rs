@@ -4,6 +4,7 @@
 //! purpose is listed in the fixture's `stated`.
 
 use isard_data::features::formats::{csv, geojson, gpx, kml, shapefile, topojson, wkb};
+use isard_data::features::mixed_geometries::MixedGeometries;
 use isard_data::features::{Features, FeaturesWriter, Kind};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -84,6 +85,84 @@ fn expected(case: &Value, kind: Kind) -> Features {
     };
 
     geojson::read(collection.to_string().as_bytes(), kind).unwrap()
+}
+
+/// The next geometry of flat arrays as GeoJSON, as the page makes it (`data/mixed-geometries.ts`)
+fn geojson_of(shapes: &mut impl Iterator<Item = u32>, positions: &mut impl Iterator<Item = Vec<f64>>) -> Value {
+    fn list(n: u32, mut item: impl FnMut() -> Value) -> Value {
+        (0..n).map(|_| item()).collect()
+    }
+
+    let kind = shapes.next().unwrap();
+
+    if kind == 0 {
+        return Value::Null;
+    }
+    if kind == 7 {
+        let geometries = list(shapes.next().unwrap(), || geojson_of(shapes, positions));
+
+        return json!({ "type": "GeometryCollection", "geometries": geometries });
+    }
+
+    let mut line = |shapes: &mut dyn Iterator<Item = u32>| list(shapes.next().unwrap(), || json!(positions.next()));
+    let (name, coordinates) = match kind {
+        1 => ("Point", json!(positions.next())),
+        2 => ("LineString", line(shapes)),
+        3 => ("Polygon", list(shapes.next().unwrap(), || line(shapes))),
+        4 => ("MultiPoint", line(shapes)),
+        5 => ("MultiLineString", list(shapes.next().unwrap(), || line(shapes))),
+        _ => (
+            "MultiPolygon",
+            list(shapes.next().unwrap(), || list(shapes.next().unwrap(), || line(shapes))),
+        ),
+    };
+
+    json!({ "type": name, "coordinates": coordinates })
+}
+
+#[test]
+fn wkb_is_written_each_geometry_in_its_own_type() {
+    let fixture: Value =
+        serde_json::from_slice(&std::fs::read(root().join("tests/fixtures/feature-formats.json")).unwrap()).unwrap();
+    let cases = fixture["cases"].as_array().unwrap();
+    let case = cases.iter().find(|case| case["format"] == "wkb").unwrap();
+    let mut geometries = MixedGeometries::default();
+
+    for blob in case["hex"].as_array().unwrap() {
+        let blob = hex(blob.as_str().unwrap());
+
+        if blob.starts_with(b"GP") {
+            wkb::write_geopackage_mixed(&blob, &mut geometries);
+        } else {
+            wkb::write_mixed(&blob, &mut geometries);
+        }
+    }
+
+    let mut shapes = geometries.shapes.iter().copied();
+    let mut positions = geometries.positions.chunks(2).zip(&geometries.heights).map(|(xy, z)| {
+        let mut position = xy.to_vec();
+
+        position.extend((!z.is_nan()).then_some(*z));
+        position
+    });
+
+    for expected in case["expected"].as_array().unwrap() {
+        assert_eq!(numbers(&geojson_of(&mut shapes, &mut positions)), numbers(expected));
+    }
+    assert_eq!((shapes.next(), positions.next()), (None, None));
+}
+
+/// A JSON value with every number a float (`35` is `35.0`)
+fn numbers(value: &Value) -> Value {
+    match value {
+        Value::Number(n) => json!(n.as_f64()),
+        Value::Array(values) => values.iter().map(numbers).collect(),
+        Value::Object(fields) => fields
+            .iter()
+            .map(|(name, value)| (name.clone(), numbers(value)))
+            .collect(),
+        other => other.clone(),
+    }
 }
 
 #[test]

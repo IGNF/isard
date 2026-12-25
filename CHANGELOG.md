@@ -125,6 +125,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- `openGeoPackage` reads a file with the archives module, the Rust reader of `map.addGeoPackage` and of MBTiles files:
+  the second SQLite and WKB readers, in TypeScript, are gone. A table the file does not have is an error (it was an
+  empty collection), and past 64 MB a file on a server that ignores range requests is an error, as for its tiles. A
+  table's pages are asked for together, up to 1 MB a request, rather than one by one: 61 requests instead of 7,521 for
+  a file of 30 MB. The readers' own exports are removed: `SqliteFile`,
+  `geoPackageOf`, `parseWkb`, `parseGeoPackageGeometry` and the types `ReadBytes`, `SchemaEntry`, `SqlRow`, `SqlValue`
+  (isard draws data, it is not a SQLite library: `openGeoPackage(url).contents()` and `.features(table)` stay).
+
 - `setQuality`, `getQuality` and `setTargetFrameRate` declared in Rust and generated (`map.api.ts`, Python's
   `get_quality`, `set_quality`, `set_target_frame_rate` added); the quality's levels and 'auto' stepping down are
   `isard_graphic_engine::streaming::quality`, kept by the map module's `MapModel` (`map/quality.ts` removed). The

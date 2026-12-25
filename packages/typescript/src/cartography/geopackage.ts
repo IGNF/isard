@@ -1,23 +1,22 @@
 /**
  * GeoPackage (#267, OGC 12-128; the DGIWG profile's files): rasters and features carried in one SQLite file, read in
- * place (`data/sqlite.ts`) by range requests of its URL. Its contents (`gpkg_contents`), each table's CRS
- * (`gpkg_spatial_ref_sys`: an EPSG code built in, else its WKT), a feature table's rows as GeoJSON in longitudes and
- * latitudes (its geometry column's blobs: a `GP` header then WKB). Its tile tables, each in its own grid, are read by
- * the archives module (`isard_layers::xyz::archive::geopackage`), their tiles named
+ * place by the archives module (`isard_layers::xyz::archive::geopackage`) by range requests of its URL. Its contents
+ * (`gpkg_contents`), each table's CRS (`gpkg_spatial_ref_sys`: an EPSG code built in, else its WKT), a feature table's
+ * rows as GeoJSON, put here in longitudes and latitudes. Its tile tables, each in its own grid, have their tiles named
  * `gpkg://<file>/<table>/{z}/{x}/{y}`: `map.addGeoPackage` adds them as raster layers the engine reprojects.
  */
 
-import type { Feature, FeatureCollection, Properties } from '../data/features.ts';
-import { reproject } from '../data/reproject.ts';
-import { SqliteFile, type SqlValue } from '../data/sqlite.ts';
-import { parseGeoPackageGeometry } from '../data/wkb.ts';
-import { type CrsLike, getCrs } from '../geodesy/geodesy.api.ts';
+import type { FeatureCollection, Properties } from '../data/features.ts';
+import { geometriesOf } from '../data/mixed-geometries.ts';
+import { vectorTilesModule } from '../decoding/basemap/module.ts';
+import { vectorTilesUrl } from '../engine-loader.ts';
+import { type CrsLike, getCrs, inverseMany, isGeographic } from '../geodesy/geodesy.api.ts';
 import { prepareGeodesy } from '../geodesy/module.ts';
 import { crsOfWkt } from '../geodesy/wkt.ts';
 import type { GeoMap } from '../map.ts';
 import type { TileMatrix } from '../services/services.api.ts';
 import type { GeoPackageOptions } from '../types.api.ts';
-import { geoPackageTiles } from '../wasm/isard_archives.js';
+import { geoPackageContents, geoPackageFeatures, geoPackageSrs, geoPackageTiles } from '../wasm/isard_archives.js';
 import { absoluteUrl, withArchives } from './archives.ts';
 import type { RasterLayer } from './raster.api.ts';
 
@@ -40,9 +39,6 @@ export interface GeoPackage {
   /** A feature table's rows as GeoJSON features in longitudes and latitudes, their other columns their properties */
   features(table: string): Promise<FeatureCollection<Properties>>;
 }
-
-const text = (value: SqlValue | undefined): string => (typeof value === 'string' ? value : '');
-const number = (value: SqlValue | undefined): number => (typeof value === 'number' ? value : Number.NaN);
 
 /** A CRS of a GeoPackage, as `gpkg_spatial_ref_sys` holds it */
 interface Srs {
@@ -74,68 +70,49 @@ const crsOfSrs = ({ id, organization, code, definition }: Srs): CrsLike => {
   throw new Error(`isard: GeoPackage SRS ${id}: no CRS known for it`);
 };
 
-/** A GeoPackage of a `SqliteFile` */
-export const geoPackageOf = (file: SqliteFile): GeoPackage => {
+/** The GeoPackage of a URL (a `blob:` URL of a file dropped on the page: read whole) */
+export const openGeoPackage = (url: string): GeoPackage => {
+  const file = absoluteUrl(url);
+  const name = `gpkg://${file}`;
   // Its CRSs' definitions read by the geodesy modules: compiled while its pages download
   void prepareGeodesy();
 
-  const all = async <T>(table: string, map: (row: Record<string, SqlValue>) => T): Promise<T[]> => {
-    const out: T[] = [];
-
-    for await (const row of file.records(table)) out.push(map(row));
-
-    return out;
-  };
-  const crs = async (srsId: number): Promise<CrsLike> => {
-    const srs = await file.first('gpkg_spatial_ref_sys', ['srs_id'], [srsId]);
-
-    return crsOfSrs({
-      id: srsId,
-      organization: text(srs?.organization),
-      code: number(srs?.organization_coordsys_id),
-      definition: text(srs?.definition),
-    });
-  };
+  /** A call of the archives module, beside the package before any map is made */
+  const ask = <T>(call: () => Promise<T>): Promise<T> =>
+    withArchives(file, call, vectorTilesModule.url ?? vectorTilesUrl({}));
 
   return {
-    contents: () =>
-      all('gpkg_contents', (row) => ({
-        table: text(row.table_name),
-        dataType: text(row.data_type),
-        identifier: text(row.identifier),
-        description: text(row.description),
-        srsId: number(row.srs_id),
-      })),
-    crs,
+    contents: async () => {
+      const contents: (Omit<GeoPackageContent, 'srsId'> & { srsId: number | null })[] = JSON.parse(
+        await ask(() => geoPackageContents(name)),
+      );
+
+      return contents.map((content) => ({ ...content, srsId: content.srsId ?? Number.NaN }));
+    },
+    crs: async (srsId) => {
+      const srs: Srs | null = JSON.parse(await ask(() => geoPackageSrs(name, srsId)));
+
+      if (!srs) throw new Error(`isard: GeoPackage SRS ${srsId}: not in the file`);
+
+      return crsOfSrs(srs);
+    },
     features: async (table) => {
-      const [column, content] = await Promise.all([
-        file.first('gpkg_geometry_columns', ['table_name'], [table]),
-        file.first('gpkg_contents', ['table_name'], [table]),
-      ]);
-      const geometry = text(column?.column_name).toLowerCase() || 'geom';
-      const features = await all(table, (row): Feature<Properties> => {
-        const blob = row[geometry];
-        const properties = Object.fromEntries(
-          Object.entries(row).filter(([key, value]) => key !== geometry && !(value instanceof Uint8Array)),
-        );
+      const read = await ask(() => geoPackageFeatures(name, table));
+      const srs: Srs | null = JSON.parse(read.srs);
+      const crs = srs ? crsOfSrs(srs) : 'EPSG:4326';
 
-        return {
-          type: 'Feature',
-          geometry: blob instanceof Uint8Array ? parseGeoPackageGeometry(blob) : null,
-          properties,
-        };
-      });
-      const collection: FeatureCollection<Properties> = { type: 'FeatureCollection', features };
-      const srsId = number(column?.srs_id ?? content?.srs_id);
-      const from = Number.isFinite(srsId) ? await crs(srsId) : 'EPSG:4326';
+      if (typeof crs !== 'string' || !isGeographic(crs)) inverseMany(getCrs(crs), read.positions);
 
-      return from === 'EPSG:4326' ? collection : reproject(collection, from);
+      const properties: Properties[] = JSON.parse(read.properties);
+      const geometry = geometriesOf(read);
+
+      return {
+        type: 'FeatureCollection',
+        features: properties.map((each) => ({ type: 'Feature', geometry: geometry(), properties: each })),
+      };
     },
   };
 };
-
-/** The GeoPackage of a URL (a `blob:` URL of a file dropped on the page: read whole) */
-export const openGeoPackage = (url: string): GeoPackage => geoPackageOf(SqliteFile.fromUrl(url));
 
 /** A tile table of a GeoPackage, as the archives module reads it (`geoPackageTiles`) */
 interface TileTable {
