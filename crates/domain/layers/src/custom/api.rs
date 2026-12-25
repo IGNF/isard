@@ -121,5 +121,6 @@ pub struct ShaderLayerOptions {
     pub pickable: Option<bool>,
     /// Declared once, with their types: `setUniform` changes their values
     pub uniforms: Option<BTreeMap<String, GroundUniform>>,
+    /// The textures the code reads, by their names in it: `setTexture` creates or replaces one
     pub textures: Option<BTreeMap<String, GroundTexture>>,
 }

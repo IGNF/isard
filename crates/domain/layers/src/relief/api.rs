@@ -127,6 +127,7 @@ pub struct GroundOptions {
     /// Box it shows in, `[west, south, east, north]` (default the world): only the ground there is drawn again
     #[api(ts = "[west: number, south: number, east: number, north: number]")]
     pub bounds: Option<[f64; 4]>,
+    /// The textures the code reads, by their names in it: `setTexture` creates or replaces one
     pub textures: Option<BTreeMap<String, GroundTexture>>,
     /// Declared once, with their types: `setUniform` changes their values
     pub uniforms: Option<BTreeMap<String, GroundUniform>>,
