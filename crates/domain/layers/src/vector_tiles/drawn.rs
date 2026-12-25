@@ -392,8 +392,7 @@ impl VectorLayer {
     /// As a mask of raster layers (its polygons cut them): the areas (min, max; Mercator) of the tiles it wants that are
     /// still to come, none of its tiles drawn in their place. A raster layer it cuts waits there, rather than show
     /// whole outside a mask not known yet
-    #[must_use]
-    pub fn to_come(&self) -> Vec<(DVec2, DVec2)> {
+    fn to_come(&self) -> Vec<(DVec2, DVec2)> {
         let streaming = &self.streaming;
 
         streaming
@@ -926,6 +925,14 @@ impl isard_map::map::layer::Layer for VectorLayer {
 
     fn take_pages(&mut self, pages: Option<&isard_graphic_engine::renderer::draping::ComposedPages>) {
         Self::take_pages(self, pages);
+    }
+
+    fn cuts_with_polygons(&self) -> bool {
+        true
+    }
+
+    fn polygons_to_come(&self) -> Option<Vec<(DVec2, DVec2)>> {
+        (!self.rules.is_empty() && self.sourced).then(|| self.to_come())
     }
 
     fn pick_ground(&self, m: glam::DVec2, zoom: f64) -> Option<(Option<u32>, u32)> {

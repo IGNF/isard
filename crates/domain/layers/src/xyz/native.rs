@@ -265,6 +265,10 @@ impl RasterHost for Native {
         isard_system::native::console::warn(message);
     }
 
+    fn error(message: &str) {
+        isard_system::native::console::error(message);
+    }
+
     async fn fetch_encoded_image(request: &TileRequest<'_, Abort>, blank: &[(u32, u64)]) -> Result<Vec<u8>, Fetch> {
         let body = if let Some(tile) = ArchivedTile::of_url(request.url) {
             archived(request, &tile).await?

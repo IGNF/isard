@@ -162,10 +162,8 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
 #[wasm_bindgen]
 impl Engine {
     /// The clock and the console a frame's step reports a failure with (`VectorTileLoading`)
-    pub(crate) fn layer_host(&self) -> isard_engine::layer::EngineHost {
-        isard_engine::layer::EngineHost {
-            redraw: self.redraw.clone(),
-        }
+    pub(crate) fn layer_host(&self) -> isard_layers::layered_map::host::LayersHost<crate::host::Platform> {
+        isard_layers::layered_map::host::LayersHost::<crate::host::Platform>::new(self.redraw.clone())
     }
 
     /// Brings its vector tile layers' tiles to `view` at `now` (ms), the camera `moving` or not
@@ -372,7 +370,7 @@ impl Engine {
         let (around, heights) = self.observed_relief(inputs.frame.view);
         // Out of the engine while it prepares: the hooks read it as given (`isard_map::map::update::FrameHooks`)
         let mut map = std::mem::take(&mut self.map);
-        let prepared = map.update(
+        let prepared = map.map.update(
             inputs,
             (&around, heights),
             &mut Hooks {
@@ -392,18 +390,16 @@ impl Engine {
     fn place_labels(
         &mut self,
         map: &Map,
-        layers: &mut isard_engine::map::Layers<dyn Layer>,
+        layers: &mut isard_layers::layered_map::Layers<dyn Layer>,
         (inputs, placing): (&FrameInputs<'_>, Placing),
     ) {
-        use isard_engine::map::LayerSlots as _;
-
         let relief = map
             .terrain
             .as_ref()
             .and_then(|(source, e)| isard_map::ground::frame_relief(source, *e));
 
         if self.placement.place(
-            &mut layers.symbol_layers_mut(),
+            &mut isard_layers::labels::layer::symbol_layers_mut(layers),
             (&map.nav.camera, inputs.frame.view),
             relief,
             (inputs.frame.now, inputs.loading.moving),
@@ -1566,8 +1562,7 @@ fn ground_list(walked: &[Walked], draw: usize) -> Option<&isard_graphic_engine::
 }
 
 /// The map of this frame (`isard_map::map::Map`), its relief a raster layer of the page
-type Map =
-    isard_engine::map::MapOf<dyn Layer, crate::host::Platform, isard_layers::xyz::caps::Caps<crate::host::Platform>>;
+type Map = isard_map::map::Map<dyn Layer, crate::render::layers::raster::RasterLayer>;
 
 /// What the map's preparation asks of the engine (`isard_map::map::update::FrameHooks`): the labels placed, a layer prepared
 /// with the engine's frame, a raster source's polar caps, the columns of the swipe, the atmosphere's fog
@@ -1582,7 +1577,7 @@ impl isard_map::map::update::FrameHooks<dyn Layer, RasterLayer> for Hooks<'_, '_
         (self.engine.redraw)();
     }
 
-    fn place_labels(&mut self, map: &Map, layers: &mut isard_engine::map::Layers<dyn Layer>) {
+    fn place_labels(&mut self, map: &Map, layers: &mut isard_layers::layered_map::Layers<dyn Layer>) {
         self.engine.place_labels(map, layers, (self.inputs, self.placing));
     }
 
@@ -1594,7 +1589,7 @@ impl isard_map::map::update::FrameHooks<dyn Layer, RasterLayer> for Hooks<'_, '_
     }
 
     fn prepare_source(&mut self, source: &mut dyn Layer) {
-        if let Some(source) = isard_engine::map::as_raster_mut(source) {
+        if let Some(source) = isard_layers::xyz::layer::as_raster_mut(source) {
             let source: &mut RasterLayer = source;
 
             source.prepare_caps(&self.engine.shared.memory, self.inputs.frame.view, &self.engine.redraw);

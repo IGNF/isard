@@ -242,6 +242,10 @@ impl RasterHost for Browser {
         isard_system::web::console::warn(message);
     }
 
+    fn error(message: &str) {
+        isard_system::web::console::error(message);
+    }
+
     async fn fetch_encoded_image(request: &TileRequest<'_>, blank: &[(u32, u64)]) -> Result<web_sys::Blob, Fetch> {
         // A tile of a file the page reads (`setArchiveReader`): a PMTiles or MBTiles archive, a GeoPackage's tile table,
         // a NITF file's image

@@ -61,13 +61,13 @@ impl Tiles for WhiteTiles {
     }
 }
 
-type TestMap = Map<dyn Layer, RasterLayer<Native, ()>>;
+type TestMap = Map<dyn Layer, RasterLayer<Native>>;
 
 /// The backend's part of a frame: the columns of the canvas its layers show in, by id (the others: all of it)
 #[derive(Default)]
 struct Swipe(Vec<(u32, [f32; 2])>);
 
-impl FrameHooks<dyn Layer, RasterLayer<Native, ()>> for Swipe {
+impl FrameHooks<dyn Layer, RasterLayer<Native>> for Swipe {
     fn redraw(&self) {}
 
     fn place_labels(&mut self, _map: &TestMap, _layers: &mut Layers<Box<dyn Layer>>) {}
@@ -119,7 +119,7 @@ fn add_raster(map: &mut TestMap, ground: bool) -> u32 {
         clip: UNCLIPPED,
     };
 
-    map.layers.add(Box::new(RasterLayer::<Native, ()>::new(
+    map.layers.add(Box::new(RasterLayer::<Native>::new(
         &Numbers::default(),
         options,
         look,

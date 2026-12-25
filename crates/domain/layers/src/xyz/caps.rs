@@ -156,7 +156,7 @@ impl<H: RasterHost> Drop for Caps<H> {
 }
 
 /// A raster layer with its polar caps: made with it, prepared before its tiles, let go with its images
-impl<H: RasterHost> RasterLayer<H, Caps<H>> {
+impl<H: RasterHost> RasterLayer<H> {
     /// Its polar caps from its grid and URL, where its grid reaches past Web Mercator's tiles; else none, the globe's
     /// color there; drawn as instances of the ground's grid `tiles`
     pub fn set_caps(&mut self, memory: &dyn Gpu, tiles: Rc<ground::Grid>) {

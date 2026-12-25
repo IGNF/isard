@@ -28,7 +28,7 @@ impl std::ops::DerefMut for FillLayer {
     }
 }
 
-isard_engine::delegate_state!(FillLayer, scene);
+crate::layer::delegate_state!(FillLayer, scene);
 
 impl Layer for FillLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {

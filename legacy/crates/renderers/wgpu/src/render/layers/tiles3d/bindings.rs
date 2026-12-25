@@ -137,9 +137,9 @@ impl Engine {
                 decode_images: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 decode_images: Some(Rc::new(isard_layers::city::native::decode_images)),
-                host: Rc::new(isard_engine::layer::EngineHost {
-                    redraw: self.redraw.clone(),
-                }),
+                host: Rc::new(
+                    isard_layers::layered_map::host::LayersHost::<crate::host::Platform>::new(self.redraw.clone()),
+                ),
             },
         );
 

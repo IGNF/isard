@@ -42,7 +42,7 @@ impl NetworkLayer {
     }
 }
 
-isard_engine::delegate_state!(NetworkLayer, scene);
+crate::layer::delegate_state!(NetworkLayer, scene);
 
 impl Layer for NetworkLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {

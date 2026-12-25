@@ -21,8 +21,8 @@ use std::rc::Rc;
 /// # Errors
 ///
 /// Not the JSON of a relief, or a relief that cannot be (`presets::resolve`)
-pub fn set_terrain<L: ?Sized, H: RasterHost, C>(
-    map: &mut isard_map::map::Map<L, RasterLayer<H, C>>,
+pub fn set_terrain<L: ?Sized, H: RasterHost>(
+    map: &mut isard_map::map::Map<L, RasterLayer<H>>,
     memory: &dyn Gpu,
     terrain: Option<&str>,
     loaders: Vec<H::TileLoader>,
@@ -57,7 +57,7 @@ pub fn set_terrain<L: ?Sized, H: RasterHost, C>(
         .map_or_else(Vec::new, |(source, _)| source.credits().to_vec()))
 }
 
-impl<H: RasterHost, C> RasterLayer<H, C> {
+impl<H: RasterHost> RasterLayer<H> {
     /// The relief of `options` (their exaggeration aside: the map's) on `body`, some of its sources read by the
     /// page's `loaders`; `redraw` asks its host for a frame (`RasterLayer::new`). The one making of a relief, for the
     /// page's engine and the native application (`set_terrain`)

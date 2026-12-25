@@ -31,7 +31,7 @@ impl std::ops::DerefMut for LineLayer {
     }
 }
 
-isard_engine::delegate_state!(LineLayer, scene);
+crate::layer::delegate_state!(LineLayer, scene);
 
 impl Layer for LineLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {

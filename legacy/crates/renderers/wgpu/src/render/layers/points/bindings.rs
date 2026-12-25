@@ -257,7 +257,7 @@ impl Engine {
         let style = isard_layers::lidar::style::PointCloudStyle::from_json(&json)?;
         let shared = self.shared.clone();
 
-        if let Some(layer) = self.map.layers.scene_layer_mut::<PointCloudLayer>(id) {
+        if let Some(layer) = self.map.map.layers.scene_layer_mut::<PointCloudLayer>(id) {
             layer.set_style(&shared.memory, &style);
         }
 
@@ -312,7 +312,7 @@ impl Engine {
         };
         let id = self.hold_point_cloud(file, (page_resolve(crs), altitudes))?;
 
-        if let Some(layer) = self.map.layers.scene_layer_mut::<PointCloudLayer>(id) {
+        if let Some(layer) = self.map.map.layers.scene_layer_mut::<PointCloudLayer>(id) {
             if let Opened::Files(source) = opened {
                 layer.set_files(source, zoom);
             }
@@ -327,6 +327,7 @@ impl Engine {
     #[must_use]
     pub fn point_cloud_stats(&self, id: u32) -> JsValue {
         self.map
+            .map
             .layers
             .scene_layer::<PointCloudLayer>(id)
             .map_or(JsValue::UNDEFINED, |layer| {
@@ -348,7 +349,13 @@ impl Engine {
     #[wasm_bindgen(js_name = pointCloudInfo, unchecked_return_type = "PointCloudInfo | undefined")]
     #[must_use]
     pub fn point_cloud_info(&self, id: u32) -> JsValue {
-        let Some(info) = self.map.layers.scene_layer::<PointCloudLayer>(id).and_then(Cloud::info) else {
+        let Some(info) = self
+            .map
+            .map
+            .layers
+            .scene_layer::<PointCloudLayer>(id)
+            .and_then(Cloud::info)
+        else {
             return JsValue::UNDEFINED;
         };
         let [lon, lat] = info.center;
@@ -448,9 +455,9 @@ impl Engine {
     ///
     /// The layer's palette and ramp could not be made on the GPU
     fn hold_point_cloud(&mut self, url: Option<String>, crs: (Resolve, PointCloudCrs)) -> Result<u32, String> {
-        let host = std::rc::Rc::new(isard_engine::layer::EngineHost {
-            redraw: self.redraw.clone(),
-        });
+        let host = std::rc::Rc::new(
+            isard_layers::layered_map::host::LayersHost::<crate::host::Platform>::new(self.redraw.clone()),
+        );
         let tasks = self.map.point_cloud_tasks.clone();
         let layer = PointCloudLayer::new(&self.shared.memory, url, crs, tasks, host)?;
 

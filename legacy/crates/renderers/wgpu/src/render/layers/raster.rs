@@ -26,8 +26,7 @@ pub use pass::RasterPass;
 pub(crate) use pass::empty;
 
 /// A raster source on wgpu: the engine's (`isard_layers::xyz::layer`), its polar caps with it
-pub type RasterLayer =
-    isard_layers::xyz::layer::RasterLayer<crate::host::Platform, isard_layers::xyz::caps::Caps<crate::host::Platform>>;
+pub type RasterLayer = isard_layers::xyz::layer::RasterLayer<crate::host::Platform>;
 
 /// A raster layer among the engine's layers: the map updates it before the others (`Layer::update`, in
 /// `Map::update`) and the ground draws its tiles, so it prepares and encodes nothing here

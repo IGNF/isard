@@ -35,7 +35,7 @@ impl std::ops::DerefMut for SymbolLayer {
     }
 }
 
-isard_engine::delegate_state!(SymbolLayer, scene);
+crate::layer::delegate_state!(SymbolLayer, scene);
 
 impl Layer for SymbolLayer {
     // Its labels fading: a frame asked for through the page

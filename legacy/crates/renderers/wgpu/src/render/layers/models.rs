@@ -138,7 +138,7 @@ impl ModelFileLayer {
     }
 }
 
-isard_engine::delegate_state!(ModelFileLayer, scene);
+crate::layer::delegate_state!(ModelFileLayer, scene);
 
 impl Layer for ModelFileLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {

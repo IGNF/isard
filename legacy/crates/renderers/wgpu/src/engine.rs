@@ -76,14 +76,14 @@ struct Swipe {
     others: Vec<u32>,
 }
 
-/// The raster layer `layer` is, when it is one (`isard_engine::map::as_raster`)
+/// The raster layer `layer` is, when it is one (`isard_layers::xyz::layer::as_raster`)
 pub(crate) fn as_raster(layer: &dyn Layer) -> Option<&RasterLayer> {
-    isard_engine::map::as_raster(layer)
+    isard_layers::xyz::layer::as_raster(layer)
 }
 
 /// The raster layer `layer` is, when it is one, to change
 pub(crate) fn as_raster_mut(layer: &mut dyn Layer) -> Option<&mut RasterLayer> {
-    isard_engine::map::as_raster_mut(layer)
+    isard_layers::xyz::layer::as_raster_mut(layer)
 }
 
 /// The engine's ground (`isard_map::ground::relief_ground`), borrowing only the field it reads: the camera's state
@@ -99,9 +99,8 @@ pub(in crate::engine) use ground;
 /// side calls it after `redraw` asks for a frame)
 #[wasm_bindgen]
 pub struct Engine {
-    /// The map without a GPU (`isard_engine::map::Map`): its camera, its layers, its relief, its budgets
-    pub(crate) map:
-        isard_engine::map::Map<dyn Layer, crate::host::Platform, isard_layers::xyz::caps::Caps<crate::host::Platform>>,
+    /// The map and what its layers share (`isard_layers::layered_map::LayeredMap`): its camera, its layers, its relief, its budgets
+    pub(crate) map: isard_layers::layered_map::LayeredMap<dyn Layer, crate::host::Platform>,
     pub(crate) gpu: Device,
     pixel_ratio: f64,
     /// Asks the page for a new frame (the `redraw` callback of `create`)
@@ -235,12 +234,12 @@ impl Engine {
         let grid = Grid::new(&shared.memory);
 
         Self {
-            map: isard_engine::map::Map {
-                map: isard_engine::map::MapOf {
+            map: isard_layers::layered_map::LayeredMap {
+                map: isard_map::map::Map {
                     ground: isard_graphic_engine::renderer::ground::Ground::new(grid.scene()),
                     ..Default::default()
                 },
-                ..isard_engine::map::Map::default()
+                ..isard_layers::layered_map::LayeredMap::default()
             },
             raster_pass: RasterPass::new(&shared),
             backdrop: isard_layers::backdrop::Backdrop::new(&shared.memory, grid.scene()),
@@ -449,7 +448,7 @@ impl Engine {
     }
 
     /// `map.elevationAt`: the relief's altitude at a position (metres, exaggeration included), from the copy of its
-    /// tiles kept on the CPU; undefined without relief or where none is loaded (`isard_engine::map::Map::elevation_at`)
+    /// tiles kept on the CPU; undefined without relief or where none is loaded (`isard_map::map::Map::elevation_at`)
     #[must_use]
     #[wasm_bindgen(js_name = elevationAt)]
     pub fn elevation_at(&self, lon: f64, lat: f64) -> Option<f64> {
@@ -597,7 +596,7 @@ impl Engine {
 
     /// The raster layer of this id
     fn raster_mut(&mut self, id: u32) -> Option<&mut RasterLayer> {
-        isard_engine::map::raster_mut(&mut self.map.map.layers, id)
+        isard_layers::xyz::layer::raster_mut(&mut self.map.map.layers, id)
     }
 
     /// Adds a layer on top under a new id, returned

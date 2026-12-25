@@ -1,6 +1,6 @@
 //! The page's calls of the visibility analyses (`isard_analysis::visibility`): the clipping volume, the lines of sight,
 //! the viewshed.
-//! The engine's state and what a frame draws of them are `isard_engine`'s, the same on Metal; here the page's objects
+//! The engine's state and what a frame draws of them are `isard_layers::layered_map`'s, the same on Metal; here the page's objects
 //! read, and the lines measured by this backend's probes.
 
 use crate::engine::Engine;
@@ -162,7 +162,7 @@ impl Engine {
         let Some(measure) = self.measure_sight(ends) else {
             return Ok(JsValue::UNDEFINED);
         };
-        let result = sight::result(ends, &measure, |lon, lat| self.map.elevation_at(lon, lat));
+        let result = sight::result(ends, &measure, |lon, lat| self.map.map.elevation_at(lon, lat));
         let json = serde_json::to_string(&result).map_err(|e| format!("line of sight: {e}"))?;
 
         js_sys::JSON::parse(&json)

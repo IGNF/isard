@@ -1,4 +1,4 @@
-//! The map drawn on Metal without wgpu (`--backend metal`, #528): the engine without a GPU (`isard_engine::map::Map`:
+//! The map drawn on Metal without wgpu (`--backend metal`, #528): the map and what its layers share (`isard_layers::layered_map::LayeredMap`:
 //! its camera, its raster layers over the relief, its frame prepared) drawn by `isard-rhi` from the frame's graph
 //! (`isard_graphic_engine::renderer::frame::walk`) into the window's `CAMetalLayer`. What it shows so far: the basemap
 //! over the relief, the sky and the globe, the buildings raised from OpenFreeMap's tiles (`vectors`, the same as on
@@ -17,8 +17,6 @@ use super::target::{MapTarget, Picked};
 use super::vectors::{BUILDINGS, LABELS, SharedStyle, VectorLayer};
 use isard_analysis::visibility::probe::{Probe, SIDE, Solid};
 use isard_analysis::visibility::viewshed::{Reach, relief_tiles};
-use isard_engine::layer::EngineHost;
-use isard_engine::map::{LayerSlots, Layers, Map, MapOf, as_raster, as_raster_mut};
 use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due};
 use isard_graphic_engine::renderer::draw::Resources;
 use isard_graphic_engine::renderer::frame::nodes::Renderer;
@@ -47,12 +45,14 @@ use isard_layers::labels::features::{FeatureLabels, Labelling, label_features};
 use isard_layers::labels::glyphs;
 use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::labels::placement::SymbolStyle;
+use isard_layers::layered_map::host::LayersHost;
+use isard_layers::layered_map::{LayeredMap, Layers};
 use isard_layers::lidar::layer::PointCloudLayer;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::sprites::Sprites;
 use isard_layers::vector_tiles::loading::VectorTileLoading;
 use isard_layers::vector_tiles::loading::labels::LabelImages;
-use isard_layers::xyz::layer::{RasterLayer, RasterOptions};
+use isard_layers::xyz::layer::{RasterLayer, RasterOptions, as_raster, as_raster_mut};
 use isard_layers::xyz::native::{Images, Native, set_images, set_network};
 use isard_map::camera::Pose;
 use isard_map::camera::View as CameraView;
@@ -99,7 +99,10 @@ const SOURCE_TILES: usize = 64;
 use isard_layers::fields::layer::FlowLayer;
 use isard_layers::fields::street_wind::StreetWindLayer;
 
-type MetalMap = Map<dyn Layer, Native, ()>;
+type MetalMap = LayeredMap<dyn Layer, Native>;
+
+/// Its map alone (`isard_map::map::Map`), its relief a raster layer of the application
+type GroundMap = isard_map::map::Map<dyn Layer, RasterLayer<Native>>;
 
 /// The map's view, basemap and cache, as the command line asks
 pub struct Options {
@@ -593,9 +596,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
         }
         (self.buildings, self.labels, self.placed) = (buildings, labels, placed);
         // The vector tiles the threads finished
-        let host = EngineHost {
-            redraw: self.redraw.clone(),
-        };
+        let host = LayersHost::<Native>::new(self.redraw.clone());
 
         self.map
             .vector_tiles
@@ -664,9 +665,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
     }
 
     fn upload_next(&mut self) -> bool {
-        let host = EngineHost {
-            redraw: self.redraw.clone(),
-        };
+        let host = LayersHost::<Native>::new(self.redraw.clone());
         let map = &mut self.map;
         let mut images = LabelImages {
             sprites: &mut map.sprites,
@@ -813,7 +812,7 @@ impl Drawing {
         let gpu = metal.memory();
         let grid = Rc::new(Grid::new(gpu));
         let mut map = MetalMap {
-            map: MapOf {
+            map: GroundMap {
                 ground: isard_graphic_engine::renderer::ground::Ground::new(grid.clone()),
                 ..Default::default()
             },
@@ -972,7 +971,7 @@ impl Drawing {
         };
         // The relief round the projectors and the viewshed's observers loaded, off the view too
         let (around, heights) = observed_relief(map, &self.scene_images, &view);
-        let (steps, loading) = map.update(&inputs, (&around, heights), &mut hooks);
+        let (steps, loading) = map.map.update(&inputs, (&around, heights), &mut hooks);
         let loading = loading || hooks.placing;
 
         // Within the map's budgets: the tiles least recently drawn past them given back
@@ -1296,7 +1295,7 @@ fn draw_raster_slots(
     let gpu = metal.memory();
 
     for (_, slot) in map.map.layers.iter_mut() {
-        if let Some(source) = as_raster_mut::<dyn Layer, Native, ()>(&mut **slot) {
+        if let Some(source) = as_raster_mut::<dyn Layer, Native>(&mut **slot) {
             source.prepare_mask(gpu);
         }
     }
@@ -1305,7 +1304,7 @@ fn draw_raster_slots(
         .map
         .layers
         .iter()
-        .filter_map(|(_, layer)| Some(as_raster::<dyn Layer, Native, ()>(&**layer)?.masking()))
+        .filter_map(|(_, layer)| Some(as_raster::<dyn Layer, Native>(&**layer)?.masking()))
         .collect();
     let nodes: Vec<_> = maskings
         .iter()
@@ -1492,7 +1491,7 @@ impl Drawing {
         let map = &mut self.map;
 
         for (_, slot) in map.map.layers.iter_mut() {
-            if let Some(source) = as_raster_mut::<dyn Layer, Native, ()>(&mut **slot) {
+            if let Some(source) = as_raster_mut::<dyn Layer, Native>(&mut **slot) {
                 source.frame_drawn();
             }
         }
@@ -1666,19 +1665,19 @@ struct Hooks<'a> {
     redraw: &'a dyn Fn(),
 }
 
-impl FrameHooks<dyn Layer, RasterLayer<Native, ()>> for Hooks<'_> {
+impl FrameHooks<dyn Layer, RasterLayer<Native>> for Hooks<'_> {
     fn redraw(&self) {
         (self.redraw)();
     }
 
-    fn place_labels(&mut self, map: &MapOf<dyn Layer, Native, ()>, layers: &mut Layers<dyn Layer>) {
+    fn place_labels(&mut self, map: &GroundMap, layers: &mut Layers<dyn Layer>) {
         let relief = map
             .terrain
             .as_ref()
             .and_then(|(source, e)| isard_map::ground::frame_relief(source, *e));
 
         self.placing = self.placement.place(
-            &mut layers.symbol_layers_mut(),
+            &mut isard_layers::labels::layer::symbol_layers_mut(layers),
             (&map.nav.camera, self.view),
             relief,
             (self.now, self.moving),
@@ -1689,7 +1688,7 @@ impl FrameHooks<dyn Layer, RasterLayer<Native, ()>> for Hooks<'_> {
 
     fn prepare_layer(
         &mut self,
-        map: &MapOf<dyn Layer, Native, ()>,
+        map: &GroundMap,
         layer: &mut (dyn Layer + 'static),
         drape: Option<SourcePages<'_>>,
     ) -> bool {
@@ -1729,7 +1728,7 @@ impl FrameHooks<dyn Layer, RasterLayer<Native, ()>> for Hooks<'_> {
 
 /// The Géoplateforme's basemap (orthophotos or PLAN IGN) from its WMTS, its blank tiles (known to the engine) counted
 /// as none
-fn basemap(gpu: &dyn Gpu, map: &MetalMap, basemap: Basemap, redraw: Rc<dyn Fn()>) -> RasterLayer<Native, ()> {
+fn basemap(gpu: &dyn Gpu, map: &MetalMap, basemap: Basemap, redraw: Rc<dyn Fn()>) -> RasterLayer<Native> {
     let (url, grid) = basemap.source();
     let (min_z, max_z) = basemap.zooms(grid.as_deref());
     let basemap = basemap.preset();
@@ -2165,9 +2164,7 @@ fn add_tiles3d(drawing: &mut Drawing, urls: &[String], http: Network, wake: &Wak
             Tiles3dHost {
                 tasks: drawing.map.tiles3d_tasks.clone(),
                 decode_images: Some(Rc::new(decode_images)),
-                host: Rc::new(EngineHost {
-                    redraw: drawing.redraw.clone(),
-                }),
+                host: Rc::new(LayersHost::<Native>::new(drawing.redraw.clone())),
             },
         );
 
@@ -2192,9 +2189,7 @@ fn add_point_clouds(drawing: &mut Drawing, urls: &[String], http: isard_system::
         );
         let gpu = drawing.metal.memory();
 
-        let host = Rc::new(EngineHost {
-            redraw: drawing.redraw.clone(),
-        });
+        let host = Rc::new(LayersHost::<Native>::new(drawing.redraw.clone()));
         let tasks = drawing.map.point_cloud_tasks.clone();
 
         match PointCloudLayer::new(gpu, Some(url.clone()), crs, tasks, host) {
@@ -2236,7 +2231,7 @@ mod tests {
         let gpu = metal.memory();
         let grid = Rc::new(Grid::new(gpu));
         let map = MetalMap {
-            map: MapOf {
+            map: GroundMap {
                 ground: isard_graphic_engine::renderer::ground::Ground::new(grid.clone()),
                 ..Default::default()
             },

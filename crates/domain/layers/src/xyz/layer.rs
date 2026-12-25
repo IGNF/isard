@@ -133,7 +133,7 @@ pub const UNCLIPPED: [f32; 2] = isard_graphic_engine::renderer::draping::NO_COLU
 
 /// A raster source: its tiles streamed into a texture-array pool (`RasterTiles`), their requests and uploads; drawn
 /// by the ground, or read as the relief
-pub struct RasterLayer<H: RasterHost, C = ()> {
+pub struct RasterLayer<H: RasterHost> {
     /// What it loads (zoom range clamped by `new`)
     pub options: RasterOptions<H>,
     /// Its tiles: its tree and pool, the relief's altitudes on the CPU, its look (`super::tiles`)
@@ -161,15 +161,16 @@ pub struct RasterLayer<H: RasterHost, C = ()> {
     /// the frame began (`set_mask_pages`)
     data_mask: Option<DataMask>,
     mask_pages: Option<MaskPages>,
-    /// What the backend draws with it besides its tiles (its polar caps, `super::caps::Caps`; `()` for a backend that draws none)
-    pub caps: Option<C>,
+    /// Its polar caps (`super::caps::Caps`), drawn besides its tiles; None for a layer that reaches no pole or whose
+    /// engine draws none
+    pub caps: Option<super::caps::Caps<H>>,
     /// Its server's blank tiles, the page's and those known of its URL (`Blank::of`)
     blank: Rc<Blank>,
     /// What reads its images' edges off the page's main thread (`set_decoders`), for a source padded with white
     decoders: Rc<H::Decoders>,
 }
 
-impl<H: RasterHost, C> RasterLayer<H, C> {
+impl<H: RasterHost> RasterLayer<H> {
     /// The GPU memory of its pool (bytes), held from its creation
     #[must_use]
     pub fn pool_bytes(&self) -> usize {
@@ -632,7 +633,7 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
 /// A raster as a layer of the map, told apart from the others by what it is (`scene`: the ground composes the raster
 /// layers, the map draws the others one by one). Its tiles count for nothing in the map's budget of tiles (`held`): its pool is
 /// made whole once, and taken off that budget apart (`pool_bytes`)
-impl<H: RasterHost, C: 'static> Layer for RasterLayer<H, C> {
+impl<H: RasterHost> Layer for RasterLayer<H> {
     /// Loads what the view needs and chooses the tiles the ground draws: the tree brought to the view, its requests
     /// made and cancelled, the tiles arrived copied into the pool within the frame's upload time. True while tiles are
     /// loading or waiting for their upload
@@ -685,7 +686,7 @@ impl<H: RasterHost, C: 'static> Layer for RasterLayer<H, C> {
     }
 }
 
-impl<H: RasterHost, C> Drop for RasterLayer<H, C> {
+impl<H: RasterHost> Drop for RasterLayer<H> {
     /// Stops the downloads and frees the decoded images waiting outside the wasm heap
     fn drop(&mut self) {
         self.release();
@@ -693,7 +694,7 @@ impl<H: RasterHost, C> Drop for RasterLayer<H, C> {
     }
 }
 
-impl<H: RasterHost, C> GroundSource for RasterLayer<H, C> {
+impl<H: RasterHost> GroundSource for RasterLayer<H> {
     fn pool(&self) -> &isard_graphic_engine::renderer::pages::Pool {
         GroundSource::pool(&self.tiles)
     }
@@ -728,7 +729,7 @@ impl<H: RasterHost, C> GroundSource for RasterLayer<H, C> {
 }
 
 /// What the map's loop reads of a raster layer (`isard_map::map::update`)
-impl<H: RasterHost, C> isard_map::ground::Raster for RasterLayer<H, C> {
+impl<H: RasterHost> isard_map::ground::Raster for RasterLayer<H> {
     fn on_ground(&self) -> bool {
         self.options.ground
     }
@@ -763,7 +764,7 @@ impl<H: RasterHost, C> isard_map::ground::Raster for RasterLayer<H, C> {
 }
 
 /// The map's relief is a raster layer whose tiles are altitudes
-impl<H: RasterHost, C: 'static> isard_map::ground::Relief for RasterLayer<H, C> {
+impl<H: RasterHost> isard_map::ground::Relief for RasterLayer<H> {
     fn kept_altitudes(&self) -> Option<&isard_map::ground::kept::KeptAltitudes> {
         self.tiles.kept_altitudes()
     }
@@ -771,6 +772,28 @@ impl<H: RasterHost, C: 'static> isard_map::ground::Relief for RasterLayer<H, C> 
     fn generation(&self) -> u64 {
         self.tiles.generation()
     }
+}
+
+/// The raster layer `layer` is, when it is one, by its type (`RasterLayer` gives itself as `Layer::scene`): what an
+/// engine sets of it (its options, its caps). The map's loop finds it by `Layer::ground_source`
+#[must_use]
+pub fn as_raster<L: Layer + ?Sized, H: RasterHost>(layer: &L) -> Option<&RasterLayer<H>> {
+    layer.scene()?.downcast_ref()
+}
+
+/// The raster layer `layer` is, when it is one, to change
+pub fn as_raster_mut<L: Layer + ?Sized, H: RasterHost>(layer: &mut L) -> Option<&mut RasterLayer<H>> {
+    layer.scene_mut()?.downcast_mut()
+}
+
+/// The raster layer of this id among `layers`, to change
+pub fn raster_mut<L: Layer + ?Sized, H: RasterHost>(
+    layers: &mut isard_map::map::layers::Layers<Box<L>>,
+    id: u32,
+) -> Option<&mut RasterLayer<H>> {
+    let (_, layer) = layers.iter_mut().find(|(i, _)| *i == id)?;
+
+    as_raster_mut(&mut **layer)
 }
 
 #[cfg(all(test, feature = "native"))]
@@ -781,7 +804,7 @@ mod tests {
     use isard_rhi::memory::Numbers;
 
     /// A raster layer on the ground, none of its tiles loaded
-    fn source() -> RasterLayer<crate::xyz::native::Native, ()> {
+    fn source() -> RasterLayer<crate::xyz::native::Native> {
         let options = RasterOptions {
             url: "https://tiles.test/{z}/{x}/{y}.png".into(),
             min_z: 0,
@@ -802,7 +825,7 @@ mod tests {
             clip: UNCLIPPED,
         };
 
-        RasterLayer::<crate::xyz::native::Native, ()>::new(&Numbers::default(), options, look, Rc::new(|| {}))
+        RasterLayer::<crate::xyz::native::Native>::new(&Numbers::default(), options, look, Rc::new(|| {}))
     }
 
     #[test]

@@ -7,7 +7,9 @@
 use super::Map;
 use super::layer::Layer;
 use super::layers::Layers;
-use super::masks::{data_masked, data_masks_changed, is_draped, load_data_masks, raster_mut, read_data_masks};
+use super::masks::{
+    data_masked, data_masks_changed, draw_polygon_masks, is_draped, load_data_masks, raster_mut, read_data_masks,
+};
 use crate::camera::View;
 use crate::camera::tiles::{ReliefTops, TileId};
 use crate::ground::kept::KeptAltitudes;
@@ -106,16 +108,6 @@ pub enum Step {
     Layer(usize),
 }
 
-/// The masks a host drew before the layers (`FrameHooks::draw_masks`): how many layers, moved to the bottom of the
-/// stack, are these masks (the loop starts after them), and whether their content still loads
-#[derive(Clone, Copy, Default)]
-pub struct DrawnMasks {
-    /// The layers at the bottom of the stack that are masks
-    pub count: usize,
-    /// Their content still loads
-    pub loading: bool,
-}
-
 /// What a frame's update asks of the backend's engine: the labels placed, a layer prepared (the backend's layer
 /// type, with what the backend gives it), a raster layer's own part (wgpu: its polar caps), the canvas's columns of
 /// a layer of the swipe. Each is given the map as it stands (its layers set aside while they are prepared)
@@ -140,25 +132,6 @@ pub trait FrameHooks<L: ?Sized, R> {
     /// The fog of the atmosphere over the ground at `view`: its color and range; none without an atmosphere
     fn fog(&self, _view: &View) -> Option<([f32; 3], [f32; 2])> {
         None
-    }
-
-    /// Whether the mask of data of this id is pages the host draws itself (`draw_masks`), not a raster layer's tiles
-    fn draws_mask(&self, _layers: &Layers<Box<L>>, _id: u32) -> bool {
-        false
-    }
-
-    /// Draws the masks of data that are not raster layers (a vector layer's polygons cutting a raster layer) into
-    /// pages of the map's ground, before every layer: these layers moved to the bottom of `layers`, their steps
-    /// added, their pages given to the raster layers they cut. `at`: the camera's zoom and bearing, whether the map
-    /// has a relief. None drawn unless the host has such masks
-    fn draw_masks(
-        &mut self,
-        _map: &mut Map<L, R>,
-        _layers: &mut Layers<Box<L>>,
-        _frame: (&FrameInputs<'_>, (f64, f64, bool)),
-        _steps: &mut Vec<Step>,
-    ) -> DrawnMasks {
-        DrawnMasks::default()
     }
 }
 
@@ -190,12 +163,12 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
         hooks.place_labels(self, &mut layers);
         load_data_masks(&mut layers);
         loading |= prepare_sources(inputs, &mut layers, hooks);
-        read_data_masks(&mut layers, |layers, id| hooks.draws_mask(layers, id));
+        read_data_masks(&mut layers);
 
-        // The layers that cut a raster layer by pages the host draws (a vector layer's polygons): drawn first, off the
-        // frame, these layers at the bottom of the stack and out of what follows
+        // The layers that cut a raster layer with their polygons (a vector tile layer): their pages drawn first, off
+        // the frame, these layers at the bottom of the stack and out of what follows
         let at = (self.nav.camera.zoom, self.nav.camera.bearing, self.terrain.is_some());
-        let masks = hooks.draw_masks(self, &mut layers, (inputs, at), &mut steps);
+        let masks = draw_polygon_masks(self, memory, &mut layers, (inputs, at), hooks, &mut steps);
 
         loading |= masks.loading;
 

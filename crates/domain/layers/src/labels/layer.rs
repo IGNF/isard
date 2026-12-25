@@ -645,6 +645,17 @@ impl Resources for SymbolLayer {
     }
 }
 
+/// The layers of labels among `layers` with their ids, from the top down (`labels::placing`)
+pub fn symbol_layers_mut<L: isard_map::map::layer::Layer>(
+    layers: &mut isard_map::map::layers::Layers<L>,
+) -> Vec<(u32, &mut SymbolLayer)> {
+    layers
+        .scene_layers_mut()
+        .rev()
+        .filter_map(|(id, layer)| Some((id, layer.downcast_mut()?)))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -323,6 +323,7 @@ impl Engine {
 
         let layer = self
             .map
+            .map
             .layers
             .scene_layer::<isard_layers::vector_tiles::drawn::VectorLayer>(id);
         let Some((sublayer, feature)) = layer
@@ -398,7 +399,7 @@ impl Engine {
         &mut self,
     ) -> (
         &mut isard_layers::vector_tiles::loading::VectorTileLoading,
-        &mut isard_engine::map::Layers<dyn crate::layer::Layer>,
+        &mut isard_layers::layered_map::Layers<dyn crate::layer::Layer>,
     ) {
         (&mut self.map.vector_tiles, &mut self.map.map.layers)
     }

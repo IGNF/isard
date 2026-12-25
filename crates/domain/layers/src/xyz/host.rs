@@ -123,6 +123,9 @@ pub trait RasterHost: Sized + 'static {
 
     /// Says a warning in the application's console
     fn warn(message: &str);
+
+    /// Says an error in the application's console (a file that cannot be read)
+    fn error(message: &str);
 }
 
 /// A decoded image of the host, copied into textures

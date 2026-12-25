@@ -38,6 +38,8 @@ pub mod feature_layers;
 pub mod fields;
 pub mod imagery;
 pub mod labels;
+#[cfg(feature = "analysis")]
+pub mod layered_map;
 #[cfg(feature = "lidar")]
 pub mod lidar;
 pub mod maplibre_style;

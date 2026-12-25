@@ -1,6 +1,132 @@
 //! What the layers share: how tiles load and show, what they get to prepare and encode a frame, what they do
 
 pub use crate::engine::{FramePass, PassTimes};
+/// A layer of this crate wrapping a layer of `isard-layers` (`$field`: its field holding it) with what the page's
+/// engine adds (a sorting, a page's callback, a loading): what it tells the map of itself is what the layer inside
+/// tells (`isard_map::map::layer::Layer`), its update and its lists apart, which are the wrapper's own
+macro_rules! delegate_state {
+    ($wrapper:ty, $field:tt) => {
+        impl isard_map::map::layer::Layer for $wrapper {
+            fn commit_placement(&mut self) {
+                self.$field.commit_placement();
+            }
+
+            fn forget_placement(&mut self) {
+                self.$field.forget_placement();
+            }
+
+            fn above_shadows(&self) -> bool {
+                self.$field.above_shadows()
+            }
+
+            fn solid(&self) -> bool {
+                self.$field.solid()
+            }
+
+            fn draws_page(&self) -> bool {
+                self.$field.draws_page()
+            }
+
+            fn carries_ground(&self) -> bool {
+                self.$field.carries_ground()
+            }
+
+            fn wants_ground_depth(&self, zoom: f64) -> bool {
+                self.$field.wants_ground_depth(zoom)
+            }
+
+            fn overlaid(
+                &self,
+                zoom: f64,
+                bearing: f64,
+                relief: bool,
+            ) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
+                // The scene layer's as a layer of the map: on flat ground a fill or line layer draws into no page
+                isard_map::map::layer::Layer::overlaid(&self.$field, zoom, bearing, relief)
+            }
+
+            fn take_pages(&mut self, pages: Option<&isard_graphic_engine::renderer::draping::ComposedPages>) {
+                isard_map::map::layer::Layer::take_pages(&mut self.$field, pages);
+            }
+
+            fn cuts_with_polygons(&self) -> bool {
+                self.$field.cuts_with_polygons()
+            }
+
+            fn polygons_to_come(&self) -> Option<Vec<(glam::DVec2, glam::DVec2)>> {
+                self.$field.polygons_to_come()
+            }
+
+            fn wants_scene_depth(&self) -> bool {
+                self.$field.wants_scene_depth()
+            }
+
+            fn held(&self) -> usize {
+                self.$field.held()
+            }
+
+            fn unloadable(
+                &self,
+                frame: u64,
+                layer: usize,
+                out: &mut Vec<isard_graphic_engine::streaming::budgets::Unloadable<(usize, usize)>>,
+            ) {
+                self.$field.unloadable(frame, layer, out);
+            }
+
+            fn unload(&mut self, tile: usize) {
+                self.$field.unload(tile);
+            }
+
+            fn has_ids(&self) -> bool {
+                self.$field.has_ids()
+            }
+
+            fn pick_ground(&self, m: glam::DVec2, zoom: f64) -> Option<(Option<u32>, u32)> {
+                self.$field.pick_ground(m, zoom)
+            }
+
+            fn pick_nodes(&self) -> Option<isard_graphic_engine::renderer::picking::Nodes> {
+                self.$field.pick_nodes()
+            }
+
+            fn repeats(&self) -> bool {
+                self.$field.repeats()
+            }
+
+            fn draws_on_ground(&self) -> bool {
+                self.$field.draws_on_ground()
+            }
+
+            fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+                self.$field.scene_mut()
+            }
+
+            fn scene(&self) -> Option<&dyn std::any::Any> {
+                self.$field.scene()
+            }
+
+            fn forget(&mut self, id: u32) {
+                self.$field.forget(id);
+            }
+
+            fn pickable(&self) -> bool {
+                self.$field.pickable()
+            }
+
+            fn drape(&self) -> Option<u32> {
+                self.$field.drape()
+            }
+
+            fn set_drape(&mut self, drape: Option<isard_graphic_engine::renderer::overlay::DrapeStyle>) {
+                self.$field.set_drape(drape);
+            }
+        }
+    };
+}
+
+pub(crate) use delegate_state;
+
 use crate::render::Shared;
 use crate::render::draw::{self, Encoder};
 use crate::render::layers::raster::{RasterLayer, RasterPass};
@@ -40,7 +166,7 @@ pub struct Frame<'a> {
     pub pixel_ratio: f64,
     /// The ground recorded so far this frame: its tiles can be drawn again (`RasterPass::ground_runs`)
     pub ground: &'a RasterPass,
-    /// The map's ground recorded so far this frame (`isard_engine::map::Map::ground`)
+    /// The map's ground recorded so far this frame (`isard_map::map::Map::ground`)
     pub ground_drawn: &'a isard_graphic_engine::renderer::ground::Ground,
     /// The frame's view
     pub view: &'a View,
@@ -144,7 +270,7 @@ pub struct Encode<'a> {
     pub size: (u32, u32),
     /// The ground of the frame, to draw again
     pub ground: &'a RasterPass,
-    /// The map's ground recorded so far this frame (`isard_engine::map::Map::ground`)
+    /// The map's ground recorded so far this frame (`isard_map::map::Map::ground`)
     pub ground_drawn: &'a isard_graphic_engine::renderer::ground::Ground,
     /// The tile mesh
     pub grid: &'a Grid,

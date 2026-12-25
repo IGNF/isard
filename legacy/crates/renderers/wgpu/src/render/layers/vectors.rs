@@ -26,7 +26,7 @@ impl VectorLayer {
     }
 }
 
-isard_engine::delegate_state!(VectorLayer, scene);
+crate::layer::delegate_state!(VectorLayer, scene);
 
 impl Layer for VectorLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {

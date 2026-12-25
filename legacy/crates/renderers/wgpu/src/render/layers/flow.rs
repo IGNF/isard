@@ -43,8 +43,6 @@ impl Engine {
     /// the view first (`isard_layers::fields::step`): another frame asked while one plays or a square changed, one at the time
     /// a square that failed is asked for again
     pub(crate) fn advance_flows(&mut self, now: f64) {
-        use isard_engine::map::LayerSlots as _;
-
         let step = isard_layers::fields::step::advance(
             self.map.map.layers.scene_layers_mut().map(|(_, layer)| layer),
             &mut self.map.street_wind_tasks,

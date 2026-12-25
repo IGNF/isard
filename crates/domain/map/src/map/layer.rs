@@ -160,6 +160,19 @@ pub trait Layer {
         false
     }
 
+    /// Whether, named as a raster layer's mask of data, it cuts with its polygons (a vector tile layer): the map draws
+    /// them into pages of the ground (`masks::draw_polygon_masks`), a raster layer cutting with its own tiles
+    fn cuts_with_polygons(&self) -> bool {
+        false
+    }
+
+    /// As a mask of polygons: the areas (min, max; Mercator) of the tiles it wants that are still to come, none of
+    /// its tiles drawn in their place (the raster layers it cuts wait there). None while its style or its source is
+    /// not known: no page of the mask is drawn then
+    fn polygons_to_come(&self) -> Option<Vec<(DVec2, DVec2)>> {
+        None
+    }
+
     /// The raster layer it is: the map's ground composes the raster layers, and draws the other layers one by one
     fn ground_source(&self) -> Option<&dyn Raster> {
         None
@@ -297,6 +310,14 @@ impl<T: Layer + ?Sized> Layer for Box<T> {
 
     fn draws_on_ground(&self) -> bool {
         (**self).draws_on_ground()
+    }
+
+    fn cuts_with_polygons(&self) -> bool {
+        (**self).cuts_with_polygons()
+    }
+
+    fn polygons_to_come(&self) -> Option<Vec<(DVec2, DVec2)>> {
+        (**self).polygons_to_come()
     }
 
     fn ground_source(&self) -> Option<&dyn Raster> {

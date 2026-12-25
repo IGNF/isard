@@ -62,7 +62,9 @@ draco = ["instanced", "isard-graphic-engine/draco"]
 # engine's
 sog = ["tiles3d", "isard-graphic-engine/sog"]
 # A model's fields (`fields`): GRIB2 and classic NetCDF files read into grids
-fields = ["dep:isard-analysis"]
+# The analyses a map's layers share (`layered_map`: the clipping volume, the sight lines, the viewshed)
+analysis = ["dep:isard-analysis"]
+fields = ["analysis"]
 # Point clouds (`lidar`): COPC, EPT, Potree and LAS read, their points placed and made into vertices, their colors
 lidar = []
 # The LAZ decoder (`lidar::laz`): the point cloud module's (`bindings/points`) and the native engine's
@@ -95,6 +97,10 @@ png = "0.18"
 
 [[test]]
 name = "map_update_steps"
+required-features = ["native"]
+
+[[test]]
+name = "polygon_masks"
 required-features = ["native"]
 
 [[test]]

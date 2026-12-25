@@ -28,7 +28,7 @@ impl std::ops::DerefMut for VolumeLayer {
     }
 }
 
-isard_engine::delegate_state!(VolumeLayer, 0);
+crate::layer::delegate_state!(VolumeLayer, 0);
 
 impl Layer for VolumeLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {

@@ -123,7 +123,7 @@ pub trait MapTarget {
     fn add_built_in_models(&mut self, name: &str, glow: Option<Glow>) -> u32;
 
     /// Things placed as `options` says into the model layers `models`, their tasks run by `host`
-    /// (`isard_engine::map::Map::add_placed`)
+    /// (`isard_layers::layered_map::LayeredMap::add_placed`)
     fn add_placed(&mut self, models: Vec<u32>, options: &str, host: Box<dyn Tasks>) -> Result<(), String>;
 }
 

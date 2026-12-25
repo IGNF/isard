@@ -189,6 +189,12 @@ impl<T> Layers<T> {
 }
 
 impl<T: Layer> Layers<T> {
+    /// The layers of `isard-layers` these are or wrap (`Layer::scene_mut`) with their ids, in their drawing order, to
+    /// change
+    pub fn scene_layers_mut(&mut self) -> impl DoubleEndedIterator<Item = (u32, &mut dyn std::any::Any)> {
+        self.iter_mut().filter_map(|(id, layer)| Some((id, layer.scene_mut()?)))
+    }
+
     /// Removes layer `id`; the others let go of what they held of it (`Layer::forget`)
     pub fn remove(&mut self, id: u32) {
         self.slots.retain(|(i, _)| *i != id);

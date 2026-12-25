@@ -28,7 +28,7 @@ impl From<Cloud> for Box<dyn Layer> {
     }
 }
 
-isard_engine::delegate_state!(PointCloudLayer, cloud);
+crate::layer::delegate_state!(PointCloudLayer, cloud);
 
 impl Layer for PointCloudLayer {
     /// Streams, loads, prepares the draws (the map's layer; what its tasks gave is taken in at the frame's first step,
