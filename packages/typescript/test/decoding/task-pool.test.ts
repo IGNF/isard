@@ -136,7 +136,7 @@ describe('workers', () => {
 
     expect(worker(0).started()).toEqual([a]);
     expect(worker(1).started()).toEqual([b]);
-    worker(1).reply({ type: 'result', id: b, task: 'model', words, more: true });
+    worker(1).reply({ type: 'result', id: b, task: 'ifc', words, more: true });
 
     const c = tasks.start({ task: 'tiles3d', input: input() }, nobody);
 
@@ -180,11 +180,11 @@ describe('replies', () => {
     const tasks = pool(1);
     const model = taker();
     const failing = taker();
-    const a = tasks.start({ task: 'model', input: input() }, model.take);
+    const a = tasks.start({ task: 'ifc', input: input() }, model.take);
     const b = tasks.start({ task: 'pointCloud', input: input() }, failing.take);
 
-    worker(0).reply({ type: 'result', id: a, task: 'model', words, attached: { storey: 0 }, more: true });
-    worker(0).reply({ type: 'result', id: a, task: 'model', words, attached: { storey: 1 } });
+    worker(0).reply({ type: 'result', id: a, task: 'ifc', words, attached: { storey: 0 }, more: true });
+    worker(0).reply({ type: 'result', id: a, task: 'ifc', words, attached: { storey: 1 } });
     worker(0).reply({ type: 'error', id: b, error: 'HTTP 500', aborted: false });
 
     expect(model.taken.results).toHaveLength(2);
@@ -222,10 +222,10 @@ describe('cancel', () => {
     const tasks = pool(1);
     const { taken, take } = taker();
     const image = bitmap();
-    const a = tasks.start({ task: 'model', input: input() }, take);
+    const a = tasks.start({ task: 'glb', input: input() }, take);
 
     tasks.cancel(a);
-    worker(0).reply({ type: 'result', id: a, task: 'model', words, attached: [image, null], kept: true });
+    worker(0).reply({ type: 'result', id: a, task: 'glb', words, attached: [image, null], kept: true });
     expect(image.closed).toBe(true);
     expect(worker(0).got('forget')).toEqual([{ type: 'forget', id: a }]);
     expect(taken.results).toEqual([]);
@@ -237,10 +237,10 @@ describe('what a worker keeps for a task', () => {
   test('is asked of that worker, and forgotten once', async () => {
     const tasks = pool(2);
     const busy = tasks.start({ task: 'tiles3d', input: input() }, nobody);
-    const model = tasks.start({ task: 'model', input: input() }, nobody);
+    const model = tasks.start({ task: 'ifc', input: input() }, nobody);
 
     expect(worker(0).started()).toEqual([busy]);
-    worker(1).reply({ type: 'result', id: model, task: 'model', words, attached: { storey: 0 }, kept: true });
+    worker(1).reply({ type: 'result', id: model, task: 'ifc', words, attached: { storey: 0 }, kept: true });
 
     const properties = tasks.ifcProperties(model, 12);
     const [asked] = worker(1).got('start').slice(-1);

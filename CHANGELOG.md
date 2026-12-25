@@ -889,6 +889,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   declared settings now reach a new engine once the map adopts it (after its task host, before its camera and layers)
   rather than within its creation: the same calls, in another order (`tests/fixtures/map-engine-state.json`).
   `project`, `unproject` and `surfaceAt` are generated too. `map/engine-settings.ts` is folded into `settings.ts`.
+- A COLLADA model runs in one call of the COLLADA module in the decoding workers (slice 27.2d), as natively
+  (`city::models::file::decode_collada`, one implementation): the module downloads its textures through the `Fetch`
+  port, side by side (each at the URL the page gave for its path, else next to the document; one that fails is left
+  out, its material taking its color), decodes the document and decodes its images by `createImageBitmap` in the
+  worker (before: by the page, one after the other, on the main thread); a texture that does not decode is null,
+  said in the console. The document itself is still downloaded by the worker while the module loads. The module's
+  exports `colladaImages` and `decodeCollada` become `runColladaTask` (internal). A model layer's task is now named
+  by its file's format (`glb`, `collada`, `ifc`, `ModelFormat::name`) and its input is the file's URL: the worker
+  picks the module from the name, and `readModelInput` is gone.
 
 ### Added
 

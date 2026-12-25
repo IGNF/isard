@@ -47,8 +47,22 @@
   },
   "a COLLADA model": {
     "words": ["0", "0"],
+    "attached": [],
     "transferred": 1
   },
+  "a COLLADA model with textures, its module given": {
+    "url": "https://example.org/models/a.dae",
+    "content": [1, 2, 3],
+    "images": {
+      "a.png": "blob:https://example.org/given"
+    }
+  },
+  "a COLLADA model with textures": {
+    "words": ["4", "2"],
+    "attached": [],
+    "transferred": 1
+  },
+  "a COLLADA model with textures, fetched": ["https://example.org/models/a.dae"],
   "a point cloud's node": {
     "words": ["5"],
     "transferred": 1

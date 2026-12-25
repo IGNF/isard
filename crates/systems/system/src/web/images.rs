@@ -78,6 +78,21 @@ impl ImageDecode for Images<'_> {
     }
 }
 
+/// An encoded image's bytes (a model's PNG or JPEG texture) as a `Blob` of media type `mime`, to decode (`decoding`)
+///
+/// # Errors
+///
+/// The browser refuses to make the `Blob`
+pub fn encoded(bytes: &[u8], mime: &str) -> Result<web_sys::Blob, DecodeError> {
+    let options = web_sys::BlobPropertyBag::new();
+
+    options.set_type(mime);
+
+    let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes));
+
+    web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &options).map_err(|e| unreadable(&e))
+}
+
 /// The browser's decoding of `blob` at `size` started (`createImageBitmap`, the options `ImageDecode::decode` gives
 /// it): its promise, resolving with the `ImageBitmap`. Several started at once decode side by side, awaited together
 /// (`Promise.all`, a 3D tile's images) without a future each

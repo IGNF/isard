@@ -1,6 +1,7 @@
 /**
  * What each kind of task gives back, recorded on the decoding workers' former protocol (before slice 27.2a made the
- * workers' protocols one; the Draco, KTX2 and compression cases before slice 27.2c moved them into the 3D Tiles module)
+ * workers' protocols one; the Draco, KTX2 and compression cases before slice 27.2c moved them into the 3D Tiles module;
+ * a COLLADA model's textures before slice 27.2d moved them into the COLLADA module)
  * and compared since: a task's words, what comes with them (images prepared for the GPU, an image's edges, pixels), how
  * many buffers are transferred, a failure and whether it is an abort. The wasm modules are the shared fakes: what is
  * compared is everything around them (the order of the calls, what is transferred, what an abort answers).
@@ -95,7 +96,7 @@ interface Given {
 /** A task as the test names it: its kind, its input, and for the kinds the page starts itself what it gives */
 type Asked =
   | { kind: 'tiles3d' | 'pointCloud' | 'grids' | 'streetWind'; input: Uint8Array<ArrayBuffer> }
-  | { kind: 'model'; format: 'glb' | 'collada'; url: string }
+  | { kind: 'model'; format: 'glb' | 'collada'; url: string; given?: { images: Record<string, string> } }
   | { kind: 'image' | 'pixels'; blob: Blob; size: number };
 
 let nextId = 9000;
@@ -122,9 +123,9 @@ const init = (): void =>
 
 const request = (id: number, asked: Asked): TaskRequest => {
   if (asked.kind === 'model') {
-    const input = new TextEncoder().encode(`${asked.format} ${asked.url}`);
+    const input = new TextEncoder().encode(asked.url);
 
-    return { type: 'start', id, task: 'model', input };
+    return { type: 'start', id, task: asked.format, input, ...(asked.given ? { given: asked.given } : {}) };
   }
   if ('blob' in asked) {
     return { type: 'start', id, task: asked.kind, blob: asked.blob, size: asked.size };
@@ -238,8 +239,37 @@ test('each kind of task gives what it gave before the two protocols became one',
   tiles3dWasm.runModelTask.mockImplementationOnce(async () => withImages(words(5n), [bitmap()]));
   await record('a glTF binary model', run({ kind: 'model', format: 'glb', url: 'https://example.org/a.glb' }));
 
-  colladaWasm.colladaImages.mockImplementation(() => []);
   await record('a COLLADA model', run({ kind: 'model', format: 'collada', url: 'https://example.org/a.dae' }));
+
+  // A COLLADA document's textures: one the page gave, one next to the document, one not there (left empty). Since
+  // slice 27.2d downloaded and read by the COLLADA module (`city::models::file::textures`, its Rust test holds the
+  // URLs and bytes this case recorded before, "fetched" and "its textures"); here what the module is given
+  const fetched: string[] = [];
+  const fetchBefore = globalThis.fetch;
+
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    fetched.push(String(url instanceof Request ? url.url : url));
+
+    return new Response(Uint8Array.of(1, 2, 3));
+  }) as typeof fetch;
+  colladaWasm.runColladaTask.mockImplementationOnce(async (url, content, images) => {
+    const words = BigUint64Array.of(4n, 2n);
+
+    results['a COLLADA model with textures, its module given'] = plain({ url, content, images });
+
+    return { words, images: [], transfer: [words.buffer] };
+  });
+  await record(
+    'a COLLADA model with textures',
+    run({
+      kind: 'model',
+      format: 'collada',
+      url: 'https://example.org/models/a.dae',
+      given: { images: { 'a.png': 'blob:https://example.org/given' } },
+    }),
+  );
+  globalThis.fetch = fetchBefore;
+  results['a COLLADA model with textures, fetched'] = [...fetched].sort();
 
   await record("a point cloud's node", run({ kind: 'pointCloud', input: Uint8Array.of(4, 1, 2) }));
   potreeWasm.runPointCloudTask.mockImplementation(async () => BigUint64Array.of(6n));

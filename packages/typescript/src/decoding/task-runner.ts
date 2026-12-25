@@ -6,14 +6,14 @@
  */
 
 import { decodeImage, decodePixels } from '../cartography/worker/images.ts';
-import { forgetIfc, ifcProperties } from '../city/worker/ifc.ts';
-import { runModel } from '../city/worker/models.ts';
+import { forgetIfc, ifcProperties, runIfc } from '../city/worker/ifc.ts';
+import { runCollada, runGlb } from '../city/worker/models.ts';
 import { prepareTiles3d, runTiles3d } from '../city/worker/tiles3d.ts';
 import { readFeatureFile, transfersOf } from '../data/files.ts';
 import { runPointCloud } from '../lidar/worker/points.ts';
 import { runFieldTask } from '../weather/worker/fields.ts';
 import { type Answer, type Running, rulesChanged, setModules } from './task-modules.ts';
-import type { TaskAsked, TaskReply, TaskRequest, TaskStart } from './tasks.ts';
+import { type TaskAsked, type TaskReply, type TaskRequest, type TaskStart, WEB_IFC } from './tasks.ts';
 
 /** Where a task's reply goes, with the buffers it transfers: a worker's `postMessage`, or the page's own pool */
 export type Reply = (message: TaskReply, transfer?: Transferable[]) => void;
@@ -26,8 +26,12 @@ const run = async (asked: TaskAsked, running: Running): Promise<Answer> => {
   switch (asked.task) {
     case 'tiles3d':
       return runTiles3d(asked.input, running);
-    case 'model':
-      return runModel(asked.input, asked.given ?? {}, running);
+    case 'glb':
+      return runGlb(asked.input, running);
+    case 'collada':
+      return runCollada(asked.input, asked.given ?? {}, running);
+    case 'ifc':
+      return runIfc(asked.input, asked.given?.webIfc ?? WEB_IFC, running);
     case 'pointCloud':
       return runPointCloud(asked.input, running);
     case 'grids':

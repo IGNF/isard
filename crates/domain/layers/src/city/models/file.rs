@@ -7,13 +7,16 @@
 //! itself: the bytes come through `Fetch`.
 //!
 //! Natively, threads run `download_and_decode` (`isard_system::native::threads`). On the web the page's decoding workers
-//! are the host and hand each model back through their own call, decoded as the 3D Tiles' tiles are, until that
-//! decoding leaves TypeScript (slices 20 and 27).
+//! are the host, a task named by its file's format (`ModelFormat::name`), and hand each model back through their own
+//! call: a glTF binary decoded by the 3D Tiles module, a COLLADA document by the COLLADA module (`decode_collada`, the
+//! same function), an IFC file by web-ifc and the IFC module.
 
+use futures_util::future::join_all;
 use isard_graphic_engine::formats::collada;
 use isard_graphic_engine::formats::gltf::{Mesh, y_up_to_z_up};
 use isard_system::{Fetch, IntoBytes, Output, Priority, Request, Task, Tasks};
 use std::collections::{BTreeSet, HashMap};
+use std::hash::BuildHasher;
 
 /// The format of a model's file (`ModelOptions::format`)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -105,22 +108,60 @@ pub async fn download_and_decode<F: Fetch<Body: IntoBytes>>(fetch: &F, input: &[
     let body = download(fetch, url).await?.ok_or_else(|| format!("{url}: not found"))?;
     let mesh = match format {
         ModelFormat::Glb => decode(&body),
-        ModelFormat::Collada => {
-            let mut images = HashMap::new();
-
-            for path in collada::image_paths(&body).map_err(|e| format!("{url}: {e}"))? {
-                if let Ok(Some(bytes)) = download(fetch, &isard_system::url::resolve(url, &path)).await {
-                    images.insert(path, bytes);
-                }
-            }
-
-            collada::decode(&body, &images, &y_up_to_z_up())
-        }
+        ModelFormat::Collada => decode_collada(fetch, url, &body, &HashMap::<_, _>::new()).await,
         // Refused before its download
         ModelFormat::Ifc => Err("IFC: no geometry reader natively".to_owned()),
     };
 
     Ok(mesh.map_err(|e| format!("{url}: {e}"))?.to_words())
+}
+
+/// The COLLADA document at `url` (`document`, its bytes) decoded with its textures (`textures`), glTF's y-up turned to
+/// the map's z-up: natively and in the decoding workers' COLLADA module (`bindings/collada`)
+///
+/// # Errors
+///
+/// The document is not XML, not COLLADA, or has no mesh in its scene
+pub async fn decode_collada<F: Fetch<Body: IntoBytes>, S: BuildHasher>(
+    fetch: &F,
+    url: &str,
+    document: &[u8],
+    given: &HashMap<String, String, S>,
+) -> Result<Mesh, String> {
+    let images = textures(fetch, url, document, given).await?;
+
+    collada::decode(document, &images, &y_up_to_z_up())
+}
+
+/// The textures of the COLLADA document at `url`, by their path in it, downloaded through `fetch` side by side: each
+/// at the URL the page gave for its path (`given`: the `blob:` URL of bytes given with the layer), else next to the
+/// document. One that fails or is not there is left out: its material takes its color
+///
+/// # Errors
+///
+/// The document is not XML
+pub async fn textures<F: Fetch<Body: IntoBytes>, S: BuildHasher>(
+    fetch: &F,
+    url: &str,
+    document: &[u8],
+    given: &HashMap<String, String, S>,
+) -> Result<HashMap<String, Vec<u8>>, String> {
+    let paths = collada::image_paths(document)?;
+    let bodies = join_all(paths.iter().map(|path| {
+        let at = given
+            .get(path)
+            .cloned()
+            .unwrap_or_else(|| isard_system::url::resolve(url, path));
+
+        async move { download(fetch, &at).await }
+    }))
+    .await;
+
+    Ok(paths
+        .into_iter()
+        .zip(bodies)
+        .filter_map(|(path, body)| Some((path, body.ok()??)))
+        .collect())
 }
 
 /// The bytes at `url` through `fetch`, None if not there
@@ -274,6 +315,60 @@ mod tests {
         assert!(
             ModelFormat::read_task_input(b"obj a.obj").is_err(),
             "a format not known"
+        );
+    }
+
+    /// Bodies by URL; the URLs asked, in order
+    struct Bodies(HashMap<&'static str, &'static [u8]>, std::cell::RefCell<Vec<String>>);
+
+    impl Fetch for Bodies {
+        type Body = Vec<u8>;
+
+        #[expect(clippy::unused_async_trait_impl, reason = "answered at once")]
+        async fn fetch(&self, request: &Request) -> Result<Option<Vec<u8>>, isard_system::FetchError> {
+            self.1.borrow_mut().push(request.url.clone());
+
+            Ok(self.0.get(request.url.as_str()).map(|body| body.to_vec()))
+        }
+    }
+
+    /// The textures' case recorded on the workers' former TypeScript (`tests/fixtures/task-results.json`, "a COLLADA
+    /// model with textures"): one the page gave, one next to the document, one not there
+    #[test]
+    fn a_collada_document_s_textures_come_from_the_page_else_next_to_it_and_one_missing_is_left_out() {
+        let document = br#"<COLLADA><library_images>
+            <image id="a"><init_from>a.png</init_from></image>
+            <image id="b"><init_from>tex/b.png</init_from></image>
+            <image id="m"><init_from>missing.png</init_from></image>
+        </library_images></COLLADA>"#;
+        let fetch = Bodies(
+            HashMap::from([
+                ("blob:https://example.org/given", &[7][..]),
+                ("https://example.org/models/tex/b.png", &[8, 9][..]),
+            ]),
+            std::cell::RefCell::default(),
+        );
+        let given = HashMap::from([("a.png".to_owned(), "blob:https://example.org/given".to_owned())]);
+        let textures = std::pin::pin!(textures(&fetch, "https://example.org/models/a.dae", document, &given));
+        let std::task::Poll::Ready(textures) =
+            textures.poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+        else {
+            panic!("nothing waits: done at the first poll");
+        };
+        let mut asked = fetch.1.take();
+
+        asked.sort();
+        assert_eq!(
+            textures.unwrap(),
+            HashMap::from([("a.png".to_owned(), vec![7]), ("tex/b.png".to_owned(), vec![8, 9])])
+        );
+        assert_eq!(
+            asked,
+            [
+                "blob:https://example.org/given",
+                "https://example.org/models/missing.png",
+                "https://example.org/models/tex/b.png"
+            ]
         );
     }
 

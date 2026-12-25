@@ -7,19 +7,24 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "The COLLADA module (isard_collada_bg.wasm): COLLADA documents read by isard-graphic-engine for the decoding workers, loaded with the first COLLADA model"
+description = "The COLLADA module (isard_collada_bg.wasm): a COLLADA model run in the decoding workers in one call, its textures downloaded, decoded by isard-graphic-engine and its images decoded, loaded with the first COLLADA model"
 
 # One WebAssembly file, built by scripts/build/build.ts and fetched by the decoding workers
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-isard-graphic-engine = { path = "../../crates/technique/graphic-engine" }
-# The model's root matrix
-glam.workspace = true
-# A document read from and a tile given back as JavaScript objects with typed arrays
+# The model's task, as natively (`city::models::file::decode_collada`)
+isard-layers = { path = "../../crates/domain/layers" }
+# Its textures downloaded by the worker's `fetch`, with the page's request rules; its images decoded by its
+# `createImageBitmap`
+isard-system = { path = "../../crates/systems/system", features = ["web"] }
 js-sys.workspace = true
 wasm-bindgen.workspace = true
+# The task's promise
+wasm-bindgen-futures = "0.4"
+# The task's abort, the page's
+web-sys = { version = "0.3.106", features = ["AbortSignal"] }
 
 [lints]
 workspace = true

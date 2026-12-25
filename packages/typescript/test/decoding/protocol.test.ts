@@ -88,8 +88,8 @@ const workerModule = '../../src/workers/decoder.worker.ts';
 await import(workerModule);
 
 const send = (data: TaskRequest) => handler?.({ data });
-const transform = Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
-/** A model's file as a test asks for it: its URL and format (the task's input), and what the page gives with it */
+/** A model's file as a test asks for it: its format (the task's name), its URL (its input), and what the page gives
+ * with it */
 interface Model {
   url?: string;
   format?: 'glb' | 'collada' | 'ifc';
@@ -97,7 +97,7 @@ interface Model {
   webIfc?: string;
 }
 const load = (id: number, { url = `${id}.glb`, format = 'glb', ...given }: Model = {}) =>
-  send({ type: 'start', id, task: 'model', input: new TextEncoder().encode(`${format} ${url}`), given });
+  send({ type: 'start', id, task: format, input: new TextEncoder().encode(url), given });
 /** A 3D Tiles content's task (its input as the engine writes it, opaque here) */
 const task = (id: number) => send({ type: 'start', id, task: 'tiles3d', input: new Uint8Array([id]) });
 /** Waits for the worker to answer `count` messages */
@@ -263,10 +263,10 @@ describe('decoding worker', () => {
     const [answer] = await answered(1);
     const [input, , content] = tiles3dWasm.runModelTask.mock.calls.at(-1) ?? [];
 
-    expect(new TextDecoder().decode(input)).toBe('glb 4.glb');
+    expect(new TextDecoder().decode(input)).toBe('4.glb');
     expect(fetches.map(({ url }) => url)).toContain('4.glb');
     expect(content).toEqual(new Uint8Array([1, 2, 3]));
-    expect(answer?.message).toMatchObject({ type: 'result', task: 'model', id: 4, words: BigUint64Array.of(5n) });
+    expect(answer?.message).toMatchObject({ type: 'result', task: 'glb', id: 4, words: BigUint64Array.of(5n) });
     expect(answer?.transfer.length).toBe(2);
   });
 });
@@ -276,62 +276,58 @@ describe('COLLADA models', () => {
   const collada = (id: number, extra: Model = {}) => load(id, { url: DOCUMENT, format: 'collada', ...extra });
 
   beforeEach(() => {
-    colladaWasm.colladaImages.mockClear();
-    colladaWasm.decodeCollada.mockClear();
-    colladaWasm.colladaImages.mockImplementation(() => ['textures/brick.png', 'missing.png']);
+    colladaWasm.runColladaTask.mockClear();
   });
 
-  test('its textures fetched next to it (one not found left empty), decoded into words by the COLLADA module alone', async () => {
-    respond = async ({ url }) =>
-      url.endsWith('missing.png') ? new Response('nope', { status: 404 }) : new Response(new Uint8Array([7, 8]));
-    collada(20);
+  test("downloaded by the worker, run in one call of the COLLADA module with the page's textures", async () => {
+    const image = bitmap() as unknown as ImageBitmap;
+
+    colladaWasm.runColladaTask.mockImplementationOnce(async () => {
+      const words = BigUint64Array.of(6n);
+
+      return { words, images: [image, null], transfer: [words.buffer, image] };
+    });
+    collada(20, { images: { 'textures/brick.png': 'blob:https://example.org/brick' } });
 
     const [answer] = await answered(1);
+    const [url, content, images, signal] = colladaWasm.runColladaTask.mock.calls.at(-1) ?? [];
 
-    expect(fetches.map(({ url }) => url)).toEqual(
-      expect.arrayContaining([
-        DOCUMENT,
-        'https://example.org/models/textures/brick.png',
-        'https://example.org/models/missing.png',
-      ]),
-    );
-    expect(fetches.find(({ url }) => url.endsWith('brick.png'))?.init.priority).toBe('high');
-    expect(colladaWasm.decodeCollada).toHaveBeenCalledWith(
-      new Uint8Array([7, 8]),
-      ['textures/brick.png', 'missing.png'],
-      [new Uint8Array([7, 8]), new Uint8Array()],
-      transform,
-    );
-    expect(answer?.message).toEqual({ type: 'result', task: 'model', id: 20, words: new BigUint64Array(2) });
-    expect(answer?.transfer).toHaveLength(1);
+    expect(fetches.find(({ url }) => url === DOCUMENT)?.init.priority).toBe('high');
+    expect([url, content, images]).toEqual([
+      DOCUMENT,
+      new Uint8Array([1, 2, 3]),
+      { 'textures/brick.png': 'blob:https://example.org/brick' },
+    ]);
+    expect(signal?.aborted).toBe(false);
+    expect(answer?.message).toEqual({
+      type: 'result',
+      task: 'collada',
+      id: 20,
+      words: BigUint64Array.of(6n),
+      attached: [image, null],
+    });
+    expect(answer?.transfer).toHaveLength(2);
     // The 3D Tiles module is not needed for it
     expect(tiles3dWasm.runModelTask).not.toHaveBeenCalled();
     expect(fetches.some(({ url }) => url.includes('isard_tiles3d'))).toBe(false);
   });
 
-  test('the textures the page gave taken in place of the paths next to it', async () => {
-    collada(21, { images: { 'textures/brick.png': 'blob:https://example.org/brick' } });
-    await answered(1);
-
-    expect(fetches.map(({ url }) => url)).toContain('blob:https://example.org/brick');
-    expect(fetches.map(({ url }) => url)).not.toContain('https://example.org/models/textures/brick.png');
-  });
-
-  test('aborted while its textures download: answered as aborted, nothing decoded', async () => {
-    respond = ({ url, init }) =>
-      url === DOCUMENT
-        ? Promise.resolve(new Response(new Uint8Array([1])))
-        : new Promise((_, reject) =>
-            init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))),
-          );
+  test('aborted while the module downloads its textures: answered as aborted', async () => {
+    colladaWasm.runColladaTask.mockImplementationOnce(
+      (_url, _content, _images, signal) =>
+        new Promise<never>((_, reject) =>
+          signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))),
+        ),
+    );
     collada(22);
-    for (let i = 0; i < 100 && fetches.length < 3; i += 1) await new Promise((r) => setTimeout(r, 0));
+    for (let i = 0; i < 100 && colladaWasm.runColladaTask.mock.calls.length < 1; i += 1) {
+      await new Promise((r) => setTimeout(r, 0));
+    }
     send({ type: 'cancel', id: 22 });
 
     const [answer] = await answered(1);
 
     expect(answer?.message).toMatchObject({ type: 'error', id: 22, aborted: true });
-    expect(colladaWasm.decodeCollada).not.toHaveBeenCalled();
   });
 });
 
@@ -396,6 +392,7 @@ describe('IFC models', () => {
   });
 
   test("each storey's parts meshed by web-ifc are answered as soon as ready, the summary with the first; web-ifc's model closed, the file kept", async () => {
+    colladaWasm.runColladaTask.mockClear();
     ifc(30);
 
     const [first, last] = await answered(2);
@@ -418,7 +415,7 @@ describe('IFC models', () => {
     expect(ifcWasm.free).not.toHaveBeenCalled();
     expect(first?.message).toEqual({
       type: 'result',
-      task: 'model',
+      task: 'ifc',
       id: 30,
       words: new BigUint64Array(2),
       attached: { storey: 0, summary: '{"storeys":[],"elements":[]}' },
@@ -427,7 +424,7 @@ describe('IFC models', () => {
     expect(first?.transfer).toHaveLength(1);
     expect(last?.message).toEqual({
       type: 'result',
-      task: 'model',
+      task: 'ifc',
       id: 30,
       words: new BigUint64Array(2),
       attached: { storey: 1 },
@@ -435,7 +432,7 @@ describe('IFC models', () => {
     });
     // Neither the 3D Tiles module nor the COLLADA one is needed for it
     expect(tiles3dWasm.runModelTask).not.toHaveBeenCalled();
-    expect(colladaWasm.decodeCollada).not.toHaveBeenCalled();
+    expect(colladaWasm.runColladaTask).not.toHaveBeenCalled();
     send({ type: 'forget', id: 30 });
   });
 
@@ -512,7 +509,7 @@ describe('IFC models', () => {
 
     const [read] = await answered(1);
 
-    expect(read?.message).toMatchObject({ type: 'result', task: 'model', id: 33 });
+    expect(read?.message).toMatchObject({ type: 'result', task: 'ifc', id: 33 });
     send({ type: 'forget', id: 33 });
   });
 });

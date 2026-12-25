@@ -12,7 +12,7 @@ import {
   readFeatureFile,
 } from '../data/files.ts';
 import type { TaskPool } from '../decoding/task-pool.ts';
-import { readModelInput } from '../decoding/tasks.ts';
+import { MODEL_TASKS, type ModelTask, modelUrl } from '../decoding/tasks.ts';
 import { type EngineClass, startTaskPool } from '../engine-loader.ts';
 import type { Settings } from '../settings.ts';
 import { applySettings, type NitfTiles } from '../settings.ts';
@@ -27,7 +27,7 @@ export type Tiles3dEngineOptions = Pick<
 >;
 
 /** The names of the tasks the engine starts (`setTasks`) */
-const ENGINE_TASKS = ['tiles3d', 'pointCloud', 'grids', 'streetWind', 'model'] as const;
+const ENGINE_TASKS = ['tiles3d', 'pointCloud', 'grids', 'streetWind', ...MODEL_TASKS] as const;
 
 /**
  * The tasks of `engine` on the pool (`TaskHost`): each started under its name with a copy of its input, its results
@@ -67,9 +67,10 @@ const taskHost = (pool: TaskPool, engine: Engine, modelRequests: Map<number, num
       const key = `${task}:${id}`;
       // The input is a view of the engine's memory: copied, else posting it to a worker copies the whole memory
       const input = view.slice();
-      const given = task === 'model' ? givenWith(readModelInput(input).url) : undefined;
+      const model = MODEL_TASKS.find((name): name is ModelTask => name === task);
+      const given = model ? givenWith(modelUrl(input)) : undefined;
       const request = pool.start(
-        task === 'model' ? { task, input, ...(given ? { given } : {}) } : { task, input },
+        model ? { task: model, input, ...(given ? { given } : {}) } : { task, input },
         {
           result: (answer) => {
             if (requests.get(key) !== request || !('words' in answer)) return;
@@ -92,7 +93,7 @@ const taskHost = (pool: TaskPool, engine: Engine, modelRequests: Map<number, num
       );
 
       requests.set(key, request);
-      if (task === 'model') modelRequests.set(id, request);
+      if (model) modelRequests.set(id, request);
     },
     cancel: letGo,
     forget: letGo,
