@@ -9,12 +9,12 @@
 #![cfg(target_vendor = "apple")]
 
 use glam::{DVec2, DVec3};
-use isard_core::draw::effect::EffectDraw;
 use isard_data::style::layer::{self, LayerRule, ZoomCurve, stops_of};
 use isard_engine::models::HeldModels;
 use isard_engine::tiles3d::tile_mesh;
 use isard_graphic_engine::renderer::collisions;
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
+use isard_graphic_engine::renderer::effects::{EffectDraw, EffectFrame, Effects};
 use isard_graphic_engine::renderer::frame::{Scene, SceneAnalyses, SceneImages, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;
 use isard_graphic_engine::renderer::ground::{Clock, Grid, Ground, Look};
@@ -60,7 +60,6 @@ use isard_scene::Frame;
 use isard_scene::backdrop::{Backdrop, depth};
 use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile as VectorTile;
-use isard_scene::effects::Effects;
 use isard_scene::raster::{Kind, RasterTiles};
 use isard_test_scenes::*;
 use std::io::Write;
@@ -1916,7 +1915,17 @@ fn effect_ids() {
 
     let read = (None, targets.ids());
 
-    effects.prepare(gpu, &view, ((WIDTH, HEIGHT), 0.0, 1.0), read);
+    effects.prepare(
+        gpu,
+        &EffectFrame {
+            inverse: &view.inverse,
+            vertical: view.vertical,
+            size: (WIDTH, HEIGHT),
+            time: 0.0,
+            pixel_ratio: 1.0,
+        },
+        read,
+    );
 
     let scene = Scene {
         ground: Vec::new(),
@@ -2931,7 +2940,7 @@ fn blocks_in_the_sun() {
 }
 
 /// `isard-wgpu`'s `blocks_with_effects`: `blocks_alone`'s blocks, the camera's depth drawn, then the page's effects over
-/// the frame from the scene's (`isard_scene::effects`), each from the last one's image into the next. The layers held
+/// the frame from the scene's (`isard_graphic_engine::renderer::effects`), each from the last one's image into the next. The layers held
 /// as a host without wgpu holds them (`isard_map::map::layer::Layer`): prepared, listed and laid through it
 #[test]
 fn blocks_with_effects() {
@@ -2979,7 +2988,17 @@ fn blocks_with_effects() {
 
     let read = (targets.camera_depth(), None);
 
-    effects.prepare(gpu, &view, ((WIDTH, HEIGHT), 0.0, 1.0), read);
+    effects.prepare(
+        gpu,
+        &EffectFrame {
+            inverse: &view.inverse,
+            vertical: view.vertical,
+            size: (WIDTH, HEIGHT),
+            time: 0.0,
+            pixel_ratio: 1.0,
+        },
+        read,
+    );
 
     let scene = Scene {
         ground: Vec::new(),

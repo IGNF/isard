@@ -2,7 +2,7 @@
 //! mesh, bindings and spans, by handle of the GPU's memory), each material by its interface (`material`), an
 //! application's materials described at run time (`custom`), the compute kernels' dispatches (`compute`), the frame's
 //! passes as a graph (`graph`) and walked into their targets (`frame`), the camera's depth copied small and read back
-//! (`depth_copy`), the sun's shadows and the night darkened over the frame (`shadows`), a vector tile's buffers uploaded (`tiles`), the
+//! (`depth_copy`), the sun's shadows and the night darkened over the frame (`shadows`), the page's effects over it (`effects`), a vector tile's buffers uploaded (`tiles`), the
 //! feature layers' tables of each feature's style, value and visibility (`feature_tables`), a
 //! decoded mesh's (`meshes`: a model's, a 3D tile's) and its images (`images`), Gaussian splats sorted and projected
 //! (`splats`), a model drawn at many instances (`models`), a point cloud's draws (`points`) and the Eye-Dome Lighting a
@@ -26,6 +26,7 @@ pub mod depth_copy;
 pub mod draping;
 pub mod draw;
 pub mod edl;
+pub mod effects;
 pub mod encode;
 pub mod fades;
 pub mod feature_tables;
