@@ -1,7 +1,7 @@
 /**
  * Vector basemaps: OpenFreeMap's styles drawn from its vector tiles (OpenStreetMap data, the OpenMapTiles schema), and
- * a subset of a style on its own raster layer, restyled: the rivers and water areas in a strong blue, over the basemap
- * (they could go over a flood layer of the application). Or the style's own water layers drawn as geometry
+ * a subset of a style on its own layer, restyled: the rivers and water areas in a strong blue, over the basemap
+ * (they could go over a flood layer of the application). And the style's own water layers
  * (`vectors()`): sharp at any zoom, recolored without cutting the tiles again, a river picked by a click.
  */
 import { GeoMap, Popup } from 'isard';
@@ -16,7 +16,7 @@ const map = await GeoMap.create(element('map'), {
 
 // The rivers of the basemap's data, drawn by their own layers (the style's source and its source layers)
 const tiles = map.vectorTiles();
-const rivers = tiles.raster({
+const rivers = tiles.vectors({
   layers: () => false,
   extraLayers: [
     {
@@ -43,7 +43,7 @@ const rivers = tiles.raster({
   ],
 });
 
-// The same rivers as geometry: the style's water layers, recolored at run time
+// The same rivers from the style's own water layers, recolored at run time
 const water = tiles.vectors({ layers: (layer) => ['water', 'waterway'].includes(layer['source-layer'] ?? '') });
 
 water.ready.then(() => {
@@ -55,14 +55,14 @@ water.ready.then(() => {
 const geometry = element('geometry', HTMLInputElement);
 const shown = element('rivers', HTMLInputElement);
 const show = () => {
-  rivers.setStyle({ opacity: shown.checked && !geometry.checked ? 1 : 0 });
+  rivers.setVisible(shown.checked && !geometry.checked);
   water.setVisible(shown.checked && geometry.checked);
 };
 
 shown.onchange = show;
 geometry.onchange = show;
 // Opened at `#geometry`: the rivers as geometry from the start (the visual tests' view of `vectors()`); at `#relief`,
-// over the relief with no basemap under them (their water areas lying on a ground no raster layer draws)
+// over the relief with no basemap under them (their water areas lying on a ground no basemap draws)
 geometry.checked = location.hash === '#geometry' || location.hash === '#relief';
 if (location.hash === '#relief') {
   map.setBasemap('none');

@@ -42,6 +42,20 @@ macro_rules! delegate_state {
                 self.$field.wants_ground_depth(zoom)
             }
 
+            fn overlaid(
+                &self,
+                zoom: f64,
+                bearing: f64,
+                relief: bool,
+            ) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
+                // The scene layer's as a layer of the map: on flat ground a fill or line layer draws into no page
+                isard_map::map::layer::Layer::overlaid(&self.$field, zoom, bearing, relief)
+            }
+
+            fn take_pages(&mut self, pages: Option<&isard_graphic_engine::renderer::draping::ComposedPages>) {
+                isard_map::map::layer::Layer::take_pages(&mut self.$field, pages);
+            }
+
             fn wants_scene_depth(&self) -> bool {
                 self.$field.wants_scene_depth()
             }

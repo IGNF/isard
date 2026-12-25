@@ -1,11 +1,11 @@
 /**
  * Vector basemaps in React: OpenFreeMap's styles drawn from its vector tiles (OpenStreetMap data, the OpenMapTiles
- * schema), and a subset of a style on its own raster layer, restyled: the rivers and water areas in a strong blue, over
- * the basemap (they could go over a flood layer of the application). Or the style's own water layers drawn as geometry
+ * schema), and a subset of a style on its own layer, restyled: the rivers and water areas in a strong blue, over
+ * the basemap (they could go over a flood layer of the application). And the style's own water layers
  * (`<VectorGeometry>`): sharp at any zoom, recolored without cutting the tiles again, a river picked by a click.
  */
 import type { LonLat, StyleLayer, VectorLayer } from 'isard';
-import { IsardMap, Popup, Raster, useMap, useMapEvent, VectorGeometry, VectorTiles } from 'isard/react';
+import { Geometry, IsardMap, Popup, useMap, useMapEvent, VectorGeometry, VectorTiles } from 'isard/react';
 import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
@@ -45,11 +45,11 @@ const RIVERS: StyleLayer[] = [
 /** None of the style's own layers: only the rivers */
 const NONE = () => false;
 
-/** The rivers of the basemap's data on a raster layer of their own, drawn from vector tiles of their own while shown */
+/** The rivers of the basemap's data on a layer of their own, drawn from vector tiles of their own while shown */
 const Rivers = ({ shown }: { shown: boolean }) =>
   shown ? (
     <VectorTiles>
-      <Raster layers={NONE} extraLayers={RIVERS} />
+      <Geometry layers={NONE} extraLayers={RIVERS} />
     </VectorTiles>
   ) : null;
 

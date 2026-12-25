@@ -4126,12 +4126,6 @@
         },
         {
           "api": {},
-          "doc": "Texture size of the vector basemap's tiles, pixels (default 512: lines and edges sharp at every zoom on a screen\nof pixel ratio 1). 256: a quarter of the drawing in the workers, of the uploads and of the GPU memory, for lines\nand edges a little softer between two zoom levels (the tiles are shown 181 to 362 CSS pixels wide)",
-          "name": "basemap_tile_size",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {},
           "doc": "Glyphs of the symbol layers: a URL with `{fontstack}` and `{range}` (MapLibre's glyph format; default\nOpenFreeMap's fonts, Noto Sans). A vector basemap's labels take the glyphs of its style",
           "name": "glyphs",
           "type": "Option<String>"
@@ -11170,6 +11164,25 @@
         },
         {
           "api": {
+            "default": "1",
+            "engine": "setVectorLayerOpacity",
+            "setting": "opacity"
+          },
+          "async": false,
+          "doc": "Its opacity as a whole, from 0 to 1: its fills and lines shown through as one image (what overlaps in it does\nnot show through), as a raster layer's; its buildings and circles keep theirs",
+          "export": "set_opacity",
+          "flags": [],
+          "name": "set_opacity",
+          "params": [
+            {
+              "name": "opacity",
+              "type": "f32"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
             "companion": "setDrape",
             "convert": "sendDrape",
             "setting": "drape"
@@ -11257,7 +11270,7 @@
       "api": {
         "host": "VectorLayerCompanions"
       },
-      "doc": "What a vector layer's companions do, written by hand in TypeScript until their slices take them (draping, 3D\nTiles, labels): the raster layer its fills and lines are draped by over the relief at the medium and low qualities,\nits 3D buildings, its patterns' places in the icon atlas, the page's side of its tiles' tasks",
+      "doc": "What a vector layer's companions do, written by hand in TypeScript until their slices take them (draping, 3D\nTiles, labels): its 3D buildings, its patterns' places in the icon atlas, the page's side of its tiles' tasks",
       "kind": "host",
       "methods": [
         {
@@ -11273,7 +11286,7 @@
         {
           "api": {},
           "async": false,
-          "doc": "A style layer's property changed: its fills and lines draped again, if they are",
+          "doc": "A style layer's property changed",
           "export": "restyled",
           "flags": [],
           "name": "restyled",
@@ -11283,7 +11296,7 @@
         {
           "api": {},
           "async": false,
-          "doc": "The quality or the relief changed: its fills and lines draped or not, its tiles as far as the quality reaches",
+          "doc": "The quality changed: its tiles as far as the quality reaches",
           "export": "refresh",
           "flags": [],
           "name": "refresh",
@@ -11387,6 +11400,14 @@
           "doc": "The buildings' walls show their windows: glass by day, some lit at night (default false: only the lit ones)",
           "name": "facades",
           "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Its opacity as a whole, from 0 to 1 (default 1; `setOpacity`)",
+          "name": "opacity",
+          "type": "Option<f32>"
         },
         {
           "api": {

@@ -10,6 +10,7 @@ use super::update::FrameLoading;
 use crate::camera::View;
 use glam::DVec2;
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
+use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid};
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::picking::Nodes;
@@ -91,6 +92,16 @@ pub trait Layer {
     fn wants_ground_depth(&self, _zoom: f64) -> bool {
         false
     }
+
+    /// What it draws into the ground's pages at `zoom`, the camera's `bearing` in degrees, in place of the frame (a
+    /// vector style's fills and lines, a fill or line layer's over the `relief`: `renderer::draping`); none for most
+    /// layers, and for a layer that draws into the frame this time (no page is composed for it then)
+    fn overlaid(&self, _zoom: f64, _bearing: f64, _relief: bool) -> Option<Overlaid> {
+        None
+    }
+
+    /// The ground's pages composed this frame under it, when it draws into them (`overlaid`), before its update
+    fn take_pages(&mut self, _pages: Option<&ComposedPages>) {}
 
     /// Whether it needs the solid scene's depth (`FrameImages::scene_depth`): the labels hidden behind the buildings
     fn wants_scene_depth(&self) -> bool {

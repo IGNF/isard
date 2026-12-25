@@ -457,7 +457,7 @@ export class Layers {
       m.style ?? (await basicStyle({ tiles: [url], minzoom: minZoom, maxzoom: maxZoom }, await layerNames()));
     const tiles = this.map.vectorTiles({ style, ...(m.attribution ? { attribution: m.attribution } : {}) });
 
-    tiles.raster();
+    tiles.vectors();
     tiles.labels();
 
     return [tiles];

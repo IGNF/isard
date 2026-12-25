@@ -25,9 +25,10 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
 
   var c = select(vec4<f32>(0.0), front, in.slot.x >= 0.0);
 
-  // A composed page: premultiplied already, shown as it is
+  // A composed page: premultiplied already, shown as it is, at the opacity of the layers drawn into it as a whole
+  // (1 over raster layers: theirs is in the page)
   if (ground_draw.range.w > 0.0) {
-    return fog(c, in.distance);
+    return fog(c * ground_draw.look.x, in.distance);
   }
 
   if (in.slot.z < 1.0) {

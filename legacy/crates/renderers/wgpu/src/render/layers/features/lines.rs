@@ -1,23 +1,20 @@
 //! The line layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is the target's
 //! (`isard_layers::feature_layers::lines`), drawn from its lists by `render::draw` through the renderer's `encode`,
-//! the pass sorting its pieces by their parts over the relief among them (`isard_graphic_engine::renderer::parts`).
+//! those into the ground's pages over the relief among them (`isard_graphic_engine::renderer::draping`).
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use isard_graphic_engine::renderer::draw::DrawList;
 pub use isard_layers::feature_layers::lines::LineLayer as SceneLines;
 use isard_map::map::layer::Layer as MapLayer;
-use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 /// Geometry of a line layer: polylines in Mercator, each with its feature
 pub use isard_graphic_engine::scene::polylines::Polylines;
 
-/// The target's line layer (which it derefs to), and how it asks the page for a frame
+/// The target's line layer (which it derefs to)
 pub struct LineLayer {
     scene: SceneLines,
-    /// Asks the page for a frame: what it waits for (the relief to settle, a sorting read back) comes with no frame
-    redraw: Rc<dyn Fn()>,
 }
 
 impl std::ops::Deref for LineLayer {
@@ -38,15 +35,7 @@ isard_engine::delegate_state!(LineLayer, scene);
 
 impl Layer for LineLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
-        let waits = MapLayer::update(&mut self.scene, &frame.scene(), &frame.loading());
-
-        // Nothing else asks for the next frame (a still map draws none): without it the relief's settling would not be
-        // counted, the sorting never read back, the map never idle
-        if waits {
-            (self.redraw)();
-        }
-
-        waits
+        MapLayer::update(&mut self.scene, &frame.scene(), &frame.loading())
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
@@ -89,10 +78,7 @@ impl Engine {
             (&heights, sea.unwrap_or(false)),
             feature_count,
         )?;
-        let layer = LineLayer {
-            scene,
-            redraw: self.redraw.clone(),
-        };
+        let layer = LineLayer { scene };
 
         Ok(self.add_layer(Box::new(layer)))
     }

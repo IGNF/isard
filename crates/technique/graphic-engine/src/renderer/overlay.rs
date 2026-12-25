@@ -297,6 +297,32 @@ impl Overlay {
         );
     }
 
+    /// Writes the anchor of a layer drawn into a page of the ground (`draping::OverlaidPages`) in `gpu`'s memory: its
+    /// `origin`, the page's `side` (texels) its viewport; flat, no relief under it and no raster on it, off the globe
+    pub fn prepare_page(&mut self, gpu: &dyn Gpu, camera: &LayerCamera, origin: DVec2, side: u32) {
+        let side = f64::from(side);
+        let anchor = Anchor {
+            origin,
+            viewport: (side, side),
+            page: ((0, 0), 0),
+            exaggeration: 0.0,
+            pick_base: self.pick_base,
+            heights: (0.0, 0.0),
+            raster: [[0.0; 4]; 3],
+        };
+        let flat = LayerCamera {
+            horizon: [0.0, 0.0, 0.0, -1.0],
+            ..*camera
+        };
+
+        self.binds = [None; 4];
+        gpu.write(
+            &self.uniforms,
+            0,
+            bytemuck::bytes_of(&AnchorUniforms::new(&flat, &anchor)),
+        );
+    }
+
     /// Its group (1), described: its anchor's uniforms, then the relief's page table and pool, the draped raster's
     #[must_use]
     pub fn bindings(&self) -> Group<'_> {

@@ -582,8 +582,10 @@ fn feature_fills() {
     compare("feature-fills", &frame);
 }
 
-/// A fill layer over the hill's relief (`raster_over_relief`'s), of one color: a shadow volume, its prisms held to
-/// the ground under each square: the picture `isard-metal` draws the same layer to (its test `fills_over_relief`)
+/// A fill layer over the hill's relief (`raster_over_relief`'s), of one color, drawn into the ground's pages composed
+/// under it (`renderer::draping`): the picture `isard-metal` draws the same layer to (its test `fills_over_relief`).
+/// Recorded first as a shadow volume exact to the screen's pixel: against that picture 0.99 % of the pixels differ, all
+/// along its edges, now as sharp as a page's texel laid on the ground (512 a ground tile)
 #[test]
 fn fills_over_relief() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -718,8 +720,9 @@ fn surface_probed() {
     assert!((top - 150.0).abs() < 2.0, "the tower's top at {top} m, not 150");
 }
 
-/// `fills_over_relief`'s layer of two features of their own colors, the second over the first: each pixel's feature over
-/// the relief drawn off the frame first (`Material::FillFeatures`), the last polygon on top whatever the relief's height
+/// `fills_over_relief`'s layer of two features of their own colors, the second over the first: the last polygon drawn
+/// on top in the ground's pages, as on flat ground, whatever the relief's height. Against the picture recorded with the
+/// shadow volume 1.04 % of the pixels differ, all along the edges
 #[test]
 fn fills_varied_over_relief() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -925,13 +928,14 @@ fn network_over_relief() {
     compare("network-over-relief", &frame);
 }
 
-/// A grid of straight lines over the hill's relief (`raster_over_relief`'s), as `addCrsGrid` draws one: sorted by
-/// their parts first on the flat ground of the first frame (one part each), then again once the hill has loaded. The
-/// frame that takes the second sorting in, the first with nothing loading, draws what the next one does: listed before
-/// the sorting was taken in, it drew the pieces in their new places with the old buckets, most of them in one part
-/// cutting under the hill
+/// A line layer (a GeoJSON's lines: `Material::Lines`) over the hill's relief and a raster: three opaque lines 4 pixels
+/// wide and a translucent one 10 pixels wide crossing them, over the hill, on the ground: drawn into the ground's pages
+/// composed under them (`renderer::draping`), the picture `isard-metal` draws the same layer to (its test
+/// `feature_lines_over_relief`). Recorded first with the pieces bent along the relief in the frame: against that picture
+/// 1.76 % of the pixels differ, all along the lines, now as wide on the ground all along (narrower far from the eye, as
+/// a vector style's lines) where they were as wide on screen at any distance
 #[test]
-fn lines_sorted_over_relief() {
+fn feature_lines_over_relief() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
@@ -941,54 +945,50 @@ fn lines_sorted_over_relief() {
         }
     };
 
+    serve(Rc::new(Server));
     set_hill(&mut engine);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
 
     let center = mercator_center();
     let unit = squares(center, &[]).unit;
-    // Every 1.5 km over 15 km, east-west then north-south
-    let across: Vec<f64> = (-5..=5).map(|k| f64::from(k) * 1500.0).collect();
-    let grid: Vec<[(f64, f64); 2]> = across
-        .iter()
-        .map(|&north| [(-7500.0, north), (7500.0, north)])
-        .chain(across.iter().map(|&east| [(east, -7500.0), (east, 7500.0)]))
-        .collect();
-    let lines: Vec<&[(f64, f64)]> = grid.iter().map(|line| &line[..]).collect();
+    let lines: [&[(f64, f64)]; 4] = [
+        &[(-9000.0, -6000.0), (9000.0, -6000.0)],
+        &[(-9000.0, 0.0), (0.0, 3000.0), (9000.0, 0.0)],
+        &[(-9000.0, 6000.0), (9000.0, 6000.0)],
+        &[(-6000.0, -9000.0), (6000.0, 9000.0)],
+    ];
     let (points, start, feature) = line_geometry(center, unit, &lines);
     let layer = engine
         .add_lines(&points, &start, &feature, lines.len(), None, None)
         .expect("a line layer");
-    let style: Vec<f32> = (0..lines.len())
-        .flat_map(|_| line_style([0.1, 0.1, 0.5, 1.0], 3.0))
-        .collect();
+    let style: Vec<f32> = [
+        line_style([0.1, 0.1, 0.5, 1.0], 4.0),
+        line_style([0.8, 0.1, 0.1, 1.0], 4.0),
+        line_style([0.1, 0.5, 0.1, 1.0], 4.0),
+        line_style([0.95, 0.6, 0.1, 0.5], 10.0),
+    ]
+    .concat();
 
     engine.set_feature_style(layer, &style, None);
-    set_camera(&mut engine, CENTER.0, CENTER.1, 11.0, 70.0, 30.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
 
-    let mut loading = true;
+    draw_loaded(&mut engine);
 
-    for _ in 0..FRAMES {
-        run_tasks();
-        loading = engine.render();
-        // The sorting's buffers mapped, as an application polls its device once a frame
-        engine.poll_device();
-        if !loading {
-            break;
-        }
-    }
-    assert!(!loading, "still loading after {FRAMES} frames");
+    let frame = engine.read_frame().expect("a headless frame read back");
 
-    let taken_in = engine.read_frame().expect("a headless frame read back");
-
-    engine.render();
-
-    let next = engine.read_frame().expect("a headless frame read back");
-    let apart = differing(taken_in.pixels(), next.pixels());
-
-    assert!(
-        apart == 0.0,
-        "{:.3} % of the pixels change on the frame after",
-        apart * 100.0
-    );
+    compare("feature-lines-over-relief", &frame);
 }
 
 /// A flow (wind particles: `Material::Flow`) on flat ground: its particles born in the view and moved for a second,
@@ -2448,6 +2448,7 @@ fn set_vector_tile(
     let packed = isard_layers::vector_tiles::packed::Packed {
         prism: mesh.prism,
         restyled: false,
+        labels_later: false,
         styles: &[],
         features: &[],
         sublayer: feature_sublayer,
@@ -2627,6 +2628,99 @@ fn add_vector_lines(engine: &mut Engine) -> u32 {
     id
 }
 
+/// A vector style of `VECTOR_STYLE_SUBLAYERS` fills and lines (a plan's: `closed-network`'s has about a hundred) drawn
+/// into the ground's pages, timed on wgpu natively: a frame of a turn at a zoom (no page drawn again: what the layer
+/// costs each frame), then a frame of a level change (every page drawn again). `cargo test --release -p isard-wgpu
+/// --test native -- --ignored --nocapture vector_style_frame_time`
+#[test]
+#[ignore = "a timing, run on a quiet machine"]
+fn vector_style_frame_time() {
+    const VECTOR_STYLE_SUBLAYERS: usize = 120;
+
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let kinds: Vec<u8> = (0..VECTOR_STYLE_SUBLAYERS).map(|s| u8::from(s % 2 == 1)).collect();
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let center = mercator_center();
+    let fill = squares(center, &LINES_GROUND);
+    let line_points: Vec<f64> = LINES[0]
+        .1
+        .iter()
+        .flat_map(|&(east, north)| [center.x + east * fill.unit, center.y - north * fill.unit])
+        .collect();
+    let styles = vector_tile_styles([vector_fill(LINES_GROUND[0].3), vector_line(LINES[0].3, LINES[0].2)]);
+    // The fill in the first sublayer, the line in the second, nothing in the others
+    let fill_start: Vec<u32> = std::iter::once(0).chain(kinds.iter().map(|_| 1)).collect();
+    let line_start: Vec<u32> = [0, 0].into_iter().chain(kinds.iter().skip(1).map(|_| 1)).collect();
+
+    set_vector_style(&mut engine, id, &style_layers(&kinds));
+
+    let nodes = asked_vector_tiles(&mut engine, id, (15.6, 55.0, 20.0)).1;
+
+    for &node in &nodes {
+        set_vector_tile(
+            &mut engine,
+            (id, node),
+            &kinds,
+            (
+                &fill.points,
+                &fill.ring_start,
+                &fill.polygon_start,
+                &fill.feature,
+                &fill_start,
+            ),
+            (&line_points, &[0, LINES[0].1.len() as u32], &[1], &line_start),
+            &[0, 1],
+            1.0 / fill.unit,
+        );
+        set_vector_tile_styles(&mut engine, id, node, &styles.to_floats(), &[]);
+    }
+    draw_loaded(&mut engine);
+
+    let (turn_cpu, turn_whole) = frame_times(&mut engine, 20.0);
+    let mut zooms: Vec<(f64, f64)> = (0..2 * TIMED_FRAMES)
+        .map(|k| {
+            // Either side of a level's middle: the pages' level changes each frame
+            let zoom = if k % 2 == 0 { 15.6 } else { 15.4 };
+
+            set_camera(&mut engine, CENTER.0, CENTER.1, zoom, 55.0, 20.0);
+
+            let start = std::time::Instant::now();
+
+            engine.render();
+
+            let cpu = start.elapsed();
+
+            engine.finish_gpu();
+
+            (cpu.as_secs_f64() * 1000.0, start.elapsed().as_secs_f64() * 1000.0)
+        })
+        .skip(TIMED_FRAMES)
+        .collect();
+
+    zooms.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+    let zoom_cpu = zooms[zooms.len() / 2].0;
+
+    zooms.sort_by(|a, b| a.1.total_cmp(&b.1));
+
+    let _ = writeln!(
+        std::io::stdout(),
+        "wgpu ({}): a vector style of {VECTOR_STYLE_SUBLAYERS} sublayers over {} tiles, a turn CPU {turn_cpu:.3} ms, \
+         whole frame {turn_whole:.2} ms; a level change CPU {zoom_cpu:.3} ms, whole frame {:.2} ms (medians of \
+         {TIMED_FRAMES})",
+        engine.backend(),
+        nodes.len(),
+        zooms[zooms.len() / 2].1
+    );
+}
+
 /// A basemap's lines (`basic`'s, without its labels): a vector style's fill, an opaque road and a translucent line
 /// crossing itself, each pixel of it blended once, tilted: the picture `isard-metal` draws the same layer to (its test
 /// `vector_lines`, from the scene's vector layer)
@@ -2649,9 +2743,51 @@ fn vector_lines() {
     compare("vector-lines", &frame);
 }
 
+/// `vector_lines`' style over the hill's relief and a raster (its view): the fill, the opaque road and the translucent
+/// line crossing itself, each pixel of it blended once, drawn into the ground's composed pages (`renderer::draping`)
+/// and following the ground with them. Against the picture recorded before (slice 15.3's characterization: the fill a
+/// prism counted in the stencil, the lines pieces bent along the ground and sorted by their parts), 1.7 % of the
+/// pixels differ, all along the lines: a line is now as wide on the ground all along, where its width followed each
+/// piece's distance to the eye
+#[test]
+fn vector_lines_over_relief() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    serve(Rc::new(Server));
+    set_hill(&mut engine);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
+    add_vector_lines(&mut engine);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("vector-lines-over-relief", &frame);
+}
+
 /// A vector style's fill over the hill's relief (`fills_over_relief`'s view): two squares of their own colors, the
-/// second over the first, each pixel's color found off the frame (`Material::VectorGround`, `Material::VectorPixels`:
-/// the ground point under each pixel, then each tile's box marking and coloring its pixels)
+/// second over the first, drawn into the ground's composed pages. Against the picture recorded before (each pixel's
+/// color found off the frame from the ground point under it), 1.1 % of the pixels differ, all along the squares'
+/// edges: an edge is now as sharp as a page's texel laid on the ground (512 a ground tile), no more exact to the
+/// screen's pixel
 #[test]
 fn vector_fills_over_relief() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -2875,6 +3011,104 @@ fn a_vector_pick_keeps_its_tile_when_another_arrives_before_the_answer() {
         .expect("the pick answered");
 
     assert_eq!(answer.hit, tile_1);
+
+    // A backdrop (the map's basemap, a vector archive) is not picked: neither its lines by the picking pass nor its
+    // fills on the CPU
+    engine.set_vector_layer_pickable(id, false);
+
+    let pick = engine.request_pick(f64::from(WIDTH) / 2.0, f64::from(HEIGHT) / 2.0, Some(3.0), None);
+    let answer = (0..FRAMES)
+        .find_map(|_| {
+            engine.render();
+            engine.take_pick(pick)
+        })
+        .expect("the pick answered");
+
+    assert_eq!(answer.hit, None);
+}
+
+/// A pick at a point with no radius answers what the frame draws there, no more: a street of a vector style 4 pixels
+/// wide through the center, north to south, drawn into the ground's pages, picked across it pixel after pixel. The
+/// picking pass once drew lines 8 pixels wider than the frame, and a point 4 pixels beside a thin river picked it
+#[test]
+fn a_vector_line_is_picked_where_it_is_drawn() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let center = mercator_center();
+    let unit = squares(center, &[]).unit;
+    let street = [center.x, center.y - 300.0 * unit, center.x, center.y + 300.0 * unit];
+
+    set_vector_style(&mut engine, id, &style_layers(&[1]));
+
+    let nodes = asked_vector_tiles(&mut engine, id, (17.0, 0.0, 0.0)).1;
+
+    give_empty_tiles(&mut engine, id, &nodes[1..]);
+    set_vector_tile(
+        &mut engine,
+        (id, nodes[0]),
+        &[1],
+        (&[], &[0], &[0], &[], &[0, 0]),
+        (&street, &[0, 2], &[0], &[0, 1]),
+        &[0],
+        1.0 / unit,
+    );
+    set_vector_tile_styles(
+        &mut engine,
+        id,
+        nodes[0],
+        &vector_tile_styles([vector_line([1.0, 0.0, 0.0, 1.0], 4.0)]).to_floats(),
+        &[],
+    );
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+    let (x0, y) = (WIDTH / 2, HEIGHT / 2);
+    let pixel = |x: u32| {
+        let i = ((y * WIDTH + x) * 4) as usize;
+
+        [frame.pixels()[i], frame.pixels()[i + 1], frame.pixels()[i + 2]]
+    };
+    let background = pixel(x0 - 40);
+    // Drawn at a pixel: half the line's red over the background at least (its antialiased edge's middle)
+    let drawn = |x: u32| {
+        let (red, under) = (f32::from(pixel(x)[0]), f32::from(background[0]));
+        let (green, under_green) = (f32::from(pixel(x)[1]), f32::from(background[1]));
+
+        red - under >= 0.4 * (255.0 - under) || under_green - green >= 0.4 * under_green
+    };
+    let picked: Vec<(u32, bool)> = (x0 - 12..=x0 + 12)
+        .map(|x| {
+            let pick = engine.request_pick(f64::from(x) + 0.5, f64::from(y) + 0.5, Some(0.0), None);
+            let answer = (0..FRAMES)
+                .find_map(|_| {
+                    engine.render();
+                    engine.take_pick(pick)
+                })
+                .expect("the pick answered");
+
+            (x, answer.hit.is_some_and(|hit| hit.layer == id))
+        })
+        .collect();
+
+    assert!(drawn(x0), "the street drawn at the center");
+    assert!(
+        picked.iter().any(|&(x, hit)| x == x0 && hit),
+        "the street picked at the center"
+    );
+    for (x, hit) in picked {
+        assert!(
+            !hit || drawn(x),
+            "picked {} pixels from the street's middle, where nothing is drawn",
+            i64::from(x) - i64::from(x0)
+        );
+    }
 }
 
 /// The page's effects over the frame: `blocks_alone`'s blocks, greyed, then warmed by the scene's depth (`EFFECTS`):
@@ -3814,6 +4048,117 @@ fn vector_tile_tasks() {
     );
 }
 
+/// The labels of a vector tile layer's style come after it (their sprites loaded meanwhile), a tile drawn and others in
+/// flight: none cut again, each asked its labels once, alone; other labels in their place cut every tile again
+#[test]
+fn a_vector_tile_layer_s_labels_come_after_its_tiles() {
+    use isard_layers::vector_tiles::task::{self, TaskStyle, VectorTileTask};
+
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let layers = r##"[{"id":"bg","type":"background","paint":{"background-color":"#336699"}}]"##;
+    let source = ("https://tiles.test/{z}/{x}/{y}.pbf", 14);
+    let roofs = isard_layers::city::RoofMode::Data;
+    let labels = |roofs: bool| format!(r#"{{"glyphs":"","roofs":{roofs},"layers":[]}}"#);
+    let style = TaskStyle::read(TaskStyle::to_json(layers, source.0, source.1, roofs).as_bytes()).expect("a style");
+    let labelled = TaskStyle::with_labels(&TaskStyle::to_json(layers, source.0, source.1, roofs), "[]", "", false);
+    let labelled = TaskStyle::read(labelled.as_bytes()).expect("a style with labels");
+    let result = |t: &isard_system::Task| {
+        let task = VectorTileTask::from_bytes(&t.input).expect("a vector tile task");
+        let style = if task.labels_alone { &labelled } else { &style };
+        let (packed, _) = task::run((style, task.version), &task, &[], &[]).expect("a tile");
+
+        (t.id, Ok(packed.into_boxed_slice()))
+    };
+    let tasks = HeldTasks::default();
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let symbols = engine.add_symbols().expect("a symbol layer");
+    let layer = VectorTileLayer::new(layers, &[], source, roofs).expect("a style");
+
+    engine.vector_tiles().set_vector_tile_tasks(id, Box::new(tasks.clone()));
+    engine
+        .vector_tiles()
+        .set_vector_tile_layer(id, layer)
+        .expect("its style");
+    engine.set_vector_tile_loading(id, 0, 14, f64::INFINITY);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
+
+    let start = std::time::Instant::now();
+
+    while tasks.started.borrow().is_empty() && start.elapsed().as_secs_f64() < 5.0 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        run_tasks();
+        engine.render();
+    }
+
+    let cuts = std::mem::take(&mut *tasks.started.borrow_mut());
+
+    assert!(cuts.len() > 1, "several tiles in view asked of the tasks");
+
+    // One tile drawn, the others in flight when the labels come
+    tasks.finished.borrow_mut().push(result(&cuts[0]));
+    engine.render();
+    engine.vector_tiles().set_vector_tile_label_style(id, labels(false));
+    engine.vector_tiles().set_vector_tile_labels(id, symbols, "s/");
+    engine.render();
+    tasks.finished.borrow_mut().extend(cuts[1..].iter().map(result));
+
+    // Every task started from then on, its result given back at the next frame
+    let mut asked = Vec::new();
+
+    for _ in 0..4 * cuts.len() {
+        engine.render();
+
+        let started = std::mem::take(&mut *tasks.started.borrow_mut());
+
+        tasks.finished.borrow_mut().extend(started.iter().map(result));
+        asked.extend(started);
+    }
+
+    let mut tiles: Vec<u64> = asked
+        .iter()
+        .map(|t| {
+            let task = VectorTileTask::from_bytes(&t.input).expect("a vector tile task");
+
+            assert!(task.labels_alone, "no tile cut or restyled again for its labels");
+
+            task.key
+        })
+        .collect();
+    let count = tiles.len();
+
+    tiles.sort_unstable();
+    tiles.dedup();
+    assert!(count > 0, "the labels asked");
+    assert_eq!(tiles.len(), count, "each tile's labels asked once");
+    assert_eq!(engine.vector_tiles_drawn(id).len(), cuts.len());
+    assert!(!engine.vector_tiles().vector_tiles_loading());
+
+    // Other labels: every tile cut again
+    engine.vector_tiles().set_vector_tile_label_style(id, labels(true));
+    for _ in 0..3 {
+        engine.render();
+    }
+
+    let started = std::mem::take(&mut *tasks.started.borrow_mut());
+    let cut_again = started
+        .iter()
+        .filter(|t| {
+            !VectorTileTask::from_bytes(&t.input)
+                .expect("a vector tile task")
+                .labels_alone
+        })
+        .count();
+
+    assert_eq!(cut_again, cuts.len(), "other labels cut the tiles again");
+}
+
 /// A vector tile in flight while the application restyles the layer: its result, cut under the style before, installed
 /// as it comes, then restyled once by a task of its styles alone under the style's new version (`asked_under`)
 #[test]
@@ -3895,4 +4240,220 @@ fn a_vector_tile_in_flight_during_a_restyle_is_restyled_on_arrival() {
 
         assert!(task.restyle && task.version == 2, "a restyle under the new version");
     }
+}
+
+/// A vector tile layer of fill sublayers (`style`: its style layers, `style_layers(&[0, 0])` for two plain fills) seen
+/// from above at `zoom` and `bearing`, its one tile holding `tile`'s squares (each with its sublayer, in their order);
+/// its id
+fn add_vector_fills(engine: &mut Engine, style: &str, (zoom, bearing): (f64, f64), tile: &[(u16, Square)]) -> u32 {
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let sublayers = style.matches(r#""type":"fill""#).count();
+    let kinds = vec![0u8; sublayers];
+    let (sublayer, shapes): (Vec<u16>, Vec<_>) = tile.iter().copied().unzip();
+    let fill = squares(mercator_center(), &shapes);
+    let fill_start: Vec<u32> = (0..=sublayers as u16)
+        .map(|s| sublayer.iter().filter(|&&of| of < s).count() as u32)
+        .collect();
+
+    set_vector_style(engine, id, style);
+
+    let nodes = asked_vector_tiles(engine, id, (zoom, 0.0, bearing)).1;
+
+    give_empty_tiles(engine, id, &nodes[1..]);
+    set_vector_tile(
+        engine,
+        (id, nodes[0]),
+        &kinds,
+        (
+            &fill.points,
+            &fill.ring_start,
+            &fill.polygon_start,
+            &fill.feature,
+            &fill_start,
+        ),
+        (&[], &[0], &[], &vec![0; sublayers + 1]),
+        &sublayer,
+        1.0 / fill.unit,
+    );
+    set_vector_tile_styles(
+        engine,
+        id,
+        nodes[0],
+        &vector_tile_styles(shapes.iter().map(|&(.., color)| vector_fill(color))).to_floats(),
+        &[],
+    );
+
+    id
+}
+
+/// A style's `raster` layer between its background and its fills, as the application lays it: a raster layer of the
+/// map under the vector layer (half opaque, its source stopping at level 8, three levels short of the view's), the
+/// style's first sublayer drawn under it in the ground's pages (`setVectorLayerUnder`). The cream background shows
+/// through the raster's tiles, the blue square is over them, and its edges are as sharp as the view's level draws
+/// them: the pages are those of the ground's own tiles, not of the raster's enlarged ones
+#[test]
+fn vector_style_raster_between() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    serve(Rc::new(Server));
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(8),
+        0.5,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
+
+    let id = add_vector_fills(
+        &mut engine,
+        &style_layers(&[0, 0]),
+        (11.0, 0.0),
+        &[
+            (0, ((0.0, 0.0), 60000.0, 0.0, [0.95, 0.9, 0.7, 1.0])),
+            (1, ((3000.0, -2000.0), 8000.0, 0.0, [0.1, 0.4, 0.9, 1.0])),
+        ],
+    );
+
+    engine.set_vector_layer_under(id, 1);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("vector-style-raster-between", &frame);
+}
+
+/// A headless engine with the tests' raster layer, opaque, under what a test adds; none without an adapter
+fn engine_with_a_raster() -> Option<Engine> {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return None;
+        }
+    };
+
+    serve(Rc::new(Server));
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
+
+    Some(engine)
+}
+
+/// Two squares of a vector style, an orange one then a blue one over it, as `add_vector_fills` takes them
+const TWO_SQUARES: [(u16, Square); 2] = [
+    (0, ((-3000.0, 2000.0), 16000.0, 0.0, [0.95, 0.6, 0.1, 1.0])),
+    (1, ((5000.0, -4000.0), 14000.0, 0.0, [0.1, 0.4, 0.9, 1.0])),
+];
+
+/// A vector style on one side of a swipe (`setSwipe({ layers: [vectorLayer] })`), a raster layer under it on the whole
+/// canvas: its fills, drawn into pages of its own, stop at the swipe's line (the middle of the canvas), the raster
+/// alone right of it
+#[test]
+fn vector_style_swiped() {
+    let Some(mut engine) = engine_with_a_raster() else {
+        return;
+    };
+    let id = add_vector_fills(&mut engine, &style_layers(&[0, 0]), (10.0, 0.0), &TWO_SQUARES);
+
+    engine.set_swipe(f64::from(WIDTH) / 2.0, false, &[id], &[]);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("vector-style-swiped", &frame);
+}
+
+/// The stack [a raster layer, a fill layer drawn into the frame, a vector style]: the style's fills, in pages of their
+/// own drawn after the fill layer, are over its green square, not under it with the raster's pages
+#[test]
+fn vector_style_over_a_layer_of_the_frame() {
+    let Some(mut engine) = engine_with_a_raster() else {
+        return;
+    };
+    let green = squares(
+        mercator_center(),
+        &[((2000.0, 6000.0), 12000.0, 0.0, [0.1, 0.7, 0.2, 1.0])],
+    );
+    let fills = engine
+        .add_fills(&green.points, &green.ring_start, &green.polygon_start, &[0], 1)
+        .expect("a fill layer");
+
+    engine.set_feature_style(fills, &fill_style([0.1, 0.7, 0.2, 1.0]), None);
+    add_vector_fills(&mut engine, &style_layers(&[0, 0]), (10.0, 0.0), &TWO_SQUARES);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("vector-style-over-a-layer-of-the-frame", &frame);
+}
+
+/// A vector style at half its opacity as a whole (`setOpacity`) over a raster layer: the raster shows through its two
+/// squares alike, and where the blue one covers the orange one the orange does not show through it (one image)
+#[test]
+fn vector_style_translucent() {
+    let Some(mut engine) = engine_with_a_raster() else {
+        return;
+    };
+    let id = add_vector_fills(&mut engine, &style_layers(&[0, 0]), (10.0, 0.0), &TWO_SQUARES);
+
+    engine.set_vector_layer_opacity(id, 0.5);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("vector-style-translucent", &frame);
+}
+
+/// A fill moved by pixels of the screen (`fill-translate-anchor: viewport`) after the camera turned by 40°: the blue
+/// square, the orange one's twin moved 120 pixels to the right of the screen, is still right of it, level with it
+/// (its pages drawn again at the new bearing); moved with the map it would be lower, along the turned east
+#[test]
+fn vector_fill_translated_on_the_screen_after_a_turn() {
+    let Some(mut engine) = engine_with_a_raster() else {
+        return;
+    };
+    let style = r#"[{"id":"0","type":"fill"},{"id":"1","type":"fill","paint":{"fill-translate":[120,0],"fill-translate-anchor":"viewport"}}]"#;
+    let square = ((0.0, 0.0), 8000.0, 0.0);
+
+    add_vector_fills(
+        &mut engine,
+        style,
+        (10.0, 0.0),
+        &[
+            (0, (square.0, square.1, square.2, [0.95, 0.6, 0.1, 1.0])),
+            (1, (square.0, square.1, square.2, [0.1, 0.4, 0.9, 1.0])),
+        ],
+    );
+    draw_loaded(&mut engine);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 10.0, 0.0, 40.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("vector-fill-translated-on-the-screen-after-a-turn", &frame);
 }

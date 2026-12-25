@@ -234,6 +234,7 @@ fn the_ground_records_the_draws_the_scene_s_ground_recorded() {
                 relief.map(|e| (&mut terrain, e)),
                 clock,
                 fog,
+                None,
             );
 
             if let Some(around) = scene.get("around") {

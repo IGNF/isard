@@ -32,9 +32,6 @@ struct CircleOut {
   @location(4) @interpolate(flat) feature: u32,
 }
 
-// Device pixels a circle is widened by in the picking pass: a small one is easy to hit
-const PICK_SLOP: f32 = 8.0;
-
 // Its blur, a share of the circle with its stroke: a vector tile's feature's own (7 texels:
 // `isard_graphic_engine::renderer::FEATURE_TEXELS`), else the layer's
 fn circle_blur(f: u32) -> f32 {
@@ -51,7 +48,7 @@ fn vertex(p: Point) -> CircleOut {
   let f = p.feature;
   let radius = feature_size(f, 0u) * pixel_ratio();
   let stroke = max(feature_size(f, 1u), 0.0) * pixel_ratio();
-  let outer = radius + stroke + circles.params.y + select(0.0, PICK_SLOP, picking());
+  let outer = radius + stroke + circles.params.y;
   let opacity = layer_opacity();
 
   out.fill = feature_color(f, 0u);
@@ -84,7 +81,11 @@ fn vertex(p: Point) -> CircleOut {
     c = view.matrix * vec4<f32>(project_up(plane, merc, h), 1.0);
   } else {
     c = view.matrix * vec4<f32>(project_up(point, merc, h), 1.0);
-    c = vec4<f32>(c.xy + corner * extent / anchor.viewport * c.w, c.zw);
+    // A vector style's circles as MapLibre's (`circle-pitch-scale: map`): the style's size at the center's distance,
+    // smaller further away (`view.eye.w`, the depth at the center's scale); the others the same size everywhere
+    let depth = select(c.w, view.eye.w, STYLE_TEXELS == 7u);
+
+    c = vec4<f32>(c.xy + corner * extent / anchor.viewport * depth, c.zw);
   }
 
   c.z -= depth_bias();
@@ -120,10 +121,11 @@ fn fragment(in: CircleOut) -> @location(0) vec4<f32> {
   return vec4<f32>(c.rgb, c.a * (1.0 - outside));
 }
 
-// The picking pass: the feature's color over its disc, widened
+// The picking pass: the feature's color over its disc
 @fragment
 fn fragment_pick(in: CircleOut) -> @location(0) vec4<f32> {
-  if (length(in.offset) > in.radii.y + PICK_SLOP) {
+  // As large as the frame draws it: a pick at a point answers what is drawn there (`features/lines.wgsl`)
+  if (length(in.offset) > in.radii.y) {
     discard;
   }
 

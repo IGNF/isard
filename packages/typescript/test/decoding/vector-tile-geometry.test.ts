@@ -116,7 +116,8 @@ describe('the geometry of a vector tile, characterized (tests/fixtures/vector-ti
       blocks: fingerprint(mesh.blocks),
       blockIndices: fingerprint(mesh.blockIndices),
       blockRanges: fingerprint(mesh.blockRanges),
-      bounds: Array.from(mesh.bounds),
+      // Its extent; each sublayer's box after it (`TileMesh::fill_boxes`) is tested where it is made
+      bounds: Array.from(mesh.bounds).slice(0, 4),
     };
 
     // The stated difference (the Rust test says it too): the generated roofs built with the geodesy's metres

@@ -1,15 +1,16 @@
 /**
- * Vector basemaps from a MapLibre style (OpenFreeMap's Positron by default): the fills, lines, circles and raster
- * layers drawn tile by tile in workers into the raster pool, so that they lie on the relief like any basemap and
- * composite with the hillshade in one pass; and the labels of the style's symbol layers in a symbol layer of their own,
- * kept above the application's layers (as MapLibre's `beforeId: firstSymbol` does), their tiles streamed by the engine
- * from the style's vector source, listed and shaped by the workers once per tile, joined and placed by the engine.
+ * Vector basemaps from a MapLibre style (OpenFreeMap's Positron by default): the fills, lines and buildings of the
+ * style drawn as geometry by the engine (`vectors`), over the relief into the ground's pages; and the labels of the
+ * style's symbol layers in a symbol layer of their own, kept above the application's layers (as MapLibre's
+ * `beforeId: firstSymbol` does), their tiles streamed by the engine from the style's vector source, listed and shaped
+ * by the workers once per tile, joined and placed by the engine.
  *
- * Any subset of the style can be drawn on its own raster layer (`raster({ layers })`), at its own place in the stack:
+ * Any subset of the style can be drawn on its own layer (`vectors({ layers })`), at its own place in the stack:
  * rivers from the basemap's data over a flood layer, for instance, restyled with `extraLayers`.
  *
- * The layers other than the raster ones are made in `vectortiles/` (one module each), from what they use of the
- * instance (`VectorTilesContext`); the style's loading is in `vectortiles/style.ts`.
+ * The layers are made in `vectortiles/` (one module each), from what they use of the instance
+ * (`VectorTilesContext`); the style's loading is in `vectortiles/style.ts`. The workers also draw tiles into images
+ * for a mask of a raster layer (`tileLoader`).
  */
 
 import { ExtrusionLayerBase } from '../city/extrusions.ts';
@@ -18,12 +19,10 @@ import type { BasemapWork, Sprite } from '../decoding/basemap/protocol.ts';
 import type { Layer } from '../layers/layers.ts';
 import { type BasemapWorkers, rendererKey, tilePriority } from '../map/workerpool.ts';
 import type { GeoMap } from '../map.ts';
-import type { Style, StyleLayer } from '../style/vectorstyle.ts';
-import type { Placement } from '../types.ts';
+import { flatExtrusion, type Style, type StyleLayer } from '../style/vectorstyle.ts';
 import { clamp } from '../util/math.ts';
 import { GLYPHS_URL } from './glyphs.ts';
 import { type LoadedSprite, loadSprites, spriteSources } from './icons.ts';
-import type { RasterLayer } from './raster.api.ts';
 import type { SymbolLayer } from './symbols.api.ts';
 import { VectorLayer, type VectorsOptions } from './vectors.api.ts';
 import { VectorLayerBase } from './vectors.ts';
@@ -63,19 +62,6 @@ const raisesBuildings = (layer: Layer): boolean =>
   (layer instanceof VectorLayerBase &&
     layer.getStyle().layers.some((l) => l.type === 'fill-extrusion' && l.layout?.visibility !== 'none'));
 
-/** The options of `VectorTiles.raster` */
-export interface VectorRasterOptions extends Placement {
-  /** The style layers drawn (default all but the symbols) */
-  layers?: (layer: StyleLayer) => boolean;
-  /** Style layers of the same source drawn after them */
-  extraLayers?: StyleLayer[];
-  /** Texture size of its tiles (512 by default: sharp lines) */
-  size?: number;
-  opacity?: number;
-  minZoom?: number;
-  maxZoom?: number;
-}
-
 export interface VectorTilesOptions {
   /** A style URL or object (default OpenFreeMap's Positron) */
   style?: string | Style;
@@ -85,9 +71,12 @@ export interface VectorTilesOptions {
   /** Where to load the worker from, when a bundler does not resolve the default URL (default the map's
    * `basemapWorkerUrl`); another URL than the map's gives these tiles workers of their own */
   workerUrl?: string | URL;
-  /** Credits of the tiles, shown while its raster layers are on the map (default: OpenFreeMap's for its styles, the
+  /** Credits of the tiles, shown while its vector layers are on the map (default: OpenFreeMap's for its styles, the
    * IGN's for PLAN.IGN's) */
   attribution?: string;
+  /** @internal The style's `fill-extrusion` layers drawn as flat fills in their color (`flatExtrusion`): the map's
+   * basemap, a backdrop */
+  flatBuildings?: boolean;
 }
 
 export class VectorTiles {
@@ -101,9 +90,9 @@ export class VectorTiles {
   /** Renderers sent to the workers, dropped on destroy */
   private readonly renderers: string[] = [];
   private readonly cleanup: (() => void)[] = [];
-  /** Credits of its raster layers */
+  /** Credits of its vector layers */
   private readonly attribution: string | undefined;
-  /** Its raster and label layers, removed with it */
+  /** Its layers, removed with it */
   private readonly layers: Layer[] = [];
   /** What its layers made in `vectortiles/` use of it */
   private readonly context: VectorTilesContext;
@@ -132,7 +121,12 @@ export class VectorTiles {
     const style = options.style ?? OPENFREEMAP_STYLES.positron;
 
     this.attribution = options.attribution ?? styleAttribution(style);
-    this.ready = loadStyle(style);
+    this.ready = options.flatBuildings
+      ? loadStyle(style).then((loaded) => ({
+          ...loaded,
+          style: { ...loaded.style, layers: loaded.style.layers.map(flatExtrusion) },
+        }))
+      : loadStyle(style);
     // Reported once here; `ready`, the raster tiles and the labels fail with it
     this.ready.catch((error: unknown) => {
       if (!this.destroyed) console.warn('isard: vector tiles', error);
@@ -144,7 +138,6 @@ export class VectorTiles {
       cleanup: this.cleanup,
       iconPrefix: this.iconPrefix,
       destroyed: () => this.destroyed,
-      drape: (layers, size) => this.rasterLayer({ layers: () => false, extraLayers: layers, size }),
       broadcast: (message) => {
         this.pool.broadcast(message);
       },
@@ -221,19 +214,15 @@ export class VectorTiles {
     return this.map.track(this.pool.request(this.pool.worker(vz, vx, vy), work, this, signal));
   }
 
-  /** Sends a renderer of these layers to every worker (`again`: under that key, restyled), with the style's sprites if
-   * it `draws` the tiles into images with patterns (the raster path: the others take their images in the page) */
   /**
-   * @internal Images of the map's tiles drawn by the workers from these vector tiles: the style's layers `drawn` and
-   * `extraLayers` (of its source) after them, `size` pixels a side; a tile past the source's deepest level drawn from
-   * its tile of that level. With `styleZoom`, the style evaluated at that zoom whatever the tile's level (its widths
-   * scaled to the tile), as MapLibre styles every tile at the view's zoom; else at the tile's own
+   * @internal Images of the map's tiles drawn by the workers from these vector tiles (for a raster layer's mask): the
+   * style's layers `drawn` and `extraLayers` (of its source) after them, `size` pixels a side, the style evaluated at
+   * the tile's own zoom; a tile past the source's deepest level drawn from its tile of that level
    */
   tileLoader(
     drawn: (layer: StyleLayer) => boolean,
     extraLayers: StyleLayer[],
     size: number,
-    styleZoom?: () => number,
   ): (z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null> {
     const renderer = this.renderer(drawn, extraLayers, { draws: true });
 
@@ -250,7 +239,7 @@ export class VectorTiles {
         vz,
         x >> shift,
         y >> shift,
-        { type: 'render', key, z, x, y, size, priority, ...(styleZoom ? { zoom: styleZoom() } : {}) },
+        { type: 'render', key, z, x, y, size, priority },
         signal,
       );
 
@@ -258,6 +247,8 @@ export class VectorTiles {
     };
   }
 
+  /** Sends a renderer of these layers to every worker (`again`: under that key, restyled), with the style's sprites if
+   * it `draws` the tiles into images with patterns (`tileLoader`: the others take their images in the page) */
   private async renderer(
     select: (layer: StyleLayer) => boolean,
     extra: StyleLayer[],
@@ -285,52 +276,6 @@ export class VectorTiles {
     if (!again) this.renderers.push(key);
 
     return { key, maxzoom, layers };
-  }
-
-  /**
-   * A raster layer drawing the style's fills, lines and circles (or those `layers` keeps, then `extraLayers`, of the
-   * same source); `size`: texture size of its tiles (512 by default: sharp lines)
-   */
-  raster(options: VectorRasterOptions = {}): RasterLayer {
-    return this.rasterLayer(options);
-  }
-
-  /** `raster`'s layer */
-  private rasterLayer(options: VectorRasterOptions): RasterLayer {
-    const { layers = () => true, extraLayers = [], size: texture = 512, opacity = 1, before } = options;
-    const drawn = (l: StyleLayer) => l.type !== 'symbol' && layers(l);
-    // Every tile styled at the view's zoom, as MapLibre styles them: at the level of the tiles at the center (the
-    // engine's: a tile of level z covers 256 CSS pixels at zoom z - 1, refined past √2 times that, so z - 1 is the
-    // zoom rounded), which stay as they were, a tile coarser far away or standing in for the next level while it loads
-    // looking as they do. Changed past 0.6 of a level (not back and forth round a half), the tiles drawn again, those
-    // shown kept until replaced
-    const level = (z: number) => Math.ceil(z - 0.5);
-    const zoom = { styled: level(this.map.getCamera().zoom) };
-    const loader = this.tileLoader(drawn, extraLayers, texture, () => zoom.styled);
-    const layer = this.map.addRaster({
-      url: '',
-      size: texture,
-      opacity,
-      minZoom: options.minZoom ?? 0,
-      maxZoom: options.maxZoom ?? 20,
-      loader,
-      ...(this.attribution ? { attribution: this.attribution } : {}),
-      ...(before ? { before } : {}),
-    });
-
-    this.layers.push(layer);
-    this.stopWith(
-      layer,
-      this.map.on('move', () => {
-        const now = this.map.getCamera().zoom;
-
-        if (Math.abs(now - zoom.styled) <= 0.6) return;
-        zoom.styled = level(now);
-        layer.redraw(`z${zoom.styled}`);
-      }),
-    );
-
-    return layer;
   }
 
   /**
@@ -382,18 +327,16 @@ export class VectorTiles {
    * style's sprite (the fills' over the relief too; on the globe, their average color there), the circle layers' points
    * as circles facing the screen, the lines' and circles' blur, the fills' and lines' translations. The buildings' roofs (`roofs`)
    * as their data says (`roof:shape`, `roof:height`; flat without, the default), generated from their outline where
-   * they have none (`'generated'`), or all flat. `raster` stays the lighter path for heavy styles and small devices.
-   * Over the relief at the `'medium'` and `'low'` qualities, its fills and lines are drawn into raster tiles draped on
-   * the ground (`raster`'s, 512 pixels, 256 at `'low'`; not picked), its buildings and circles as geometry: a weak
-   * GPU's frames kept, for the draped tiles' pool of textures.
+   * they have none (`'generated'`), or all flat. Over the relief, its fills and lines are drawn by the engine into the
+   * ground's pages, at every quality, its buildings and circles as geometry.
    * At night (`setSun`) the line layers `streets` keeps glow (by default those whose id names
    * a road, not its casing, a railway, a path or a tunnel).
    */
   vectors(options: VectorsOptions = {}): VectorLayer {
-    return this.map.placeLayer(new VectorLayer(this.map, this, options), options.before);
+    return this.map.placeLayer(new VectorLayer(this.map, this, options), options.before, this.attribution);
   }
 
-  /** @internal What it does for vector layer `layer` until the slices of draping, 3D Tiles and labels */
+  /** @internal What it does for vector layer `layer` until the slices of 3D Tiles and labels */
   vectorCompanions(layer: VectorLayerBase, options: VectorsOptions): VectorLayerCompanions {
     return new VectorLayerCompanions(this.context, layer, options);
   }
@@ -403,7 +346,8 @@ export class VectorTiles {
    * vector tiles the engine streams for the view (as MapLibre's symbol layers follow their source's tiles: coarser
    * tiles far away in a tilted view, with the few labels of their lower zoom; past the source's deepest level, cut from
    * its tiles there), the higher style layers placed first. It stays above the layers added after it unless one is
-   * moved over it.
+   * moved over it. The tiles of a `vectors()` layer of these tiles already on the map bring them, each tile cut once
+   * for both; else a layer of tiles of their own does.
    */
   labels(options: LabelsOptions = {}): SymbolLayer {
     const { map, context } = this;
@@ -413,7 +357,7 @@ export class VectorTiles {
     map.keepOnTop(symbols);
     context.layers.push(symbols);
 
-    // Its icons from its sprites, given to the engine before the first tiles; with the buildings: a label in one
+    // Its icons from its sprites, given to the engine before its labels; with the buildings: a label in one
     // stands on its roof
     const ready = context.ready.then(async ({ style }) => {
       const icons = style.layers.some((l) => l.type === 'symbol' && l.layout?.['icon-image'] !== undefined);
@@ -431,15 +375,29 @@ export class VectorTiles {
     // Reported by the style's `ready`
     ready.catch(() => undefined);
 
-    /** The engine's vector tile layer whose tiles bring the labels, drawing none of the style's layers */
-    let tiles: VectorLayer | undefined;
+    /** A vector layer of these tiles already on the map, drawing their fills and lines: its tiles bring the labels too,
+     * each tile requested and cut once for both (as MapLibre's layers share their source's tiles) */
+    const host = context.layers.find(
+      (l): l is VectorLayerBase => l instanceof VectorLayerBase && !l.worksFor && !l.labelled && map.hasLayer(l),
+    );
+    /** The host has its labels (or will not): its tiles never waited for them, their fills and lines drawn while the
+     * labels' sprites load (as MapLibre's tiles are asked before the sprite is in) */
+    const given = () => {
+      if (host) host.labelsComing = false;
+    };
+
+    if (host) host.labelsComing = true;
+
+    /** The engine's vector tile layer whose tiles bring the labels: the host, or else one of their own, drawing none of
+     * the style's layers */
+    let tiles: VectorLayerBase | undefined;
     /** Whether the labels stand on the roofs, as last sent */
     let roofs: boolean | undefined;
     /** The labels' style sent to the engine, again when the basemap's buildings are raised or no longer (its tiles then
      * labelled again, on the roofs or on the ground) */
     const follow = async () => {
       const style = await ready;
-      const others = context.layers.filter((l) => l !== symbols && l !== tiles);
+      const others = context.layers.filter((l) => l !== symbols && l.worksFor !== symbols);
 
       // Its vectors' style layers known first
       await Promise.all(others.map((l) => (l instanceof VectorLayerBase ? l.styled : undefined)));
@@ -449,21 +407,36 @@ export class VectorTiles {
       if (context.destroyed() || raised === roofs) return;
       roofs = raised;
       symbols.setStyle({ occluded: raised });
-      // Its labels given before its style is sent: the first tiles cut with them
-      if (!tiles) {
+      if (!tiles && host && map.hasLayer(host)) {
+        tiles = host;
+      } else if (!tiles) {
         tiles = this.vectors({ layers: () => false });
         tiles.worksFor = symbols;
       }
       tiles.setLabels(JSON.stringify({ ...style, roofs: raised }), symbols, context.iconPrefix);
     };
+    // The map not idle before its labels are given to its tiles (as MapLibre's waits for the style's sprite)
     const refresh = () => {
-      follow().catch(() => undefined);
+      map
+        .track(follow())
+        .catch(() => undefined)
+        .finally(given);
     };
     const off = map.on('moveend', refresh);
 
+    // The host removed, the labels keep: tiles of their own
+    host?.whenRemoved.push(() => {
+      given();
+      if (tiles !== host) return;
+      tiles = undefined;
+      roofs = undefined;
+      if (map.hasLayer(symbols)) refresh();
+    });
     context.stopWith(symbols, () => {
       off();
-      if (tiles && map.hasLayer(tiles)) tiles.remove();
+      given();
+      if (tiles === host) host?.dropLabels();
+      else if (tiles && map.hasLayer(tiles)) tiles.remove();
     });
     refresh();
 

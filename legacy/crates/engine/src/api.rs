@@ -53,15 +53,36 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
     /// The rules of the style layers of vector tile layer `id`, in drawing order (`isard_layers::vector_tiles::rules`)
     pub fn set_vector_style_layers(&mut self, id: u32, rules: Vec<LayerRule>) {
         if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
-            layer.rules = rules;
+            layer.set_rules(rules);
         }
     }
 
-    /// Whether vector tile layer `id` is shown at all (the application's toggle), and whether its fills and lines are
-    /// draped by a raster layer in their place (not drawn as geometry)
-    pub fn set_vector_layer_shown(&mut self, id: u32, shown: bool, flat_draped: bool) {
+    /// Whether vector tile layer `id` is shown at all (the application's toggle)
+    pub fn set_vector_layer_shown(&mut self, id: u32, shown: bool) {
         if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
-            (layer.shown, layer.flat_draped) = (shown, flat_draped);
+            layer.shown = shown;
+        }
+    }
+
+    /// The opacity of vector tile layer `id` as a whole (its fills and lines: the ground's pages they are drawn into)
+    pub fn set_vector_layer_opacity(&mut self, id: u32, opacity: f32) {
+        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+            layer.opacity = opacity.clamp(0.0, 1.0);
+        }
+    }
+
+    /// The first `under` style layers of vector tile layer `id`, its fills among them, are drawn under the raster
+    /// layers of the ground's pages (the style's backgrounds before its `raster` layers)
+    pub fn set_vector_layer_under(&mut self, id: u32, under: usize) {
+        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+            layer.under = under;
+        }
+    }
+
+    /// Whether the picking answers the features of vector tile layer `id` (not a basemap's)
+    pub fn set_vector_layer_pickable(&mut self, id: u32, pickable: bool) {
+        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+            layer.pickable = pickable;
         }
     }
 
@@ -123,12 +144,7 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
             roofs: Roofs::default(),
         };
         let uploaded = UploadedTile::upload(gpu, &ready)?;
-        let mut content = Tile::new(
-            gpu,
-            uploaded,
-            (&fills, packed.sublayer),
-            (ready.extent(), layer.raised()),
-        )?;
+        let mut content = Tile::new(gpu, uploaded, (&fills, packed.sublayer), ready.extent())?;
 
         content.features_read = Some(isard_layers::vector_tiles::pick::TileFeatures {
             source_tile,

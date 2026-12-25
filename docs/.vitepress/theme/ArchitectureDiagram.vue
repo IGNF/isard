@@ -535,12 +535,12 @@ const SCENARIOS: Record<string, { label: string; steps: Step[] }> = {
       {
         arrows: ['bworker-geomap'],
         parts: ['bworker', 'geomap'],
-        text: "It draws them with the MapLibre style into images (Canvas 2D) and lists their label candidates; for vectors(), it cuts their fills, lines and buildings to the tile (no wall along its edges), styles each feature at the tile's level and makes them ready for the GPU (the vector tiles module).",
+        text: "It lists their label candidates; for vectors(), it cuts their fills, lines and buildings to the tile (no wall along its edges), styles each feature at the tile's level and makes them ready for the GPU (the vector tiles module).",
       },
       {
         arrows: ['geomap-engine'],
         parts: ['engine', 'ground', 'layers', 'labels'],
-        text: 'The images go to the raster pool, the geometry is uploaded as it is (its fills held to the ground under the tile over the relief); the page shapes the labels (glyphs), the engine places them.',
+        text: "The geometry is uploaded as it is (over the relief, its fills and lines drawn into the ground's pages); the page shapes the labels (glyphs), the engine places them.",
       },
     ],
   },

@@ -26,7 +26,7 @@ impl Engine {
     /// Never in practice: the layer starts empty
     #[wasm_bindgen(js_name = addVectorTiles)]
     pub fn add_vector_tiles(&mut self) -> Result<u32, crate::host::Error> {
-        let layer = VectorLayer::new(&self.shared, self.redraw.clone());
+        let layer = VectorLayer::new(&self.shared);
 
         Ok(self.map.add_vector_tiles(Box::new(layer)))
     }
@@ -85,6 +85,15 @@ impl Engine {
         Ok(())
     }
 
+    /// The labels of the style a vector tile layer has (as `setVectorTileLayer`'s `labels`), come after it, their
+    /// sprites loaded meanwhile: its tiles stay, a labels task of each brings its labels; in place of other labels, its
+    /// tiles are cut again
+    #[wasm_bindgen(js_name = setVectorTileLabelStyle)]
+    pub fn set_vector_tile_label_style(&mut self, id: u32, labels: String) {
+        self.map.set_vector_tile_label_style(id, labels);
+        (self.redraw)();
+    }
+
     /// Paint property `name` of style layer `layer` of a vector tile layer set to `value` (JSON text; `null`: its
     /// default), as MapLibre's `setPaintProperty`: its tiles restyled, or cut again for an outline added or taken away
     ///
@@ -121,12 +130,35 @@ impl Engine {
             .map_err(|e| crate::host::Error::from(format!("isard: setVectorLayoutProperty: {e}")))
     }
 
-    /// Whether a vector tile layer is shown at all (`setVisible`), and whether its fills and lines are draped by a
-    /// raster layer in their place over the relief (then not drawn as geometry, its tiles cut without them)
+    /// Whether a vector tile layer is shown at all (`setVisible`)
     #[wasm_bindgen(js_name = setVectorLayerShown)]
-    pub fn set_vector_layer_shown(&mut self, id: u32, shown: bool, flat_draped: bool) {
-        self.map.set_vector_layer_shown(id, shown, flat_draped);
-        self.map.set_vector_layer_draped(id, flat_draped);
+    pub fn set_vector_layer_shown(&mut self, id: u32, shown: bool) {
+        self.map.set_vector_layer_shown(id, shown);
+        (self.redraw)();
+    }
+
+    /// The opacity of a vector tile layer as a whole, from 0 to 1 (`setOpacity`): its fills and lines, drawn into the
+    /// ground's pages, shown through as one image; its buildings and circles keep theirs
+    #[wasm_bindgen(js_name = setVectorLayerOpacity)]
+    pub fn set_vector_layer_opacity(&mut self, id: u32, opacity: f32) {
+        self.map.set_vector_layer_opacity(id, opacity);
+        (self.redraw)();
+    }
+
+    /// The first `under` style layers of a vector tile layer are drawn under the raster layers of the ground they
+    /// are over, not over them: the backgrounds of a style before its `raster` layers, which are raster layers of
+    /// the map placed under the vector layer
+    #[wasm_bindgen(js_name = setVectorLayerUnder)]
+    pub fn set_vector_layer_under(&mut self, id: u32, under: u32) {
+        self.map.set_vector_layer_under(id, under as usize);
+        (self.redraw)();
+    }
+
+    /// Whether the picking answers a vector tile layer's features (`pickFeature`, `'hoverfeature'`): false for the
+    /// map's basemap and the vector archives, which are a backdrop
+    #[wasm_bindgen(js_name = setVectorLayerPickable)]
+    pub fn set_vector_layer_pickable(&mut self, id: u32, pickable: bool) {
+        self.map.set_vector_layer_pickable(id, pickable);
         (self.redraw)();
     }
 

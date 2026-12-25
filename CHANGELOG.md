@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `VectorLayer.setOpacity(opacity)`, `getOpacity()` and the `opacity` option of `tiles.vectors()`: the layer's opacity
+  as a whole, its fills and lines shown through as one image (what overlaps in it does not show through), as a raster
+  layer's. It is the opacity of the ground's draw of the layer's pages, so changing it draws no page again; the
+  layer's buildings and circles keep their own. `addPmtiles` and `addMbtiles` apply their `opacity` through it.
+
 - Natively, tactical graphics are drawn as on the web: `isard-native --tactical JSON` takes `addTacticalGraphics`'
   options (`width`, `fillOpacity`, `textSize`) with the graphics the page gives `tacticalGraphic` (`sidc`, `points`,
   `options`), made by the same `defense::tactical` and drawn as the page's four layers (filled arrows, solid and dashed
@@ -124,15 +129,93 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
-- A COLLADA model runs in one call of the COLLADA module in the decoding workers (slice 27.2d), as natively
-  (`city::models::file::decode_collada`, one implementation): the module downloads its textures through the `Fetch`
-  port, side by side (each at the URL the page gave for its path, else next to the document; one that fails is left
-  out, its material taking its color), decodes the document and decodes its images by `createImageBitmap` in the
-  worker (before: by the page, one after the other, on the main thread); a texture that does not decode is null,
-  said in the console. The document itself is still downloaded by the worker while the module loads. The module's
-  exports `colladaImages` and `decodeCollada` become `runColladaTask` (internal). A model layer's task is now named
-  by its file's format (`glb`, `collada`, `ifc`, `ModelFormat::name`) and its input is the file's URL: the worker
-  picks the module from the name, and `readModelInput` is gone.
+- A vector basemap's fills and lines no longer wait for the style's sprites: its tiles are asked at once, its labels
+  given to the layer once their icons are loaded and brought by a labels task of each tile, without cutting it again
+  (as MapLibre asks its tiles before the sprite is in). Only the tiles that show a pattern wait for the sprites. The
+  map is not idle until the labels are there. The same natively.
+- A style's `raster` layer out of its zoom range (OpenFreeMap Liberty's hillshade, zoom 0 to 7, over a city) loads no
+  tile: `vectors()` adds it to the map the first time the zoom shows it.
+- The vector tiles that are not among the view's first are fetched at the `'low'` fetch priority (`'auto'` before): a
+  browser that treats `'high'` and `'auto'` alike for `fetch` (Chrome) handed its connections to the tiles in any
+  order, and where connections are few (HTTP/1.1, other downloads under way) the tile at the screen's center could come
+  after those around it.
+- The vector tiles cut from one source tile are each shown as soon as they are ready: the worker runs their tasks one a
+  turn of its event loop, not all of them before the first answer; and they are
+  not labelled before a labels task has read the labels' glyphs, their labels then thrown away.
+
+- A pick at a point (`pickFeature`, `pick`, `'hoverfeature'`) answers what is drawn there: lines, circles and a
+  network's edges are no longer drawn 8 pixels wider in the picking pass, so a point 4 pixels beside a thin line no
+  longer picks it (MapLibre's `queryRenderedFeatures` tests a point against the drawn width). A tolerance is the pick's
+  `radius` (`GeoMap.hoverPicking.radius` for the hover).
+
+- A vector style's fills and lines are drawn into the ground's composed pages, on flat ground as over the relief
+  (`isard_graphic_engine::renderer::draping`: a page of 512 texels a ground tile, the raster layers under them
+  composed first, the style drawn over them from the page's own view), in place of a draw a sublayer and a tile in
+  each frame and, over the relief, of prisms marked in the stencil, pixels colored off the frame from the ground under
+  them and line pieces sorted by their parts. The ground then reads one page a tile and the style costs nothing in a
+  frame where nothing changed; a page is drawn again when a vector tile over it arrives or changes and when the style
+  changes. Each page is drawn at the zoom of its own ground tile (the level before the tile's: `draping::tile_zoom`),
+  as MapLibre's terrain and Cesium's imagery choose a draped tile's level from its size on the screen: a zoom draws no
+  page again, the ground's tiles change level (held near the threshold by their hysteresis) and bring their pages, a
+  line's width within 41 % of the style's, as a raster tile of it; in a tilted view the ground near the eye has finer
+  tiles, its lines as wide and as sharp as the style says there (a fill layer's and a line layer's pages over the
+  relief are drawn at the camera's zoom, four times a level, within 9 %). A vector tile is styled at whole zooms, from
+  the level before its own to two past it (six for the source's deepest), its two colors at its level and the next,
+  so that a page reads the style's own stops. A dash of a vector style's line covers the share of a pixel it lies on
+  and carries its line's caps, as a canvas and MapLibre draw it (a thin dotted path had lost a third of its ink). A
+  vector style's circles still face the screen (`circle-pitch-alignment: viewport`, MapLibre's default; the former
+  drawn images laid them on the ground) and are now smaller further away in a tilted view, as MapLibre's
+  `circle-pitch-scale: map`, at the camera's zoom. On wgpu and on
+  Metal alike (an off-frame list may be drawn from a view of its own: `Resources::offscreen_view`). A fill's edge is
+  as sharp as a page's texel on the ground, no more exact to the screen's pixel, and a line is as wide on the ground
+  as its page's level says (narrower far away in a tilted view). A vector style's lines are still picked in the frame; its fills are
+  no longer in the features' ids the effects read. Drawn by the GPU where the workers' canvas drew the images, a
+  vector style over the relief takes a few more draws a frame while pages are drawn (a draw a tile for its sublayers
+  of lines, one for a page's consecutive fill sublayers of the same slots, and its upright circles in the frame):
+  some 12 more in Bâtiments 3D, some 28 in the flood example (52 before), for no more time measured.
+
+- The map's vector basemaps (`basemap: 'ign-plan-grey-vector'`…), the vector archives (`addPmtiles`, `addMbtiles` of vector
+  tiles) and the viewer's style are a `VectorLayer` (`tiles.vectors()`), no longer a `RasterLayer` of images the
+  workers drew: `map.getLayers()` and `addPmtiles`'s `VectorTiles` hold a vector layer, which has no `setSaturation`,
+  no mask and cannot be the raster of a `Drape` or of a `RasterMask`; nothing else draws a vector style into images
+  to drape or to mask with. What they kept of the images: they are a backdrop the picking does not answer
+  (`pickFeature`, `pick`, `'hoverfeature'`), an archive's `opacity` applies to the whole layer, the basemap's
+  buildings are flat in their color and its streets do not glow at night. What changes: a vector archive's
+  `fill-extrusion` layers are raised (buildings in relief, as any `tiles.vectors()`; leave them out with
+  `map.vectorTiles({ style }).vectors({ layers })`), and its `vectors()` layer is credited with the archive's
+  `attribution` like its labels.
+
+- A style's `raster` layers (a hillshade or an ortho mixed with its vectors: OpenFreeMap Liberty's shaded relief up to
+  zoom 7) are raster layers of the map placed under the style's vector layer by `tiles.vectors()` and by the vector
+  basemap, at their `raster-opacity` at the camera's zoom, moved and removed with it; the backgrounds before them in
+  the style are drawn under them. A fill or a line before a raster layer in a style stays over it.
+
+- Fills and lines drawn into the ground's pages over a raster layer whose source stops short of the view's level (an
+  ortho or a shaded relief of few levels under a vector style) are as sharp as over the others: the pages are then the
+  ground's own tiles', not the raster's enlarged ones.
+
+- A layer drawn into the ground's pages keeps its place in the stack: after a layer drawn into the frame (circles,
+  buildings, models between a raster layer and a vector layer), on another side of a swipe than the raster layers
+  under it (`setSwipe({ layers: [vectorLayer] })`), or at an opacity of its own, it has pages of its own, drawn by a
+  draw of the ground at its place. The labels end no run of pages: they stay over them.
+
+- A fill or a line of a vector style moved by pixels of the screen (`fill-translate-anchor: viewport`) is drawn again
+  into its pages as the camera turns, a degree at a time.
+
+- A vector style's `line-dasharray` is read up to four lengths (dash, gap, dash, gap); the images drew any number.
+
+- A vector tile's features are styled over a level either side of the tile's own (half a level before; from a level
+  under it for a tile of the deepest level, then at its own, two and six past it): a page of the ground or a frame a
+  level off the tile's, while either changes level first, draws its lines as wide as the style says there (a road was 8
+  to 9 pixels wide for 5 to 6.5 while zooming out past a level).
+
+- A dash of a vector style's line has its line's caps (`line-cap` round or square: half a width past each end, as a
+  canvas and MapLibre draw it), and a dashed line with a dash of no length and butt caps draws nothing. The dashes of
+  every line (a vector style's, a line layer's) cover the share of each pixel they lie over, where a smooth step two
+  pixels wide left a thin path's short dashes a third lighter.
+
+- A fill layer's fills over the relief are no longer in the features' ids the effects read (`ids: true`,
+  `feature_at`), as a vector layer's fills: on flat ground they still are.
 
 - A 3D Tiles content's task and a model layer's glTF binary run in one call of the 3D Tiles module in the decoding
   workers (slice 27.2c): `runTiles3dTask` downloads the content through the `Fetch` port, and both decode the file and
@@ -885,6 +968,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the layer's features are to be set again are the engine's follow's (`isard_layers::feature_layers::follow`); the
   engine's `addFollow` takes undefined for a default, `followShown` gives undefined while the layer has its tiles.
 - Lint: a public method of `GeoMap` (`map.ts`) outside the list of `scripts/lint/map-surface.ts` fails (decision D2).
+- A COLLADA model runs in one call of the COLLADA module in the decoding workers (slice 27.2d), as natively
+  (`city::models::file::decode_collada`, one implementation): the module downloads its textures through the `Fetch`
+  port, side by side (each at the URL the page gave for its path, else next to the document; one that fails is left
+  out, its material taking its color), decodes the document and decodes its images by `createImageBitmap` in the
+  worker (before: by the page, one after the other, on the main thread); a texture that does not decode is null,
+  said in the console. The document itself is still downloaded by the worker while the module loads. The module's
+  exports `colladaImages` and `decodeCollada` become `runColladaTask` (internal). A model layer's task is now named
+  by its file's format (`glb`, `collada`, `ifc`, `ModelFormat::name`) and its input is the file's URL: the worker
+  picks the module from the name, and `readModelInput` is gone.
 - `openGeoPackage` reads a file with the archives module, the Rust reader of `map.addGeoPackage` and of MBTiles files:
   the second SQLite and WKB readers, in TypeScript, are gone. A table the file does not have is an error (it was an
   empty collection), and past 64 MB a file on a server that ignores range requests is an error, as for its tiles. A
@@ -1495,9 +1587,24 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
-- Two 3D Tiles layers on the same map draw again (the `swipe-mesh` example): the second one's tiles in the scene's depth
-  needed the stencil the first had marked cleared, in a pass that could not clear it, and the engine stopped at the
-  first frame showing both (`RuntimeError: unreachable`, then a black page).
+- A vector basemap's labels (`VectorTiles.labels`) come with the tiles of the vector layer of the same tiles that draws
+  its fills and lines (`vectors()`), as MapLibre's layers share their source's tiles: each tile is asked of the workers
+  and cut once, where a second engine layer asked for every tile again for its labels alone (`models` 68 tasks for its
+  first image, now 36; `buildings` 24, now 13; `vector-3d` 25, now 13). The tiles' tasks wait for the labels'
+  sprites; they no longer wait for their labels' glyphs: a tile whose fonts are still downloading is drawn at once and
+  a labels task of its tile brings its labels (first basemap image on Fast 4G: `basic` 4.82 s, now 4.08 s as on main;
+  `buildings`' basemap whole at 7.67 s, now 5.48 s, main 5.74 s), and a task's glyph ranges download side by side, not
+  one after the other. Without such a vector layer (labels alone, or added
+  before it, or that layer removed), the labels keep a layer of tiles of their own.
+
+- The camera a map starts with is no longer a move: the first frame counted as one, so the vector tiles' requests
+  waited the camera still (`MOVING_MS`, 100 ms) at the map's start, and for ever under a clock that does not go on (the visual
+  tests' frozen cases: `models` drew no ground under its vector basemap).
+
+- A first raster layer on the ground with nothing to show (its tiles all missing, as a style's `ne2sr` answering 404)
+  no longer takes the place of the relief's ground: no draw of it, the ground drawn alone as when no raster layer is
+  first.
+
 - Without relief, the camera settles on the 3D Tiles floor under its center before the map is idle: a floor
   measured while tiles loaded, asked again once they were all there, is no longer dropped while the first measure is
   on its way back, and `whenIdle` and `'idle'` wait for that measure (as MapLibre's `idle` waits for every tile).
@@ -1620,8 +1727,19 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A label's glyph packed at the top or left edge of the glyph atlas had its border smeared outwards (the sampler
   clamped at the edge read the glyph's own texels instead of the blank around it), thickening its halo by up to half
   a texel: the atlas keeps a blank row and column along those edges, as between its glyphs
+- Two 3D Tiles layers on the same map draw again (the `swipe-mesh` example): the second one's tiles in the scene's depth
+  needed the stencil the first had marked cleared, in a pass that could not clear it, and the engine stopped at the
+  first frame showing both (`RuntimeError: unreachable`, then a black page).
 
 ### Removed
+
+- The vector tiles layer's `raster()` (a raster layer made of a vector style, drawn with Canvas 2D in the workers), its
+  `VectorRasterOptions` and the React `<Raster>`, and the option `basemapTileSize`: a vector layer is already draped
+  over the relief, its fills and lines drawn into the ground's pages by the engine at every quality. Add the layer
+  itself instead (`tiles.vectors({ layers, extraLayers })`, `<Geometry>`); its opacity is the layer's (`opacity`, `setOpacity`), its zoom
+  range goes in its style layers (`minzoom`). The draped raster tiles of the `'medium'` and `'low'` qualities are gone with it: those qualities keep
+  their other effects (resolution, shadows, tiles' reach, caches) and draw the style as `'high'` does. The Canvas 2D drawing stays for the masks of a raster layer made of vector tiles
+  (`RasterMask`).
 
 - `isard-react-native` (`packages/react-native`), its examples (`examples/react-native/`, the `.react-native` cases of
   the visual tests) and its pages of the site (`docs/mobile/react-native/`). The package was a WebView wrapping the

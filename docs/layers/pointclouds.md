@@ -103,8 +103,8 @@ example [LiDAR HD over France](../examples/lidar-hd).
 filled over the whole country) and its tiles of a square kilometre (`tiles`, outlined from zoom 11), a style each:
 
 ```ts
-map.vectorTiles({ style: LIDAR_HD_FOOTPRINTS.blocks, attribution: IGN_ATTRIBUTION }).raster();
-map.vectorTiles({ style: LIDAR_HD_FOOTPRINTS.tiles, attribution: IGN_ATTRIBUTION }).raster({ minZoom: 11 });
+map.vectorTiles({ style: LIDAR_HD_FOOTPRINTS.blocks, attribution: IGN_ATTRIBUTION }).vectors();
+map.vectorTiles({ style: LIDAR_HD_FOOTPRINTS.tiles, attribution: IGN_ATTRIBUTION }).vectors();
 ```
 
 ## A virtual point cloud

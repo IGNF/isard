@@ -118,6 +118,10 @@ pub const fn blend(blend: Blend) -> Option<wgpu::BlendState> {
         Blend::Add => Some(ADD),
         Blend::Sum => Some(wgpu::BlendState { color: SUM, alpha: SUM }),
         Blend::Premultiplied => Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+        Blend::Under => Some(wgpu::BlendState {
+            color: UNDER,
+            alpha: UNDER,
+        }),
         Blend::Multiply => Some(MULTIPLY),
         // The alpha written, the colors kept
         Blend::Transparent => Some(wgpu::BlendState {
@@ -137,6 +141,13 @@ const MAX: wgpu::BlendComponent = wgpu::BlendComponent {
     src_factor: wgpu::BlendFactor::One,
     dst_factor: wgpu::BlendFactor::One,
     operation: wgpu::BlendOperation::Max,
+};
+
+/// Under what is drawn (`Blend::Under`)
+const UNDER: wgpu::BlendComponent = wgpu::BlendComponent {
+    src_factor: wgpu::BlendFactor::OneMinusDstAlpha,
+    dst_factor: wgpu::BlendFactor::One,
+    operation: wgpu::BlendOperation::Add,
 };
 
 /// Added, alpha too (`Blend::Sum`)

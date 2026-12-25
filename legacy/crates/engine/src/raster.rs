@@ -279,7 +279,7 @@ pub struct RasterStats {
 }
 
 /// Columns of the canvas a raster layer shows in when it is not cut by a swipe (device pixels)
-pub const UNCLIPPED: [f32; 2] = [-1e9, 1e9];
+pub const UNCLIPPED: [f32; 2] = isard_graphic_engine::renderer::draping::NO_COLUMNS;
 
 /// A raster source: its tiles streamed into a texture-array pool (`RasterTiles`), their requests and uploads; drawn
 /// by the ground, or read as the relief

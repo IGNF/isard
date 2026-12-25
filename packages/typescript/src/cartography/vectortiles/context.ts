@@ -9,7 +9,6 @@ import type { BasemapWorkers } from '../../map/workerpool.ts';
 import type { GeoMap } from '../../map.ts';
 import type { Style, StyleLayer } from '../../style/vectorstyle.ts';
 import type { LoadedSprite } from '../icons.ts';
-import type { RasterLayer } from '../raster.api.ts';
 import type { TileRequests } from './requests.ts';
 import type { LoadedStyle } from './style.ts';
 
@@ -24,7 +23,7 @@ export interface VectorTilesContext {
   readonly map: GeoMap;
   /** The style once loaded, with its source resolved */
   readonly ready: Promise<LoadedStyle>;
-  /** Its raster and label layers, removed with it: a layer made is added to them */
+  /** Its layers, removed with it: a layer made is added to them */
   readonly layers: Layer[];
   /** Called when it is destroyed: a layer adds what stops it (its listeners, its timers) */
   readonly cleanup: (() => void)[];
@@ -32,9 +31,6 @@ export interface VectorTilesContext {
   readonly iconPrefix: string;
   /** Whether it was destroyed */
   destroyed(): boolean;
-  /** A raster layer of these style layers of its source (restyled ones too), its tiles `size` pixels, draped on the
-   * ground (`raster`) */
-  drape(layers: StyleLayer[], size: number): RasterLayer;
   /** A message to every worker of its pool */
   broadcast(message: Parameters<BasemapWorkers['broadcast']>[0]): void;
   /** A work asked of the worker of the vector tile `vz/vx/vy` */

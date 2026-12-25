@@ -7,7 +7,7 @@
 
 use crate::city::extrusion::{self, Block};
 use glam::DVec2;
-use isard_graphic_engine::scene::pieces::{BUCKETS, Piece};
+use isard_graphic_engine::scene::pieces::Piece;
 use isard_graphic_engine::scene::polylines::{Polylines, lines_of};
 use isard_graphic_engine::scene::shapes::{self, Polygons, Vertex};
 use isard_graphic_engine::scene::{bounds, points};
@@ -22,49 +22,6 @@ pub struct TilePiece {
     pub piece: Piece,
     /// Diamond angles in Mercator (`pieces::diamond`, y towards the south)
     pub bends: [f32; 2],
-}
-
-/// Per sublayer, each bucket's pieces (first, count)
-pub type Buckets = Vec<[(u32, u32); 4]>;
-
-/// The bucket of a piece of `parts` parts: the first that allows them
-fn bucket_of(parts: u32) -> usize {
-    BUCKETS.iter().position(|&b| parts <= b).unwrap_or(BUCKETS.len() - 1)
-}
-
-/// A tile's line pieces laid out by bucket within each sublayer's range (`ranges`: first, end), each bucket in its
-/// pieces' order; `parts` the parts each piece is drawn in over the relief (missing: the most). The pieces, and each
-/// sublayer's buckets: each bucket drawn with the vertices of its parts alone
-#[must_use]
-pub fn sorted_by_parts(pieces: &[TilePiece], parts: &[u32], ranges: &[(u32, u32)]) -> (Vec<TilePiece>, Buckets) {
-    let mut out = pieces.to_vec();
-    let mut buckets = Vec::with_capacity(ranges.len());
-
-    for &(first, end) in ranges {
-        let (first, end) = (first as usize, (end as usize).min(pieces.len()));
-        let mut table = [(first as u32, 0u32); 4];
-
-        if first < end {
-            let mut by_bucket: [Vec<TilePiece>; 4] = Default::default();
-
-            for (k, piece) in pieces[first..end].iter().enumerate() {
-                let p = parts.get(first + k).copied().unwrap_or(BUCKETS[3]);
-
-                by_bucket[bucket_of(p)].push(*piece);
-            }
-
-            let mut at = first;
-
-            for (b, list) in by_bucket.iter().enumerate() {
-                table[b] = (at as u32, list.len() as u32);
-                out[at..at + list.len()].copy_from_slice(list);
-                at += list.len();
-            }
-        }
-        buckets.push(table);
-    }
-
-    (out, buckets)
 }
 
 /// Fill geometry of a tile: the polygons of every sublayer, one after the other
@@ -119,6 +76,30 @@ pub struct TileMesh {
     pub min: DVec2,
     /// Upper corner
     pub max: DVec2,
+    /// Per sublayer, the box of its fills' points (west, north, east, south: Mercator; `NOWHERE` without any): a page
+    /// of the ground it does not reach draws nothing of it
+    pub fill_boxes: Vec<[f64; 4]>,
+    /// Per sublayer, the box of its lines' points, the same
+    pub line_boxes: Vec<[f64; 4]>,
+}
+
+/// The box of no point: it reaches nowhere
+pub const NOWHERE: [f64; 4] = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+
+/// The box of `points` (`NOWHERE` without any)
+fn box_of(points: &[DVec2]) -> [f64; 4] {
+    bounds(points).map_or(NOWHERE, |(min, max)| [min.x, min.y, max.x, max.y])
+}
+
+/// The box of the points `starts[part.start]..starts[part.end]` (a sublayer's lines, each from its first point)
+fn part_box(points: &[DVec2], starts: &[u32], part: &Range<usize>) -> [f64; 4] {
+    let at = |k: usize| {
+        starts
+            .get(k)
+            .map_or(points.len(), |&start| (start as usize).min(points.len()))
+    };
+
+    box_of(points.get(at(part.start)..at(part.end)).unwrap_or_default())
 }
 
 impl TileMesh {
@@ -316,6 +297,29 @@ pub fn tessellate(fills: &TileFills, lines: &TileLines, prism: bool) -> TileMesh
     let (pieces, line_table, line_ranges) = line_mesh(lines, (min + max) / 2.0);
     let polygon_count = fills.polygons.polygon_start.len().saturating_sub(1);
     let fill_parts = parts(fills.start, polygon_count);
+    let line_parts = parts(lines.start, lines.lines.start.len().saturating_sub(1));
+    // A polygon's first point, through its first ring's
+    let polygon_points: Vec<u32> = fills
+        .polygons
+        .polygon_start
+        .iter()
+        .map(|&ring| {
+            fills
+                .polygons
+                .ring_start
+                .get(ring as usize)
+                .copied()
+                .unwrap_or(u32::MAX)
+        })
+        .collect();
+    let fill_boxes = fill_parts
+        .iter()
+        .map(|part| part_box(fills.polygons.points, &polygon_points, part))
+        .collect();
+    let line_boxes = line_parts
+        .iter()
+        .map(|part| part_box(&line_points, lines.lines.start, part))
+        .collect();
     let (vertices, indices, fill_ranges) = fill_mesh(&fills.polygons, fills.feature, &fill_parts, fills.raised, prism);
     let (blocks, block_indices, block_ranges) = block_mesh(
         &fills.polygons,
@@ -340,37 +344,13 @@ pub fn tessellate(fills: &TileFills, lines: &TileLines, prism: bool) -> TileMesh
         block_ranges,
         min,
         max,
+        fill_boxes,
+        line_boxes,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    /// A piece told by its first coordinate
-    fn piece_at(x: f32) -> TilePiece {
-        TilePiece {
-            piece: Piece {
-                from: [x, 0.0],
-                to: [x, 1.0],
-                fractions: [0.0, 1.0],
-                edge: 0,
-            },
-            bends: [0.0; 2],
-        }
-    }
-
-    #[test]
-    fn each_sublayers_pieces_are_laid_out_by_bucket_in_their_order() {
-        let pieces: Vec<TilePiece> = (0..7).map(|i| piece_at(i as f32)).collect();
-        // Sublayer 0: pieces 0 to 3; sublayer 1: 4 to 6
-        let parts = [1, 5, 1, 2, 3, 1, 8];
-        let (out, buckets) = sorted_by_parts(&pieces, &parts, &[(0, 4), (4, 7)]);
-        let order: Vec<f32> = out.iter().map(|p| p.piece.from[0]).collect();
-
-        assert_eq!(order, vec![0.0, 2.0, 3.0, 1.0, 5.0, 4.0, 6.0]);
-        assert_eq!(buckets[0], [(0, 2), (2, 1), (3, 0), (3, 1)]);
-        assert_eq!(buckets[1], [(4, 1), (5, 0), (5, 1), (6, 1)]);
-    }
-
     use super::*;
 
     #[test]
@@ -380,6 +360,22 @@ mod tests {
         assert_eq!(parts(&[0, 9, 3, 3], 4), vec![0..4, 4..4, 4..4]);
         assert_eq!(parts(&[], 3), Vec::<Range<usize>>::new());
         assert_eq!(parts(&[0], 3), Vec::<Range<usize>>::new());
+    }
+
+    #[test]
+    fn each_sublayer_has_the_box_of_its_own_points() {
+        let points = [
+            DVec2::new(0.1, 0.1),
+            DVec2::new(0.2, 0.3),
+            DVec2::new(0.6, 0.7),
+            DVec2::new(0.9, 0.8),
+        ];
+        // Three sublayers: the first two points, none, the last two
+        assert_eq!(part_box(&points, &[0, 2, 4], &(0..1)), [0.1, 0.1, 0.2, 0.3]);
+        assert_eq!(part_box(&points, &[0, 2, 4], &(1..1)), NOWHERE);
+        assert_eq!(part_box(&points, &[0, 2, 4], &(1..2)), [0.6, 0.7, 0.9, 0.8]);
+        // Starts past the points: clamped
+        assert_eq!(part_box(&points, &[0, 9], &(0..1)), [0.1, 0.1, 0.9, 0.8]);
     }
 
     #[test]

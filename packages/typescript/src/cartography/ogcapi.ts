@@ -23,8 +23,9 @@ export type OgcSource =
 
 /**
  * A MapLibre style's source from an OGC API - Tiles tileset (`ogcTiles`), of the kind its metadata says: a vector
- * tileset a `{ type: 'vector', … }` source, a map tileset a `{ type: 'raster', tileSize, … }` one, drawn under the
- * vector layers into the same images (`tiles.raster()`). In a style's `sources`, given to `map.vectorTiles({ style })`.
+ * tileset a `{ type: 'vector', … }` source, a map tileset a `{ type: 'raster', tileSize, … }` one, drawn by the
+ * style's `raster` layers as raster layers of the map under its vector layer (`tiles.vectors()`). In a style's
+ * `sources`, given to `map.vectorTiles({ style })`.
  * `tileSize`: a map tileset's tiles' side in pixels (default 256, OGC API - Tiles' WebMercatorQuad). A vector tileset
  * in another tile matrix set (`tileMatrixSet`, a CRS built into isard: Lambert-93, UTM, the polar grids…) is redrawn as
  * Web Mercator tiles by the map's workers; a map tileset in another one is `ogcMapTiles`'

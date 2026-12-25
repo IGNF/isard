@@ -9,12 +9,10 @@
 //! engine beside the domain's layer: these buffers, with what the picking reads of it and the parts not yet ported.
 //!
 //! A frame draws sublayer after sublayer, each over every tile in view, so that the style's order holds across the
-//! tiles: a translucent line sublayer takes one stencil reference for all its tiles, a fill sublayer in relief one
-//! shadow volume.
+//! tiles: a translucent line sublayer takes one stencil reference for all its tiles.
 
 use super::draw::{Blocks, DrawList, Material, Pass, Passes, Span};
 use super::material::Point;
-use crate::scene::pieces::{BUCKETS, PARTS_STRIDE, RELIEF_SEGMENTS};
 use crate::scene::{bounds, points};
 use glam::DVec2;
 use isard_data::style::layer::{Kind, LayerAtZoom, LayerRule};
@@ -26,13 +24,27 @@ pub const SLOT: u64 = isard_rhi::memory::UNIFORM_SLOT as u64;
 /// How far the glow of a lit line spreads past its width at night (CSS pixels)
 const LIT_LINE_GLOW_PX: f64 = 10.0;
 
-/// The passes of the vector tiles' lists: their blocks', their lines' and circles' picking and their flat fills' ids,
-/// their glow's lights
-const TILE_PASSES: Passes = Passes::NONE
+/// The passes of the vector tiles' list in the frame: their blocks', their lines' and circles' picking, their glow's
+/// lights
+pub const TILE_PASSES: Passes = Passes::NONE
     .with(Pass::Color)
     .with(Pass::Depth)
     .with(Pass::Lights)
     .with(Pass::Pick);
+
+/// Where a list of a layer's draws is drawn: the frame (its circles, its blocks, its lit lines' glow, and its lines for
+/// the picking alone), or a page of the ground (its fills and lines, off the frame: `draping`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Into {
+    /// The frame's passes (`TILE_PASSES`)
+    Frame,
+    /// A page of the ground, off the frame; its sublayers' slots come after those of `first` sublayers (the slots
+    /// of the zoom the page is drawn at: `draping::tile_zoom`)
+    Page {
+        /// Sublayers whose slots come before the page's
+        first: u32,
+    },
+}
 
 /// A vector tile as its task made it, ready to upload: its buffers as bytes, each sublayer's range of them (first,
 /// end), checked against the buffers' lengths
@@ -67,6 +79,10 @@ pub struct ReadyTile<'a> {
     pub min: DVec2,
     /// Their north-east corner
     pub max: DVec2,
+    /// Per sublayer, the box of its fills (two corners, Mercator; inverted without any); empty: not known
+    pub fill_boxes: Vec<[DVec2; 2]>,
+    /// Per sublayer, the box of its lines, the same
+    pub line_boxes: Vec<[DVec2; 2]>,
 }
 
 impl ReadyTile<'_> {
@@ -109,6 +125,19 @@ pub struct UploadedTile {
     pub points: Buffer,
     /// Per sublayer, its circles
     pub circle_ranges: Vec<(u32, u32)>,
+    /// Per sublayer, the box of its fills (two corners, Mercator; inverted without any); empty: not known
+    pub fill_boxes: Vec<[DVec2; 2]>,
+    /// Per sublayer, the box of its lines, the same
+    pub line_boxes: Vec<[DVec2; 2]>,
+}
+
+/// Whether sublayer `s` reaches into `within` (two corners) by its box among `boxes`; a sublayer with no box known
+/// reaches everywhere
+fn reaches(boxes: &[[DVec2; 2]], s: usize, within: Option<(DVec2, DVec2)>) -> bool {
+    match (boxes.get(s), within) {
+        (Some([low, high]), Some((min, max))) => low.cmple(max).all() && high.cmpge(min).all(),
+        _ => true,
+    }
 }
 
 impl UploadedTile {
@@ -146,22 +175,15 @@ impl UploadedTile {
             block_ranges: ready.block_ranges.clone(),
             points: gpu.buffer(BufferUse::Vertices, bytemuck::cast_slice(&circles)),
             circle_ranges: ready.circle_ranges.clone(),
+            fill_boxes: ready.fill_boxes.clone(),
+            line_boxes: ready.line_boxes.clone(),
         })
     }
 
-    /// Its fills' vertices (as bytes) and triangles uploaded again (made again with their prisms), their ranges
-    pub fn upload_fills(&mut self, gpu: &dyn Gpu, (vertices, indices): (&[u8], &[u32]), ranges: Vec<[(u32, u32); 2]>) {
-        self.fill_vertices = gpu.buffer(BufferUse::Vertices, vertices);
-        self.fill_indices = gpu.buffer(BufferUse::Indices, bytemuck::cast_slice(indices));
-        self.fill_ranges = ranges;
-    }
-
-    /// The fill ranges of sublayer `s`: its top cap, and the rest of its prism `in_relief`
+    /// The fill range of sublayer `s`: its triangles
     #[must_use]
-    pub fn sublayer_fills(&self, s: usize, in_relief: bool) -> [(u32, u32); 2] {
-        self.fill_ranges
-            .get(s)
-            .map_or([(0, 0); 2], |&[top, rest]| [top, if in_relief { rest } else { (0, 0) }])
+    pub fn sublayer_fills(&self, s: usize) -> (u32, u32) {
+        self.fill_ranges.get(s).map_or((0, 0), |&[top, _]| top)
     }
 
     /// What its buffers hold on the GPU (bytes)
@@ -189,16 +211,8 @@ pub struct TileFrame {
     pub zoom: f64,
     /// Its center (Mercator)
     pub center: DVec2,
-    /// The screen's size (CSS pixels)
-    pub size: (f64, f64),
     /// Device pixels per CSS pixel
     pub pixel_ratio: f64,
-    /// The view's inverse matrix, from clip space back to the world
-    pub inverse: [f32; 16],
-    /// Over the relief
-    pub relief: bool,
-    /// The relief's ground depth is there to read
-    pub ground_depth: bool,
     /// The icon atlas's size (texels), (0, 0) for none
     pub atlas: (u32, u32),
     /// How dark the night is, 0 by day
@@ -207,13 +221,12 @@ pub struct TileFrame {
     pub pattern: [f32; 4],
 }
 
-/// `rule` at `zoom`, shown only if its layer is (`shown`) and its kind is not draped (`flat_draped`: its fills and
-/// lines draped on the relief by a raster layer in their place)
+/// `rule` at `zoom`, shown only if its layer is (`shown`)
 #[must_use]
-pub fn sublayer_at(rule: &LayerRule, zoom: f64, (shown, flat_draped): (bool, bool)) -> LayerAtZoom {
+pub fn sublayer_at(rule: &LayerRule, zoom: f64, shown: bool) -> LayerAtZoom {
     let mut at = rule.at(zoom);
 
-    at.shows &= shown && !(flat_draped && matches!(rule.kind, Kind::Fill | Kind::Line));
+    at.shows &= shown;
 
     at
 }
@@ -237,10 +250,6 @@ struct FillSlot {
     pattern: [f32; 4],
     zoom: [f32; 4],
     translate: [f32; 4],
-    inverse: [f32; 16],
-    screen: [f32; 4],
-    /// Its layer of the pixels' colors over the relief, -1 for none
-    pixels: [f32; 4],
 }
 
 /// The bytes of a slot holding `value`
@@ -255,18 +264,19 @@ pub fn slot<T: bytemuck::Pod>(value: &T) -> [u8; SLOT as usize] {
 }
 
 /// The two slots of sublayer `at` at `frame`: what it draws, then its fills' outlines (as lines of the sublayer) or a
-/// lit line sublayer's glow at night. `translate`: its translation on the ground (Mercator); `pixels`: its layer of
-/// the pixels' colors over the relief; `blocks`: a raised sublayer's slot (the buildings' uniforms)
+/// lit line sublayer's glow at night. `translate`: its translation on the ground (Mercator); `blocks`: a raised
+/// sublayer's slot (the buildings' uniforms)
 #[must_use]
 pub fn own_slots(
     at: &LayerAtZoom,
     frame: &TileFrame,
-    (translate, pixels): (DVec2, Option<usize>),
+    translate: DVec2,
     blocks: impl FnOnce() -> [u8; SLOT as usize],
 ) -> [[u8; SLOT as usize]; 2] {
     let whole = frame.zoom.floor();
     let atlas = [frame.atlas.0 as f32, frame.atlas.1 as f32];
-    let segments = if frame.relief { RELIEF_SEGMENTS } else { 1 } as f32;
+    // A piece is drawn in one part: the lines are in the ground's pages, flat
+    let segments = 1.0;
     let (tx, ty) = (translate.x as f32, translate.y as f32);
     let line = LineSlot {
         dash: at.dash,
@@ -283,21 +293,8 @@ pub fn own_slots(
                 center_hi: [xh, yh],
                 center_lo: [xl, yl],
                 pattern: frame.pattern,
-                zoom: [
-                    whole as f32,
-                    (frame.zoom - whole) as f32,
-                    f32::from(u8::from(frame.relief)),
-                    f32::from(u8::from(frame.ground_depth)),
-                ],
+                zoom: [whole as f32, (frame.zoom - whole) as f32, 0.0, 0.0],
                 translate: [tx, ty, atlas[0], atlas[1]],
-                inverse: frame.inverse,
-                screen: [
-                    (frame.size.0 * frame.pixel_ratio) as f32,
-                    (frame.size.1 * frame.pixel_ratio) as f32,
-                    0.0,
-                    0.0,
-                ],
-                pixels: [pixels.map_or(-1.0, |k| k as f32), 0.0, 0.0, 0.0],
             })
         }
         // Facing the screen, no extra radius
@@ -343,13 +340,17 @@ impl SublayerSlots {
     }
 
     /// Room for `sublayers`: larger buffers (twice as large as needed) when they have none (the groups binding them
-    /// made again by the backend: they bind the buffers')
-    pub fn reserve(&mut self, gpu: &dyn Gpu, sublayers: usize) {
-        if sublayers > self.capacity {
+    /// made again by the backend: they bind the buffers'). Whether they were made again, empty: to write whole
+    pub fn reserve(&mut self, gpu: &dyn Gpu, sublayers: usize) -> bool {
+        let grows = sublayers > self.capacity;
+
+        if grows {
             self.capacity = 2 * sublayers;
             self.features = gpu.uniforms(self.capacity as u64 * SLOT);
             self.own = gpu.uniforms(2 * self.capacity as u64 * SLOT);
         }
+
+        grows
     }
 
     /// The layer's group (3) at slot `slot` of what the sublayers draw, binding `bound` besides
@@ -368,15 +369,25 @@ pub struct DrawnTile<'a> {
     pub uploaded: &'a UploadedTile,
     /// In view this frame: its fills, its lines, its blocks
     pub shown: (bool, bool, bool),
-    /// Over the relief, its pieces sorted by their parts: each sublayer's four buckets (start, count)
-    pub buckets: Option<&'a [[(u32, u32); 4]]>,
+    /// The extent its fills and lines are drawn for (a page of the ground's, with a margin for the lines' widths): a
+    /// sublayer with nothing of the tile in it is left out. None: all of them
+    pub within: Option<(DVec2, DVec2)>,
 }
 
 impl DrawnTile<'_> {
-    /// The pieces of sublayer `s` (first, end) if it has some and the tile's lines are in view
+    /// The pieces of sublayer `s` (first, end) if it has some and the tile's lines are in view, within the extent
+    /// drawn unless the sublayer is `moved` (a translation: its box is not where it shows)
     #[must_use]
-    fn lines_shown(&self, s: usize) -> Option<(u32, u32)> {
-        shown_range(&self.uploaded.line_ranges, s, self.shown.1)
+    fn lines_shown(&self, s: usize, moved: bool) -> Option<(u32, u32)> {
+        let reached = moved || reaches(&self.uploaded.line_boxes, s, self.within);
+
+        shown_range(&self.uploaded.line_ranges, s, self.shown.1 && reached)
+    }
+
+    /// Whether its fills of sublayer `s` are in view, within the extent drawn unless the sublayer is `moved`
+    #[must_use]
+    fn fills_shown(&self, s: usize, moved: bool) -> bool {
+        self.shown.0 && (moved || reaches(&self.uploaded.fill_boxes, s, self.within))
     }
 
     /// The points of sublayer `s` (first, end) if it has some and the tile's lines are in view
@@ -391,28 +402,11 @@ impl DrawnTile<'_> {
         shown_range(&self.uploaded.block_ranges, s, self.shown.2)
     }
 
-    /// The spans of its pieces of sublayer `s` in view: over the relief, sorted by their parts, each bucket with the
-    /// vertices of its parts, told by the first vertex (`lines.wgsl`'s `PARTS_STRIDE`); else all with the vertices of
-    /// the most parts
-    fn line_spans(&self, s: usize, relief: bool) -> impl Iterator<Item = Span> + use<> {
-        let segments = if relief { RELIEF_SEGMENTS } else { 1 };
-        let shown = self.lines_shown(s);
-        let buckets = self
-            .buckets
-            .and_then(|b| b.get(s).copied())
-            .filter(|_| relief && shown.is_some());
-        let whole = shown
-            .filter(|_| buckets.is_none())
-            .map(|range| Span::instances(range, (0, 2 * (segments + 1))));
-        let sorted = buckets.into_iter().flat_map(|buckets| {
-            BUCKETS.iter().zip(buckets).map(|(&parts, (start, count))| {
-                let first = parts * PARTS_STRIDE;
-
-                Span::instances((start, start + count), (first, first + 2 * (parts + 1)))
-            })
-        });
-
-        whole.into_iter().chain(sorted)
+    /// The span of its pieces of sublayer `s` in view, each drawn in one part
+    fn line_spans(&self, s: usize, moved: bool) -> impl Iterator<Item = Span> + use<> {
+        self.lines_shown(s, moved)
+            .map(|range| Span::instances(range, (0, 4)))
+            .into_iter()
     }
 }
 
@@ -421,18 +415,33 @@ fn shown_range(ranges: &[(u32, u32)], s: usize, shown: bool) -> Option<(u32, u32
     ranges.get(s).copied().filter(|&(first, end)| shown && end > first)
 }
 
-/// A layer's draw list of the frame into `list`, and per sublayer its two parts among the draws into `parts`: per
-/// sublayer shown (`shows`: shown, translucent), a draw per tile with something of it in view, in the tiles' order:
-/// its fills, lines, circles or blocks, then its fills' outlines or its lit lines' glow. A draw's bindings are its
-/// slot of the sublayers' (`SublayerSlots::group`): the sublayer's own (`2 s`), or its outlines' or glow's (`2 s + 1`)
+/// A layer's draw list into `list`, and per sublayer its two parts among the draws into `parts`: per sublayer shown
+/// (`shows`: shown, translucent), a draw per tile with something of it in view, in the tiles' order. `into` a page of
+/// the ground: its fills, then their outlines, and its lines. `into` the frame: its circles and its blocks, its lit
+/// lines' glow, and its lines for the picking pass alone (the ground's pages show them and the fills). A draw's
+/// bindings are its slot of the sublayers' (`SublayerSlots::group`): the sublayer's own (`2 s`), or its outlines' or
+/// glow's (`2 s + 1`), in a page after the slots of `Into::Page`'s `first` sublayers
 pub fn list_draws<'a>(
     (list, parts): (&mut DrawList, &mut Vec<[Range<usize>; 2]>),
     (at, shows): (&[LayerAtZoom], &[(bool, bool)]),
     tiles: &(impl Iterator<Item = DrawnTile<'a>> + Clone),
-    relief: bool,
+    into: Into,
 ) {
-    list.clear(TILE_PASSES);
+    list.clear(match into {
+        Into::Frame => TILE_PASSES,
+        Into::Page { .. } => Passes::NONE.with(Pass::Offscreen),
+    });
     parts.clear();
+
+    let first = match into {
+        Into::Frame => 0,
+        Into::Page { first } => first,
+    };
+
+    let layers = at;
+    // In a page, the sublayers past `s` whose fills went into sublayer `s`'s draws (`fill_run`)
+    let mut merged_until = 0;
+
     for (s, at) in at.iter().enumerate() {
         // Each part of a sublayer its own runs: its stencil prepared anew (`DrawList::split`)
         list.split();
@@ -443,28 +452,34 @@ pub fn list_draws<'a>(
             .get(s)
             .filter(|&&(shows, _)| shows)
             .map(|&(_, translucent)| translucent);
-        let (own, outline) = (Handle(2 * s as u32), Handle(2 * s as u32 + 1));
+        let slot = 2 * (first + s as u32);
+        let (own, outline) = (Handle(slot), Handle(slot + 1));
+        let moved = at.translate.map(f32::to_bits) != [0.0_f32.to_bits(); 2];
         let lines = |list: &mut DrawList, material, slot| {
             for tile in tiles.clone() {
-                list.push_spans(material, (Handle(tile.node), slot), tile.line_spans(s, relief));
+                list.push_spans(material, (Handle(tile.node), slot), tile.line_spans(s, moved));
             }
         };
 
-        match (at.kind, translucency) {
-            (_, None) => {}
-            (Kind::Fill, Some(_)) => {
-                let material = Material::TileFills { volume: relief };
-
-                for tile in tiles.clone().filter(|t| t.shown.0) {
-                    list.push(
-                        material,
-                        (Handle(tile.node), own),
-                        &tile.uploaded.sublayer_fills(s, relief),
-                    );
-                }
+        match (at.kind, translucency, into) {
+            (_, None, _) | (Kind::Fill, _, Into::Frame) | (Kind::Circle | Kind::Extrusion, _, Into::Page { .. }) => {}
+            // Drawn with the first sublayer's draws, its slot the same
+            (Kind::Fill, Some(_), Into::Page { .. }) if s < merged_until => {}
+            // With the fills of the sublayers after it drawn with the same slots, a draw a tile for all of them where
+            // their triangles follow each other (fills are cut to their tile: no tile's covers another's)
+            (Kind::Fill, Some(_), Into::Page { .. }) => {
+                merged_until = fill_run((layers, shows), tiles, s);
+                push_fills(
+                    list,
+                    (Material::TileFills { under: at.under }, own),
+                    tiles,
+                    s..merged_until,
+                    moved,
+                );
             }
-            (Kind::Line, Some(translucent)) => lines(list, Material::TileLines { translucent }, own),
-            (Kind::Circle, Some(_)) => {
+            (Kind::Line, Some(translucent), Into::Page { .. }) => lines(list, Material::TileLines { translucent }, own),
+            (Kind::Line, Some(_), Into::Frame) => lines(list, Material::TilePickedLines, own),
+            (Kind::Circle, Some(_), Into::Frame) => {
                 for tile in tiles.clone() {
                     if let Some(range) = tile.circles_shown(s) {
                         list.push_spans(
@@ -475,7 +490,7 @@ pub fn list_draws<'a>(
                     }
                 }
             }
-            (Kind::Extrusion, Some(translucent)) => {
+            (Kind::Extrusion, Some(translucent), Into::Frame) => {
                 let material = Material::Blocks {
                     translucent,
                     source: Blocks::Tiles,
@@ -493,14 +508,89 @@ pub fn list_draws<'a>(
 
         list.split();
 
-        match (at.kind, translucency) {
+        match (at.kind, translucency, into) {
             // Its outlines (`fill-outline-color`), as lines of the sublayer
-            (Kind::Fill, Some(translucent)) => lines(list, Material::TileLines { translucent }, outline),
-            (Kind::Line, Some(_)) if at.lit => lines(list, Material::TileGlow, outline),
+            (Kind::Fill, Some(translucent), Into::Page { .. }) => {
+                lines(list, Material::TileLines { translucent }, outline);
+            }
+            (Kind::Line, Some(_), Into::Frame) if at.lit => lines(list, Material::TileGlow, outline),
             _ => {}
         }
         parts.push([start..middle, middle..list.count()]);
     }
+    // In the frame, the passes its draws take alone: a style of fills and lines, all in the ground's pages, is drawn
+    // by the picking pass alone, not walked for the frame's colors
+    if into == Into::Frame {
+        list.passes = [Pass::Color, Pass::Depth, Pass::Lights, Pass::Pick]
+            .into_iter()
+            .filter(|&pass| list.runs().any(|(material, _)| material.passes().has(pass)))
+            .fold(Passes::NONE, Passes::with);
+    }
+}
+
+/// The fills of sublayers `run` (drawn with the first's slot `own`), a draw a tile where their triangles follow each
+/// other
+fn push_fills<'a>(
+    list: &mut DrawList,
+    (material, own): (Material, Handle),
+    tiles: &(impl Iterator<Item = DrawnTile<'a>> + Clone),
+    run: Range<usize>,
+    moved: bool,
+) {
+    for tile in tiles.clone() {
+        let mut span: Option<(u32, u32)> = None;
+
+        for k in run.clone() {
+            let range = tile.uploaded.sublayer_fills(k);
+
+            if range.1 <= range.0 || !tile.fills_shown(k, moved) {
+                continue;
+            }
+            span = match span {
+                Some((first, end)) if end == range.0 => Some((first, range.1)),
+                Some(done) => {
+                    list.push(material, (Handle(tile.node), own), &[done]);
+                    Some(range)
+                }
+                None => Some(range),
+            };
+        }
+        if let Some(done) = span {
+            list.push(material, (Handle(tile.node), own), &[done]);
+        }
+    }
+}
+
+/// The end of the run of fill sublayers from `s` drawn into a page with sublayer `s`'s slots: shown, at the same
+/// opacity, over the raster layers' features or not alike (`under`), none moved (`own_slots`: a fill's slot is then the
+/// frame's alone, its feature slot its opacity's), and none but the last with outlines in a tile (drawn after its
+/// fills, under the next sublayer's)
+fn fill_run<'a>(
+    (at, shows): (&[LayerAtZoom], &[(bool, bool)]),
+    tiles: &(impl Iterator<Item = DrawnTile<'a>> + Clone),
+    s: usize,
+) -> usize {
+    let still = [0.0_f32.to_bits(); 2];
+    let same = |k: usize| {
+        at[k].kind == Kind::Fill
+            && shows.get(k).is_some_and(|&(shows, _)| shows)
+            && at[k].under == at[s].under
+            && at[k].opacity.to_bits() == at[s].opacity.to_bits()
+            && at[k].translate.map(f32::to_bits) == still
+    };
+    let outlined = |k: usize| tiles.clone().any(|tile| tile.lines_shown(k, false).is_some());
+
+    if !same(s) {
+        return s + 1;
+    }
+
+    let mut end = s + 1;
+
+    while end < at.len() && same(end) && !outlined(end - 1) {
+        end += 1;
+    }
+
+    end
 }
 
 #[cfg(test)]
@@ -524,7 +614,27 @@ mod tests {
             circle_ranges: Vec::new(),
             min,
             max,
+            fill_boxes: Vec::new(),
+            line_boxes: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_sublayer_reaches_a_page_by_its_box_alone() {
+        let boxes = [
+            [DVec2::new(0.1, 0.1), DVec2::new(0.2, 0.2)],
+            // No point: inverted
+            [DVec2::INFINITY, DVec2::NEG_INFINITY],
+        ];
+        let page = Some((DVec2::new(0.15, 0.15), DVec2::new(0.5, 0.5)));
+        let away = Some((DVec2::new(0.3, 0.3), DVec2::new(0.5, 0.5)));
+
+        assert!(reaches(&boxes, 0, page));
+        assert!(!reaches(&boxes, 0, away));
+        assert!(!reaches(&boxes, 1, page));
+        // No extent asked, or no box known (a tile made without them): everything
+        assert!(reaches(&boxes, 0, None));
+        assert!(reaches(&[], 0, away));
     }
 
     #[test]

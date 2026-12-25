@@ -18,7 +18,7 @@ m = Map(
 m.module("isard").set_allowed_origins(["https://cdn.jsdelivr.net", "https://data.geopf.fr"])
 
 plan = m.vector_tiles(style=f"{ASSETS}styles/standard.json")
-plan.raster()
+plan.vectors()
 plan.labels()
 # Off the network: refused
 m.add_raster(url="https://tile.openstreetmap.org/{z}/{x}/{y}.png", opacity=0.5)

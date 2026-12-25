@@ -679,8 +679,15 @@ impl Renderer {
         );
 
         for (node, view) in nodes.iter().zip(views.iter()) {
+            // An off-frame list's own view (a page of the ground, seen from above), else the node's
+            let own_view = node
+                .parts
+                .iter()
+                .filter(|part| part.pass == isard_graphic_engine::renderer::draw::Pass::Offscreen)
+                .flat_map(|part| &part.lists)
+                .find_map(|l| l.resources.offscreen_view(l.list));
             let views = NodeViews {
-                view,
+                view: own_view.unwrap_or(view),
                 picks: &picks,
                 copies: &copies,
             };

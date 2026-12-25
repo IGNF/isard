@@ -84,11 +84,9 @@ fn vertex_bent(b: Bent) -> BentOut {
   out.position = HIDDEN;
   // Moved along the ground by its translation (Mercator, `line.joins.zw`)
   let piece = b.piece + line.joins.zwzw;
-  // A tile's pieces sorted by their parts over the relief (`VectorLayer::sort_pieces`): a bucket of up to `bucket` parts
-  // drawn `bucket * PARTS_STRIDE` on, its vertices that many; else the sublayer's segments
-  let bucket = b.index / PARTS_STRIDE;
-  let index = b.index % PARTS_STRIDE;
-  let segments = select(i32(line.params.x), i32(bucket), bucket > 0u);
+  // A piece is drawn in one part, flat: over the relief the lines are in the ground's pages
+  let index = b.index;
+  let segments = i32(line.params.x);
   let p = Piece(index, piece, b.fractions, b.line);
   let lift = vec2<f32>(0.0);
   let entry = textureLoad(line_table, table_texel(p.line), 0).xy;
@@ -116,8 +114,8 @@ fn vertex_bent(b: Bent) -> BentOut {
   let perspective = clamp(view.eye.w / max(0.5 * (c0.w + c1.w), 1e-6), 0.0, 8.0);
   // How near the camera the piece is (the glow narrower far away)
   let near = min(perspective, 1.0);
-  // Widened by the glow (`params.z`, narrower far away) or the picking's slop
-  let width = feature_size(f, 0u) * pixel_ratio() * perspective + line.params.z * near + select(0.0, PICK_SLOP, picking());
+  // Widened by the glow (`params.z`, narrower far away); the picking pass as wide as the frame (`features/lines.wgsl`)
+  let width = feature_size(f, 0u) * pixel_ratio() * perspective + line.params.z * near;
   var color = feature_color(f, 0u);
 
   color.a *= layer_opacity();
@@ -243,7 +241,13 @@ fn fragment_bent(in: BentOut) -> @location(0) vec4<f32> {
   let blur = in.extra.x;
   var alpha = select(clamp(half - d + 0.5, 0.0, 1.0), clamp((half - d + 0.5) / blur, 0.0, 1.0), blur > 1.0);
 
-  alpha *= dashed(in.at.z, w);
+  // A dash has the caps of its line (0 butt, 1 round, 2 square): half a width past each end, round ones less
+  // towards the line's edges
+  let across = in.at.x / max(in.shape.x, 1e-3);
+  let cap = i32(line.params.y);
+  let reach = select(select(0.0, 0.5, cap == 2), sqrt(max(0.25 - across * across, 0.0)), cap == 1);
+
+  alpha *= dashed(in.at.z, w, reach);
 
   if (alpha <= 0.0) {
     discard;
@@ -261,7 +265,7 @@ fn fragment_bent(in: BentOut) -> @location(0) vec4<f32> {
   return vec4<f32>(in.color.rgb, in.color.a * alpha);
 }
 
-// The picking pass: the feature's color where the line (widened) covers the pixel, its joins round
+// The picking pass: the feature's color where the line covers the pixel, its joins round
 @fragment
 fn fragment_pick_bent(in: BentOut) -> @location(0) vec4<f32> {
   let half = in.shape.x * 0.5;

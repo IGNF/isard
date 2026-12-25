@@ -103,8 +103,8 @@ pub struct Navigation {
     /// given back at the next frame and read by `camera`, so that a camera set at each frame (`follow`) is the same
     /// again once nothing is in the way
     held: Option<(f64, f64)>,
-    /// Camera of the last frame and when it last changed (ms)
-    last_camera: [u64; 5],
+    /// Camera of the last frame (None before the first): the first one seen is where the camera starts, not a move
+    last_camera: Option<[u64; 5]>,
     /// When it last moved (ms): still until it first moves
     moved_at: f64,
     /// The flight under way (`fly`), advanced at each frame (`advance_flight`)
@@ -198,7 +198,7 @@ impl Default for Navigation {
             control: Control::App,
             collisions: Collisions::default(),
             held: None,
-            last_camera: [0; 5],
+            last_camera: None,
             told_camera: None,
             moved_at: f64::NEG_INFINITY,
             flight: None,
@@ -654,10 +654,10 @@ impl Navigation {
     pub fn moving(&mut self, now: f64) -> bool {
         let key = key_of(&self.camera);
 
-        if key != self.last_camera {
-            self.last_camera = key;
+        if self.last_camera.is_some_and(|last| last != key) {
             self.moved_at = now;
         }
+        self.last_camera = Some(key);
 
         now - self.moved_at < MOVING_MS
     }
@@ -706,7 +706,7 @@ impl Navigation {
         if let Control::User { base } = &mut self.control {
             // Moved by the user (or finer relief under a camera they moved): the eye stays, the orbited point comes
             // down to the ground under the center, nothing moves on screen
-            let still = key_of(&self.camera) == self.last_camera;
+            let still = self.last_camera == Some(key_of(&self.camera));
             let base = *base.get_or_insert((self.camera.center, self.camera.zoom, self.camera.elevation));
 
             (self.camera.center, self.camera.zoom, self.camera.elevation) = base;
@@ -723,7 +723,7 @@ impl Navigation {
             self.camera.settle_elevation(h);
 
             if still {
-                self.last_camera = key_of(&self.camera);
+                self.last_camera = Some(key_of(&self.camera));
             }
         } else {
             // Set by the application: its center holds, the camera rises and sinks with the ground
@@ -902,5 +902,20 @@ mod tests {
 
         nav.follow_relief(&Flat, &mut Floor, false);
         assert!((nav.camera.elevation - 30.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_camera_it_starts_with_is_not_a_move() {
+        let mut nav = navigation();
+
+        // A clock that does not go on (a frozen page) must not keep the camera moving from its first frame
+        assert!(!nav.moving(5.0));
+        assert!(!nav.moving(5.0));
+
+        nav.camera.bearing = 30.0;
+
+        assert!(nav.moving(6.0));
+        assert!(nav.moving(6.0 + MOVING_MS - 1.0));
+        assert!(!nav.moving(6.0 + MOVING_MS));
     }
 }

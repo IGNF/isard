@@ -82,11 +82,11 @@ pub enum Material {
         /// Whose blocks they are: a pipeline each
         source: Blocks,
     },
-    /// A vector style's polygons on the ground (`scene::shapes::Vertex`, through its indices): flat, or over the relief
-    /// a shadow volume (`volume`: its prisms counted in the stencil, then the ground colored where they are)
+    /// A vector style's polygons on the ground (`scene::shapes::Vertex`, through its indices), flat: into the ground's
+    /// pages (`draping`); `under` what the page holds already (its raster layers), not over it
     TileFills {
-        /// Over the relief
-        volume: bool,
+        /// Under what the page holds
+        under: bool,
     },
     /// A vector style's lines (`cartography::vector_tiles::TilePiece` instances, bent along the relief), or a fill
     /// sublayer's outlines; `translucent`, each pixel blended once
@@ -94,6 +94,9 @@ pub enum Material {
         /// Blended once a pixel
         translucent: bool,
     },
+    /// A vector style's lines in the picking pass alone: the ground's pages show them (`draping`), the frame draws
+    /// them for the feature under the pointer
+    TilePickedLines,
     /// A lit street's glow at night (its lines' pieces, added in the lights' pass)
     TileGlow,
     /// A vector style's circles (`renderer::material::Point` instances), facing the screen
@@ -203,24 +206,6 @@ pub enum Material {
     /// A raster layer drawn into a page of the ground composed off the frame (`draping`): its tile fading in over its
     /// stand-in, its saturation and opacity, over the layers before it; over the page
     ComposePage,
-    /// A vector layer's ground under each pixel over the relief, off the frame into its image of the canvas's size
-    /// (`TargetFormat::GroundPoints`), its depth written: over the screen
-    VectorGround,
-    /// A vector tile's box drawing its pixels' colors over the relief off the frame, into its varied fill sublayer's
-    /// layer of the pixels' colors (`TargetFormat::Colors`): its part (`material::PixelPart`)
-    VectorPixels {
-        /// Marking its pixels, coloring them, or the box holding the eye
-        part: material::PixelPart,
-    },
-    /// A fill layer's feature under each pixel over the relief, off the frame (`Pass::Offscreen`) into the layer's image
-    /// at the canvas's size (`TargetFormat::Ids`) its draws over the relief then read: over the screen
-    FillFeatures,
-    /// The parts each piece of lines is drawn in over the relief, off the frame (`Pass::Offscreen`) into a target of a
-    /// number a texel (`TargetFormat::Ids`, `renderer::parts`): a line layer's pieces, or a vector tile's (`tiles`)
-    LineParts {
-        /// A vector tile's pieces (`Shader::VectorLines`), else a line layer's
-        tiles: bool,
-    },
     /// The same off the frame (`Pass::Offscreen`), into the layer's own target at the frame's size, single-sampled (in
     /// the frame's pass, its samples blended each of their pixels again), hidden where the scene's depth is nearer
     SplatsAlone,
@@ -259,15 +244,9 @@ pub enum Material {
     /// A volume layer's prisms (the city volumes' `VolumeVertex`, indexed): stood between their features' floors and
     /// ceilings, translucent, hidden by what stands before them
     Volumes,
-    /// A fill layer's triangles (`scene::shapes::Vertex`, indexed): on flat ground as they are; over the relief
-    /// (`volume`) a shadow volume, its prisms' faces counted behind the ground then the ground colored where they
-    /// count; `varied`, each pixel's color from its feature read where it lies (a backend's pass before the frame's)
-    Fills {
-        /// Over the relief
-        volume: bool,
-        /// Each pixel's feature read
-        varied: bool,
-    },
+    /// A fill layer's triangles (`scene::shapes::Vertex`, indexed), as they are: into the frame on flat ground, into
+    /// the ground's composed pages over the relief (`draping`)
+    Fills,
 }
 
 /// Whose blocks a `Material::Blocks` draws: each its own shader and groups, so its own pipelines
@@ -292,13 +271,7 @@ impl Material {
                 .with(Pass::Depth)
                 .with(Pass::Lights)
                 .with(Pass::Pick),
-            // A fill layer's features' ids the effects read: over the relief from each pixel's feature only
-            Self::TileFills { volume: true }
-            | Self::Fills {
-                volume: true,
-                varied: false,
-            }
-            | Self::Network { halo: true }
+            Self::Network { halo: true }
             | Self::Flow
             | Self::Symbols { .. }
             | Self::Models {
@@ -326,23 +299,22 @@ impl Material {
             | Self::Outline { .. }
             | Self::HeatLay => Passes::NONE.with(Pass::Color),
             Self::SplatsAlone
-            | Self::FillFeatures
-            | Self::LineParts { .. }
             | Self::NetworkHeat
             | Self::HeatBlur
             | Self::DepthCopy
             | Self::ViewshedCompare
-            | Self::VectorGround
-            | Self::VectorPixels { .. }
             | Self::RasterMask { .. }
             | Self::RasterReprojection
             | Self::ComposePage => Passes::NONE.with(Pass::Offscreen),
-            Self::TileFills { volume: false }
-            | Self::TileLines { .. }
-            | Self::TileCircles
+            // Into the ground's composed pages (`draping`): a vector style's always, a fill or line layer's over the
+            // relief, into the frame on flat ground
+            // A line layer's lines on the ground and a fill layer's fills the same
+            Self::TileFills { .. } | Self::TileLines { .. } | Self::Fills | Self::Lines { lifted: false, .. } => {
+                Passes::NONE.with(Pass::Color).with(Pass::Pick).with(Pass::Offscreen)
+            }
+            Self::TileCircles
             | Self::Circles
-            | Self::Lines { .. }
-            | Self::Fills { .. }
+            | Self::Lines { lifted: true, .. }
             | Self::Volumes
             | Self::Network { halo: false }
             | Self::Points { lit: false } => Passes::NONE.with(Pass::Color).with(Pass::Pick),
@@ -356,7 +328,8 @@ impl Material {
                 part: material::ModelPart::Lit,
                 ..
             } => Passes::NONE.with(Pass::Lights),
-            Self::Models {
+            Self::TilePickedLines
+            | Self::Models {
                 part: material::ModelPart::All,
                 ..
             }
@@ -728,22 +701,6 @@ pub enum Bindings<'a> {
         /// scales, the ramp (its sampler the backend's)
         network: Group<'a>,
     },
-    /// A vector layer's ground under each pixel (`Material::VectorGround`): its uniforms and the relief's ground from the
-    /// camera, at 1
-    VectorGround {
-        /// Its uniforms (binding 0), the relief's ground depth (binding 1)
-        points: Group<'a>,
-    },
-    /// A vector tile's box drawing its pixels' colors (`Material::VectorPixels`): its anchor at 1, its sublayer's slot of
-    /// its features at 2, its group of the pass at 3
-    VectorPixels {
-        /// Its anchor over the ground (`overlay`)
-        overlay: Group<'a>,
-        /// The tile's features (its sublayer's slot: the offset)
-        features: Group<'a>,
-        /// Its uniforms, the ground points, its triangles and each square's range of them
-        pixels: Group<'a>,
-    },
     /// A network's heat map blurred or laid (`Material::HeatBlur`, `Material::HeatLay`): over the screen, its group at 0
     Heat {
         /// The pass's slot of uniforms (binding 0, its offset the slot's), the source map (binding 2; the sampler at 1
@@ -766,9 +723,7 @@ pub enum Bindings<'a> {
     },
     /// A fill layer's draw (`Material::Fills`)
     Fills {
-        /// The layer's uniforms, the relief's ground from the camera (its depth in a color), each pixel's feature,
-        /// its squares' prism heights, its triangles and each square's range of them (empty slots: the backend's
-        /// empty images)
+        /// The layer's uniforms
         fills: Group<'a>,
         /// Its features' tables
         features: Group<'a>,
@@ -854,12 +809,7 @@ impl<'a> Bindings<'a> {
             | Bindings::Custom { group, .. } => {
                 vec![group]
             }
-            Bindings::VectorPixels {
-                overlay,
-                features,
-                pixels,
-            } => vec![overlay, features, pixels],
-            Bindings::Points { points } | Bindings::VectorGround { points } => vec![points],
+            Bindings::Points { points } => vec![points],
             Bindings::Edl { edl } => vec![edl],
             Bindings::Volumes {
                 overlay,
@@ -895,6 +845,15 @@ pub trait Resources {
     /// The targets the `Pass::Offscreen` draws of `list` (one of its lists) go into (`Material::offscreen`); None: it
     /// draws none. A layer drawing off the frame in several passes gives a list each, each its target
     fn offscreen(&self, list: &DrawList) -> Option<graph::Target<'_>> {
+        let _ = list;
+
+        None
+    }
+
+    /// The uniforms of the view (`renderer::view::ViewUniforms`, written by the layer) the `Pass::Offscreen` draws of
+    /// `list` are drawn from, in place of the frame's camera's: a page's own view of the ground from above. None: the
+    /// camera's
+    fn offscreen_view(&self, list: &DrawList) -> Option<&isard_rhi::memory::Buffer> {
         let _ = list;
 
         None

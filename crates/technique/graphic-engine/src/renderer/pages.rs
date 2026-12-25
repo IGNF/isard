@@ -12,6 +12,7 @@
 use glam::{DVec2, DVec3};
 use isard_rhi::memory::{ArrayFormat, Gpu, Image, TargetFormat};
 use std::collections::VecDeque;
+use std::rc::Rc;
 
 /// What a layer over the ground reads of a tiled source's pool (the relief under it, a raster draped on it): the pool,
 /// the deepest level the source loads, and its opacity and saturation as a draped raster shows them
@@ -53,7 +54,7 @@ pub struct Page {
 /// A texture array of fixed slots in the GPU's memory, a tile a slot, the slots free, and the changes of what they
 /// hold for their readers
 pub struct Pool {
-    image: Image,
+    image: Rc<Image>,
     side: u32,
     pages: Vec<Option<Page>>,
     free: Vec<u16>,
@@ -94,7 +95,7 @@ impl Pool {
         let generation = next_generation();
 
         Self {
-            image,
+            image: Rc::new(image),
             side,
             pages: vec![None; slots],
             free: (0..slots as u16).rev().collect(),
@@ -108,6 +109,13 @@ impl Pool {
     #[must_use]
     pub fn image(&self) -> &Image {
         &self.image
+    }
+
+    /// The texture array, held by who draws into its slots off the frame after the pool's owner (a vector layer into
+    /// the ground's composed pages)
+    #[must_use]
+    pub fn shared_image(&self) -> Rc<Image> {
+        self.image.clone()
     }
 
     /// The side of its slots, in texels

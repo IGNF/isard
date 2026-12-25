@@ -282,7 +282,7 @@ export class GeoMap extends GeoMapApi {
       this,
       () => this.quality.workers,
     );
-    this.basemaps = new BasemapLayers(this, workerUrl, options.basemapTileSize);
+    this.basemaps = new BasemapLayers(this, workerUrl);
     this.container = container;
     this.canvas = createCanvas();
     this.glyphsUrl = options.glyphs;
@@ -919,22 +919,14 @@ export class GeoMap extends GeoMapApi {
     return handles;
   }
 
-  /** @internal `setTerrain`: its COGs read by the page's workers, its credits kept, the layers on the relief told */
+  /** @internal `setTerrain`: its COGs read by the page's workers, its credits kept */
   protected sendTerrain(terrain: boolean | TerrainModel | TerrainOptions | undefined): void {
     const t = terrainSettings(terrain);
     const credits = this.engine.setTerrain(t?.options, [], t?.cogs ?? []);
 
     this.settings.terrain = t && { ...t, attributions: credits };
-    this.layers.forEach((layer) => {
-      layer.reliefChanged();
-    });
     this.credits.changed();
     this.requestRender();
-  }
-
-  /** @internal Whether a relief is under the basemap: the fills of vector tiles drawn as geometry need their prisms */
-  get hasRelief(): boolean {
-    return this.settings.terrain !== undefined;
   }
 
   /** @internal The credits of the raster layers (the basemap first) and of the relief in use, each once */
@@ -1329,9 +1321,9 @@ export class GeoMap extends GeoMapApi {
   }
 
   /**
-   * Vector tiles with a MapLibre style (OpenFreeMap's Positron by default): `tiles.raster(…)` draws its fills and lines
-   * (or a subset) as a raster layer, `tiles.vectors(…)` as geometry, `tiles.labels(…)` its labels.
-   * `setBasemap('osm-positron')` draws the basemap with a raster layer and the labels.
+   * Vector tiles with a MapLibre style (OpenFreeMap's Positron by default): `tiles.vectors(…)` draws its fills, lines and
+   * buildings (or a subset), `tiles.labels(…)` its labels.
+   * `setBasemap('osm-positron')` draws the basemap with a vector layer and the labels.
    */
   vectorTiles(options: VectorTilesOptions = {}): VectorTiles {
     const tiles = new VectorTiles(this, {
@@ -1345,9 +1337,14 @@ export class GeoMap extends GeoMapApi {
     return tiles;
   }
 
-  /** @internal Places a layer another object of the map made (`VectorTiles.vectors`), under `before` if given */
-  placeLayer<L extends Layer>(layer: L, before?: Layer): L {
-    return this.place(layer, before);
+  /** @internal Places a layer another object of the map made (`VectorTiles.vectors`), under `before` if given, with its
+   * credits */
+  placeLayer<L extends Layer>(layer: L, before?: Layer, credit?: string): L {
+    const placed = this.place(layer, before);
+
+    this.credit(placed, credit);
+
+    return placed;
   }
 
   /** @internal Forgets a destroyed `VectorTiles` */

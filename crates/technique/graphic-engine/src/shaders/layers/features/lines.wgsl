@@ -27,23 +27,15 @@ struct LineOut {
   @location(3) @interpolate(flat) feature: u32,
 }
 
-// Device pixels a line is widened by in the picking pass: a thin line is easy to hit
-const PICK_SLOP: f32 = 8.0;
-
 // How far (metres) the relief may stray from a part of a piece in relief, between its ends: a piece as straight as its
 // ground in fewer parts than `segments`, one on flat ground (a GPU draws thin triangles of a few pixels at a high cost)
 const PART_TOLERANCE: f32 = 0.25;
 
+// The parts a piece over the relief is drawn in at most (`pieces::RELIEF_SEGMENTS`)
+const RELIEF_SEGMENTS: i32 = 8;
+
 // The point along piece `p` of the strip's vertex pair `k` (0 to `segments`) and the piece's parts: as many as the
 // relief's bend along it asks, at its quarters against the straight line between its ends (n parts stray about n²
-// Vertices a bucket of sorted pieces is drawn past per part it allows (`parts`): more than a piece
-// of `RELIEF_SEGMENTS` parts takes
-const PARTS_STRIDE: u32 = 32u;
-// The parts a piece over the relief is drawn in at most (`lines::RELIEF_SEGMENTS`)
-const RELIEF_SEGMENTS: i32 = 8;
-// Pieces a row of the parts pass's target holds (`parts`)
-const PARTS_ROW: u32 = 1024u;
-
 // times less), at most `segments`; the pairs past them on the same points
 fn strip_point(k: i32, segments: i32, p: Piece) -> vec2<i32> {
   var parts = 1;
@@ -137,7 +129,11 @@ fn line_vertex(p: Piece, lift: vec2<f32>, lifted: bool) -> LineOut {
   if (span.y < 1.0) {
     c1 = piece_clip(p, lift, lifted, span.y);
   }
-  let width = feature_size(f, 0u) * pixel_ratio() + line.params.z + select(0.0, PICK_SLOP, picking());
+  // In a page of the ground (`params.z`), a size of the style at the page's scale (`view.eye.w`: `draping`'s view)
+  let scale = select(1.0, view.eye.w, line.params.z > 0.5);
+  // The picking pass as wide as the frame: a pick at a point answers what is drawn there, a tolerance being the
+  // pick's radius (MapLibre's `queryRenderedFeatures` tests a point against the drawn width)
+  let width = feature_size(f, 0u) * pixel_ratio() * scale;
   var color = feature_color(f, 0u);
 
   color.a *= layer_opacity();
@@ -148,10 +144,8 @@ fn line_vertex(p: Piece, lift: vec2<f32>, lifted: bool) -> LineOut {
 
   // The vertex of the strip: where along the piece (0 to 1), which side, which end (-1 start, 1 end, else 0); both
   // ends pushed out by a half width, one more pixel for the antialiasing: room for the round caps
-  // Sorted by their parts over the relief (`parts`): a bucket of up to `bucket` parts drawn `bucket * PARTS_STRIDE` on
-  let bucket = p.index / PARTS_STRIDE;
-  let index = p.index % PARTS_STRIDE;
-  let point = strip_point(i32(index >> 1u), select(i32(line.params.x), i32(bucket), bucket > 0u), p);
+  let index = p.index;
+  let point = strip_point(i32(index >> 1u), i32(line.params.x), p);
   let segments = point.y;
   let k = point.x;
   let side = f32(index & 1u) * 2.0 - 1.0;
@@ -221,25 +215,36 @@ fn line_distance(at: f32, across: f32, len: f32, half: f32, ends: vec2<f32>) -> 
   return vec3<f32>(d, along, select(0.0, 1.0, cap));
 }
 
-// How much of a dash covers a point `at` line widths along its line, `w` the derivative of `at` (1 without dashes)
-fn dashed(at: f32, w: f32) -> f32 {
-  let dash = line.dash;
+// The share of a pixel, `w` line widths wide at `p` along its line, that lies in a dash from 0 to `length`
+fn dash_cover(p: f32, w: f32, length: f32) -> f32 {
+  return clamp((min(p + 0.5 * w, length) - max(p - 0.5 * w, 0.0)) / w, 0.0, 1.0);
+}
 
-  if (dash.x <= 0.0) {
+// How much of the dashes covers a point `at` line widths along its line, `w` the derivative of `at` (1 without
+// dashes): the share of the pixel they cover, so that dashes shorter than a pixel keep their ink (a smooth step over
+// two pixels at each end left of a thin path's dashes two thirds of it). `reach`: the line widths a dash is drawn past
+// each of its ends, its caps (as a canvas and MapLibre draw a dash's)
+fn dashed(at: f32, w: f32, reach: f32) -> f32 {
+  let dash = line.dash;
+  let period = dash.x + dash.y + dash.z + dash.w;
+
+  if (period <= 0.0) {
     return 1.0;
   }
 
-  let period = dash.x + dash.y + dash.z + dash.w;
-  let p = at - period * floor(at / period);
-  var on = smoothstep(-w, w, dash.x - p) * smoothstep(-w, w, p);
+  // From the start of the first dash with its cap; the next period's first dash reaches back into this one
+  let p = at - period * floor(at / period) + reach;
+  let first = dash.x + 2.0 * reach;
+  var on = dash_cover(p, w, first) + dash_cover(p - period, w, first);
 
   if (dash.z > 0.0) {
     let q = p - dash.x - dash.y;
+    let second = dash.z + 2.0 * reach;
 
-    on = max(on, smoothstep(-w, w, dash.z - q) * smoothstep(-w, w, q));
+    on += dash_cover(q, w, second) + dash_cover(q + period, w, second);
   }
 
-  return on;
+  return min(on, 1.0);
 }
 
 @fragment
@@ -248,7 +253,7 @@ fn fragment(in: LineOut) -> @location(0) vec4<f32> {
   let w = max(fwidth(in.at.z), 1e-4);
   let half = in.shape.x * 0.5;
   let d = line_distance(in.at.y, in.at.x, in.shape.y, half, in.shape.zw).x;
-  let alpha = clamp(half - d + 0.5, 0.0, 1.0) * dashed(in.at.z, w);
+  let alpha = clamp(half - d + 0.5, 0.0, 1.0) * dashed(in.at.z, w, 0.0);
 
   if (alpha <= 0.0) {
     discard;
@@ -257,7 +262,7 @@ fn fragment(in: LineOut) -> @location(0) vec4<f32> {
   return vec4<f32>(in.color.rgb, in.color.a * alpha);
 }
 
-// The picking pass: the feature's color where the line (widened) covers the pixel, dashes or not
+// The picking pass: the feature's color where the line covers the pixel, dashes or not
 @fragment
 fn fragment_pick(in: LineOut) -> @location(0) vec4<f32> {
   let half = in.shape.x * 0.5;
@@ -267,30 +272,4 @@ fn fragment_pick(in: LineOut) -> @location(0) vec4<f32> {
   }
 
   return pick_color(pick_base() + in.feature);
-}
-
-struct PartsOut {
-  @builtin(position) position: vec4<f32>,
-  @location(0) @interpolate(flat) parts: u32,
-}
-
-// The parts pieces of lines are drawn in over the relief (`parts`): each piece a small triangle over its own texel
-// (`PARTS_ROW` a row), the target `rows` high (the draw's first vertex `3 * rows`); the relief alone read (group 1),
-// without a translation
-@vertex
-fn vertex_parts(piece: Piece, @builtin(instance_index) instance: u32) -> PartsOut {
-  let rows = f32(piece.index / 3u);
-  let corner = piece.index % 3u;
-  let p = Piece(0u, piece.piece, piece.fractions, piece.line);
-  let texel = vec2<f32>(f32(instance % PARTS_ROW), f32(instance / PARTS_ROW)) + 0.5;
-  // Around the texel's center, inside it
-  let around = select(select(vec2<f32>(-0.4, -0.4), vec2<f32>(0.8, -0.4), corner == 1u), vec2<f32>(-0.4, 0.8), corner == 2u);
-  let at = (texel + around) / vec2<f32>(f32(PARTS_ROW), rows);
-
-  return PartsOut(vec4<f32>(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0), u32(strip_point(0, RELIEF_SEGMENTS, p).y));
-}
-
-@fragment
-fn fragment_parts(in: PartsOut) -> @location(0) vec4<u32> {
-  return vec4<u32>(in.parts, 0u, 0u, 0u);
 }

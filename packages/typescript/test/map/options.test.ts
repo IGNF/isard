@@ -445,26 +445,6 @@ describe('options', () => {
     expect(() => moon.setMask({ polygons: [] })).not.toThrow();
   });
 
-  test("the vector basemap's tiles are 512 pixels, or the size asked for", async () => {
-    const warn = console.warn;
-
-    // The style is not served here
-    console.warn = () => undefined;
-    try {
-      const { engine: sharp } = await create({ basemap: 'osm-positron' });
-
-      expect(sharp.last('addRaster')?.[6]).toBe(512);
-
-      const { engine: light } = await create({ basemap: 'osm-positron', basemapTileSize: 256 });
-
-      expect(light.last('addRaster')?.[6]).toBe(256);
-      // The styles failed meanwhile
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    } finally {
-      console.warn = warn;
-    }
-  });
-
   test('an unknown basemap throws, before anything is created or removed', async () => {
     await expect(create({ basemap: 'nope' as never })).rejects.toThrow("isard: unknown basemap 'nope'");
 

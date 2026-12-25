@@ -25,6 +25,11 @@ impl VectorLayer {
     )]
     fn set_facades(facades: bool) {}
 
+    /// Its opacity as a whole, from 0 to 1: its fills and lines shown through as one image (what overlaps in it does
+    /// not show through), as a raster layer's; its buildings and circles keep theirs
+    #[api(setting = "opacity", engine = "setVectorLayerOpacity", default = "1")]
+    fn set_opacity(opacity: f32) {}
+
     /// A raster layer draped on its buildings, their roofs by default (see `Drape`); undefined: none. Its 3D buildings'
     /// too
     #[api(setting = "drape", convert = "sendDrape", companion = "setDrape")]
@@ -62,6 +67,9 @@ pub struct VectorsOptions {
     /// The buildings' walls show their windows: glass by day, some lit at night (default false: only the lit ones)
     #[api(option)]
     pub facades: Option<bool>,
+    /// Its opacity as a whole, from 0 to 1 (default 1; `setOpacity`)
+    #[api(option)]
+    pub opacity: Option<f32>,
     /// A raster layer draped on the buildings' roofs (`setDrape`): an ortho on the city; on the 3D buildings too
     #[api(ts = "Drape | undefined", option)]
     pub drape: Page,
@@ -74,15 +82,14 @@ pub struct VectorsOptions {
 }
 
 /// What a vector layer's companions do, written by hand in TypeScript until their slices take them (draping, 3D
-/// Tiles, labels): the raster layer its fills and lines are draped by over the relief at the medium and low qualities,
-/// its 3D buildings, its patterns' places in the icon atlas, the page's side of its tiles' tasks
+/// Tiles, labels): its 3D buildings, its patterns' places in the icon atlas, the page's side of its tiles' tasks
 #[api(host = "VectorLayerCompanions")]
 pub trait VectorLayerCompanionsHost {
     /// Resolves once the style is loaded and sent to the engine; rejected if the style fails
     async fn styled();
-    /// A style layer's property changed: its fills and lines draped again, if they are
+    /// A style layer's property changed
     fn restyled();
-    /// The quality or the relief changed: its fills and lines draped or not, its tiles as far as the quality reaches
+    /// The quality changed: its tiles as far as the quality reaches
     fn refresh();
     /// Its 3D buildings' walls show their windows or not
     fn set_facades(facades: bool);

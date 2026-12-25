@@ -140,9 +140,6 @@ describe('vectors', () => {
       refused: new Set<number>(),
       drawn: undefined as number[] | undefined,
       listeners: new Map<string, () => void>(),
-      quality: 'high' as 'high' | 'medium' | 'low',
-      /** The raster layers made (`addRaster`): their options, their opacity, whether removed */
-      rasters: [] as { options: { size: number }; opacity: number; removed: boolean }[],
     };
     const map = {
       engine,
@@ -154,29 +151,8 @@ describe('vectors', () => {
       dropVectorTiles: () => {},
       getCamera: () => ({ center: [0, 0], zoom: 2, pitch: 0, bearing: 0 }),
       vectorTilesUrl: 'https://t/isard_vector_tiles_bg.wasm',
-      hasRelief: true,
       // How far toward the horizon the tiles go (the map's quality)
       quality: { reach: Number.POSITIVE_INFINITY },
-      getQuality: () => state.quality,
-      addRaster: (options: { size: number }) => {
-        const raster = {
-          options,
-          opacity: 1,
-          removed: false,
-          whenRemoved: [] as (() => void)[],
-          setStyle: ({ opacity }: { opacity: number }) => {
-            raster.opacity = opacity;
-          },
-          redraw: () => {},
-          remove: () => {
-            raster.removed = true;
-          },
-        };
-
-        state.rasters.push(raster);
-
-        return raster;
-      },
       on: (type: string, f: () => void) => {
         state.listeners.set(type, f);
 
@@ -264,13 +240,14 @@ describe('vectors', () => {
     // The engine streams the tiles: levels 0 to 18 (the source stops at 14), as far as the quality reaches
     expect(calls.find(([n]) => n === 'setVectorTileLoading')?.[1]).toEqual([7, 0, 14, Number.POSITIVE_INFINITY]);
 
-    // The engine asks for two tiles, the first urgent
+    // The engine asks for two tiles, the first urgent: the other's request at a lower fetch priority, so that it
+    // never takes a connection before the urgent one
     start(0, 2, 1, 1, true);
     start(1, 2, 2, 1, false);
     await flush();
     expect(asked().map((m) => [...inputTile(m.input), m.priority])).toEqual([
       [2, 1, 1, 'high'],
-      [2, 2, 1, 'auto'],
+      [2, 2, 1, 'low'],
     ]);
 
     const [a, b] = asked();
@@ -339,6 +316,25 @@ describe('vectors', () => {
     tiles.remove();
   });
 
+  test('its opacity as a whole, and a backdrop not picked: sent to the engine, again to an engine made anew', async () => {
+    const { tiles, vector, flush, calls, engine } = harness();
+    const sent = (name: string) => calls.filter(([n]) => n === name).map(([, args]) => args);
+
+    await flush();
+    vector.setOpacity(0.4);
+    vector.setPickable(false);
+    expect(vector.getOpacity()).toBe(0.4);
+    expect(sent('setVectorLayerOpacity').at(-1)).toEqual([7, 0.4]);
+    expect(sent('setVectorLayerPickable')).toEqual([[7, false]]);
+    vector.attach(engine as never);
+    expect(sent('setVectorLayerOpacity').at(-1)).toEqual([7, 0.4]);
+    expect(sent('setVectorLayerPickable')).toEqual([
+      [7, false],
+      [7, false],
+    ]);
+    tiles.remove();
+  });
+
   test('a tile the worker failed to prepare (a trap of its module): told to the engine, which asks for it again', async () => {
     const { tiles, vector, flush, asked, answer, calls, start } = harness();
 
@@ -370,6 +366,27 @@ describe('vectors', () => {
     answer(a?.id ?? 0, { vectors: cut(1) });
     await flush();
     expect(calls.filter(([n]) => n === 'vectorTileArrived' || n === 'vectorTileFailed')).toEqual([]);
+    tiles.remove();
+  });
+
+  test('a task does not wait for the labels its layer is about to bring, nor is dropped once they come', async () => {
+    const { tiles, vector, flush, asked, answer, calls, start } = harness();
+
+    await flush();
+    vector.labelsComing = true;
+    start(0, 2, 1, 1);
+    await flush();
+    // Sent at once: its fills and lines drawn while the labels' sprites load
+    expect(asked().length).toBe(1);
+    // The labels given while it is in flight: its result still handed to the engine, which asks its labels alone
+    vector.setLabels('{}', vector, 'p');
+    vector.labelsComing = false;
+    answer(asked()[0]?.id ?? 0, { vectors: cut(1) });
+    await flush();
+    expect(calls.filter(([n]) => n === 'vectorTileArrived').length).toBe(1);
+    // The labels alone sent to the engine, not the style again (its tiles would be cut again)
+    expect(calls.filter(([n]) => n === 'setVectorTileLayer').length).toBe(1);
+    expect(calls.find(([n]) => n === 'setVectorTileLabelStyle')?.[1]).toEqual([7, '{}']);
     tiles.remove();
   });
 
@@ -486,50 +503,6 @@ describe('vectors', () => {
     expect(vectors(pool.worker(14, 8192, 5250) as unknown as FakeWorker)).toEqual([[16, 32768, 21000]]);
     expect(workers.flatMap(vectors)).toHaveLength(1);
     tiles.remove();
-  });
-
-  test('over the relief at the medium and low qualities, the fills and lines draped by a raster layer', async () => {
-    const { vector, flush, calls, state } = harness();
-    // Shown, and its fills and lines draped (the engine cutting its tiles without them: its tests)
-    const shown = () =>
-      calls
-        .filter(([n]) => n === 'setVectorLayerShown')
-        .at(-1)?.[1]
-        .slice(1);
-
-    await flush();
-    // High: drawn as geometry
-    expect(state.rasters).toHaveLength(0);
-    expect(shown()).toEqual([true, false]);
-
-    // Medium: a raster layer of 512 pixels drapes them, the geometry's fills and lines hidden
-    state.quality = 'medium';
-    vector.qualityChanged();
-    await flush();
-    expect(state.rasters.map((r) => [r.options.size, r.removed])).toEqual([[512, false]]);
-    expect(shown()).toEqual([true, true]);
-
-    // Hidden, then shown with it
-    vector.setVisible(false);
-    expect(state.rasters[0]?.opacity).toBe(0);
-    vector.setVisible(true);
-    expect(state.rasters[0]?.opacity).toBe(1);
-
-    // Low: tiles of 256 pixels, the one before removed
-    state.quality = 'low';
-    vector.qualityChanged();
-    await flush();
-    expect(state.rasters.map((r) => [r.options.size, r.removed])).toEqual([
-      [512, true],
-      [256, false],
-    ]);
-
-    // High again: the geometry back
-    state.quality = 'high';
-    vector.qualityChanged();
-    await flush();
-    expect(state.rasters.every((r) => r.removed)).toBe(true);
-    expect(shown()).toEqual([true, false]);
   });
 });
 

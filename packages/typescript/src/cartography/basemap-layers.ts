@@ -1,6 +1,7 @@
 /** The layers of a map's basemap: a raster or vector basemap (its labels kept on top) and the IGN hillshade, under the
  * other layers. */
 
+import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import type { BasemapName } from '../types.ts';
 import { rasterBasemap } from './basemaps.ts';
@@ -15,17 +16,14 @@ export class BasemapLayers {
   private readonly map: GeoMap;
   /** URL of the vector basemaps' workers */
   private readonly workerUrl: string | URL;
-  /** Texture size of the vector basemap's tiles */
-  private readonly tileSize: number | undefined;
-  private basemap: RasterLayer | undefined;
+  private basemap: Layer | undefined;
   private hillshade: RasterLayer | undefined;
   /** The vector basemap, if any: its tiles' workers and its labels */
   private vector: { tiles: VectorTiles; labels: SymbolLayer } | undefined;
 
-  constructor(map: GeoMap, workerUrl: string | URL, tileSize: number | undefined) {
+  constructor(map: GeoMap, workerUrl: string | URL) {
     this.map = map;
     this.workerUrl = workerUrl;
-    this.tileSize = tileSize;
   }
 
   /** Removes the basemap and the hillshade, then adds the basemap `name` (none for 'none') */
@@ -42,9 +40,16 @@ export class BasemapLayers {
       const tiles = new VectorTiles(map, {
         style: VECTOR_BASEMAPS[name],
         ...(this.workerUrl ? { workerUrl: this.workerUrl } : {}),
+        // A backdrop, as the image of the style it was: its buildings flat in their color
+        flatBuildings: true,
       });
 
-      this.basemap = tiles.raster(this.tileSize ? { size: this.tileSize } : {});
+      // No street glowing at night: the basemap is lit as the ground is
+      const vectors = tiles.vectors({ streets: () => false });
+
+      // A backdrop: the picking answers the application's layers, not the basemap's streets
+      vectors.setPickable(false);
+      this.basemap = vectors;
       this.vector = { tiles, labels: tiles.labels() };
     } else {
       const raster = rasterBasemap(name);

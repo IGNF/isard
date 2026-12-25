@@ -5,7 +5,7 @@
 //! tiles, the native threads through `download_or_read`).
 
 use super::mvt;
-use super::packed::{pack, pack_styles};
+use super::packed::{self, pack, pack_styles};
 use super::prepare::{PreparedTile, prepare_decoded};
 use super::regrid::Regrid;
 use super::source::source_tile;
@@ -21,6 +21,7 @@ use glam::DVec2;
 use isard_map::camera::tiles::key_tile;
 use isard_system::{Clock, Fetch, IntoBytes, Priority};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// What every task of a vector tile layer reads: its style's layers drawn (compiled), its source's tile URL and deepest
 /// level, how its buildings' roofs are made
@@ -52,6 +53,9 @@ pub struct TaskLabels {
     pub glyphs: GlyphRanges,
     /// Points in a building labelled on its roof (the labels hidden behind the buildings)
     pub roofs: bool,
+    /// Whether a labels task has labelled its tile, its fonts' glyphs read: the tiles drawn come with their labels from
+    /// then on. Before, they go without: labelling them would hold them for labels thrown away, their glyphs missing
+    labelled: AtomicBool,
 }
 
 impl TaskStyle {
@@ -105,6 +109,7 @@ impl TaskStyle {
                 style: LabelStyle::from_json(labels).with_sprites(labels.get("sprites").unwrap_or(&Json::Null)),
                 glyphs: GlyphRanges::new(labels.get("glyphs").and_then(Json::as_str).unwrap_or_default()),
                 roofs: matches!(labels.get("roofs"), Some(Json::Bool(true))),
+                labelled: AtomicBool::new(false),
             }),
             regrid: OnceLock::new(),
         })
@@ -316,7 +321,10 @@ pub fn run_labelled(
 
     let at = tile_at(style, task, version, covered)?;
     let drawn = styles::source_layers(&style.style);
-    let labels = style.labels.as_ref();
+    let labels = style
+        .labels
+        .as_ref()
+        .filter(|l| task.labels_alone || l.labelled.load(Ordering::Relaxed));
     let layers = mvt::decode(source, |name| {
         (drawn(name) && !task.labels_alone) || labels.is_some_and(|l| l.style.reads(name))
     })
@@ -332,12 +340,18 @@ pub fn run_labelled(
         prepare_decoded(&style.style, layers, at, style.roofs, task.prism)
     };
 
-    Ok((
-        pack(&tile, &tile_labels, task.with_source.then_some(source)),
-        tile.styled.styles.patterns,
-        tile_labels,
-        missing,
-    ))
+    let mut packed = pack(&tile, &tile_labels, task.with_source.then_some(source));
+
+    // Cut before its layer's labels were known (their style came after the first tiles were asked) or their glyphs
+    // read: if the layer has some by the time it is there, a labels task of its tile brings them
+    if labels.is_none() && !task.labels_alone {
+        packed::labels_later(&mut packed);
+    }
+    if let Some(l) = labels.filter(|_| missing.is_empty()) {
+        l.labelled.store(true, Ordering::Relaxed);
+    }
+
+    Ok((packed, tile.styled.styles.patterns, tile_labels, missing))
 }
 
 /// The tile `task`'s labels are listed on, its source tile evaluated at the task's level, and past the source's
@@ -485,6 +499,25 @@ mod tests {
         task.with_source = false;
         let (words, _) = run((&style, 2), &task, &[], &[]).expect("packed");
         assert_eq!(Packed::read(&words).map(|p| p.source), Ok(None));
+        // Cut under a style without labels: marked so, for a layer given labels before it is there
+        assert_eq!(Packed::read(&words).map(|p| p.labels_later), Ok(true));
+
+        let labelled = TaskStyle::with_labels(&json, "[]", "", false);
+        let labelled = TaskStyle::read(labelled.as_bytes()).expect("a style with labels");
+        let later = |task: &VectorTileTask| {
+            let (words, _) = run((&labelled, 2), task, &[], &[]).expect("packed");
+
+            Packed::read(&words).map(|p| p.labels_later)
+        };
+        let alone = VectorTileTask {
+            labels_alone: true,
+            ..task
+        };
+
+        // Under a style with labels: without them too, until a labels task has read their glyphs
+        assert_eq!(later(&task), Ok(true));
+        assert_eq!(later(&alone), Ok(false));
+        assert_eq!(later(&task), Ok(false));
 
         task.restyle = true;
         let (words, _) = run((&style, 2), &task, &[], &[]).expect("restyled");

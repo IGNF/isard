@@ -35,7 +35,7 @@ export const basicStyle = async (
 };
 
 /** @internal `map.addPmtiles`, `map.addMbtiles`: the file at `options.url` (with `scheme` or not) as the archives
- * module describes it (`archiveLayer`): a raster layer of its images, or vector tiles with their raster layer and
+ * module describes it (`archiveLayer`): a raster layer of its images, or vector tiles with their vector layer and
  * labels */
 export const archiveLayer = async (
   map: GeoMap,
@@ -62,7 +62,8 @@ export const archiveLayer = async (
   const style = options.style ?? styleOf(layer.style);
   const tiles = map.vectorTiles({ style, ...(attribution ? { attribution } : {}) });
 
-  tiles.raster({ ...(opacity === undefined ? {} : { opacity }), ...(before ? { before } : {}) });
+  // A backdrop, as the raster layer of an archive of images: at the archive's opacity as a whole, not picked
+  tiles.vectors({ ...(before ? { before } : {}), ...(opacity === undefined ? {} : { opacity }) }).setPickable(false);
   tiles.labels();
 
   return tiles;

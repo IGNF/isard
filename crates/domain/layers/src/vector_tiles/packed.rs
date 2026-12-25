@@ -25,6 +25,9 @@ pub struct Packed<'a> {
     /// Its features' styles alone, evaluated again under a style changed since the tile was cut (`pack_styles`): its
     /// other arrays empty
     pub restyled: bool,
+    /// Its labels not in it (their glyphs still downloading, or their style not known yet when it was cut): a labels
+    /// task of its tile brings them (`labels_later`)
+    pub labels_later: bool,
     /// Its features' styles (`isard_data::style::TileStyles::to_floats`)
     pub styles: &'a [f32],
     /// Per styled feature, its layer among `layer_names` and its index in that layer (`u32::MAX` and 0: a background)
@@ -65,7 +68,8 @@ pub struct Packed<'a> {
     pub block_indices: &'a [u32],
     /// Per sublayer, the first and end of its blocks' triangles
     pub block_ranges: &'a [u32],
-    /// The extent of its points: min x, min y, max x, max y
+    /// The extent of its points: min x, min y, max x, max y; then the box of each sublayer's fills, four numbers
+    /// each, and of each sublayer's lines, the same (`TileMesh::fill_boxes`, `line_boxes`)
     pub bounds: &'a [f64],
     /// The names of the tile's layers read, one after the other (UTF-8), their lengths in `layer_name_lengths`
     pub layer_names: &'a [u8],
@@ -124,10 +128,15 @@ pub fn pack(tile: &PreparedTile, labels: &TileLabels, source: Option<&[u8]>) -> 
     let name_lengths: Vec<u32> = tile.layer_names.iter().map(|n| n.len() as u32).collect();
     let lines = |names: &[String]| -> String { names.iter().flat_map(|n| [n.as_str(), "\n"]).collect() };
     let (fonts, icons) = (lines(&labels.fonts), lines(&labels.icons));
+    let bounds: Vec<f64> = [mesh.min.x, mesh.min.y, mesh.max.x, mesh.max.y]
+        .into_iter()
+        .chain(mesh.fill_boxes.iter().chain(&mesh.line_boxes).flatten().copied())
+        .collect();
 
     Packed {
         prism: mesh.prism,
         restyled: false,
+        labels_later: false,
         styles: &tile.styled.styles.to_floats(),
         features: &tile.styled.sources(),
         sublayer: &tile.cut.sublayer,
@@ -148,7 +157,7 @@ pub fn pack(tile: &PreparedTile, labels: &TileLabels, source: Option<&[u8]>) -> 
         blocks: bytemuck::cast_slice(&mesh.blocks),
         block_indices: &mesh.block_indices,
         block_ranges: &pairs(&mesh.block_ranges),
-        bounds: &[mesh.min.x, mesh.min.y, mesh.max.x, mesh.max.y],
+        bounds: &bounds,
         layer_names: names.as_bytes(),
         layer_name_lengths: &name_lengths,
         label_layers: &labels.layers,
@@ -166,6 +175,15 @@ pub fn pack(tile: &PreparedTile, labels: &TileLabels, source: Option<&[u8]>) -> 
         source,
     }
     .write()
+}
+
+/// A tile packed by `pack` (`words`) marked as come without its labels, whose glyphs are still downloading or whose
+/// style was not known yet (its sprites still downloading): the tile drawn at once, its labels brought by a labels task
+/// of its tile once they are in (as a tile's fills and lines wait neither for the fonts nor for the icons of its labels)
+pub fn labels_later(words: &mut [u64]) {
+    if let Some(flags) = words.first_mut() {
+        *flags |= 8;
+    }
 }
 
 /// The styles alone of a tile's features (`isard_data::style::TileStyles::to_floats`), evaluated again under a style
@@ -186,6 +204,7 @@ impl<'a> Packed<'a> {
         Self {
             prism: false,
             restyled: false,
+            labels_later: false,
             styles: &[],
             features: &[],
             sublayer: &[],
@@ -272,7 +291,10 @@ impl<'a> Packed<'a> {
         add(self.label_icon_names);
         add(self.source.unwrap_or_default());
 
-        let flags = u64::from(self.prism) | (u64::from(self.source.is_some()) << 1) | (u64::from(self.restyled) << 2);
+        let flags = u64::from(self.prism)
+            | (u64::from(self.source.is_some()) << 1)
+            | (u64::from(self.restyled) << 2)
+            | (u64::from(self.labels_later) << 3);
 
         [vec![flags], lengths, arrays].concat()
     }
@@ -303,6 +325,7 @@ impl<'a> Packed<'a> {
         Ok(Self {
             prism: header[0] & 1 != 0,
             restyled: header[0] & 4 != 0,
+            labels_later: header[0] & 8 != 0,
             styles: numbers(next()?)?,
             features: numbers(next()?)?,
             sublayer: numbers(next()?)?,
@@ -393,6 +416,21 @@ impl<'a> Packed<'a> {
                 self.bounds.get(k + 1).copied().unwrap_or(0.0),
             )
         };
+        // The sublayers' boxes after the extent: their fills' (`set` 0), then their lines' (1); none in a tile packed
+        // without them
+        let sublayers = self.fill_ranges.len() / 4;
+        let boxes = |set: usize| -> Vec<[DVec2; 2]> {
+            let first = 4 + 4 * sublayers * set;
+
+            self.bounds
+                .get(first..first + 4 * sublayers)
+                .unwrap_or_default()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|&[west, north, east, south]| [DVec2::new(west, north), DVec2::new(east, south)])
+                .collect()
+        };
         let clamped = |numbers: &[u32], count: u32| -> Vec<(u32, u32)> {
             ranges::<1>(numbers)
                 .into_iter()
@@ -423,6 +461,8 @@ impl<'a> Packed<'a> {
                 .collect(),
             min: corner(0),
             max: corner(2),
+            fill_boxes: boxes(0),
+            line_boxes: boxes(1),
         })
     }
 
@@ -498,15 +538,40 @@ mod tests {
         assert_eq!(packed.indices, &tile.mesh.indices[..]);
         assert_eq!(packed.fill_ranges.len(), 4 * tile.mesh.fill_ranges.len());
         assert_eq!(
-            packed.bounds,
+            packed.bounds[..4],
             [tile.mesh.min.x, tile.mesh.min.y, tile.mesh.max.x, tile.mesh.max.y]
         );
+        // Then each sublayer's box, of its fills and of its lines: the background's fill is the whole tile's
+        assert_eq!(packed.bounds.len(), 4 + 8 * tile.mesh.fill_ranges.len());
+        assert_eq!(packed.bounds[4..8], tile.mesh.fill_boxes[0]);
+
+        let ready = packed.ready().expect("a tile ready to upload");
+
+        assert_eq!(ready.fill_boxes.len(), tile.mesh.fill_ranges.len());
+        assert_eq!(ready.line_boxes.len(), tile.mesh.fill_ranges.len());
         assert_eq!(packed.layer_names(), Ok(tile.layer_names.clone()));
         assert_eq!(packed.source, Some(&b"mvt"[..]));
         assert_eq!(
             Packed::read(&pack(&tile, &TileLabels::default(), None)).map(|p| p.source),
             Ok(None)
         );
+    }
+
+    #[test]
+    fn a_tile_marked_as_come_without_its_labels_keeps_the_rest() {
+        let tile = prepared();
+        let mut words = pack(&tile, &TileLabels::default(), Some(b"mvt"));
+
+        assert!(!Packed::read(&words).expect("read").labels_later);
+        labels_later(&mut words);
+
+        let packed = Packed::read(&words).expect("read");
+
+        assert!(packed.labels_later);
+        assert!(packed.prism);
+        assert!(!packed.restyled);
+        assert_eq!(packed.source, Some(&b"mvt"[..]));
+        assert_eq!(packed.indices, &tile.mesh.indices[..]);
     }
 
     #[test]

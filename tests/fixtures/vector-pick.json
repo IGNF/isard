@@ -116,11 +116,10 @@
       {
         "point": [440, 200],
         "picked": {
-          "layer": "road_path_pedestrian",
+          "layer": "road_area_pattern",
           "sourceLayer": "transportation",
           "properties": {
-            "subclass": "footway",
-            "surface": "paved",
+            "subclass": "pedestrian",
             "class": "path"
           }
         }
@@ -128,12 +127,15 @@
       {
         "point": [440, 330],
         "picked": {
-          "layer": "road_path_pedestrian",
-          "sourceLayer": "transportation",
+          "layer": "park",
+          "sourceLayer": "park",
           "properties": {
-            "subclass": "footway",
-            "surface": "paved",
-            "class": "path"
+            "name": "Paris, rives de la Seine",
+            "name_int": "Paris, Banks of the Seine",
+            "class": "protected_area",
+            "name:latin": "Paris, rives de la Seine",
+            "name_de": "Paris, rives de la Seine",
+            "name_en": "Paris, Banks of the Seine"
           }
         }
       },

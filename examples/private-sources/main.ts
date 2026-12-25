@@ -39,7 +39,7 @@ const signIn = async () => {
   }
   setRequestHeaders(PRIVATE, { Authorization: authorization });
   shown.tiles = map.vectorTiles({ style: COMMUNES_STYLE, attribution: 'Métropole Nice Côte d’Azur, IGN (beta)' });
-  shown.tiles.raster();
+  shown.tiles.vectors();
   button.textContent = 'Sign out';
   status.textContent = SIGNED_IN;
 };

@@ -71,12 +71,11 @@ fn feature_color(f: u32, k: u32) -> vec4<f32> {
   var c = style_texel(f, 0u);
 
   if (feature_layer.misc.y > 0.5) {
-    // The color follows the zoom: from the first color at the first zoom of the first size to the second color at its
-    // last; at its second when its zooms span more than a level and a half
+    // The color follows the zoom: from the first color at the second zoom of the first size (the tile's level) to
+    // the second color at its third (the next level), held past them
     let z = style_texel(f, 1u);
-    let end = select(z.w, z.y, z.w - z.x > 1.5);
 
-    c = mix(c, style_texel(f, STYLE_TEXELS - 1u), clamp((zoom() - z.x) / max(end - z.x, 1e-6), 0.0, 1.0));
+    c = mix(c, style_texel(f, STYLE_TEXELS - 1u), clamp((zoom() - z.y) / max(z.z - z.y, 1e-6), 0.0, 1.0));
   }
 
   if (feature_layer.ramp.z > 0.5) {

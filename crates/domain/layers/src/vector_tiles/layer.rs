@@ -61,8 +61,6 @@ pub struct VectorTileLayer {
     max_zoom: u8,
     /// How its buildings' roofs are made
     roofs: RoofMode,
-    /// Its fills and lines draped by a raster layer in their place: the tiles cut without their features
-    draped: bool,
     /// Its tiles' labels, if it has some (`with_labels`)
     labels: Option<String>,
 }
@@ -86,7 +84,6 @@ impl VectorTileLayer {
             tiles: tiles.to_owned(),
             max_zoom,
             roofs,
-            draped: false,
             labels: None,
         };
 
@@ -133,16 +130,16 @@ impl VectorTileLayer {
         }
     }
 
-    /// The layer with the labels of `loaded`'s `symbol` layers that `keep` keeps, from its glyphs and its `sprites` as
-    /// the host loaded them (`maplibre_style::sprites::load_sprites`), a label in a building on its roof when `roofs`
+    /// The labels, as `with_labels` takes them, of `loaded`'s `symbol` layers that `keep` keeps, from its glyphs and
+    /// its `sprites` as the host loaded them (`maplibre_style::sprites::load_sprites`), a label in a building on its
+    /// roof when `roofs`
     #[must_use]
-    pub fn with_style_labels(
-        self,
+    pub fn labels_of_style(
         loaded: &LoadedStyle,
         keep: impl Fn(&Json) -> bool,
         sprites: &[Sprite],
         roofs: bool,
-    ) -> Self {
+    ) -> String {
         let layers: Vec<String> = loaded
             .style
             .get("layers")
@@ -158,11 +155,11 @@ impl VectorTileLayer {
             .collect();
         let glyphs = loaded.style.get("glyphs").cloned().unwrap_or(Json::Null);
 
-        self.with_labels(format!(
+        format!(
             r#"{{"glyphs":{glyphs},"roofs":{roofs},"layers":[{}],"sprites":{}}}"#,
             layers.join(","),
             sprites_json(sprites)
-        ))
+        )
     }
 
     /// Its tiles' labels as `with_labels` was given them, None without
@@ -201,40 +198,16 @@ impl VectorTileLayer {
         rules(&self.layers, &self.lit)
     }
 
-    /// The style its tiles are cut under, as broadcast to their tasks (`TaskStyle::to_json`): draped, its fills' and
-    /// lines' features left out (their style layers kept, numbered as before)
+    /// The style its tiles are cut under, as broadcast to their tasks (`TaskStyle::to_json`)
     #[must_use]
     pub fn task_style(&self) -> String {
-        let cut: Vec<Json> = self
-            .layers
-            .iter()
-            .map(|layer| {
-                let kind = layer.get("type").and_then(Json::as_str);
-
-                if self.draped && matches!(kind, Some("fill" | "line")) {
-                    with(layer, "filter", Json::Bool(false))
-                } else {
-                    layer.clone()
-                }
-            })
-            .collect();
-
-        let json = TaskStyle::to_json(&Json::Array(cut).to_string(), &self.tiles, self.max_zoom, self.roofs);
+        let layers = Json::Array(self.layers.clone()).to_string();
+        let json = TaskStyle::to_json(&layers, &self.tiles, self.max_zoom, self.roofs);
 
         match &self.labels {
             Some(labels) => format!(r#"{},"labels":{labels}}}"#, json.strip_suffix('}').unwrap_or(&json)),
             None => json,
         }
-    }
-
-    /// Its fills and lines draped by a raster layer in their place, or drawn as geometry; whether that changed (the
-    /// tiles are then cut again, with their fills and lines or without)
-    pub fn set_draped(&mut self, draped: bool) -> bool {
-        let changed = self.draped != draped;
-
-        self.draped = draped;
-
-        changed
     }
 
     /// Property `name` of `group` of style layer `id` set to `value` (MapLibre's `setPaintProperty`,
@@ -325,6 +298,28 @@ impl VectorTileTasks {
         Ok((rules, replaced))
     }
 
+    /// The labels of its style (`VectorTileLayer::with_labels`), broadcast to its tasks: whether they replaced others
+    /// (its tiles are then cut again). Its first labels, come after its tiles were asked (their sprites loaded
+    /// meanwhile), cut nothing again: the tiles drawn and those in flight stay, a labels task of each brings its
+    /// labels. Nothing before its style is set
+    pub fn set_labels(&mut self, labels: String) -> bool {
+        let Some(layer) = &mut self.layer else {
+            return false;
+        };
+        let replaced = layer.labels.replace(labels).is_some();
+        let former = self.style.0;
+
+        self.broadcast();
+        if !replaced {
+            // Drawn the same under both versions: those in flight under the former one are not restyled once there
+            for asked in self.asked_under.values_mut().filter(|asked| **asked == former) {
+                *asked = self.style.0;
+            }
+        }
+
+        replaced
+    }
+
     /// Property `name` of `group` of style layer `layer` set to `value` (`VectorTileLayer::set_property`), the style
     /// broadcast again unless the change asks of its tiles their rules alone: what it asks of them and the new rules;
     /// None before its style is set
@@ -350,18 +345,6 @@ impl VectorTileTasks {
         Ok(Some((restyle, rules)))
     }
 
-    /// Its fills and lines draped by a raster layer in their place, or drawn as geometry: whether that changed (the
-    /// style is then broadcast again and its tiles must be cut again)
-    pub fn set_draped(&mut self, draped: bool) -> bool {
-        let changed = self.layer.as_mut().is_some_and(|layer| layer.set_draped(draped));
-
-        if changed {
-            self.broadcast();
-        }
-
-        changed
-    }
-
     /// The tiles `nodes` (drawn, or waiting for their upload) restyled at the next dispatch: their features' styles
     /// evaluated again, their geometry kept (those in flight are restyled as they come, `arrived`)
     pub fn restyle(&mut self, nodes: Vec<u32>) {
@@ -371,12 +354,11 @@ impl VectorTileTasks {
     /// Hands `work` (the last frames' work of the layer's streaming) to its tasks: tiles to prepare (the most wanted
     /// first, each with its source tile's bytes unless the layer `holds_source` already), tasks cancelled, tiles let
     /// go (freed here, after the frame that drew them last), then the tiles to restyle (`key`: a node's key in the
-    /// source's tree). Its tiles are cut down to level `deepest`, with prisms for their fills over the relief
-    /// (`prism`). Before its style and its host are known the work stays where it is
+    /// source's tree). Its tiles are cut down to level `deepest`. Before its style and its host are known the work stays where it is
     pub fn dispatch<C>(
         &mut self,
         work: &mut Work<C>,
-        (deepest, prism): (u8, bool),
+        deepest: u8,
         key: impl Fn(u32) -> u64,
         holds_source: impl Fn([u32; 3]) -> bool,
     ) {
@@ -389,7 +371,7 @@ impl VectorTileTasks {
             version,
             key,
             deepest,
-            prism,
+            prism: false,
             with_source: false,
             restyle: false,
             labels_alone: false,
@@ -585,20 +567,6 @@ mod tests {
     }
 
     #[test]
-    fn draped_its_fills_and_lines_are_cut_without_their_features() {
-        let mut layer = layer();
-
-        assert!(!layer.set_draped(false));
-        assert!(layer.set_draped(true));
-        assert!(!layer.set_draped(true));
-
-        let style = TaskStyle::read(layer.task_style().as_bytes()).expect("a style");
-
-        assert_eq!(style.style.layers.len(), 2);
-        assert!(layer.task_style().contains(r#""filter":false"#));
-    }
-
-    #[test]
     fn a_layer_is_checked_when_made() {
         let source = ("t", 14);
 
@@ -654,6 +622,44 @@ mod tests {
     }
 
     #[test]
+    fn a_style_s_first_labels_cut_and_restyle_nothing_again() {
+        let started = Started::default();
+        let mut tasks = VectorTileTasks::default();
+        let key = isard_map::camera::tiles::tile_key(3, 1, 1);
+        let load = |node: u32| Work::<()> {
+            load: vec![isard_graphic_engine::streaming::Load {
+                node,
+                key,
+                urgent: false,
+            }],
+            ..Work::default()
+        };
+
+        // Before its style: nothing to label
+        assert!(!tasks.set_labels("{}".to_owned()));
+
+        tasks.set_host(Box::new(started.clone()));
+        tasks.set_layer(layer()).expect("a style");
+        tasks.dispatch(&mut load(6), 18, |_| key, |_| true);
+        tasks
+            .set_property((Group::Paint, "water", "fill-color"), Json::String("red".to_owned()))
+            .expect("set");
+        tasks.dispatch(&mut load(7), 18, |_| key, |_| true);
+
+        // Its labels come while both are in flight: neither cut again, tile 7 not restyled once there, tile 6 still is
+        // (its paint changed since it was asked)
+        assert!(!tasks.set_labels(r#"{"layers":[]}"#.to_owned()));
+        assert_eq!(tasks.labels(), Some(r#"{"layers":[]}"#));
+        tasks.arrived(7);
+        assert_eq!(tasks.restyle, [0_u32; 0]);
+        tasks.arrived(6);
+        assert_eq!(tasks.restyle, [6]);
+
+        // Other labels: cut again
+        assert!(tasks.set_labels(r#"{"layers":[],"roofs":true}"#.to_owned()));
+    }
+
+    #[test]
     fn a_tile_cut_under_an_older_style_is_restyled_at_the_next_dispatch() {
         let started = Started::default();
         let mut tasks = VectorTileTasks::default();
@@ -668,12 +674,7 @@ mod tests {
             ..Work::default()
         };
         let dispatch = |tasks: &mut VectorTileTasks, work: &mut Work<()>| {
-            tasks.dispatch(
-                work,
-                (18, false),
-                |_| key,
-                |source| source == [14, 33_200 >> 2, 22_550 >> 2],
-            );
+            tasks.dispatch(work, 18, |_| key, |source| source == [14, 33_200 >> 2, 22_550 >> 2]);
         };
 
         // Neither host nor style yet: the work waits
