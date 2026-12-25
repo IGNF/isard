@@ -2,7 +2,6 @@
   "about": "The public surface of the isard package (names, types, members; no documentation), written by scripts/test/public-surface.ts from the sources: never edited by hand. A difference is an API change: run the script again when it is meant, and say it in the CHANGELOG.",
   "subpaths": [
     ".",
-    "./basemap.worker.js",
     "./decoder.worker.js",
     "./element",
     "./formats",
@@ -968,7 +967,6 @@
         "readonly clock": "Clock",
         "readonly coordinateGridsUrl": "string | URL",
         "readonly gridUrl": "string",
-        "readonly vectorTilesUrl": "string",
         "rebuildLayer": "<P = Record<string, unknown>>(old: Layer, spec: LayerSpec<P>) => Layer",
         "removeControl": "(control: Control) => this",
         "removeImage": "(name: string) => void",
@@ -1024,7 +1022,6 @@
         "attributionControl?": "boolean | AttributionOptions | undefined",
         "background?": "string | undefined",
         "basemap?": "Basemap | undefined",
-        "basemapWorkerUrl?": "string | URL | undefined",
         "bearing?": "number",
         "body?": "CelestialBody | undefined",
         "center?": "[ lon: number, lat: number ]",
@@ -2903,7 +2900,6 @@
         "attribution?": "string",
         "flatBuildings?": "boolean",
         "style?": "string | Style",
-        "workerUrl?": "string | URL",
         "workers?": "number"
       },
       "VectorsOptions": {
@@ -3637,7 +3633,6 @@
         "readonly clock": "Clock",
         "readonly coordinateGridsUrl": "string | URL",
         "readonly gridUrl": "string",
-        "readonly vectorTilesUrl": "string",
         "rebuildLayer": "<P = Record<string, unknown>>(old: Layer, spec: LayerSpec<P>) => Layer",
         "removeControl": "(control: Control) => this",
         "removeImage": "(name: string) => void",
@@ -3707,7 +3702,6 @@
         "attributionControl?": "boolean | AttributionOptions | undefined",
         "background?": "string | undefined",
         "basemap?": "Basemap | undefined",
-        "basemapWorkerUrl?": "string | URL | undefined",
         "bearing?": "number",
         "body?": "CelestialBody | undefined",
         "camera?": "Partial<Camera>",
@@ -3997,7 +3991,6 @@
         "onTiles?": "(tiles: VectorTilesHandle) => void",
         "ref?": "Ref<VectorTilesHandle | undefined>",
         "style?": "string | Style",
-        "workerUrl?": "string | URL",
         "workers?": "number"
       },
       "Viewshed": "const: (props: ViewshedOptions) => ReactNode",
