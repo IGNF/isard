@@ -9,28 +9,15 @@
 use crate::engine::Engine;
 use crate::engine::frame::Placing;
 use crate::render::shaders;
-use glam::{DMat4, DVec3, DVec4};
+use glam::DMat4;
 use isard_graphic_engine::shaders::Shader;
-use isard_map::camera::View;
+use isard_map::camera::eyes::{RAY_VERTEX, eye_view, ray_vertices};
 use wasm_bindgen::prelude::*;
 use wgpu::util::DeviceExt as _;
 
 /// Numbers an eye takes in `renderXrTexture`: its viewport (x, y, width, height, device pixels of the
 /// layer), its projection (OpenGL's depth, -1 to 1) and its view (the inverse of its transform), column major
 const EYE_NUMBERS: usize = 4 + 16 + 16;
-/// Numbers a controller's ray takes in `renderXrTexture`: its origin, its end (room metres), whether it ends on the
-/// map's ground
-const RAY_NUMBERS: usize = 3 + 3 + 1;
-/// A ray's width, metres of the room
-const RAY_WIDTH: f64 = 0.004;
-/// The half side of the square a ray marks the ground with, metres of the room
-const MARK_HALF: f64 = 0.05;
-/// A ray's color, its mark's (seen on a light ground and on a dark one)
-const RAY_COLOR: [f32; 4] = [0.55, 0.8, 1.0, 1.0];
-const MARK_COLOR: [f32; 4] = [0.15, 0.55, 1.0, 1.0];
-/// Floats a ray's vertex takes: its clip position, its color
-const RAY_VERTEX: usize = 8;
-
 /// What an immersive session draws with: the pipeline laying an eye's texture into the layer's framebuffer, the eye's
 /// texture (made again at another size), the layer's framebuffer as a texture (made again for another one)
 pub struct Xr {
@@ -262,92 +249,6 @@ impl Xr {
     }
 }
 
-/// The controllers' rays as seen by an eye (its `projection` and `view`, of the room): each a ribbon `RAY_WIDTH` wide
-/// facing the eye, and a square on the ground where it ends on it; vertices in clip space (`RAY_VERTEX` floats each)
-fn ray_vertices((projection, view): (DMat4, DMat4), rays: &[f64]) -> Vec<f32> {
-    let clip = projection * view;
-    let eye = view.inverse().transform_point3(DVec3::ZERO);
-    let mut out = Vec::new();
-    let mut quad = |corners: [DVec3; 4], color: [f32; 4]| {
-        for k in [0, 1, 2, 0, 2, 3] {
-            let p = clip * corners[k].extend(1.0);
-
-            out.extend([p.x as f32, p.y as f32, p.z as f32, p.w as f32]);
-            out.extend(color);
-        }
-    };
-
-    for ray in rays.as_chunks::<RAY_NUMBERS>().0 {
-        let (origin, end) = (DVec3::new(ray[0], ray[1], ray[2]), DVec3::new(ray[3], ray[4], ray[5]));
-        // Across the ray, facing the eye
-        let side = (end - origin).cross(eye - origin).normalize_or_zero() * (RAY_WIDTH / 2.0);
-
-        quad([origin - side, end - side, end + side, origin + side], RAY_COLOR);
-        if ray[6] > 0.0 {
-            let (x, z) = (DVec3::X * MARK_HALF, DVec3::Z * MARK_HALF);
-
-            quad([end - x - z, end + x - z, end + x + z, end - x + z], MARK_COLOR);
-        }
-    }
-
-    out
-}
-/// The map's frame for an eye: `base` (the camera's) seen from the eye's `view` (its pose's inverse) through its
-/// `projection`, the session's space placed by `placement` (longitude, latitude, altitude, scale, heading, lift), the eye
-/// `height` CSS pixels high (the tiles' sizes on screen)
-fn eye_view(base: &View, (projection, view): (DMat4, DMat4), placement: [f64; 6], height: f64) -> View {
-    let [lon, lat, altitude, scale, heading, lift] = placement;
-    // The room's axes to east, north, up: x east, -z north, y up, the north turned by the heading, metres scaled
-    let axes = DMat4::from_cols(DVec4::X, DVec4::Z, DVec4::NEG_Y, DVec4::W);
-    let room = base.enu_matrix(DVec3::new(lon, lat, altitude))
-        * DMat4::from_rotation_z(-heading.to_radians())
-        * DMat4::from_scale(DVec3::splat(scale))
-        * axes
-        * DMat4::from_translation(DVec3::new(0.0, -lift, 0.0));
-    let to_room = room.inverse();
-    let view_proj = projection * view * to_room;
-    let eye = room.transform_point3(view.inverse().transform_point3(DVec3::ZERO));
-    // The projection's near and far planes (metres of the room), in the local frame
-    let units = room.transform_vector3(DVec3::X).length();
-    let (near, far) = (
-        projection.w_axis.z / (projection.z_axis.z - 1.0),
-        projection.w_axis.z / (projection.z_axis.z + 1.0),
-    );
-
-    View {
-        view_proj,
-        inverse: view_proj.inverse(),
-        eye,
-        // The focal length, CSS pixels: a tile's size on screen is its size over its distance times it
-        center_distance: 0.5 * height * projection.y_axis.y,
-        near: near.abs() * units,
-        far: far.abs() * units,
-        orthographic: false,
-        ..base.clone()
-    }
-}
-
-/// The field of view of a controller's ray as the picking sees it (radians): its middle pixel a hair wide
-const RAY_FOV: f64 = 0.02;
-
-/// The map's frame seen along a controller's ray (`ray`: its origin and direction, metres of the room), the session's
-/// space placed by `placement`, through a narrow view of `size` CSS pixels whose middle pixel is the ray: what the
-/// picking draws for it. None for a ray of no direction
-pub(in crate::engine) fn ray_view(base: &View, ray: [f64; 6], placement: [f64; 6], size: (f64, f64)) -> Option<View> {
-    let [ox, oy, oz, dx, dy, dz] = ray;
-    let (origin, direction) = (DVec3::new(ox, oy, oz), DVec3::new(dx, dy, dz).try_normalize()?);
-    // Up the room, or along its forward for a ray straight up or down
-    let up = if direction.y.abs() > 0.99 {
-        DVec3::NEG_Z
-    } else {
-        DVec3::Y
-    };
-    let view = glam::dcamera::rh::view::look_to_mat4(origin, direction, up);
-    let projection = glam::dcamera::rh::proj::opengl::perspective(RAY_FOV, size.0 / size.1.max(1.0), 0.05, 100_000.0);
-
-    Some(eye_view(base, (projection, view), placement, size.1))
-}
-
 /// Where an eye is laid: a view of the session's target, its format, whether the pass clears it first
 struct Target {
     view: wgpu::TextureView,
@@ -417,8 +318,8 @@ impl Engine {
     /// `XRGPUBinding` gives: `width` × `height` device pixels, `layers` layers, of `format`, e.g. `"rgba8unorm"`): each
     /// eye of `eyes` (`EYE_NUMBERS` each: its viewport from the top left, its projection with OpenGL's depth, its view)
     /// into the layer `eye_layers` gives it, the map placed by `placement` (longitude, latitude, altitude, scale,
-    /// heading, lift; see `engine::xr`), the controllers' `rays` over it (`RAY_NUMBERS` each: origin, end, whether on
-    /// the ground). Whether tiles are still loading. Through WebGPU only (its device the binding's)
+    /// heading, lift; see `engine::xr`), the controllers' `rays` over it (`isard_map::camera::eyes::ray_vertices`:
+    /// origin, end, whether on the ground). Whether tiles are still loading. Through WebGPU only (its device the binding's)
     #[wasm_bindgen(js_name = renderXrTexture)]
     #[expect(
         clippy::too_many_arguments,

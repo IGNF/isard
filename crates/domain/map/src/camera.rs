@@ -29,6 +29,7 @@
 //! - `fit`: the camera framing a box on the ground or in space.
 //! - `scale`: the round length a scale bar or a grid's spacing takes.
 //! - `clearance`: the eye kept above the ground.
+//! - `eyes`: the view of an eye of an immersive session, of a controller's ray.
 //! - `tiles`: how a view sees the Web Mercator tiles (`TileMeasure`), what the tiles' streaming traverses with.
 //! - `volumes`: how a view sees the bounding volumes of a 3D Tiles tileset (`StreamedVolumes`), what its streaming
 //!   traverses with.
@@ -37,6 +38,7 @@
 mod clearance;
 mod conic;
 pub mod cube;
+pub mod eyes;
 mod first_person;
 mod fit;
 mod frames;

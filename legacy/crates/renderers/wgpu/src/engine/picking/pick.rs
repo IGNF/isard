@@ -119,7 +119,8 @@ impl Engine {
             f64::from(size.0) / self.pixel_ratio,
             f64::from(size.1) / self.pixel_ratio,
         );
-        let Some(view) = crate::engine::xr::ray_view(&self.map.nav.camera.view(), ray, placement, (width, height))
+        let Some(view) =
+            isard_map::camera::eyes::ray_view(&self.map.nav.camera.view(), ray, placement, (width, height))
         else {
             return 0;
         };
