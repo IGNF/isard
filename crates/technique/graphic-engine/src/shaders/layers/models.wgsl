@@ -31,7 +31,7 @@ struct Vertex {
   @location(1) uv: vec2<f32>,
 }
 
-// An instance (`isard_core::city::models::INSTANCE_FLOATS`): its Mercator offset from the origin and altitude (metres), its model
+// An instance (`crate::renderer::models::INSTANCE_FLOATS`): its Mercator offset from the origin and altitude (metres), its model
 // matrix, what `at.xy` (f32) leaves of the offset, the cosine and sine of its latitude and longitude, its index among
 // the layer's instances (the buffer holds them in another order, by blocks of neighbours)
 struct Instance {
