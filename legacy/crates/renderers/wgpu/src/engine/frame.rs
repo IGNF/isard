@@ -4,7 +4,7 @@
 //! pass.
 
 use super::timing::{self, Part};
-use super::{Engine, Slot, scene};
+use super::{Engine, as_raster, as_raster_mut, scene};
 use crate::layer::{Encode, Frame, Layer};
 use crate::render::layers::raster::RasterLayer;
 use crate::render::layers::raster::SourceCaps;
@@ -202,13 +202,15 @@ impl Engine {
                 .map
                 .layers
                 .iter()
-                .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.wants_scene_depth() || layer.solid()));
+                .any(|(_, slot)| slot.wants_scene_depth() || slot.solid());
 
         // The relief's ground alone, for the fills' patterns over it
         let wants_ground = self.map.terrain.is_some()
-            && self.map.layers.iter().any(
-                |(_, slot)| matches!(slot, Slot::Layer(layer) if layer.wants_ground_depth(self.map.nav.camera.zoom)),
-            );
+            && self
+                .map
+                .layers
+                .iter()
+                .any(|(_, slot)| slot.wants_ground_depth(self.map.nav.camera.zoom));
 
         self.prepare_targets((w, h), (wants_depth, wants_ground));
         self.prepare_depth_copy(view, (now, moving));
@@ -268,7 +270,7 @@ impl Engine {
         self.run_probe();
         // The images the frame copied into the pools, read now
         for (_, slot) in self.map.layers.iter_mut() {
-            if let Slot::Raster(source) = slot {
+            if let Some(source) = as_raster_mut(&mut **slot) {
                 source.release_all();
             }
         }
@@ -342,11 +344,7 @@ impl Engine {
     fn place_labels(
         &mut self,
         map: &Map,
-        layers: &mut isard_engine::map::Layers<
-            dyn Layer,
-            crate::host::Platform,
-            crate::render::layers::raster::caps::Caps,
-        >,
+        layers: &mut isard_engine::map::Layers<dyn Layer>,
         (inputs, placing): (&FrameInputs<'_>, Placing),
     ) {
         use isard_engine::map::LayerSlots as _;
@@ -411,7 +409,7 @@ impl Engine {
     /// The raster layers' masks in the slots their tiles were just copied into
     fn apply_masks(&mut self) {
         for (_, slot) in self.map.layers.iter_mut() {
-            if let Slot::Raster(source) = slot {
+            if let Some(source) = as_raster_mut(&mut **slot) {
                 source.prepare_mask(&self.shared.memory);
             }
         }
@@ -421,7 +419,7 @@ impl Engine {
     /// (`isard_graphic_engine::renderer::pages::slots`), a slot at a time, before anything reads them
     fn encode_masks(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode) {
         for (_, slot) in &self.map.layers {
-            let Slot::Raster(source) = slot else {
+            let Some(source) = as_raster(&**slot) else {
                 continue;
             };
             let caps = source
@@ -659,7 +657,7 @@ impl Engine {
                     self.encode_dispatches(&mut encoder, &encode, parts.as_mut());
                     for step in steps {
                         if let Step::Layer(i) = step
-                            && let Some((id, Slot::Layer(layer))) = self.map.layers.get(*i)
+                            && let Some((id, layer)) = self.map.layers.get(*i)
                         {
                             layer.offscreen(&mut encoder, &encode, &mut timing::PassTimes::new(parts.as_mut(), *id));
                         }
@@ -701,12 +699,7 @@ impl Engine {
                 // What the engine encoded so far submitted (the scene's depth they test against), then the page draws
                 // its custom layers and submits its own work, laid over the frame at their places in the frame's pass
                 Id::PageLayers => {
-                    if self
-                        .map
-                        .layers
-                        .iter()
-                        .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.draws_page()))
-                    {
+                    if self.map.layers.iter().any(|(_, slot)| slot.draws_page()) {
                         let done = std::mem::replace(
                             &mut encoder,
                             self.gpu
@@ -715,10 +708,8 @@ impl Engine {
                         );
 
                         self.gpu.queue.submit([done.finish()]);
-                        for (_, slot) in &self.map.layers {
-                            if let Slot::Layer(layer) = slot {
-                                layer.draw_page((&self.gpu.device, &self.gpu.queue), view);
-                            }
+                        for (_, layer) in &self.map.layers {
+                            layer.draw_page((&self.gpu.device, &self.gpu.queue), view);
                         }
                     }
                 }
@@ -808,7 +799,7 @@ impl Engine {
                     // The raster layers' polar caps over the sphere, in the layers' order
                     if self.backdrop.draws.draws_sphere() {
                         for (_, slot) in &self.map.layers {
-                            if let Slot::Raster(source) = slot
+                            if let Some(source) = as_raster(&**slot)
                                 && let Some(caps) = source.caps()
                             {
                                 let over = caps.drawn.over(self.backdrop.draws.globe_uniforms());
@@ -833,7 +824,7 @@ impl Engine {
                                     crate::layer::encode_list(&mut pass, (list, &self.map.ground), encode);
                                 }
                                 Step::Layer(i) => {
-                                    let Some((id, Slot::Layer(layer))) = self.map.layers.get(*i) else {
+                                    let Some((id, layer)) = self.map.layers.get(*i) else {
                                         continue;
                                     };
 
@@ -870,7 +861,7 @@ impl Engine {
                                 .map(|i| i as usize)
                                 .or_else(|| self.layer_of_list(l.list));
 
-                            if let Some((_, Slot::Layer(layer))) = index.and_then(|i| self.map.layers.get(i)) {
+                            if let Some((_, layer)) = index.and_then(|i| self.map.layers.get(i)) {
                                 self.in_columns(&mut pass, l.layering.columns, |pass| {
                                     layer.encode_lights(pass.render(), &encode, scene.night());
                                 });
@@ -884,7 +875,7 @@ impl Engine {
                         let Step::Layer(i) = step else {
                             continue;
                         };
-                        let Some((id, Slot::Layer(layer))) = self.map.layers.get(*i) else {
+                        let Some((id, layer)) = self.map.layers.get(*i) else {
                             continue;
                         };
 
@@ -1058,8 +1049,8 @@ impl Engine {
                     self.map.ground.list(draw, &isard_map::ground::tiles::ground_view(view)),
                 )),
                 Step::Layer(i) => match self.map.layers.get(i) {
-                    Some((_, Slot::Layer(l))) if l.scene_draws().is_some() => Some(Walked::Layer(i)),
-                    Some((_, Slot::Layer(_))) => Some(Walked::Part(Placeholder::new(i as u32, layer))),
+                    Some((_, l)) if l.scene_draws().is_some() => Some(Walked::Layer(i)),
+                    Some((_, _)) => Some(Walked::Part(Placeholder::new(i as u32, layer))),
                     _ => None,
                 },
             })
@@ -1073,7 +1064,7 @@ impl Engine {
 
         // How a layer is laid in the frame: on the copies of the world, above the shadows, in its columns of the swipe
         let layering = |i: usize| match self.map.layers.get(i) {
-            Some((id, Slot::Layer(layer))) => Layering {
+            Some((id, layer)) => Layering {
                 repeats: layer.repeats(),
                 above_shadows: layer.above_shadows(),
                 columns: swipe_columns(self.swipe.as_ref(), *id, self.pixel_ratio),
@@ -1106,7 +1097,7 @@ impl Engine {
                     let i =
                         isard_graphic_engine::renderer::draw::Resources::backend(p).map_or(usize::MAX, |i| i as usize);
                     let mut lists = match self.map.layers.get(i) {
-                        Some((_, Slot::Layer(layer))) => layer.scene_stages(),
+                        Some((_, layer)) => layer.scene_stages(),
                         _ => Vec::new(),
                     };
 
@@ -1126,7 +1117,7 @@ impl Engine {
                     .map(Into::into)
                     .collect(),
                 Walked::Layer(i) => match self.map.layers.get(*i) {
-                    Some((_, Slot::Layer(layer))) => {
+                    Some((_, layer)) => {
                         let mut lists = layer.scene_stages();
 
                         lists.extend(layer.scene_draws());
@@ -1140,12 +1131,9 @@ impl Engine {
 
     /// The layer whose own list `list` is (`Layer::scene_draws`), by its index
     fn layer_of_list(&self, list: &isard_graphic_engine::renderer::draw::DrawList) -> Option<usize> {
-        self.map.layers.iter().position(|(_, slot)| match slot {
-            Slot::Layer(layer) => {
-                layer.scene_draws().is_some_and(|(own, _)| std::ptr::eq(own, list))
-                    || layer.scene_stages().iter().any(|(own, _)| std::ptr::eq(*own, list))
-            }
-            Slot::Raster(_) => false,
+        self.map.layers.iter().position(|(_, layer)| {
+            layer.scene_draws().is_some_and(|(own, _)| std::ptr::eq(own, list))
+                || layer.scene_stages().iter().any(|(own, _)| std::ptr::eq(*own, list))
         })
     }
 
@@ -1161,10 +1149,7 @@ impl Engine {
             .map
             .layers
             .iter()
-            .filter_map(|(id, slot)| match slot {
-                Slot::Layer(layer) => layer.scene_dispatches().map(|list| (*id, list)),
-                Slot::Raster(_) => None,
-            })
+            .filter_map(|(id, layer)| layer.scene_dispatches().map(|list| (*id, list)))
             .filter(|(_, (list, _))| !list.is_empty())
             .unzip();
         let Some(&first) = ids.first() else {
@@ -1361,7 +1346,7 @@ impl Engine {
         for part in &drawn.parts {
             for &isard_graphic_engine::renderer::graph::Listed { list, resources, .. } in &part.lists {
                 if let Some(i) = resources.backend() {
-                    if let Some((_, Slot::Layer(layer))) = self.map.layers.get(i as usize) {
+                    if let Some((_, layer)) = self.map.layers.get(i as usize) {
                         layer.encode_depth(pass, encode);
                     }
                 } else {
@@ -1406,14 +1391,12 @@ impl Engine {
                 &uncut,
             );
         }
-        for (_, slot) in &self.map.layers {
-            if let Slot::Layer(layer) = slot
-                && match solid {
-                    Solid::All | Solid::Layers => true,
-                    Solid::Floor => layer.carries_ground(),
-                    Solid::Relief => false,
-                }
-            {
+        for (_, layer) in &self.map.layers {
+            if match solid {
+                Solid::All | Solid::Layers => true,
+                Solid::Floor => layer.carries_ground(),
+                Solid::Relief => false,
+            } {
                 layer.encode_depth(pass, encode);
             }
         }
@@ -1549,15 +1532,7 @@ impl isard_engine::map::FrameHooks<dyn Layer, crate::host::Platform, crate::rend
         (self.engine.redraw)();
     }
 
-    fn place_labels(
-        &mut self,
-        map: &Map,
-        layers: &mut isard_engine::map::Layers<
-            dyn Layer,
-            crate::host::Platform,
-            crate::render::layers::raster::caps::Caps,
-        >,
-    ) {
+    fn place_labels(&mut self, map: &Map, layers: &mut isard_engine::map::Layers<dyn Layer>) {
         self.engine.place_labels(map, layers, (self.inputs, self.placing));
     }
 

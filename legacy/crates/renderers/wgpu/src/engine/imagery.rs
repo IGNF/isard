@@ -9,7 +9,6 @@ use crate::engine::Engine;
 use crate::engine::timing::{FrameParts, Part};
 use crate::layer::{Encode, Frame, Layer};
 use crate::render::shared::view::{NO_CLIP, ViewGroup, write_as};
-use isard_engine::map::Slot;
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::SceneImages;
 use isard_graphic_engine::renderer::graph::Drawn;
@@ -66,10 +65,10 @@ fn page_place(place: &str) -> Result<NewPlace, crate::host::Error> {
 impl Engine {
     /// The layers of the map that are a `T`
     fn layers_of<T: 'static>(&self) -> impl Iterator<Item = &T> {
-        self.map.layers.iter().filter_map(|(_, slot)| match slot {
-            Slot::Layer(layer) => (layer.as_ref() as &dyn Any).downcast_ref::<T>(),
-            Slot::Raster(_) => None,
-        })
+        self.map
+            .layers
+            .iter()
+            .filter_map(|(_, layer)| (layer.as_ref() as &dyn Any).downcast_ref::<T>())
     }
 
     /// Whether the camera's depth of the solid scene is read: a panorama with an image, a projector with one
@@ -155,10 +154,7 @@ impl Engine {
         let memory = &self.shared.memory;
         let mut grounds = grounds.into_iter();
 
-        for (_, slot) in self.map.layers.iter_mut() {
-            let Slot::Layer(layer) = slot else {
-                continue;
-            };
+        for (_, layer) in self.map.layers.iter_mut() {
             let layer = layer.as_mut() as &mut dyn Any;
 
             if let Some(set) = layer.downcast_mut::<PanoramaSet>() {
@@ -220,7 +216,7 @@ impl Engine {
         let cameras: Vec<CameraCalibration> = serde_json::from_str(cameras)
             .map_err(|e| crate::host::Error::from(format!("panorama cameras: {e}").as_str()))?;
         let memory = &self.shared.memory;
-        let Some((_, Slot::Layer(layer))) = self.map.layers.iter_mut().find(|(i, _)| *i == id) else {
+        let Some((_, layer)) = self.map.layers.iter_mut().find(|(i, _)| *i == id) else {
             return Ok(());
         };
         let Some(set) = (layer.as_mut() as &mut dyn Any).downcast_mut::<PanoramaSet>() else {
@@ -274,7 +270,7 @@ impl Engine {
     pub fn set_scene_image_place(&mut self, id: u32, place: &str) -> Result<(), crate::host::Error> {
         let place = page_place(place)?;
         let memory = &self.shared.memory;
-        let Some((_, Slot::Layer(layer))) = self.map.layers.iter_mut().find(|(i, _)| *i == id) else {
+        let Some((_, layer)) = self.map.layers.iter_mut().find(|(i, _)| *i == id) else {
             return Ok(());
         };
         let Some(image) = (layer.as_mut() as &mut dyn Any).downcast_mut::<SceneImage>() else {
@@ -340,10 +336,12 @@ impl Engine {
     pub fn set_panorama_image(&mut self, id: u32, index: usize, image: crate::host::GivenImage) {
         let image = crate::host::Image::from(image);
         // The set found in the layers directly, the GPU's memory borrowed beside it
-        let set = self.map.layers.iter_mut().find_map(|(i, slot)| match slot {
-            Slot::Layer(layer) if i == id => (layer.as_mut() as &mut dyn Any).downcast_mut::<PanoramaSet>(),
-            _ => None,
-        });
+        let set = self
+            .map
+            .layers
+            .iter_mut()
+            .filter(|(i, _)| *i == id)
+            .find_map(|(_, layer)| (layer.as_mut() as &mut dyn Any).downcast_mut::<PanoramaSet>());
         let Some(set) = set else {
             image.close();
             return;
@@ -368,7 +366,7 @@ impl Engine {
     /// where its camera does not give it, then from the image's width and height
     fn copy_scene_image(&mut self, id: u32, source: isard_rhi::memory::ImageSource<'_>, size: (u32, u32)) {
         let memory = &self.shared.memory;
-        let Some((_, Slot::Layer(layer))) = self.map.layers.iter_mut().find(|(i, _)| *i == id) else {
+        let Some((_, layer)) = self.map.layers.iter_mut().find(|(i, _)| *i == id) else {
             return;
         };
         let Some(image) = (layer.as_mut() as &mut dyn Any).downcast_mut::<SceneImage>() else {

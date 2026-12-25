@@ -50,6 +50,14 @@ pub trait SourceCaps {
     fn release_all(&mut self);
 }
 
+/// A raster layer among the engine's layers: the map updates it before the others (`Layer::update`, in
+/// `Map::prepare_slots`) and the ground draws its tiles, so it prepares and encodes nothing here
+impl crate::layer::Layer for RasterLayer {
+    fn prepare(&mut self, _frame: &crate::layer::Frame) -> bool {
+        false
+    }
+}
+
 impl SourceCaps for RasterLayer {
     fn set_caps(&mut self, memory: &isard_rhi::wgpu::memory::Memory, tiles: Rc<ground::Grid>) {
         let grid = self.options.grid.clone().filter(|grid| grid.reaches_caps());

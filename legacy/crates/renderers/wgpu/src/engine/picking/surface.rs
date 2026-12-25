@@ -241,9 +241,7 @@ macro_rules! probes {
             probe: $probe,
             now: isard_system::platform::now(),
             redraw: &*$engine.redraw,
-            carries_ground: $engine.map.layers.iter().any(|(_, slot)| {
-                matches!(slot, $crate::engine::Slot::Layer(layer) if layer.carries_ground())
-            }),
+            carries_ground: $engine.map.layers.iter().any(|(_, slot)| slot.carries_ground()),
             tiles_loading: $engine.map.tiles_loading,
         }
     };

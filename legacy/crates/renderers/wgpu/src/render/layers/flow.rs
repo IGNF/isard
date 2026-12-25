@@ -62,10 +62,7 @@ impl Engine {
 
     /// The flow layers that follow the map's clock shown at its `time`
     pub(crate) fn flows_at_map_time(&mut self, time: f64) {
-        for (_, slot) in self.map.layers.iter_mut() {
-            let isard_engine::map::Slot::Layer(layer) = slot else {
-                continue;
-            };
+        for (_, layer) in self.map.layers.iter_mut() {
             let layer: &mut dyn std::any::Any = layer.as_mut();
 
             if let Some(flow) = layer.downcast_mut::<FlowLayer>() {
@@ -76,10 +73,7 @@ impl Engine {
 
     /// The flow layer `id`, or the street wind layer `id`'s (the native application's)
     pub fn flow_mut(&mut self, id: u32) -> Option<&mut FlowLayer> {
-        let Some((_, isard_engine::map::Slot::Layer(layer))) = self.map.layers.iter_mut().find(|(i, _)| *i == id)
-        else {
-            return None;
-        };
+        let (_, layer) = self.map.layers.iter_mut().find(|(i, _)| *i == id)?;
         let layer: &mut dyn std::any::Any = layer.as_mut();
 
         if layer.is::<StreetWindLayer>() {

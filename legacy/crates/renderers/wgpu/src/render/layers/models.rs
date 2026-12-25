@@ -9,7 +9,6 @@ use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 #[cfg(target_arch = "wasm32")]
 use crate::render::layers::prepared_image::prepared_images;
-use isard_engine::map::Slot;
 use isard_graphic_engine::formats::gltf::Mesh;
 use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::renderer::images::{MeshImages, upload_images};
@@ -339,7 +338,7 @@ impl Engine {
         self.map.time = time;
         self.flows_at_map_time(time);
         for (_, slot) in self.map.layers.iter_mut() {
-            let Slot::Layer(layer) = slot else { continue };
+            let layer = slot;
             let layer: &mut dyn std::any::Any = layer.as_mut();
 
             if let Some(models) = layer.downcast_mut::<ModelFileLayer>() {

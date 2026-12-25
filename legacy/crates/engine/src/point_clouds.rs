@@ -13,7 +13,7 @@ use isard_map::map::layer::Layer;
 use isard_rhi::memory::Gpu;
 use std::rc::Rc;
 
-impl<L: Layer + ?Sized, H: RasterHost, C> crate::map::Map<L, H, C> {
+impl<L: Layer + ?Sized, H: RasterHost, C: 'static> crate::map::Map<L, H, C> {
     /// Adds the point cloud of the file at `url` (none: its files set later) over the map's other layers, drawn through
     /// `gpu`, its files' CRS as `crs` resolves them and says of their altitudes, loaded by the map's point cloud tasks
     /// (`redraw` called when something arrives), held as its host holds its layers (`hold`); returns its id. Every backend adds its layers so: wgpu's
@@ -33,7 +33,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> crate::map::Map<L, H, C> {
         let host = Rc::new(crate::layer::EngineHost { redraw: redraw.clone() });
         let layer = PointCloudLayer::new(gpu, url, crs, self.point_cloud_tasks.clone(), host)?;
 
-        Ok(self.layers.add(crate::map::Slot::Layer(hold(layer))))
+        Ok(self.layers.add(hold(layer)))
     }
 
     /// The point cloud layer `id`, whatever wraps it
@@ -68,9 +68,8 @@ impl<L: Layer + ?Sized, H: RasterHost, C> crate::map::Map<L, H, C> {
 
     /// Its point cloud layers, in their order
     fn point_clouds_mut(&mut self) -> impl Iterator<Item = &mut PointCloudLayer> {
-        self.layers.iter_mut().filter_map(|(_, slot)| match slot {
-            crate::map::Slot::Layer(layer) => layer.scene_mut()?.downcast_mut::<PointCloudLayer>(),
-            crate::map::Slot::Raster(_) => None,
-        })
+        self.layers
+            .iter_mut()
+            .filter_map(|(_, layer)| layer.scene_mut()?.downcast_mut::<PointCloudLayer>())
     }
 }

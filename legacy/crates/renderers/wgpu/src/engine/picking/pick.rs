@@ -10,7 +10,7 @@
 //! in flight (the hover's and a click's). A feature whose data lies on the GPU alone (a point cloud's point:
 //! `Layer::pick_bytes`) is read back too before the answer, which `pointCloudFeature` then gives at once.
 
-use crate::engine::{Engine, Slot};
+use crate::engine::Engine;
 use crate::layer::{Encode, PickDetail};
 use crate::render::shared::view;
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Hit, Requests};
@@ -240,10 +240,7 @@ impl Engine {
         let Some(hit) = hit else {
             return true;
         };
-        let Some(layer) = self.map.layers.iter().find_map(|(i, slot)| match slot {
-            Slot::Layer(layer) if *i == hit.layer => Some(layer),
-            _ => None,
-        }) else {
+        let Some((_, layer)) = self.map.layers.iter().find(|(i, _)| *i == hit.layer) else {
             return true;
         };
 
@@ -455,7 +452,7 @@ impl Engine {
                 );
             }
             for (g, (_, slot)) in slots.iter().enumerate() {
-                if let Some((_, Slot::Layer(layer))) = self.map.layers.get(*slot)
+                if let Some((_, layer)) = self.map.layers.get(*slot)
                     && (v == 0 || layer.repeats())
                 {
                     let encode = encode_with(g);

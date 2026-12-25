@@ -4,7 +4,7 @@
 //! API, the native application on Metal); the layers are reached as the scene's (`Layers::scene_layer_mut`)
 
 use crate::map::LayerSlots;
-use crate::map::{Map, Slot};
+use crate::map::Map;
 use glam::DVec2;
 use isard_data::style::layer::LayerRule;
 use isard_graphic_engine::renderer::feature_tables::FeatureTables;
@@ -50,7 +50,7 @@ pub enum Installed {
     Again,
 }
 
-impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
+impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
     /// The rules of the style layers of vector tile layer `id`, in drawing order (`isard_layers::vector_tiles::rules`)
     pub fn set_vector_style_layers(&mut self, id: u32, rules: Vec<LayerRule>) {
         if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
@@ -175,8 +175,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
             .iter()
             .enumerate()
             .filter(|(_, (id, slot))| {
-                only.is_none_or(|o| o.contains(id))
-                    && matches!(slot, Slot::Layer(layer) if if ids { layer.has_ids() } else { layer.pickable() })
+                only.is_none_or(|o| o.contains(id)) && if ids { slot.has_ids() } else { slot.pickable() }
             })
             .map(|(i, (id, _))| (*id, i))
             .collect();
@@ -191,10 +190,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
         slots
             .iter()
             .map(|&(id, slot)| {
-                let nodes = match self.layers.get(slot) {
-                    Some((_, Slot::Layer(layer))) => layer.pick_nodes(),
-                    _ => None,
-                };
+                let nodes = self.layers.get(slot).and_then(|(_, layer)| layer.pick_nodes());
 
                 (id, nodes)
             })
@@ -216,16 +212,17 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
     fn picked_on_the_ground(&self, m: DVec2, only: Option<&[u32]>) -> Option<Hit> {
         let zoom = self.nav.camera.zoom;
 
-        self.layers.iter().rev().find_map(|(id, slot)| match slot {
-            Slot::Layer(layer) if only.is_none_or(|o| o.contains(id)) => {
+        self.layers
+            .iter()
+            .rev()
+            .filter(|(id, _)| only.is_none_or(|o| o.contains(id)))
+            .find_map(|(id, layer)| {
                 layer.pick_ground(m, zoom).map(|(node, index)| Hit {
                     layer: *id,
                     node,
                     index,
                 })
-            }
-            Slot::Layer(_) | Slot::Raster(_) => None,
-        })
+            })
     }
 
     /// Runs `f` on the features of feature layer `id` (lines, circles, fills, volumes: theirs; extrusions and vector
@@ -235,7 +232,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
         use isard_layers::city::volumes::VolumeLayer;
         use isard_layers::feature_layers::{circles::CircleLayer, fills::FillLayer, lines::LineLayer};
 
-        let Some((_, Slot::Layer(layer))) = self.layers.iter_mut().find(|(i, _)| *i == id) else {
+        let Some((_, layer)) = self.layers.iter_mut().find(|(i, _)| *i == id) else {
             return;
         };
         let Some(scene) = layer.scene_mut() else {

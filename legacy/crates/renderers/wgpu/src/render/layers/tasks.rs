@@ -76,7 +76,7 @@ impl Engine {
             POINT_CLOUD => self.map.point_cloud_tasks.borrow_mut().arrived(id, Ok(words)),
             GRIDS => self.grid_reads.borrow_mut().settle(id, Ok(words)),
             STREET_WIND => self.map.street_wind_tasks.arrived(id, Ok(words)),
-            MODEL => self.model_task_arrived(id, &words, attached, last),
+            GLB | COLLADA | IFC => self.model_task_arrived(id, &words, attached, last),
             _ => isard_system::platform::error(&format!("a result of a task the engine did not start: {task}")),
         }
         // A file of grids settles the page's promise: nothing of the map changed
@@ -94,7 +94,7 @@ impl Engine {
             POINT_CLOUD => self.map.point_cloud_tasks.borrow_mut().arrived(id, Err(error)),
             GRIDS => self.grid_reads.borrow_mut().settle(id, Err(error)),
             STREET_WIND => self.map.street_wind_tasks.arrived(id, Err(error)),
-            MODEL => self.model_failed(id, &error),
+            GLB | COLLADA | IFC => self.model_failed(id, &error),
             _ => isard_system::platform::error(&format!("a failure of a task the engine did not start: {task}")),
         }
         if task != GRIDS {
@@ -158,7 +158,7 @@ impl Tasks for ModelTasks {
     fn start(&mut self, task: Task) {
         // Written by `ModelFiles::load`: never refused
         let Ok((format, url)) = ModelFormat::read_task_input(&task.input) else {
-            return crate::host::error("a model task without a format and a URL");
+            return isard_system::platform::error("a model task without a format and a URL");
         };
         let tasks = match format {
             ModelFormat::Glb => &mut self.glb,

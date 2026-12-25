@@ -46,10 +46,7 @@ impl Engine {
     pub(crate) fn tiles3d_arrived(&mut self, request: u32, words: Box<[u64]>, images: &js_sys::Array) {
         let mut images = Some(prepared_images(images));
 
-        for (_, slot) in self.map.layers.iter_mut() {
-            let isard_engine::map::Slot::Layer(layer) = slot else {
-                continue;
-            };
+        for (_, layer) in self.map.layers.iter_mut() {
             let layer: &mut dyn std::any::Any = layer.as_mut();
 
             if let Some(tiles) = layer.downcast_mut::<Tiles3dLayer>()
@@ -73,7 +70,7 @@ impl Engine {
 
         // The raster layers already added: their orthophotos' edges read by these workers
         for (_, slot) in self.map.layers.iter_mut() {
-            if let isard_engine::map::Slot::Raster(layer) = slot {
+            if let Some(layer) = crate::engine::as_raster_mut(&mut **slot) {
                 layer.set_decoders(self.loader.clone());
             }
         }

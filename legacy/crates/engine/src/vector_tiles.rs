@@ -19,7 +19,7 @@
 
 use crate::api::{ArrivedTile, Installed};
 use crate::map::LayerSlots;
-use crate::map::{Map, Slot};
+use crate::map::Map;
 use glam::{DMat4, DVec2};
 use isard_graphic_engine::streaming::{RETRY_FIRST_MS, Work};
 use isard_layers::labels::layer::{SymbolLayer, TiledLabels};
@@ -246,11 +246,11 @@ pub trait VectorTileMap {
     fn vector_feature(&mut self, id: u32, feature: (u32, u32)) -> Result<Option<(usize, PickedFeature)>, mvt::Error>;
 }
 
-impl<L: Layer + ?Sized, H: RasterHost, C> VectorTileMap for Map<L, H, C> {
+impl<L: Layer + ?Sized, H: RasterHost, C: 'static> VectorTileMap for Map<L, H, C> {
     type Layer = L;
 
     fn add_vector_tiles(&mut self, layer: Box<L>) -> u32 {
-        let id = self.layers.add(Slot::Layer(layer));
+        let id = self.layers.add(layer);
 
         self.vector_tasks.insert(id, VectorTileTasks::default());
 
@@ -395,7 +395,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> VectorTileMap for Map<L, H, C> {
     }
 }
 
-impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
+impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
     /// The tiles' labels of vector tile layer `id` shown by the zoom ranges of the style layers of `labels`
     /// (`VectorTileLayer::with_labels`); those of the same style the engine before kept (after a GPU loss) taken, at
     /// their places in the atlases moved with them

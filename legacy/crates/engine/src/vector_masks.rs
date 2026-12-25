@@ -7,7 +7,7 @@
 //! the frame. The pages wanted are those of the tiles the raster layer is drawn over in this frame, on the ground
 //! (`Map::tiles_under`) and on the 3D layers it is draped on.
 
-use crate::map::{FrameHooks, LayerSlots, Layers, Map, Slot, Step, data_masked, is_draped};
+use crate::map::{FrameHooks, LayerSlots, Layers, Map, Step, as_raster, data_masked, is_draped, raster_mut};
 use glam::DVec2;
 use isard_graphic_engine::renderer::draping::MaskPages;
 use isard_graphic_engine::renderer::ground::{GroundSource, OVERLAID_SIDE};
@@ -27,11 +27,11 @@ pub(crate) struct VectorMasks {
 }
 
 /// Whether layer `id` is a vector tile layer: as a mask, its polygons cut
-pub(crate) fn is_vector_mask<L: Layer + ?Sized, H: RasterHost, C>(layers: &Layers<L, H, C>, id: u32) -> bool {
+pub(crate) fn is_vector_mask<L: Layer + ?Sized>(layers: &Layers<L>, id: u32) -> bool {
     layers.scene_layer::<VectorLayer>(id).is_some()
 }
 
-impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
+impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
     /// Draws the polygons of each vector layer that cuts a raster layer into their pages, their steps the first of the
     /// frame, and gives the pages to the raster layers they cut. These vector layers are moved to the bottom of
     /// `layers`. No page is drawn where a vector tile is still to come: the raster layer waits there, rather than show
@@ -39,12 +39,12 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
     pub(crate) fn draw_vector_masks(
         &mut self,
         memory: &dyn Gpu,
-        layers: &mut Layers<L, H, C>,
+        layers: &mut Layers<L>,
         frame: (&crate::map::FrameInputs<'_>, (f64, f64, bool)),
         hooks: &mut impl FrameHooks<L, H, C>,
         steps: &mut Vec<Step>,
     ) -> VectorMasks {
-        let mut ids: Vec<u32> = data_masked(layers)
+        let mut ids: Vec<u32> = data_masked::<L, H, C>(layers)
             .into_iter()
             .map(|(_, by)| by)
             .filter(|&by| is_vector_mask(layers, by))
@@ -80,15 +80,15 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
                 .draw_mask(memory, OVERLAID_SIDE, &tiles, &overlaid, self.frame);
             let pages = draw.and_then(|draw| self.ground.pages(draw));
 
-            if let Some(Slot::Layer(layer)) = layers.get_mut(i) {
+            if let Some(layer) = layers.get_mut(i) {
                 layer.take_pages(pages);
                 masks.loading |= hooks.prepare_layer(self, layer, None);
             }
             steps.extend(draw.map(Step::Rasters));
             steps.push(Step::Layer(i));
 
-            for (raster, _) in data_masked(layers).into_iter().filter(|&(_, by)| by == id) {
-                let Some(source) = layers.raster_mut(raster) else {
+            for (raster, _) in data_masked::<L, H, C>(layers).into_iter().filter(|&(_, by)| by == id) {
+                let Some(source) = raster_mut::<L, H, C>(layers, raster) else {
                     continue;
                 };
                 let changed = pages.is_none_or(|pages| source.mask_changed(pages.pool()));
@@ -106,7 +106,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
     /// The tiles the raster layers cut by layer `mask` are drawn over in this frame, in order, each once
     fn tiles_cut_by(
         &mut self,
-        layers: &Layers<L, H, C>,
+        layers: &Layers<L>,
         mask: u32,
         frame: (&crate::map::FrameInputs<'_>, (f64, f64, bool)),
         hooks: &impl FrameHooks<L, H, C>,
@@ -114,7 +114,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
         let mut tiles = Vec::new();
 
         for (i, (id, slot)) in layers.iter().enumerate() {
-            let Slot::Raster(source) = slot else {
+            let Some(source) = as_raster::<L, H, C>(slot) else {
                 continue;
             };
 
@@ -125,7 +125,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
                 tiles.extend(self.tiles_under(layers, i, frame, hooks));
             }
             if is_draped(layers, *id) {
-                tiles.extend_from_slice(GroundSource::tiles(source.as_ref()));
+                tiles.extend_from_slice(GroundSource::tiles(source));
             }
         }
         tiles.sort_unstable();
@@ -180,18 +180,23 @@ mod tests {
     use isard_rhi::memory::Numbers;
     use std::rc::Rc;
 
-    type Vectors = Map<VectorLayer, Native, ()>;
+    type Vectors = Map<dyn Layer, Native, ()>;
 
     /// A host that prepares nothing, and keeps the tiles of the raster draped on each layer
     #[derive(Default)]
     struct Host(Vec<Vec<Tile>>);
 
-    impl FrameHooks<VectorLayer, Native, ()> for Host {
+    impl FrameHooks<dyn Layer, Native, ()> for Host {
         fn redraw(&self) {}
 
-        fn place_labels(&mut self, _: &Vectors, _: &mut Layers<VectorLayer, Native, ()>) {}
+        fn place_labels(&mut self, _: &Vectors, _: &mut Layers<dyn Layer>) {}
 
-        fn prepare_layer(&mut self, _: &Vectors, _: &mut VectorLayer, drape: Option<SourcePages<'_>>) -> bool {
+        fn prepare_layer(
+            &mut self,
+            _: &Vectors,
+            _: &mut (dyn Layer + 'static),
+            drape: Option<SourcePages<'_>>,
+        ) -> bool {
             self.0
                 .extend(drape.map(|pages| sorted(pages.pool.loaded().map(|(tile, _)| tile))));
 
@@ -234,7 +239,7 @@ mod tests {
             saturation: 1.0,
             clip: UNCLIPPED,
         };
-        let mut raster = RasterLayer::new(gpu, options, look, Rc::new(|| {}));
+        let mut raster = RasterLayer::<Native, ()>::new(gpu, options, look, Rc::new(|| {}));
 
         raster.set_data_mask(Some(DataMask {
             by: mask,
@@ -244,7 +249,7 @@ mod tests {
             },
         }));
 
-        let raster = map.layers.add(Slot::Raster(Box::new(raster)));
+        let raster = map.layers.add(Box::new(raster));
 
         map.set_vector_tile_loading(mask, VectorTileSource::new(0, 14), f64::INFINITY);
 
@@ -295,7 +300,7 @@ mod tests {
     }
 
     fn tiles_of(map: &Vectors, raster: u32) -> Vec<Tile> {
-        let source = map.layers.raster(raster).expect("the raster layer");
+        let source = crate::map::raster::<dyn Layer, Native, ()>(&map.layers, raster).expect("the raster layer");
 
         sorted(GroundSource::tiles(source).iter().copied())
     }
@@ -344,7 +349,7 @@ mod tests {
             all_faces: false,
             opacity: 1.0,
         });
-        map.layers.add(Slot::Layer(Box::new(draped)));
+        map.layers.add(Box::new(draped));
 
         let (pages, host) = frame(&mut map, &gpu, center, mask, true);
 

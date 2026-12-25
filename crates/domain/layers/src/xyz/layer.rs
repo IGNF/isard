@@ -629,9 +629,10 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
     }
 }
 
-/// A raster as a layer of the map. Its tiles count for nothing in the map's budget of tiles (`held`): its pool is
+/// A raster as a layer of the map, told apart from the others by what it is (`scene`: the ground composes the raster
+/// layers, the map draws the others one by one). Its tiles count for nothing in the map's budget of tiles (`held`): its pool is
 /// made whole once, and taken off that budget apart (`pool_bytes`)
-impl<H: RasterHost, C> Layer for RasterLayer<H, C> {
+impl<H: RasterHost, C: 'static> Layer for RasterLayer<H, C> {
     /// Loads what the view needs and chooses the tiles the ground draws: the tree brought to the view, its requests
     /// made and cancelled, the tiles arrived copied into the pool within the frame's upload time. True while tiles are
     /// loading or waiting for their upload
@@ -661,6 +662,14 @@ impl<H: RasterHost, C> Layer for RasterLayer<H, C> {
 
     fn set_columns(&mut self, columns: [f32; 2]) {
         self.tiles.look.clip = columns;
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
     }
 
     fn frame_drawn(&mut self) {

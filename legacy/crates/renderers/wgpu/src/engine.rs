@@ -27,7 +27,6 @@ use crate::render::layers::raster::{RasterLayer, RasterPass};
 use crate::render::shared::grid::Grid;
 use crate::render::shared::view::ViewBinding;
 use glam::DVec2;
-use isard_engine::map::LayerSlots;
 use isard_graphic_engine::renderer::draping::{AltitudeRange, Cut};
 use isard_layers::relief::encodings::Encoding;
 use isard_layers::xyz::layer::RasterOptions;
@@ -78,8 +77,15 @@ struct Swipe {
     others: Vec<u32>,
 }
 
-/// A layer of the map: the ground's raster sources, the layers over it (`isard_engine::map::Slot`)
-type Slot = isard_engine::map::Slot<dyn Layer, crate::host::Platform, crate::render::layers::raster::caps::Caps>;
+/// The raster layer `layer` is, when it is one (`isard_engine::map::as_raster`)
+pub(crate) fn as_raster(layer: &dyn Layer) -> Option<&RasterLayer> {
+    isard_engine::map::as_raster(layer)
+}
+
+/// The raster layer `layer` is, when it is one, to change
+pub(crate) fn as_raster_mut(layer: &mut dyn Layer) -> Option<&mut RasterLayer> {
+    isard_engine::map::as_raster_mut(layer)
+}
 
 /// The engine's ground (`isard_engine::map::relief_ground`), borrowing only the field it reads: the camera's state
 /// (`nav`) stays free to move by it
@@ -314,9 +320,11 @@ impl Engine {
         self.map
             .layers
             .iter()
-            .map(|(id, slot)| match slot {
-                Slot::Raster(source) => (*id, source.pool_bytes()),
-                Slot::Layer(layer) => (*id, layer.held()),
+            .map(|(id, layer)| {
+                (
+                    *id,
+                    as_raster(&**layer).map_or_else(|| layer.held(), RasterLayer::pool_bytes),
+                )
             })
             .filter(|&(_, bytes)| bytes > 0)
             .chain(terrain)
@@ -518,7 +526,7 @@ impl Engine {
             opacity: opacity.clamp(0.0, 1.0),
         });
 
-        if let Some((_, Slot::Layer(layer))) = self.map.layers.iter_mut().find(|(i, _)| *i == id) {
+        if let Some((_, layer)) = self.map.layers.iter_mut().find(|(i, _)| *i == id) {
             layer.set_drape(drape);
         }
     }
@@ -548,14 +556,12 @@ impl Engine {
 
     /// Adds a layer, under the layers kept on top (`keep_layer_on_top`); returns its id
     pub(crate) fn add_layer(&mut self, layer: Box<dyn Layer>) -> u32 {
-        self.push(Slot::Layer(layer))
+        self.push(layer)
     }
 
     /// The layer of this id if it is a `T`
     pub(crate) fn layer<T: Layer>(&self, id: u32) -> Option<&T> {
-        let Some((_, Slot::Layer(layer))) = self.map.layers.iter().find(|(i, _)| *i == id) else {
-            return None;
-        };
+        let (_, layer) = self.map.layers.iter().find(|(i, _)| *i == id)?;
         let layer: &dyn Any = layer.as_ref();
 
         layer.downcast_ref()
@@ -563,9 +569,7 @@ impl Engine {
 
     /// The layer of this id if it is a `T`
     pub(crate) fn layer_mut<T: Layer>(&mut self, id: u32) -> Option<&mut T> {
-        let Some((_, Slot::Layer(layer))) = self.map.layers.iter_mut().find(|(i, _)| *i == id) else {
-            return None;
-        };
+        let (_, layer) = self.map.layers.iter_mut().find(|(i, _)| *i == id)?;
         let layer: &mut dyn Any = layer.as_mut();
 
         layer.downcast_mut()
@@ -573,12 +577,12 @@ impl Engine {
 
     /// The raster layer of this id
     fn raster_mut(&mut self, id: u32) -> Option<&mut RasterLayer> {
-        self.map.layers.raster_mut(id)
+        isard_engine::map::raster_mut(&mut self.map.layers, id)
     }
 
-    /// Adds a slot on top under a new id, returned
-    fn push(&mut self, slot: Slot) -> u32 {
-        self.map.layers.add(slot)
+    /// Adds a layer on top under a new id, returned
+    fn push(&mut self, layer: Box<dyn Layer>) -> u32 {
+        self.map.layers.add(layer)
     }
 
     /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
@@ -607,10 +611,7 @@ impl Engine {
         self.map
             .layers
             .iter()
-            .filter_map(|(id, slot)| match slot {
-                Slot::Raster(layer) => Some((*id, layer.as_ref())),
-                Slot::Layer(_) => None,
-            })
+            .filter_map(|(id, layer)| Some((*id, as_raster(&**layer)?)))
             .chain(terrain)
             .map(|(id, layer)| {
                 let stats = layer.stats();
@@ -705,7 +706,7 @@ impl Engine {
         // The orthophotos' edges read by the decoding workers (`raster::blank`)
         #[cfg(target_arch = "wasm32")]
         layer.set_decoders(self.loader.clone());
-        self.push(Slot::Raster(Box::new(layer)))
+        self.push(Box::new(layer))
     }
 
     /// Another URL (its `{time}` replaced by `time`, as `addRaster`'s) for a raster layer, and of its polar

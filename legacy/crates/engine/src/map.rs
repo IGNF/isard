@@ -1,6 +1,6 @@
-//! A map's layers as the engine holds them, without a GPU: each with its id in its drawing order, the raster sources
-//! (the ground, composited over the relief) and the layers drawn over it (`Slot`), and what they hold kept within the
-//! map's budgets (the tiles on the GPU, those kept decoded on the CPU). The backend's layer type is `L` (wgpu's `Layer`
+//! A map's layers as the engine holds them, without a GPU: each with its id in its drawing order, the raster layers
+//! (the ground, composited over the relief; told apart by `as_raster`) among the layers drawn over it, and what they
+//! hold kept within the map's budgets (the tiles on the GPU, those kept decoded on the CPU). The backend's layer type is `L` (wgpu's `Layer`
 //! trait objects, a native host's `dyn Layer`s), what it draws with a raster source besides its tiles `C`.
 
 use crate::vector_masks::is_vector_mask;
@@ -8,7 +8,6 @@ use isard_graphic_engine::renderer::draping::{MaskPages, Overlaid};
 use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::ground::{GroundSource, Look, tiles_drawn};
 use isard_graphic_engine::renderer::pages::{SourcePages, Tile};
-use isard_graphic_engine::streaming::budgets::Unloadable;
 use isard_graphic_engine::streaming::budgets::{LoadingProfile, MEMORY_BUDGET, tiles_budget};
 use isard_layers::relief::presets::TerrainOptions;
 use isard_layers::xyz::host::RasterHost;
@@ -30,7 +29,7 @@ pub struct Map<L: ?Sized, H: RasterHost, C> {
     /// The camera's state
     pub nav: Navigation,
     /// Its layers in their drawing order
-    pub layers: Layers<L, H, C>,
+    pub layers: Layers<L>,
     /// The relief: its elevation source and vertical exaggeration; None on flat ground
     pub terrain: Option<(RasterLayer<H, C>, f32)>,
     /// The ground of the frame: the raster sources' groups drawn over the relief, the relief alone
@@ -188,7 +187,7 @@ impl<L: ?Sized, H: RasterHost, C> Default for Map<L, H, C> {
     }
 }
 
-impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
+impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
     /// Things placed as `options` says (`PlacedOptions::parse`) into the model layers `models`, their tasks run by
     /// `host`
     ///
@@ -269,11 +268,14 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
         self.uploads_until = H::now() + self.loading.upload_budget_ms;
     }
 
-    /// The GPU memory its layers' tiles may hold: its budget less what the raster pools take (`Layers::tiles_budget`)
+    /// The GPU memory its layers' tiles may hold: its budget less what the raster pools take (`layers_budget`)
     #[must_use]
     pub fn tiles_budget(&self) -> usize {
-        self.layers
-            .tiles_budget(self.memory_budget, self.terrain.as_ref().map(|(source, _)| source))
+        layers_budget(
+            &self.layers,
+            self.memory_budget,
+            self.terrain.as_ref().map(|(source, _)| source),
+        )
     }
 
     /// Past their budget, unloads the tiles drawn least recently (`isard_map::map::update::keep_to_budget`)
@@ -284,61 +286,60 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
     }
 }
 
-/// A layer of the map
-pub enum Slot<L: ?Sized, H: RasterHost, C> {
-    /// The ground: consecutive raster layers are composited in one pass over the relief
-    Raster(Box<RasterLayer<H, C>>),
-    /// Drawn over the ground
-    Layer(Box<L>),
+/// The map's layers in their drawing order, kept by the map (`isard_map::map::layers`): the backend's layers and
+/// the raster layers alike, each boxed as the backend's layer type
+pub type Layers<L> = isard_map::map::layers::Layers<Box<L>>;
+
+/// The raster layer `layer` is, when it is one (`RasterLayer` gives itself as `Layer::scene`): the ground composes
+/// the raster layers, the map draws the others one by one
+#[must_use]
+pub fn as_raster<L: Layer + ?Sized, H: RasterHost, C: 'static>(layer: &L) -> Option<&RasterLayer<H, C>> {
+    layer.scene()?.downcast_ref()
 }
 
-/// The map's layers in their drawing order, kept by the map (`isard_map::map::layers`), each a raster source or a
-/// layer drawn over the ground
-pub type Layers<L, H, C> = isard_map::map::layers::Layers<Slot<L, H, C>>;
-
-/// What the map asks of its layers whichever they are (`isard_map::map::update`, `Layers::remove`): a layer drawn
-/// over the ground lets go of what it held of a layer removed, and tells the tiles it holds; a raster source holds its
-/// pool, counted apart (`tiles_budget`)
-impl<L: Layer + ?Sized, H: RasterHost, C> Layer for Slot<L, H, C> {
-    fn forget(&mut self, id: u32) {
-        if let Self::Layer(layer) = self {
-            layer.forget(id);
-        }
-    }
-
-    fn held(&self) -> usize {
-        match self {
-            Self::Layer(layer) => layer.held(),
-            Self::Raster(_) => 0,
-        }
-    }
-
-    fn unloadable(&self, frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
-        if let Self::Layer(held) = self {
-            held.unloadable(frame, layer, out);
-        }
-    }
-
-    fn unload(&mut self, tile: usize) {
-        if let Self::Layer(layer) = self {
-            layer.unload(tile);
-        }
-    }
+/// The raster layer `layer` is, when it is one, to change
+pub fn as_raster_mut<L: Layer + ?Sized, H: RasterHost, C: 'static>(layer: &mut L) -> Option<&mut RasterLayer<H, C>> {
+    layer.scene_mut()?.downcast_mut()
 }
 
-/// What the engine reads of its layers besides their order: the raster sources, the scene's layers, the tiles they
-/// hold within the map's budgets
-pub trait LayerSlots<L: ?Sized, H: RasterHost, C> {
-    /// The raster source of this id
-    fn raster(&self, id: u32) -> Option<&RasterLayer<H, C>>;
+/// The raster layer of this id
+#[must_use]
+pub fn raster<L: Layer + ?Sized, H: RasterHost, C: 'static>(layers: &Layers<L>, id: u32) -> Option<&RasterLayer<H, C>> {
+    let (_, layer) = layers.iter().find(|(i, _)| *i == id)?;
 
-    /// The raster source of this id
-    fn raster_mut(&mut self, id: u32) -> Option<&mut RasterLayer<H, C>>;
+    as_raster(&**layer)
+}
 
-    /// The GPU memory the tiles of the layers may hold: the map's `budget` (bytes) less what the raster pools take
-    /// (theirs and the relief's `terrain`; `budgets::tiles_budget`)
-    fn tiles_budget(&self, budget: usize, terrain: Option<&RasterLayer<H, C>>) -> usize;
+/// The raster layer of this id, to change
+pub fn raster_mut<L: Layer + ?Sized, H: RasterHost, C: 'static>(
+    layers: &mut Layers<L>,
+    id: u32,
+) -> Option<&mut RasterLayer<H, C>> {
+    let (_, layer) = layers.iter_mut().find(|(i, _)| *i == id)?;
 
+    as_raster_mut(&mut **layer)
+}
+
+/// The GPU memory the tiles of `layers` may hold: the map's `budget` (bytes) less what the raster pools take (theirs
+/// and the relief's `terrain`; `budgets::tiles_budget`). A raster layer holds its pool whole from its creation, so it
+/// counts for nothing among the tiles (`Layer::held`)
+#[must_use]
+pub fn layers_budget<L: Layer + ?Sized, H: RasterHost, C: 'static>(
+    layers: &Layers<L>,
+    budget: usize,
+    terrain: Option<&RasterLayer<H, C>>,
+) -> usize {
+    let pools: usize = layers
+        .iter()
+        .filter_map(|(_, layer)| as_raster::<L, H, C>(layer).map(RasterLayer::pool_bytes))
+        .chain(terrain.map(RasterLayer::pool_bytes))
+        .sum();
+
+    tiles_budget(budget, pools)
+}
+
+/// What the engine reads of its layers besides their order: the scene's layers by what they are
+pub trait LayerSlots<L: ?Sized> {
     /// The scene's layer of this id if it is a `T` (`Layer::scene_mut`: the backend's layer being it or wrapping it)
     fn scene_layer_mut<T: 'static>(&mut self, id: u32) -> Option<&mut T>;
 
@@ -355,72 +356,23 @@ pub trait LayerSlots<L: ?Sized, H: RasterHost, C> {
             .filter_map(|(id, layer)| Some((id, layer.downcast_mut()?)))
             .collect()
     }
-
-    /// The layers drawn over the ground
-    fn layers<'a>(&'a self) -> impl Iterator<Item = &'a L>
-    where
-        L: 'a;
 }
 
-impl<L: Layer + ?Sized, H: RasterHost, C> LayerSlots<L, H, C> for Layers<L, H, C> {
-    fn raster(&self, id: u32) -> Option<&RasterLayer<H, C>> {
-        match self.iter().find(|(i, _)| *i == id) {
-            Some((_, Slot::Raster(source))) => Some(source),
-            _ => None,
-        }
-    }
-
-    fn raster_mut(&mut self, id: u32) -> Option<&mut RasterLayer<H, C>> {
-        match self.iter_mut().find(|(i, _)| *i == id) {
-            Some((_, Slot::Raster(source))) => Some(source),
-            _ => None,
-        }
-    }
-
-    fn tiles_budget(&self, budget: usize, terrain: Option<&RasterLayer<H, C>>) -> usize {
-        let pools: usize = self
-            .iter()
-            .filter_map(|(_, slot)| match slot {
-                Slot::Raster(source) => Some(source.pool_bytes()),
-                Slot::Layer(_) => None,
-            })
-            .chain(terrain.map(RasterLayer::pool_bytes))
-            .sum();
-
-        tiles_budget(budget, pools)
-    }
-
+impl<L: Layer + ?Sized> LayerSlots<L> for Layers<L> {
     fn scene_layer_mut<T: 'static>(&mut self, id: u32) -> Option<&mut T> {
-        let Some((_, Slot::Layer(layer))) = self.iter_mut().find(|(i, _)| *i == id) else {
-            return None;
-        };
+        let (_, layer) = self.iter_mut().find(|(i, _)| *i == id)?;
 
         layer.scene_mut()?.downcast_mut()
     }
 
     fn scene_layer<T: 'static>(&self, id: u32) -> Option<&T> {
-        let Some((_, Slot::Layer(layer))) = self.iter().find(|(i, _)| *i == id) else {
-            return None;
-        };
+        let (_, layer) = self.iter().find(|(i, _)| *i == id)?;
 
         layer.scene()?.downcast_ref()
     }
 
     fn scene_layers_mut(&mut self) -> impl DoubleEndedIterator<Item = (u32, &mut dyn std::any::Any)> {
-        self.iter_mut().filter_map(|(id, slot)| match slot {
-            Slot::Layer(layer) => Some((id, layer.scene_mut()?)),
-            Slot::Raster(_) => None,
-        })
-    }
-
-    fn layers<'a>(&'a self) -> impl Iterator<Item = &'a L>
-    where
-        L: 'a,
-    {
-        self.iter().filter_map(|(_, slot)| match slot {
-            Slot::Layer(layer) => Some(layer.as_ref()),
-            Slot::Raster(_) => None,
-        })
+        self.iter_mut().filter_map(|(id, layer)| Some((id, layer.scene_mut()?)))
     }
 }
 
@@ -453,7 +405,7 @@ pub trait FrameHooks<L: ?Sized, H: RasterHost, C> {
     fn redraw(&self);
 
     /// Places the labels before the layers are prepared, from the top layer down
-    fn place_labels(&mut self, map: &Map<L, H, C>, layers: &mut Layers<L, H, C>);
+    fn place_labels(&mut self, map: &Map<L, H, C>, layers: &mut Layers<L>);
 
     /// Prepares layer `layer` for the frame, the pages of the raster draped on it given; whether its content still loads
     fn prepare_layer(&mut self, map: &Map<L, H, C>, layer: &mut L, drape: Option<SourcePages<'_>>) -> bool;
@@ -472,7 +424,7 @@ pub trait FrameHooks<L: ?Sized, H: RasterHost, C> {
     }
 }
 
-impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
+impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
     /// The relief under the raster layers (`map.setTerrain`), from its JSON (`TerrainOptions::from_json`: `true`, a
     /// model's name, the options with their exaggeration); none, or `false`, turns it off. Some of its sources are
     /// read by the application's `loaders` and the grids of its COGs (`cogs`), by the index its options give them. When only the exaggeration changes, the
@@ -624,9 +576,9 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
         let mut layers = std::mem::take(&mut self.layers);
 
         hooks.place_labels(self, &mut layers);
-        load_data_masks(&mut layers);
+        load_data_masks::<L, H, C>(&mut layers);
         loading |= prepare_sources(inputs, &mut layers, hooks);
-        read_data_masks(&mut layers);
+        read_data_masks::<L, H, C>(&mut layers);
 
         // The vector layers that cut a raster layer: their polygons drawn first, off the frame, these layers at the
         // bottom of the stack and out of what follows
@@ -640,15 +592,15 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
 
         // The relief's ground under everything even when no raster layer draws it first: the ground layers draw its
         // tiles again
-        let on_ground = layers.layers().any(Layer::draws_on_ground);
+        let on_ground = layers.iter().any(|(_, layer)| layer.draws_on_ground());
 
         // Under a vector style alone, on flat ground as over the relief: its pages, with no raster layer in them
-        let first = overlaid_run(&layers, masks.count, at, None, |id| hooks.columns(id));
+        let first = overlaid_run::<L, H, C>(&layers, masks.count, at, None, |id| hooks.columns(id));
         // The layers before this one have their pages (`overlaid_run`), and whether the ground drew them
         let mut paged_to = first.as_ref().map_or(0, |run| run.end);
         let mut paged = false;
 
-        if (at.2 || on_ground || first.is_some()) && !first_rasters_on_ground(&layers[masks.count..]) {
+        if (at.2 || on_ground || first.is_some()) && !first_rasters_on_ground::<L, H, C>(&layers[masks.count..]) {
             let fog = hooks.fog(inputs.frame.view);
             // Their pages are the ground's own draw when they show as the ground does (opaque, on the whole canvas):
             // else the ground alone first, their pages over it
@@ -675,7 +627,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
             // A layer drawing into the ground's pages past those of the layers before it (a layer drawn into the frame
             // in between, another opacity, another side of a swipe): pages of its own, over what is drawn so far
             if i >= paged_to
-                && let Some(run) = overlaid_run(&layers, i, at, None, |id| hooks.columns(id))
+                && let Some(run) = overlaid_run::<L, H, C>(&layers, i, at, None, |id| hooks.columns(id))
             {
                 let fog = hooks.fog(inputs.frame.view);
                 let over = self.draw_overlaid(memory, inputs, &run.overlaid, fog);
@@ -684,7 +636,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
                 paged_to = run.end;
                 steps.extend(over.map(Step::Rasters));
             }
-            if let Some((layer, drape)) = layer_and_drape(&mut layers, i) {
+            if let Some((layer, drape)) = layer_and_drape::<L, H, C>(&mut layers, i) {
                 layer.take_pages(self.ground.overlaid_pages().filter(|_| paged && i < paged_to));
                 // Cut by a mask of data: its pages, none where the GPU makes none, else its own tiles
                 let drape = drape.and_then(|(id, source)| match cut.iter().find(|&&(of, _)| of == id) {
@@ -704,17 +656,17 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
             // Consecutive raster layers: a draw of the ground for those shown in the same columns
             let mut j = i;
 
-            while j < layers.len() && matches!(layers[j].1, Slot::Raster(_)) {
+            while j < layers.len() && as_raster::<L, H, C>(&*layers[j].1).is_some() {
                 j += 1;
             }
 
             // What the layers after them draw into their pages (a vector style's fills and lines), those shown as
             // the last of them on the ground is (its columns of the canvas)
             let under = columns_under(&layers[i..j], hooks);
-            let run = overlaid_run(&layers, j, at, under, |id| hooks.columns(id));
+            let run = overlaid_run::<L, H, C>(&layers, j, at, under, |id| hooks.columns(id));
             let overlaid = run.as_ref().map(|run| &run.overlaid);
-            let slots = layers.iter_mut().skip(i).take(j - i);
-            let draws = self.draw_rasters(memory, slots, (inputs, overlaid), hooks);
+            let rasters = layers.iter_mut().skip(i).take(j - i);
+            let draws = self.draw_rasters(memory, rasters, (inputs, overlaid), hooks);
 
             paged = !draws.is_empty();
             // No raster layer of theirs on the ground: the pages of the layers after them alone
@@ -734,7 +686,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
             i = j;
         }
         // A mask's tiles arrived in this frame, after the layers they cut read them: their pages in the next
-        let masks_late = data_masks_changed(&layers);
+        let masks_late = data_masks_changed::<L, H, C>(&layers);
 
         self.layers = layers;
         // Pages past the frame's budget (`draping`): composed in the next frames, the camera still or not
@@ -819,12 +771,12 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
     fn draw_cut_rasters(
         &mut self,
         memory: &dyn Gpu,
-        layers: &mut Layers<L, H, C>,
+        layers: &mut Layers<L>,
         inputs: &FrameInputs<'_>,
         steps: &mut Vec<Step>,
     ) -> Vec<(u32, Option<usize>)> {
         let clock = self.clock(inputs.frame.now);
-        let ids: Vec<u32> = data_masked(layers)
+        let ids: Vec<u32> = data_masked::<L, H, C>(layers)
             .into_iter()
             .map(|(id, _)| id)
             .filter(|&id| is_draped(layers, id))
@@ -832,7 +784,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
 
         ids.into_iter()
             .filter_map(|id| {
-                let draw = self.ground.draw_cut(memory, layers.raster_mut(id)?, clock);
+                let draw = self.ground.draw_cut(memory, raster_mut::<L, H, C>(layers, id)?, clock);
 
                 steps.extend(draw.map(Step::Rasters));
 
@@ -845,23 +797,20 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
     /// layers shown in the same columns (`draw_rasters`), prepared already
     pub(crate) fn tiles_under(
         &mut self,
-        layers: &Layers<L, H, C>,
+        layers: &Layers<L>,
         i: usize,
         (inputs, at): (&FrameInputs<'_>, (f64, f64, bool)),
         hooks: &impl FrameHooks<L, H, C>,
     ) -> Vec<Tile> {
-        let is_layer = |(_, slot): &(u32, Slot<L, H, C>)| matches!(slot, Slot::Layer(_));
+        let is_layer = |(_, layer): &(u32, Box<L>)| as_raster::<L, H, C>(layer).is_none();
         let start = layers[..i].iter().rposition(is_layer).map_or(0, |k| k + 1);
         let end = layers[i..].iter().position(is_layer).map_or(layers.len(), |k| i + k);
         let stack: Vec<(u32, &RasterLayer<H, C>)> = layers[start..end]
             .iter()
-            .filter_map(|(id, slot)| match slot {
-                Slot::Raster(source) if source.options.ground => Some((*id, source.as_ref())),
-                _ => None,
-            })
+            .filter_map(|(id, layer)| Some((*id, as_raster(&**layer).filter(|source| source.options.ground)?)))
             .collect();
         let under = columns_under(&layers[start..end], hooks);
-        let overlaid = overlaid_run(layers, end, at, under, |id| hooks.columns(id)).is_some();
+        let overlaid = overlaid_run::<L, H, C>(layers, end, at, under, |id| hooks.columns(id)).is_some();
         let own: &[Tile] = if overlaid && shows_deepest(stack.iter().map(|&(_, source)| source)) {
             self.ground_tiles.update(inputs.frame.view, inputs.loading.relief_tops)
         } else {
@@ -886,13 +835,13 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
         tiles_drawn(&sources, if g == last { own } else { &[] }).map_or_else(Vec::new, |(_, tiles)| tiles.to_vec())
     }
 
-    /// Records the draws of consecutive raster layers `slots` (each with its id), prepared already, over the relief: one
+    /// Records the draws of consecutive raster layers `rasters` (each with its id), prepared already, over the relief: one
     /// for each group shown in the same columns of the canvas (a swipe's sides). Those off the ground are drawn by no
     /// pass
     fn draw_rasters<'a>(
         &mut self,
         memory: &dyn Gpu,
-        slots: impl Iterator<Item = (u32, &'a mut Slot<L, H, C>)>,
+        rasters: impl Iterator<Item = (u32, &'a mut Box<L>)>,
         (inputs, overlaid): (&FrameInputs<'_>, Option<&Overlaid>),
         hooks: &mut impl FrameHooks<L, H, C>,
     ) -> Vec<usize>
@@ -900,11 +849,8 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
         L: 'a,
         C: 'a,
     {
-        let (mut stack, off): (Vec<_>, Vec<_>) = slots
-            .filter_map(|(_, slot)| match slot {
-                Slot::Raster(source) => Some(source.as_mut()),
-                Slot::Layer(_) => None,
-            })
+        let (mut stack, off): (Vec<&mut RasterLayer<H, C>>, Vec<_>) = rasters
+            .filter_map(|(_, layer)| as_raster_mut(&mut **layer))
             .partition(|source| source.options.ground);
 
         for source in &off {
@@ -967,39 +913,37 @@ fn shows_deepest<'a, H: RasterHost, C: 'a>(stack: impl Iterator<Item = &'a Raste
 
 /// The columns of the canvas the last of raster layers `rasters` on the ground shows in: what the layers after them
 /// draw into their pages shows there
-fn columns_under<L: Layer + ?Sized, H: RasterHost, C>(
-    rasters: &[(u32, Slot<L, H, C>)],
+fn columns_under<L: Layer + ?Sized, H: RasterHost, C: 'static>(
+    rasters: &[(u32, Box<L>)],
     hooks: &impl FrameHooks<L, H, C>,
 ) -> Option<[f32; 2]> {
-    rasters.iter().rev().find_map(|(id, slot)| match slot {
-        Slot::Raster(source) if source.options.ground => Some(hooks.columns(*id)),
-        _ => None,
+    rasters.iter().rev().find_map(|(id, layer)| {
+        as_raster::<L, H, C>(layer)
+            .is_some_and(|source| source.options.ground)
+            .then(|| hooks.columns(*id))
     })
 }
 
 /// Whether a 3D layer of `layers` has raster layer `raster` draped on it
-pub(crate) fn is_draped<L: Layer + ?Sized, H: RasterHost, C>(layers: &Layers<L, H, C>, raster: u32) -> bool {
-    layers.layers().any(|layer| layer.drape() == Some(raster))
+pub(crate) fn is_draped<L: Layer + ?Sized>(layers: &Layers<L>, raster: u32) -> bool {
+    layers.iter().any(|(_, layer)| layer.drape() == Some(raster))
 }
 
 /// The raster layers cut by a mask of data (`RasterLayer::set_data_mask`), each with its mask's layer
-pub(crate) fn data_masked<L: Layer + ?Sized, H: RasterHost, C>(layers: &Layers<L, H, C>) -> Vec<(u32, u32)> {
+pub(crate) fn data_masked<L: Layer + ?Sized, H: RasterHost, C: 'static>(layers: &Layers<L>) -> Vec<(u32, u32)> {
     layers
         .iter()
-        .filter_map(|(id, slot)| match slot {
-            Slot::Raster(source) => Some((*id, source.data_mask()?.by)),
-            Slot::Layer(_) => None,
-        })
+        .filter_map(|(id, layer)| Some((*id, as_raster::<L, H, C>(layer)?.data_mask()?.by)))
         .collect()
 }
 
 /// Has the layer of each mask of data load the tiles the raster layer it cuts is drawn over, besides its own view's
 /// (another tile size: other levels). A layer that cuts none keeps none
-fn load_data_masks<L: Layer + ?Sized, H: RasterHost, C>(layers: &mut Layers<L, H, C>) {
+fn load_data_masks<L: Layer + ?Sized, H: RasterHost, C: 'static>(layers: &mut Layers<L>) {
     let mut wanted: HashMap<u32, Vec<TileId>> = HashMap::new();
 
-    for (id, by) in data_masked(layers) {
-        let drawn = layers.raster(id).map(|source| GroundSource::tiles(source).to_vec());
+    for (id, by) in data_masked::<L, H, C>(layers) {
+        let drawn = raster::<L, H, C>(layers, id).map(|source| GroundSource::tiles(source).to_vec());
         let tiles = drawn
             .unwrap_or_default()
             .into_iter()
@@ -1007,8 +951,8 @@ fn load_data_masks<L: Layer + ?Sized, H: RasterHost, C>(layers: &mut Layers<L, H
 
         wanted.entry(by).or_default().extend(tiles);
     }
-    for (id, slot) in layers.iter_mut() {
-        if let Slot::Raster(source) = slot {
+    for (id, layer) in layers.iter_mut() {
+        if let Some(source) = as_raster_mut::<L, H, C>(layer) {
             source.set_around(wanted.remove(&id).unwrap_or_default());
         }
     }
@@ -1016,14 +960,14 @@ fn load_data_masks<L: Layer + ?Sized, H: RasterHost, C>(layers: &mut Layers<L, H
 
 /// Gives each raster layer cut by a mask of data the tiles its mask's layer holds, copied again only when they changed
 /// (`RasterLayer::set_mask_pages`)
-fn read_data_masks<L: Layer + ?Sized, H: RasterHost, C>(layers: &mut Layers<L, H, C>) {
-    for (id, by) in data_masked(layers) {
+fn read_data_masks<L: Layer + ?Sized, H: RasterHost, C: 'static>(layers: &mut Layers<L>) {
+    for (id, by) in data_masked::<L, H, C>(layers) {
         // Cut by a vector layer: given its pages once they are drawn (`draw_vector_masks`)
         if is_vector_mask(layers, by) {
             continue;
         }
 
-        let (Some(source), by) = (layers.raster(id), layers.raster(by)) else {
+        let (Some(source), by) = (raster::<L, H, C>(layers, id), raster::<L, H, C>(layers, by)) else {
             continue;
         };
 
@@ -1034,16 +978,16 @@ fn read_data_masks<L: Layer + ?Sized, H: RasterHost, C>(layers: &mut Layers<L, H
         let cut = source.data_mask().map(|mask| mask.cut);
         let pages = by.zip(cut).map(|(by, cut)| MaskPages::of(GroundSource::pool(by), cut));
 
-        if let Some(source) = layers.raster_mut(id) {
+        if let Some(source) = raster_mut::<L, H, C>(layers, id) {
             source.set_mask_pages(pages);
         }
     }
 }
 
 /// Whether the tiles of a mask's layer changed since the layer it cuts read them (`read_data_masks`)
-fn data_masks_changed<L: Layer + ?Sized, H: RasterHost, C>(layers: &Layers<L, H, C>) -> bool {
-    data_masked(layers).into_iter().any(|(id, by)| {
-        let (Some(source), Some(by)) = (layers.raster(id), layers.raster(by)) else {
+fn data_masks_changed<L: Layer + ?Sized, H: RasterHost, C: 'static>(layers: &Layers<L>) -> bool {
+    data_masked::<L, H, C>(layers).into_iter().any(|(id, by)| {
+        let (Some(source), Some(by)) = (raster::<L, H, C>(layers, id), raster::<L, H, C>(layers, by)) else {
             return false;
         };
 
@@ -1057,15 +1001,12 @@ fn same_columns(a: Look, b: Look) -> bool {
     a.clip.map(f32::to_bits) == b.clip.map(f32::to_bits)
 }
 
-/// Whether the first slots are raster layers of which one draws on the ground: the ground is then drawn by them, not
-/// alone first
-fn first_rasters_on_ground<L: ?Sized, H: RasterHost, C>(layers: &[(u32, Slot<L, H, C>)]) -> bool {
+/// Whether the first layers are raster layers of which one draws on the ground: the ground is then drawn by them,
+/// not alone first
+fn first_rasters_on_ground<L: Layer + ?Sized, H: RasterHost, C: 'static>(layers: &[(u32, Box<L>)]) -> bool {
     layers
         .iter()
-        .map_while(|(_, slot)| match slot {
-            Slot::Raster(source) => Some(source.options.ground),
-            Slot::Layer(_) => None,
-        })
+        .map_while(|(_, layer)| Some(as_raster::<L, H, C>(layer)?.options.ground))
         .any(|ground| ground)
 }
 
@@ -1083,8 +1024,8 @@ struct Run {
 /// draw's, so such a layer is alone in its pages). The labels (`above_shadows`) are over the pages and end no run.
 /// `under`: the columns of the raster layers whose pages the run draws into; a first layer shown otherwise draws into
 /// none of them
-fn overlaid_run<L: Layer + ?Sized, H: RasterHost, C>(
-    layers: &[(u32, Slot<L, H, C>)],
+fn overlaid_run<L: Layer + ?Sized, H: RasterHost, C: 'static>(
+    layers: &[(u32, Box<L>)],
     from: usize,
     (zoom, bearing, relief): (f64, f64, bool),
     under: Option<[f32; 2]>,
@@ -1093,10 +1034,10 @@ fn overlaid_run<L: Layer + ?Sized, H: RasterHost, C>(
     let same = |a: [f32; 2], b: [f32; 2]| a.map(f32::to_bits) == b.map(f32::to_bits);
     let mut run: Option<Run> = None;
 
-    for (i, (id, slot)) in layers.iter().enumerate().skip(from) {
-        let Slot::Layer(layer) = slot else {
+    for (i, (id, layer)) in layers.iter().enumerate().skip(from) {
+        if as_raster::<L, H, C>(layer).is_some() {
             break;
-        };
+        }
         let Some(overlaid) = layer.overlaid(zoom, bearing, relief) else {
             if layer.above_shadows() {
                 continue;
@@ -1132,15 +1073,15 @@ fn overlaid_run<L: Layer + ?Sized, H: RasterHost, C>(
 
 /// Prepares the raster layers, on the ground or off it, before what draws them or reads their tiles: the tiles each
 /// draws in this frame are known from then on. Whether tiles are still loading
-fn prepare_sources<L: Layer + ?Sized, H: RasterHost, C>(
+fn prepare_sources<L: Layer + ?Sized, H: RasterHost, C: 'static>(
     inputs: &FrameInputs<'_>,
-    layers: &mut Layers<L, H, C>,
+    layers: &mut Layers<L>,
     hooks: &mut impl FrameHooks<L, H, C>,
 ) -> bool {
     let mut loading = false;
 
-    for (id, slot) in layers.iter_mut() {
-        if let Slot::Raster(source) = slot {
+    for (id, layer) in layers.iter_mut() {
+        if let Some(source) = as_raster_mut::<L, H, C>(layer) {
             source.set_columns(hooks.columns(id));
             hooks.prepare_source(source);
             loading |= source.update(inputs.frame, inputs.loading);
@@ -1155,19 +1096,19 @@ type LayerAndDrape<'a, L, H, C> = (&'a mut L, Option<(u32, &'a RasterLayer<H, C>
 
 /// Layer `index` of `layers` (None for a raster layer) and the raster layer draped on it (`Layer::drape`) with its id,
 /// when that one is on the map
-fn layer_and_drape<L: Layer + ?Sized, H: RasterHost, C>(
-    layers: &mut Layers<L, H, C>,
+fn layer_and_drape<L: Layer + ?Sized, H: RasterHost, C: 'static>(
+    layers: &mut Layers<L>,
     index: usize,
 ) -> Option<LayerAndDrape<'_, L, H, C>> {
-    let (Slot::Layer(layer), mut others) = layers.split_mut(index)? else {
+    let (layer, mut others) = layers.split_mut(index)?;
+
+    if as_raster::<L, H, C>(layer).is_some() {
         return None;
-    };
-    let drape = layer.drape().and_then(|raster| {
-        others.find_map(|(id, slot)| match slot {
-            Slot::Raster(source) if id == raster => Some((id, source.as_ref())),
-            _ => None,
-        })
-    });
+    }
+
+    let drape = layer
+        .drape()
+        .and_then(|raster| others.find_map(|(id, other)| Some((id, as_raster(&**other).filter(|_| id == raster)?))));
 
     Some((layer.as_mut(), drape))
 }
@@ -1209,28 +1150,26 @@ mod tests {
     }
 
     /// A stack of layers: each drawing into the ground's pages at an opacity, or into the frame (none)
-    fn stack(paged: &[Option<f32>]) -> Layers<Paged, isard_layers::xyz::native::Native, ()> {
+    fn stack(paged: &[Option<f32>]) -> Layers<Paged> {
         let mut layers = Layers::default();
 
         for &paged in paged {
-            layers.add(Slot::Layer(Box::new(Paged {
+            layers.add(Box::new(Paged {
                 paged,
                 ..Paged::default()
-            })));
+            }));
         }
         layers
     }
 
     /// The end of the run of `layers` from `from`, each layer in `columns` by its place in the stack
-    fn run_end(
-        layers: &Layers<Paged, isard_layers::xyz::native::Native, ()>,
-        from: usize,
-        under: Option<[f32; 2]>,
-        columns: &[[f32; 2]],
-    ) -> Option<usize> {
+    fn run_end(layers: &Layers<Paged>, from: usize, under: Option<[f32; 2]>, columns: &[[f32; 2]]) -> Option<usize> {
         let place = |id: u32| layers.iter().position(|(i, _)| *i == id).unwrap_or(0);
 
-        overlaid_run(layers, from, (10.0, 0.0, false), under, |id| columns[place(id)]).map(|run| run.end)
+        overlaid_run::<Paged, isard_layers::xyz::native::Native, ()>(layers, from, (10.0, 0.0, false), under, |id| {
+            columns[place(id)]
+        })
+        .map(|run| run.end)
     }
 
     #[test]
@@ -1251,14 +1190,14 @@ mod tests {
     fn the_labels_end_no_run() {
         let mut layers = stack(&[Some(1.0)]);
 
-        layers.add(Slot::Layer(Box::new(Paged {
+        layers.add(Box::new(Paged {
             labels: true,
             ..Paged::default()
-        })));
-        layers.add(Slot::Layer(Box::new(Paged {
+        }));
+        layers.add(Box::new(Paged {
             paged: Some(1.0),
             ..Paged::default()
-        })));
+        }));
 
         assert_eq!(run_end(&layers, 0, None, &[UNCLIPPED; 3]), Some(3));
     }
@@ -1276,7 +1215,11 @@ mod tests {
         assert_eq!(run_end(&layers, 0, Some(UNCLIPPED), &[left, left]), None);
         assert_eq!(run_end(&layers, 0, Some(left), &[left, left]), Some(2));
 
-        let run = overlaid_run(&layers, 0, (10.0, 0.0, false), None, |_| left).map(|run| run.overlaid.clip);
+        let run =
+            overlaid_run::<Paged, isard_layers::xyz::native::Native, ()>(&layers, 0, (10.0, 0.0, false), None, |_| {
+                left
+            })
+            .map(|run| run.overlaid.clip);
 
         assert_eq!(run, Some(left));
     }
@@ -1291,25 +1234,29 @@ mod tests {
         // Its opacity is its ground's draw's, not the raster layers' under it
         assert_eq!(run_end(&layers, 1, Some(UNCLIPPED), &all), None);
 
-        let opacity = overlaid_run(&layers, 1, (10.0, 0.0, false), None, |_| UNCLIPPED).map(|run| run.overlaid.opacity);
+        let opacity =
+            overlaid_run::<Paged, isard_layers::xyz::native::Native, ()>(&layers, 1, (10.0, 0.0, false), None, |_| {
+                UNCLIPPED
+            })
+            .map(|run| run.overlaid.opacity);
 
         assert_eq!(opacity, Some(0.5));
     }
 
     #[test]
     fn a_layer_removed_is_forgotten_by_the_others() {
-        let mut layers: Layers<Linked, isard_layers::xyz::native::Native, ()> = Layers::default();
+        let mut layers: Layers<Linked> = Layers::default();
 
-        layers.add(Slot::Layer(Box::default()));
+        layers.add(Box::default());
 
-        let gone = layers.add(Slot::Layer(Box::default()));
+        let gone = layers.add(Box::default());
 
         layers.move_to_bottom(gone);
         assert_eq!(layers.first().map(|(id, _)| *id), Some(gone));
 
         layers.remove(gone);
 
-        let Some((_, Slot::Layer(left))) = layers.first() else {
+        let Some((_, left)) = layers.first() else {
             unreachable!("a layer left");
         };
 

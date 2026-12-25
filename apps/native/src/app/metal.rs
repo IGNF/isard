@@ -18,7 +18,7 @@ use super::vectors::{BUILDINGS, LABELS, SharedStyle, VectorLayer};
 use isard_analysis::visibility::probe::{Probe, SIDE, Solid};
 use isard_analysis::visibility::viewshed::{Reach, relief_tiles};
 use isard_engine::layer::EngineHost;
-use isard_engine::map::{FrameHooks, LayerSlots, Layers, Map, Slot, Step};
+use isard_engine::map::{FrameHooks, LayerSlots, Layers, Map, Step, as_raster, as_raster_mut};
 use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due};
 use isard_graphic_engine::renderer::draw::Resources;
@@ -184,11 +184,7 @@ macro_rules! probes {
             probe: $probe,
             now: $drawing.now,
             redraw: &*$drawing.redraw,
-            carries_ground: $drawing
-                .map
-                .layers
-                .iter()
-                .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.carries_ground())),
+            carries_ground: $drawing.map.layers.iter().any(|(_, slot)| slot.carries_ground()),
             tiles_loading: $drawing.map.tiles_loading,
         }
     };
@@ -805,12 +801,8 @@ impl Drawing {
         backdrop.color = options.basemap.sea();
         map.set_terrain(gpu, Some(super::map::TERRAIN), Vec::new(), Vec::new(), redraw.clone())
             .unwrap_or_else(|e| unreachable!("the IGN relief's options: {e}"));
-        map.layers.add(Slot::Raster(Box::new(basemap(
-            gpu,
-            &map,
-            options.basemap,
-            redraw.clone(),
-        ))));
+        map.layers
+            .add(Box::new(basemap(gpu, &map, options.basemap, redraw.clone())));
 
         let mut drawing = Self {
             metal,
@@ -1149,7 +1141,7 @@ fn scene_lists<'a>(
                 layers.push(Listed::from((list, &map.ground as &dyn Resources)));
             }
             (Step::Layer(i), _) => {
-                let Some((_, Slot::Layer(layer))) = map.layers.get(*i) else {
+                let Some((_, layer)) = map.layers.get(*i) else {
                     continue;
                 };
                 let layering = Layering {
@@ -1253,7 +1245,7 @@ fn draw_raster_slots(
     let gpu = metal.memory();
 
     for (_, slot) in map.layers.iter_mut() {
-        if let Slot::Raster(source) = slot {
+        if let Some(source) = as_raster_mut::<dyn Layer, Native, ()>(&mut **slot) {
             source.prepare_mask(gpu);
         }
     }
@@ -1261,10 +1253,7 @@ fn draw_raster_slots(
     let maskings: Vec<_> = map
         .layers
         .iter()
-        .filter_map(|(_, slot)| match slot {
-            Slot::Raster(source) => Some(source.masking()),
-            Slot::Layer(_) => None,
-        })
+        .filter_map(|(_, layer)| Some(as_raster::<dyn Layer, Native, ()>(&**layer)?.masking()))
         .collect();
     let nodes: Vec<_> = maskings
         .iter()
@@ -1299,14 +1288,7 @@ fn dispatch(
     map: &MetalMap,
     view: &CameraView,
 ) -> Result<(), String> {
-    let dispatches: Vec<_> = map
-        .layers
-        .iter()
-        .filter_map(|(_, slot)| match slot {
-            Slot::Layer(layer) => layer.dispatches(),
-            Slot::Raster(_) => None,
-        })
-        .collect();
+    let dispatches: Vec<_> = map.layers.iter().filter_map(|(_, layer)| layer.dispatches()).collect();
 
     renderer.dispatch(metal, (view, &map.clip_in(view)), &dispatches)
 }
@@ -1453,7 +1435,7 @@ impl Drawing {
         let map = &mut self.map;
 
         for (_, slot) in map.layers.iter_mut() {
-            if let Slot::Raster(source) = slot {
+            if let Some(source) = as_raster_mut::<dyn Layer, Native, ()>(&mut **slot) {
                 source.frame_drawn();
             }
         }
@@ -1525,7 +1507,7 @@ impl Drawing {
         let layers: Vec<_> = slots
             .iter()
             .filter_map(|&(_, slot)| match map.layers.get(slot) {
-                Some((_, Slot::Layer(layer))) => layer.list(),
+                Some((_, layer)) => layer.list(),
                 _ => None,
             })
             .collect();
@@ -1631,7 +1613,7 @@ impl FrameHooks<dyn Layer, Native, ()> for Hooks<'_> {
         (self.redraw)();
     }
 
-    fn place_labels(&mut self, map: &MetalMap, layers: &mut Layers<dyn Layer, Native, ()>) {
+    fn place_labels(&mut self, map: &MetalMap, layers: &mut Layers<dyn Layer>) {
         let relief = map
             .terrain
             .as_ref()
@@ -1815,7 +1797,7 @@ impl MapTarget for Drawing {
     fn add_symbols(&mut self) -> Result<u32, String> {
         let layer = SymbolLayer::new(self.metal.memory())?;
 
-        Ok(self.map.layers.add(Slot::Layer(Box::new(layer))))
+        Ok(self.map.layers.add(Box::new(layer)))
     }
 
     fn add_icon(&mut self, width: u32, height: u32, rgba: &[u8]) -> Option<(u32, u32)> {
@@ -1840,7 +1822,7 @@ impl MapTarget for Drawing {
     fn add_lines(&mut self, lines: &Polylines, feature_count: usize) -> Result<u32, String> {
         let layer = LineLayer::new(self.metal.memory(), lines, (&[], false), feature_count)?;
 
-        Ok(self.map.layers.add(Slot::Layer(Box::new(layer))))
+        Ok(self.map.layers.add(Box::new(layer)))
     }
 
     fn set_line_dash(&mut self, id: u32, dash: f32, gap: f32) {
@@ -1864,7 +1846,7 @@ impl MapTarget for Drawing {
         };
         let layer = FillLayer::new(self.metal.memory(), &polygons, feature, feature_count)?;
 
-        Ok(self.map.layers.add(Slot::Layer(Box::new(layer))))
+        Ok(self.map.layers.add(Box::new(layer)))
     }
 
     // As wgpu's engine styles them (`Engine::style_features`): evaluated feature by feature, then the layer's tables
@@ -1967,7 +1949,7 @@ impl MapTarget for Drawing {
             }
             None => eprintln!("isard-native: no built-in model {name}"),
         }
-        let id = self.map.layers.add(Slot::Layer(Box::new(models)));
+        let id = self.map.layers.add(Box::new(models));
 
         (self.redraw)();
         id
@@ -2027,7 +2009,7 @@ fn add_wind(drawing: &mut Drawing, path: Option<&str>) {
     });
 
     match layer {
-        Ok(layer) => _ = drawing.map.layers.add(Slot::Layer(Box::new(layer))),
+        Ok(layer) => _ = drawing.map.layers.add(Box::new(layer)),
         Err(error) => eprintln!("isard-native: the wind: {error}"),
     }
 }
@@ -2053,7 +2035,7 @@ fn add_street_wind(drawing: &mut Drawing, wind: Option<[f64; 2]>, http: isard_sy
     layer.set_wind(u, v);
     layer.flow.set_style(&super::street_wind_style());
     layer.flow.set_playing(true);
-    _ = drawing.map.layers.add(Slot::Layer(Box::new(layer)));
+    _ = drawing.map.layers.add(Box::new(layer));
 }
 
 impl Drawing {
@@ -2112,7 +2094,7 @@ fn add_tiles3d(drawing: &mut Drawing, urls: &[String], http: Network, wake: &Wak
             },
         );
 
-        drawing.map.layers.add(Slot::Layer(Box::new(layer)));
+        drawing.map.layers.add(Box::new(layer));
     }
 }
 

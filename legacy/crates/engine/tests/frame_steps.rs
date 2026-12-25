@@ -2,7 +2,7 @@
 //! grouped by their columns of the canvas, the pages layers draw into, each layer over what is under it. The raster
 //! layers' tiles are drawn by the test itself, on a memory without a GPU.
 
-use isard_engine::map::{FrameHooks, FrameInputs, Layers, Map, Slot, Step};
+use isard_engine::map::{FrameHooks, FrameInputs, Layers, Map, Step};
 use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid};
 use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::ground::{Look, UNIFORM_STRIDE};
@@ -38,6 +38,10 @@ impl Layer for TestLayer {
     fn take_pages(&mut self, pages: Option<&ComposedPages>) {
         self.given_pages = pages.is_some();
     }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
 }
 
 /// White tiles, there at once
@@ -55,18 +59,23 @@ impl Tiles for WhiteTiles {
     }
 }
 
-type TestMap = Map<TestLayer, Native, ()>;
+type TestMap = Map<dyn Layer, Native, ()>;
 
 /// The backend's part of a frame: the columns of the canvas its layers show in, by id (the others: all of it)
 #[derive(Default)]
 struct Swipe(Vec<(u32, [f32; 2])>);
 
-impl FrameHooks<TestLayer, Native, ()> for Swipe {
+impl FrameHooks<dyn Layer, Native, ()> for Swipe {
     fn redraw(&self) {}
 
-    fn place_labels(&mut self, _map: &TestMap, _layers: &mut Layers<TestLayer, Native, ()>) {}
+    fn place_labels(&mut self, _map: &TestMap, _layers: &mut Layers<dyn Layer>) {}
 
-    fn prepare_layer(&mut self, _map: &TestMap, _layer: &mut TestLayer, _drape: Option<SourcePages<'_>>) -> bool {
+    fn prepare_layer(
+        &mut self,
+        _map: &TestMap,
+        _layer: &mut (dyn Layer + 'static),
+        _drape: Option<SourcePages<'_>>,
+    ) -> bool {
         false
     }
 
@@ -108,19 +117,19 @@ fn add_raster(map: &mut TestMap, ground: bool) -> u32 {
         clip: UNCLIPPED,
     };
 
-    map.layers.add(Slot::Raster(Box::new(RasterLayer::new(
+    map.layers.add(Box::new(RasterLayer::<Native, ()>::new(
         &Numbers::default(),
         options,
         look,
         Rc::new(|| {}),
-    ))))
+    )))
 }
 
 fn add_layer(map: &mut TestMap, into_pages: bool) {
-    map.layers.add(Slot::Layer(Box::new(TestLayer {
+    map.layers.add(Box::new(TestLayer {
         into_pages,
         ..TestLayer::default()
-    })));
+    }));
 }
 
 fn add_relief(map: &mut TestMap) {
@@ -167,11 +176,18 @@ fn frame(map: &mut TestMap, swipe: &mut Swipe) -> (Vec<Step>, bool) {
 /// raster layers, or what layers draw into them), and in which columns; "layer 1", the second layer of the map
 fn in_words(map: &TestMap, step: Step) -> String {
     match step {
-        Step::Layer(index) => match &map.layers[index].1 {
-            Slot::Layer(layer) if layer.given_pages => format!("layer {index} in the pages"),
-            Slot::Layer(_) => format!("layer {index}"),
-            Slot::Raster(_) => unreachable!("a raster layer drawn as a layer"),
-        },
+        Step::Layer(index) => {
+            let layer = map.layers[index]
+                .1
+                .scene()
+                .and_then(|layer| layer.downcast_ref::<TestLayer>());
+
+            match layer {
+                Some(layer) if layer.given_pages => format!("layer {index} in the pages"),
+                Some(_) => format!("layer {index}"),
+                None => unreachable!("a raster layer drawn as a layer"),
+            }
+        }
         Step::Rasters(index) => {
             // The draw's uniforms as the shader reads them: its look (opacity, saturation, columns), its fog, its range
             // (whose last number says its pages are composed)

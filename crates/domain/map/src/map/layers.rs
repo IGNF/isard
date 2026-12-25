@@ -2,7 +2,8 @@
 //! down: the application's labels, the layers kept on top (a basemap's labels), then the others. The labels are
 //! placed in this order too (the top first wins a collision): a basemap's road shield or street name never takes the
 //! place of the application's own label. The layers themselves are the holder's (`T`: a renderer's layer, a native
-//! host's); the map keeps their order, their ranks and their ids.
+//! host's, boxed when they are of several types: `Box<dyn Layer>` is a `Layer`); the map keeps their order, their
+//! ranks and their ids.
 
 use super::layer::Layer;
 
