@@ -71,4 +71,38 @@ describe('volume layers', () => {
       1,
     ]);
   });
+
+  test('MapLibre expressions of their properties; those a filter expression leaves out not tested', async () => {
+    const { map, engine } = await create();
+    const layer = map.addVolumes({
+      data: [AREA, ZONE],
+      floor: ['case', ['==', ['get', 'name'], 'R'], 0, 500],
+      ceiling: ['*', ['length', ['get', 'name']], 1000],
+      floorReference: ['match', ['get', 'name'], 'R', 'ground', 'sea'],
+      radius: ['*', ['length', ['get', 'name']], 5000],
+      filter: ['==', ['get', 'name'], 'R'],
+    });
+
+    expect(Array.from(engine.last('addVolumes')?.[9] as Float64Array)).toEqual([15000, 5000]);
+    expect(Array.from(engine.last('setVolumeHeights')?.[1] as Float32Array)).toEqual([500, 3000, 1, 1, 0, 1000, 0, 1]);
+
+    layer.at([7, 45, 100]);
+    expect(Array.from(engine.last('volumesAt')?.[3] as Uint8Array)).toEqual([0, 1]);
+  });
+
+  test("the buildings' roofs and their heights, by function and by expression", async () => {
+    const { map, engine } = await create();
+    const layer = map.addExtrusions({
+      data: [AREA, AREA],
+      height: 10,
+      roof: ['match', ['get', 'name'], 'CTR', 'gabled', 'flat'],
+      roofHeight: (_, i) => i + 1,
+    });
+
+    expect(engine.last('setExtrusionBatch')?.[7]).toEqual(['gabled', 'gabled']);
+    expect(Array.from(engine.last('setExtrusionBatch')?.[8] as Float32Array)).toEqual([1, 2]);
+
+    layer.setStyle({ roofHeight: ['length', ['get', 'name']] });
+    expect(Array.from(engine.last('setExtrusionBatch')?.[8] as Float32Array)).toEqual([3, 3]);
+  });
 });

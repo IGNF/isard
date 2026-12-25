@@ -7,7 +7,7 @@ import { VectorTiles } from '../../src/cartography/vectortiles.ts';
 import type { TaskPlace } from '../../src/decoding/task-pool.ts';
 import type { TaskAsked, TaskName, TaskResult, TileVectors } from '../../src/decoding/tasks.ts';
 import type { GeoMap } from '../../src/map.ts';
-import type { Style } from '../../src/style/vectorstyle.ts';
+import type { Style } from '../../src/style/style.ts';
 import type { Engine, TaskHost } from '../../src/wasm/isard_webgpu.js';
 import { setGlobals } from '../shared/fakes.ts';
 import { inputTile, taskInput } from '../shared/vector-tile-task.ts';

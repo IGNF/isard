@@ -182,8 +182,7 @@ for the edges. It is made by `bun scripts/test/mvt-fixture.ts`, never by hand, a
 `tests/fixtures/maplibre-style.json` holds what `@maplibre/maplibre-gl-style-spec` (MapLibre GL JS's own evaluation)
 gives of expressions and filters written for the edges and of the values and filters of recorded styles (Liberty,
 Positron, PLAN IGN) on features of recorded tiles. It is made by `bun scripts/test/maplibre-style-fixture.ts` and read
-by `tests/maplibre_style.rs` and by the SDK's `packages/typescript/test/style/vectorstyle.test.ts` (the evaluation its
-other jobs still run, its differences listed). `tests/fixtures/vector-tile-styles.json` holds the texels the former
+by `tests/maplibre_style.rs`. `tests/fixtures/vector-tile-styles.json` holds the texels the former
 TypeScript evaluation gave the features of recorded tiles: `tests/vector_tile_styles.rs` checks that the Rust one
 gives them again. `tests/fixtures/vector-tile-geometry.json` holds what the former TypeScript cut and the tessellation
 gave the engine for recorded tiles (each array's length, a hash of its bytes, its sum), at their level and past it:

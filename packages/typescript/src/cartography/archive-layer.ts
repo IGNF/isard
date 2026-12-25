@@ -3,7 +3,7 @@
  * on the page */
 
 import type { GeoMap } from '../map.ts';
-import { isStyle, type Style } from '../style/vectorstyle.ts';
+import { isStyle, type Style } from '../style/style.ts';
 import type { ArchiveOptions } from '../types.api.ts';
 import { basicStyle as basicStyleOf, archiveLayer as layerOfArchive } from '../wasm/isard_archives.js';
 import { archiveUrl, withArchives } from './archives.ts';

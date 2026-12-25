@@ -5,7 +5,7 @@
  */
 
 import { engineBindings } from '../../engine-loader.ts';
-import { isStyle, type RasterSource, type Style } from '../../style/vectorstyle.ts';
+import { isStyle, type Json, type RasterSource, type Style, type StyleLayer } from '../../style/style.ts';
 import { archiveDescription, archiveUrl } from '../archives.ts';
 
 /** A style loaded: its layers of its vector source (and of its raster sources), the source's tiles and deepest level */
@@ -56,4 +56,18 @@ export const loadVectorStyle = async (input: string | Style): Promise<LoadedStyl
     maxzoom: loaded.maxzoom,
     rasters: Object.fromEntries(loaded.rasters.map(({ name, ...raster }) => [name, raster])),
   };
+};
+
+/** A `fill-extrusion` style layer as the flat fill a backdrop draws in its place (the map's basemap, which was an
+ * image of the style: its buildings in their color, not raised); any other layer as it is */
+export const flatExtrusion = (layer: StyleLayer): StyleLayer => {
+  if (layer.type !== 'fill-extrusion') return layer;
+
+  const paint = Object.entries(layer.paint ?? {}).flatMap(([name, value]): [string, Json][] => {
+    const flat = name.match(/^fill-extrusion-(color|opacity|pattern|translate|translate-anchor)$/)?.[1];
+
+    return flat ? [[`fill-${flat}`, value]] : [];
+  });
+
+  return { ...layer, type: 'fill', paint: Object.fromEntries(paint) };
 };

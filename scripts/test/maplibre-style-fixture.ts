@@ -5,9 +5,7 @@
  *
  *   bun scripts/test/maplibre-style-fixture.ts
  *
- * Its cases, read by the Rust test (`crates/domain/layers/tests/maplibre_style.rs`, isard's evaluation) and by the
- * TypeScript test (`packages/typescript/test/style/vectorstyle.test.ts`, the evaluation the SDK's jobs outside the
- * vector tiles' own still run):
+ * Its cases, read by the Rust test (`crates/domain/layers/tests/maplibre_style.rs`):
  *
  * - `expressions`: expressions written here for the edges real styles seldom have (a missing property, `null`,
  *   coercions, legacy functions, `hsl()` colors, the operators of the workshop's katas), each with its value type, its

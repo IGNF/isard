@@ -13,7 +13,7 @@ import {
 } from '../../src/decoding/tasks.ts';
 import { loadVectorTilesModule, recoverFromTrap } from '../../src/decoding/vector-tiles-module.ts';
 import { setServicesUrl } from '../../src/services/module.ts';
-import type { StyleLayer } from '../../src/style/vectorstyle.ts';
+import type { StyleLayer } from '../../src/style/style.ts';
 import type { RoofMode } from '../../src/types.api.ts';
 import initVectorTiles, { VectorTileTaskStyle } from '../../src/wasm/isard_vector_tiles.js';
 import { bytes, command, string, uint, varint, zigzag } from '../data/mvt-writer.ts';

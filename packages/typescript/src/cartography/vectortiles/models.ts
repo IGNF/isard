@@ -9,7 +9,7 @@ import type { ModelLayer, ModelOptions } from '../../city/models.api.ts';
 import { type TreeColors, treeModel } from '../../city/trees.ts';
 import { loadedEngine } from '../../engine-loader.ts';
 import type { Layer } from '../../layers/layers.ts';
-import type { StyleLayer } from '../../style/vectorstyle.ts';
+import type { StyleLayer } from '../../style/style.ts';
 import type { Placement } from '../../types.ts';
 import type { TaskHost } from '../../wasm/isard_webgpu.js';
 import { isStreet } from './companions.ts';

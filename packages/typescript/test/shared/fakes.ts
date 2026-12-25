@@ -129,6 +129,8 @@ export class FakeEngine {
       tiles3dCoverage: () => this.tilesetCoverage,
       lineOfSight: () => this.sight,
       elevationAt: () => this.elevation,
+      // Every point outside: a zero count, then no feature
+      volumesAt: () => new Uint32Array(1),
       memory: () => this.memoryValue,
       // A device without `timestamp-query`: no GPU timing
       setGpuTiming: () => false,

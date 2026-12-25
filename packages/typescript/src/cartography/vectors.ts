@@ -10,7 +10,7 @@ import type { Feature } from '../data/features.ts';
 import type { TileVectors } from '../decoding/tasks.ts';
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
-import type { Json, StyleLayer } from '../style/vectorstyle.ts';
+import type { Json, StyleLayer } from '../style/style.ts';
 import type { RoofMode } from '../types.api.ts';
 import type { Engine, TaskHost } from '../wasm/isard_webgpu.js';
 import type { VectorLayerCompanionsApi, VectorsOptions } from './vectors.api.ts';

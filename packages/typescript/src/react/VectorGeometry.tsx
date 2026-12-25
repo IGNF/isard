@@ -13,7 +13,7 @@ import {
 } from 'react';
 import type { VectorLayer } from '../cartography/vectors.api.ts';
 import type { Tiles3dOptions } from '../city/tiles3d.api.ts';
-import type { Json, Style, StyleLayer } from '../style/vectorstyle.ts';
+import type { Json, Style, StyleLayer } from '../style/style.ts';
 import type { RoofMode } from '../types.api.ts';
 import type { Drape } from '../types.ts';
 import { MapContext, SwipeContext, useRank, useStableOptions, VectorTilesContext } from './context.ts';

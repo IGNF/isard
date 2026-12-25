@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { parseColor, rampTexels } from '../../src/data/features.ts';
-import { interpolate, stops } from '../../src/style/feature-values.ts';
+import { interpolate, stops } from '../../src/style/values.ts';
 
 describe('features', () => {
   test('parseColor: CSS colors, black when unknown or missing', () => {
@@ -11,14 +11,14 @@ describe('features', () => {
   });
 
   test('stops: constants, up to four stops, more resampled', () => {
-    expect(stops(3)).toEqual([0, 0, 0, 0, 3, 3, 3, 3]);
-    expect(stops(Number.NaN)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
-    expect(
-      stops([
+    expect([...stops(3)]).toEqual([0, 0, 0, 0, 3, 3, 3, 3]);
+    expect([...stops(Number.NaN)]).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+    expect([
+      ...stops([
         [10, 1],
         [14, 5],
       ]),
-    ).toEqual([10, 14, 14, 14, 1, 5, 5, 5]);
+    ]).toEqual([10, 14, 14, 14, 1, 5, 5, 5]);
 
     const many = stops([
       [0, 0],
@@ -28,8 +28,8 @@ describe('features', () => {
       [6, 6],
     ]);
 
-    expect(many.slice(0, 4)).toEqual([0, 2, 4, 6]);
-    expect(many.slice(4)).toEqual([0, 2, 4, 6]);
+    expect([...many.slice(0, 4)]).toEqual([0, 2, 4, 6]);
+    expect([...many.slice(4)]).toEqual([0, 2, 4, 6]);
   });
 
   test('interpolate: linear between stops, constant outside', () => {

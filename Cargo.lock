@@ -904,6 +904,7 @@ name = "isard-bindings-features"
 version = "2.38.1"
 dependencies = [
  "isard-data",
+ "isard-layers",
  "serde_json",
  "wasm-bindgen",
 ]

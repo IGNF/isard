@@ -70,8 +70,8 @@ packages/typescript/src/
                 (bindings/map) keeps the layers' order, the clock and the sun across its engines; `clock.ts` is only
                 the frame glue over it; `description-state.ts` brings the map to another description (`setSpec`)
   layers/       the layers' base (layers.ts), custom and shader layers
-  style/        MapLibre's style expressions the page evaluates (vectorstyle.ts; those of
-                vectors() in Rust, isard-layers::maplibre_style), the feature layers' style floats
+  style/        a MapLibre style's types (style.ts) and the values of a style for the features the page lists (values.ts:
+                its expressions evaluated in Rust, isard-layers::feature_layers::values)
   decoding/     the workers: the tasks' protocol (tasks.ts), the page's pool (task-pool.ts), what a worker does with a task
                 (task-runner.ts), the modules' loading (task-modules.ts)
   ui/           markers, popups, panels, controls, their CSS, the mouse, touch and keys

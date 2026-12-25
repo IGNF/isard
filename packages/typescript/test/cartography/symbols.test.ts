@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Icons } from '../../src/cartography/icons.ts';
 import { SymbolLayer, type SymbolOptions } from '../../src/cartography/symbols.api.ts';
-import type { Feature } from '../../src/data/features.ts';
+import { type Feature, parseColor } from '../../src/data/features.ts';
 import { fakeAtlases } from './fake-atlases.ts';
 
 type P = { text: string; icon?: string };
@@ -167,7 +167,7 @@ describe('labels asked of the engine', () => {
         { text: 'a', font: 'Noto Sans Regular' },
         { text: 'b', scale: 0.5, font: 'Noto Sans Bold' },
       ],
-      color: [1, 0, 0, 1],
+      color: 'red',
       alongLine: false,
     });
     expect(first?.icon).toBeUndefined();
@@ -204,5 +204,61 @@ describe('labels asked of the engine', () => {
     await after(labelled(), () => symbols.setData(a));
     expect(asked[1]?.features[0]?.icon).toMatchObject({ image: 'pin', withMap: true, fit: 'none' });
     expect(asked[1]?.images.pin).toMatchObject({ x: 1, y: 1, width: 8, height: 8 });
+  });
+
+  test('MapLibre expressions of the properties, one value a feature; a filter expression', async () => {
+    const icons = new Icons(() => fakeAtlases() as never);
+
+    icons.add('pin', image(8, 8));
+
+    const { symbols, asked, labelled } = await layer(
+      {
+        text: ['concat', ['get', 'text'], ' (', ['get', 'icon'], ')'],
+        icon: ['get', 'icon'],
+        size: ['match', ['get', 'text'], 'a', 20, 14],
+        color: ['case', ['==', ['get', 'text'], 'a'], '#ff0000', ['rgb', 0, 0, 255]],
+        haloWidth: ['length', ['get', 'text']],
+        placement: ['case', ['has', 'icon'], 'line', 'point'],
+        offset: ['literal', [1, -2]],
+        height: ['*', ['length', ['get', 'icon']], 2],
+        filter: ['!=', ['get', 'text'], 'hidden'],
+      },
+      icons,
+    );
+
+    await after(labelled(), () => symbols.setData([point('a', 1, 'pin'), point('hidden', 2), point('bcd', 3)]));
+
+    const labels = asked[0]?.features ?? [];
+    const colors = labels.map((l) => parseColor(l.color));
+
+    expect(labels.map((l) => l.points)).toEqual([[[1, 0]], [[3, 0]]]);
+    expect(labels.map((l) => (l.parts as { text: string }[]).map((p) => p.text))).toEqual([['a (pin)'], ['bcd ()']]);
+    expect(labels.map((l) => l.size)).toEqual([20, 14]);
+    expect(colors).toEqual([
+      [1, 0, 0, 1],
+      [0, 0, 1, 1],
+    ]);
+    expect(labels.map((l) => [l.haloWidth, l.alongLine, l.offset, l.height])).toEqual([
+      [1, true, [1, -2], 6],
+      [3, false, [1, -2], 0],
+    ]);
+    expect(labels.map((l) => (l.icon as { image: string } | undefined)?.image)).toEqual(['pin', undefined]);
+    expect(Object.keys(asked[0]?.images ?? {})).toEqual(['pin']);
+  });
+
+  test('features past the first slice keep their index and their properties', async () => {
+    const { symbols, asked, labelled } = await layer({
+      text: ['get', 'text'],
+      height: (_, i) => i,
+    });
+
+    await after(labelled(), () => symbols.setData(Array.from({ length: 300 }, (_, i) => point(`n${i}`, i / 10))));
+
+    const labels = asked.flatMap((a) => a.features);
+
+    expect(labels.length).toBe(300);
+    expect(labels.map((l) => [(l.parts as { text: string }[])[0]?.text, l.height])).toEqual(
+      Array.from({ length: 300 }, (_, i) => [`n${i}`, i]),
+    );
   });
 });

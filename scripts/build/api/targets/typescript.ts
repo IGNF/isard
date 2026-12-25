@@ -954,7 +954,7 @@ const vectorsFile = (api: Api, layers: LayerClass[], imports: Record<string, str
     "import type { Tiles3dLayer, Tiles3dOptions } from '../city/tiles3d.api.ts';",
     ...dependencyImports(imports, VECTORS, layers),
     "import { sendDrape } from '../layers/layers.ts';",
-    "import type { Json, StyleLayer } from '../style/vectorstyle.ts';",
+    "import type { Json, StyleLayer } from '../style/style.ts';",
     "import type { RoofMode } from '../types.api.ts';",
     "import type { Drape, Placement } from '../types.ts';",
     "import type { Engine } from '../wasm/isard_webgpu.js';",
@@ -1989,7 +1989,7 @@ const key = (name: string): string => (/^[A-Za-z_$][\w$]*$/.test(name) ? name : 
 const stylesFile = (known: KnownStyles): string =>
   joined([
     `// Made by \`bun run api\` from ${KNOWN_STYLES}: not to edit`,
-    "import type { Style } from '../../style/vectorstyle.ts';",
+    "import type { Style } from '../../style/style.ts';",
     '',
     ...Object.entries(known.credits).flatMap(([name, { doc, html }]) => [
       tsDoc(doc),

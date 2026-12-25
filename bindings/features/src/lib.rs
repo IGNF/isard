@@ -2,7 +2,10 @@
 //! columns (`isard_data::features::formats::geoarrow`), from the buffers the SDK lists (`data/geoarrow.ts`), handed
 //! back as flat arrays; and a file's features (GeoJSON, KML, GPX, CSV, TopoJSON, Shapefile) read into the same
 //! columns (`readFile`, `readShapefile`), in the decoding worker. Embedded in the package and compiled with the first
-//! GeoArrow table or file a layer is given, the compiled module sent to the worker.
+//! GeoArrow table or file a layer is given, the compiled module sent to the worker. And what the page asks of a style
+//! whose features it lists itself (`style`): MapLibre expressions evaluated for them, a style's raster layers.
+
+mod style;
 
 use isard_data::features::attributes::Column;
 use isard_data::features::formats::geoarrow::{

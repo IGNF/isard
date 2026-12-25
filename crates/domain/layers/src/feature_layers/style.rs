@@ -84,8 +84,9 @@ impl Stops {
     }
 }
 
-/// The value of zoom stops at a zoom: linear between two, the first before them, the last past them
-fn value_at(stops: &[[f64; 2]], zoom: f64) -> f64 {
+/// The value of zoom stops at a zoom: linear between two, the first before them, the last past them, 0 without any
+#[must_use]
+pub fn value_at(stops: &[[f64; 2]], zoom: f64) -> f64 {
     let Some(&[first_zoom, first_value]) = stops.first() else {
         return 0.0;
     };
@@ -102,6 +103,21 @@ fn value_at(stops: &[[f64; 2]], zoom: f64) -> f64 {
         }
         None => stops[stops.len() - 1][1],
     }
+}
+
+/// A ramp's texels (`RAMP_TEXELS`, RGBA bytes over its range of values) from its values, in any order, and the CSS color
+/// at each: black for what is not a color
+pub fn ramp_of<'a>(stops: impl Iterator<Item = (f64, &'a str)>) -> Vec<u8> {
+    let stops: Vec<(f64, [f64; 4])> = stops
+        .map(|(value, css)| {
+            (
+                value,
+                parse_css_color(css).map_or([0.0, 0.0, 0.0, 1.0], |color| color.0),
+            )
+        })
+        .collect();
+
+    ramp_texels(&stops, RAMP_TEXELS)
 }
 
 /// How a value of the style is given
@@ -408,24 +424,18 @@ pub struct Ramp {
 impl Ramp {
     /// From its stops (`[[value, color], …]`, in any order, linear between them); None without any
     fn of(json: &Json) -> Option<Self> {
-        let stops: Vec<(f64, [f64; 4])> = json
+        let stops: Vec<(f64, &str)> = json
             .as_array()?
             .iter()
             .filter_map(|stop| match stop.as_array()?.as_slice() {
-                [value, color] => Some((
-                    value.as_f64()?,
-                    color
-                        .as_str()
-                        .and_then(parse_css_color)
-                        .map_or([0.0, 0.0, 0.0, 1.0], |c| c.0),
-                )),
+                [value, color] => Some((value.as_f64()?, color.as_str().unwrap_or_default())),
                 _ => None,
             })
             .collect();
         let values = stops.iter().map(|stop| stop.0);
         let min = values.clone().reduce(f64::min)?;
         let max = values.reduce(f64::max)?;
-        let rgba = ramp_texels(&stops, RAMP_TEXELS);
+        let rgba = ramp_of(stops.iter().copied());
 
         Some(Self {
             rgba,

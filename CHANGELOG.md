@@ -133,6 +133,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- MapLibre expressions in the styles the page evaluates itself (labels, volumes, roofs, military symbols) are evaluated
+  in Rust (`isard_layers::feature_layers::values`), as those of the feature layers and of the vector tiles: MapLibre's
+  own semantics and all of the operators isard knows. An unknown operator is warned about once and gives no value
+  (its list was the value before); a label whose expression gives no text shows none (it threw).
+
 - Natively, a camera flight's destination is loaded in advance as on the web: the raster layers and the relief keep
   its tiles, the 3D Tiles layers load its tiles while the camera flies there. The native app gave its layers no
   destination before.
