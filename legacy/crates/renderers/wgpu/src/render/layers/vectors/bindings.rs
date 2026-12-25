@@ -347,98 +347,30 @@ impl Engine {
     }
 }
 
-/// The page's side of a vector tile layer's `Tasks` (`isard_system::ports::tasks`): its basemap workers
+/// The tile of key `key` (a task's affinity: its source tile) in the Web Mercator square: its west and north
+/// edges, then its east and south ones, each from 0 to 1. Where the page looks for the 3D buildings standing over
+/// a vector tile
 #[cfg(target_arch = "wasm32")]
-#[wasm_bindgen]
-extern "C" {
-    /// The page's host of a vector tile layer's tasks
-    #[wasm_bindgen(typescript_type = "VectorTileTaskHost")]
-    pub type VectorTileTaskHost;
+#[must_use]
+#[wasm_bindgen(js_name = tileKeyBounds)]
+pub fn tile_key_bounds(key: u64) -> Vec<f64> {
+    let (z, x, y) = isard_map::camera::tiles::key_tile(key);
+    let (min, max) = isard_map::camera::tiles::TileId::new(z, x, y).bounds();
 
-    /// The style the tasks read from now on, `version`, sent to every worker
-    #[wasm_bindgen(method)]
-    fn broadcast(this: &VectorTileTaskHost, version: u32, style: &[u8]);
-
-    /// Runs task `id` (`input`, read by the workers' module, a view to copy) on the worker of its source tile; `tiles`:
-    /// its tile's level, column and row, then its source tile's; its result given back by `vectorTileArrived`, or
-    /// `vectorTileFailed`
-    #[wasm_bindgen(method)]
-    fn start(this: &VectorTileTaskHost, id: u32, input: &[u8], tiles: &[u32], urgent: bool);
-
-    /// Task `id` is no longer wanted: its request aborted
-    #[wasm_bindgen(method)]
-    fn cancel(this: &VectorTileTaskHost, id: u32);
-
-    /// The tile of task `id` was let go by the engine: what the page kept of it goes too
-    #[wasm_bindgen(method)]
-    fn forget(this: &VectorTileTaskHost, id: u32);
-}
-
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen(typescript_custom_section)]
-const VECTOR_TILE_TASK_HOST: &str = r#"
-/** The page's side of a vector tile layer's tasks (`setVectorTileTasks`): its basemap workers */
-export interface VectorTileTaskHost {
-  /** The style the tasks read from now on, `version`, sent to every worker */
-  broadcast(version: number, style: Uint8Array): void;
-  /** Runs task `id` (`input`: a view of the engine's memory, copied if kept) on the worker of its source tile; `tiles`:
-   * its tile's level, column and row, then its source tile's; its result given back by `vectorTileArrived`, or
-   * `vectorTileFailed` */
-  start(id: number, input: Uint8Array, tiles: Uint32Array, urgent: boolean): void;
-  /** Task `id` is no longer wanted: its request aborted */
-  cancel(id: number): void;
-  /** The tile of task `id` was let go by the engine: what the page kept of it goes too */
-  forget(id: number): void;
-}
-"#;
-
-/// `Tasks` on the page's workers: each result comes back through the page's own call (`vectorTileArrived`)
-#[cfg(target_arch = "wasm32")]
-struct PageTasks(VectorTileTaskHost);
-
-#[cfg(target_arch = "wasm32")]
-impl isard_system::Tasks for PageTasks {
-    fn broadcast(&mut self, version: u32, state: &[u8]) {
-        self.0.broadcast(version, state);
-    }
-
-    fn start(&mut self, task: isard_system::Task) {
-        use isard_layers::vector_tiles::task::VectorTileTask;
-        use isard_map::camera::tiles::key_tile;
-
-        // The engine made the input: the key of its tile cannot be wrong
-        let (z, x, y) = VectorTileTask::from_bytes(&task.input).map_or((0, 0, 0), |t| t.tile());
-        let (sz, sx, sy) = key_tile(task.affinity.unwrap_or_default());
-        let urgent = task.priority == isard_system::Priority::High;
-
-        self.0.start(
-            task.id,
-            &task.input,
-            &[u32::from(z), x, y, u32::from(sz), sx, sy],
-            urgent,
-        );
-    }
-
-    fn cancel(&mut self, id: u32) {
-        self.0.cancel(id);
-    }
-
-    fn forget(&mut self, id: u32) {
-        self.0.forget(id);
-    }
-
-    fn finished(&mut self) -> Vec<(u32, isard_system::Output)> {
-        Vec::new()
-    }
+    vec![min.x, min.y, max.x, max.y]
 }
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl Engine {
-    /// Where a vector tile layer's tiles are prepared: the page's basemap workers, through `host`
+    /// Where a vector tile layer's tiles are prepared: the page's pool of task workers, through `host`, as tasks
+    /// named `vectors` (`isard_system::web::tasks`); each result comes back through `vectorTileArrived`, a failure
+    /// through `vectorTileFailed`
     #[wasm_bindgen(js_name = setVectorTileTasks)]
-    pub fn set_vector_tile_tasks(&mut self, id: u32, host: VectorTileTaskHost) {
-        self.map.vector_tiles.set_tasks(id, Box::new(PageTasks(host)));
+    pub fn set_vector_tile_tasks(&mut self, id: u32, host: &isard_system::web::tasks::TaskHost) {
+        let tasks = isard_system::web::tasks::WebTasks::new(host.clone(), "vectors");
+
+        self.map.vector_tiles.set_tasks(id, Box::new(tasks));
     }
 
     /// The labels of a vector tile layer (its style's, `setVectorTileLayer`'s `labels`) shown in symbol layer

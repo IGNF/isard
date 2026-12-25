@@ -2,7 +2,7 @@
  * as SQLite answers (the reader itself: `crates/domain/layers/tests/archives.rs`) */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { openGeoPackage } from '../../src/cartography/geopackage.ts';
-import { vectorTilesModule } from '../../src/decoding/basemap/module.ts';
+import { setModules } from '../../src/decoding/task-modules.ts';
 import { inverseMany } from '../../src/geodesy/geodesy.api.ts';
 
 const fixtures = new URL('../../../../tests/fixtures/', import.meta.url);
@@ -16,7 +16,7 @@ beforeAll(async () => {
   const wasm = await bytesOf(new URL('../../src/wasm/isard_archives_bg.wasm', import.meta.url));
   const geoPackage = await bytesOf(new URL('archives/features.gpkg', fixtures));
 
-  vectorTilesModule.url = 'https://t/isard_vector_tiles_bg.wasm';
+  setModules({ vectorTiles: 'https://t/isard_vector_tiles_bg.wasm' });
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
 
@@ -33,7 +33,7 @@ beforeAll(async () => {
 });
 afterAll(() => {
   globalThis.fetch = realFetch;
-  delete vectorTilesModule.url;
+  setModules({ vectorTiles: '' });
 });
 
 describe('GeoPackage', () => {

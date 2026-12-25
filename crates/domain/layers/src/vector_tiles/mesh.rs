@@ -2,7 +2,7 @@
 //! polygons one after the other, cut along the grid, with their prisms over the relief), its lines cut into pieces
 //! around the tile's center, the polygons of its raised sublayers (a style's `fill-extrusion` layers) extruded into
 //! blocks around the same center (`city::extrusion`). Run in the task that prepares a tile (`prepare`), in the
-//! basemap workers and on the native application's threads alike, so that the frame's thread only uploads what comes
+//! workers and on the native application's threads alike, so that the frame's thread only uploads what comes
 //! out.
 
 use crate::city::extrusion::{self, Block};

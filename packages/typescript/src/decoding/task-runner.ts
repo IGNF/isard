@@ -5,9 +5,13 @@
  * without workers (`workers: false`), its replies taken instead of posted.
  */
 
+import { cogTile, sendRulesToArchives } from '../cartography/archives.ts';
+import { nitfTilePicture, sendRulesToNitf } from '../cartography/nitf.ts';
 import { decodeImage, decodePixels } from '../cartography/worker/images.ts';
+import { otherTile, runVectors, setVectorStyle } from '../cartography/worker/vectors.ts';
 import { forgetIfc, ifcProperties, runIfc } from '../city/worker/ifc.ts';
 import { runCollada, runGlb } from '../city/worker/models.ts';
+import { runPlace, setPlacingStyle } from '../city/worker/placed.ts';
 import { prepareTiles3d, runTiles3d } from '../city/worker/tiles3d.ts';
 import { readFeatureFile, transfersOf } from '../data/files.ts';
 import { runPointCloud } from '../lidar/worker/points.ts';
@@ -37,6 +41,21 @@ const run = async (asked: TaskAsked, running: Running): Promise<Answer> => {
     case 'grids':
     case 'streetWind':
       return runFieldTask(asked.task, asked.input, running);
+    case 'vectors':
+      return runVectors(asked, running);
+    case 'place':
+      return runPlace(asked, running, otherTile);
+    case 'cog': {
+      const attached = await cogTile(asked.url, 'auto', running.signal, asked.read);
+      const handed = attached instanceof ImageBitmap ? attached : attached?.values.buffer;
+
+      return [{ task: 'cog', attached }, handed ? [handed] : []];
+    }
+    case 'nitfTile': {
+      const attached = await nitfTilePicture(asked.url, asked.priority, running.signal);
+
+      return [{ task: 'nitfTile', attached }, attached ? [attached.buffer] : []];
+    }
     case 'image':
       return decodeImage(asked.blob, asked.size, running);
     case 'pixels':
@@ -77,13 +96,17 @@ const start = async (message: TaskStart, reply: Reply): Promise<void> => {
 export const handleMessage = (message: TaskRequest, reply: Reply): void => {
   switch (message.type) {
     case 'modules':
-      setModules(message.modules, message.formats);
+      setModules(message.modules, message.formats, message.keptBytes);
       break;
     case 'requests':
       rulesChanged(message.rules);
+      // The modules loaded from beside the vector tiles module take them too
+      sendRulesToArchives();
+      sendRulesToNitf();
       break;
     case 'broadcast':
-      // No task run here shares a state: the first that does (the vector tiles' style) keeps it by its task's name
+      if (message.task === 'vectors') setVectorStyle(message.key, message.version, message.state);
+      if (message.task === 'place') setPlacingStyle(message.key, message.state);
       break;
     case 'start':
       void start(message, reply);

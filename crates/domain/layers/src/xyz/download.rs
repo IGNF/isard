@@ -1,4 +1,4 @@
-//! A tile's bytes, downloaded through the `Fetch` port (`isard-system`): the browser's in the basemap workers,
+//! A tile's bytes, downloaded through the `Fetch` port (`isard-system`): the browser's in the workers,
 //! isard's own client natively, the module never knowing which (`download`); or read from its file when its URL names
 //! a tile of a `PMTiles` archive or an `MBTiles` file (`archive`), both in one natively (`download_or_read`). The page
 //! keeps them in two modules: the vector tiles module downloads, the archives module reads files, loaded with the

@@ -1,6 +1,6 @@
 //! The task of a vector tile, as the engine hands it to its `Tasks` (`isard_system::ports::tasks`): the shared state
 //! (`TaskStyle`, the layer's style broadcast once to every worker), the input naming the tile and the style's version
-//! (`VectorTileTask`), and the one function both the basemap workers and the native threads run (`run`: the tile
+//! (`VectorTileTask`), and the one function both the workers and the native threads run (`run`: the tile
 //! prepared and packed, or its styles alone when the task restyles it, the style's paint changed). Each host downloads the source tile its own way (the workers through their cache of decoded
 //! tiles, the native threads through `download_or_read`).
 

@@ -1,7 +1,7 @@
 //! The layers of things placed in a vector basemap's tiles around the view (`isard_layers::city::placed::layer`:
 //! trees, street lamps, street furniture). Each fills model layers the page added (`addModels`, a built-in model each),
-//! choosing their instances at each frame's streaming step; its tasks run on the page's basemap workers
-//! (`PlacedTaskHost`, the tile read once there for every job) or natively on the application's threads. It goes with
+//! choosing their instances at each frame's streaming step; its tasks run on the page's task workers (tasks named
+//! `place`, the tile kept by its worker for every one of them) or natively on the application's threads. It goes with
 //! the first of its model layers.
 
 use crate::engine::Engine;
@@ -10,65 +10,6 @@ use isard_layers::city::models::Instance;
 use isard_layers::city::placed::models::{LAMP_HEAD, LAMP_LIGHT};
 use isard_layers::city::placed::trees;
 use wasm_bindgen::prelude::*;
-
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen(typescript_custom_section)]
-const TYPES: &str = r#"
-/** The page's side of a layer of placed things' tasks (`addPlaced`): the basemap worker of the tile */
-export interface PlacedTaskHost {
-  /** Runs task `request` on the worker of tile `tile` (level, column, row; `input`: `PlacingTask::to_bytes`, a view of
-   * the engine's memory valid during the call only: copied to be posted), `urgent` among the first the view wants: its
-   * words given back by `placedArrived`, a failure by `placedFailed` */
-  start(request: number, input: Uint8Array<ArrayBuffer>, tile: Uint32Array<ArrayBuffer>, urgent: boolean): void;
-  /** Task `request` is no longer wanted: aborted, nothing given back */
-  cancel(request: number): void;
-}
-"#;
-
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen]
-extern "C" {
-    /// The page's side of a layer of placed things' tasks
-    pub type PlacedTaskHost;
-
-    /// Runs task `request` on the basemap worker of its tile
-    #[wasm_bindgen(method)]
-    fn start(this: &PlacedTaskHost, request: u32, input: &[u8], tile: &[u32], urgent: bool);
-
-    /// Task `request` is no longer wanted: aborted
-    #[wasm_bindgen(method)]
-    fn cancel(this: &PlacedTaskHost, request: u32);
-}
-
-/// `Tasks` on the page's basemap workers, the results given back through the page's own call (`placedArrived`)
-#[cfg(target_arch = "wasm32")]
-struct PagePlacedTasks(PlacedTaskHost);
-
-#[cfg(target_arch = "wasm32")]
-impl isard_system::Tasks for PagePlacedTasks {
-    fn broadcast(&mut self, _version: u32, _state: &[u8]) {}
-
-    fn start(&mut self, task: isard_system::Task) {
-        // The tasks' input is the layer's own: always one
-        if let Ok(placing) = isard_layers::city::placed::layer::PlacingTask::from_bytes(&task.input) {
-            let tile = placing.tile;
-            let urgent = task.priority == isard_system::Priority::High;
-
-            self.0
-                .start(task.id, &task.input, &[u32::from(tile.z), tile.x, tile.y], urgent);
-        }
-    }
-
-    fn cancel(&mut self, id: u32) {
-        self.0.cancel(id);
-    }
-
-    fn forget(&mut self, _id: u32) {}
-
-    fn finished(&mut self) -> Vec<(u32, isard_system::Output)> {
-        Vec::new()
-    }
-}
 
 /// Whether trees grow on a style layer by default (`VectorTiles.trees`): its woods and forests, the grass of its parks
 /// (`placed::trees::is_woodland`)
@@ -155,18 +96,25 @@ impl Engine {
 impl Engine {
     /// Things placed in a vector basemap's tiles around the view into the model layers `models` (built-in models, the
     /// full ones then the simplified ones), as `options` says (a JSON object: `PlacedOptions::parse`), their tasks run
-    /// by `host` (the basemap worker of each tile)
+    /// by `host` (the page's pool of task workers, tasks named `place`)
     ///
     /// # Errors
     ///
     /// The options are not a placed layer's, or not as many model layers as they say
     #[wasm_bindgen(js_name = addPlaced)]
-    pub fn add_placed_on_page(&mut self, models: Vec<u32>, options: &str, host: PlacedTaskHost) -> Result<(), JsError> {
-        self.add_placed(models, options, Box::new(PagePlacedTasks(host)))
+    pub fn add_placed_on_page(
+        &mut self,
+        models: Vec<u32>,
+        options: &str,
+        host: &isard_system::web::tasks::TaskHost,
+    ) -> Result<(), JsError> {
+        let tasks = isard_system::web::tasks::WebTasks::new(host.clone(), "place");
+
+        self.add_placed(models, options, Box::new(tasks))
             .map_err(|e| JsError::new(&e))
     }
 
-    /// Task `request` of a layer of placed things finished (`PlacedTaskHost.start`): what it placed
+    /// Task `request` of a layer of placed things finished (`TaskHost.start`): what it placed
     /// (`placed::layer::to_words`), taken in by the next frame
     #[wasm_bindgen(js_name = placedArrived)]
     pub fn placed_arrived(&mut self, request: u32, words: Box<[u64]>) {

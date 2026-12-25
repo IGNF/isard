@@ -20,7 +20,8 @@ const STREET_WIND: &str = "streetWind";
 
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r"
-/** The page's side of the engine's tasks (`setTasks`): its pool of workers, or the page itself without them. `task`
+/** The page's side of the engine's tasks (`setTasks`, and per layer `setVectorTileTasks` with tasks named `'vectors'`
+ * and `addPlaced` with tasks named `'place'`): its pool of workers, or the page itself without them. `task`
  * names the kind of task (`'tiles3d'`, `'pointCloud'`, a model's `'glb'`, `'collada'` or `'ifc'`, `'grids'`,
  * `'streetWind'`), `id` one task of that
  * kind; a result is given back by `taskArrived`, a failure by `taskFailed` */
@@ -29,8 +30,9 @@ export interface TaskHost {
    * during the call only) */
   broadcast(task: string, version: number, state: Uint8Array<ArrayBuffer>): void;
   /** Runs task `id` (`input`: a view of the engine's memory valid during the call only: copied to be kept or posted);
-   * the tasks of one `affinity` run on the same worker */
-  start(task: string, id: number, input: Uint8Array<ArrayBuffer>, affinity?: bigint): void;
+   * the tasks of one `affinity` run on the same worker, the `urgent` ones (among the first the view wants) are
+   * downloaded before the others */
+  start(task: string, id: number, input: Uint8Array<ArrayBuffer>, affinity: bigint | undefined, urgent: boolean): void;
   /** Task `id` is no longer wanted: aborted, nothing given back */
   cancel(task: string, id: number): void;
   /** The result of task `id` is let go: what a worker kept for it goes too (an IFC file kept open) */

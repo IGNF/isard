@@ -125,31 +125,20 @@ const PARTS: Part[] = [
     files: ['packages/typescript/src/decoding/task-pool.ts', 'packages/typescript/src/decoding/tasks.ts'],
   },
   {
-    id: 'bworker',
-    label: 'basemap.worker',
-    sub: 'vector basemaps, relief',
-    x: 420,
-    y: 276,
-    w: 210,
-    h: 60,
-    info: "Fetches and decodes vector tiles (MVT, PMTiles), draws them with the MapLibre style into images (Canvas 2D) or prepares them for the engine in one call of the vector tiles module (vectors(): styled, cut, made ready for the GPU; past the source's deepest level, cut again from its tiles), scatters the trees of their woods, and lists their labels; decodes the relief and reprojects rasters.",
-    files: [
-      'packages/typescript/src/workers/basemap.worker.ts',
-      'packages/typescript/src/decoding/basemap/',
-      'packages/typescript/src/cartography/',
-      'bindings/vector-tiles/src/vector_tiles.rs',
-    ],
-  },
-  {
     id: 'dworker',
     label: 'decoder.worker',
-    sub: '3D Tiles, points',
-    x: 800,
+    sub: 'vector tiles, 3D Tiles, points, files',
+    x: 420,
     y: 276,
-    w: 170,
+    w: 550,
     h: 60,
-    info: "Runs the 3D Tiles contents' tasks with the 3D Tiles module (Draco, KTX2, meshopt) and COPC chunks with the point cloud module (LAZ); transfers GPU-ready arrays back.",
-    files: ['packages/typescript/src/workers/decoder.worker.ts', 'bindings/tiles3d/src/tiles3d.rs'],
+    info: 'Runs the tasks the engine and the page start, each with the module of its trade: the vector tiles downloaded, styled, cut and made ready for the GPU, the things placed in them; the 3D Tiles and the models (Draco, KTX2, meshopt); the point clouds (LAZ); the tiles of COG and NITF files, the images, the grids. Transfers GPU-ready arrays back.',
+    files: [
+      'packages/typescript/src/workers/decoder.worker.ts',
+      'packages/typescript/src/decoding/task-runner.ts',
+      'bindings/vector-tiles/src/vector_tiles.rs',
+      'bindings/tiles3d/src/tiles3d.rs',
+    ],
   },
   {
     id: 'engine',
@@ -383,7 +372,7 @@ const ARROWS: Arrow[] = [
     ],
   },
   {
-    id: 'geomap-bworker',
+    id: 'geomap-dworker',
     points: [
       [100, 204],
       [100, 300],
@@ -391,19 +380,11 @@ const ARROWS: Arrow[] = [
     ],
   },
   {
-    id: 'bworker-geomap',
+    id: 'dworker-geomap',
     points: [
       [420, 316],
       [145, 316],
       [145, 204],
-    ],
-  },
-  {
-    id: 'bworker-net',
-    points: [
-      [525, 276],
-      [525, 244],
-      [1010, 244],
     ],
   },
   {
@@ -519,18 +500,18 @@ const SCENARIOS: Record<string, { label: string; steps: Step[] }> = {
     label: 'A vector basemap tile',
     steps: [
       {
-        arrows: ['geomap-bworker'],
-        parts: ['geomap', 'bworker'],
-        text: "The page asks the basemap worker for the tiles of the vector basemap in view (for vectors(), down to level 18: a tile past the source's deepest level goes to the worker holding its tile there).",
+        arrows: ['geomap-dworker'],
+        parts: ['geomap', 'dworker'],
+        text: "The page asks the worker for the tiles of the vector basemap in view (for vectors(), down to level 18: a tile past the source's deepest level goes to the worker holding its tile there).",
       },
       {
-        arrows: ['bworker-net'],
+        arrows: ['dworker-net'],
         parts: ['net'],
         text: 'The worker fetches the vector tiles (MVT, PMTiles) and keeps them for the tiles that share them.',
       },
       {
-        arrows: ['bworker-geomap'],
-        parts: ['bworker', 'geomap'],
+        arrows: ['dworker-geomap'],
+        parts: ['dworker', 'geomap'],
         text: "It lists their label candidates; for vectors(), it cuts their fills, lines and buildings to the tile (no wall along its edges), styles each feature at the tile's level and makes them ready for the GPU (the vector tiles module).",
       },
       {

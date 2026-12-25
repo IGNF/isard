@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { archiveDescription, tileBytes } from '../../src/cartography/archives.ts';
-import { vectorTilesModule } from '../../src/decoding/basemap/module.ts';
+import { setModules } from '../../src/decoding/task-modules.ts';
 
 /** A fixture of tests/fixtures (scripts/test/archives-fixture.ts) */
 const fixture = async (name: string) => Bun.file(new URL(`../../../../tests/fixtures/${name}`, import.meta.url));
@@ -15,7 +15,7 @@ beforeAll(async () => {
     'https://t/isard_archives_bg.wasm',
     new Uint8Array(await Bun.file(new URL('../../src/wasm/isard_archives_bg.wasm', import.meta.url)).arrayBuffer()),
   );
-  vectorTilesModule.url = 'https://t/isard_vector_tiles_bg.wasm';
+  setModules({ vectorTiles: 'https://t/isard_vector_tiles_bg.wasm' });
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     const body = served.get(url);
@@ -36,7 +36,7 @@ beforeAll(async () => {
 });
 afterAll(() => {
   globalThis.fetch = realFetch;
-  delete vectorTilesModule.url;
+  setModules({ vectorTiles: '' });
 });
 
 describe('archives', () => {

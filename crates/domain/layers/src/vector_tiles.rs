@@ -44,6 +44,7 @@ pub mod prepare;
 pub mod regrid;
 pub mod rules;
 pub mod source;
+pub mod source_tiles;
 pub mod style_layers;
 pub mod styles;
 pub mod task;

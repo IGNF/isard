@@ -4,7 +4,7 @@
  * its own under the page's request rules, and the regrid module (`regrid.ts`), which makes none and takes no rules.
  */
 
-import { vectorTilesModule } from '../decoding/basemap/module.ts';
+import { moduleUrl } from '../decoding/task-modules.ts';
 import { request } from '../util/fetch.ts';
 import { type RulesTaker, requestRules, sendRules } from '../util/requests.ts';
 
@@ -23,7 +23,7 @@ const giveRules = (bindings: Bindings | (Bindings & RulesTaker)): void => {
 };
 
 /** @internal The module of `bindings`, loaded once from beside the vector tiles module: the URL the map gave the page
- * (`vectorTilesModule.url`), which a worker has from its pool as it starts (`modules`), whether the map has vector
+ * (`setModules`), which a worker has from its pool as it starts (`modules`), whether the map has vector
  * tiles or not */
 export const moduleBeside = (bindings: Bindings | (Bindings & RulesTaker)) => {
   let loaded: Promise<void> | undefined;
@@ -53,7 +53,7 @@ export const moduleBeside = (bindings: Bindings | (Bindings & RulesTaker)) => {
      * `beside`, for a call that needs no map); after a trap (a bug of the module, not of the file:
      * its memory in no known state) its instance is made again with a fresh memory, as the vector tiles module's
      * (`recoverFromTrap`) */
-    call: async <T>(url: string, call: () => Promise<T>, beside = vectorTilesModule.url): Promise<T> => {
+    call: async <T>(url: string, call: () => Promise<T>, beside = moduleUrl('vectorTiles')): Promise<T> => {
       await load(url, beside);
       try {
         return await call();

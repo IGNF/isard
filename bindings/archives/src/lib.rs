@@ -3,7 +3,7 @@
 //! by range requests through the page's or the worker's `fetch` (`isard-system::web`, with the page's request rules)
 //! and decompressed, by `isard-layers`' `xyz::archive`, the one reader of isard (natively too); and a Cloud-Optimized
 //! `GeoTIFF`'s head and tiles (`cog://<file>/<level>/<column>/<row>`), by `xyz::cog`. Out of the vector tiles module, which every vector map
-//! loads: the page or a basemap worker loads it with its first file (`cartography/archives.ts`).
+//! loads: the page or a worker loads it with its first file (`cartography/archives.ts`).
 
 use isard_layers::vector_tiles::basic_style::basic_style;
 use isard_layers::xyz::archive::{self, ArchivedTile};

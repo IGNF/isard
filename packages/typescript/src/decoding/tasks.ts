@@ -6,10 +6,39 @@
  * types.
  */
 
+import type { CogRead, CogTile } from '../cartography/archives.ts';
 import type { GeometryKind } from '../data/columns.ts';
 import type { FeatureFileRead, FeatureFileSource } from '../data/files.ts';
 import type { RequestRules } from '../util/requests.ts';
 import type { CompressedTexture, TextureFormats } from '../wasm/isard_tiles3d.js';
+
+/** Fetch priority of a request (`fetch`'s `priority`, a hint to the browser) */
+export type Priority = 'high' | 'low' | 'auto';
+
+/** Megabytes of source tiles a pool's workers keep together (a vector tile always goes to the same worker); fewer at
+ * a lower quality (`QualitySettings.cachedMegabytes`). Counted in bytes, not tiles: a tile of a city's middle takes
+ * some 4 MB of a worker's heap, of a village under 1 */
+const KEPT_MB = 192;
+/** The least a worker keeps (megabytes): a few tiles of a city, those its tasks share as they come */
+const LEAST_KEPT_MB = 16;
+
+/** The bytes of source tiles one worker of `workers` keeps, of the pool's `kept` megabytes */
+export const keptShare = (workers: number, kept = KEPT_MB): number =>
+  Math.max(LEAST_KEPT_MB, Math.ceil(kept / Math.max(1, workers))) << 20;
+
+/**
+ * A vector tile prepared for the engine by the vector tiles module, packed into one buffer
+ * (`isard_layers::vector_tiles::packed`): its features styled in the layer's style (the sublayers, in their order),
+ * cut to the tile in Mercator [0, 1] and made ready for the GPU, with its source tile's MVT bytes if the task asked
+ * for them; or its features' styles alone, the task restyling it. The page hands it to the engine as it is
+ * (`vectorTileArrived`), with where its patterns are in the icon atlas
+ */
+export interface TileVectors {
+  /** The tile packed, read by the engine where it lies */
+  packed: BigUint64Array<ArrayBuffer>;
+  /** The names of the patterns its styles point at, by their index */
+  patterns: string[];
+}
 
 /** web-ifc's build used by default (`ModelOptions.webIfc`): its module (`web-ifc-api.js`) and its WebAssembly
  * (`web-ifc.wasm`), which `isard assets` copies to self-host them */
@@ -69,6 +98,10 @@ export interface TaskModules {
   sog: string;
   /** `isard_grid_bg.wasm`: files of grids, the street wind */
   grid: string;
+  /** `isard_vector_tiles_bg.wasm`: a vector tile downloaded, styled, cut and made ready for the GPU, the things
+   * placed in it. The modules reading files of tiles are loaded from beside it (`cartography/module-beside.ts`:
+   * archives, NITF, regrid) */
+  vectorTiles: string;
 }
 
 /** What starts a task: its number (the pool's, unique among the tasks running), its name, its input as the engine
@@ -80,6 +113,24 @@ export type TaskAsked =
   /** A 3D Tiles content (`Tiles3dTask::to_bytes`), a point cloud's node (`PointCloudTask::to_bytes`), a file of grids
    * (`GridsTask::to_bytes`), a street wind layer's square (`StreetWindTask::to_bytes`) */
   | { task: 'tiles3d' | 'pointCloud' | 'grids' | 'streetWind'; input: Uint8Array<ArrayBuffer> }
+  /** A vector tile of a vector layer (`VectorTileTask::to_bytes`), prepared under the style its layer broadcast under
+   * `key`. `covered`: where 3D buildings stand in place of the raised ones (`vectors({ buildings3d })`): boxes meeting
+   * the tile, west, south, east and north (degrees) one after the other */
+  | {
+      task: 'vectors';
+      key: number;
+      input: Uint8Array<ArrayBuffer>;
+      covered?: Float64Array<ArrayBuffer>;
+      priority: Priority;
+    }
+  /** The things a layer of placed things places in a tile (`PlacingTask::to_bytes`), over the style layers and the
+   * source its layer broadcast under `key` */
+  | { task: 'place'; key: number; input: Uint8Array<ArrayBuffer>; priority: Priority }
+  /** The tile of a COG at `url` (`cog://<file>/<level>/<column>/<row>`): an image, or its values (the relief) */
+  | { task: 'cog'; url: string; read: CogRead }
+  /** The picture of a tile of a NITF file's image (`url`: `nitf://<file>/<image>/{z}/{x}/{y}`), made from the image's
+   * blocks by the NITF module; every tile of a file goes to the same worker, which reads the file once */
+  | { task: 'nitfTile'; url: string; priority: Priority }
   /** A model layer's file, by its format: its URL (`modelUrl`) */
   | { task: ModelTask; input: Uint8Array<ArrayBuffer>; given?: ModelGiven }
   /** A raster tile's image decoded at `size` × `size` with its four edges' pixels (`image`), or an image's pixels at
@@ -95,12 +146,15 @@ export type TaskAsked =
 export type TaskName = TaskAsked['task'];
 
 export type TaskRequest =
-  /** Where the modules are, and the compressed texture formats the GPU reads: once, before any task */
-  | { type: 'modules'; modules: TaskModules; formats: TextureFormats }
+  /** Where the modules are, the compressed texture formats the GPU reads, and the bytes of source tiles this worker
+   * keeps for its vector tiles' tasks (`keptShare`): once, before any task */
+  | { type: 'modules'; modules: TaskModules; formats: TextureFormats; keptBytes: number }
   /** The page's request rules (`setRequestHeaders`, `setAllowedOrigins`) */
   | { type: 'requests'; rules: RequestRules }
-  /** The state the tasks named `task` share from now on (`Tasks::broadcast`), in place of the one before */
-  | { type: 'broadcast'; task: TaskName; version: number; state: Uint8Array<ArrayBuffer> }
+  /** The state the tasks named `task` share from now on (`Tasks::broadcast`), in place of the one before; `key`: the
+   * layer whose tasks share it, when each layer has its own (a vector layer's style); a null state: that layer is
+   * gone, its state forgotten */
+  | { type: 'broadcast'; task: TaskName; key?: number; version: number; state: Uint8Array<ArrayBuffer> | null }
   | TaskStart
   /** Task `id` is no longer wanted: aborted, answered as an error with `aborted` */
   | { type: 'cancel'; id: number }
@@ -116,6 +170,14 @@ export type TaskResult =
   /** A model (`Mesh::to_words`): a glTF binary's or a COLLADA document's images prepared for the GPU, or one storey
    * of an IFC file */
   | { task: ModelTask; words: BigUint64Array<ArrayBuffer>; attached?: PreparedImage[] | IfcStorey }
+  /** A vector tile packed (`TileVectors.packed`), and the names of the patterns its styles point at */
+  | { task: 'vectors'; words: BigUint64Array<ArrayBuffer>; attached: string[] }
+  /** What a tile's placing task placed (`placed::layer::to_words`), nothing where its source has no tile */
+  | { task: 'place'; words: BigUint64Array<ArrayBuffer> }
+  /** A COG's tile, undefined where the file has none */
+  | { task: 'cog'; attached: CogTile | undefined }
+  /** A picture's encoded bytes (a NITF image's tile), undefined past the image */
+  | { task: 'nitfTile'; attached: Uint8Array<ArrayBuffer> | undefined }
   | { task: 'image'; attached: DecodedImage }
   | { task: 'pixels'; attached: Uint8Array<ArrayBuffer> }
   | { task: 'features'; attached: FeatureFileRead }
@@ -131,6 +193,7 @@ export type TaskReply =
 /** The bitmaps a result carries closed: nothing takes them (its task was cancelled) */
 export const closeBitmaps = (result: TaskResult): void => {
   if (result.task === 'image') result.attached.bitmap.close();
+  if (result.task === 'cog' && result.attached instanceof ImageBitmap) result.attached.close();
   const images = result.task === 'tiles3d' || result.task === 'glb' || result.task === 'collada';
 
   if (!images || !Array.isArray(result.attached)) return;

@@ -7,24 +7,30 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "The vector tiles module (isard_vector_tiles_bg.wasm): a vector tile read, styled, cut and made ready for the GPU in the basemap workers, the computations isard-layers'"
+description = "The vector tiles module (isard_vector_tiles_bg.wasm): a vector tile read, styled, cut and made ready for the GPU in the workers, the computations isard-layers'"
 
-# One WebAssembly file, built by scripts/build/build.ts and loaded by the basemap workers with their first tile
+# One WebAssembly file, built by scripts/build/build.ts and loaded by the workers with their first tile
 [lib]
 crate-type = ["cdylib"]
 path = "src/vector_tiles.rs"
 
 [dependencies]
 isard-layers = { path = "../../crates/domain/layers" }
-# The tile a thing is placed in
 # The tiles downloaded by the worker's `fetch`, with the page's request rules
 isard-system = { path = "../../crates/systems/system", features = ["web"] }
 js-sys.workspace = true
 wasm-bindgen.workspace = true
 # The downloads' promises
 wasm-bindgen-futures = "0.4"
-# The downloads' abort, the page's
-web-sys = { version = "0.3.106", features = ["AbortSignal"] }
+# A task's cancellation (the page's), a shared download's own abort, and the turn of the event loop each task takes
+web-sys = { version = "0.3.106", features = [
+    "AbortController",
+    "AbortSignal",
+    "AddEventListenerOptions",
+    "EventTarget",
+    "MessageChannel",
+    "MessagePort",
+] }
 
 [lints]
 workspace = true

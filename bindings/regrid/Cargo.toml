@@ -9,7 +9,7 @@ authors.workspace = true
 repository.workspace = true
 description = "The regrid module (isard_regrid_bg.wasm): a Web Mercator vector tile made from the tiles of a source in another grid by isard-layers' vector_tiles::regrid, loaded with the first such tile"
 
-# One WebAssembly file, built by scripts/build/build.ts and loaded by a basemap worker with the first tile
+# One WebAssembly file, built by scripts/build/build.ts and loaded by a worker with the first tile
 [lib]
 crate-type = ["cdylib"]
 

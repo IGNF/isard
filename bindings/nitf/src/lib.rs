@@ -2,7 +2,7 @@
 //! (`nitf://<file>/<image>/{z}/{x}/{y}`) made from its blocks by `isard-layers`' `xyz::nitf`, the one reader of
 //! isard (natively too), the file read whole through the page's or the worker's `fetch` (`isard-system::web`, with
 //! the page's request rules). Out of the archives module, so that a `PMTiles` or `MBTiles` file never loads the
-//! JPEG decoder of a NITF file's blocks: the page or a basemap worker loads it with its first NITF file
+//! JPEG decoder of a NITF file's blocks: the page or a worker loads it with its first NITF file
 //! (`cartography/nitf.ts`).
 
 use isard_layers::xyz::nitf::{self, NitfTile};

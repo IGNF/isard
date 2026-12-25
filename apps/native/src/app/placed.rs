@@ -2,7 +2,7 @@
 //! `map.vectorTiles({ style }).trees()`, `.lamps()`, `.furniture()`: built-in models (`placed::models::BuiltInModel`)
 //! in model layers, filled by the engine's layer of placed things (`isard_layers::city::placed::layer`, one
 //! implementation for the page and the application). Its tasks run on threads here where the page runs them on its
-//! basemap workers: the source tile downloaded, read (`mvt::decode`) and placed on (`placed::layer::run`).
+//! workers: the source tile downloaded, read (`mvt::decode`) and placed on (`placed::layer::run`).
 
 use super::network::{Shared, Wake};
 use super::target::MapTarget;

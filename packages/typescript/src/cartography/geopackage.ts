@@ -9,7 +9,7 @@
 import type { FeatureCollection, Properties } from '../data/features.ts';
 import { geometriesOf } from '../data/mixed-geometries.ts';
 import { projectedCrs } from '../data/reproject.ts';
-import { vectorTilesModule } from '../decoding/basemap/module.ts';
+import { moduleUrl } from '../decoding/task-modules.ts';
 import { vectorTilesUrl } from '../engine-loader.ts';
 import { type CrsLike, getCrs, inverseMany } from '../geodesy/geodesy.api.ts';
 import { prepareGeodesy } from '../geodesy/module.ts';
@@ -80,7 +80,7 @@ export const openGeoPackage = (url: string): GeoPackage => {
 
   /** A call of the archives module, beside the package before any map is made */
   const ask = <T>(call: () => Promise<T>): Promise<T> =>
-    withArchives(file, call, vectorTilesModule.url ?? vectorTilesUrl({}));
+    withArchives(file, call, moduleUrl('vectorTiles') || vectorTilesUrl({}));
 
   return {
     contents: async () => {

@@ -50,7 +50,7 @@ const ACTIONS: Record<string, string> = {
 };
 
 /** Who does a step: the page's TypeScript, a worker, the engine on the GPU, or another library */
-type Who = 'page' | 'engine' | 'basemap' | 'decoding' | 'gpu' | 'web-ifc' | 'three.js';
+type Who = 'page' | 'engine' | 'decoding' | 'gpu' | 'web-ifc' | 'three.js';
 
 /** Each function, step by step: who does what, in plain words */
 const STEPS: Record<string, [Who, string, string?][]> = {
@@ -64,20 +64,20 @@ const STEPS: Record<string, [Who, string, string?][]> = {
   ],
   setTerrain: [
     [
-      'basemap',
+      'decoding',
       'downloads the relief tiles and turns their pixels into heights',
-      'basemap.worker.js · relief/terrain.ts',
+      'decoder.worker.js · relief/terrain.ts',
     ],
     ['gpu', 'raises the ground to them, the images draped over'],
   ],
   vectorTiles: [
-    ['basemap', 'downloads the vector tiles and reads their style', 'basemap.worker.js · style/vectorstyle.ts'],
+    ['decoding', 'downloads the vector tiles and reads their style', 'decoder.worker.js · isard_vector_tiles_bg.wasm'],
   ],
   vectors: [
     [
-      'basemap',
+      'decoding',
       'cuts the vector tiles into shapes: areas, lines, buildings, labels',
-      'basemap.worker.js · isard-map · isard_vector_tiles_bg.wasm',
+      'decoder.worker.js · isard-layers · isard_vector_tiles_bg.wasm',
     ],
     ['gpu', 'draws the shapes in 3D, sharp at any zoom'],
   ],
@@ -145,9 +145,9 @@ const STEPS: Record<string, [Who, string, string?][]> = {
   ],
   readGrids: [
     [
-      'basemap',
+      'decoding',
       'reads the weather files (GRIB2, NetCDF) into grids of values',
-      'basemap.worker.js · isard-weather · isard_grid_bg.wasm',
+      'decoder.worker.js · isard-weather · isard_grid_bg.wasm',
     ],
     ['gpu', 'colors the map from them'],
   ],
@@ -208,7 +208,6 @@ const WHO: Record<Who, { name: string; code: string }> = {
   page: { name: 'isard', code: 'packages/typescript (TypeScript)' },
   engine: { name: 'isard engine', code: 'isard-wgpu + isard-map · isard_webgpu_bg.wasm' },
   gpu: { name: 'graphics card', code: 'isard-wgpu · WebGPU' },
-  basemap: { name: 'in the background', code: 'basemap.worker.js' },
   decoding: { name: 'in the background', code: 'decoder.worker.js' },
   'web-ifc': { name: 'web-ifc', code: 'web-ifc (loaded only when needed)' },
   'three.js': { name: 'three.js', code: 'three (included with the example)' },

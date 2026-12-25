@@ -14,9 +14,9 @@
 
 import { ExtrusionLayerBase } from '../city/extrusions.ts';
 import type { ModelLayer } from '../city/models.api.ts';
-import type { BasemapWork } from '../decoding/basemap/protocol.ts';
+import { newShareKey, type TaskPool } from '../decoding/task-pool.ts';
+import type { TaskAsked } from '../decoding/tasks.ts';
 import type { Layer } from '../layers/layers.ts';
-import { type BasemapWorkers, rendererKey } from '../map/workerpool.ts';
 import type { GeoMap } from '../map.ts';
 import { flatExtrusion, type Style, type StyleLayer } from '../style/vectorstyle.ts';
 import { GLYPHS_URL } from './glyphs.ts';
@@ -25,7 +25,7 @@ import type { SymbolLayer } from './symbols.api.ts';
 import { VectorLayer, type VectorsOptions } from './vectors.api.ts';
 import { VectorLayerBase } from './vectors.ts';
 import { VectorLayerCompanions } from './vectortiles/companions.ts';
-import type { Renderer, VectorTilesContext } from './vectortiles/context.ts';
+import type { PlacingLayers, VectorTilesContext } from './vectortiles/context.ts';
 import {
   type FurnitureOptions,
   furniture,
@@ -63,12 +63,9 @@ const raisesBuildings = (layer: Layer): boolean =>
 export interface VectorTilesOptions {
   /** A style URL or object (default OpenFreeMap's Positron) */
   style?: string | Style;
-  /** Workers drawing the tiles (default cores - 1, 1 to 4). The vector tiles of a map share its workers (and their
-   * decoded tiles); another count gives these tiles workers of their own */
+  /** Workers preparing the tiles (default cores - 1, 1 to 4). The vector tiles of a map share its workers (and the
+   * source tiles they keep); another count gives these tiles workers of their own */
   workers?: number;
-  /** Where to load the worker from, when a bundler does not resolve the default URL (default the map's
-   * `basemapWorkerUrl`); another URL than the map's gives these tiles workers of their own */
-  workerUrl?: string | URL;
   /** Credits of the tiles, shown while its vector layers are on the map (default: OpenFreeMap's for its styles, the
    * IGN's for PLAN.IGN's) */
   attribution?: string;
@@ -78,15 +75,15 @@ export interface VectorTilesOptions {
 }
 
 export class VectorTiles {
-  private readonly pool: BasemapWorkers;
-  /** The pool is this instance's own (a worker count or URL other than the map's): stopped with it */
+  /** The pool its tasks run on */
+  private readonly pool: TaskPool;
+  /** The pool is this instance's own (a worker count other than the map's): stopped with it */
   private readonly ownPool: boolean;
-  /** Prefix of its renderer keys in the pool's workers */
-  private readonly namespace: string;
+  /** Its name among the page's `VectorTiles`: the prefix of its sprites' images among the map's icons */
+  private readonly namespace = `v${newShareKey()}`;
   private destroyed = false;
-  private keys = 0;
-  /** Renderers sent to the workers, dropped on destroy */
-  private readonly renderers: string[] = [];
+  /** The states its layers' tasks share in the pool's workers, forgotten there on destroy */
+  private readonly shared: { task: 'vectors' | 'place'; key: number }[] = [];
   private readonly cleanup: (() => void)[] = [];
   /** Credits of its vector layers */
   private readonly attribution: string | undefined;
@@ -98,8 +95,8 @@ export class VectorTiles {
   readonly ready: Promise<LoadedStyle>;
 
   /**
-   * Its workers are the map's (shared by every `VectorTiles` of the map, a vector tile decoded once for all of them),
-   * unless `workers` or `workerUrl` asks for others than the map's: then it has workers of its own. Its style is
+   * Its workers are the map's (shared by every `VectorTiles` of the map, a source tile kept once for all of them),
+   * unless `workers` asks for another count than the map's: then it has workers of its own. Its style is
    * loaded by the engine (`loadStyle`, given by the SDK's tests, which have no engine)
    */
   constructor(
@@ -107,14 +104,10 @@ export class VectorTiles {
     options: VectorTilesOptions = {},
     loadStyle: (style: string | Style) => Promise<LoadedStyle> = loadVectorStyle,
   ) {
-    const { pool, own } = map.basemapWorkers(options.workers, options.workerUrl);
+    const { pool, own } = map.vectorTasks(options.workers);
 
     this.pool = pool;
     this.ownPool = own;
-    this.namespace = pool.namespace();
-    // The workers read the tiles, and tessellate those of `vectors()` (the main thread only uploads them), with the
-    // vector tiles module
-    pool.broadcast({ type: 'vectorTilesModule', url: map.vectorTilesUrl });
 
     const style = options.style ?? OPENFREEMAP_STYLES.positron;
 
@@ -136,18 +129,18 @@ export class VectorTiles {
       cleanup: this.cleanup,
       iconPrefix: this.iconPrefix,
       destroyed: () => this.destroyed,
-      broadcast: (message) => {
-        this.pool.broadcast(message);
-      },
-      request: (vz, vx, vy, work, signal) => this.request(vz, vx, vy, work, signal),
-      taskKey: () => {
-        const key = rendererKey(this.namespace, this.keys++);
+      shareKey: (task) => {
+        const key = newShareKey();
 
-        this.renderers.push(key);
+        this.shared.push({ task, key });
 
         return key;
       },
-      renderer: (select, extra, again) => this.renderer(select, extra, again),
+      share: (task, key, version, state) => {
+        if (!this.destroyed) this.pool.broadcast(task, version, state, key);
+      },
+      run: (asked, signal, affinity) => this.run(asked, signal, affinity),
+      placing: (select) => this.placing(select),
       loadSprites: (sprite) => this.loadSprites(sprite),
       addSprites: () => this.addSprites(),
       followView: (layer, update, requests, moving) => {
@@ -206,39 +199,29 @@ export class VectorTiles {
     return `${this.namespace}/`;
   }
 
-  private request(vz: number, vx: number, vy: number, work: BasemapWork, signal?: AbortSignal) {
+  private run(asked: TaskAsked, signal: AbortSignal, affinity: bigint | undefined) {
     if (this.destroyed) return Promise.reject(new DOMException('isard: vector tiles destroyed', 'AbortError'));
 
-    return this.map.track(this.pool.request(this.pool.worker(vz, vx, vy), work, this, signal));
+    return this.map.track(this.pool.run(asked, signal, { affinity }));
   }
 
-  /** Sends a renderer of these layers to every worker (`again`: under that key, restyled) */
-  private async renderer(
-    select: (layer: StyleLayer) => boolean,
-    extra: StyleLayer[],
-    again?: string,
-  ): Promise<Renderer> {
+  /** Shares the style layers `select` keeps and their source with the tasks of a layer of placed things */
+  private async placing(select: (layer: StyleLayer) => boolean): Promise<PlacingLayers> {
     const { style, tiles, maxzoom } = await this.ready;
-    const key = again ?? rendererKey(this.namespace, this.keys++);
-    const layers = [...style.layers.filter(select), ...extra];
+    const layers = style.layers.filter(select);
 
     if (this.destroyed) throw new DOMException('isard: vector tiles destroyed', 'AbortError');
-    this.pool.broadcast({
-      type: 'init',
-      key,
-      tiles,
-      maxzoom,
-      layers,
-      cached: this.map.quality.cachedMegabytes,
-    });
-    if (!again) this.renderers.push(key);
+
+    const key = this.context.shareKey('place');
+
+    this.pool.broadcast('place', 1, new TextEncoder().encode(JSON.stringify({ tiles, layers })), key);
 
     return { key, maxzoom, layers };
   }
 
   /**
    * Trees on the style's woods, forests and grass (or the fill layers `layers` keeps) as 3D models, from street level
-   * (`minZoom`, default 15): the basemap workers scatter them over the polygons of the vector tiles around the view, `spacing`
+   * (`minZoom`, default 15): the workers scatter them over the polygons of the vector tiles around the view, `spacing`
    * metres apart (by style layer: 9 in woods, 25 on grass, by default) on a jittered grid, the same trees whenever a
    * tile comes back; the engine draws them all in one instanced draw, on the relief. A low-poly tree by default (its
    * `colors`), or your own glTF (`url`, `data`, about 10 metres high, standing on its origin). Dense around the
@@ -471,15 +454,10 @@ export class VectorTiles {
         this.map.icons.removeSprites(this.iconPrefix);
       })
       .catch(() => undefined);
-    if (this.ownPool) {
-      this.pool.terminate();
-    } else {
-      // Shared workers: only its requests stop and its renderers go
-      this.pool.cancel(this);
-      this.renderers.forEach((key) => {
-        this.pool.broadcast({ type: 'drop', key });
-      });
-    }
-    this.renderers.length = 0;
+    this.shared.forEach(({ task, key }) => {
+      this.pool.unshare(task, key);
+    });
+    this.shared.length = 0;
+    if (this.ownPool) this.pool.destroy();
   }
 }

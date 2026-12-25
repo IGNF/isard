@@ -53,7 +53,7 @@ then, a fix goes to today's place, and a new feature follows [the transition rul
 | change the camera, a flat view, the tiles in view | `crates/domain/map/src/camera.rs`, `camera/tiles.rs` | `isard-map::camera`; the tiles in view in the `SpatialTree` (`isard-graphic-engine::spatial`, `streaming`) |
 | draw a new layer over the ground | its state and draw lists in `crates/domain/layers/src/<trade>/`, its material in `crates/technique/graphic-engine/src/renderer/material.rs`, its WGSL in `crates/technique/graphic-engine/src/shaders/`, its page API in `legacy/crates/renderers/wgpu/src/render/layers/` | its data type in `isard-layers`; its drawing in `isard-graphic-engine::scene` and `renderer` |
 | add a public option, setter or getter | declared in Rust and generated (`bun run api`; the skill `generated-api`) | the same |
-| move work off the main thread | a basemap worker's job (`packages/typescript/src/workers/`, the skill `add-a-worker-message`) or a module behind a `module` feature | the `Tasks` port of `isard-system` |
+| move work off the main thread | a worker's job (`packages/typescript/src/workers/`, the skill `add-a-worker-message`) or a module behind a `module` feature | the `Tasks` port of `isard-system` |
 
 The former base's crates, one by one, and its own table of where to start:
 [`legacy/crates/README.md`](../legacy/crates/README.md).

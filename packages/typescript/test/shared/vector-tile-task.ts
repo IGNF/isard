@@ -1,5 +1,5 @@
 /**
- * A vector tile task's input (`BasemapWork` `vectors`' `input`) written and read back as the engine does, for the tests
+ * A vector tile task's input (the `vectors` task's `input`) written and read back as the engine does, for the tests
  * to start a task as the engine would. The engine writes it with `VectorTileTask::to_bytes` and the workers read it with
  * `VectorTileTask::from_bytes` (`crates/domain/layers/src/vector_tiles/task.rs`); this follows the same 14 bytes (the
  * style's version and the tile's key, little-endian, the deepest level, the flags: prisms 1, source given 2, styles alone 4) and breaks
@@ -20,7 +20,7 @@ export const taskInput = (
   version: number,
   [z, x, y]: readonly number[],
   { deepest = 14, prism = false, withSource = false, restyle = false }: TaskFlags = {},
-): Uint8Array => {
+): Uint8Array<ArrayBuffer> => {
   const input = new Uint8Array(14);
   const view = new DataView(input.buffer);
 

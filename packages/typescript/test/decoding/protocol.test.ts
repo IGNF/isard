@@ -134,8 +134,10 @@ describe('decoding worker', () => {
         potree: 'https://example.org/isard_potree_bg.wasm',
         sog: 'https://example.org/isard_sog_bg.wasm',
         grid: 'https://example.org/isard_grid_bg.wasm',
+        vectorTiles: 'https://example.org/isard_vector_tiles_bg.wasm',
       },
       formats: { astc: false, bptc: false, etc: false, s3tc: true },
+      keptBytes: 16 << 20,
     });
     expect(tiles3dWasm.init).toHaveBeenCalledTimes(compiled);
     task(1);

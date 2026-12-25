@@ -126,8 +126,8 @@ flowchart LR
 | `isard_ktx2_bg.wasm`    | `bindings/ktx2` (target)           | by the decoding workers, with the first KTX2 image                                                               |
 | `isard_collada_bg.wasm` | `bindings/collada` (target)        | by the decoding workers, with the first COLLADA model (`addModels({ format: 'collada' })`)                       |
 | `isard_geodesy_bg.wasm` | `geodesy` with `module`            | embedded in the package, compiled the first time a CRS needs it                                                  |
-| `isard_vector_tiles_bg.wasm`    | `core` + `module`                  | by the basemap workers, with the first vector tile drawn as geometry                                             |
-| `isard_grid_bg.wasm`    | `weather` with `module`            | by the basemap workers, with the first file `map.readGrids` reads or the first `streetWind`                      |
+| `isard_vector_tiles_bg.wasm`    | `core` + `module`                  | by the workers, with the first vector tile drawn as geometry                                             |
+| `isard_grid_bg.wasm`    | `weather` with `module`            | by the workers, with the first file `map.readGrids` reads or the first `streetWind`                      |
 
 Each module's gzipped size has a budget in `scripts/build/size.ts`, and the build fails when a module goes over its budget.
 The modules keep their names when their crate is renamed (`isard_points`, `isard_grid`): they name what the page

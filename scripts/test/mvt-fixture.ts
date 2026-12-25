@@ -5,8 +5,7 @@
  *
  *   bun scripts/test/mvt-fixture.ts
  *
- * Its cases, each read by the TypeScript test (`packages/typescript/test/data/mvt.test.ts`) and by the Rust test
- * (`crates/domain/layers/tests/mvt.rs`):
+ * Its cases, each read by the Rust test (`crates/domain/layers/tests/mvt.rs`), the one reader of isard's:
  *
  * - `tiles`: tiles recorded by the visual tests (`tests/visual/fixtures/`, read where they are) and the LiDAR HD
  *   index (`crates/domain/layers/data/lidar/`), per layer the summary of `mvt-fingerprint.ts`;

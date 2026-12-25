@@ -2538,7 +2538,7 @@ fn style_layers(kinds: &[u8]) -> String {
 /// A tile's polygons: points, ring starts, polygon starts, features, each sublayer's first polygon
 type TilePolygons<'a> = (&'a [f64], &'a [u32], &'a [u32], &'a [u32], &'a [u32]);
 
-/// Tile `key` of vector tile layer `id` installed as the basemap workers make it: its polygons (points, ring starts,
+/// Tile `key` of vector tile layer `id` installed as the workers make it: its polygons (points, ring starts,
 /// polygon starts, features, each sublayer's first polygon) and its lines (points, line starts, features, each
 /// sublayer's first line) made ready for the GPU, flat (`vector_tiles::tessellate`, the polygons of the extrusion
 /// sublayers among `kinds` raised into blocks), packed and given to `vectorTileArrived`

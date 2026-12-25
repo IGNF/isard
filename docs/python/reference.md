@@ -4,7 +4,7 @@
 
 The `isard-map` package (2.38.1): what it defines itself. Every other method of isard's map and of the objects it gives is called as [the whole API](./api) says, by its name in snake_case.
 
-## `Map(center=(2.35, 46.6), zoom=5, pitch=0, bearing=0, min_zoom=unset, max_zoom=unset, max_pitch=unset, background=unset, orthographic=unset, sky=unset, atmosphere=unset, loading=unset, collisions=unset, projection=unset, terrain=unset, time=unset, sun=unset, body=unset, basemap=unset, hillshade=unset, quality=unset, target_frame_rate=unset, memory=unset, antialias=unset, interactive=unset, gestures=unset, aria_label=unset, preset=unset, assets_url=unset, webgpu_wasm_url=unset, points_wasm_url=unset, tiles3d_wasm_url=unset, vector_tiles_wasm_url=unset, grid_wasm_url=unset, basemap_worker_url=unset, glyphs=unset, workers=unset, worker_url=unset, attribution_control=unset, layers=unset, controls=unset, height='500px', **more)`
+## `Map(center=(2.35, 46.6), zoom=5, pitch=0, bearing=0, min_zoom=unset, max_zoom=unset, max_pitch=unset, background=unset, orthographic=unset, sky=unset, atmosphere=unset, loading=unset, collisions=unset, projection=unset, terrain=unset, time=unset, sun=unset, body=unset, basemap=unset, hillshade=unset, quality=unset, target_frame_rate=unset, memory=unset, antialias=unset, interactive=unset, gestures=unset, aria_label=unset, preset=unset, assets_url=unset, webgpu_wasm_url=unset, points_wasm_url=unset, tiles3d_wasm_url=unset, vector_tiles_wasm_url=unset, grid_wasm_url=unset, glyphs=unset, workers=unset, worker_url=unset, attribution_control=unset, layers=unset, controls=unset, height='500px', **more)`
 
 The map made with the options of `GeoMap.create` (its camera, its settings, what is set at creation only),
 all of France when no camera is given; `height`: the map's in the notebook (CSS); `more`: another
@@ -74,9 +74,8 @@ assets_url: The folder isard's files are served from (its engine, `isard_webgpu_
     `isard_points_bg.wasm`, `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`,
     `isard_draco_bg.wasm`, `isard_ktx2_bg.wasm`, `isard_collada_bg.wasm`, `isard_ifc_bg.wasm`,
     `isard_vector_tiles_bg.wasm`, `isard_archives_bg.wasm`, `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm`,
-    `isard_grid_bg.wasm`, and its workers, `decoder.worker.js`, `basemap.worker.js`): one option for a bundler
-    that moves them, the `…Url` options below for each one. `isard/vite` sets it for the whole page; default
-    next to the module
+    `isard_grid_bg.wasm`, and its worker, `decoder.worker.js`): one option for a bundler that moves them, the
+    `…Url` options below for each one. `isard/vite` sets it for the whole page; default next to the module
 webgpu_wasm_url: Where to load the engine on WebGPU from (`isard_webgpu_bg.wasm`), when a bundler does not
     resolve the default URL
 points_wasm_url: Where the decoding workers load the point cloud module from (`isard_points_bg.wasm`, the LAZ
@@ -84,22 +83,20 @@ points_wasm_url: Where the decoding workers load the point cloud module from (`i
 tiles3d_wasm_url: Where the decoding workers (or the page, without workers) load the 3D Tiles module from
     (`isard_tiles3d_bg.wasm`: a tile's content or a model's file decoded for the GPU), when a bundler does not
     resolve the default URL. Loaded with the first tile or model
-vector_tiles_wasm_url: Where the basemap workers load the vector tiles module from
-    (`isard_vector_tiles_bg.wasm`: the vector tiles read, and those drawn as geometry,
-    `vectorTiles().vectors()`, made ready for the GPU off the main thread), when a bundler does not resolve
-    the default URL. Loaded with the first vector tile; without it, no vector tile is read. The archives
-    module (`isard_archives_bg.wasm`: the tiles of `pmtiles://` and `mbtiles://` files) and the NITF module
-    (`isard_nitf_bg.wasm`: a NITF file's images) are loaded from beside it
+vector_tiles_wasm_url: Where the workers load the vector tiles module from (`isard_vector_tiles_bg.wasm`: the
+    vector tiles read, and those drawn as geometry, `vectorTiles().vectors()`, made ready for the GPU off the
+    main thread), when a bundler does not resolve the default URL. Loaded with the first vector tile; without
+    it, no vector tile is read. The archives module (`isard_archives_bg.wasm`: the tiles of `pmtiles://` and
+    `mbtiles://` files) and the NITF module (`isard_nitf_bg.wasm`: a NITF file's images) are loaded from
+    beside it
 grid_wasm_url: Where the workers load the grid module from (`isard_grid_bg.wasm`: GRIB2 and NetCDF files read
     by `map.readGrids`), when a bundler does not resolve the default URL. Loaded with the first file
-basemap_worker_url: Where to load the vector basemap worker from, when a bundler does not resolve the default
-    URL
 glyphs: Glyphs of the symbol layers: a URL with `{fontstack}` and `{range}` (MapLibre's glyph format; default
     OpenFreeMap's fonts, Noto Sans). A vector basemap's labels take the glyphs of its style
 workers: Workers decoding 3D Tiles and the model layers' files off the main thread: a count, or false to
     decode on the main thread (default: cores - 1, 1 to 4; without workers a model's file is decoded by the
     same jobs in the page, loaded with the first model). False (or 0) also decodes the PNG relief and
-    reprojects the equirectangular rasters on the main thread, else done by the vector basemap's workers
+    reprojects the equirectangular rasters on the main thread, else done by the vector tiles' workers
 worker_url: Where to load the decoding worker from, when a bundler does not resolve the default URL
 attribution_control: Credits at the bottom right: false for none, or its options (default true: the credits of
     the basemap, hillshade and relief in use, compact on maps narrower than 640 px)
