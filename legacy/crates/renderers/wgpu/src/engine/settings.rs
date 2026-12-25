@@ -178,9 +178,13 @@ impl Engine {
                 _ => None,
             })
             .collect();
-        let credits = self
-            .map
-            .set_terrain(&self.shared.memory, terrain.as_deref(), loaders, cogs)?;
+        let credits = self.map.set_terrain(
+            &self.shared.memory,
+            terrain.as_deref(),
+            loaders,
+            cogs,
+            self.redraw.clone(),
+        )?;
 
         // Its PNG tiles decoded into pixels by the page's decoding workers
         #[cfg(target_arch = "wasm32")]

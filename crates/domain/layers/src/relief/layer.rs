@@ -14,8 +14,8 @@ use std::rc::Rc;
 
 impl<H: RasterHost, C> RasterLayer<H, C> {
     /// The relief of `options` (their exaggeration aside: the map's) on `body`, some of its sources read by the
-    /// page's `loaders`. The one making of a relief, for the page's engine and the native application
-    /// (`map::Map::set_terrain`)
+    /// page's `loaders`; `redraw` asks its host for a frame (`RasterLayer::new`). The one making of a relief, for the
+    /// page's engine and the native application (`map::Map::set_terrain`)
     ///
     /// # Errors
     ///
@@ -26,6 +26,7 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
         body: isard_geodesy::body::Body,
         loaders: Rc<[H::TileLoader]>,
         cogs: Rc<[Rc<FileGrid<H>>]>,
+        redraw: Rc<dyn Fn()>,
     ) -> Result<Self, String> {
         let resolved = super::presets::resolve(&options, &body).map_err(|e| format!("isard: {e}"))?;
         let (min_z, max_z) = terrain_levels(&body, Some(resolved.max_z));
@@ -57,6 +58,7 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
                 saturation: 1.0,
                 clip: UNCLIPPED,
             },
+            redraw,
         );
 
         Ok(source)

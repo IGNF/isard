@@ -31,13 +31,16 @@ use super::tiles::{Kind, RasterTiles};
 use super::{download, template};
 use crate::relief::altitudes as relief;
 use isard_graphic_engine::renderer::draping::{MaskPages, PageMask};
+use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::ground::{Clock, GroundSource, Look};
 use isard_graphic_engine::renderer::pages::slots::Job;
 use isard_graphic_engine::renderer::pages::{Pool, Sample};
-use isard_graphic_engine::streaming::budgets::LoadingProfile as Loading;
 use isard_map::camera::View;
 use isard_map::camera::tiles::TileId;
+use isard_map::ground::kept::KeptAltitudes;
 use isard_map::ground::pyramid::TILE;
+use isard_map::map::layer::Layer;
+use isard_map::map::update::FrameLoading;
 use isard_rhi::memory::Gpu;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
@@ -103,28 +106,6 @@ impl<H: RasterHost> RasterOptions<H> {
     }
 }
 
-/// What a raster layer needs to load a frame's tiles
-pub struct DrawContext<'a> {
-    /// The frame's view
-    pub view: &'a View,
-    /// The frame number, for the least recently used order
-    pub frame: u64,
-    /// Asks for a frame (tiles arrived, a deferred one due)
-    pub redraw: &'a Rc<dyn Fn()>,
-    /// The camera moved during the last frames
-    pub moving: bool,
-    /// Destination of a camera flight (generation, view), to load in advance
-    pub preload: Option<(u64, &'a View)>,
-    /// The page's loading settings
-    pub loading: Loading,
-    /// The time (ms)
-    pub now: f64,
-    /// When the frame's uploads to the GPU stop (ms, `host::now`'s clock; `Map::uploads_until`)
-    pub uploads_until: f64,
-    /// The highest ground of the relief per tile
-    pub relief_tops: isard_map::camera::tiles::ReliefTops,
-}
-
 /// The answers arrived: each its node, its request's number, its tile
 type Inbox<H> = Rc<RefCell<Vec<(u32, u64, TileId, Result<Pixels<H>, Fetch>)>>>;
 
@@ -167,6 +148,8 @@ pub struct RasterLayer<H: RasterHost, C = ()> {
     queue: VecDeque<(u32, TileId, Pixels<H>)>,
     /// Copied into the pool this frame: their images are closed once the frame is submitted (`release`)
     uploaded: Vec<Pixels<H>>,
+    /// Asks its host for a frame: a tile arrived, a deferred request due, tiles still fading in
+    redraw: Rc<dyn Fn()>,
     /// When a frame is asked for (ms, `host::now`'s clock), `f64::INFINITY` when none: a request due, a retry
     wake: Rc<Cell<f64>>,
     /// The flight destination kept loaded (its generation, 0: none), and the tiles kept round a viewshed's observers
@@ -197,8 +180,8 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
     }
 
     /// Makes the pool (an empty texture array of `slots` tiles) and its tree, shown as `look` says; nothing is
-    /// requested before the first frame
-    pub fn new(memory: &dyn Gpu, mut options: RasterOptions<H>, look: Look) -> Self {
+    /// requested before the first frame. `redraw` asks its host for a frame whenever it has something new to show
+    pub fn new(memory: &dyn Gpu, mut options: RasterOptions<H>, look: Look, redraw: Rc<dyn Fn()>) -> Self {
         options.max_z = options.max_z.min(MAX_Z);
         options.min_z = options.min_z.min(options.max_z);
 
@@ -222,6 +205,7 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
             inbox: Rc::default(),
             queue: VecDeque::new(),
             uploaded: Vec::new(),
+            redraw,
             wake: Rc::new(Cell::new(f64::INFINITY)),
             destination: 0,
             around: Vec::new(),
@@ -263,47 +247,21 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
 
     /// The destination of a camera flight kept loaded ahead (its tiles chosen once per destination), unless tiles
     /// round a viewshed's observers are kept
-    fn keep_destination(&mut self, ctx: &DrawContext) {
+    fn keep_destination(&mut self, loading: &FrameLoading<'_>) {
         if !self.around.is_empty() {
             return;
         }
-        let generation = ctx.preload.map_or(0, |(generation, _)| generation);
+        let generation = loading.flight.map_or(0, |(generation, _)| generation);
 
         if generation != self.destination {
             self.destination = generation;
             self.tiles
-                .keep_destination(ctx.preload.map(|(_, view)| (view, &ctx.relief_tops)));
+                .keep_destination(loading.flight.map(|(_, view)| (view, loading.relief_tops)));
         }
-    }
-
-    /// Loads what the view needs and chooses the tiles the ground draws: the tree brought to the view, its requests
-    /// made and cancelled, the tiles arrived copied into the pool within the frame's upload time. True while tiles are
-    /// loading or waiting for their upload
-    pub fn prepare(&mut self, memory: &dyn Gpu, ctx: &DrawContext) -> bool {
-        let now = ctx.now;
-
-        self.tiles.set_max_requests(ctx.loading.raster_requests);
-        self.keep_destination(ctx);
-        // In a flight to the destination kept, in the smooth profile, the levels flown through are skipped
-        self.tiles
-            .fly(ctx.loading.skip_levels_in_flight && ctx.moving && ctx.preload.is_some() && self.around.is_empty());
-
-        // While the camera moves, a tile is asked once wanted a while (foveated loading) in the smooth profile
-        let moving = ctx.moving && ctx.loading.defer_off_center;
-        let wake = self.tiles.update(ctx.view, &ctx.relief_tops, (moving, now));
-
-        self.take_arrivals(now);
-        self.ask(ctx.redraw, now);
-        self.upload_queued(memory, now, ctx.uploads_until);
-        if let Some(at) = wake {
-            self.wake_at(at, now, ctx.redraw);
-        }
-
-        !self.requests.is_empty() || !self.queue.is_empty()
     }
 
     /// Makes the requests the tree asks at `now` (ms) and aborts those it cancels
-    fn ask(&mut self, redraw: &Rc<dyn Fn()>, now: f64) {
+    fn ask(&mut self, now: f64) {
         let (asked, cancelled) = self.tiles.take_requests();
 
         for node in cancelled {
@@ -317,7 +275,7 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
                 self.queue.push_back((load.node, tile, Pixels::Empty));
                 continue;
             }
-            self.request(load.node, tile, (load.urgent, now), redraw);
+            self.request(load.node, tile, (load.urgent, now));
         }
     }
 
@@ -443,7 +401,7 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
     /// Starts at `now` (ms) the download of the tile of `node`; `urgent`: with a high fetch priority (else low). A
     /// request its server does not answer within `ANSWER_TIMEOUT_MS`, or not wholly within `BODY_TIMEOUT_MS`, is given
     /// up as a failure
-    fn request(&mut self, node: u32, tile: TileId, (urgent, now): (bool, f64), redraw: &Rc<dyn Fn()>) {
+    fn request(&mut self, node: u32, tile: TileId, (urgent, now): (bool, f64)) {
         let inbox = self.inbox.clone();
         let Some(abort) = H::Abort::start() else {
             // No request can start: a failure, asked again after a pause
@@ -470,7 +428,7 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
         // A page's loader answers at once: only its whole time counts
         let responded = Rc::new(Cell::new(loader.is_some()));
         let (done, timed_out) = (Rc::new(Cell::new(false)), Rc::new(Cell::new(false)));
-        let redraw = redraw.clone();
+        let redraw = self.redraw.clone();
 
         self.requests.insert(node, (number, abort.clone()));
         give_up_after::<H>(ANSWER_TIMEOUT_MS, &abort, (Some(&responded), &done, &timed_out));
@@ -532,12 +490,12 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
     }
 
     /// Asks for a frame at `at` (ms, `host::now`'s clock), unless one is asked for sooner already
-    fn wake_at(&self, at: f64, now: f64, redraw: &Rc<dyn Fn()>) {
+    fn wake_at(&self, at: f64, now: f64) {
         if at >= self.wake.get() {
             return;
         }
 
-        let (wake, redraw) = (self.wake.clone(), redraw.clone());
+        let (wake, redraw) = (self.wake.clone(), self.redraw.clone());
 
         wake.set(at);
         H::spawn(async move {
@@ -629,16 +587,16 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
     }
 
     /// Frees the images copied into the pool this frame, once the frame is submitted (the copies read them then)
-    pub fn release(&mut self) {
+    fn release(&mut self) {
         for pixels in self.uploaded.drain(..) {
             pixels.close();
         }
     }
 
     /// After the pass: asks for the next frame while uploads wait or tiles fade in
-    pub fn finish(&self, redraw: &Rc<dyn Fn()>) {
+    pub fn finish(&self) {
         if !self.queue.is_empty() || self.tiles.fading() {
-            redraw();
+            (self.redraw)();
         }
     }
 
@@ -668,6 +626,45 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
     #[must_use]
     pub fn kept_altitudes(&self) -> Option<&isard_map::ground::kept::KeptAltitudes> {
         self.tiles.kept_altitudes()
+    }
+}
+
+/// A raster as a layer of the map. Its tiles count for nothing in the map's budget of tiles (`held`): its pool is
+/// made whole once, and taken off that budget apart (`pool_bytes`)
+impl<H: RasterHost, C> Layer for RasterLayer<H, C> {
+    /// Loads what the view needs and chooses the tiles the ground draws: the tree brought to the view, its requests
+    /// made and cancelled, the tiles arrived copied into the pool within the frame's upload time. True while tiles are
+    /// loading or waiting for their upload
+    fn update(&mut self, frame: &LayerFrame<'_, View, KeptAltitudes>, loading: &FrameLoading<'_>) -> bool {
+        let now = frame.now;
+        let profile = loading.loading;
+
+        self.tiles.set_max_requests(profile.raster_requests);
+        self.keep_destination(loading);
+        // In a flight to the destination kept, in the smooth profile, the levels flown through are skipped
+        self.tiles
+            .fly(profile.skip_levels_in_flight && loading.moving && loading.flight.is_some() && self.around.is_empty());
+
+        // While the camera moves, a tile is asked once wanted a while (foveated loading) in the smooth profile
+        let moving = loading.moving && profile.defer_off_center;
+        let wake = self.tiles.update(frame.view, loading.relief_tops, (moving, now));
+
+        self.take_arrivals(now);
+        self.ask(now);
+        self.upload_queued(frame.gpu, now, loading.uploads_until);
+        if let Some(at) = wake {
+            self.wake_at(at, now);
+        }
+
+        !self.requests.is_empty() || !self.queue.is_empty()
+    }
+
+    fn set_columns(&mut self, columns: [f32; 2]) {
+        self.tiles.look.clip = columns;
+    }
+
+    fn frame_drawn(&mut self) {
+        self.release();
     }
 }
 
@@ -742,7 +739,7 @@ mod tests {
             clip: UNCLIPPED,
         };
 
-        RasterLayer::<crate::xyz::native::Native, ()>::new(&Numbers::default(), options, look)
+        RasterLayer::<crate::xyz::native::Native, ()>::new(&Numbers::default(), options, look, Rc::new(|| {}))
     }
 
     #[test]

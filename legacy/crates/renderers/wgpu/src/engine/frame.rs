@@ -9,12 +9,14 @@ use crate::layer::{Encode, Frame, Layer};
 use crate::render::layers::raster::RasterLayer;
 use crate::render::layers::raster::SourceCaps;
 use crate::render::shared::view::write_as;
+use isard_engine::map::FrameInputs;
 use isard_graphic_engine::renderer::encode::StencilUse;
+use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::graph::{Id, ORDER};
 use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_graphic_engine::streaming::budgets::Memory;
 use isard_layers::xyz::host::DecodedImage;
-use isard_layers::xyz::layer::{DrawContext, UNCLIPPED};
+use isard_layers::xyz::layer::UNCLIPPED;
 use isard_rhi::encode::Commands as _;
 use isard_rhi::wgpu::encode::WgpuCommands;
 
@@ -165,7 +167,7 @@ impl Engine {
         }
 
         let (now, moving) = self.camera_motion();
-        let (preload, redraw) = (self.map.nav.preload_view.clone(), self.redraw.clone());
+        let (preload, relief_tops) = (self.map.nav.preload_view.clone(), self.map.nav.relief_tops.clone());
 
         // The vector tiles left past the frame's upload step (`FrameSource::upload_next`): a frame asked for them, as
         // the page draws a frame only when asked
@@ -175,16 +177,16 @@ impl Engine {
             (self.redraw)();
         }
 
-        let ctx = DrawContext {
-            view,
-            frame: self.map.frame,
-            redraw: &redraw,
-            moving,
-            preload: preload.as_ref().map(|(generation, v)| (*generation, v)),
-            loading: self.map.loading,
-            relief_tops: self.map.nav.relief_tops.clone(),
-            now,
-            uploads_until: self.map.uploads_until,
+        let flight = preload
+            .as_ref()
+            .map(|(generation, destination)| (*generation, destination));
+        let loading = self.map.frame_loading(moving, flight, &relief_tops);
+        // The frame the relief and the raster layers update in: the GPU's memory kept apart from the engine, which
+        // changes while they do
+        let shared = self.shared.clone();
+        let inputs = FrameInputs {
+            frame: &LayerFrame::of_view(&shared.memory, view, now),
+            loading: &loading,
         };
 
         self.map.nav.drawn = Some(view.clone());
@@ -232,7 +234,7 @@ impl Engine {
             self.wake_at(wake);
         }
 
-        let (steps, loading) = self.prepare_slots(&ctx, placing);
+        let (steps, loading) = self.prepare_slots(&inputs, placing);
 
         self.apply_masks();
         self.map.keep_to_budgets();
@@ -315,19 +317,17 @@ impl Engine {
     /// Prepares the slots bottom to top: each layer over the ground on its own, consecutive raster layers in one
     /// composited draw over the relief, which is prepared before them and finished after. The steps to encode, and
     /// whether tiles are still loading
-    fn prepare_slots(&mut self, ctx: &DrawContext, placing: Placing) -> (Vec<Step>, bool) {
+    fn prepare_slots(&mut self, inputs: &FrameInputs<'_>, placing: Placing) -> (Vec<Step>, bool) {
         // The relief round a viewshed's observers and the projectors loaded, off the view too
-        let (around, heights) = self.observed_relief(ctx.view);
-        let shared = self.shared.clone();
+        let (around, heights) = self.observed_relief(inputs.frame.view);
         // Out of the engine while it prepares: the hooks read it as given (`isard_engine::map::FrameHooks`)
         let mut map = std::mem::take(&mut self.map);
         let prepared = map.prepare_slots(
-            &shared.memory,
-            ctx,
+            inputs,
             (&around, heights),
             &mut Hooks {
                 engine: self,
-                ctx,
+                inputs,
                 placing,
             },
         );
@@ -347,7 +347,7 @@ impl Engine {
             crate::host::Platform,
             crate::render::layers::raster::caps::Caps,
         >,
-        (ctx, placing): (&DrawContext, Placing),
+        (inputs, placing): (&FrameInputs<'_>, Placing),
     ) {
         use isard_engine::map::LayerSlots as _;
 
@@ -358,9 +358,9 @@ impl Engine {
 
         if self.placement.place(
             &mut layers.symbol_layers_mut(),
-            (&map.nav.camera, ctx.view),
+            (&map.nav.camera, inputs.frame.view),
             relief,
-            (ctx.now, ctx.moving),
+            (inputs.frame.now, inputs.loading.moving),
             placing,
             &isard_system::platform::now,
         ) {
@@ -369,8 +369,8 @@ impl Engine {
     }
 
     /// What a layer gets to prepare this frame
-    fn frame_state<'a>(&'a self, map: &'a Map, ctx: &DrawContext<'a>) -> Frame<'a> {
-        let view = ctx.view;
+    fn frame_state<'a>(&'a self, map: &'a Map, inputs: &FrameInputs<'a>) -> Frame<'a> {
+        let view = inputs.frame.view;
 
         Frame {
             device: &self.gpu.device,
@@ -387,8 +387,9 @@ impl Engine {
             atlases: &map.atlases,
             fog: self.backdrop.atmosphere.map(|a| a.fog(view)),
             number: map.frame,
-            moving: ctx.moving,
-            flight: ctx.preload.filter(|_| ctx.moving).map(|(_, destination)| destination),
+            moving: inputs.loading.moving,
+            flight: inputs.loading.flight,
+            relief_tops: inputs.loading.relief_tops,
             loading: map.loading,
             memory: Memory {
                 held: map.tiles_held,
@@ -1537,13 +1538,17 @@ type Map = isard_engine::map::Map<dyn Layer, crate::host::Platform, crate::rende
 /// with the engine's frame, a raster source's polar caps, the columns of the swipe, the atmosphere's fog
 struct Hooks<'a, 'b> {
     engine: &'a mut Engine,
-    ctx: &'a DrawContext<'b>,
+    inputs: &'a FrameInputs<'b>,
     placing: Placing,
 }
 
 impl isard_engine::map::FrameHooks<dyn Layer, crate::host::Platform, crate::render::layers::raster::caps::Caps>
     for Hooks<'_, '_>
 {
+    fn redraw(&self) {
+        (self.engine.redraw)();
+    }
+
     fn place_labels(
         &mut self,
         map: &Map,
@@ -1553,18 +1558,18 @@ impl isard_engine::map::FrameHooks<dyn Layer, crate::host::Platform, crate::rend
             crate::render::layers::raster::caps::Caps,
         >,
     ) {
-        self.engine.place_labels(map, layers, (self.ctx, self.placing));
+        self.engine.place_labels(map, layers, (self.inputs, self.placing));
     }
 
     fn prepare_layer(&mut self, map: &Map, layer: &mut dyn Layer, drape: Option<SourcePages<'_>>) -> bool {
         layer.prepare(&Frame {
             drape,
-            ..self.engine.frame_state(map, self.ctx)
+            ..self.engine.frame_state(map, self.inputs)
         })
     }
 
     fn prepare_source(&mut self, source: &mut RasterLayer) {
-        source.prepare_caps(&self.engine.shared.memory, self.ctx);
+        source.prepare_caps(&self.engine.shared.memory, self.inputs.frame.view, &self.engine.redraw);
     }
 
     fn columns(&self, id: u32) -> [f32; 2] {

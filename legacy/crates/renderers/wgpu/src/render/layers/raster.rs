@@ -27,7 +27,7 @@ pub use pass::RasterPass;
 pub(crate) use pass::empty;
 
 use isard_graphic_engine::renderer::ground::{self, GroundSource};
-use isard_layers::xyz::layer::DrawContext;
+use isard_map::camera::View;
 use std::rc::Rc;
 
 /// A raster source on wgpu: the engine's (`isard_layers::xyz::layer`), its polar caps with it
@@ -42,8 +42,9 @@ pub trait SourceCaps {
     /// Its polar caps to draw: on the ground, shown
     fn caps(&self) -> Option<&caps::Caps>;
 
-    /// Its polar caps' images loaded and written for the frame's globe
-    fn prepare_caps(&mut self, memory: &isard_rhi::wgpu::memory::Memory, ctx: &DrawContext);
+    /// Its polar caps' images loaded and written for the globe of the frame's `view`; `redraw` asks for a frame as
+    /// they arrive
+    fn prepare_caps(&mut self, memory: &isard_rhi::wgpu::memory::Memory, view: &View, redraw: &Rc<dyn Fn()>);
 
     /// Frees the images copied into the pool and the caps this frame, once the frame is submitted
     fn release_all(&mut self);
@@ -67,21 +68,16 @@ impl SourceCaps for RasterLayer {
         self.caps.as_ref().filter(|caps| shows && caps.shows())
     }
 
-    fn prepare_caps(&mut self, memory: &isard_rhi::wgpu::memory::Memory, ctx: &DrawContext) {
+    fn prepare_caps(&mut self, memory: &isard_rhi::wgpu::memory::Memory, view: &View, redraw: &Rc<dyn Fn()>) {
         let look = self.look();
 
         if let Some(caps) = &mut self.caps {
-            caps.prepare(
-                memory,
-                ctx.view.globe.factor,
-                (look.opacity, look.saturation),
-                ctx.redraw,
-            );
+            caps.prepare(memory, view.globe.factor, (look.opacity, look.saturation), redraw);
         }
     }
 
     fn release_all(&mut self) {
-        self.release();
+        isard_map::map::layer::Layer::frame_drawn(self);
         if let Some(caps) = &mut self.caps {
             caps.release();
         }

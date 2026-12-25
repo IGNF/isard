@@ -5,19 +5,24 @@
 
 use crate::vector_masks::is_vector_mask;
 use isard_graphic_engine::renderer::draping::{MaskPages, Overlaid};
+use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::ground::{GroundSource, Look, tiles_drawn};
 use isard_graphic_engine::renderer::pages::{SourcePages, Tile};
 use isard_graphic_engine::streaming::budgets::Unloadable;
 use isard_graphic_engine::streaming::budgets::{LoadingProfile, MEMORY_BUDGET, tiles_budget};
 use isard_layers::relief::presets::TerrainOptions;
 use isard_layers::xyz::host::RasterHost;
-use isard_layers::xyz::layer::{DrawContext, RasterLayer};
-use isard_map::camera::tiles::TileId;
+use isard_layers::xyz::layer::RasterLayer;
+use isard_map::camera::View;
+use isard_map::camera::tiles::{ReliefTops, TileId};
+use isard_map::ground::kept::KeptAltitudes;
 use isard_map::ground::tiles::ground_view;
 use isard_map::map::layer::Layer;
+use isard_map::map::update::FrameLoading;
 use isard_map::navigation::Navigation;
 use isard_rhi::memory::Gpu;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 /// A map without a GPU: its camera, its layers and its relief, its frames counted, how its tiles load and what they
 /// may hold. A backend's engine holds one and draws it
@@ -233,20 +238,28 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
         chosen
     }
 
-    /// What its layers loading their own tiles read besides the frame (`Layer::update`): its frame, the
-    /// camera's motion (`moving`), how its tiles load, its budgets
+    /// What its layers loading their own tiles read besides the frame (`Layer::update`): its frame, the camera's
+    /// motion (`moving`), how its tiles load, its budgets; `flight` and `relief_tops` are its camera's
+    /// (`Navigation::preload_view`, `Navigation::relief_tops`), lent by the caller so that the map stays free to
+    /// change while its layers update
     #[must_use]
-    pub fn frame_loading(&self, moving: bool) -> isard_map::map::update::FrameLoading<'_> {
-        isard_map::map::update::FrameLoading {
+    pub fn frame_loading<'a>(
+        &self,
+        moving: bool,
+        flight: Option<(u64, &'a View)>,
+        relief_tops: &'a ReliefTops,
+    ) -> FrameLoading<'a> {
+        FrameLoading {
             number: self.frame,
             moving,
-            flight: None,
+            flight,
             loading: self.loading,
             memory: isard_graphic_engine::streaming::budgets::Memory {
                 held: self.tiles_held,
                 budget: self.tiles_budget(),
             },
             uploads_until: self.uploads_until,
+            relief_tops,
         }
     }
 
@@ -411,6 +424,17 @@ impl<L: Layer + ?Sized, H: RasterHost, C> LayerSlots<L, H, C> for Layers<L, H, C
     }
 }
 
+/// What a frame gives the map preparing it: the frame its relief and its raster layers update in (its view, its time,
+/// the GPU's memory; neither relief nor drape in it, `LayerFrame::of_view`), and what the map tells its layers
+/// besides (`Map::frame_loading`)
+#[derive(Clone, Copy)]
+pub struct FrameInputs<'a> {
+    /// The frame of the relief and the raster layers
+    pub frame: &'a LayerFrame<'a, View, KeptAltitudes>,
+    /// The map's budgets, the camera's motion, the relief's tops
+    pub loading: &'a FrameLoading<'a>,
+}
+
 /// A step of a frame's draw, in the layers' order: a group of raster layers (or the relief alone), by its draw in the
 /// map's ground; a layer, by its place among the layers
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -425,6 +449,9 @@ pub enum Step {
 /// type, with what the backend gives it), a raster source's own part (wgpu: its polar caps), the canvas's columns of
 /// a layer of the swipe. Each is given the map as it stands (its layers set aside while they are prepared)
 pub trait FrameHooks<L: ?Sized, H: RasterHost, C> {
+    /// Asks the host for a frame: pages or masks left for the next one
+    fn redraw(&self);
+
     /// Places the labels before the layers are prepared, from the top layer down
     fn place_labels(&mut self, map: &Map<L, H, C>, layers: &mut Layers<L, H, C>);
 
@@ -449,7 +476,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
     /// The relief under the raster layers (`map.setTerrain`), from its JSON (`TerrainOptions::from_json`: `true`, a
     /// model's name, the options with their exaggeration); none, or `false`, turns it off. Some of its sources are
     /// read by the application's `loaders` and the grids of its COGs (`cogs`), by the index its options give them. When only the exaggeration changes, the
-    /// relief in place keeps its tiles. Its credits returned. The one setting of the relief, for the page's engine and
+    /// relief in place keeps its tiles. `redraw` asks the host for a frame as its tiles arrive. Its credits returned. The one setting of the relief, for the page's engine and
     /// the native application
     ///
     /// # Errors
@@ -461,6 +488,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
         terrain: Option<&str>,
         loaders: Vec<H::TileLoader>,
         cogs: Vec<std::rc::Rc<isard_layers::xyz::file_grid::FileGrid<H>>>,
+        redraw: Rc<dyn Fn()>,
     ) -> Result<Vec<String>, String> {
         let given = match terrain {
             Some(json) => TerrainOptions::from_json(json).map_err(|e| format!("isard: {e}"))?,
@@ -478,7 +506,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
             Some((source, current)) if source.is_relief(&options, &body, &loaders) => *current = exaggeration,
             _ => {
                 self.terrain = Some((
-                    RasterLayer::relief(memory, options, body, loaders.into(), cogs.into())?,
+                    RasterLayer::relief(memory, options, body, loaders.into(), cogs.into(), redraw)?,
                     exaggeration,
                 ));
             }
@@ -571,25 +599,25 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
         }
     }
 
-    /// Prepares the frame of `ctx`: the relief (and round `around`'s tiles, a viewshed's observers and the
+    /// Prepares the frame of `inputs`: the relief (and round `around`'s tiles, a viewshed's observers and the
     /// projectors, `heights` loaded off the view too), the labels placed, then the layers in their order, the
     /// consecutive raster layers shown in the same columns of the canvas drawn over the relief in one draw of the
     /// ground (their pages composed: `renderer::draping`), the relief under everything even when no raster draws it
     /// first. The steps to draw, and whether tiles are still loading
     pub fn prepare_slots(
         &mut self,
-        memory: &dyn Gpu,
-        ctx: &DrawContext,
+        inputs: &FrameInputs<'_>,
         (around, heights): (&[TileId], Vec<TileId>),
         hooks: &mut impl FrameHooks<L, H, C>,
     ) -> (Vec<Step>, bool) {
+        let memory = inputs.frame.gpu;
         let mut loading = false;
         let mut steps = Vec::new();
 
         self.ground.begin_frame();
         if let Some((terrain, _)) = &mut self.terrain {
             terrain.set_around(heights);
-            loading |= terrain.prepare(memory, ctx);
+            loading |= terrain.update(inputs.frame, inputs.loading);
         }
 
         // Taken out while they prepare: the rasters get the relief to drape on
@@ -597,18 +625,18 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
 
         hooks.place_labels(self, &mut layers);
         load_data_masks(&mut layers);
-        loading |= prepare_sources(memory, ctx, &mut layers, hooks);
+        loading |= prepare_sources(inputs, &mut layers, hooks);
         read_data_masks(&mut layers);
 
         // The vector layers that cut a raster layer: their polygons drawn first, off the frame, these layers at the
         // bottom of the stack and out of what follows
         let at = (self.nav.camera.zoom, self.nav.camera.bearing, self.terrain.is_some());
-        let masks = self.draw_vector_masks(memory, &mut layers, (ctx, at), hooks, &mut steps);
+        let masks = self.draw_vector_masks(memory, &mut layers, (inputs, at), hooks, &mut steps);
 
         loading |= masks.loading;
 
         // The rasters cut by a mask of data and draped on a 3D layer: their pages cut before a layer reads them
-        let cut = self.draw_cut_rasters(memory, &mut layers, ctx, &mut steps);
+        let cut = self.draw_cut_rasters(memory, &mut layers, inputs, &mut steps);
 
         // The relief's ground under everything even when no raster layer draws it first: the ground layers draw its
         // tiles again
@@ -621,20 +649,20 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
         let mut paged = false;
 
         if (at.2 || on_ground || first.is_some()) && !first_rasters_on_ground(&layers[masks.count..]) {
-            let fog = hooks.fog(ctx.view);
+            let fog = hooks.fog(inputs.frame.view);
             // Their pages are the ground's own draw when they show as the ground does (opaque, on the whole canvas):
             // else the ground alone first, their pages over it
             let whole = first.as_ref().filter(|run| run.overlaid.whole());
-            let own = whole.and_then(|run| self.draw_overlaid(memory, ctx, &run.overlaid, fog));
+            let own = whole.and_then(|run| self.draw_overlaid(memory, inputs, &run.overlaid, fog));
 
             paged = own.is_some();
             if whole.is_some() || first.is_none() || at.2 || on_ground {
-                let draw = own.unwrap_or_else(|| self.draw_ground_alone(ctx));
+                let draw = own.unwrap_or_else(|| self.draw_ground_alone(inputs));
 
                 steps.push(Step::Rasters(draw));
             }
             if let Some(run) = first.as_ref().filter(|run| !run.overlaid.whole()) {
-                let over = self.draw_overlaid(memory, ctx, &run.overlaid, fog);
+                let over = self.draw_overlaid(memory, inputs, &run.overlaid, fog);
 
                 paged = over.is_some();
                 steps.extend(over.map(Step::Rasters));
@@ -649,8 +677,8 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
             if i >= paged_to
                 && let Some(run) = overlaid_run(&layers, i, at, None, |id| hooks.columns(id))
             {
-                let fog = hooks.fog(ctx.view);
-                let over = self.draw_overlaid(memory, ctx, &run.overlaid, fog);
+                let fog = hooks.fog(inputs.frame.view);
+                let over = self.draw_overlaid(memory, inputs, &run.overlaid, fog);
 
                 paged = over.is_some();
                 paged_to = run.end;
@@ -686,20 +714,20 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
             let run = overlaid_run(&layers, j, at, under, |id| hooks.columns(id));
             let overlaid = run.as_ref().map(|run| &run.overlaid);
             let slots = layers.iter_mut().skip(i).take(j - i);
-            let draws = self.draw_rasters(memory, slots, (ctx, overlaid), hooks);
+            let draws = self.draw_rasters(memory, slots, (inputs, overlaid), hooks);
 
             paged = !draws.is_empty();
             // No raster layer of theirs on the ground: the pages of the layers after them alone
             if let (true, Some(overlaid)) = (draws.is_empty(), overlaid) {
-                let fog = hooks.fog(ctx.view);
-                let over = self.draw_overlaid(memory, ctx, overlaid, fog);
+                let fog = hooks.fog(inputs.frame.view);
+                let over = self.draw_overlaid(memory, inputs, overlaid, fog);
 
                 paged = over.is_some();
                 steps.extend(over.map(Step::Rasters));
             } else if draws.is_empty() && (at.2 || on_ground) && self.ground.ground_drawn().is_none() {
                 // First on the ground and nothing of them to show (their tiles missing): the relief's ground alone,
                 // as when no raster layer draws it first
-                steps.push(Step::Rasters(self.draw_ground_alone(ctx)));
+                steps.push(Step::Rasters(self.draw_ground_alone(inputs)));
             }
             steps.extend(draws.into_iter().map(Step::Rasters));
             paged_to = run.map_or(j, |run| run.end);
@@ -712,11 +740,11 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
         // Pages past the frame's budget (`draping`): composed in the next frames, the camera still or not
         if self.ground.pages_late() || masks_late {
             loading = true;
-            (ctx.redraw)();
+            hooks.redraw();
         }
-        self.draw_relief_around(ctx, around);
+        self.draw_relief_around(inputs, around);
         if let Some((terrain, _)) = &self.terrain {
-            terrain.finish(ctx.redraw);
+            terrain.finish();
         }
 
         (steps, loading)
@@ -724,26 +752,33 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
 
     /// Records the relief's draws over the tiles `around` the viewshed's observers and the projectors, drawn in the
     /// observers' cubes and the projectors' depths alone
-    fn draw_relief_around(&mut self, ctx: &DrawContext, around: &[TileId]) {
+    fn draw_relief_around(&mut self, inputs: &FrameInputs<'_>, around: &[TileId]) {
         if around.is_empty() {
             return;
         }
 
-        let clock = self.clock(ctx.now);
+        let clock = self.clock(inputs.frame.now);
 
         if let Some((terrain, exaggeration)) = &mut self.terrain {
-            isard_map::ground::tiles::draw_around(&mut self.ground, ctx.view, around, (terrain, *exaggeration), clock);
+            isard_map::ground::tiles::draw_around(
+                &mut self.ground,
+                inputs.frame.view,
+                around,
+                (terrain, *exaggeration),
+                clock,
+            );
         }
     }
 
     /// Records the relief's ground alone over its own tiles (`Ground::draw_ground`: its depth, its color left as it
     /// is): its index
-    fn draw_ground_alone(&mut self, ctx: &DrawContext) -> usize {
-        let clock = self.clock(ctx.now);
-        let tiles = self.ground_tiles.update(ctx.view, &ctx.relief_tops);
+    fn draw_ground_alone(&mut self, inputs: &FrameInputs<'_>) -> usize {
+        let clock = self.clock(inputs.frame.now);
+        let tiles = self.ground_tiles.update(inputs.frame.view, inputs.loading.relief_tops);
         let terrain = self.terrain.as_mut().map(|(source, e)| (source, *e));
 
-        self.ground.draw_ground(&ground_view(ctx.view), tiles, terrain, clock)
+        self.ground
+            .draw_ground(&ground_view(inputs.frame.view), tiles, terrain, clock)
     }
 
     /// Records the ground's draw over its own tiles with the pages of what the layers draw into them (`overlaid`), no
@@ -751,17 +786,17 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
     fn draw_overlaid(
         &mut self,
         memory: &dyn Gpu,
-        ctx: &DrawContext,
+        inputs: &FrameInputs<'_>,
         overlaid: &Overlaid,
         fog: Option<([f32; 3], [f32; 2])>,
     ) -> Option<usize> {
-        let clock = self.clock(ctx.now);
-        let tiles = self.ground_tiles.update(ctx.view, &ctx.relief_tops);
+        let clock = self.clock(inputs.frame.now);
+        let tiles = self.ground_tiles.update(inputs.frame.view, inputs.loading.relief_tops);
         let terrain = self.terrain.as_mut().map(|(source, e)| (source, *e));
 
         self.ground.draw(
             memory,
-            &ground_view(ctx.view),
+            &ground_view(inputs.frame.view),
             &mut [],
             terrain,
             clock,
@@ -785,10 +820,10 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
         &mut self,
         memory: &dyn Gpu,
         layers: &mut Layers<L, H, C>,
-        ctx: &DrawContext,
+        inputs: &FrameInputs<'_>,
         steps: &mut Vec<Step>,
     ) -> Vec<(u32, Option<usize>)> {
-        let clock = self.clock(ctx.now);
+        let clock = self.clock(inputs.frame.now);
         let ids: Vec<u32> = data_masked(layers)
             .into_iter()
             .map(|(id, _)| id)
@@ -812,7 +847,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
         &mut self,
         layers: &Layers<L, H, C>,
         i: usize,
-        (ctx, at): (&DrawContext, (f64, f64, bool)),
+        (inputs, at): (&FrameInputs<'_>, (f64, f64, bool)),
         hooks: &impl FrameHooks<L, H, C>,
     ) -> Vec<Tile> {
         let is_layer = |(_, slot): &(u32, Slot<L, H, C>)| matches!(slot, Slot::Layer(_));
@@ -828,7 +863,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
         let under = columns_under(&layers[start..end], hooks);
         let overlaid = overlaid_run(layers, end, at, under, |id| hooks.columns(id)).is_some();
         let own: &[Tile] = if overlaid && shows_deepest(stack.iter().map(|&(_, source)| source)) {
-            self.ground_tiles.update(ctx.view, &ctx.relief_tops)
+            self.ground_tiles.update(inputs.frame.view, inputs.loading.relief_tops)
         } else {
             &[]
         };
@@ -858,7 +893,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
         &mut self,
         memory: &dyn Gpu,
         slots: impl Iterator<Item = (u32, &'a mut Slot<L, H, C>)>,
-        (ctx, overlaid): (&DrawContext, Option<&Overlaid>),
+        (inputs, overlaid): (&FrameInputs<'_>, Option<&Overlaid>),
         hooks: &mut impl FrameHooks<L, H, C>,
     ) -> Vec<usize>
     where
@@ -873,25 +908,25 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
             .partition(|source| source.options.ground);
 
         for source in &off {
-            source.finish(ctx.redraw);
+            source.finish();
         }
         if stack.is_empty() {
             return Vec::new();
         }
 
-        let clock = self.clock(ctx.now);
-        let fog = hooks.fog(ctx.view);
+        let clock = self.clock(inputs.frame.now);
+        let fog = hooks.fog(inputs.frame.view);
         let mut terrain = self
             .terrain
             .as_mut()
             .map(|(source, exaggeration)| (source, *exaggeration));
-        let view = ground_view(ctx.view);
+        let view = ground_view(inputs.frame.view);
         let mut draws = Vec::new();
 
         // Under what layers draw into the pages, the ground's own tiles where every source stops short of the view's
         // level (`Ground::draw`): walked only when the finest source shows its deepest level
         let own: &[_] = if overlaid.is_some() && shows_deepest(stack.iter().map(|source| &**source)) {
-            self.ground_tiles.update(ctx.view, &ctx.relief_tops)
+            self.ground_tiles.update(inputs.frame.view, inputs.loading.relief_tops)
         } else {
             &[]
         };
@@ -911,7 +946,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
         }
         drop(groups);
         for source in &stack {
-            source.finish(ctx.redraw);
+            source.finish();
         }
 
         draws
@@ -1098,8 +1133,7 @@ fn overlaid_run<L: Layer + ?Sized, H: RasterHost, C>(
 /// Prepares the raster layers, on the ground or off it, before what draws them or reads their tiles: the tiles each
 /// draws in this frame are known from then on. Whether tiles are still loading
 fn prepare_sources<L: Layer + ?Sized, H: RasterHost, C>(
-    memory: &dyn Gpu,
-    ctx: &DrawContext,
+    inputs: &FrameInputs<'_>,
     layers: &mut Layers<L, H, C>,
     hooks: &mut impl FrameHooks<L, H, C>,
 ) -> bool {
@@ -1107,9 +1141,9 @@ fn prepare_sources<L: Layer + ?Sized, H: RasterHost, C>(
 
     for (id, slot) in layers.iter_mut() {
         if let Slot::Raster(source) = slot {
-            source.look_mut().clip = hooks.columns(id);
+            source.set_columns(hooks.columns(id));
             hooks.prepare_source(source);
-            loading |= source.prepare(memory, ctx);
+            loading |= source.update(inputs.frame, inputs.loading);
         }
     }
 

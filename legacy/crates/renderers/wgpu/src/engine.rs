@@ -698,6 +698,7 @@ impl Engine {
                 saturation,
                 clip: isard_layers::xyz::layer::UNCLIPPED,
             },
+            self.redraw.clone(),
         );
 
         layer.set_caps(&self.shared.memory, self.grid.scene());

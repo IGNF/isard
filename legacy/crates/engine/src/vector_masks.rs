@@ -13,7 +13,6 @@ use isard_graphic_engine::renderer::draping::MaskPages;
 use isard_graphic_engine::renderer::ground::{GroundSource, OVERLAID_SIDE};
 use isard_graphic_engine::renderer::pages::{Tile, bounds};
 use isard_layers::xyz::host::RasterHost;
-use isard_layers::xyz::layer::DrawContext;
 use isard_map::map::layer::Layer;
 use isard_rhi::memory::Gpu;
 use isard_scene::cartography::vectors::VectorLayer;
@@ -41,7 +40,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
         &mut self,
         memory: &dyn Gpu,
         layers: &mut Layers<L, H, C>,
-        frame: (&DrawContext, (f64, f64, bool)),
+        frame: (&crate::map::FrameInputs<'_>, (f64, f64, bool)),
         hooks: &mut impl FrameHooks<L, H, C>,
         steps: &mut Vec<Step>,
     ) -> VectorMasks {
@@ -109,7 +108,7 @@ impl<L: Layer + ?Sized, H: RasterHost, C> Map<L, H, C> {
         &mut self,
         layers: &Layers<L, H, C>,
         mask: u32,
-        frame: (&DrawContext, (f64, f64, bool)),
+        frame: (&crate::map::FrameInputs<'_>, (f64, f64, bool)),
         hooks: &impl FrameHooks<L, H, C>,
     ) -> Vec<Tile> {
         let mut tiles = Vec::new();
@@ -164,9 +163,11 @@ fn meet((a_min, a_max): (DVec2, DVec2), (b_min, b_max): (DVec2, DVec2)) -> bool 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::map::FrameInputs;
     use crate::vector_tiles::VectorTileMap;
     use isard_data::style::layer::{Kind, LayerRule};
     use isard_graphic_engine::renderer::draping::Cut;
+    use isard_graphic_engine::renderer::frame::LayerFrame;
     use isard_graphic_engine::renderer::ground::Look;
     use isard_graphic_engine::renderer::overlay::DrapeStyle;
     use isard_graphic_engine::renderer::pages::SourcePages;
@@ -175,7 +176,7 @@ mod tests {
     use isard_layers::xyz::layer::{RasterLayer, RasterOptions, UNCLIPPED};
     use isard_layers::xyz::mask::DataMask;
     use isard_layers::xyz::native::Native;
-    use isard_map::camera::tiles::ReliefTops;
+    use isard_map::map::update::FrameLoading;
     use isard_rhi::memory::Numbers;
     use std::rc::Rc;
 
@@ -186,6 +187,8 @@ mod tests {
     struct Host(Vec<Vec<Tile>>);
 
     impl FrameHooks<VectorLayer, Native, ()> for Host {
+        fn redraw(&self) {}
+
         fn place_labels(&mut self, _: &Vectors, _: &mut Layers<VectorLayer, Native, ()>) {}
 
         fn prepare_layer(&mut self, _: &Vectors, _: &mut VectorLayer, drape: Option<SourcePages<'_>>) -> bool {
@@ -231,7 +234,7 @@ mod tests {
             saturation: 1.0,
             clip: UNCLIPPED,
         };
-        let mut raster = RasterLayer::new(gpu, options, look);
+        let mut raster = RasterLayer::new(gpu, options, look, Rc::new(|| {}));
 
         raster.set_data_mask(Some(DataMask {
             by: mask,
@@ -272,19 +275,17 @@ mod tests {
             }
         }
 
-        let redraw: Rc<dyn Fn()> = Rc::new(|| {});
-        let context = DrawContext {
-            view: &view,
-            frame: map.frame,
-            redraw: &redraw,
-            moving: false,
-            preload: None,
+        let loading = FrameLoading {
+            number: map.frame,
             loading: LoadingProfile::IMMEDIATE,
-            now: 0.0,
             uploads_until: f64::INFINITY,
-            relief_tops: ReliefTops::default(),
+            ..FrameLoading::alone(0.0)
         };
-        let (steps, _) = map.prepare_slots(gpu, &context, (&[], Vec::new()), &mut host);
+        let inputs = FrameInputs {
+            frame: &LayerFrame::of_view(gpu, &view, 0.0),
+            loading: &loading,
+        };
+        let (steps, _) = map.prepare_slots(&inputs, (&[], Vec::new()), &mut host);
         let Some(Step::Rasters(draw)) = steps.first() else {
             return (Vec::new(), host);
         };

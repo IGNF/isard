@@ -459,12 +459,18 @@ impl Tiles3dLayer {
 
         // Kept again at each frame of the flight: the tree grows toward the destination as its tilesets are read (as
         // the former traversal selected the destination at each frame)
-        match loading.flight {
+        // The destination while the camera flies there only: once arrived, the view's own tiles
+        let flight = loading
+            .flight
+            .filter(|_| loading.moving)
+            .map(|(_, destination)| destination);
+
+        match flight {
             Some(flight) => streaming.keep(source, Some(&StreamedVolumes::new(flight, focus, volume)), usize::MAX),
             None if self.flying => streaming.keep(source, None::<&StreamedVolumes<'_, fn(u64) -> &'static Volume>>, 0),
             None => {}
         }
-        self.flying = loading.flight.is_some();
+        self.flying = flight.is_some();
         streaming.fly(self.flying);
 
         let view = frame.view;

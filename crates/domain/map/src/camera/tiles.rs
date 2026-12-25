@@ -36,6 +36,15 @@ impl ReliefTops {
         Self(tops.into())
     }
 
+    /// The tops of flat ground: no tile has one. Lent to what reads tops where there is no relief (a layer updated on
+    /// its own), made once
+    #[must_use]
+    pub fn flat() -> &'static Self {
+        static FLAT: std::sync::OnceLock<ReliefTops> = std::sync::OnceLock::new();
+
+        FLAT.get_or_init(Self::default)
+    }
+
     /// Whether no tile has a top (no relief loaded)
     #[must_use]
     pub fn is_empty(&self) -> bool {

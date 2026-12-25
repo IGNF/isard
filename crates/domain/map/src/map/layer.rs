@@ -121,6 +121,14 @@ pub trait Layer {
     /// Unloads one of its tiles (`unloadable`'s)
     fn unload(&mut self, _tile: usize) {}
 
+    /// Shows it in these columns of the canvas only (device pixels: its side of a swipe); a layer the swipe does not
+    /// cut by itself keeps none
+    fn set_columns(&mut self, _columns: [f32; 2]) {}
+
+    /// The frame is submitted: what it copied into the GPU's memory this frame is let go (a raster's decoded images,
+    /// kept outside the wasm heap until then)
+    fn frame_drawn(&mut self) {}
+
     /// Whether it draws into the features' ids the effects read
     fn has_ids(&self) -> bool {
         self.pickable()

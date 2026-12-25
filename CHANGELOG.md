@@ -129,6 +129,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- Natively, a camera flight's destination is loaded in advance as on the web: the raster layers and the relief keep
+  its tiles, the 3D Tiles layers load its tiles while the camera flies there. The native app gave its layers no
+  destination before.
+
 - The rasters are `isard-layers`' and the ground's tiles the map's, nothing changed in what is drawn or loaded: the
   altitudes kept on the CPU, the tiles' pyramid and the ground's own tiles under the map (`isard_map::ground::{kept,
   pyramid, tiles}`), `type Altitudes` gone from `Layer`; a raster's polygon mask in `isard_layers::xyz::mask`, its jobs

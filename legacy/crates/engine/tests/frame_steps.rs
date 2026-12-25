@@ -2,15 +2,15 @@
 //! grouped by their columns of the canvas, the pages layers draw into, each layer over what is under it. The raster
 //! layers' tiles are drawn by the test itself, on a memory without a GPU.
 
-use isard_engine::map::{FrameHooks, Layers, Map, Slot, Step};
+use isard_engine::map::{FrameHooks, FrameInputs, Layers, Map, Slot, Step};
 use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid};
+use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::ground::{Look, UNIFORM_STRIDE};
 use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_layers::xyz::host::Fetch;
-use isard_layers::xyz::layer::{DrawContext, RasterLayer, RasterOptions, UNCLIPPED};
+use isard_layers::xyz::layer::{RasterLayer, RasterOptions, UNCLIPPED};
 use isard_layers::xyz::native::{Abort, Image, Native, TileLoader, Tiles};
-use isard_map::camera::tiles::ReliefTops;
-use isard_map::camera::tiles::TileId;
+use isard_map::camera::tiles::{ReliefTops, TileId};
 use isard_map::map::layer::Layer;
 use isard_rhi::memory::Numbers;
 use isard_system::native::local::{LocalFuture, run_tasks};
@@ -62,6 +62,8 @@ type TestMap = Map<TestLayer, Native, ()>;
 struct Swipe(Vec<(u32, [f32; 2])>);
 
 impl FrameHooks<TestLayer, Native, ()> for Swipe {
+    fn redraw(&self) {}
+
     fn place_labels(&mut self, _map: &TestMap, _layers: &mut Layers<TestLayer, Native, ()>) {}
 
     fn prepare_layer(&mut self, _map: &TestMap, _layer: &mut TestLayer, _drape: Option<SourcePages<'_>>) -> bool {
@@ -110,6 +112,7 @@ fn add_raster(map: &mut TestMap, ground: bool) -> u32 {
         &Numbers::default(),
         options,
         look,
+        Rc::new(|| {}),
     ))))
 }
 
@@ -121,8 +124,14 @@ fn add_layer(map: &mut TestMap, into_pages: bool) {
 }
 
 fn add_relief(map: &mut TestMap) {
-    map.set_terrain(&Numbers::default(), Some("true"), Vec::new(), Vec::new())
-        .unwrap();
+    map.set_terrain(
+        &Numbers::default(),
+        Some("true"),
+        Vec::new(),
+        Vec::new(),
+        Rc::new(|| {}),
+    )
+    .unwrap();
 }
 
 /// The steps of the map's frame once its tiles are there, in words
@@ -140,25 +149,18 @@ fn steps(map: &mut TestMap, swipe: &mut Swipe) -> Vec<String> {
 /// One frame: its steps, and whether tiles are still loading
 fn frame(map: &mut TestMap, swipe: &mut Swipe) -> (Vec<Step>, bool) {
     let memory = Numbers::default();
-    let redraw: Rc<dyn Fn()> = Rc::new(|| {});
 
     map.frame += 1;
     map.start_uploads();
 
     let view = map.nav.camera.view();
-    let ctx = DrawContext {
-        view: &view,
-        frame: map.frame,
-        redraw: &redraw,
-        moving: false,
-        preload: None,
-        loading: map.loading,
-        now: isard_system::platform::now(),
-        uploads_until: map.uploads_until,
-        relief_tops: ReliefTops::default(),
+    let loading = map.frame_loading(false, None, ReliefTops::flat());
+    let inputs = FrameInputs {
+        frame: &LayerFrame::of_view(&memory, &view, isard_system::platform::now()),
+        loading: &loading,
     };
 
-    map.prepare_slots(&memory, &ctx, (&[], Vec::new()), swipe)
+    map.prepare_slots(&inputs, (&[], Vec::new()), swipe)
 }
 
 /// What a step draws: "ground" (its depth alone), "raster" (a raster layer's own tiles), "pages" (composed: several

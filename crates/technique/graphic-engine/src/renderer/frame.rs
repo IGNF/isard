@@ -88,6 +88,29 @@ impl<View, Altitudes: ?Sized> Clone for LayerFrame<'_, View, Altitudes> {
 
 impl<View, Altitudes: ?Sized> Copy for LayerFrame<'_, View, Altitudes> {}
 
+impl<'a, View, Altitudes: ?Sized> LayerFrame<'a, View, Altitudes> {
+    /// A frame that is only its `view` at `now` (ms, the host's clock), on flat ground, with nothing of a backend's:
+    /// what the map's raster layers update in (they read its view, its time and the GPU's memory), and a test
+    #[must_use]
+    pub fn of_view(gpu: &'a dyn Gpu, view: &'a View, now: f64) -> Self {
+        Self {
+            gpu,
+            view,
+            sun: None,
+            camera: LayerCamera::default(),
+            pixel_ratio: 1.0,
+            relief: None,
+            drape: None,
+            night: 0.0,
+            canvas: (0, 0),
+            effect_ids: false,
+            now,
+            float_targets: false,
+            images: FrameImages::default(),
+        }
+    }
+}
+
 /// The camera as the layers read it (their anchor over the ground: `overlay::AnchorUniforms`), made by the caller from
 /// its own view
 #[derive(Clone, Copy, Debug, Default)]

@@ -48,7 +48,7 @@ use isard_layers::labels::glyphs;
 use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::labels::placement::SymbolStyle;
 use isard_layers::maplibre_style::json::Json;
-use isard_layers::xyz::layer::{DrawContext, RasterLayer, RasterOptions};
+use isard_layers::xyz::layer::{RasterLayer, RasterOptions};
 use isard_layers::xyz::native::{Images, Native, set_images, set_network};
 use isard_map::camera::Pose;
 use isard_map::camera::View as CameraView;
@@ -803,10 +803,14 @@ impl Drawing {
         backdrop.enabled = true;
         backdrop.halo = backdrop::halo(Some(&super::map::HALO));
         backdrop.color = options.basemap.sea();
-        map.set_terrain(gpu, Some(super::map::TERRAIN), Vec::new(), Vec::new())
+        map.set_terrain(gpu, Some(super::map::TERRAIN), Vec::new(), Vec::new(), redraw.clone())
             .unwrap_or_else(|e| unreachable!("the IGN relief's options: {e}"));
-        map.layers
-            .add(Slot::Raster(Box::new(basemap(gpu, &map, options.basemap))));
+        map.layers.add(Slot::Raster(Box::new(basemap(
+            gpu,
+            &map,
+            options.basemap,
+            redraw.clone(),
+        ))));
 
         let mut drawing = Self {
             metal,
@@ -898,18 +902,17 @@ impl Drawing {
         // The vector tiles left past the frame's upload step (`FrameSource::upload_next`)
         let tiles_waiting = map.vector_tiles_waiting();
 
-        let ctx = DrawContext {
-            view: &view,
-            frame: map.frame,
-            redraw: &self.redraw,
-            moving,
-            preload: None,
-            loading: map.loading,
-            now,
-            uploads_until: map.uploads_until,
-            relief_tops: map.nav.relief_tops.clone(),
-        };
+        let (preload, relief_tops) = (map.nav.preload_view.clone(), map.nav.relief_tops.clone());
+        let flight = preload
+            .as_ref()
+            .map(|(generation, destination)| (*generation, destination));
+        let loading = map.frame_loading(moving, flight, &relief_tops);
         let gpu = self.metal.memory();
+        // The frame the relief and the raster layers update in
+        let inputs = isard_engine::map::FrameInputs {
+            frame: &isard_graphic_engine::renderer::frame::LayerFrame::of_view(gpu, &view, now),
+            loading: &loading,
+        };
         let sun_view = sunlight::sun_view(&view, &self.shadows.sun);
         let mut hooks = Hooks {
             night: self.shadows.night(),
@@ -922,10 +925,11 @@ impl Drawing {
             canvas: size,
             now,
             moving,
+            redraw: &*self.redraw,
         };
         // The relief round the projectors and the viewshed's observers loaded, off the view too
         let (around, heights) = observed_relief(map, &self.scene_images, &view);
-        let (steps, loading) = map.prepare_slots(gpu, &ctx, (&around, heights), &mut hooks);
+        let (steps, loading) = map.prepare_slots(&inputs, (&around, heights), &mut hooks);
         let loading = loading || hooks.placing;
 
         // Within the map's budgets: the tiles least recently drawn past them given back
@@ -1450,11 +1454,11 @@ impl Drawing {
 
         for (_, slot) in map.layers.iter_mut() {
             if let Slot::Raster(source) = slot {
-                source.release();
+                source.frame_drawn();
             }
         }
         if let Some((terrain, _)) = &mut map.terrain {
-            terrain.release();
+            terrain.frame_drawn();
         }
         map.tiles_loading = loading;
     }
@@ -1618,9 +1622,15 @@ struct Hooks<'a> {
     now: f64,
     /// The camera moved during the last frames (the 3D Tiles coarser meanwhile)
     moving: bool,
+    /// Asks the window for a frame
+    redraw: &'a dyn Fn(),
 }
 
 impl FrameHooks<dyn Layer, Native, ()> for Hooks<'_> {
+    fn redraw(&self) {
+        (self.redraw)();
+    }
+
     fn place_labels(&mut self, map: &MetalMap, layers: &mut Layers<dyn Layer, Native, ()>) {
         let relief = map
             .terrain
@@ -1667,13 +1677,19 @@ impl FrameHooks<dyn Layer, Native, ()> for Hooks<'_> {
         };
 
         // What a layer loading its own tiles reads besides (the 3D Tiles): the map's budgets
-        layer.update(&frame, &map.frame_loading(self.moving))
+        let flight = map
+            .nav
+            .preload_view
+            .as_ref()
+            .map(|(generation, destination)| (*generation, destination));
+
+        layer.update(&frame, &map.frame_loading(self.moving, flight, &map.nav.relief_tops))
     }
 }
 
 /// The Géoplateforme's basemap (orthophotos or PLAN IGN) from its WMTS, its blank tiles (known to the engine) counted
 /// as none
-fn basemap(gpu: &dyn Gpu, map: &MetalMap, basemap: Basemap) -> RasterLayer<Native, ()> {
+fn basemap(gpu: &dyn Gpu, map: &MetalMap, basemap: Basemap, redraw: Rc<dyn Fn()>) -> RasterLayer<Native, ()> {
     let (url, grid) = basemap.source();
     let (min_z, max_z) = basemap.zooms(grid.as_deref());
     let basemap = basemap.preset();
@@ -1699,6 +1715,7 @@ fn basemap(gpu: &dyn Gpu, map: &MetalMap, basemap: Basemap) -> RasterLayer<Nativ
             saturation: basemap.saturation,
             clip: isard_layers::xyz::layer::UNCLIPPED,
         },
+        redraw,
     )
 }
 

@@ -58,10 +58,11 @@ pub struct Frame<'a> {
     pub number: u64,
     /// The camera moved during the last frames
     pub moving: bool,
-    /// The destination of a camera flight, while the camera flies there (`preload`): the 3D Tiles load its tiles in
-    /// advance, those of the views on the way only to cover (the rasters skip those levels with
-    /// `Loading::skip_levels_in_flight` only)
-    pub flight: Option<&'a View>,
+    /// The destination of a camera flight with its generation (`Navigation::preload_view`): the 3D Tiles load its
+    /// tiles in advance while the camera flies there, those of the views on the way only to cover
+    pub flight: Option<(u64, &'a View)>,
+    /// The highest ground of the relief under each tile (`Navigation::relief_tops`)
+    pub relief_tops: &'a isard_map::camera::tiles::ReliefTops,
     /// How tiles load and show
     pub loading: Loading,
     /// What the layers' tiles hold on the GPU, and their budget (`isard_map::map::update::keep_to_budget`)
@@ -100,6 +101,7 @@ impl Frame<'_> {
             loading: self.loading,
             memory: self.memory,
             uploads_until: self.uploads_until,
+            relief_tops: self.relief_tops,
         }
     }
 
