@@ -24,10 +24,11 @@ impl Engine {
     #[wasm_bindgen(unchecked_return_type = "[lon: number, lat: number, height: number] | undefined")]
     #[must_use]
     pub fn surface(&self, x: f64, y: f64) -> JsValue {
-        let Some((m, altitude, ground)) = self
-            .map
-            .nav
-            .surface_point((&self.ground_view(), &probes!(self, None)), x, y)
+        let Some((m, altitude, ground)) =
+            self.map
+                .map
+                .nav
+                .surface_point((&self.ground_view(), &probes!(self, None)), x, y)
         else {
             return JsValue::UNDEFINED;
         };
@@ -60,10 +61,10 @@ impl Engine {
     /// Draws the next probe asked for, after the frame (none while one is on its way back): the solid scene's depth as
     /// the probe sees it, a block round its middle read back
     pub(in crate::engine) fn run_probe(&mut self) {
-        let Some(view) = self.map.nav.drawn.clone() else {
+        let Some(view) = self.map.map.nav.drawn.clone() else {
             return;
         };
-        let center = self.map.nav.camera.center;
+        let center = self.map.map.nav.camera.center;
         let look = {
             let ground = crate::engine::ground!(self);
 
@@ -107,7 +108,7 @@ impl Engine {
             view_uniforms: &target.view.uniforms,
             size: (SIDE, SIDE),
             ground: &self.raster_pass,
-            ground_drawn: &self.map.ground,
+            ground_drawn: &self.map.map.ground,
             grid: &self.grid,
             // The scene as it stands (`NO_CLIP`)
             clipped: false,
@@ -175,12 +176,12 @@ impl Engine {
         self.poll_probe();
         self.probes();
 
-        let terrain = self.map.terrain.is_some();
+        let terrain = self.map.map.terrain.is_some();
         let ground = crate::engine::ground!(self);
         let probe = self.probe.as_mut()?;
         let (measure, wants) = probe.measure_sight(
             ends,
-            (self.map.nav.drawn.as_ref(), &ground, terrain),
+            (self.map.map.nav.drawn.as_ref(), &ground, terrain),
             isard_system::platform::now(),
         );
 
@@ -199,7 +200,7 @@ impl Engine {
         }
         self.poll_probe();
 
-        let terrain = self.map.terrain.is_some();
+        let terrain = self.map.map.terrain.is_some();
         let ground = crate::engine::ground!(self);
         let probe = self.probe.get_or_insert_with(Default::default);
 
@@ -216,7 +217,7 @@ impl Engine {
     pub(in crate::engine) fn relief_drawn(&mut self, lon: f64, lat: f64) -> f64 {
         self.probes();
 
-        let terrain = self.map.terrain.is_some();
+        let terrain = self.map.map.terrain.is_some();
         let ground = crate::engine::ground!(self);
         let Some(probe) = self.probe.as_mut() else {
             return 0.0;
@@ -241,8 +242,8 @@ macro_rules! probes {
             probe: $probe,
             now: isard_system::platform::now(),
             redraw: &*$engine.redraw,
-            carries_ground: $engine.map.layers.iter().any(|(_, slot)| slot.carries_ground()),
-            tiles_loading: $engine.map.tiles_loading,
+            carries_ground: $engine.map.map.layers.iter().any(|(_, slot)| slot.carries_ground()),
+            tiles_loading: $engine.map.map.tiles_loading,
         }
     };
 }

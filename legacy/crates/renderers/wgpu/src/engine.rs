@@ -22,7 +22,6 @@ pub use timing::PassTimes;
 
 use crate::layer::Layer;
 use crate::render::Shared;
-use crate::render::layers::raster::SourceCaps;
 use crate::render::layers::raster::{RasterLayer, RasterPass};
 use crate::render::shared::grid::Grid;
 use crate::render::shared::view::ViewBinding;
@@ -87,11 +86,11 @@ pub(crate) fn as_raster_mut(layer: &mut dyn Layer) -> Option<&mut RasterLayer> {
     isard_engine::map::as_raster_mut(layer)
 }
 
-/// The engine's ground (`isard_engine::map::relief_ground`), borrowing only the field it reads: the camera's state
+/// The engine's ground (`isard_map::ground::relief_ground`), borrowing only the field it reads: the camera's state
 /// (`nav`) stays free to move by it
 macro_rules! ground {
     ($engine:expr) => {
-        isard_engine::map::relief_ground(&$engine.map.terrain)
+        isard_map::ground::relief_ground(&$engine.map.map.terrain)
     };
 }
 pub(in crate::engine) use ground;
@@ -101,7 +100,8 @@ pub(in crate::engine) use ground;
 #[wasm_bindgen]
 pub struct Engine {
     /// The map without a GPU (`isard_engine::map::Map`): its camera, its layers, its relief, its budgets
-    pub(crate) map: isard_engine::map::Map<dyn Layer, crate::host::Platform, crate::render::layers::raster::caps::Caps>,
+    pub(crate) map:
+        isard_engine::map::Map<dyn Layer, crate::host::Platform, isard_layers::xyz::caps::Caps<crate::host::Platform>>,
     pub(crate) gpu: Device,
     pixel_ratio: f64,
     /// Asks the page for a new frame (the `redraw` callback of `create`)
@@ -236,7 +236,10 @@ impl Engine {
 
         Self {
             map: isard_engine::map::Map {
-                ground: isard_graphic_engine::renderer::ground::Ground::new(grid.scene()),
+                map: isard_engine::map::MapOf {
+                    ground: isard_graphic_engine::renderer::ground::Ground::new(grid.scene()),
+                    ..Default::default()
+                },
                 ..isard_engine::map::Map::default()
             },
             raster_pass: RasterPass::new(&shared),
@@ -292,8 +295,8 @@ impl Engine {
     pub fn resize(&mut self, width: f64, height: f64, pixel_ratio: f64) {
         // A size that is not a number keeps the last one
         if width.is_finite() && height.is_finite() {
-            self.map.nav.camera.width = width.max(1.0);
-            self.map.nav.camera.height = height.max(1.0);
+            self.map.map.nav.camera.width = width.max(1.0);
+            self.map.map.nav.camera.height = height.max(1.0);
         }
         if pixel_ratio.is_finite() && pixel_ratio > 0.0 {
             self.pixel_ratio = pixel_ratio;
@@ -306,7 +309,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setMemoryBudget)]
     pub fn set_memory_budget(&mut self, bytes: f64) {
         if bytes.is_finite() && bytes > 0.0 {
-            self.map.memory_budget = bytes as usize;
+            self.map.map.memory_budget = bytes as usize;
             (self.redraw)();
         }
     }
@@ -315,9 +318,15 @@ impl Engine {
     /// (a raster's pool, the tiles of a 3D Tiles layer, a point cloud or a vector tile layer), the relief last with id 0
     #[must_use]
     pub fn memory(&self) -> Vec<f64> {
-        let terrain = self.map.terrain.as_ref().map(|(source, _)| (0, source.pool_bytes()));
+        let terrain = self
+            .map
+            .map
+            .terrain
+            .as_ref()
+            .map(|(source, _)| (0, source.pool_bytes()));
 
         self.map
+            .map
             .layers
             .iter()
             .map(|(id, layer)| {
@@ -374,7 +383,7 @@ impl Engine {
     #[wasm_bindgen(js_name = updateFollow)]
     pub fn update_follow(&mut self, id: u32) -> Option<FollowAsks> {
         // The view of the last frame, or the camera's
-        let nav = &self.map.nav;
+        let nav = &self.map.map.nav;
         let view = nav.drawn.clone().unwrap_or_else(|| nav.camera.view());
         let now = isard_system::platform::now();
         let work = self.map.follows.update(id, &view, &nav.relief_tops, now)?;
@@ -417,7 +426,13 @@ impl Engine {
     #[wasm_bindgen(js_name = localMatrix)]
     #[must_use]
     pub fn local_matrix(&self, lon: f64, lat: f64, altitude: f64) -> Vec<f32> {
-        let view = self.map.nav.drawn.clone().unwrap_or_else(|| self.map.nav.camera.view());
+        let view = self
+            .map
+            .map
+            .nav
+            .drawn
+            .clone()
+            .unwrap_or_else(|| self.map.map.nav.camera.view());
 
         (view.view_proj * view.enu_matrix(glam::DVec3::new(lon, lat, altitude)))
             .to_cols_array()
@@ -438,7 +453,7 @@ impl Engine {
     #[must_use]
     #[wasm_bindgen(js_name = elevationAt)]
     pub fn elevation_at(&self, lon: f64, lat: f64) -> Option<f64> {
-        self.map.elevation_at(lon, lat)
+        self.map.map.elevation_at(lon, lat)
     }
 
     /// An effect over the frame (`render::effects`): WGSL defining `fn effect(p: vec2<f32>, uv: vec2<f32>) ->
@@ -531,7 +546,7 @@ impl Engine {
             opacity: opacity.clamp(0.0, 1.0),
         });
 
-        if let Some((_, layer)) = self.map.layers.iter_mut().find(|(i, _)| *i == id) {
+        if let Some((_, layer)) = self.map.map.layers.iter_mut().find(|(i, _)| *i == id) {
             layer.set_drape(drape);
         }
     }
@@ -540,7 +555,7 @@ impl Engine {
     #[wasm_bindgen(js_name = removeLayer)]
     pub fn remove_layer(&mut self, id: u32) {
         self.map.model_files.cancel(id);
-        self.map.layers.remove(id);
+        self.map.map.layers.remove(id);
         self.feature_styles.retain(|&(layer, _), _| layer != id);
     }
 
@@ -548,7 +563,7 @@ impl Engine {
     /// (`MapModel`, the map module's); the layers not in it go on top
     #[wasm_bindgen(js_name = setLayerOrder)]
     pub fn set_layer_order(&mut self, ids: &[u32]) {
-        self.map.layers.reorder(ids);
+        self.map.map.layers.reorder(ids);
     }
 }
 
@@ -556,7 +571,7 @@ impl Engine {
     /// Keeps layer `id` over the layers added after it, under the application's labels (a basemap's labels): the
     /// native application's, whose engine is never made again (the page keeps its order in `MapModel`)
     pub fn keep_layer_on_top(&mut self, id: u32) {
-        self.map.layers.set_rank(id, Rank::KeptOnTop);
+        self.map.map.layers.set_rank(id, Rank::KeptOnTop);
     }
 
     /// Adds a layer, under the layers kept on top (`keep_layer_on_top`); returns its id
@@ -566,7 +581,7 @@ impl Engine {
 
     /// The layer of this id if it is a `T`
     pub(crate) fn layer<T: Layer>(&self, id: u32) -> Option<&T> {
-        let (_, layer) = self.map.layers.iter().find(|(i, _)| *i == id)?;
+        let (_, layer) = self.map.map.layers.iter().find(|(i, _)| *i == id)?;
         let layer: &dyn Any = layer.as_ref();
 
         layer.downcast_ref()
@@ -574,7 +589,7 @@ impl Engine {
 
     /// The layer of this id if it is a `T`
     pub(crate) fn layer_mut<T: Layer>(&mut self, id: u32) -> Option<&mut T> {
-        let (_, layer) = self.map.layers.iter_mut().find(|(i, _)| *i == id)?;
+        let (_, layer) = self.map.map.layers.iter_mut().find(|(i, _)| *i == id)?;
         let layer: &mut dyn Any = layer.as_mut();
 
         layer.downcast_mut()
@@ -582,22 +597,22 @@ impl Engine {
 
     /// The raster layer of this id
     fn raster_mut(&mut self, id: u32) -> Option<&mut RasterLayer> {
-        isard_engine::map::raster_mut(&mut self.map.layers, id)
+        isard_engine::map::raster_mut(&mut self.map.map.layers, id)
     }
 
     /// Adds a layer on top under a new id, returned
     fn push(&mut self, layer: Box<dyn Layer>) -> u32 {
-        self.map.layers.add(layer)
+        self.map.map.layers.add(layer)
     }
 
     /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
     /// the CPU: what the camera orbits; None without relief or before its tiles
     fn relief_at(&self, m: DVec2) -> Option<f64> {
-        self.map.relief_at(m)
+        self.map.map.relief_at(m)
     }
 
     /// The relief's altitude the camera asks of the engine (`isard_map::ground::Ground`)
-    fn ground_view(&self) -> isard_layers::relief::Exaggerated<'_> {
+    fn ground_view(&self) -> isard_map::ground::Exaggerated<'_> {
         ground!(self)
     }
 }
@@ -611,9 +626,10 @@ impl Engine {
     #[wasm_bindgen(unchecked_return_type = "RasterLayerStats[]")]
     pub fn stats(&self) -> js_sys::Array {
         // The relief comes last, with id 0
-        let terrain = self.map.terrain.as_ref().map(|(source, _)| (0, source));
+        let terrain = self.map.map.terrain.as_ref().map(|(source, _)| (0, source));
 
         self.map
+            .map
             .layers
             .iter()
             .filter_map(|(id, layer)| Some((*id, as_raster(&**layer)?)))
@@ -684,7 +700,7 @@ impl Engine {
                 max_z: max_z.unwrap_or(grid_max),
                 ground: ground.unwrap_or(true),
                 relief: None,
-                body: self.map.nav.camera.body,
+                body: self.map.map.nav.camera.body,
                 geoid: false,
                 size: size.unwrap_or(256).clamp(16, 1024),
                 loader,

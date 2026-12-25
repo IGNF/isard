@@ -396,19 +396,23 @@ impl Engine {
     /// Counters of a point cloud layer, none if there is none with this id (`pointCloudStats`)
     #[must_use]
     pub fn point_cloud_stats(&self, id: u32) -> Option<PointCloudStats> {
-        self.map.layers.scene_layer::<PointCloudLayer>(id).map(Cloud::stats)
+        self.map.map.layers.scene_layer::<PointCloudLayer>(id).map(Cloud::stats)
     }
 
     /// What a point cloud says of itself (its first file open), none before a head is read (`pointCloudInfo`)
     #[must_use]
     pub fn point_cloud_info(&self, id: u32) -> Option<PointCloudInfo> {
-        self.map.layers.scene_layer::<PointCloudLayer>(id).and_then(Cloud::info)
+        self.map
+            .map
+            .layers
+            .scene_layer::<PointCloudLayer>(id)
+            .and_then(Cloud::info)
     }
 
     /// A point cloud cut in files, its files from now on (`setPointCloudFiles`): from `source`, the application's own
     /// asked for each cell of zoom `min_zoom` the view reaches; each file opened once its footprint counts on screen
     pub fn set_point_cloud_files(&mut self, id: u32, source: FilesSource, min_zoom: u32) {
-        if let Some(layer) = self.map.layers.scene_layer_mut::<PointCloudLayer>(id) {
+        if let Some(layer) = self.map.map.layers.scene_layer_mut::<PointCloudLayer>(id) {
             layer.set_files(source, min_zoom);
         }
     }
@@ -417,6 +421,7 @@ impl Engine {
     #[must_use]
     pub fn point_cloud_files(&self, id: u32) -> Vec<String> {
         self.map
+            .map
             .layers
             .scene_layer::<PointCloudLayer>(id)
             .map(Cloud::files)
@@ -428,7 +433,7 @@ impl Engine {
     pub fn set_point_cloud_style(&mut self, id: u32, style: &isard_layers::lidar::style::PointCloudStyle) {
         let shared = self.shared.clone();
 
-        if let Some(layer) = self.map.layers.scene_layer_mut::<PointCloudLayer>(id) {
+        if let Some(layer) = self.map.map.layers.scene_layer_mut::<PointCloudLayer>(id) {
             layer.set_style(&shared.memory, style);
         }
     }
@@ -449,6 +454,6 @@ impl Engine {
         let tasks = self.map.point_cloud_tasks.clone();
         let layer = PointCloudLayer::new(&self.shared.memory, url, crs, tasks, host)?;
 
-        Ok(self.map.layers.add(Box::from(layer)))
+        Ok(self.map.map.layers.add(Box::from(layer)))
     }
 }

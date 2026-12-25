@@ -1053,6 +1053,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   tile that fails is reported by the page (once), whatever the failure; a download in flight when the vector tiles
   module traps is left to end, its answer dropped, instead of being aborted. `decoder.worker.js` 19 → 25 KB gzip (the
   modules' glue moved from `basemap.worker.js`), `isard_vector_tiles_bg.wasm` 247 → 263 KB gzip.
+- The map's loop of a frame lives in the map's crate (`isard_map::map::Map::update`, with its picking and its masks
+  of data): the relief, the raster layers composed on the ground and the other layers in their order. The map finds
+  its raster layers by `Layer::ground_source`, and the ground asks each raster layer once a draw for all its tiles.
+  When a tile of the ground is shown as its four children for a frame (a zoom out past a level, over a vector
+  style), its raster layers are still asked for it in that frame. No API change.
 
 ### Added
 

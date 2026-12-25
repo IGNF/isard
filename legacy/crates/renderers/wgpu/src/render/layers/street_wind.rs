@@ -110,7 +110,7 @@ impl Engine {
 impl Engine {
     /// Street wind layer `id`'s streets, its square solved again at the next frame
     fn street_wind_streets(&mut self, id: u32, streets: Streets) {
-        let Some((_, layer)) = self.map.layers.iter_mut().find(|(i, _)| *i == id) else {
+        let Some((_, layer)) = self.map.map.layers.iter_mut().find(|(i, _)| *i == id) else {
             return;
         };
         let layer: &mut dyn std::any::Any = layer.as_mut();

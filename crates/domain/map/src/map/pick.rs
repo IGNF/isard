@@ -1,14 +1,12 @@
-//! What a picking answers on the map, whatever draws it: the layers a picking pass draws and how the last frame
-//! numbered their features, the feature the pass's pixels show or, failing that, the one picked on the CPU on the
-//! ground. Any backend's engine calls it on its map (wgpu's JavaScript API, the native application on Metal).
+//! Picking, on the map's side: the layers a picking pass draws, how each numbered its features, and the feature its
+//! answer names. The pass itself and its read back are the renderer's (`isard_graphic_engine::renderer::picking`).
 
-use crate::map::Map;
+use super::Map;
+use super::layer::Layer;
 use glam::DVec2;
 use isard_graphic_engine::renderer::picking::{Drawn, Hit, Nodes};
-use isard_layers::xyz::host::RasterHost;
-use isard_map::map::layer::Layer;
 
-impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
+impl<L: Layer + ?Sized, R> Map<L, R> {
     /// The layers a picking pass draws (those of `only`, if given; with `ids`, those drawing the features' ids the
     /// effects read): their ids and places among the layers, in the frame's order; None without one or past 255 (their
     /// ordinal goes in the alpha channel)

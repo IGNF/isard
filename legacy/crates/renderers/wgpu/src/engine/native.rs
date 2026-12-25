@@ -49,7 +49,7 @@ impl Engine {
     /// How tiles load and show, any profile an application chooses (the page picks one of the two presets:
     /// `setImmediateLoading`)
     pub fn set_loading(&mut self, loading: isard_graphic_engine::streaming::budgets::LoadingProfile) {
-        self.map.loading = loading;
+        self.map.map.loading = loading;
     }
 
     /// A map of `width` × `height` pixels on the first adapter of Vulkan, Metal or DirectX 12; `antialias`: the 3D

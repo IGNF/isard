@@ -120,7 +120,7 @@ impl Engine {
             f64::from(size.1) / self.pixel_ratio,
         );
         let Some(view) =
-            isard_map::camera::eyes::ray_view(&self.map.nav.camera.view(), ray, placement, (width, height))
+            isard_map::camera::eyes::ray_view(&self.map.map.nav.camera.view(), ray, placement, (width, height))
         else {
             return 0;
         };
@@ -211,7 +211,7 @@ impl Engine {
             }
         }
         if !pending.read {
-            pending.hit = self.map.picked(
+            pending.hit = self.map.map.picked(
                 pending.drawn.as_ref().zip(pending.pixels.as_deref()),
                 pending.ground,
                 pending.only.as_deref(),
@@ -240,7 +240,7 @@ impl Engine {
         let Some(hit) = hit else {
             return true;
         };
-        let Some((_, layer)) = self.map.layers.iter().find(|(i, _)| *i == hit.layer) else {
+        let Some((_, layer)) = self.map.map.layers.iter().find(|(i, _)| *i == hit.layer) else {
             return true;
         };
 
@@ -331,7 +331,13 @@ impl Engine {
     fn draw_pick(&mut self, x: f64, y: f64, radius: f64, only: Option<&[u32]>) -> Option<Drawn> {
         // The layers' buffers are the last frame's: drawn with its view, and again on the copies of the world it draws
         // (`View::copies`), as the frame is
-        let drawn = self.map.nav.drawn.clone().unwrap_or_else(|| self.map.nav.camera.view());
+        let drawn = self
+            .map
+            .map
+            .nav
+            .drawn
+            .clone()
+            .unwrap_or_else(|| self.map.map.nav.camera.view());
         let views: Vec<camera::View> = std::iter::once(drawn.clone())
             .chain(drawn.copies().into_iter().map(|copy| drawn.copy(copy)))
             .collect();
@@ -347,7 +353,7 @@ impl Engine {
         radius: f64,
         only: Option<&[u32]>,
     ) -> Option<Drawn> {
-        let slots = self.map.pick_slots(only, false)?;
+        let slots = self.map.map.pick_slots(only, false)?;
 
         if !x.is_finite() || !y.is_finite() {
             return None;
@@ -397,7 +403,7 @@ impl Engine {
 
         // Each layer's numbering of the frame whose buffers the pass drew: a tile loaded or dropped before the answer
         // shifts nothing
-        let layers = self.map.pick_numbering(&slots);
+        let layers = self.map.map.pick_numbering(&slots);
 
         Some(Drawn { layers, block, read })
     }
@@ -425,15 +431,15 @@ impl Engine {
                 view_uniforms: &groups[g].uniforms,
                 size: self.gpu.size(),
                 ground: &self.raster_pass,
-                ground_drawn: &self.map.ground,
+                ground_drawn: &self.map.map.ground,
                 grid: &self.grid,
                 clipped: self.map.clip_volume.is_some(),
                 shared: &self.shared,
             };
 
-            if self.map.terrain.is_some() && !groups.is_empty() {
+            if self.map.map.terrain.is_some() && !groups.is_empty() {
                 // Uncut, as the ground is drawn (`encode_solid_depth`)
-                let relief = self.map.ground.relief_list(false);
+                let relief = self.map.map.ground.relief_list(false);
                 let into = crate::render::draw::Encoder {
                     pass: &mut *pass,
                     stencil: &mut isard_graphic_engine::renderer::encode::StencilUse::default(),
@@ -443,7 +449,7 @@ impl Engine {
 
                 crate::render::draw::encode(
                     into,
-                    (&relief, &self.map.ground),
+                    (&relief, &self.map.map.ground),
                     isard_graphic_engine::renderer::draw::Pass::Pick,
                     &Encode {
                         clipped: false,
@@ -452,7 +458,7 @@ impl Engine {
                 );
             }
             for (g, (_, slot)) in slots.iter().enumerate() {
-                if let Some((_, layer)) = self.map.layers.get(*slot)
+                if let Some((_, layer)) = self.map.map.layers.get(*slot)
                     && (v == 0 || layer.repeats())
                 {
                     let encode = encode_with(g);

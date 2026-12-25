@@ -510,9 +510,9 @@ its lists (`dispatches`, `stages`, `list`), and after the frame what it may let 
 `map::update::keep_to_budget` unloads the least recently drawn tiles whichever layer holds them). The other methods
 are what a layer tells of itself, each with a default (solid, pickable, over the shadows, its drape). The frame a
 layer reads is the graphic engine's `LayerFrame`; the relief's altitudes in it are the map's own
-(`map::ground::kept::KeptAltitudes`). Until the raster sources are layers
-like the others (slice 27.3b), the map's frame itself (the raster groups, the drape given to each layer) is still
-walked by the former base (`legacy/crates/engine/src/map.rs`, `prepare_slots`).
+(`map::ground::kept::KeptAltitudes`). The map's frame itself (the raster groups, the drape given to each layer) is
+walked by the map (`crates/domain/map/src/map/update.rs`, `Map::update`): a raster layer is a layer like the others,
+found by `Layer::ground_source`.
 
 ### Eye-Dome Lighting
 

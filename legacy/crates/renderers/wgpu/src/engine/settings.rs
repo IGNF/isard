@@ -19,22 +19,22 @@ impl Engine {
     /// `Projection::from_epsg`: Lambert-93, the CC zones, the UTM zones), Web Mercator's for none or another code
     #[wasm_bindgen(js_name = setProjection)]
     pub fn set_projection(&mut self, globe: bool, plane: Option<u32>) {
-        self.map.nav.camera.globe = globe;
-        self.map.nav.camera.plane = plane.and_then(isard_geodesy::projection::Projection::from_epsg);
+        self.map.map.nav.camera.globe = globe;
+        self.map.map.nav.camera.plane = plane.and_then(isard_geodesy::projection::Projection::from_epsg);
     }
 
     /// Seen through parallel rays (an orthographic projection) on the plane, at the scale the perspective has at the
     /// center; the perspective on the globe
     #[wasm_bindgen(js_name = setOrthographic)]
     pub fn set_orthographic(&mut self, orthographic: bool) {
-        self.map.nav.camera.orthographic = orthographic;
+        self.map.map.nav.camera.orthographic = orthographic;
     }
 
     /// How tiles load and show: `true`, immediately (everything visible loads, no fade, the default); `false`,
     /// smoothly (levels skipped during flights, off-center tiles waiting while the camera moves, fade-in)
     #[wasm_bindgen(js_name = setImmediateLoading)]
     pub fn set_immediate_loading(&mut self, immediate: bool) {
-        self.map.loading = if immediate { Loading::IMMEDIATE } else { Loading::SMOOTH };
+        self.map.map.loading = if immediate { Loading::IMMEDIATE } else { Loading::SMOOTH };
     }
 
     /// The body the map is drawn on: its equatorial radius (metres) and flattening (0 for a sphere), the halo of its
@@ -55,7 +55,7 @@ impl Engine {
                 (-0.01 * radius, 0.01 * radius)
             };
 
-            self.map.nav.camera.body = isard_geodesy::body::Body {
+            self.map.map.nav.camera.body = isard_geodesy::body::Body {
                 radius,
                 flattening,
                 relief,
@@ -178,7 +178,8 @@ impl Engine {
                 _ => None,
             })
             .collect();
-        let credits = self.map.set_terrain(
+        let credits = isard_layers::relief::layer::set_terrain(
+            &mut self.map.map,
             &self.shared.memory,
             terrain.as_deref(),
             loaders,
@@ -188,7 +189,7 @@ impl Engine {
 
         // Its PNG tiles decoded into pixels by the page's decoding workers
         #[cfg(target_arch = "wasm32")]
-        if let Some((source, _)) = &mut self.map.terrain {
+        if let Some((source, _)) = &mut self.map.map.terrain {
             source.set_decoders(self.loader.clone());
         }
         (self.redraw)();

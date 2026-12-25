@@ -1,7 +1,7 @@
 //! The relief: the altitudes of the ground, served as elevation tiles. What it is, not how it is drawn: the levels a
 //! relief shows at on each body, whether its altitudes are raised by the geoid, the altitudes of a tile made ready
 //! (`altitudes`), the copy of its tiles kept on the CPU (`isard_map::ground::kept`) and the altitude under a point the camera asks
-//! (`Exaggerated`, `isard_map::ground::Ground`). Its tiles stream and are drawn by the graphic engine: which pages of
+//! (`isard_map::ground::Exaggerated`). Its tiles stream and are drawn by the graphic engine: which pages of
 //! the renderer's pool hold altitudes is said here, the pool and its page tables are the renderer's
 //! (`graphic_engine::renderer::pages`).
 
@@ -16,10 +16,7 @@ pub mod layer;
 pub mod presets;
 pub mod source;
 
-use glam::DVec2;
 use isard_geodesy::body::Body;
-use isard_map::ground::Ground;
-use isard_map::ground::kept::KeptAltitudes;
 
 /// Levels of the relief: coarser, it would not show; finer, even a 1 m grid (RGE ALTI) gains nothing at a 16 × 16 mesh
 const MIN_LEVEL: u8 = 6;
@@ -43,24 +40,9 @@ pub fn terrain_geoid(geoid: Option<bool>, body: &Body) -> bool {
     geoid.unwrap_or(false) && body.is_earth()
 }
 
-/// The relief's altitude under a point as the camera reads it: the kept altitudes times the vertical exaggeration
-pub struct Exaggerated<'a> {
-    /// The relief's kept altitudes; None without relief
-    pub altitudes: Option<&'a KeptAltitudes>,
-    /// Its vertical exaggeration (1: true relief)
-    pub exaggeration: f32,
-}
-
-impl Ground for Exaggerated<'_> {
-    fn relief_at(&self, m: DVec2) -> Option<f64> {
-        self.altitudes?.altitude(m).map(|h| h * f64::from(self.exaggeration))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use isard_map::ground::kept::KEPT_SIDE;
 
     #[test]
     fn the_geoid_only_when_asked_and_on_the_earth() {
@@ -86,30 +68,5 @@ mod tests {
         };
 
         assert_eq!(terrain_levels(&flat, None), (6, 15));
-    }
-
-    #[test]
-    fn the_camera_reads_the_altitude_exaggerated() {
-        let mut altitudes = KeptAltitudes::new(0, 20);
-
-        altitudes.install(
-            isard_map::camera::tiles::TileId::new(0, 0, 0),
-            vec![100.0; KEPT_SIDE * KEPT_SIDE].into_boxed_slice().into(),
-        );
-
-        let exaggerated = Exaggerated {
-            altitudes: Some(&altitudes),
-            exaggeration: 1.5,
-        };
-
-        assert_eq!(exaggerated.relief_at(DVec2::splat(0.5)), Some(150.0));
-        assert_eq!(
-            Exaggerated {
-                altitudes: None,
-                exaggeration: 1.0
-            }
-            .relief_at(DVec2::splat(0.5)),
-            None
-        );
     }
 }

@@ -16,6 +16,7 @@
 //!   clock), a request's timeouts; `native`: isard's own host natively (feature `native`)
 //! - `attempt`: one attempt at a raster's tile through its host: an image, a mosaic of another grid's, altitudes
 //! - `blank`: a server's answers for no data (white images past an orthophoto's coverage), counted as no tile
+//! - `caps`: a raster layer's polar caps, each pole's image drawn from the layer's grid past Web Mercator's last latitude
 //! - `grid`: a raster's source in another grid, its tiles planned as they are asked; `file_grid`: a grid read from
 //!   its file with its first tile (a COG); `source_images`: the source images of another grid's tiles, kept for
 //!   the neighbouring tiles
@@ -34,6 +35,7 @@ pub mod archive;
 pub mod attempt;
 pub mod basemaps;
 pub mod blank;
+pub mod caps;
 pub mod cog;
 pub mod download;
 pub mod file_grid;

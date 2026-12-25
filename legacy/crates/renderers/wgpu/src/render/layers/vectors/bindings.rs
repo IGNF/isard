@@ -27,7 +27,7 @@ impl Engine {
     pub fn add_vector_tiles(&mut self) -> Result<u32, crate::host::Error> {
         let layer = VectorLayer::new(&self.shared);
 
-        let id = self.map.layers.add(Box::new(layer));
+        let id = self.map.map.layers.add(Box::new(layer));
 
         self.map.vector_tiles.add(id);
 
@@ -84,7 +84,7 @@ impl Engine {
 
         self.map
             .vector_tiles
-            .set_layer(&mut self.map.layers, id, layer)
+            .set_layer(&mut self.map.map.layers, id, layer)
             .map_err(error)?;
         (self.redraw)();
 
@@ -96,7 +96,9 @@ impl Engine {
     /// tiles are cut again
     #[wasm_bindgen(js_name = setVectorTileLabelStyle)]
     pub fn set_vector_tile_label_style(&mut self, id: u32, labels: &str) {
-        self.map.vector_tiles.set_label_style(&mut self.map.layers, id, labels);
+        self.map
+            .vector_tiles
+            .set_label_style(&mut self.map.map.layers, id, labels);
         (self.redraw)();
     }
 
@@ -141,6 +143,7 @@ impl Engine {
     pub fn set_vector_layer_shown(&mut self, id: u32, shown: bool) {
         if let Some(layer) = self
             .map
+            .map
             .layers
             .scene_layer_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
         {
@@ -154,6 +157,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setVectorLayerOpacity)]
     pub fn set_vector_layer_opacity(&mut self, id: u32, opacity: f32) {
         if let Some(layer) = self
+            .map
             .map
             .layers
             .scene_layer_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
@@ -170,6 +174,7 @@ impl Engine {
     pub fn set_vector_layer_under(&mut self, id: u32, under: u32) {
         if let Some(layer) = self
             .map
+            .map
             .layers
             .scene_layer_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
         {
@@ -183,6 +188,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setVectorLayerPickable)]
     pub fn set_vector_layer_pickable(&mut self, id: u32, pickable: bool) {
         if let Some(layer) = self
+            .map
             .map
             .layers
             .scene_layer_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
@@ -212,7 +218,7 @@ impl Engine {
         let taken = self
             .map
             .vector_tiles
-            .arrived(&self.map.layers, id, key, packed, places)
+            .arrived(&self.map.map.layers, id, key, packed, places)
             .map_err(|e| format!("isard: vectorTileArrived: {e}"))?;
 
         (self.redraw)();
@@ -231,7 +237,7 @@ impl Engine {
 
         self.map
             .vector_tiles
-            .set_source(&mut self.map.layers, id, source, reach);
+            .set_source(&mut self.map.map.layers, id, source, reach);
         (self.redraw)();
     }
 
@@ -241,7 +247,7 @@ impl Engine {
     pub fn vector_tile_failed(&mut self, id: u32, key: u32) {
         self.map
             .vector_tiles
-            .failed(&mut self.map.layers, id, key, isard_system::platform::now());
+            .failed(&mut self.map.map.layers, id, key, isard_system::platform::now());
         (self.redraw)();
     }
 
@@ -281,7 +287,7 @@ impl Engine {
 
         self.map
             .vector_tiles
-            .set_property(&mut self.map.layers, id, property, value)?;
+            .set_property(&mut self.map.map.layers, id, property, value)?;
         (self.redraw)();
 
         Ok(())
@@ -394,7 +400,7 @@ impl Engine {
         &mut isard_layers::vector_tiles::loading::VectorTileLoading,
         &mut isard_engine::map::Layers<dyn crate::layer::Layer>,
     ) {
-        (&mut self.map.vector_tiles, &mut self.map.layers)
+        (&mut self.map.vector_tiles, &mut self.map.map.layers)
     }
 
     /// The images of the vector styles' sprites, for the native application to add a style's

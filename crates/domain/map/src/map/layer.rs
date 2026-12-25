@@ -8,6 +8,7 @@
 
 use super::update::FrameLoading;
 use crate::camera::View;
+use crate::ground::Raster;
 use crate::ground::kept::KeptAltitudes;
 use glam::DVec2;
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
@@ -159,6 +160,16 @@ pub trait Layer {
         false
     }
 
+    /// The raster layer it is: the map's ground composes the raster layers, and draws the other layers one by one
+    fn ground_source(&self) -> Option<&dyn Raster> {
+        None
+    }
+
+    /// The raster layer it is, to change
+    fn ground_source_mut(&mut self) -> Option<&mut dyn Raster> {
+        None
+    }
+
     /// The layer of `isard-layers` it is or wraps, for the map's methods reaching it whatever holds it (a renderer's
     /// wrapper, a native host); none for a layer of its host's alone
     fn scene_mut(&mut self) -> Option<&mut dyn Any> {
@@ -172,7 +183,9 @@ pub trait Layer {
 }
 
 /// A layer held in a box is a layer: a map whose layers are of several types holds them as `Box<dyn Layer>`. Every
-/// method is passed on to the layer inside, none left to its default
+/// method is passed on to the layer inside, none left to its default: a method of `Layer` missing here would answer
+/// its default for every boxed layer, so clippy refuses this block while one is missing (`bun run lint`)
+#[deny(clippy::missing_trait_methods)]
 impl<T: Layer + ?Sized> Layer for Box<T> {
     fn update(&mut self, frame: &LayerFrame<'_, View, KeptAltitudes>, loading: &FrameLoading<'_>) -> bool {
         (**self).update(frame, loading)
@@ -284,6 +297,14 @@ impl<T: Layer + ?Sized> Layer for Box<T> {
 
     fn draws_on_ground(&self) -> bool {
         (**self).draws_on_ground()
+    }
+
+    fn ground_source(&self) -> Option<&dyn Raster> {
+        (**self).ground_source()
+    }
+
+    fn ground_source_mut(&mut self) -> Option<&mut dyn Raster> {
+        (**self).ground_source_mut()
     }
 
     fn scene_mut(&mut self) -> Option<&mut dyn Any> {

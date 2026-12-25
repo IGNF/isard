@@ -40,7 +40,7 @@ impl Engine {
         let mut style = Some(style);
         let styles = &mut self.feature_styles;
 
-        with_features(&mut self.map.layers, id, key, |features: &mut FeatureTables| {
+        with_features(&mut self.map.map.layers, id, key, |features: &mut FeatureTables| {
             let Some(style) = style.take() else { return };
             let features_style = styles
                 .entry((id, key))
@@ -68,7 +68,7 @@ impl Engine {
     pub fn set_feature_properties(&mut self, id: u32, properties: &str, key: Option<u32>) -> Result<(), JsError> {
         let mut count = None;
 
-        with_features(&mut self.map.layers, id, key, |features: &mut FeatureTables| {
+        with_features(&mut self.map.map.layers, id, key, |features: &mut FeatureTables| {
             count = Some(features.count);
         });
 
@@ -90,7 +90,7 @@ impl Engine {
 
         for (&(layer, key), styled) in self.feature_styles.iter_mut().filter(|((layer, _), _)| *layer == id) {
             if let Some(mask) = styled.set_time(now) {
-                with_features(&mut self.map.layers, layer, key, |features: &mut FeatureTables| {
+                with_features(&mut self.map.map.layers, layer, key, |features: &mut FeatureTables| {
                     features.set_mask(&shared.memory, mask);
                 });
                 changed = true;
