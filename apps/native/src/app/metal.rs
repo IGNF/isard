@@ -2307,7 +2307,7 @@ mod tests {
     /// (`tactical::tests`, `data/tactical.png`)
     #[test]
     fn tactical_graphics_as_on_wgpu() {
-        use super::super::military::tests::compare_with;
+        use super::super::military::tests::{DRAWN, compare_with};
         use super::super::tactical::{add_tactical_graphics, tests as tactical};
         use crate::app::comparison::{HEIGHT, WIDTH};
 
@@ -2323,7 +2323,7 @@ mod tests {
 
         let start = Instant::now();
 
-        while start.elapsed() < tactical::DRAWN {
+        while start.elapsed() < DRAWN {
             drawing
                 .frame(((WIDTH, HEIGHT), 1.0), Output::ReadBack(&mut pixels))
                 .expect("a frame");

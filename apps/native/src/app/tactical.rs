@@ -216,7 +216,7 @@ fn feature_of_parts(offsets: &[u32]) -> Vec<u32> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::app::military::tests::compare_with;
+    use crate::app::military::tests::{compare_with, draw_loaded};
 
     /// The share of pixels apart past which the tactical picture differs: its labels' glyph edges and its dashes are
     /// drawn a little differently by the Linux runners' Vulkan than by the Mac that recorded it (0.51 % apart there,
@@ -228,7 +228,6 @@ pub(crate) mod tests {
     use isard_wgpu::Engine;
     use std::path::PathBuf;
     use std::rc::Rc;
-    use std::time::{Duration, Instant};
 
     /// The web example's plan (`examples/shared/military.ts`, round 4.35° E, 49.11° N) moved to the scenes' center: a
     /// brigade boundary, phase line BLUE, the main and supporting attacks, objective EAGLE, the planned assembly area OAK
@@ -287,9 +286,6 @@ pub(crate) mod tests {
         bearing: 0.0,
     };
 
-    /// How long the frames are drawn: until loaded, then through the labels' fade in, on the clock
-    pub(crate) const DRAWN: Duration = Duration::from_millis(800);
-
     #[test]
     fn the_example_graphics_make_every_layer() {
         let options: Options = serde_json::from_str(&options()).expect("the options");
@@ -321,11 +317,7 @@ pub(crate) mod tests {
         add_tactical_graphics(&mut engine, &options(), &mut recorded_glyphs).expect("the graphics");
         engine.move_to(VIEW, Movement::Jump);
 
-        let start = Instant::now();
-
-        while start.elapsed() < DRAWN {
-            engine.render();
-        }
+        draw_loaded(&mut engine);
 
         let frame = engine.read_frame().expect("a headless frame read back");
 
