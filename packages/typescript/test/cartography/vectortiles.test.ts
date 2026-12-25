@@ -368,27 +368,21 @@ describe('vectors', () => {
     tiles.remove();
   });
 
-  test('a task waiting for the labels its layer is about to bring: not sent once they come, the engine asking again', async () => {
-    const { tiles, vector, flush, asked, start } = harness();
-    let given = () => {};
+  test('a task does not wait for the labels its layer is about to bring, nor is dropped once they come', async () => {
+    const { tiles, vector, flush, asked, answer, calls, start } = harness();
 
     await flush();
-    vector.labelsComing = new Promise((resolve) => {
-      given = () => resolve();
-    });
+    vector.labelsComing = true;
     start(0, 2, 1, 1);
     await flush();
-    // Held until the labels come
-    expect(asked()).toEqual([]);
-    // The labels given: the style sent again (the engine cancels the task and starts it again under it)
-    vector.setLabels('{}', vector, 'p');
-    vector.labelsComing = undefined;
-    given();
-    await flush();
-    expect(asked()).toEqual([]);
-    start(0, 2, 1, 1);
-    await flush();
+    // Sent at once: its fills and lines drawn while the labels' sprites load
     expect(asked().length).toBe(1);
+    // The labels given while it is in flight: its result still handed to the engine, which asks its labels alone
+    vector.setLabels('{}', vector, 'p');
+    vector.labelsComing = false;
+    answer(asked()[0]?.id ?? 0, { vectors: cut(1) });
+    await flush();
+    expect(calls.filter(([n]) => n === 'vectorTileArrived').length).toBe(1);
     tiles.remove();
   });
 

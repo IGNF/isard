@@ -380,17 +380,13 @@ export class VectorTiles {
     const host = context.layers.find(
       (l): l is VectorLayerBase => l instanceof VectorLayerBase && !l.worksFor && !l.labelled && map.hasLayer(l),
     );
-    /** Its tiles wait for the labels until they are given (or will not be) */
-    let given = () => {};
+    /** The host has its labels (or will not): its tiles never waited for them, their fills and lines drawn while the
+     * labels' sprites load (as MapLibre's tiles are asked before the sprite is in) */
+    const given = () => {
+      if (host) host.labelsComing = false;
+    };
 
-    if (host) {
-      host.labelsComing = new Promise((resolve) => {
-        given = () => {
-          host.labelsComing = undefined;
-          resolve();
-        };
-      });
-    }
+    if (host) host.labelsComing = true;
 
     /** The engine's vector tile layer whose tiles bring the labels: the host, or else one of their own, drawing none of
      * the style's layers */
@@ -411,7 +407,6 @@ export class VectorTiles {
       if (context.destroyed() || raised === roofs) return;
       roofs = raised;
       symbols.setStyle({ occluded: raised });
-      // Its labels given before its style is sent: the first tiles cut with them
       if (!tiles && host && map.hasLayer(host)) {
         tiles = host;
       } else if (!tiles) {

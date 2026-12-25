@@ -162,6 +162,18 @@ impl VectorTileLayer {
         ))
     }
 
+    /// Whether it is `former` with labels, `former` having none: the same tiles drawn the same way, their labels more
+    #[must_use]
+    pub fn gives_labels_to(&self, former: &Self) -> bool {
+        former.labels.is_none()
+            && self.labels.is_some()
+            && self.layers == former.layers
+            && self.lit == former.lit
+            && self.tiles == former.tiles
+            && self.max_zoom == former.max_zoom
+            && self.roofs == former.roofs
+    }
+
     /// Its tiles' labels as `with_labels` was given them, None without
     #[must_use]
     pub fn labels(&self) -> Option<&str> {
@@ -284,18 +296,30 @@ impl VectorTileTasks {
     }
 
     /// Its style, broadcast to its tasks, the tiles asked from now on cut under it: the rules its style layers are
-    /// drawn by, and whether it replaced another (its tiles are then cut again)
+    /// drawn by, and whether its tiles are cut again (it replaced another). A style that only gives labels to the one
+    /// before (`VectorTileLayer::gives_labels_to`: the labels' style came after the first tiles were asked) cuts
+    /// nothing again: the tiles drawn and those in flight stay, a labels task of each brings its labels
     ///
     /// # Errors
     ///
     /// A style layer is not drawn as vectors
     pub fn set_layer(&mut self, layer: VectorTileLayer) -> Result<(Vec<LayerRule>, bool), String> {
         let rules = layer.rules()?;
-        let replaced = self.layer.replace(layer).is_some();
+        let former = self.layer.replace(layer);
+        let labels_given = match (&former, &self.layer) {
+            (Some(former), Some(layer)) => layer.gives_labels_to(former),
+            _ => false,
+        };
 
         self.broadcast();
+        if labels_given {
+            // Drawn the same under the new version: those in flight are not restyled once there
+            let version = self.style.0;
 
-        Ok((rules, replaced))
+            self.asked_under.values_mut().for_each(|asked| *asked = version);
+        }
+
+        Ok((rules, former.is_some() && !labels_given))
     }
 
     /// Property `name` of `group` of style layer `layer` set to `value` (`VectorTileLayer::set_property`), the style
@@ -597,6 +621,51 @@ mod tests {
         fn finished(&mut self) -> Vec<(u32, Output)> {
             Vec::new()
         }
+    }
+
+    #[test]
+    fn labels_given_to_a_style_cut_nothing_again() {
+        let started = Started::default();
+        let mut tasks = VectorTileTasks::default();
+        let key = isard_map::camera::tiles::tile_key(3, 1, 1);
+        let mut work = Work::<()> {
+            load: vec![isard_graphic_engine::streaming::Load {
+                node: 7,
+                key,
+                urgent: false,
+            }],
+            ..Work::default()
+        };
+        let labels = |roofs: bool| format!(r#"{{"glyphs":"","roofs":{roofs},"layers":[]}}"#);
+
+        tasks.set_host(Box::new(started.clone()));
+        assert_eq!(tasks.set_layer(layer()).map(|(_, recut)| recut), Ok(false));
+        tasks.dispatch(&mut work, 18, |_| key, |_| true);
+
+        // The labels' style comes while tile 7 is in flight: kept, and not restyled once there
+        let labelled = tasks.set_layer(layer().with_labels(labels(false)));
+
+        assert_eq!(labelled.map(|(_, recut)| recut), Ok(false));
+        tasks.arrived(7);
+        tasks.dispatch(&mut work, 18, |_| key, |_| true);
+        assert_eq!(started.0.borrow().len(), 1);
+
+        // Other labels, labels taken away, another style: cut again
+        let other = tasks.set_layer(layer().with_labels(labels(true)));
+
+        assert_eq!(other.map(|(_, recut)| recut), Ok(true));
+        assert_eq!(tasks.set_layer(layer()).map(|(_, recut)| recut), Ok(true));
+
+        let roads = VectorTileLayer::new(
+            r#"[{"id":"road","type":"line"}]"#,
+            &[],
+            ("t/{z}/{x}/{y}", 14),
+            RoofMode::Data,
+        )
+        .expect("a layer")
+        .with_labels(labels(false));
+
+        assert_eq!(tasks.set_layer(roads).map(|(_, recut)| recut), Ok(true));
     }
 
     #[test]

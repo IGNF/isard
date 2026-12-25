@@ -5,7 +5,7 @@
 //! tiles, the native threads through `download_or_read`).
 
 use super::mvt;
-use super::packed::{pack, pack_styles};
+use super::packed::{self, pack, pack_styles};
 use super::prepare::{PreparedTile, prepare_decoded};
 use super::regrid::Regrid;
 use super::source::source_tile;
@@ -332,12 +332,15 @@ pub fn run_labelled(
         prepare_decoded(&style.style, layers, at, style.roofs, task.prism)
     };
 
-    Ok((
-        pack(&tile, &tile_labels, task.with_source.then_some(source)),
-        tile.styled.styles.patterns,
-        tile_labels,
-        missing,
-    ))
+    let mut packed = pack(&tile, &tile_labels, task.with_source.then_some(source));
+
+    // Cut before its layer's labels were known (their style came after the first tiles were asked): if the layer has
+    // some by the time it is there, a labels task of its tile brings them
+    if labels.is_none() && !task.labels_alone {
+        packed::labels_later(&mut packed);
+    }
+
+    Ok((packed, tile.styled.styles.patterns, tile_labels, missing))
 }
 
 /// The tile `task`'s labels are listed on, its source tile evaluated at the task's level, and past the source's
@@ -485,6 +488,13 @@ mod tests {
         task.with_source = false;
         let (words, _) = run((&style, 2), &task, &[], &[]).expect("packed");
         assert_eq!(Packed::read(&words).map(|p| p.source), Ok(None));
+        // Cut under a style without labels: marked so, for a layer given labels before it is there
+        assert_eq!(Packed::read(&words).map(|p| p.labels_later), Ok(true));
+
+        let labelled = TaskStyle::with_labels(&json, "[]", "", false);
+        let labelled = TaskStyle::read(labelled.as_bytes()).expect("a style with labels");
+        let (words, _) = run((&labelled, 2), &task, &[], &[]).expect("packed");
+        assert_eq!(Packed::read(&words).map(|p| p.labels_later), Ok(false));
 
         task.restyle = true;
         let (words, _) = run((&style, 2), &task, &[], &[]).expect("restyled");

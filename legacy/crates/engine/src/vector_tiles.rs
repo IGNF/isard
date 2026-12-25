@@ -211,7 +211,7 @@ pub trait VectorTileMap {
 
     /// The style of vector tile layer `id` (`isard_layers::vector_tiles::layer`): the rules its style layers are drawn
     /// by, broadcast to its tasks, the tiles asked from now on cut under it; a style replacing another, its tiles are
-    /// cut again
+    /// cut again, unless it only gives labels to the one before (the tiles kept, their labels asked alone)
     ///
     /// # Errors
     ///
@@ -312,10 +312,11 @@ impl<L: Layer + ?Sized, C> VectorTileMap for Map<L, C> {
             return Ok(());
         };
 
-        let (rules, replaced) = tasks.set_layer(layer)?;
+        // Labels given to the style it had: nothing cut again, a labels task of each tile brings them
+        let (rules, recut) = tasks.set_layer(layer)?;
 
         self.set_vector_style_layers(id, rules);
-        if replaced {
+        if recut {
             self.forget_vector_tiles(id, true);
         }
 
@@ -651,7 +652,8 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
     ) -> Option<(u64, u64, isard_layers::labels::tile::TileLabels)> {
         self.vector_labels.get(&id)?;
 
-        // Come without them (their glyphs still downloading): missing, a labels task of the tile brings them
+        // Come without them (their glyphs still downloading, or cut before the layer had labels): missing, a labels
+        // task of the tile brings them
         if Packed::read(&tile.packed).ok()?.labels_later {
             return None;
         }

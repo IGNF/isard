@@ -65,12 +65,10 @@ export abstract class VectorLayerBase extends Layer {
   private style: VectorLayerStyleInput | undefined;
   /** Its tiles' labels and the symbol layer that shows them (`setLabels`), sent again to an engine made anew */
   private labels: { style: string; symbols: Layer; spritePrefix: string } | undefined;
-  /** @internal The labels a `VectorTiles.labels` is about to give it (`setLabels`): its tiles' tasks wait for them, so
-   * that each tile is cut once, with its labels (as MapLibre's tiles wait for their glyphs and icons) */
-  labelsComing: Promise<void> | undefined;
-  /** @internal How many times its style went to the engine in this engine (`setVectorTileLayer`): each one after the
-   * first cuts its tiles again, cancelling the tasks in flight */
-  stylesSent = 0;
+  /** @internal A `VectorTiles.labels` is about to give it its labels (`setLabels`), once their style and sprites are
+   * loaded: its tiles do not wait for them (their fills and lines drawn at once, a labels task of each tile then brings
+   * its labels), no other labels take it for their tiles meanwhile */
+  labelsComing = false;
   /** Its style as changed (`getStyle`), made again after a change */
   private changedStyle: VectorLayerStyle | undefined;
   /** The whole layer shown (`setVisible`), over each style layer's visibility */
@@ -207,15 +205,14 @@ export abstract class VectorLayerBase extends Layer {
     const { layers, lit, tiles, maxzoom, roofs } = this.style;
 
     engine.setVectorTileLayer(id, JSON.stringify(layers), lit, tiles, maxzoom, roofs, this.labels?.style);
-    this.stylesSent++;
     this.applyProperties(engine, id);
     this.linkLabels(engine, id);
   }
 
   /** @internal Its tiles' labels (`VectorTiles.labels`): `style`, the style's symbol and fill-extrusion layers, its
    * glyphs, its sprites' indexes and whether a label in a building stands on its roof (JSON, read by the tasks), shown
-   * by `symbols`, their icons the images of the sprites given to the map's icons under `spritePrefix`; the tiles cut
-   * again under them */
+   * by `symbols`, their icons the images of the sprites given to the map's icons under `spritePrefix`. Its first
+   * labels: its tiles stay, a labels task of each brings its labels; labels replacing others: its tiles cut again */
   setLabels(style: string, symbols: Layer, spritePrefix: string): void {
     this.labels = { style, symbols, spritePrefix };
     if (this.id >= 0) this.sendStyle(this.map.engine, this.id);
@@ -224,7 +221,7 @@ export abstract class VectorLayerBase extends Layer {
 
   /** @internal Whether it brings labels (`setLabels`) or is about to */
   get labelled(): boolean {
-    return this.labels !== undefined || this.labelsComing !== undefined;
+    return this.labels !== undefined || this.labelsComing;
   }
 
   /** @internal Its labels taken away (their symbol layer removed): the tiles cut again without them */
@@ -309,7 +306,6 @@ export abstract class VectorLayerBase extends Layer {
     this.sendShown(engine, id);
     if (!this.pickable) engine.setVectorLayerPickable(id, false);
     if (this.under > 0) engine.setVectorLayerUnder(id, this.under);
-    this.stylesSent = 0;
     this.sendStyle(engine, id);
     // Its settings
     this.applySettings(engine, id);
