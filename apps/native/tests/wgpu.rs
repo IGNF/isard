@@ -36,6 +36,8 @@ use std::rc::Rc;
 /// Frames drawn at most before the map is loaded, and the quiet frames (nothing loading) that say it is
 const FRAMES: usize = 600;
 const QUIET: usize = 3;
+/// The time the GPU has to answer a pick, in seconds: a few milliseconds are enough, except on a loaded machine
+const ANSWER_SECONDS: f64 = 10.0;
 /// The raster's tiles, by URL
 const TILES: &str = "https://tiles.test/{z}/{x}/{y}.png";
 
@@ -248,6 +250,23 @@ fn draw_loaded_within(engine: &mut Engine, seconds: f64) {
     }
 
     panic!("still loading after {seconds} s");
+}
+
+/// The answer to pick `id`, waited for by the clock (`ANSWER_SECONDS` at most) and not for a number of frames. A
+/// millisecond passes between two frames, as a screen paces them: without it the loop gives the GPU frames faster than
+/// it draws them, a thousand queued before the first answer
+fn pick_answer(engine: &mut Engine, id: u32) -> isard_wgpu::PickAnswer {
+    let start = std::time::Instant::now();
+
+    while start.elapsed().as_secs_f64() < ANSWER_SECONDS {
+        engine.render();
+        if let Some(answer) = engine.take_pick(id) {
+            return answer;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+
+    panic!("the pick not answered after {ANSWER_SECONDS} s");
 }
 
 /// Compares a frame with its baseline (`data/pictures/<name>.png`), or writes it with `ISARD_NATIVE_UPDATE=1`
@@ -1275,12 +1294,7 @@ fn pick_all(engine: &mut Engine, ids: &[u32], radius: f64) -> Vec<Picked> {
         .into_iter()
         .map(|(x, y)| {
             let id = engine.request_pick(f64::from(x), f64::from(y), Some(radius), None);
-            let answer = (0..FRAMES)
-                .find_map(|_| {
-                    engine.render();
-                    engine.take_pick(id)
-                })
-                .expect("the pick answered");
+            let answer = pick_answer(engine, id);
             let hit = answer.hit.map(|Hit { layer, index, .. }| {
                 let place = ids.iter().position(|&id| id == layer).expect("a layer picked");
 
@@ -2097,12 +2111,7 @@ fn cloud_point(engine: &mut Engine, id: u32) -> Option<isard_wgpu::PointCloudPoi
         .flat_map(|y| (0..WIDTH).step_by(40).map(move |x| (x, y)))
         .find_map(|(x, y)| {
             let pick = engine.request_pick(f64::from(x), f64::from(y), Some(3.0), None);
-            let answer = (0..FRAMES)
-                .find_map(|_| {
-                    engine.render();
-                    engine.take_pick(pick)
-                })
-                .expect("the pick answered");
+            let answer = pick_answer(engine, pick);
             let hit = answer.hit?;
 
             (hit.layer == id).then(|| engine.point_cloud_point(&hit)).flatten()
@@ -3108,17 +3117,16 @@ fn a_vector_pick_keeps_its_tile_when_another_arrives_before_the_answer() {
         node: Some(nodes[1]),
         index: 0,
     });
-    let drawn = (0..FRAMES).any(|_| {
+    let start = std::time::Instant::now();
+    let mut drawn = false;
+
+    while !drawn && start.elapsed().as_secs_f64() < ANSWER_SECONDS {
+        run_tasks();
+
         let probe = engine.request_pick(f64::from(WIDTH) / 2.0, f64::from(HEIGHT) / 2.0, Some(3.0), None);
 
-        (0..FRAMES)
-            .find_map(|_| {
-                run_tasks();
-                engine.render();
-                engine.take_pick(probe)
-            })
-            .is_some_and(|answer| answer.hit == tile_1)
-    });
+        drawn = pick_answer(&mut engine, probe).hit == tile_1;
+    }
 
     assert!(drawn, "tile 1 drawn");
 
@@ -3142,12 +3150,7 @@ fn a_vector_pick_keeps_its_tile_when_another_arrives_before_the_answer() {
         &[],
     );
 
-    let answer = (0..FRAMES)
-        .find_map(|_| {
-            engine.render();
-            engine.take_pick(pick)
-        })
-        .expect("the pick answered");
+    let answer = pick_answer(&mut engine, pick);
 
     assert_eq!(answer.hit, tile_1);
 
@@ -3156,12 +3159,7 @@ fn a_vector_pick_keeps_its_tile_when_another_arrives_before_the_answer() {
     engine.set_vector_layer_pickable(id, false);
 
     let pick = engine.request_pick(f64::from(WIDTH) / 2.0, f64::from(HEIGHT) / 2.0, Some(3.0), None);
-    let answer = (0..FRAMES)
-        .find_map(|_| {
-            engine.render();
-            engine.take_pick(pick)
-        })
-        .expect("the pick answered");
+    let answer = pick_answer(&mut engine, pick);
 
     assert_eq!(answer.hit, None);
 }
@@ -3225,12 +3223,7 @@ fn a_vector_line_is_picked_where_it_is_drawn() {
     let picked: Vec<(u32, bool)> = (x0 - 12..=x0 + 12)
         .map(|x| {
             let pick = engine.request_pick(f64::from(x) + 0.5, f64::from(y) + 0.5, Some(0.0), None);
-            let answer = (0..FRAMES)
-                .find_map(|_| {
-                    engine.render();
-                    engine.take_pick(pick)
-                })
-                .expect("the pick answered");
+            let answer = pick_answer(&mut engine, pick);
 
             (x, answer.hit.is_some_and(|hit| hit.layer == id))
         })
@@ -3587,12 +3580,7 @@ fn blocks_in_the_sun() {
 
     // The block under the screen's center picked
     let pick = engine.request_pick(f64::from(WIDTH) / 2.0, f64::from(HEIGHT) / 2.0, None, None);
-    let answer = (0..FRAMES)
-        .find_map(|_| {
-            engine.render();
-            engine.take_pick(pick)
-        })
-        .expect("the pick answered");
+    let answer = pick_answer(&mut engine, pick);
 
     assert_eq!(answer.hit.map(|hit| hit.layer), Some(solid));
 
@@ -3607,12 +3595,7 @@ fn blocks_in_the_sun() {
     );
 
     let pick = engine.request_pick(f64::from(WIDTH) / 2.0, f64::from(HEIGHT) / 2.0, None, None);
-    let answer = (0..FRAMES)
-        .find_map(|_| {
-            engine.render();
-            engine.take_pick(pick)
-        })
-        .expect("the pick answered");
+    let answer = pick_answer(&mut engine, pick);
 
     assert_ne!(answer.hit.map(|hit| hit.layer), Some(solid));
 }
@@ -3763,12 +3746,7 @@ fn vector_blocks() {
 
     // The block under the screen's center picked
     let pick = engine.request_pick(f64::from(WIDTH) / 2.0, f64::from(HEIGHT) / 2.0, None, None);
-    let answer = (0..FRAMES)
-        .find_map(|_| {
-            engine.render();
-            engine.take_pick(pick)
-        })
-        .expect("the pick answered");
+    let answer = pick_answer(&mut engine, pick);
 
     assert_eq!(answer.hit.map(|hit| hit.layer), Some(id));
 }
