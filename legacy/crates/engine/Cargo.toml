@@ -62,7 +62,7 @@ workspace = true
 # The images decoded on isard's threads (`isard_system::native::images`, the `ImageDecode` port)
 isard-system = { path = "../../../crates/systems/system", features = ["native"] }
 isard-layers = { path = "../../../crates/domain/layers", features = ["draco", "sog"] }
-# A tile's KTX2 images transcoded here (`isard_graphic_engine::renderer::images::ktx2`, `content::tile_image`)
+# A tile's KTX2 images transcoded here (`isard_graphic_engine::renderer::images::ktx2`, `host::native::decode_images`)
 isard-graphic-engine = { path = "../../../crates/technique/graphic-engine", features = ["ktx2"] }
 
 

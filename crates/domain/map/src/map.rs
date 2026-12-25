@@ -3,12 +3,14 @@
 //! what the host holds of a layer; the legacy engine's `Map` is the engine's, tied to its GPU layers.
 //!
 //! - `layer`: what the map asks of a layer, the one contract of a layer (`Layer`)
+//! - `host`: what a layer loading its own data asks of the application (`LayerHost`)
 //! - `update`: what the map tells its layers before a frame, the tiles it unloads past its memory budget after it
 //! - `layers`: the layers in their drawing order, each with its id, the labels kept over the others (`Layers`)
 //! - `api`: the map's settings, its methods of time and its description's keys the SDKs are generated from
 
 #[cfg(isard_api)]
 pub mod api;
+pub mod host;
 pub mod layer;
 pub mod layers;
 pub mod update;

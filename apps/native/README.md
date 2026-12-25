@@ -164,7 +164,7 @@ Public data, no key:
 - **the sun of a summer evening** casting their shadows (N: the night, its blue tint, the labels light on dark);
 - **the places named**: Liberty's place labels (cities, towns, villages, neighbourhoods; its fonts, sizes, colors and
   halos), OpenFreeMap's glyphs, placed and faded by the engine's symbol layer;
-- **3D Tiles** on demand (`--tiles3d URL`, again for more): a tileset loaded by the engine (`isard_engine::tiles3d`:
+- **3D Tiles** on demand (`--tiles3d URL`, again for more): a tileset loaded by the engine (`isard_layers::city::tiles3d::layer`:
   fetched through the application's network, decoded here, Draco, KTX2 and splats included), drawn the same on wgpu
   and on Metal (Lille's photomesh 0.00 % of the pixels apart):
   `cargo run -p isard-native --release -- --backend metal --center 3.0635,50.6366 --zoom 17 --pitch 55

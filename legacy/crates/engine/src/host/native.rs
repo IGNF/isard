@@ -5,10 +5,12 @@
 //! the console are `isard_system`'s (`native::local`, `native::console`).
 
 use super::{Aborts, DecodedImage, DrawsTiles, Fetch, GivesGrid, Host, TileRequest};
+use isard_graphic_engine::renderer::images::{self, MeshImage, MeshImages};
 use isard_layers::relief::SIDE;
 use isard_layers::xyz::archive::{self, ArchivedTile};
 use isard_layers::xyz::nitf::{self, NitfTile};
 pub use isard_map::camera::tiles::TileId;
+use isard_rhi::memory::Gpu;
 pub use isard_system::native::images::{Image, Images};
 use isard_system::native::local::{Abort, LocalFetch, LocalFuture, LocalNetwork};
 use isard_system::{Answer, DecodeSize, Decoded, ImageDecode};
@@ -115,16 +117,50 @@ pub fn set_images(images: Images) {
 }
 
 /// The images' decoding threads (`set_images`)
-fn images() -> Option<Images> {
+fn decoding_threads() -> Option<Images> {
     IMAGES.with(|i| i.borrow().clone())
 }
 
-/// An image of a file (a model's texture: PNG, JPEG…) decoded at its own size, straight alpha; None if it cannot be
-/// read
-pub async fn decode_file_image(bytes: Vec<u8>) -> Option<Image> {
-    let decoded = images()?.decode(bytes, DecodeSize::Own).await.ok()?;
+/// An image of a 3D tile or a model, read: decoded by the threads (`set_images`), or a KTX2 (Basis Universal) file,
+/// transcoded as it is uploaded
+enum FileImage {
+    Decoded(Image),
+    Ktx2(Rc<[u8]>),
+}
 
-    Some(decoded.image)
+impl MeshImage for FileImage {
+    /// As the page's decoding workers make it: a KTX2 image transcoded to the best format the GPU reads, an opaque one
+    /// compressed in BC1 or ETC1 when `compress`, else RGBA8 mipmapped
+    fn upload(&self, gpu: &dyn Gpu, compress: bool) -> Result<(isard_rhi::memory::Image, usize), String> {
+        match self {
+            Self::Ktx2(bytes) => images::ktx2(gpu, bytes),
+            Self::Decoded(image) => images::decoded(gpu, image.pixels(), image.dimensions(), compress),
+        }
+    }
+}
+
+/// Reads a file's images (each its bytes and media type) on the decoding threads (`set_images`), given to `done` once
+/// all are, none where one cannot be read
+pub fn decode_images(encoded: Vec<(Rc<[u8]>, String)>, done: Box<dyn FnOnce(MeshImages)>) {
+    super::spawn(async move {
+        let mut read: MeshImages = Vec::with_capacity(encoded.len());
+
+        for (bytes, mime) in encoded {
+            read.push(file_image(bytes, &mime).await.map(|image| Box::new(image) as _));
+        }
+        done(read);
+    });
+}
+
+/// An image of a file (`bytes` of media type `mime`), at its own size, straight alpha; None if it cannot be read
+async fn file_image(bytes: Rc<[u8]>, mime: &str) -> Option<FileImage> {
+    if mime == "image/ktx2" {
+        return Some(FileImage::Ktx2(bytes));
+    }
+
+    let decoded = decoding_threads()?.decode(bytes.to_vec(), DecodeSize::Own).await.ok()?;
+
+    Some(FileImage::Decoded(decoded.image))
 }
 
 /// What a tile's file is read through: the application's network given up with the tile's abort, at the tile's
@@ -274,7 +310,7 @@ impl Host for Native {
         edges: Option<&()>,
         _abort: &Abort,
     ) -> Result<(Image, Option<Vec<u8>>), Fetch> {
-        let images = images().ok_or(Fetch::Missing)?;
+        let images = decoding_threads().ok_or(Fetch::Missing)?;
         let size = if edges.is_some() {
             DecodeSize::SquareWithEdges(size)
         } else {
@@ -286,7 +322,7 @@ impl Host for Native {
     }
 
     async fn decode_sized(bytes: Vec<u8>, (width, height): (u32, u32), _abort: &Abort) -> Result<Image, Fetch> {
-        let images = images().ok_or(Fetch::Missing)?;
+        let images = decoding_threads().ok_or(Fetch::Missing)?;
         let Decoded { image, .. } = images
             .decode(bytes, DecodeSize::Sized(width, height))
             .await
@@ -346,7 +382,7 @@ impl Host for Native {
     }
 
     async fn decode_pixels(bytes: Vec<u8>, side: u32, _decoders: &(), _abort: &Abort) -> Result<Vec<u8>, Fetch> {
-        let images = images().ok_or(Fetch::Missing)?;
+        let images = decoding_threads().ok_or(Fetch::Missing)?;
 
         images.decode_pixels(bytes, side).await.map_err(|_| Fetch::Transient)
     }

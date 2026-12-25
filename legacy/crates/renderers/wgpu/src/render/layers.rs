@@ -14,6 +14,8 @@ pub mod models;
 pub mod network;
 pub mod placed;
 pub mod points;
+#[cfg(target_arch = "wasm32")]
+pub mod prepared_image;
 pub mod raster;
 pub mod shader;
 pub mod street_wind;

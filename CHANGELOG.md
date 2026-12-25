@@ -119,6 +119,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The Rust 3D Tiles layer is `isard-layers`': `isard_engine::tiles3d` is `isard_layers::city::tiles3d::layer`, one
+  `Tiles3dLayer` for every renderer (no `TileBackend` any more), made with where its tasks run, how its images are
+  decoded and what it asks of its application (`Tiles3dHost`). What a layer asks of its application is
+  `isard_map::map::host::LayerHost` (`isard_layers::lidar::layer::Host` before). In a browser, a texture of a 3D tile
+  or of a model the GPU cannot make is said in the console, as natively.
+
 - Natively, a raster layer is draped on a 3D Tiles layer and on a model layer as in the page: `Engine::set_drape`
   hands the drape to the layer itself (`Layer::set_drape`, said by the four layers a raster drapes on: 3D Tiles,
   extrusions, a vector tiles layer's buildings, models), where it named each layer type, two of them in the page's

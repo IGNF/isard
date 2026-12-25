@@ -12,7 +12,6 @@ use glam::{DVec2, DVec3};
 use isard_core::draw::effect::EffectDraw;
 use isard_data::style::layer::{self, LayerRule, ZoomCurve, stops_of};
 use isard_engine::models::HeldModels;
-use isard_engine::tiles3d::tile_mesh;
 use isard_graphic_engine::renderer::collisions;
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::{Scene, SceneAnalyses, SceneImages, Targets, walk};
@@ -34,6 +33,7 @@ use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::ExtrusionLayer;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::city::models::{Instance, ModelLayer};
+use isard_layers::city::tiles3d::layer::{tile_drape, tile_mesh, tile_place};
 use isard_layers::city::volumes::VolumeLayer;
 use isard_layers::feature_layers::circles::CircleLayer;
 use isard_layers::feature_layers::fills::FillLayer;
@@ -2074,8 +2074,8 @@ fn tileset_picture(name: &str, clip: bool, draped: bool) {
         reference: FINEST,
         content: &tile,
         fade: 1.0,
-        place: isard_engine::tiles3d::tile_place(&view, tile.mesh.anchor),
-        drape: isard_engine::tiles3d::tile_drape(&table, tile.mesh.anchor),
+        place: tile_place(&view, tile.mesh.anchor),
+        drape: tile_drape(&table, tile.mesh.anchor),
         page: table.texture().map(isard_rhi::memory::Table::object),
     };
     let look = TileLook {
@@ -2144,7 +2144,7 @@ fn tiles3d_ktx2() {
         reference: FINEST,
         content: &tile,
         fade: 1.0,
-        place: isard_engine::tiles3d::tile_place(&view, tile.mesh.anchor),
+        place: tile_place(&view, tile.mesh.anchor),
         drape: None,
         page: None,
     };
@@ -2208,7 +2208,7 @@ fn tiles3d_features() {
         reference: FINEST,
         content: &tile,
         fade: 1.0,
-        place: isard_engine::tiles3d::tile_place(&view, tile.mesh.anchor),
+        place: tile_place(&view, tile.mesh.anchor),
         drape: None,
         page: None,
     };
@@ -2287,7 +2287,7 @@ fn splats_picture(name: &str, clip: Option<&[f64; 7]>) {
         reference: FINEST,
         content: &tile,
         fade: 1.0,
-        place: isard_engine::tiles3d::tile_place(&view, tile.mesh.anchor),
+        place: tile_place(&view, tile.mesh.anchor),
         drape: None,
         page: None,
     };

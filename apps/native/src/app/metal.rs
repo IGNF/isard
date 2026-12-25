@@ -16,7 +16,8 @@ use super::placed::PlacedThings;
 use super::target::{MapTarget, Picked};
 use super::vectors::{BUILDINGS, LABELS, SharedStyle, VectorLayer};
 use isard_analysis::visibility::viewshed::{Reach, relief_tiles};
-use isard_engine::host::native::{Images, set_images, set_network};
+use isard_engine::host::EngineHost;
+use isard_engine::host::native::{Images, decode_images, set_images, set_network};
 use isard_engine::imagery::{ImageryFrame, NewPlace, PanoramaSet, SceneImage};
 use isard_engine::layer::DynLayer;
 use isard_engine::map::{FrameHooks, LayerSlots, Layers, Map, Slot, Step};
@@ -34,6 +35,7 @@ use isard_graphic_engine::renderer::projections::projectors::SIDE as PROJECTOR_S
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
+use isard_layers::city::tiles3d::layer::{Tiles3dHost, Tiles3dLayer, Tiles3dOptions};
 use isard_layers::feature_layers::fills::FillLayer;
 use isard_layers::feature_layers::lines::LineLayer;
 use isard_layers::feature_layers::style::{FeatureStyle, StyledFeatures};
@@ -832,14 +834,6 @@ impl Drawing {
         if let Err(error) = add_images(&mut drawing, options, &http) {
             eprintln!("isard-native: {error}");
         }
-        // The 3D Tiles layers' contents loaded on threads, as with wgpu
-        let tiles3d = (!options.tiles3d.is_empty())
-            .then(|| super::tiles3d_threads(http.clone(), wake))
-            .and_then(|threads| {
-                threads
-                    .map_err(|error| eprintln!("isard-native: the 3D Tiles' threads: {error}"))
-                    .ok()
-            });
         add_point_clouds(&mut drawing, &options.point_clouds, http.clone(), wake);
         add_wind(&mut drawing, options.wind.as_deref());
         add_street_wind(&mut drawing, options.street_wind, http.clone(), wake);
@@ -857,23 +851,7 @@ impl Drawing {
             Err(error) => eprintln!("isard-native: the labels: {error}"),
         }
         add_military(&mut drawing, (&options.tactical, &options.military), &glyphs);
-        // The 3D Tiles layers asked for, the engine's (`isard_engine::tiles3d`), through the GPU's memory
-        if let Some(threads) = tiles3d {
-            drawing.map.tiles3d_tasks.borrow_mut().set_host(Box::new(threads));
-        }
-        for url in &options.tiles3d {
-            let layer = isard_engine::tiles3d::Tiles3dOptions {
-                url: url.clone(),
-                max_error: TILES3D_ERROR,
-                geoid: false,
-                compress_textures: true,
-                splats: None,
-            };
-
-            drawing
-                .map
-                .add_tiles3d(isard_engine::tiles3d::MemoryBackend, layer, &drawing.redraw);
-        }
+        add_tiles3d(&mut drawing, &options.tiles3d, glyphs, wake);
         drawing
     }
 
@@ -2052,6 +2030,38 @@ impl Drawing {
         let at = Instant::now() + std::time::Duration::from_secs_f64((due - self.now).max(0.0) / 1000.0);
 
         self.wake_at = Some(self.wake_at.map_or(at, |w| w.min(at)));
+    }
+}
+
+/// The 3D Tiles layers of `urls` over the map (`isard_layers::city::tiles3d::layer`), through the GPU's memory, their
+/// contents loaded on threads through `http` as with wgpu
+fn add_tiles3d(drawing: &mut Drawing, urls: &[String], http: Network, wake: &Wake) {
+    if urls.is_empty() {
+        return;
+    }
+    match super::tiles3d_threads(http, wake) {
+        Ok(threads) => drawing.map.tiles3d_tasks.borrow_mut().set_host(Box::new(threads)),
+        Err(error) => eprintln!("isard-native: the 3D Tiles' threads: {error}"),
+    }
+    for url in urls {
+        let layer = Tiles3dLayer::new(
+            Tiles3dOptions {
+                url: url.clone(),
+                max_error: TILES3D_ERROR,
+                geoid: false,
+                compress_textures: true,
+                splats: None,
+            },
+            Tiles3dHost {
+                tasks: drawing.map.tiles3d_tasks.clone(),
+                decode_images: Some(Rc::new(decode_images)),
+                host: Rc::new(EngineHost {
+                    redraw: drawing.redraw.clone(),
+                }),
+            },
+        );
+
+        drawing.map.layers.add(Slot::Layer(Box::new(layer)));
     }
 }
 

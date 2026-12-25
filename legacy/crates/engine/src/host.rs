@@ -261,6 +261,42 @@ pub use isard_system::native::console::{error, warn};
 #[cfg(target_arch = "wasm32")]
 pub use isard_system::web::console::{error, warn};
 
+/// The engine's side of a layer loading its own data: its clock, its console, a frame asked for now or later (`redraw`)
+pub struct EngineHost {
+    /// Asks for a frame
+    pub redraw: Rc<dyn Fn()>,
+}
+
+impl isard_map::map::host::LayerHost for EngineHost {
+    fn now(&self) -> f64 {
+        now()
+    }
+
+    fn redraw(&self) {
+        (self.redraw)();
+    }
+
+    fn redraw_at(&self, at: f64) {
+        let redraw = self.redraw.clone();
+        let delay = at - now();
+
+        spawn(async move {
+            if delay > 0.0 {
+                sleep(delay).await;
+            }
+            redraw();
+        });
+    }
+
+    fn error(&self, message: &str) {
+        error(message);
+    }
+
+    fn warn(&self, message: &str) {
+        warn(message);
+    }
+}
+
 /// Whether a tile's body of `length` bytes may be one of a source's blank tiles (byte length, FNV-1a 64): its length
 /// checked first, free, its bytes read and hashed only when it matches (`is_blank`)
 #[must_use]

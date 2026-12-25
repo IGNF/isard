@@ -12,41 +12,6 @@ use isard_map::map::layer::Layer;
 use isard_rhi::memory::Gpu;
 use std::rc::Rc;
 
-/// The engine's side of a point cloud layer: its clock, its console, a frame asked for now or later (`redraw`)
-struct EngineHost {
-    redraw: Rc<dyn Fn()>,
-}
-
-impl isard_layers::lidar::layer::Host for EngineHost {
-    fn now(&self) -> f64 {
-        crate::host::now()
-    }
-
-    fn redraw(&self) {
-        (self.redraw)();
-    }
-
-    fn redraw_at(&self, at: f64) {
-        let redraw = self.redraw.clone();
-        let delay = at - crate::host::now();
-
-        crate::host::spawn(async move {
-            if delay > 0.0 {
-                crate::host::sleep(delay).await;
-            }
-            redraw();
-        });
-    }
-
-    fn error(&self, message: &str) {
-        crate::host::error(message);
-    }
-
-    fn warn(&self, message: &str) {
-        crate::host::warn(message);
-    }
-}
-
 impl<L: Layer + ?Sized, C> crate::map::Map<L, C> {
     /// Adds the point cloud of the file at `url` (none: its files set later) over the map's other layers, drawn through
     /// `gpu`, its files' CRS as `crs` resolves them and says of their altitudes, loaded by the map's point cloud tasks
@@ -64,7 +29,7 @@ impl<L: Layer + ?Sized, C> crate::map::Map<L, C> {
         redraw: &Rc<dyn Fn()>,
         hold: fn(PointCloudLayer) -> Box<L>,
     ) -> Result<u32, String> {
-        let host = Rc::new(EngineHost { redraw: redraw.clone() });
+        let host = Rc::new(crate::host::EngineHost { redraw: redraw.clone() });
         let layer = PointCloudLayer::new(gpu, url, crs, self.point_cloud_tasks.clone(), host)?;
 
         Ok(self.layers.add(crate::map::Slot::Layer(hold(layer))))

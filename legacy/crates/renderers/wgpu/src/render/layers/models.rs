@@ -7,13 +7,19 @@
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
+#[cfg(target_arch = "wasm32")]
+use crate::render::layers::prepared_image::prepared_images;
 use isard_engine::map::Slot;
 use isard_engine::models::HeldModels;
+use isard_graphic_engine::formats::gltf::Mesh;
 use isard_graphic_engine::renderer::draw::DrawList;
+use isard_graphic_engine::renderer::images::{MeshImages, upload_images};
+use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_layers::city::models::paths::Path;
 use isard_layers::city::models::{Animation, Glow, Highlight, Instance, ModelLayer};
 use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
 use isard_map::map::layer::Layer as MapLayer;
+use isard_rhi::memory::Gpu;
 use std::cell::RefCell;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -21,35 +27,19 @@ use wasm_bindgen::prelude::*;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
-/// What arrives once the file is loaded
-enum Arrival {
-    /// Decoded into a mesh, by a thread natively, by a worker in a browser (its words read back, `Mesh::from_words`),
-    /// with its images (one per `Mesh::images`, none where they could not be read): decoded by the application's
-    /// decoder natively; in a page prepared by the worker (a glTF binary's) or decoded by the browser (a COLLADA
-    /// document's)
-    Decoded(
-        Box<isard_graphic_engine::formats::gltf::Mesh>,
-        Vec<Option<DecodedImage>>,
-    ),
-}
-
-/// What arrives, and how it joins what arrived before
+/// What arrives once the file is loaded, and how it joins what arrived before
 struct Arriving {
-    arrival: Arrival,
+    /// The mesh a thread natively, a worker in a browser decoded, or made here (a built-in model)
+    mesh: Box<Mesh>,
+    /// Its images (one per `Mesh::images`, none where they could not be read): decoded by the application's decoder
+    /// natively; in a page prepared by the worker (a glTF binary's) or decoded by the browser (a COLLADA document's)
+    images: MeshImages,
     /// The storey these primitives are of: an IFC model arrives storey by storey, each one's primitives added to those
     /// before it; none: the whole model
     storey: Option<u32>,
     /// The file's last part: the layer no longer loading once it is in
     last: bool,
 }
-
-/// An image of a model decoded natively by the application's decoder
-#[cfg(not(target_arch = "wasm32"))]
-type DecodedImage = crate::render::layers::tiles3d::gpu::TileImage;
-
-/// An image of a model in a page: an `ImageBitmap`, or a texture a worker compressed or transcoded
-#[cfg(target_arch = "wasm32")]
-type DecodedImage = JsValue;
 
 /// The scene's model layer (which it derefs to), its file once arrived
 pub struct ModelFileLayer {
@@ -111,78 +101,40 @@ impl ModelFileLayer {
     fn receive(&mut self, frame: &Frame) {
         let arrived = std::mem::take(&mut *self.inbox.borrow_mut());
 
-        for Arriving { arrival, storey, last } in arrived {
-            if last {
+        for arriving in arrived {
+            if arriving.last {
                 self.loading = false;
             }
-            self.take(frame, arrival, storey);
+            self.take(&frame.shared.memory, arriving);
         }
     }
 
     /// One arrival put in the GPU's memory: the model, or one storey of an IFC model added to those before it
-    fn take(&mut self, frame: &Frame, arrival: Arrival, storey: Option<u32>) {
-        let memory = &frame.shared.memory;
-        let ready: Result<_, String> = match arrival {
-            #[cfg(not(target_arch = "wasm32"))]
-            Arrival::Decoded(mesh, images) => {
-                let images = images
-                    .into_iter()
-                    .map(|image| crate::render::layers::tiles3d::gpu::tile_image(memory, &image?, false))
-                    .collect();
+    fn take(&mut self, gpu: &dyn Gpu, arriving: Arriving) {
+        let Arriving {
+            mut mesh,
+            images,
+            storey,
+            ..
+        } = arriving;
+        let images = upload_images(gpu, images, false, |e| {
+            crate::host::warn(&format!("Model {}: a texture not read: {e}", self.url));
+        });
+        let reach = isard_layers::city::models::reach(
+            mesh.anchor,
+            mesh.primitives
+                .iter()
+                .flat_map(|p| p.positions.as_chunks::<3>().0.iter().copied()),
+        );
+        let uploaded = UploadedMesh::of_primitives(gpu, (mesh.anchor, &mesh.primitives), images, mesh.listed_features);
 
-                Ok(uploaded(memory, *mesh, images))
-            }
-            #[cfg(target_arch = "wasm32")]
-            Arrival::Decoded(mesh, images) => Ok(web::upload_mesh(frame, *mesh, images)),
-        };
-
-        match (ready, storey) {
-            (Ok((mesh, _, reach)), Some(storey)) => {
-                self.scene.models.add_primitive_storeys(storey, mesh.primitives.len());
-                self.scene.add_mesh(memory, mesh, reach);
-            }
-            (Ok((mesh, rig, reach)), None) => self.scene.set_mesh(memory, mesh, rig, reach),
-            (Err(e), _) => crate::host::error(&format!("Model {}: {e}", self.url)),
-        }
-    }
-}
-
-/// A decoded model put in the GPU's memory with its images (one per `Mesh::images`, none where they could not be
-/// read): its mesh, its rig, how far it reaches from its foot. Natively and for a COLLADA document a worker decoded
-/// (`Mesh::from_words`)
-fn uploaded(
-    memory: &isard_rhi::wgpu::memory::Memory,
-    mut mesh: isard_graphic_engine::formats::gltf::Mesh,
-    images: Vec<Option<(isard_rhi::memory::Image, usize)>>,
-) -> (
-    isard_graphic_engine::renderer::meshes::UploadedMesh,
-    Option<isard_graphic_engine::formats::gltf::animation::Rig>,
-    f64,
-) {
-    let reach = isard_layers::city::models::reach(
-        mesh.anchor,
-        mesh.primitives
-            .iter()
-            .flat_map(|p| p.positions.as_chunks::<3>().0.iter().copied()),
-    );
-    let uploaded = isard_graphic_engine::renderer::meshes::UploadedMesh::of_primitives(
-        memory,
-        (mesh.anchor, &mesh.primitives),
-        images,
-        mesh.listed_features,
-    );
-
-    (uploaded, mesh.rig.take(), reach)
-}
-
-#[cfg(target_arch = "wasm32")]
-impl Drop for ModelFileLayer {
-    /// Frees the decoded images still waiting
-    fn drop(&mut self) {
-        for Arriving { arrival, .. } in self.inbox.borrow_mut().drain(..) {
-            let Arrival::Decoded(_, images) = arrival;
-
-            isard_engine::tiles3d::close(&images.into_iter().flatten().collect());
+        if let Some(storey) = storey {
+            self.scene
+                .models
+                .add_primitive_storeys(storey, uploaded.primitives.len());
+            self.scene.add_mesh(gpu, uploaded, reach);
+        } else {
+            self.scene.set_mesh(gpu, uploaded, mesh.rig.take(), reach);
         }
     }
 }
@@ -284,7 +236,8 @@ impl Engine {
         };
 
         inbox.borrow_mut().push(Arriving {
-            arrival: Arrival::Decoded(Box::new(model.mesh(colors)), Vec::new()),
+            mesh: Box::new(model.mesh(colors)),
+            images: Vec::new(),
             storey: None,
             last: true,
         });
@@ -405,25 +358,22 @@ impl Engine {
     /// its mesh in words (`Mesh::to_words`), put in the GPU's memory by the next frame. `images`: those of a glTF
     /// binary, prepared by the worker (one per index of the mesh's images: an `ImageBitmap`, a `CompressedTexture`,
     /// or null), closed if the layer is gone; none for a COLLADA document, whose images the browser then decodes
-    pub(crate) fn model_arrived(&mut self, id: u32, words: &[u64], images: Option<js_sys::Array>) {
+    pub(crate) fn model_arrived(&mut self, id: u32, words: &[u64], images: Option<&js_sys::Array>) {
         self.map.model_files.arrived(id);
-        let Some(images) = images else {
+        let Some(images) = images.map(prepared_images) else {
             return self.words_arrived(id, words, None, true);
         };
-        let mesh = isard_graphic_engine::formats::gltf::Mesh::from_words(words);
-        let (Some(layer), Ok(mesh)) = (self.layer_mut::<ModelFileLayer>(id), mesh) else {
-            isard_engine::tiles3d::close(&images);
-            if let Err(e) = isard_graphic_engine::formats::gltf::Mesh::from_words(words) {
-                self.model_failed(id, &e);
-            }
+        let mesh = match Mesh::from_words(words) {
+            Ok(mesh) => mesh,
+            Err(e) => return self.model_failed(id, &e),
+        };
+        let Some(layer) = self.layer_mut::<ModelFileLayer>(id) else {
             return;
         };
 
         layer.inbox.borrow_mut().push(Arriving {
-            arrival: Arrival::Decoded(
-                Box::new(mesh),
-                images.iter().map(|image| image.is_object().then_some(image)).collect(),
-            ),
+            mesh: Box::new(mesh),
+            images,
             storey: None,
             last: true,
         });
@@ -451,7 +401,7 @@ impl Engine {
     /// A model of layer `id` in words (`Mesh::to_words`), or one storey of it: its images decoded by the browser, then
     /// put in the layer's inbox for the next frame
     fn words_arrived(&mut self, id: u32, words: &[u64], storey: Option<u32>, last: bool) {
-        let mesh = match isard_graphic_engine::formats::gltf::Mesh::from_words(words) {
+        let mesh = match Mesh::from_words(words) {
             Ok(mesh) => mesh,
             Err(e) => return self.model_failed(id, &e),
         };
@@ -461,13 +411,14 @@ impl Engine {
         let (inbox, redraw) = (layer.inbox.clone(), self.redraw.clone());
 
         crate::host::spawn(async move {
-            let mut images = Vec::with_capacity(mesh.images.len());
+            let mut images: MeshImages = Vec::with_capacity(mesh.images.len());
 
             for (bytes, mime) in &mesh.images {
                 images.push(web::decode_image(bytes, mime).await);
             }
             inbox.borrow_mut().push(Arriving {
-                arrival: Arrival::Decoded(Box::new(mesh), images),
+                mesh: Box::new(mesh),
+                images,
                 storey,
                 last,
             });
@@ -489,7 +440,7 @@ impl Engine {
     /// answers later) and put in the GPU's memory by the frame after
     pub(crate) fn take_model_files(&mut self) {
         for (id, decoded) in self.map.model_files.finished() {
-            let mesh = match decoded {
+            let mut mesh = match decoded {
                 Ok(mesh) => mesh,
                 Err(e) => {
                     self.model_failed(id, &e);
@@ -501,19 +452,18 @@ impl Engine {
             };
             let (inbox, redraw) = (layer.inbox.clone(), self.redraw.clone());
 
-            crate::host::spawn(async move {
-                let mut images = Vec::with_capacity(mesh.images.len());
-
-                for (bytes, mime) in &mesh.images {
-                    images.push(crate::render::layers::tiles3d::gpu::TileImage::of(bytes, mime).await);
-                }
+            let encoded = std::mem::take(&mut mesh.images);
+            let given = Box::new(move |images| {
                 inbox.borrow_mut().push(Arriving {
-                    arrival: Arrival::Decoded(Box::new(mesh), images),
+                    mesh: Box::new(mesh),
+                    images,
                     storey: None,
                     last: true,
                 });
                 redraw();
             });
+
+            crate::host::native::decode_images(encoded, given);
         }
     }
 }
