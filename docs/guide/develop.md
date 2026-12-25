@@ -135,7 +135,7 @@ cargo run -q -p isard-tools -- inspect examples/wind/gfs-wind-10m.grib2       # 
 cargo run -q -p isard-tools -- inspect crates/domain/layers/data/tiles3d/lille_L11_00.b3dm  # isard-layers: the tile decoded
 cargo run -q -p isard-tools -- inspect crates/domain/layers/data/lidar/paris_header.bin \
   --page crates/domain/layers/data/lidar/paris_page.bin --chunk crates/domain/layers/data/lidar/paris_4-4-10-1.laz  # isard-layers: COPC
-cargo run -q -p isard-tools -- tiles --zoom 15 --pitch 60     # isard-core: the tiles the camera chooses
+cargo run -q -p isard-tools -- tiles --zoom 15 --pitch 60     # isard-map: the tiles the camera chooses
 cargo run -q -p isard-tools -- draws                          # isard-scene: the draw lists, the frame's passes
 ```
 

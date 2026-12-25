@@ -2,14 +2,14 @@
 //! image an azimuthal view of the pole drawn from the layer's grid (longitudes and latitudes, a polar grid), laid on a
 //! disc of the globe (`backdrop::globe`, `caps.wgsl`). The engine plans each pole from the layer's grid and fetches the
 //! mosaic of its source images (`isard_engine::raster::Grid::cap`); the GPU draws the pole from it as it draws a
-//! reprojected tile (`isard_scene::raster::mask::Job::Reproject`).
+//! reprojected tile (`isard_graphic_engine::renderer::pages::slots::Job::Reproject`).
 //! Asked for once the globe shows, kept in a target of two layers (the north, the south).
 
 use crate::host::{Abort, Aborts, Image, Mosaic};
 use isard_engine::raster::Grid;
+use isard_graphic_engine::renderer::pages::slots::{Job, MaskJobs, Masking};
 use isard_rhi::memory::{Gpu, TargetFormat};
 use isard_rhi::wgpu::memory::Memory;
-use isard_scene::raster::mask::{Job, MaskJobs, Masking};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -186,7 +186,7 @@ impl Caps {
         );
     }
 
-    /// The poles to draw this frame, as the frame draws a pool's slots (`isard_scene::raster::mask`)
+    /// The poles to draw this frame, as the frame draws a pool's slots (`isard_graphic_engine::renderer::pages::slots`)
     #[must_use]
     pub fn drawing(&self) -> Masking<'_> {
         Masking {

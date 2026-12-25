@@ -1231,7 +1231,7 @@ fn ground_lists(
 }
 
 /// What the raster layers draw into their pools' slots this frame, before anything reads them, off the frame
-/// (`isard_scene::raster::mask`): their tiles of another grid drawn from their mosaics, their masks, as the wgpu
+/// (`isard_graphic_engine::renderer::pages::slots`): their tiles of another grid drawn from their mosaics, their masks, as the wgpu
 /// backend's `encode_masks`
 fn draw_raster_slots(renderer: &Renderer, map: &mut MetalMap, view: &CameraView) -> Result<(), String> {
     let gpu = renderer.memory();

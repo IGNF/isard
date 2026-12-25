@@ -13,7 +13,7 @@
 //!
 //! - `isard_graphic_engine::streaming`, `renderer::pages`: which tile is in which slot, what to draw and load
 //! - `isard_layers::relief`: the altitudes made ready for the pool, their copy kept on the CPU
-//! - `isard_core::raster::mask`: what a layer's mask leaves of a tile (pure, shared)
+//! - `isard_layers::xyz::mask`: what a layer's mask leaves of a tile (pure, shared)
 //! - `fetch`: the downloads
 //! - `mask`: the masks applied in the pools
 //! - `pass`: the GPU pass, its shader `ground.wgsl`

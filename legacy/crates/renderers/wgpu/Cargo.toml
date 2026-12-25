@@ -15,7 +15,6 @@ crate-type = ["cdylib", "rlib"]
 # On every target. The exports' `#[wasm_bindgen]` annotations are inert off wasm32: the methods are plain Rust there
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
-isard-core = { path = "../../core" }
 # The page's clipping volume, viewshed and lines of sight read (`visibility`)
 isard-analysis = { path = "../../../../crates/domain/analysis" }
 # Its host: the clock, the tasks, the network, the decoded images

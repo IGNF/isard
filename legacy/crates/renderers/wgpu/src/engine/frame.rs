@@ -411,7 +411,7 @@ impl Engine {
     }
 
     /// The raster layers' reprojected tiles and masks of the frame drawn into their pools, and their polar caps
-    /// (`isard_scene::raster::mask`), a slot at a time, before anything reads them
+    /// (`isard_graphic_engine::renderer::pages::slots`), a slot at a time, before anything reads them
     fn encode_masks(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode) {
         for (_, slot) in &self.map.layers {
             let Slot::Raster(source) = slot else {
@@ -433,7 +433,7 @@ impl Engine {
         &self,
         encoder: &mut wgpu::CommandEncoder,
         encode: &Encode,
-        masking: &isard_scene::raster::mask::Masking,
+        masking: &isard_graphic_engine::renderer::pages::slots::Masking,
     ) {
         for list in masking.jobs.stages() {
             let Some(target) = isard_graphic_engine::renderer::draw::Resources::offscreen(masking, list) else {

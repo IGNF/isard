@@ -77,7 +77,7 @@ const STEPS: Record<string, [Who, string, string?][]> = {
     [
       'basemap',
       'cuts the vector tiles into shapes: areas, lines, buildings, labels',
-      'basemap.worker.js · isard-core · isard_vector_tiles_bg.wasm',
+      'basemap.worker.js · isard-map · isard_vector_tiles_bg.wasm',
     ],
     ['gpu', 'draws the shapes in 3D, sharp at any zoom'],
   ],
@@ -206,7 +206,7 @@ const STEPS: Record<string, [Who, string, string?][]> = {
 /** Who, for the developers: the code that does it (its crate, its file) */
 const WHO: Record<Who, { name: string; code: string }> = {
   page: { name: 'isard', code: 'packages/typescript (TypeScript)' },
-  engine: { name: 'isard engine', code: 'isard-wgpu + isard-core · isard_webgpu_bg.wasm' },
+  engine: { name: 'isard engine', code: 'isard-wgpu + isard-map · isard_webgpu_bg.wasm' },
   gpu: { name: 'graphics card', code: 'isard-wgpu · WebGPU' },
   basemap: { name: 'in the background', code: 'basemap.worker.js' },
   decoding: { name: 'in the background', code: 'decoder.worker.js' },

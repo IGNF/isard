@@ -176,7 +176,7 @@ impl<I: DecodedImage> Drop for SourceImage<I> {
 /// A source image of a mosaic and its top-left corner in it (pixels)
 pub type PlacedImage<I> = (Rc<SourceImage<I>>, (u32, u32));
 
-/// The source images of a tile of another grid, for the GPU to draw the tile from (`isard_scene::raster::mask::Job`): their
+/// The source images of a tile of another grid, for the GPU to draw the tile from (`isard_graphic_engine::renderer::pages::slots::Job`): their
 /// mosaic, and for each point of the tile's mesh (`isard_layers::xyz::reprojection::Plan::mesh`) its place in it. Its
 /// images are closed as it is dropped, once their copies are submitted, unless another mosaic or the cache still
 /// holds them

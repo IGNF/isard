@@ -6,11 +6,9 @@
 //! `install_heights`). Drawn by the ground (`GroundSource`) and read over the ground (`pages`); as the relief, its
 //! altitudes under a point and its tops lift what is drawn.
 
-pub mod mask;
-
 use glam::{DMat4, DVec2};
-use isard_core::raster::TILE;
 use isard_graphic_engine::renderer::ground::{Clock, GroundSource, Look};
+use isard_graphic_engine::renderer::pages::slots;
 use isard_graphic_engine::renderer::pages::{self, Pool, Sample, SourcePages, Tile};
 use isard_graphic_engine::streaming::{
     COVER_LEVELS, Counts, Load, Measure, Policy, REPLACING_LEVELS, Streaming, View as StreamView,
@@ -19,6 +17,7 @@ use isard_map::camera::View;
 use isard_map::camera::tiles::key_tile;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileId, TileMeasure};
 use isard_map::ground::kept::{KeptAltitudes, kept_tile};
+use isard_map::ground::pyramid::TILE;
 use isard_map::ground::pyramid::{RASTER_PIXELS, XyzSource};
 use isard_rhi::memory::{ArrayFormat, Gpu, Image};
 use std::collections::HashSet;
@@ -51,8 +50,8 @@ pub struct RasterTiles {
     pool: Pool,
     /// The relief's altitudes on the CPU (elevation sources)
     heights: Option<KeptAltitudes>,
-    /// Its mask's jobs in its pool's slots (`mask`)
-    masks: mask::MaskJobs,
+    /// Its mask's jobs in its pool's slots (`slots`)
+    masks: slots::MaskJobs,
     /// The view (its matrix, center and scale: a zoom about the center keeps the matrix of the local frame) and the
     /// relief's tops the last traversal saw: the next one runs only if either changed
     seen: Option<((DMat4, DVec2, f64), ReliefTops)>,
@@ -91,7 +90,7 @@ impl RasterTiles {
         };
 
         Ok(Self {
-            masks: mask::MaskJobs::default(),
+            masks: slots::MaskJobs::default(),
             look,
             kind,
             source: if kind.elevation {
@@ -136,15 +135,15 @@ impl RasterTiles {
         }
     }
 
-    /// Its mask's jobs, queued as its tiles are copied in (`mask::MaskJobs::push`)
-    pub fn masks_mut(&mut self) -> &mut mask::MaskJobs {
+    /// Its mask's jobs, queued as its tiles are copied in (`slots::MaskJobs::push`)
+    pub fn masks_mut(&mut self) -> &mut slots::MaskJobs {
         &mut self.masks
     }
 
     /// Its mask's lists of the frame and what they name, as the backend draws them into its pool
     #[must_use]
-    pub fn masking(&self) -> mask::Masking<'_> {
-        mask::Masking {
+    pub fn masking(&self) -> slots::Masking<'_> {
+        slots::Masking {
             jobs: &self.masks,
             pool: self.pool.image(),
         }

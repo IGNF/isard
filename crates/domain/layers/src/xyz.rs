@@ -11,6 +11,7 @@
 //! - `template`: a tile's URL from its source's template
 //! - `reprojection`: a source in another grid (Lambert-93, longitudes and latitudes, a WMS in its CRS) planned into
 //!   Web Mercator tiles: which source tiles each one draws from, and where its points fall in them
+//! - `mask`: what a raster's mask (polygons) leaves of each tile: kept, left out or cut, with the cut's triangles
 //! - `nitf`: a NITF file's images, each a grid of its own placed by its corners, its tiles made from its blocks
 //!   (`nitf://<file>/<image>/{z}/{x}/{y}`)
 //! - `geoplateforme`: the Géoplateforme's WMTS and WMS layers as templates, its raster basemaps by name
@@ -24,6 +25,7 @@ pub mod basemaps;
 pub mod cog;
 pub mod download;
 pub mod geoplateforme;
+pub mod mask;
 pub mod nitf;
 pub mod reprojection;
 pub mod template;

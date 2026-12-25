@@ -13,14 +13,14 @@
 //!
 //! A source in another grid than Web Mercator (`Grid`: a tile matrix set in Lambert-93, a COG, a NITF image) keeps the
 //! same tiles: each is planned as it is asked (`isard_layers::xyz::reprojection`), its source tiles are downloaded
-//! into a mosaic, and the GPU draws the tile into its slot from it (`isard_scene::raster::mask`).
+//! into a mosaic, and the GPU draws the tile into its slot from it (`isard_graphic_engine::renderer::pages::slots`).
 //!
 //! - `isard_layers::xyz`: the quadtree of the tiles (`source`), their URLs (`template`), their download's timeouts,
 //!   the plan of a tile of another grid (`reprojection`)
 //! - `sources`: the source images of another grid's tiles, kept for the neighbouring tiles
 //! - `file_grid`: a grid read from its file with its first tile (a COG)
 //! - `isard_layers::relief`: the altitudes made ready for the pool, their copy kept on the CPU
-//! - `isard_core::raster::mask`: what a layer's mask leaves of a tile (pure, shared)
+//! - `isard_layers::xyz::mask`: what a layer's mask leaves of a tile (pure, shared)
 //! - `fetch`: one attempt at a tile through the host
 //! - `blank`: a server's answers for no data (white images past an orthophoto's coverage), counted as no tile
 
@@ -36,19 +36,19 @@ pub use isard_layers::relief::{terrain_geoid, terrain_levels};
 
 use crate::host::{Abort, Aborts, DecodedImage, Fetch, TileLoader};
 use blank::Blank;
-use isard_core::raster::TILE;
-use isard_core::raster::mask::{Cover, Mask};
 use isard_graphic_engine::renderer::draping::{Cut, MaskPages, PageMask};
 use isard_graphic_engine::renderer::ground::{Clock, GroundSource, Look};
+use isard_graphic_engine::renderer::pages::slots::Job;
 use isard_graphic_engine::renderer::pages::{Pool, Sample, Tile};
 use isard_graphic_engine::streaming::budgets::LoadingProfile as Loading;
 use isard_layers::relief::altitudes as relief;
+use isard_layers::xyz::mask::{Cover, Mask};
 use isard_layers::xyz::reprojection::{Matrix, Plan, Reprojection, SourceCrs};
 use isard_layers::xyz::{download, template};
 use isard_map::camera::View;
 use isard_map::camera::tiles::TileId;
+use isard_map::ground::pyramid::TILE;
 use isard_rhi::memory::Gpu;
-use isard_scene::raster::mask::Job;
 use isard_scene::raster::{Kind, RasterTiles};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
@@ -749,7 +749,7 @@ impl<C> RasterSource<C> {
     }
 
     /// The slots the mask changed since the last frame, cleared or cut after their copies: the scene's lists of the
-    /// frame (`isard_scene::raster::mask`), drawn into the pool before anything reads it (`Engine::encode_masks`)
+    /// frame (`isard_graphic_engine::renderer::pages::slots`), drawn into the pool before anything reads it (`Engine::encode_masks`)
     pub fn prepare_mask(&mut self, gpu: &dyn isard_rhi::memory::Gpu) {
         let side = self.options.size as u32;
 
@@ -757,7 +757,7 @@ impl<C> RasterSource<C> {
     }
 
     /// Its mask's lists of the frame and what they name
-    pub fn masking(&self) -> isard_scene::raster::mask::Masking<'_> {
+    pub fn masking(&self) -> isard_graphic_engine::renderer::pages::slots::Masking<'_> {
         self.tiles.masking()
     }
 

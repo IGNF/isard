@@ -11,9 +11,8 @@
 use super::template::grid_tile_url;
 use glam::DVec2;
 use isard_geodesy::crs::{Crs, lon_lat, mercator};
+use isard_graphic_engine::renderer::pages::slots::CELLS;
 
-/// Cells of the mesh along each side of a tile
-pub const CELLS: usize = 16;
 /// Points of the mesh along each side of a tile
 const POINTS: usize = CELLS + 1;
 /// How many levels finer than the pixel size across the source level may be, where the grid stretches one axis

@@ -170,7 +170,7 @@ const PARTS: Part[] = [
   {
     id: 'camera',
     label: 'Camera & tiles',
-    sub: 'legacy/crates/core, geodesy',
+    sub: 'crates/domain, geodesy',
     x: 230,
     y: 396,
     w: 170,

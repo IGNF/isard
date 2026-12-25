@@ -664,7 +664,7 @@ impl Gpu for Memory {
             return Err(format!("{count} images of {width} × {height}, past the GPU's"));
         }
 
-        // Colors filtered, and drawn into by the mask (`raster::mask`) and the host's image copies (a render
+        // Colors filtered, and drawn into by the mask (`renderer::pages::slots`) and the host's image copies (a render
         // attachment, as the browser's copies ask); altitudes read with `textureLoad` (R32Float cannot be filtered
         // everywhere); a glyph's distances filtered
         let format = texture_format(array_format);

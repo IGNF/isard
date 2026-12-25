@@ -10,7 +10,6 @@ repository.workspace = true
 description = "isard's engine without a GPU: what both renderers drive, a raster source's host (its requests, its images)"
 
 [dependencies]
-isard-core = { path = "../core" }
 # The clipping volume, the viewsheds and the lines of sight (`visibility`)
 isard-analysis = { path = "../../../crates/domain/analysis" }
 # The geometry made ready for the GPU (`scene`) and the vector tiles' mesh and buildings (`isard-layers`)

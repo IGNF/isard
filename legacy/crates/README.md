@@ -53,7 +53,6 @@ flowchart TB
 | Crate                                   | Package             | In one line                                                                                                                                                                                                                                                                           | Browser            |
 | --------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | [`geodesy`](../../crates/domain/geodesy/)                   | `isard-geodesy`     | the domain computations: the bodies' ellipsoids, ECEF and east-north-up frames, the French geoid, the built-in projections forward and inverse with their convergence and scale factor, attitudes turned to true north; the SDK's built-in CRSs through its module (`bindings/geodesy`) | no                 |
-| [`core`](core/)                         | `isard-core`        | what is left of the former core: what a raster layer's mask leaves of a tile (slice 15)                                                                                                                                                                                               | no                 |
 | [`renderers/wgpu`](renderers/wgpu/)     | `isard-wgpu`        | the engine exported to JavaScript, on wgpu (WebGPU): the ground, the layers, the passes, picking                                                                                                                                                                                      | yes                |
 | [`engine`](engine/)                     | `isard-engine`      | the map without a GPU, which every renderer drives: its camera and how it moves, its layers and their loading within the GPU's and the cache's budgets, the frame prepared in its order, its host behind ports (clock, tasks, network, images; a browser's or a native app's)                 | through wgpu       |
 | [`scene`](scene/)                       | `isard-scene`       | what is left of the former scene (#529): the vector tiles' layer and a raster source's tiles, their draw lists (slice 15)                                                                                                                                                             | no                 |
@@ -183,7 +182,7 @@ loads, not where it is built from.
 
 ```sh
 cargo test                                   # every crate, natively
-cargo test -p isard-core                      # one crate
+cargo test -p isard-layers                   # one crate
 cargo bench -p isard-layers --bench shapes    # benchmarks: a network's pieces, fills (see also its other benches)
 cargo clippy --all-targets -- -D warnings    # as the CI runs it (bun run lint runs the wasm targets too)
 cargo clippy -p isard-wgpu --target wasm32-unknown-unknown -- -D warnings   # the engine

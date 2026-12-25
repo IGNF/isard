@@ -3486,14 +3486,14 @@ fn probe_top() {
     );
 }
 
-/// A raster tile of another grid drawn into its pool's slot by Metal (`isard_scene::raster::mask::Job::Reproject`,
+/// A raster tile of another grid drawn into its pool's slot by Metal (`isard_graphic_engine::renderer::pages::slots::Job::Reproject`,
 /// `Material::RasterReprojection`): a mosaic of 2 × 2 pixels laid over the whole slot by a mesh from its first pixel's
 /// center to its last's, read back: each corner of the slot its pixel's color, the middle the four blended
 #[test]
 fn raster_reprojection() {
     use isard_graphic_engine::renderer::graph::Part;
-    use isard_layers::xyz::reprojection::CELLS;
-    use isard_scene::raster::mask::{Job, MaskJobs, Masking};
+    use isard_graphic_engine::renderer::pages::slots::CELLS;
+    use isard_graphic_engine::renderer::pages::slots::{Job, MaskJobs, Masking};
 
     /// The slot's side, texels
     const SLOT: u32 = 16;

@@ -1086,16 +1086,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "isard-core"
-version = "2.38.1"
-dependencies = [
- "glam",
- "isard-geodesy",
- "isard-graphic-engine",
- "isard-map",
-]
-
-[[package]]
 name = "isard-data"
 version = "2.38.1"
 dependencies = [
@@ -1114,7 +1104,6 @@ dependencies = [
  "glam",
  "image",
  "isard-analysis",
- "isard-core",
  "isard-data",
  "isard-geodesy",
  "isard-graphic-engine",
@@ -1272,7 +1261,6 @@ dependencies = [
  "bytemuck",
  "flate2",
  "glam",
- "isard-core",
  "isard-data",
  "isard-geodesy",
  "isard-graphic-engine",
@@ -1352,7 +1340,6 @@ dependencies = [
  "bytemuck",
  "glam",
  "isard-analysis",
- "isard-core",
  "isard-data",
  "isard-engine",
  "isard-geodesy",

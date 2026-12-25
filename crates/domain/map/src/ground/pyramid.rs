@@ -13,6 +13,8 @@ pub const MAX_LEVEL: u8 = 29;
 /// A raster tile is refined once it covers more than this on screen (CSS pixels): its tiles show between 181 and 362
 /// pixels, 256-pixel images a little enlarged (the former ground's `TILE_PX`)
 pub const RASTER_PIXELS: f64 = 362.0;
+/// Side of a raster tile, pixels
+pub const TILE: i32 = 256;
 
 /// Tile `z/x/y` as a node: its bounding sphere in Mercator (the world 0 to 1, the tree's origin at its corner), its
 /// geometric error (its size over `refine_pixels`, so that the streaming's threshold of one pixel refines it past

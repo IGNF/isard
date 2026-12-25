@@ -28,7 +28,6 @@ const PURE = [
   'isard-widgets',
   'isard-analysis',
   'isard-graphic-engine',
-  'isard-core',
   'isard-scene',
 ];
 /** What they never depend on, but through the features below */

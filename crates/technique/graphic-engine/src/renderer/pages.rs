@@ -9,6 +9,8 @@
 //! Mercator quadtree, its bounds from 0 to 1 across the world (`bounds`); what the tiles hold (imagery, altitudes) is
 //! the source's.
 
+pub mod slots;
+
 use glam::{DVec2, DVec3};
 use isard_rhi::memory::{ArrayFormat, Gpu, Image, TargetFormat};
 use std::collections::VecDeque;

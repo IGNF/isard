@@ -10,9 +10,10 @@
 //! (`resample_values`), as the GPU samples the colors.
 
 use super::archive::{self, Kind, Ranges};
-use super::reprojection::{CELLS, Matrix, Plan, SourceCrs};
+use super::reprojection::{Matrix, Plan, SourceCrs};
 use isard_graphic_engine::formats::bytes::ReadBytes;
 use isard_graphic_engine::formats::tiff::{self, Decoding, SampleFormat, Samples, Tiles};
+use isard_graphic_engine::renderer::pages::slots::CELLS;
 use isard_system::{Fetch, IntoBytes, Priority};
 use std::rc::Rc;
 

@@ -1,6 +1,6 @@
 //! What is drawn into a raster layer's pool's slot once its tile arrived, without the CPU touching its pixels: a tile of
 //! another grid drawn from the mosaic of its source images (`isard_layers::xyz::reprojection`), and the layer's mask
-//! (`isard_core::raster::mask`).
+//! (`isard_layers::xyz::mask`).
 //!
 //! A reprojected tile: the mesh of its plan, each point at its place in the slot and in the mosaic, drawn into the slot
 //! cleared (`Material::RasterReprojection`).
@@ -14,9 +14,9 @@
 //! Done once a tile, before the frame's passes read the pool: a list a slot (`MaskJobs::stages`), each into its slot
 //! (`Masking`), in the order queued (a tile reprojected, then cut).
 
-use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
-use isard_graphic_engine::renderer::graph::Target;
-use isard_graphic_engine::renderer::material::MaskPart;
+use crate::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
+use crate::renderer::graph::Target;
+use crate::renderer::material::MaskPart;
 use isard_rhi::memory::Handle;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Group, Image, TargetFormat};
 use isard_rhi::pipeline::MASK_KEPT;
@@ -49,8 +49,8 @@ pub enum Job {
     },
 }
 
-/// Cells of a reprojected tile's mesh along each side
-const CELLS: usize = isard_layers::xyz::reprojection::CELLS;
+/// Cells of the mesh along each side of a reprojected tile
+pub const CELLS: usize = 16;
 
 /// A reprojected tile's points, each at its place in the slot (clip space, rows from the north) then in the mosaic,
 /// and the indices of its cells' triangles, a cell with a point the source has not left out

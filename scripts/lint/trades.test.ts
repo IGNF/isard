@@ -125,16 +125,10 @@ test("a Rust source's crate paths, its comments left out", () => {
   expect(cratePaths(source)).toEqual(['view', 'city', 'raster']);
 });
 
-test("a crate over the core: the core's modules it imports, its comments left out", () => {
-  const source = ['use isard_core::cartography::vector_tiles;', '// isard_core::city', 'use crate::ground;'].join('\n');
-
-  expect(cratePaths(source, 'isard_core')).toEqual(['cartography']);
-});
-
 test("a crate's dependencies on the others, its tests' and benchmarks' left out", () => {
   const manifest = [
     '[dependencies]',
-    'isard-core = { path = "../core" }',
+    'isard-scene = { path = "../scene" }',
     'isard-geodesy = { path = "../../../crates/domain/geodesy" }',
     'lidar = { package = "isard-lidar", path = "../lidar" }',
     'serde_json = "1"',
@@ -144,7 +138,7 @@ test("a crate's dependencies on the others, its tests' and benchmarks' left out"
     'isard-tools = { path = "../tools" }',
   ].join('\n');
 
-  expect(crateDependencies(manifest)).toEqual(['core', 'geodesy', 'lidar', 'tiles3d']);
+  expect(crateDependencies(manifest)).toEqual(['scene', 'geodesy', 'lidar', 'tiles3d']);
 });
 
 test('a malformed table names its faulty field', () => {

@@ -7,7 +7,7 @@ can take it. A draft: its open questions are at the end ([#538](https://github.c
 ## Why
 
 isard prepares a scene without a GPU: its layers' tiles loaded and selected, their meshes built, their styles and
-labels placed, the frame's passes ordered (`isard-engine`, `isard-scene`, `isard-core`). Drawing it is the backend's:
+labels placed, the frame's passes ordered (`isard-engine`, `isard-scene`, `isard-map`). Drawing it is the backend's:
 today wgpu (WebGPU, Vulkan, DirectX 12, Metal through wgpu) and Metal without wgpu. Both draw the
 same lists from the same WGSL, their pictures compared pixel for pixel (0.00 to 0.02 % apart on the native tests).
 
@@ -22,7 +22,7 @@ scene (or raw WebGPU or WebGL) drawn inside isard's frame, at its place among th
 scene drawn by someone else's engine.
 
 **What can be tried today.** Nothing of this contract is exported to JavaScript yet, and neither level has a JS API:
-it is Rust (`isard-core`, `isard-scene`, `isard-engine`). To see the lists a host would get, without a GPU:
+it is Rust (`isard-map`, `isard-scene`, `isard-engine`). To see the lists a host would get, without a GPU:
 `cargo run --release -p isard-tools -- draws` (the scene's draw lists and the frame's walk) and `-- tiles` (the tiles
 a camera chooses); to see a second host drawing them, the native app on Metal
 (`cargo run --release -p isard-native -- --backend metal`).
