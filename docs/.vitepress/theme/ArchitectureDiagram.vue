@@ -217,10 +217,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'The 3D Tiles tree and the COPC octree traversed each frame: what is drawn, what is wanted by priority, what is dropped over the budgets.',
-    files: [
-      'crates/domain/layers/src/city/tiles3d/',
-      'crates/domain/layers/src/lidar/layer.rs',
-    ],
+    files: ['crates/domain/layers/src/city/tiles3d/', 'crates/domain/layers/src/lidar/layer.rs'],
   },
   {
     id: 'labels',
