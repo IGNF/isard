@@ -24,7 +24,6 @@ use crate::layer::Layer;
 use crate::render::Shared;
 use crate::render::layers::raster::SourceCaps;
 use crate::render::layers::raster::{RasterOptions, RasterPass, RasterSource};
-use crate::render::passes::backdrop::Backdrop;
 use crate::render::shared::grid::Grid;
 use crate::render::shared::view::ViewBinding;
 use glam::DVec2;
@@ -148,7 +147,7 @@ pub struct Engine {
     /// Clears the frame's stencil (`FramePass`)
     stencil_clear: wgpu::RenderPipeline,
     /// Space behind the globe, the plane's sky, the globe's sphere and its caps
-    backdrop: Backdrop,
+    backdrop: isard_layers::backdrop::Backdrop,
     /// The frame's view as the ground and the layers read it
     view_binding: ViewBinding,
     /// The page's effects over the frame (`addEffect`)
@@ -231,7 +230,7 @@ impl Engine {
                 ..isard_engine::map::Map::default()
             },
             raster_pass: RasterPass::new(&shared),
-            backdrop: Backdrop::new(&shared, grid.scene()),
+            backdrop: isard_layers::backdrop::Backdrop::new(&shared.memory, grid.scene()),
             grid,
             stencil_clear: crate::render::stencil_clear(&gpu.device, target),
             effects: crate::render::passes::effects::Effects::new(&shared.memory),
@@ -692,7 +691,7 @@ impl Engine {
             },
         );
 
-        layer.set_caps(&self.shared.memory);
+        layer.set_caps(&self.shared.memory, self.grid.scene());
         // The orthophotos' edges read by the decoding workers (`raster::blank`)
         #[cfg(target_arch = "wasm32")]
         layer.set_decoders(self.loader.clone());
@@ -703,11 +702,11 @@ impl Engine {
     /// caps, its tiles and caps kept until replaced
     #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = setRasterSource))]
     pub fn set_raster_source(&mut self, id: u32, url: String, time: Option<String>) {
-        let shared = self.shared.clone();
+        let (shared, tiles) = (self.shared.clone(), self.grid.scene());
 
         if let Some(layer) = self.raster_mut(id) {
             layer.set_source(url_at_time(url, time));
-            layer.set_caps(&shared.memory);
+            layer.set_caps(&shared.memory, tiles);
         }
     }
 }

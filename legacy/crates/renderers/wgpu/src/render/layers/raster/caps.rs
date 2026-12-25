@@ -1,12 +1,14 @@
 //! The polar caps of a raster layer: past Web Mercator's last latitude (85.05°), where no tile reaches, each pole's
 //! image an azimuthal view of the pole drawn from the layer's grid (longitudes and latitudes, a polar grid), laid on a
-//! disc of the globe (`backdrop::globe`, `caps.wgsl`). The engine plans each pole from the layer's grid and fetches the
+//! disc of the globe (`isard_graphic_engine::renderer::polar_caps`). The engine plans each pole from the layer's grid and fetches the
 //! mosaic of its source images (`isard_engine::raster::Grid::cap`); the GPU draws the pole from it as it draws a
 //! reprojected tile (`isard_scene::raster::mask::Job::Reproject`).
 //! Asked for once the globe shows, kept in a target of two layers (the north, the south).
 
 use crate::host::{Abort, Aborts, Image, Mosaic};
 use isard_engine::raster::Grid;
+use isard_graphic_engine::renderer::ground;
+use isard_graphic_engine::renderer::polar_caps::PolarCaps;
 use isard_rhi::memory::{Gpu, TargetFormat};
 use isard_rhi::wgpu::memory::Memory;
 use isard_scene::raster::mask::{Job, MaskJobs, Masking};
@@ -19,64 +21,19 @@ pub const CAP_PX: u32 = 1024;
 /// A pole's mosaic arrived, not drawn yet
 type Inbox = Rc<RefCell<Vec<(u32, Mosaic<Image>)>>>;
 
-/// The style of a layer's caps, as `caps.wgsl` reads it: opacity, saturation
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct CapUniforms {
-    style: [f32; 4],
-}
-
-/// The layout of a layer's caps' group (1 in `caps.wgsl`): its style, its images, their sampler
-pub fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("caps"),
-        entries: &[
-            wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            },
-            wgpu::BindGroupLayoutEntry {
-                binding: 1,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                    view_dimension: wgpu::TextureViewDimension::D2Array,
-                    multisampled: false,
-                },
-                count: None,
-            },
-            wgpu::BindGroupLayoutEntry {
-                binding: 2,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                count: None,
-            },
-        ],
-    })
-}
-
 /// A raster layer's polar caps: their grid and source, their images, what arrived
 pub struct Caps {
     /// The layer's grid, which plans them
     grid: Rc<Grid>,
     /// The layer's URL template, their source tiles'
     url: String,
-    /// Both poles' images, its layers the north and the south, drawn by the GPU
-    image: isard_rhi::memory::Image,
+    /// The poles' images, drawn by the GPU, and their draws over the globe
+    pub drawn: PolarCaps,
     /// The poles drawn this frame from their mosaics, before the globe reads them
     jobs: MaskJobs,
-    uniforms: wgpu::Buffer,
-    /// Its style and images, as `caps.wgsl` binds them (group 1)
-    pub group: wgpu::BindGroup,
-    /// Both asked for (once the globe shows), and which are in the texture
+    /// Both asked for (once the globe shows), and which are in the images
     asked: bool,
-    pub ready: [bool; 2],
+    ready: [bool; 2],
     abort: Option<Abort>,
     inbox: Inbox,
     /// Copied this frame: closed once it is submitted (`release`)
@@ -84,57 +41,20 @@ pub struct Caps {
 }
 
 impl Caps {
-    /// The caps of a source at `url` in `grid`, none asked for yet
+    /// The caps of a source at `url` in `grid`, drawn as instances of the ground's grid `tiles`, none asked for
+    /// yet
     ///
     /// # Errors
     ///
     /// When the GPU makes no target of `CAP_PX` a side
-    pub fn new(memory: &Memory, grid: Rc<Grid>, url: String) -> Result<Self, String> {
-        let device = memory.device();
-        let image = memory.target_layers(TargetFormat::Colors, (CAP_PX, CAP_PX), 2, false)?;
-        let view = memory
-            .objects()
-            .view(image.object())
-            .cloned()
-            .ok_or("the caps' target has no view")?;
-        let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("caps"),
-            size: size_of::<CapUniforms>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("caps"),
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("caps"),
-            layout: &layout(device),
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: uniforms.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-            ],
-        });
+    pub fn new(memory: &Memory, tiles: Rc<ground::Grid>, (grid, url): (Rc<Grid>, String)) -> Result<Self, String> {
+        let images = memory.target_layers(TargetFormat::Colors, (CAP_PX, CAP_PX), 2, false)?;
 
         Ok(Self {
             grid,
             url,
-            image,
+            drawn: PolarCaps::new(memory, tiles, images),
             jobs: MaskJobs::default(),
-            uniforms,
-            group,
             asked: false,
             ready: [false; 2],
             abort: None,
@@ -153,9 +73,9 @@ impl Caps {
         self.asked = false;
     }
 
-    /// Asks for both caps once the globe shows (`globe`: its factor), queues the drawing of those arrived, writes the
-    /// layer's style; `redraw` asked for as each arrives
-    pub fn prepare(&mut self, memory: &Memory, globe: f64, style: [f32; 2], redraw: &Rc<dyn Fn()>) {
+    /// Asks for both caps once the globe shows (`globe`: its factor), queues the drawing of those arrived, lists
+    /// the poles there with the layer's `look` (its opacity, its saturation); `redraw` asked for as each arrives
+    pub fn prepare(&mut self, memory: &Memory, globe: f64, look: (f32, f32), redraw: &Rc<dyn Fn()>) {
         if globe > 0.0 && !self.asked {
             self.request(redraw);
         }
@@ -173,17 +93,13 @@ impl Caps {
         }
         self.jobs.prepare(memory, CAP_PX);
 
-        let queue = memory.queue();
+        self.drawn.prepare(memory, look, self.ready);
+    }
 
-        let [opacity, saturation] = style;
-
-        queue.write_buffer(
-            &self.uniforms,
-            0,
-            bytemuck::bytes_of(&CapUniforms {
-                style: [opacity, saturation, 0.0, 0.0],
-            }),
-        );
+    /// Whether a pole's image is there
+    #[must_use]
+    pub fn shows(&self) -> bool {
+        self.ready.contains(&true)
     }
 
     /// The poles to draw this frame, as the frame draws a pool's slots (`isard_scene::raster::mask`)
@@ -191,7 +107,7 @@ impl Caps {
     pub fn drawing(&self) -> Masking<'_> {
         Masking {
             jobs: &self.jobs,
-            pool: &self.image,
+            pool: self.drawn.images(),
         }
     }
 
