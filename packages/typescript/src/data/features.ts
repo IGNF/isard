@@ -8,7 +8,7 @@
  * restyling, recoloring by values or filtering never touches the geometry.
  */
 
-import { type ApplicationCrs, type Crs, type CrsLike, getCrs, isGeographic } from '../geodesy/geodesy.api.ts';
+import type { ApplicationCrs, Crs, CrsLike } from '../geodesy/geodesy.api.ts';
 import { prepareGeodesy } from '../geodesy/module.ts';
 import { crsOfWkt } from '../geodesy/wkt.ts';
 import { Layer } from '../layers/layers.ts';
@@ -38,7 +38,7 @@ import type { FeatureLayerStyle } from './features.api.ts';
 import type { FeatureFile } from './files.api.ts';
 import type { FeatureFileRead } from './files.ts';
 import { type GeoArrowTable, geoArrowColumns, isGeoArrowTable } from './geoarrow.ts';
-import { crsOf, reproject } from './reproject.ts';
+import { crsOf, projectedCrs, reproject } from './reproject.ts';
 
 export type { Feature, FeatureCollection, FeatureData, GeoArrowTable, Geometry, Position, Properties };
 
@@ -93,9 +93,7 @@ export const sourceOf = <P>(
   if (Array.isArray(data)) return { features: data, crs: undefined };
   if (data.type !== 'FeatureCollection') return { features: [data], crs: undefined };
 
-  const name = crsOf(data);
-
-  return { features: data.features, crs: name === undefined || isGeographic(name) ? undefined : getCrs(name) };
+  return { features: data.features, crs: projectedCrs(crsOf(data)) };
 };
 
 /** Whether data is a file to read (`{ url | bytes | parts, format }`) */
@@ -123,7 +121,7 @@ const noFeatures = <P>(kind: GeometryKind): FeatureColumns<P> => {
 /** The CRS of a file's positions: the one given, else its `.prj`'s (its axes honoured: the IGN's ADMIN EXPRESS in
  * EPSG:4326 writes its shapes latitude first), else the one it names; undefined for longitudes and latitudes */
 const fileCrs = (given: CrsLike | undefined, read: FeatureFileRead): Crs | ApplicationCrs | undefined => {
-  if (given !== undefined) return typeof given === 'string' && isGeographic(given) ? undefined : getCrs(given);
+  if (given !== undefined) return projectedCrs(given);
   if (read.prj !== undefined) {
     const crs = crsOfWkt(read.prj, { axisOrder: true });
 
@@ -131,10 +129,10 @@ const fileCrs = (given: CrsLike | undefined, read: FeatureFileRead): Crs | Appli
       throw new Error("isard: a Shapefile's .prj names a CRS isard does not make: registerCrs it, then { crs }");
     }
 
-    return typeof crs === 'string' && isGeographic(crs) ? undefined : getCrs(crs);
+    return projectedCrs(crs);
   }
 
-  return read.crs === undefined || isGeographic(read.crs) ? undefined : getCrs(read.crs);
+  return projectedCrs(read.crs);
 };
 
 /** Features read by the features module, as a layer of their kind keeps them: their positions into Mercator, from

@@ -1,6 +1,6 @@
 /** The shared helpers of the page and the workers: Web Mercator, the cache of the most recently used entries */
 import { describe, expect, test } from 'bun:test';
-import { fromMercator, latitude, mercatorX, mercatorY, toMercator } from '../../src/util/geo.ts';
+import { latitude, longitude, mercatorX, mercatorY, toMercator } from '../../src/util/geo.ts';
 import { Lru } from '../../src/util/lru.ts';
 
 describe('Web Mercator', () => {
@@ -12,7 +12,8 @@ describe('Web Mercator', () => {
     expect(mercatorY(90)).toBeCloseTo(0, 12);
     expect(mercatorY(-90)).toBeCloseTo(1, 12);
 
-    const [lon, lat] = fromMercator(toMercator([2.35, 48.85]));
+    const [x, y] = toMercator([2.35, 48.85]);
+    const [lon, lat] = [longitude(x), latitude(y)];
 
     expect(lon).toBeCloseTo(2.35, 12);
     expect(lat).toBeCloseTo(48.85, 12);

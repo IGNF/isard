@@ -318,7 +318,9 @@ export const BUDGETS = {
   //       `weezl`, `xyz::cog`'s grid, colors and values, `archive::geopackage`), the page's and the workers'
   //       TypeScript readers gone (`tiff.ts`, `cog.ts`, `cogloader.ts`, `geopackage-tiles.ts`): 182.8 KB measured
   //       (bytes accepted)                                                                                 +51.6
-  'isard_archives_bg.wasm': 192.0,
+  // 203.6 a GeoPackage's contents, CRSs and features read there (slice 27.8), the page's TypeScript SQLite and WKB
+  //       readers gone: 193.9 KB measured (bytes accepted)                                               +11.1
+  'isard_archives_bg.wasm': 203.6,
   /** The NITF module (bindings/nitf: the images of a NITF file as raster layers and their tiles made from its blocks
    * by `isard-layers::xyz::nitf`), loaded by the page or a basemap worker with the first NITF file */
   // 110.6 set with the module (slice 13.6): 105.3 KB measured (`graphic-engine`'s `formats::nitf` with `zune-jpeg`

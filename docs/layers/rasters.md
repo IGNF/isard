@@ -150,8 +150,6 @@ are ungzipped. A server ignoring ranges has the whole file read once.
 `map.addMbtiles({ url, kind, style, opacity, size, attribution })` reads the `metadata` table first. `format: pbf` gives
 vector tiles, read in the map's workers (`mbtiles://` style sources) and drawn with `style`, or by default `basicStyle`
 of the layers in its `json` metadata; other formats give a raster layer. Its `attribution` is credited, as text.
-`SqliteFile` (`schema()`, `records(table)`, `first(table, columns, values)`) and `mbtiles(url)` are exported for other
-uses.
 
 ## GeoPackage
 
@@ -182,7 +180,7 @@ one SQLite file. isard reads it in place, as an [MBTiles](#mbtiles) file: only t
   its geometry column's blobs (a `GP` header, then WKB with Z and M) and its other columns as properties, reprojected
   from the table's CRS.
 - **CRS**: an EPSG code of `gpkg_spatial_ref_sys` that isard has built in, else its WKT definition.
-- **Reading more**: `openGeoPackage(url)` also gives `contents()` and `crs(srsId)`. `parseWkb` and `parseGeoPackageGeometry` read geometry blobs.
+- **Reading more**: `openGeoPackage(url)` also gives `contents()` and `crs(srsId)`.
 - **Not read yet**: elevation tiles (the 2D gridded coverage extension).
 
 ## NITF, CADRG and CIB

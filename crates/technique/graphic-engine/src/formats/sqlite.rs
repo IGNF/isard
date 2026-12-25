@@ -17,6 +17,14 @@ use std::rc::Rc;
 /// a session over a large file
 const CACHED_PAGES: usize = 512;
 
+/// A table read whole asks for its next pages together: at most this many in a request (1 MB of 4 KB pages, half of the
+/// pages kept)
+const READ_AHEAD_PAGES: u32 = 256;
+
+/// Pages of something else between two pages of a table (its rows' overflow pages, an index written with it) read
+/// with them rather than by a request each side
+const READ_THROUGH_PAGES: u32 = 8;
+
 /// B-tree page types
 const INTERIOR_INDEX: u8 = 2;
 const INTERIOR_TABLE: u8 = 5;
@@ -224,7 +232,7 @@ impl SqliteFile {
     }
 
     /// Pages `first` to `first + count - 1` read in one request and kept: the overflow pages of a long payload, which
-    /// `SQLite` writes one after the other (the chain is still followed page by page)
+    /// `SQLite` writes one after the other (the chain is still followed page by page), or a table's next pages
     async fn prefetch<R: ReadBytes>(&self, read: &R, first: u32, count: u32) -> Result<(), String> {
         if count < 2 || self.pages.borrow().pages.contains_key(&first) {
             return Ok(());
@@ -301,6 +309,8 @@ impl SqliteFile {
         let mut stack = vec![root];
 
         while let Some(n) = stack.pop() {
+            self.prefetch(read, n, pages_ahead(n, &stack)).await?;
+
             let page = self.page(read, n).await?;
             let cells = cells(&page, n);
 
@@ -517,8 +527,8 @@ impl SqliteFile {
         Ok(found.map(|e| e.root_page))
     }
 
-    /// The first row of `table` whose `columns` hold `values`, by column name: through an index starting with them,
-    /// else by reading the table; None if none does
+    /// The first row of `table` whose `columns` hold `values`, by column name: by its id when the column holds it,
+    /// through an index starting with them, else by reading the table; None if none does
     ///
     /// # Errors
     ///
@@ -533,6 +543,13 @@ impl SqliteFile {
         let Some(found) = self.table(read, table).await? else {
             return Ok(None);
         };
+
+        // The row's id itself: its row straight away
+        if let ([column], [SqlValue::Integer(rowid)], Some(alias)) = (columns, values, found.rowid_alias)
+            && found.names[alias].eq_ignore_ascii_case(column)
+        {
+            return Ok(self.row(read, found.root, *rowid).await?.map(|row| found.named(row)));
+        }
 
         if let Some(index) = self.index(read, table, columns).await? {
             let Some(SqlValue::Integer(rowid)) = self
@@ -556,6 +573,25 @@ impl SqliteFile {
             })
         }))
     }
+}
+
+/// How many pages from page `n` on to read in one request, for the pages of `stack` read after it (the next on top):
+/// as far as they follow it closely in the file
+fn pages_ahead(n: u32, stack: &[u32]) -> u32 {
+    let last = stack
+        .iter()
+        .rev()
+        .scan(n, |last, &next| {
+            let close = next > *last && next - *last <= READ_THROUGH_PAGES && next - n < READ_AHEAD_PAGES;
+
+            close.then(|| {
+                *last = next;
+                next
+            })
+        })
+        .last();
+
+    last.map_or(1, |last| last - n + 1)
 }
 
 /// A big-endian `u32` at `at`, 0 past the bytes
@@ -805,6 +841,18 @@ mod tests {
                 SqlValue::Blob(vec![9]),
             ]
         );
+    }
+
+    #[test]
+    fn pages_that_follow_closely_are_read_together() {
+        // The next page on top: 11, 12, then 15 (13 and 14 read through), then one far away
+        assert_eq!(pages_ahead(10, &[400, 15, 12, 11]), 6);
+        assert_eq!(pages_ahead(10, &[9]), 1);
+        assert_eq!(pages_ahead(10, &[]), 1);
+        // No further than a request holds
+        let long: Vec<u32> = (11..2000).rev().collect();
+
+        assert_eq!(pages_ahead(10, &long), READ_AHEAD_PAGES);
     }
 
     #[test]

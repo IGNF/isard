@@ -1336,6 +1336,10 @@ impl Engine {
         encode: &Encode,
     ) {
         let mut stencil = StencilUse::default();
+        // One sample a pixel, its depth packed in a color, as its materials' pipelines (`Pass::Depth`)
+        let clear = self.depth_stencil_clear.get_or_init(|| {
+            crate::render::stencil_clear(&self.gpu.device, (isard_rhi::wgpu::memory::SCENE_DEPTH_FORMAT, 1))
+        });
 
         for part in &drawn.parts {
             for &isard_graphic_engine::renderer::graph::Listed { list, resources, .. } in &part.lists {
@@ -1347,7 +1351,7 @@ impl Engine {
                     let into = crate::render::draw::Encoder {
                         pass: &mut *pass,
                         stencil: &mut stencil,
-                        clear: None,
+                        clear: Some(clear),
                         size: encode.size,
                     };
 

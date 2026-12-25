@@ -2277,7 +2277,6 @@
         "format?": "((time: Date) => string) | undefined",
         "times?": "(Date | number)[] | undefined"
       },
-      "ReadBytes": "type = (offset: number, length: number) => Promise<Uint8Array>",
       "RoofMode": "type = 'data' | 'generated' | 'flat'",
       "Route": {
         "": "interface",
@@ -2301,14 +2300,6 @@
         "": "interface",
         "forget": "(item: InScene) => void",
         "requestRender": "() => void"
-      },
-      "SchemaEntry": {
-        "": "interface",
-        "name": "string",
-        "rootPage": "number",
-        "sql": "string",
-        "table": "string",
-        "type": "'table' | 'index' | 'view' | 'trigger'"
       },
       "SearchControl": {
         "": "class",
@@ -2419,26 +2410,6 @@
         "width": "number",
         "x": "number",
         "y": "number"
-      },
-      "SqlRow": {
-        "": "interface",
-        "rowid": "number",
-        "values": "SqlValue[]"
-      },
-      "SqlValue": "type = null | number | string | Uint8Array",
-      "SqliteFile": {
-        "": "class",
-        "find": "(root: number, prefix: readonly SqlValue[]) => Promise<SqlValue[] | undefined>",
-        "first": "(name: string, columns: readonly string[], values: readonly SqlValue[]) => Promise<Record<string, SqlValue> | undefined>",
-        "index": "(table: string, columns: readonly string[]) => Promise<number | undefined>",
-        "records": "(name: string) => AsyncGenerator<Record<string, SqlValue>>",
-        "row": "(root: number, rowid: number) => Promise<SqlRow | undefined>",
-        "rows": "(root: number) => AsyncGenerator<SqlRow>",
-        "schema": "() => Promise<SchemaEntry[]>",
-        "static fromBlob": "(blob: Blob) => SqliteFile",
-        "static fromUrl": "(url: string) => SqliteFile",
-        "static new": "new (read: ReadBytes): SqliteFile",
-        "table": "(name: string) => Promise<{ root: number; names: string[]; rowidAlias: number; } | undefined>"
       },
       "Stops": "type = [ zoom: number, value: number ][]",
       "StreetWindLayer": {
@@ -3169,7 +3140,6 @@
       "flightLevel": "const: (level: number) => number",
       "fromMgrs": "const: (text: string) => MgrsPosition",
       "fromUtm": "const: (utm: Utm) => LonLat",
-      "geoPackageOf": "const: (file: SqliteFile) => GeoPackage",
       "geoplateformeElevations": "const: (lonLat: ArrayLike<number>, options?: { signal?: AbortSignal; }) => Promise<Float64Array>",
       "geoplateformeGeocode": "const: (text: string, options?: { count?: number; signal?: AbortSignal; }) => Promise<GeocodedPlace[]>",
       "geoplateformeIsochrone": "const: (point: [ lon: number, lat: number ], value: number, options?: { profile?: TravelProfile; cost?: IsochroneCost; direction?: IsochroneDirection; signal?: AbortSignal; }) => Promise<Isochrone | undefined>",
@@ -3200,10 +3170,8 @@
       "panoramaxSequence": "const: (sequence: string, options?: PanoramaxSequenceOptions) => Promise<PanoramaxPicture[]>",
       "panoramaxStyle": "const: (api?: string) => string",
       "parseColor": "const: (color: string) => [ r: number, g: number, b: number, a: number ]",
-      "parseGeoPackageGeometry": "const: (blob: Uint8Array) => Geometry | null",
       "parseKlv": "const: (data: ArrayBuffer | Uint8Array) => KlvFrame[]",
       "parseTileMatrixSet": "const: (json: string) => Promise<TileMatrixSet>",
-      "parseWkb": "const: (bytes: Uint8Array, from?: number) => Geometry",
       "parseWmtsCapabilities": "const: (xml: string) => Promise<WmtsCapabilities>",
       "parseWmtsGrid": "const: (xml: string, layer: string, options?: { matrixSet?: string | undefined; }) => Promise<TileMatrixSet>",
       "photoModel": "const: (image: Uint8Array, shape: Partial<PhotoShape>) => Uint8Array<ArrayBuffer>",

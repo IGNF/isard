@@ -28,9 +28,7 @@ const giveRules = (bindings: Bindings | (Bindings & RulesTaker)): void => {
 export const moduleBeside = (bindings: Bindings | (Bindings & RulesTaker)) => {
   let loaded: Promise<void> | undefined;
 
-  const load = (url: string): Promise<void> => {
-    const beside = vectorTilesModule.url;
-
+  const load = (url: string, beside: string | undefined): Promise<void> => {
     if (!beside) return Promise.reject(new Error(`isard: ${url}: no ${bindings.file} to read it`));
 
     loaded ??= bindings
@@ -51,11 +49,12 @@ export const moduleBeside = (bindings: Bindings | (Bindings & RulesTaker)) => {
         () => undefined,
       );
     },
-    /** A call of the module, loaded first for the file at `url`; after a trap (a bug of the module, not of the file:
+    /** A call of the module, loaded first for the file at `url`, from beside the vector tiles module (or the file at
+     * `beside`, for a call that needs no map); after a trap (a bug of the module, not of the file:
      * its memory in no known state) its instance is made again with a fresh memory, as the vector tiles module's
      * (`recoverFromTrap`) */
-    call: async <T>(url: string, call: () => Promise<T>): Promise<T> => {
-      await load(url);
+    call: async <T>(url: string, call: () => Promise<T>, beside = vectorTilesModule.url): Promise<T> => {
+      await load(url, beside);
       try {
         return await call();
       } catch (error) {

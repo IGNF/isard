@@ -977,6 +977,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   exports `colladaImages` and `decodeCollada` become `runColladaTask` (internal). A model layer's task is now named
   by its file's format (`glb`, `collada`, `ifc`, `ModelFormat::name`) and its input is the file's URL: the worker
   picks the module from the name, and `readModelInput` is gone.
+- `openGeoPackage` reads a file with the archives module, the Rust reader of `map.addGeoPackage` and of MBTiles files:
+  the second SQLite and WKB readers, in TypeScript, are gone. A table the file does not have is an error (it was an
+  empty collection), and past 64 MB a file on a server that ignores range requests is an error, as for its tiles. A
+  table's pages are asked for together, up to 1 MB a request, rather than one by one: 61 requests instead of 7,521 for
+  a file of 30 MB. The readers' own exports are removed: `SqliteFile`,
+  `geoPackageOf`, `parseWkb`, `parseGeoPackageGeometry` and the types `ReadBytes`, `SchemaEntry`, `SqlRow`, `SqlValue`
+  (isard draws data, it is not a SQLite library: `openGeoPackage(url).contents()` and `.features(table)` stay).
 
 ### Added
 
@@ -1720,6 +1727,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A label's glyph packed at the top or left edge of the glyph atlas had its border smeared outwards (the sampler
   clamped at the edge read the glyph's own texels instead of the blank around it), thickening its halo by up to half
   a texel: the atlas keeps a blank row and column along those edges, as between its glyphs
+- Two 3D Tiles layers on the same map draw again (the `swipe-mesh` example): the second one's tiles in the scene's depth
+  needed the stencil the first had marked cleared, in a pass that could not clear it, and the engine stopped at the
+  first frame showing both (`RuntimeError: unreachable`, then a black page).
 
 ### Removed
 
