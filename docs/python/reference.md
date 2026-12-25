@@ -4,7 +4,7 @@
 
 The `isard-map` package (2.38.1): what it defines itself. Every other method of isard's map and of the objects it gives is called as [the whole API](./api) says, by its name in snake_case.
 
-## `Map(center=(2.35, 46.6), zoom=5, pitch=0, bearing=0, min_zoom=unset, max_zoom=unset, max_pitch=unset, background=unset, orthographic=unset, sky=unset, atmosphere=unset, loading=unset, collisions=unset, terrain=unset, time=unset, sun=unset, body=unset, projection=unset, basemap=unset, hillshade=unset, quality=unset, target_frame_rate=unset, memory=unset, antialias=unset, interactive=unset, gestures=unset, aria_label=unset, preset=unset, assets_url=unset, webgpu_wasm_url=unset, points_wasm_url=unset, tiles3d_wasm_url=unset, vector_tiles_wasm_url=unset, grid_wasm_url=unset, basemap_worker_url=unset, basemap_tile_size=unset, glyphs=unset, workers=unset, worker_url=unset, attribution_control=unset, layers=unset, controls=unset, height='500px', **more)`
+## `Map(center=(2.35, 46.6), zoom=5, pitch=0, bearing=0, min_zoom=unset, max_zoom=unset, max_pitch=unset, background=unset, orthographic=unset, sky=unset, atmosphere=unset, loading=unset, collisions=unset, projection=unset, terrain=unset, time=unset, sun=unset, body=unset, basemap=unset, hillshade=unset, quality=unset, target_frame_rate=unset, memory=unset, antialias=unset, interactive=unset, gestures=unset, aria_label=unset, preset=unset, assets_url=unset, webgpu_wasm_url=unset, points_wasm_url=unset, tiles3d_wasm_url=unset, vector_tiles_wasm_url=unset, grid_wasm_url=unset, basemap_worker_url=unset, basemap_tile_size=unset, glyphs=unset, workers=unset, worker_url=unset, attribution_control=unset, layers=unset, controls=unset, height='500px', **more)`
 
 The map made with the options of `GeoMap.create` (its camera, its settings, what is set at creation only),
 all of France when no camera is given; `height`: the map's in the notebook (CSS); `more`: another
@@ -28,6 +28,8 @@ atmosphere: Sky over the plane, seen when the camera is tilted towards the horiz
 loading: How tiles load and show (`LoadingMode`, default 'immediate')
 collisions: What the camera does not go through (`Collisions`), the defaults for what is left out: the relief,
     2 m above it (`{}`)
+projection: The globe, Web Mercator's plane (`'mercator'`) or a projected CRS's (`'EPSG:2154'`…), default
+    'globe'
 terrain: Relief under the basemap: true for the body's terrain model (on the Earth the worldwide Terrain
     Tiles, NASA's on the Moon and Mars), one of the Earth's models by name (`'ign'`: France, RGE ALTI), its
     options, or false (undefined) for none; on another body, its options with a `url`. Network layers are
@@ -42,7 +44,6 @@ sun: The sun casting shadows: the buildings, trees, models, 3D Tiles and the rel
     view's center, fading out away from it, and cost two more depth passes of the solid scene each frame.
     Undefined removes them
 body: The body the map is drawn on (default 'earth'); set at creation
-projection: Default 'globe'
 basemap: The basemap (default 'osm-positron'; 'none' off the Earth)
 hillshade: Opacity of the IGN hillshade over the basemap (France, Géoplateforme), 0 for none (default 0)
 quality: What the map draws less of on a device that cannot keep up (`set_quality`): `'high'` (the default)
@@ -667,6 +668,10 @@ How tiles load and show (`LoadingMode`, default 'immediate')
 What the camera does not go through (`Collisions`), the defaults for what is left out: the relief, 2 m
 above it (`{}`)
 
+### `set_projection(projection)`
+
+The globe, Web Mercator's plane (`'mercator'`) or a projected CRS's (`'EPSG:2154'`…), default 'globe'
+
 ### `get_camera(then=None)`
 
 The camera as set or moved: center (degrees), zoom, pitch and bearing (degrees); while the collisions hold
@@ -764,6 +769,13 @@ looking down at it after a frame and read back a frame or two later, the answer 
 again every 250 ms at most (ask again on the next `render` event): as a handle (`then=` gives it as
 plain data)
 
+### `pick_surface(point, then=None)`
+
+What is drawn under a screen point (CSS pixels), on the relief or standing on it (a roof, a wall, a mesh):
+its position and its height above the relief, in metres; undefined where nothing was drawn. Read from
+the last copy of the scene's depth (taken once the camera stops, a pixel every 4 CSS pixels): at once,
+without waiting for the GPU: as a handle (`then=` gives it as plain data)
+
 ### `read_grids(source, options=None, then=None)`
 
 The grids of a GRIB2 or classic NetCDF file (its URL, or its bytes): a weather or ocean model's fields on
@@ -786,6 +798,19 @@ The wind at a place and a time (east and north, m/s) from a model's fields (`win
 its hours, the mix of the two; undefined outside the fields or where they have none. The wind far away
 of a city's streets (`StreetWindLayer.setWind`), as a clock runs: as a handle (`then=` gives it as
 plain data)
+
+### `get_quality(then=None)`
+
+The map's quality: `'high'`, `'medium'` or `'low'` (as `GeoMapOptions.quality` says; `'auto'` the level it
+stepped down to): as a handle (`then=` gives it as plain data)
+
+### `set_quality(quality)`
+
+Sets the map's quality (`GeoMapOptions.quality`); `'auto'` starts again from `'high'`
+
+### `set_target_frame_rate(rate)`
+
+The frames a second the map draws at most (`GeoMapOptions.targetFrameRate`); undefined: the display's rate
 
 ### `set_terrain(terrain)`
 

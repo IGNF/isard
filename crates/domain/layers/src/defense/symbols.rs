@@ -3,13 +3,16 @@
 //!
 //! A symbol is put together from parts, as milsymbol does (the free reference these symbols are checked against):
 //! its frame by affiliation and dimension, its icon, its modifiers (echelon, headquarters' staff, task force, feint,
-//! mobility) and its affiliation's letter (an exercise's `X`). The parts are data (`tables`, written from milsymbol
-//! by `scripts/dev/military-symbols.ts`); this module chooses them from the code, lays them out and `raster` fills
-//! and strokes them. What is drawn and what is not yet: the crate's `README.md`.
+//! mobility) and its affiliation's letter (an exercise's `X`), then its fields written around the frame
+//! (`amplifiers`). The parts are data (`tables`, written from milsymbol by `scripts/dev/military-symbols.ts`); this
+//! module chooses them from the code, lays them out and `raster` fills and strokes them. What is drawn and what is
+//! not yet: the crate's `README.md`.
 
+mod amplifiers;
 mod raster;
 mod tables;
 
+use amplifiers::{Dimension, Fields, Kind};
 use tables::{Modifier, NONE, Outline, Part, Row, Shape, Tables};
 
 use std::collections::HashMap;
@@ -20,13 +23,13 @@ pub use super::symbol_images::SymbolImage;
 use super::symbol_images::SymbolImageProvider;
 
 /// isard's own symbols as the provider of a layer's images (`symbol_images`): what a native application gives when
-/// it has no provider of its own. A symbol's fields (its designation, its higher formation) are not drawn
+/// it has no provider of its own
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DrawnSymbols;
 
 impl SymbolImageProvider for DrawnSymbols {
-    fn symbol_image(&mut self, sidc: &str, size: f64, _fields: &str) -> Option<SymbolImage> {
-        image(sidc, size)
+    fn symbol_image(&mut self, sidc: &str, size: f64, fields: &str) -> Option<SymbolImage> {
+        image(sidc, size, fields)
     }
 }
 
@@ -49,15 +52,17 @@ const MARGIN: f64 = 4.0;
 const OCTAGON: [f64; 4] = [50.0, 50.0, 150.0, 150.0];
 
 /// The symbol of a code as an image, `size` being milsymbol's (a frame's icon is `size` pixels across; the image
-/// is larger). The code is MIL-STD-2525C's letters or MIL-STD-2525D's 20 digits. None for a code not drawn here:
-/// another form, a function or an entity not known, a status other than present and planned
+/// is larger, and wider still for its fields). The code is MIL-STD-2525C's letters or MIL-STD-2525D's 20 digits;
+/// `fields` a JSON object of texts by milsymbol's option names (`{"uniqueDesignation":"1-2"}`), written around the
+/// frame as milsymbol writes them (an empty or unreadable text: none). None for a code not drawn here: another
+/// form, a function or an entity not known, a status other than present and planned
 #[must_use]
-pub fn image(sidc: &str, size: f64) -> Option<SymbolImage> {
+pub fn image(sidc: &str, size: f64, fields: &str) -> Option<SymbolImage> {
     if !(size.is_finite() && size > 0.0) {
         return None;
     }
 
-    drawn(&layout(sidc, None)?, size)
+    drawn(&layout(sidc, &Fields::read(fields), None)?, size)
 }
 
 /// A deliberate fault in a symbol's drawing. Only the test that compares the symbols with milsymbol's draws one
@@ -73,14 +78,18 @@ pub enum Fault {
     ModifierMissing,
     /// Every fill of the first color painted in the second
     Fill([u8; 4], [u8; 4]),
+    /// The field of this rank not written, the room it takes in the image kept
+    FieldMissing(usize),
+    /// The field of this rank written a line lower, as on the next field's line
+    FieldMisplaced(usize),
 }
 
 /// A symbol drawn with a fault, as `image` draws it otherwise. None also when the symbol has nothing the fault
-/// would change: no shape or text of that rank, no modifier, no fill of that color
+/// would change: no shape, text or field of that rank, no modifier, no fill of that color
 #[doc(hidden)]
 #[must_use]
-pub fn image_with_fault(sidc: &str, size: f64, fault: Fault) -> Option<SymbolImage> {
-    drawn(&layout(sidc, Some(fault))?, size)
+pub fn image_with_fault(sidc: &str, size: f64, fields: &str, fault: Fault) -> Option<SymbolImage> {
+    drawn(&layout(sidc, &Fields::read(fields), Some(fault))?, size)
 }
 
 /// A symbol laid out drawn at a size
@@ -101,16 +110,29 @@ fn drawn(layout: &Layout, size: f64) -> Option<SymbolImage> {
     })
 }
 
-/// A symbol's parts in milsymbol's order: its frame, its icon, its modifier, its affiliation's letter
-type Parts = [Option<Part>; 4];
+/// A symbol's parts in milsymbol's order: its frame, its icon, its modifier, its affiliation's letter, its fields
+type Parts = [Option<Part>; 5];
 
-/// The symbol of a code laid out, with a fault when a test asks for one
-fn layout(sidc: &str, fault: Option<Fault>) -> Option<Layout> {
+/// The symbol of a code laid out with its fields, with a fault when a test asks for one
+fn layout(sidc: &str, fields: &Fields, fault: Option<Fault>) -> Option<Layout> {
     let tables = tables::tables();
-    let (mut parts, anchor) = match Sidc::read(sidc)? {
+    let (parts, anchor, kind) = match Sidc::read(sidc)? {
         Sidc::Letters(code) => letter_parts(tables, &code)?,
         Sidc::Digits(code) => digit_parts(tables, &code)?,
     };
+    // The fields are placed by the frame's box (milsymbol's base geometry), its middle when there is no frame
+    let frame = parts[0]
+        .as_ref()
+        .map_or([None; 4], |frame| frame.bounds)
+        .map(|side| side.unwrap_or(100.0));
+    let [frame_part, icon, modifier, letter] = parts;
+    let mut parts = [
+        frame_part,
+        icon,
+        modifier,
+        letter,
+        amplifiers::part(fields, kind, frame),
+    ];
 
     if let Some(fault) = fault {
         fault.spoil(&mut parts)?;
@@ -161,9 +183,12 @@ fn modifier(
         .map_or((None, None), |(part, anchor)| (tables.part(*part), *anchor))
 }
 
-/// The parts of a letter code (frame, icon, modifiers, affiliation's letter) and the anchor when it is not the
-/// middle of the symbol
-fn letter_parts(tables: &Tables, code: &str) -> Option<(Parts, Option<[f64; 2]>)> {
+/// A symbol's parts before its fields (frame, icon, modifier, affiliation's letter), the anchor when it is not the
+/// middle of the symbol, and what lays its fields out
+type Drawn = ([Option<Part>; 4], Option<[f64; 2]>, Kind);
+
+/// The parts of a letter code
+fn letter_parts(tables: &Tables, code: &str) -> Option<Drawn> {
     let code = code.as_bytes();
     let affiliation = tables
         .letter_affiliations
@@ -188,12 +213,19 @@ fn letter_parts(tables: &Tables, code: &str) -> Option<(Parts, Option<[f64; 2]>)
         modifier,
         tables.part(*frames.get(row * 2 + 1)?),
     ];
+    // Stability operations' codes of dimension V, O and R are activities (milsymbol's `lettersidc/metadata.js`)
+    let kind = Kind {
+        letters: true,
+        dimension: Dimension::Ground,
+        unit: true,
+        activity: code[0] == b'O' && matches!(code[2], b'V' | b'O' | b'R'),
+    };
 
-    Some((parts, anchor))
+    Some((parts, anchor, kind))
 }
 
-/// The parts of a numeric code and the anchor when it is not the middle of the symbol
-fn digit_parts(tables: &Tables, code: &str) -> Option<(Parts, Option<[f64; 2]>)> {
+/// The parts of a numeric code
+fn digit_parts(tables: &Tables, code: &str) -> Option<Drawn> {
     let digit = |index: usize| usize::from(code.as_bytes()[index] - b'0');
     let (context, identity, status) = (digit(2), digit(3), digit(6));
 
@@ -261,14 +293,26 @@ fn digit_parts(tables: &Tables, code: &str) -> Option<(Parts, Option<[f64; 2]>)>
         modifier,
         tables.part(*frames.get(row * 2 + 1)?),
     ];
+    // The symbol sets drawn: air and space, land, sea surface, under the sea and mines; units and activities
+    let kind = Kind {
+        letters: false,
+        dimension: match &code[4..6] {
+            "01" | "02" | "05" | "06" => Dimension::Air,
+            "30" => Dimension::Sea,
+            "35" | "36" => Dimension::Subsurface,
+            _ => Dimension::Ground,
+        },
+        unit: matches!(&code[4..6], "10" | "11" | "40"),
+        activity: &code[4..6] == "40",
+    };
 
-    Some((parts, anchor))
+    Some((parts, anchor, kind))
 }
 
 impl Fault {
     /// The fault made in a symbol's parts; none when they have nothing it would change
     fn spoil(self, parts: &mut Parts) -> Option<()> {
-        let [_, icon, modifier, _] = parts;
+        let [_, icon, modifier, _, fields] = parts;
 
         match self {
             Self::IconShapeMissing(rank) => {
@@ -317,6 +361,18 @@ impl Fault {
 
                 painted.then_some(())?;
             }
+            Self::FieldMissing(rank) => {
+                let fields = fields.as_mut()?;
+
+                (rank < fields.after.len()).then(|| fields.after.remove(rank))?;
+            }
+            Self::FieldMisplaced(rank) => {
+                let Outline::Text(text) = &mut fields.as_mut()?.after.get_mut(rank)?.outline else {
+                    return None;
+                };
+
+                text.y += text.size;
+            }
         }
 
         Some(())
@@ -341,7 +397,7 @@ mod tests {
     fn the_symbols_drawn_here_are_a_provider_of_the_layers_images() {
         let drawn = DrawnSymbols.symbol_image("SFGPUCI----D---", 60.0, r#"{"uniqueDesignation":"A"}"#);
 
-        assert_eq!(drawn, image("SFGPUCI----D---", 60.0));
+        assert_eq!(drawn, image("SFGPUCI----D---", 60.0, r#"{"uniqueDesignation":"A"}"#));
         assert!(drawn.is_some());
         assert_eq!(DrawnSymbols.symbol_image("unknown", 60.0, "{}"), None);
     }
@@ -349,7 +405,7 @@ mod tests {
     #[test]
     fn a_friendly_infantry_platoon_has_milsymbols_size_and_anchor() {
         // milsymbol 3.0.6, `new ms.Symbol('SFGPUCI----D---', { size: 100 })`: 158 × 135.5, anchor (79, 81.5)
-        let symbol = layout("SFGPUCI----D---", None).unwrap();
+        let symbol = layout("SFGPUCI----D---", &Fields::read("{}"), None).unwrap();
 
         assert_eq!((symbol.width, symbol.height), (158.0, 135.5));
         assert_eq!(
@@ -361,7 +417,7 @@ mod tests {
     #[test]
     fn a_headquarters_stands_on_the_foot_of_its_staff() {
         // milsymbol 3.0.6, 'SHGPUCA---AH---': 152 × 292, anchor (4, 288)
-        let symbol = layout("SHGPUCA---AH---", None).unwrap();
+        let symbol = layout("SHGPUCA---AH---", &Fields::read("{}"), None).unwrap();
 
         assert_eq!((symbol.width, symbol.height), (152.0, 292.0));
         assert_eq!(
@@ -371,17 +427,31 @@ mod tests {
     }
 
     #[test]
+    fn a_designation_widens_the_box_and_keeps_the_anchor() {
+        // milsymbol 3.0.6, 'SFGPUCI----D---' with uniqueDesignation 'A': 208.67 × 153.5, anchor (129.67, 81.5).
+        // Left of the frame, the designation's width as milsymbol counts it (23 × 40 / 30) and 20 units of room;
+        // below, the box goes down to the fourth line
+        let symbol = layout("SFGPUCI----D---", &Fields::read(r#"{"uniqueDesignation":"A"}"#), None).unwrap();
+        let left = 23.0 * 40.0 / 30.0 + 20.0;
+
+        assert!((symbol.width - (158.0 + left)).abs() < 1e-9);
+        assert!((symbol.height - 153.5).abs() < 1e-9);
+        assert!((symbol.anchor[0] - symbol.origin[0] - (79.0 + left)).abs() < 1e-9);
+        assert!((symbol.anchor[1] - symbol.origin[1] - 81.5).abs() < 1e-9);
+    }
+
+    #[test]
     fn a_code_not_drawn_gives_nothing() {
         // A tactical graphic, a function no table has, a destroyed unit, a size that is none
-        assert!(image("GFGPGLB----KUSX", 30.0).is_none());
-        assert!(image("SFGPZZZZZZ-----", 30.0).is_none());
-        assert!(image("SFGXUCI--------", 30.0).is_none());
-        assert!(image("SFGPUCI--------", 0.0).is_none());
+        assert!(image("GFGPGLB----KUSX", 30.0, "{}").is_none());
+        assert!(image("SFGPZZZZZZ-----", 30.0, "{}").is_none());
+        assert!(image("SFGXUCI--------", 30.0, "{}").is_none());
+        assert!(image("SFGPUCI--------", 0.0, "{}").is_none());
     }
 
     #[test]
     fn an_image_has_its_pixels_and_some_are_drawn() {
-        let symbol = image("10031000151211000000", 40.0).unwrap();
+        let symbol = image("10031000151211000000", 40.0, "{}").unwrap();
 
         assert_eq!(symbol.rgba.len(), (symbol.width * symbol.height * 4) as usize);
         assert!(symbol.rgba.as_chunks::<4>().0.iter().any(|pixel| pixel[3] == 255));

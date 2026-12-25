@@ -232,7 +232,7 @@ describe('device loss', () => {
     expect(fresh.calls[0]).toEqual(['setBody', [1737400, 0, undefined, -9200, 10800]]);
     expect(fresh.last('setZoomRange')).toEqual([3, 22]);
     expect(fresh.last('setMaxPitch')).toEqual([50]);
-    expect(fresh.last('setGlobe')).toEqual([false]);
+    expect(fresh.last('setProjection')?.[0]).toBe(false);
     expect(map.getCamera()).toMatchObject({ center: [7, 8], zoom: 9 });
     expect(fresh.args('addLines').length + fresh.args('addCircles').length).toBe(1);
     expect(line.id).toBeGreaterThan(0);

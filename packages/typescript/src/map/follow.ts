@@ -37,24 +37,12 @@ export interface FollowHost {
   forget(item: InScene): void;
 }
 
-const GEOPLATEFORME_WFS = 'https://data.geopf.fr/wfs/ows';
 /** Milliseconds the arrivals are gathered before the layer's features are set again */
 const SET_DATA_MS = 150;
 
-/** Whether two lists of tiles are the same, in the same order */
-const sameTiles = (a: Uint32Array, b: Uint32Array): boolean => a.length === b.length && a.every((n, i) => n === b[i]);
-
 /** A WFS followed into a layer, given again to a new engine (`InScene`) */
 export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
-  readonly #options: {
-    typeName: string;
-    url: string;
-    zoom: number;
-    count: number;
-    srsName: string | undefined;
-    params: Record<string, string>;
-    kept: number;
-  };
+  readonly #options: FollowWfsOptions;
   readonly #kind: GeometryKind;
   /** The engine followed in and the follow's id there; undefined before an engine, after it is lost or stopped */
   #engine: Engine | undefined;
@@ -64,9 +52,6 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
   readonly #requests = new Map<number, AbortController>();
   /** Each tile's properties, read once (an extrusion layer's, which keeps them per building) */
   readonly #properties = new Map<number, P[]>();
-  /** The tiles last handed to the layer, and whether a tile's features changed since */
-  #shown: Uint32Array = new Uint32Array();
-  #changed = false;
   #publishing: ReturnType<typeof setTimeout> | undefined;
   #waking: ReturnType<typeof setTimeout> | undefined;
   #stopped = false;
@@ -77,12 +62,10 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
     private readonly layer: FollowedLayer<P>,
     options: FollowWfsOptions,
   ) {
-    const { typeName, url = GEOPLATEFORME_WFS, zoom = 15, count = 5000, srsName, params = {}, kept = 64 } = options;
-
-    this.#options = { typeName, url, zoom, count, srsName, params, kept };
+    this.#options = options;
     this.#kind = layer instanceof ExtrusionLayer ? 'polygons' : layer.geometryKind;
     featuresModule();
-    this.#tiles = new FollowedTiles(KIND_NUMBERS[this.#kind], srsName);
+    this.#tiles = new FollowedTiles(KIND_NUMBERS[this.#kind], options.srsName);
     this.#off = host.onViewChange(() => this.update());
   }
 
@@ -95,7 +78,8 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
     if (this.#stopped) return;
     this.reset();
 
-    const { url, typeName, srsName, count, params, zoom, kept } = this.#options;
+    // The defaults (the Géoplateforme, level 15, 5000 features a tile, 64 tiles kept) are the engine's follow's
+    const { url, typeName, srsName, count, params = {}, zoom, kept } = this.#options;
 
     this.#engine = engine;
     this.#id = engine.addFollow(url, typeName, srsName, count, Object.entries(params).flat(), zoom, kept);
@@ -135,7 +119,6 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
       this.#tiles = new FollowedTiles(KIND_NUMBERS[this.#kind], this.#options.srsName);
     }
     this.#properties.clear();
-    this.#shown = new Uint32Array();
     this.#engine = undefined;
     this.#id = undefined;
   }
@@ -179,8 +162,7 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
       this.#requests.delete(node);
       this.#tiles.add(node, answer);
       this.#properties.delete(node);
-      if (engine.followAnswered(id, node, true)) this.#changed = true;
-      else this.forgetTile(node);
+      if (!engine.followAnswered(id, node, true)) this.forgetTile(node);
     } catch {
       if (this.#requests.get(node) !== controller) return;
       this.#requests.delete(node);
@@ -193,7 +175,6 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
   private forgetTile(node: number): void {
     this.#tiles.remove(node);
     this.#properties.delete(node);
-    this.#changed = true;
   }
 
   private publishSoon(): void {
@@ -203,7 +184,8 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
     }, SET_DATA_MS);
   }
 
-  /** The features of the tiles shown handed to the layer, when other tiles are shown or one changed */
+  /** The features of the tiles shown handed to the layer, when other tiles are shown or one changed (the engine's
+   * follow says) */
   private publish(): void {
     this.#publishing = undefined;
 
@@ -214,9 +196,7 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
 
     const shown = engine.followShown(id);
 
-    if (!this.#changed && sameTiles(shown, this.#shown)) return;
-    this.#changed = false;
-    this.#shown = shown;
+    if (!shown) return;
 
     const columns = readColumns<P>(takenOut(this.#tiles.gather(shown), undefined), this.#kind);
 

@@ -9,7 +9,7 @@ import type { Feature, FeatureData, Geometry } from './data/features.ts';
 import type { FeatureFileRead, FeatureFileSource } from './data/files.ts';
 import type { Layer } from './layers/layers.ts';
 import type { Clock } from './map/clock.ts';
-import type { QualitySettings } from './map/quality.ts';
+import type { QualitySettings } from './map/module.api.ts';
 import type { Json } from './style/vectorstyle.ts';
 import type { PngEncoding } from './types.api.ts';
 import type { Engine, NetworkStats, PointCloudStats, RasterLayerStats, Tiles3dStats } from './wasm/isard_webgpu.js';

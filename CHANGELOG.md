@@ -111,6 +111,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   options (`data`, `sidc` and the `symbol` fields as MapLibre expressions, `size`, `height`, `overlap`) and draws the
   points with isard's own symbols (`defense::symbols::DrawnSymbols`) through the page's `SymbolImages`, on wgpu and on
   Metal.
+- Military symbols drawn in Rust, without milsymbol: `isard_layers::defense::symbols::image(sidc, size, fields)` gives a
+  symbol of MIL-STD-2525 or APP-6 as an image (RGBA and its anchor) from its code, natively and, through the new
+  module `isard_military_symbols_bg.wasm` (`symbolImage`), in a browser. The frames, icons and modifiers are tables
+  written from milsymbol (MIT) by `scripts/dev/military-symbols.ts`, the icons' letters Arimo's outlines, the
+  rasterizer `tiny-skia`. First increment: MIL-STD-2525C's letter codes and MIL-STD-2525D and APP-6D's 20-digit
+  codes of the units, equipment, installations, air, sea and subsurface symbols, their affiliations, the present and
+  planned statuses, the echelons, headquarters, task force, feint and mobility, and the text fields around the frame
+  (designation, higher formation, date and time, quantity…: milsymbol's options, the image widened as milsymbol's).
+  Checked against milsymbol's rendering of 503 codes, 16 of them with fields. The SDK's
+  `addMilitarySymbols` still asks milsymbol: the module is not connected yet.
 
 ### Changed
 
@@ -862,6 +872,19 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   declared settings now reach a new engine once the map adopts it (after its task host, before its camera and layers)
   rather than within its creation: the same calls, in another order (`tests/fixtures/map-engine-state.json`).
   `project`, `unproject` and `surfaceAt` are generated too. `map/engine-settings.ts` is folded into `settings.ts`.
+- `setQuality`, `getQuality` and `setTargetFrameRate` declared in Rust and generated (`map.api.ts`, Python's
+  `get_quality`, `set_quality`, `set_target_frame_rate` added); the quality's levels and 'auto' stepping down are
+  `isard_graphic_engine::streaming::quality`, kept by the map module's `MapModel` (`map/quality.ts` removed). The
+  frame loop asks the map module once a frame whatever the quality (before: only under 'auto').
+- `setProjection` declared as a setting (`projection` moved from `GeoMapOptions` to `GeoMapSettings`, same flattened
+  field): one engine call `setProjection(globe, plane)` in place of `setGlobe` and `setPlane`, sent with the other
+  declared settings once the map adopts a new engine.
+- `pickSurface` declared in Rust and generated: a map method's result can be made by a converter (`convert`, from
+  `map/readings.ts`).
+- A followed WFS (`followWfs`): its defaults (the Géoplateforme, level 15, 5000 features, 64 tiles kept) and whether
+  the layer's features are to be set again are the engine's follow's (`isard_layers::feature_layers::follow`); the
+  engine's `addFollow` takes undefined for a default, `followShown` gives undefined while the layer has its tiles.
+- Lint: a public method of `GeoMap` (`map.ts`) outside the list of `scripts/lint/map-surface.ts` fails (decision D2).
 
 ### Added
 

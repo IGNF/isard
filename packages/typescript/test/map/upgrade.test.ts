@@ -825,7 +825,7 @@ describe('custom layers', () => {
 
 describe('a flat view in Lambert-93 (#316), in a UTM zone (#252)', () => {
   const plane = (engine: FakeEngine) =>
-    engine.calls.filter(([name]) => name === 'setPlane').map(([, args]) => (args as unknown[])[0]);
+    engine.calls.filter(([name]) => name === 'setProjection').map(([, args]) => (args as unknown[])[1]);
 
   test('the projection sent to the engine; the coordinates under a point in it', async () => {
     const map = await create({ projection: 'EPSG:2154' });

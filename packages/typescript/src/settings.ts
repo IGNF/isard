@@ -1,14 +1,13 @@
 /**
  * The settings of a map's engine from its options: the body, its halo, its relief, the sky. Kept by the map and
  * given to each new engine (at its creation, again after a device loss): those declared in Rust by `GeoMapApi`'s
- * `sendSettings`, the others (the body, the projection, the relief, the files' reader) by `applySettings`.
+ * `sendSettings`, the others (the body, the relief, the files' reader) by `applySettings`.
  */
 
 import { absoluteUrl, type CogRead, type CogTile, cogGrid, isCog, tileBytes } from './cartography/archives.ts';
 import { seaOf } from './cartography/basemaps.ts';
 import { isNitfTile } from './cartography/nitf.ts';
 import type { Priority } from './decoding/basemap/protocol.ts';
-import { touchScreen } from './map/quality.ts';
 import type { TerrainModel, TerrainOptions, TerrainSource } from './types.api.ts';
 import type {
   AtmosphereOptions,
@@ -22,6 +21,7 @@ import type {
 } from './types.ts';
 import { parseCssColor } from './util/color.ts';
 import { defined } from './util/defined.ts';
+import { touchScreen } from './util/device.ts';
 import { requestRules, sendRules } from './util/requests.ts';
 import type { Engine } from './wasm/isard_webgpu.js';
 
@@ -38,10 +38,8 @@ export interface Settings {
   body: Filled<BodyOptions>;
   zoomRange: [min: number, max: number];
   maxPitch: number;
-  globe: boolean;
-  /** The EPSG code of a flat view's projection (`ConicProjection`, `TransverseProjection`), undefined on Web Mercator
-   * or the globe */
-  plane: number | undefined;
+  /** The globe, Web Mercator's plane or a projected CRS's (`GeoMapOptions.projection`) */
+  projection: Projection;
   /** What the camera does not go through (`GeoMapOptions.collisions`), its defaults filled in */
   collisions: Filled<Collisions>;
   /** Seen through parallel rays (`GeoMapOptions.orthographic`) */
@@ -160,8 +158,7 @@ export const mapSettings = (options: GeoMapOptions, earth: boolean, cogTile: Rea
     body,
     zoomRange: [options.minZoom ?? 0, options.maxZoom ?? 22],
     maxPitch: options.maxPitch ?? 70,
-    globe: (options.projection ?? 'globe') === 'globe',
-    plane: planeCode(options.projection),
+    projection: options.projection ?? 'globe',
     collisions: collisionSettings(options.collisions),
     orthographic: options.orthographic ?? false,
     sky: options.sky ?? true,
@@ -178,6 +175,12 @@ export const mapSettings = (options: GeoMapOptions, earth: boolean, cogTile: Rea
 /** The EPSG code of a flat view's projection (`'EPSG:2154'`, `'EPSG:5490'`), undefined for Web Mercator and the globe */
 export const planeCode = (projection: Projection | undefined): number | undefined =>
   projection?.startsWith('EPSG:') ? Number(projection.slice(5)) : undefined;
+
+/** The engine's values of the projection kept (`setProjection`): the globe or not, a flat view's EPSG code */
+export const projectionArgs = (projection: Projection): [boolean, number | undefined] => [
+  projection === 'globe',
+  planeCode(projection),
+];
 
 /** What the camera does not go through (`GeoMapOptions.collisions`), its defaults filled in: the relief, 2 m under the
  * eye */
@@ -265,8 +268,6 @@ export const applySettings = (engine: Engine, settings: Settings, nitfTiles: Nit
 
   // Before the layers: a raster's pool takes the budget as it is when the raster is made
   engine.setMemoryBudget(settings.memory);
-  engine.setGlobe(settings.globe);
-  engine.setPlane(settings.plane);
 
   const { terrain } = settings;
   const credits = engine.setTerrain(terrain?.options, [], terrain?.cogs ?? []);
