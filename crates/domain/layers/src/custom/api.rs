@@ -46,10 +46,7 @@ impl ShaderLayer {
 
     /// The vertices and instances drawn; undefined: as many as the attributes hold
     #[api(setting = "counts", convert = "sendCounts", fields = "vertices, instances")]
-    fn set_counts(
-        #[api(ts = "{ vertices?: number | undefined; instances?: number | undefined }")] counts: Page,
-    ) {
-    }
+    fn set_counts(#[api(ts = "{ vertices?: number | undefined; instances?: number | undefined }")] counts: Page) {}
 
     /// The origin of the local frame, moved there; its altitude 0 when left out
     #[api(
