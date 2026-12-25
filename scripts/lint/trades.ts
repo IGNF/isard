@@ -371,9 +371,9 @@ export const markdownTable = (table: Table): string => {
     '|---|---|---|---|---|',
     ...rows,
     `| *base* | ${table.base.about} | ${code(table.base.src.map((folder) => `src/${folder}/`))}, the files at the root of \`src/\` | ${code(
-      [
-        ...(table.base.scene ?? []).map((folder) => [SCENE, folder] as const),
-      ].map(([dir, folder]) => (existsSync(join(root, dir, folder)) ? `${dir}/${folder}` : `${dir}/${folder}.rs`)),
+      [...(table.base.scene ?? []).map((folder) => [SCENE, folder] as const)].map(([dir, folder]) =>
+        existsSync(join(root, dir, folder)) ? `${dir}/${folder}` : `${dir}/${folder}.rs`,
+      ),
     )} | |`,
     '',
     END,
