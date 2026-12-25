@@ -99,4 +99,4 @@ no step anywhere.
 - No slower than before: every reprojected point goes through `forward` or `inverse`. On WebAssembly, libm's `hypot`
   (and so `f64::asinh`) costs some ten sines and `f64::sin_cos` two reductions of the angle: the projections take
   `hypot`, `asinh` and `sin_cos` of `projection/ellipsoid.rs` instead, a series by Clenshaw's recurrence. Measured by
-  `cargo bench -p isard-core --bench core` (`grid::`) and `bun run perf features --crs=2154` against `main`.
+  `cargo bench -p isard-layers --bench reprojection` and `bun run perf features --crs=2154` against `main`.

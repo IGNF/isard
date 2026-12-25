@@ -5,7 +5,7 @@
 //! wgpu: they feed the map through `MapTarget`), moved by the same controls as on wgpu and on the page
 //! (`super::controls`: a drag pans with inertia, the wheel's zoom eased round the cursor, a right drag turns and tilts,
 //! the keys ease the camera, W A S D E Q fly at street level), lit by the sun of a summer evening with its shadows
-//! (`isard_scene::shadows`), with the labels of OpenFreeMap's tiles (`labels`, placed at once each frame); the night
+//! (`isard_graphic_engine::renderer::shadows`), with the labels of OpenFreeMap's tiles (`labels`, placed at once each frame); the night
 //! (`--night`, N toggles it), the streets lit.
 
 use super::Arrived;
@@ -23,6 +23,7 @@ use isard_engine::layer::DynLayer;
 use isard_engine::map::{FrameHooks, LayerSlots, Layers, Map, Slot, Step};
 use isard_engine::raster::{DrawContext, RasterOptions, RasterSource};
 use isard_engine::vector_tiles::VectorTileMap;
+use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due};
 use isard_graphic_engine::renderer::draw::Resources;
 use isard_graphic_engine::renderer::frame::{Scene, SceneAnalyses, Targets, depth_node, walk};
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
@@ -30,8 +31,10 @@ use isard_graphic_engine::renderer::ground::{Grid, Look};
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
 use isard_graphic_engine::renderer::projections::projectors::SIDE as PROJECTOR_SIDE;
+use isard_graphic_engine::renderer::shadows::{Shadows, Sun};
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
+use isard_layers::backdrop::{self, Backdrop};
 use isard_layers::city::models::layer::HeldModels;
 use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
 use isard_layers::city::tiles3d::layer::{Tiles3dHost, Tiles3dLayer, Tiles3dOptions};
@@ -48,14 +51,12 @@ use isard_layers::maplibre_style::json::Json;
 use isard_layers::xyz::ground::ground_view;
 use isard_map::camera::Pose;
 use isard_map::camera::View as CameraView;
+use isard_map::camera::sunlight;
 use isard_map::camera::tiles::TileId;
 use isard_map::navigation::controls::{Finger, Key, Scroll};
 use isard_map::navigation::{Movement, Navigation, Surfaces};
 use isard_metal::draw::Renderer;
 use isard_rhi::memory::{Gpu, Image, ImageSource, TargetFormat};
-use isard_scene::backdrop::Backdrop;
-use isard_scene::depth_copy::{DepthCopy, Due};
-use isard_scene::shadows::{Shadows, Sun};
 use isard_system::native::local::run_tasks;
 use isard_system::native::{Network, cache_folder};
 use objc2::rc::Retained;
@@ -175,11 +176,7 @@ macro_rules! relief {
 macro_rules! probes {
     ($drawing:expr, $probe:expr) => {
         isard_analysis::visibility::probe::CameraProbes {
-            depth_at: &|x, y| {
-                let ratio = $drawing.ratio;
-
-                isard_scene::depth_copy::read_at(&$drawing.depth_copy, $drawing.renderer.memory(), (x * ratio, y * ratio))
-            },
+            depth: (&$drawing.depth_copy, $drawing.renderer.memory(), $drawing.ratio),
             probe: $probe,
             now: $drawing.now,
             redraw: &*$drawing.redraw,
@@ -233,9 +230,9 @@ pub struct Drawing {
     /// The trees, lamps and furniture asked for, given to the map once its style is loaded (as on wgpu)
     placed: Option<PlacedThings>,
     placement: isard_layers::labels::placing::Placement,
-    /// The camera's depth copied small and read back (`isard_scene::depth_copy`): what is under the cursor, the
+    /// The camera's depth copied small and read back (`isard_graphic_engine::renderer::depth_copy`): what is under the cursor, the
     /// camera's pivot and grab on the buildings as on the relief; read by the camera's moves (`Relief::depth_at`)
-    depth_copy: RefCell<Option<DepthCopy>>,
+    depth_copy: RefCell<Option<DepthCopy<CameraView>>>,
     /// Device pixels per CSS pixel, and the frame's size (device pixels), the last frame's
     ratio: f64,
     size: (u32, u32),
@@ -799,7 +796,7 @@ impl Drawing {
             .camera
             .set_view(view.center[0], view.center[1], view.zoom, view.pitch, view.bearing);
         backdrop.enabled = true;
-        backdrop.halo = isard_scene::backdrop::halo(Some(&super::map::HALO));
+        backdrop.halo = backdrop::halo(Some(&super::map::HALO));
         backdrop.color = options.basemap.sea();
         map.set_terrain(gpu, Some(super::map::TERRAIN), Vec::new(), Vec::new())
             .unwrap_or_else(|e| unreachable!("the IGN relief's options: {e}"));
@@ -906,7 +903,7 @@ impl Drawing {
             relief_tops: map.nav.relief_tops.clone(),
         };
         let gpu = self.renderer.memory();
-        let sun_view = self.shadows.sun_view(&view);
+        let sun_view = sunlight::sun_view(&view, &self.shadows.sun);
         let mut hooks = Hooks {
             night: self.shadows.night(),
             placement: &mut self.placement,
@@ -934,7 +931,7 @@ impl Drawing {
         self.backdrop.prepare(
             gpu,
             &view,
-            isard_scene::backdrop::depth(&view, map.terrain.as_ref().map(|(_, e)| *e)),
+            backdrop::depth(&view, map.terrain.as_ref().map(|(_, e)| *e)),
         );
         // The sun's map and the camera's depth: the shadows read them, and the copy of what is under the cursor
         self.targets.prepare(gpu, size, (true, true, false))?;
@@ -946,8 +943,11 @@ impl Drawing {
         if let (Some(depth), Some(map_of_sun)) = (self.targets.camera_depth(), self.targets.sun_map()) {
             let flat = map.terrain.is_none() && view.globe.factor <= 0.0;
 
-            self.shadows
-                .prepare(gpu, (&view, &sun_view), (size, flat), (depth, map_of_sun));
+            self.shadows.prepare(
+                gpu,
+                &sunlight::shadow_frame(&view, &sun_view, size, flat),
+                (depth, map_of_sun),
+            );
         }
 
         // The images in the scene: their frame, read on the camera's depth of the solid scene
@@ -996,7 +996,7 @@ impl Drawing {
         let observed_relief = map.observed_relief(observing);
         let scene = Scene {
             view: &view,
-            backdrop: Some(self.backdrop.listed()),
+            backdrop: Some(self.backdrop.draws.listed()),
             layers,
             copies: &[],
             ground: Vec::new(),
@@ -1165,10 +1165,10 @@ fn scene_lists<'a>(
     layers
 }
 
-/// The camera's `depth` copied this frame when due (`isard_scene::depth_copy`, made on first use): the time after which
+/// The camera's `depth` copied this frame when due (`isard_graphic_engine::renderer::depth_copy`, made on first use): the time after which
 /// a frame is wanted (ms), the camera maybe stopped
 fn prepare_copy(
-    copy: &mut RefCell<Option<DepthCopy>>,
+    copy: &mut RefCell<Option<DepthCopy<CameraView>>>,
     gpu: &isard_rhi::metal::memory::Memory,
     depth: (isard_rhi::memory::Object, (u32, u32)),
     view: (&CameraView, f64),
@@ -1418,9 +1418,9 @@ fn add_images(drawing: &mut Drawing, options: &Options, http: &Network) -> Resul
 fn sun(night: bool) -> Sun {
     let (azimuth, altitude, opacity, dusk) = super::map::sun();
     let sun = if night {
-        Sun::new(f64::NAN, f64::NAN, 0.0, 1.0)
+        sunlight::sunlight(f64::NAN, f64::NAN, 0.0, 1.0)
     } else {
-        Sun::new(azimuth, altitude, opacity, dusk)
+        sunlight::sunlight(azimuth, altitude, opacity, dusk)
     };
 
     sun.unwrap_or_else(|| unreachable!("the application's sun and night"))

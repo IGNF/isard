@@ -12,7 +12,6 @@ publish = false
 [dependencies]
 bytemuck = "1"
 glam = { workspace = true }
-isard-core = { path = "../../core" }
 # The clipping volumes of the scenes (`visibility::clip::PlacedVolume`)
 isard-analysis = { path = "../../../../crates/domain/analysis" }
 # The labels' style (`labels::placement::text_style`)

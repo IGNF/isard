@@ -28,6 +28,7 @@
 //! - `interactions`: pan, zoom at a point, settling on finer relief.
 //! - `fit`: the camera framing a box on the ground or in space.
 //! - `scale`: the round length a scale bar or a grid's spacing takes.
+//! - `sunlight`: the sun over the local frame, its view for the shadows.
 //! - `clearance`: the eye kept above the ground.
 //! - `tiles`: how a view sees the Web Mercator tiles (`TileMeasure`), what the tiles' streaming traverses with.
 //! - `volumes`: how a view sees the bounding volumes of a 3D Tiles tileset (`StreamedVolumes`), what its streaming
@@ -47,6 +48,7 @@ pub mod observer;
 mod plane;
 mod pose;
 pub mod scale;
+pub mod sunlight;
 pub mod tiles;
 mod transverse;
 mod uniforms;

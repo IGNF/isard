@@ -2,7 +2,7 @@
 
 use super::Engine;
 use crate::layer::Loading;
-use isard_scene::backdrop::{self, Atmosphere};
+use isard_layers::backdrop::{self, Atmosphere};
 #[cfg(target_arch = "wasm32")]
 use isard_system::web::rules;
 use wasm_bindgen::prelude::*;

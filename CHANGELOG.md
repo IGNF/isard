@@ -948,6 +948,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   declared settings now reach a new engine once the map adopts it (after its task host, before its camera and layers)
   rather than within its creation: the same calls, in another order (`tests/fixtures/map-engine-state.json`).
   `project`, `unproject` and `surfaceAt` are generated too. `map/engine-settings.ts` is folded into `settings.ts`.
+- A Rust host's WGSL layer (`Engine::wgsl_layer_mut`) sets its attributes, indices, textures and uniforms on
+  `layer.draws`, and its place by `layer.anchor`; the layer is `isard_layers::custom::CustomLayer`.
 
 ### Added
 

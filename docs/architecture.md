@@ -482,7 +482,7 @@ it is today, where it goes, and why.
   ([feature layers in columns](#feature-layers-in-columns)); the vector tiles and 3D Tiles keep their direct path.
   _Why_: one representation of the data for drawing it, exporting it and analysing it.
 - **A frame's draw list from the pure core** ([#501](https://github.com/IGNF/isard/issues/501)). _Today_: most layers
-  live in `legacy/crates/scene`, their `prepare` making a draw list in the core's types (`isard_core::draw`: a draw per batch,
+  live in `isard-layers`, their `prepare` making a draw list in the renderer's types (`isard_graphic_engine::renderer::draw`: a draw per batch,
   or per tile, in view, its material, its mesh and bindings by handle, its ranges of indices, the passes it takes part
   in), which each backend encodes (`render::draw` on wgpu: the material's pipelines, the handles resolved by the
   layer), at no cost measured. What a layer keeps on the GPU goes through a port of the core

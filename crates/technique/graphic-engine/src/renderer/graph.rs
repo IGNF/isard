@@ -371,13 +371,6 @@ pub fn drawn_in(nodes: &[Node], pass: Pass) -> impl Iterator<Item = &Node> {
     nodes.iter().filter(move |node| node.layers == Some(pass))
 }
 
-/// The depth (0 to 1) a pixel of a scene's depth holds (`TargetFormat::Packed`: its 24 bits in red, green and blue),
-/// None where nothing was drawn (alpha 0)
-#[must_use]
-pub fn unpack_depth([r, g, b, a]: [u8; 4]) -> Option<f64> {
-    (a > 127).then(|| f64::from(u32::from(r) | (u32::from(g) << 8) | (u32::from(b) << 16)) / 16_777_215.0)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -459,12 +452,5 @@ mod tests {
             );
         }
         assert_eq!(drawn_in(PICK, Pass::Pick).count(), 1);
-    }
-
-    #[test]
-    fn a_pixel_holds_its_depth_in_24_bits_or_nothing() {
-        assert_eq!(super::unpack_depth([0, 0, 0, 0]), None);
-        assert_eq!(super::unpack_depth([255, 255, 255, 255]), Some(1.0));
-        assert!((super::unpack_depth([0, 0, 128, 255]).unwrap_or(0.0) - 0.5).abs() < 1e-6);
     }
 }

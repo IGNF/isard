@@ -10,11 +10,13 @@
 
 use crate::visibility::sight::SightMeasure;
 use glam::{DVec2, DVec3, DVec4};
+use isard_graphic_engine::renderer::depth_copy::DepthCopy;
 use isard_map::camera::cube::{DOWN, face_view};
 use isard_map::camera::{Camera, View};
 use isard_map::ground::Ground;
 use isard_map::navigation::{Arm, EyeTop};
 use isard_rhi::memory::{Gpu, Read};
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 /// A probe looks down from this high over the ground (metres)
@@ -244,7 +246,7 @@ impl Probe {
                 .as_chunks::<4>()
                 .0
                 .iter()
-                .map(|&texel| isard_graphic_engine::renderer::graph::unpack_depth(texel))
+                .map(|&texel| isard_graphic_engine::renderer::depth_copy::unpack_depth(texel))
                 .collect(),
             _ => Vec::new(),
         };
@@ -628,9 +630,8 @@ fn sight_line(
 /// own ground (3D Tiles: the floor under the center measured), whether tiles still load (a floor measured meanwhile is
 /// measured again once all are there)
 pub struct CameraProbes<'a> {
-    /// The depth (0 to 1) the last copy of the scene's depth holds under a screen point (CSS pixels), with the view it
-    /// was drawn with
-    pub depth_at: &'a dyn Fn(f64, f64) -> Option<(f64, View)>,
+    /// The last copy of the scene's depth, the GPU memory it is read back from, the device pixels per CSS pixel
+    pub depth: (&'a RefCell<Option<DepthCopy<View>>>, &'a dyn Gpu, f64),
     /// The probes, made on first use; None for a question asked outside a frame (what is under a point), which reads
     /// the depth copy alone
     pub probe: Option<&'a mut Option<Probe>>,
@@ -648,7 +649,16 @@ impl isard_map::navigation::Probes for CameraProbes<'_> {
     /// The depth the last copy holds under a screen point (CSS pixels), the copies read back since the last frame
     /// read first (the frame that stopped the camera)
     fn depth_at(&self, x: f64, y: f64) -> Option<(f64, View)> {
-        (self.depth_at)(x, y)
+        let (copy, gpu, ratio) = self.depth;
+
+        if let Some(copy) = copy.borrow_mut().as_mut() {
+            copy.poll(gpu);
+        }
+
+        let copy = copy.borrow();
+        let (depth, view) = copy.as_ref()?.depth_at((x * ratio, y * ratio))?;
+
+        Some((depth, view.clone()))
     }
 
     /// Without relief, the altitude of the meshes' floor under the camera's center (the street between their
