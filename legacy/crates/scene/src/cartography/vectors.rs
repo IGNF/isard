@@ -976,6 +976,7 @@ impl Resources for VectorLayer {
             | Material::Space
             | Material::Atmosphere
             | Material::Globe
+            | Material::Caps
             | Material::Shade
             | Material::Circles
             | Material::Lines { .. }
