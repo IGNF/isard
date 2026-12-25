@@ -342,7 +342,7 @@ code: WGSL defining `fn ground(offset: vec2f) -> vec4f`: the color of the ground
 anchor: Where the offsets are taken from
 bounds: Box it shows in, `[west, south, east, north]` (default the world): only the ground there is drawn
     again
-textures:
+textures: The textures the code reads, by their names in it: `set_texture` creates or replaces one
 uniforms: Declared once, with their types: `set_uniform` changes their values
 
 ### `add_models(options=unset, url=unset, built_in=unset, colors=unset, data=unset, images=unset, format=unset, web_ifc=unset, altitude_reference=unset, instances=unset, storeys=unset, glow=unset, highlight=unset, drape=unset, animation=unset, then=None, **more)`
@@ -565,7 +565,7 @@ solid: Solid: hides what is drawn after it, casts the sun's shadows, hides the l
 cull: Its back faces left out: the triangles clockwise on screen (default false)
 pickable: Picked (`pick_feature`, the hover), as its feature `isard_color` gives (default false)
 uniforms: Declared once, with their types: `set_uniform` changes their values
-textures:
+textures: The textures the code reads, by their names in it: `set_texture` creates or replaces one
 
 ### `add_street_wind(options=unset, style_url=unset, layers=unset, wind=unset, size=unset, cell=unset, iterations=unset, min_zoom=unset, particles=unset, trail=unset, playing=unset, colors=unset, width=unset, opacity=unset, height=unset, speed=unset, density=unset, then=None, **more)`
 

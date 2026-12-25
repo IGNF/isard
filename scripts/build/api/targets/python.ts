@@ -28,7 +28,7 @@ const docstring = (summary: string, options: Field[]): string[] => {
     ...lines,
     '',
     ...options.flatMap((f) =>
-      wrap(`${f.name}: ${pyDoc(f.doc.split('\n').join(' '))}`, 110, '    ').map((line) => `        ${line}`),
+      wrap(`${f.name}: ${pyDoc(f.doc.split('\n').join(' '))}`.trimEnd(), 110, '    ').map((line) => `        ${line}`),
     ),
     '        """',
   ];

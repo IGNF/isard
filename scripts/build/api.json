@@ -4915,7 +4915,7 @@
         },
         {
           "api": {},
-          "doc": "",
+          "doc": "The textures the code reads, by their names in it: `setTexture` creates or replaces one",
           "name": "textures",
           "type": "Option<BTreeMap<String, GroundTexture>>"
         },
@@ -9622,7 +9622,7 @@
         },
         {
           "api": {},
-          "doc": "",
+          "doc": "The textures the code reads, by their names in it: `setTexture` creates or replaces one",
           "name": "textures",
           "type": "Option<BTreeMap<String, GroundTexture>>"
         }
