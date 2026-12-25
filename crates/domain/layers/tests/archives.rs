@@ -221,6 +221,42 @@ fn a_geopackage_s_tile_tables_read_as_sqlite_answers() {
     }
 }
 
+#[test]
+fn a_geopackage_s_feature_tables_read_as_sqlite_answers() {
+    let (fixtures, fixture) = fixture("geopackage-features.json");
+    let served = Served {
+        bytes: std::fs::read(format!("{fixtures}/archives/features.gpkg")).expect("the file"),
+        ranges: true,
+        requests: Cell::new(0),
+    };
+    let url = "gpkg://https://gpkg/features";
+    let contents = now(archive::geopackage_contents(&served, url)).expect("read");
+    let expected = fixture["tables"].as_array().expect("tables");
+
+    assert_eq!(contents.len(), expected.len());
+    for (content, expected) in contents.iter().zip(expected) {
+        assert_eq!(content.table, expected["table"].as_str().expect("a name"));
+        assert_eq!(content.srs_id, expected["srs"].as_i64());
+
+        let read = now(archive::geopackage_features(&served, url, &content.table)).expect("read");
+        let features = expected["features"].as_array().expect("features");
+        let properties: Json = serde_json::from_str(&read.properties).expect("JSON");
+        let field = |name: &str| -> Json { features.iter().map(|f| f[name].clone()).collect() };
+        let written = field("geometry").to_string().matches("[652").count();
+
+        assert_eq!(read.srs.map(|srs| srs.id), expected["srs"].as_i64());
+        assert_eq!(floats(&properties), floats(&field("properties")), "{}", content.table);
+        // Every position of the geometries (each starts with an x of 652 km), made GeoJSON by the page
+        // (`packages/typescript/test/cartography/geopackage.test.ts`)
+        assert_eq!(read.geometries.heights.len(), written);
+    }
+    assert_eq!(now(archive::geopackage_srs(&served, url, 27_572)), Ok(None));
+    assert_eq!(
+        now(archive::geopackage_features(&served, url, "roads")).err(),
+        Some("no table roads".to_owned())
+    );
+}
+
 /// A JSON value with every number a float: the file's integers are the record's floats
 fn floats(value: &Json) -> Json {
     match value {

@@ -1,9 +1,10 @@
-import { clamp } from './math.ts';
 /**
  * CSS colors to RGBA 0-1: `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()` and `rgba()`, `hsl()` and `hsla()` (comma
  * or space syntax, `/` before the alpha, percentages), the CSS named colors and `transparent`. No DOM: the workers use
  * it too.
  */
+
+import { clamp } from './math.ts';
 
 export type Rgba = [r: number, g: number, b: number, a: number];
 

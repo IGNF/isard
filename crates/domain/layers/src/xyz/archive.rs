@@ -5,7 +5,7 @@
 //!
 //! - `pmtiles`: `PMTiles` v3 archives
 //! - `mbtiles`: `MBTiles` files, on `graphic_engine::formats::sqlite`
-//! - `geopackage`: a `GeoPackage`'s tile tables, each in its own grid, on the same reader
+//! - `geopackage`: a `GeoPackage`'s tile tables, each in its own grid, and its features, on the same reader
 //! - `layer`: what a file is added to a map as (`map.addPmtiles`, `map.addMbtiles`), its credits as text
 //!
 //! A Cloud-Optimized `GeoTIFF` is kept open here too, its tiles read by `super::cog`.
@@ -15,7 +15,7 @@ pub mod layer;
 mod mbtiles;
 mod pmtiles;
 
-use geopackage::{Geopackage, TileTable};
+use geopackage::{Content, FeatureTable, Geopackage, Srs, TileTable};
 use isard_graphic_engine::formats::bytes::ReadBytes;
 use isard_system::{Fetch, IntoBytes, Priority, Request};
 use mbtiles::Mbtiles;
@@ -252,13 +252,12 @@ pub async fn tile<F: Fetch<Body: IntoBytes>>(
     }
 }
 
-/// The tile tables of the `GeoPackage` at `url` (`gpkg://<file>`), each with its grid and its CRS, in the order the
-/// file lists them
-///
-/// # Errors
-///
-/// Not such a URL, or the file could not be read
-pub async fn geopackage_tile_tables<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result<Vec<TileTable>, String> {
+/// What `read` reads of the `GeoPackage` at `url` (`gpkg://<file>`), opened the first time
+async fn of_geopackage<F: Fetch<Body: IntoBytes>, T>(
+    fetch: &F,
+    url: &str,
+    read: impl AsyncFnOnce(&Geopackage, &Ranges<'_, F>) -> Result<T, String>,
+) -> Result<T, String> {
     let file_url = url.strip_prefix("gpkg://").ok_or("not a gpkg:// URL")?;
     let file = opened(Kind::Geopackage, file_url);
     let Archive::Geopackage(geopackage) = &file.archive else {
@@ -271,7 +270,48 @@ pub async fn geopackage_tile_tables<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &
         whole: &file.whole,
     };
 
-    geopackage.tile_tables(&bytes).await
+    read(geopackage, &bytes).await
+}
+
+/// The tile tables of the `GeoPackage` at `url` (`gpkg://<file>`), each with its grid and its CRS, in the order the
+/// file lists them
+///
+/// # Errors
+///
+/// Not such a URL, or the file could not be read
+pub async fn geopackage_tile_tables<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result<Vec<TileTable>, String> {
+    of_geopackage(fetch, url, async |file, bytes| file.tile_tables(bytes).await).await
+}
+
+/// The tables of the `GeoPackage` at `url` (`gpkg://<file>`), in the order the file lists them
+///
+/// # Errors
+///
+/// Not such a URL, or the file could not be read
+pub async fn geopackage_contents<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result<Vec<Content>, String> {
+    of_geopackage(fetch, url, async |file, bytes| file.contents(bytes).await).await
+}
+
+/// The CRS of id `id` in the `GeoPackage` at `url` (`gpkg://<file>`), None for one it does not have
+///
+/// # Errors
+///
+/// Not such a URL, or the file could not be read
+pub async fn geopackage_srs<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str, id: i64) -> Result<Option<Srs>, String> {
+    of_geopackage(fetch, url, async |file, bytes| file.srs(bytes, id).await).await
+}
+
+/// The features of the table `table` of the `GeoPackage` at `url` (`gpkg://<file>`)
+///
+/// # Errors
+///
+/// Not such a URL, the file could not be read, or has no such table
+pub async fn geopackage_features<F: Fetch<Body: IntoBytes>>(
+    fetch: &F,
+    url: &str,
+    table: &str,
+) -> Result<FeatureTable, String> {
+    of_geopackage(fetch, url, async |file, bytes| file.features(bytes, table).await).await
 }
 
 /// What the file at `url` (`pmtiles://…` or `mbtiles://…`) holds

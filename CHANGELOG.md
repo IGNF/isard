@@ -7,6 +7,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Military symbols drawn in Rust, without milsymbol: `isard_layers::defense::symbols::image(sidc, size, fields)` gives a
+  symbol of MIL-STD-2525 or APP-6 as an image (RGBA and its anchor) from its code, natively and, through the new
+  module `isard_military_symbols_bg.wasm` (`symbolImage`), in a browser. The frames, icons and modifiers are tables
+  written from milsymbol (MIT) by `scripts/dev/military-symbols.ts`, the icons' letters Arimo's outlines, the
+  rasterizer `tiny-skia`. First increment: MIL-STD-2525C's letter codes and MIL-STD-2525D and APP-6D's 20-digit
+  codes of the units, equipment, installations, air, sea and subsurface symbols, their affiliations, the present and
+  planned statuses, the echelons, headquarters, task force, feint and mobility, and the text fields around the frame
+  (designation, higher formation, date and time, quantity…: milsymbol's options, the image widened as milsymbol's).
+  Checked against milsymbol's rendering of 503 codes, 16 of them with fields. The SDK's
+  `addMilitarySymbols` still asks milsymbol: the module is not connected yet.
+
 - Natively, tactical graphics are drawn as on the web: `isard-native --tactical JSON` takes `addTacticalGraphics`'
   options (`width`, `fillOpacity`, `textSize`) with the graphics the page gives `tacticalGraphic` (`sidc`, `points`,
   `options`), made by the same `defense::tactical` and drawn as the page's four layers (filled arrows, solid and dashed
@@ -111,28 +122,34 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   options (`data`, `sidc` and the `symbol` fields as MapLibre expressions, `size`, `height`, `overlap`) and draws the
   points with isard's own symbols (`defense::symbols::DrawnSymbols`) through the page's `SymbolImages`, on wgpu and on
   Metal.
-- Military symbols drawn in Rust, without milsymbol: `isard_layers::defense::symbols::image(sidc, size, fields)` gives a
-  symbol of MIL-STD-2525 or APP-6 as an image (RGBA and its anchor) from its code, natively and, through the new
-  module `isard_military_symbols_bg.wasm` (`symbolImage`), in a browser. The frames, icons and modifiers are tables
-  written from milsymbol (MIT) by `scripts/dev/military-symbols.ts`, the icons' letters Arimo's outlines, the
-  rasterizer `tiny-skia`. First increment: MIL-STD-2525C's letter codes and MIL-STD-2525D and APP-6D's 20-digit
-  codes of the units, equipment, installations, air, sea and subsurface symbols, their affiliations, the present and
-  planned statuses, the echelons, headquarters, task force, feint and mobility, and the text fields around the frame
-  (designation, higher formation, date and time, quantity…: milsymbol's options, the image widened as milsymbol's).
-  Checked against milsymbol's rendering of 503 codes, 16 of them with fields. The SDK's
-  `addMilitarySymbols` still asks milsymbol: the module is not connected yet.
 
 ### Changed
 
-- A COLLADA model runs in one call of the COLLADA module in the decoding workers (slice 27.2d), as natively
-  (`city::models::file::decode_collada`, one implementation): the module downloads its textures through the `Fetch`
-  port, side by side (each at the URL the page gave for its path, else next to the document; one that fails is left
-  out, its material taking its color), decodes the document and decodes its images by `createImageBitmap` in the
-  worker (before: by the page, one after the other, on the main thread); a texture that does not decode is null,
-  said in the console. The document itself is still downloaded by the worker while the module loads. The module's
-  exports `colladaImages` and `decodeCollada` become `runColladaTask` (internal). A model layer's task is now named
-  by its file's format (`glb`, `collada`, `ifc`, `ModelFormat::name`) and its input is the file's URL: the worker
-  picks the module from the name, and `readModelInput` is gone.
+- `openGeoPackage` reads a file with the archives module, the Rust reader of `map.addGeoPackage` and of MBTiles files:
+  the second SQLite and WKB readers, in TypeScript, are gone. A table the file does not have is an error (it was an
+  empty collection), and past 64 MB a file on a server that ignores range requests is an error, as for its tiles. A
+  table's pages are asked for together, up to 1 MB a request, rather than one by one: 61 requests instead of 7,521 for
+  a file of 30 MB. The readers' own exports are removed: `SqliteFile`,
+  `geoPackageOf`, `parseWkb`, `parseGeoPackageGeometry` and the types `ReadBytes`, `SchemaEntry`, `SqlRow`, `SqlValue`
+  (isard draws data, it is not a SQLite library: `openGeoPackage(url).contents()` and `.features(table)` stay).
+
+- `setQuality`, `getQuality` and `setTargetFrameRate` declared in Rust and generated (`map.api.ts`, Python's
+  `get_quality`, `set_quality`, `set_target_frame_rate` added); the quality's levels and 'auto' stepping down are
+  `isard_graphic_engine::streaming::quality`, kept by the map module's `MapModel` (`map/quality.ts` removed). The
+  frame loop asks the map module once a frame whatever the quality (before: only under 'auto').
+
+- `setProjection` declared as a setting (`projection` moved from `GeoMapOptions` to `GeoMapSettings`, same flattened
+  field): one engine call `setProjection(globe, plane)` in place of `setGlobe` and `setPlane`, sent with the other
+  declared settings once the map adopts a new engine.
+
+- `pickSurface` declared in Rust and generated: a map method's result can be made by a converter (`convert`, from
+  `map/readings.ts`).
+
+- A followed WFS (`followWfs`): its defaults (the Géoplateforme, level 15, 5000 features, 64 tiles kept) and whether
+  the layer's features are to be set again are the engine's follow's (`isard_layers::feature_layers::follow`); the
+  engine's `addFollow` takes undefined for a default, `followShown` gives undefined while the layer has its tiles.
+
+- Lint: a public method of `GeoMap` (`map.ts`) outside the list of `scripts/lint/map-surface.ts` fails (decision D2).
 
 - A 3D Tiles content's task and a model layer's glTF binary run in one call of the 3D Tiles module in the decoding
   workers (slice 27.2c): `runTiles3dTask` downloads the content through the `Fetch` port, and both decode the file and
@@ -872,19 +889,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   declared settings now reach a new engine once the map adopts it (after its task host, before its camera and layers)
   rather than within its creation: the same calls, in another order (`tests/fixtures/map-engine-state.json`).
   `project`, `unproject` and `surfaceAt` are generated too. `map/engine-settings.ts` is folded into `settings.ts`.
-- `setQuality`, `getQuality` and `setTargetFrameRate` declared in Rust and generated (`map.api.ts`, Python's
-  `get_quality`, `set_quality`, `set_target_frame_rate` added); the quality's levels and 'auto' stepping down are
-  `isard_graphic_engine::streaming::quality`, kept by the map module's `MapModel` (`map/quality.ts` removed). The
-  frame loop asks the map module once a frame whatever the quality (before: only under 'auto').
-- `setProjection` declared as a setting (`projection` moved from `GeoMapOptions` to `GeoMapSettings`, same flattened
-  field): one engine call `setProjection(globe, plane)` in place of `setGlobe` and `setPlane`, sent with the other
-  declared settings once the map adopts a new engine.
-- `pickSurface` declared in Rust and generated: a map method's result can be made by a converter (`convert`, from
-  `map/readings.ts`).
-- A followed WFS (`followWfs`): its defaults (the Géoplateforme, level 15, 5000 features, 64 tiles kept) and whether
-  the layer's features are to be set again are the engine's follow's (`isard_layers::feature_layers::follow`); the
-  engine's `addFollow` takes undefined for a default, `followShown` gives undefined while the layer has its tiles.
-- Lint: a public method of `GeoMap` (`map.ts`) outside the list of `scripts/lint/map-surface.ts` fails (decision D2).
+- A COLLADA model runs in one call of the COLLADA module in the decoding workers (slice 27.2d), as natively
+  (`city::models::file::decode_collada`, one implementation): the module downloads its textures through the `Fetch`
+  port, side by side (each at the URL the page gave for its path, else next to the document; one that fails is left
+  out, its material taking its color), decodes the document and decodes its images by `createImageBitmap` in the
+  worker (before: by the page, one after the other, on the main thread); a texture that does not decode is null,
+  said in the console. The document itself is still downloaded by the worker while the module loads. The module's
+  exports `colladaImages` and `decodeCollada` become `runColladaTask` (internal). A model layer's task is now named
+  by its file's format (`glb`, `collada`, `ifc`, `ModelFormat::name`) and its input is the file's URL: the worker
+  picks the module from the name, and `readModelInput` is gone.
 
 ### Added
 
