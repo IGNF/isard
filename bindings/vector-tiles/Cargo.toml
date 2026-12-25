@@ -16,15 +16,14 @@ path = "src/vector_tiles.rs"
 
 [dependencies]
 isard-layers = { path = "../../crates/domain/layers" }
-# The tile a thing is placed in
 # The tiles downloaded by the worker's `fetch`, with the page's request rules
 isard-system = { path = "../../crates/systems/system", features = ["web"] }
 js-sys.workspace = true
 wasm-bindgen.workspace = true
 # The downloads' promises
 wasm-bindgen-futures = "0.4"
-# The downloads' abort, the page's
-web-sys = { version = "0.3.106", features = ["AbortSignal"] }
+# A task's cancellation (the page's) and a shared download's own abort
+web-sys = { version = "0.3.106", features = ["AbortController", "AbortSignal", "AddEventListenerOptions", "EventTarget"] }
 
 [lints]
 workspace = true

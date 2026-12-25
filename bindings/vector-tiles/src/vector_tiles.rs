@@ -5,7 +5,8 @@
 //! prepares those of `vectorTiles().vectors()` for the engine in one call (`vector_tiles::task`: styled under the style
 //! the engine broadcast, `VectorTileTaskStyle`, cut to the tile and made ready for the GPU: `runVectorTileTask`; or
 //! their styles alone when the task restyles a tile, the style's paint changed). It places the trees, street lamps and
-//! street furniture of a tile (`city::placed`: `placeTrees`, `placeLamps`, `placeFurniture`). Its results stay in the module's memory until
+//! street furniture of a tile (`city::placed`: `runPlacingTask`). Both tasks download their source tile themselves and
+//! keep it for the next ones of the same tile (`source`). Its results stay in the module's memory until
 //! freed: `columns` and `layout` say where, and JavaScript copies them out at once. The
 //! page tells the workers where it is when a `VectorTiles` starts; a worker loads it with its first tile.
 
@@ -17,6 +18,8 @@ use isard_system::FetchError;
 use isard_system::web::{Browser, FetchPriority, rules};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
+
+mod source;
 
 /// A slice's pointer and its length in its own elements
 fn elements_at<T>(slice: &[T]) -> [u32; 2] {
@@ -265,129 +268,138 @@ impl VectorTileTaskStyle {
     }
 }
 
-/// The task of a vector tile (`task::run_labelled`, the one the native threads run too): the tile `input` names, read
-/// from `source` (its source tile's bytes; empty: its backgrounds alone) under `style`, cut, made ready for the GPU and
-/// packed, with its labels; or its features' styles alone packed when the task restyles it. `covered`: where 3D
-/// buildings take the place of raised ones (west, south, east, north each, degrees). A tile whose labels lack glyph
-/// ranges (the worker's first tiles of a font) goes without them, marked so (`packed::labels_later`): its fills and
-/// lines drawn at once, a labels task of its tile brings them; a labels task fetches the ranges first, through the
-/// worker's `fetch`, and runs again
+/// The task of a vector tile (`task::run_labelled`, the one the native threads run too): the tile `input` names,
+/// its source tile downloaded at `priority` or found among those this worker keeps (`source::tile`; none there: its
+/// backgrounds alone), read under `style`, cut, made ready for the GPU and packed, with its labels; or its features'
+/// styles alone packed when the task restyles it. `covered`: where 3D buildings take the place of raised ones (west,
+/// south, east, north each, degrees). `signal`: the task's cancellation; `other`: the worker's reader of the tiles
+/// this module does not download. A tile whose labels lack glyph ranges (the worker's first tiles of a font) goes
+/// without them, marked so (`packed::labels_later`): its fills and lines drawn at once, a labels task of its tile
+/// brings them; a labels task fetches the ranges first, through the worker's `fetch`, and runs again
 ///
 /// # Errors
 ///
-/// `input` is not a vector tile task's, the tile is malformed, or it names a newer style than `style`
+/// `input` is not a vector tile task's, its source tile could not be downloaded, the tile is malformed, it names a
+/// newer style than `style`, or the task was cancelled
 #[wasm_bindgen(js_name = runVectorTileTask, unchecked_return_type = "Promise<PreparedVectorTile>")]
 pub fn run_vector_tile_task(
     style: &VectorTileTaskStyle,
     input: &[u8],
-    source: &[u8],
     covered: &[f64],
+    priority: FetchPriority,
+    signal: web_sys::AbortSignal,
+    other: js_sys::Function,
 ) -> js_sys::Promise {
-    let first = task::VectorTileTask::from_bytes(input).and_then(|task| {
-        let covered = covered.as_chunks::<4>().0;
-
-        task::run_labelled((&*style.style, style.version), &task, source, covered).map(|done| (task, done))
-    });
     let (style, version) = (Rc::clone(&style.style), style.version);
-    let again = match &first {
-        Ok((task, (.., missing))) if !missing.is_empty() && task.labels_alone => {
-            Some((source.to_vec(), covered.to_vec()))
-        }
-        _ => None,
-    };
+    let task = task::VectorTileTask::from_bytes(input);
+    let covered = covered.to_vec();
 
     wasm_bindgen_futures::future_to_promise(async move {
-        let (task, (mut packed, patterns, _, missing)) = first.map_err(|e| JsError::new(&e))?;
+        let task = task.map_err(|e| JsError::new(&e))?;
+        let url = style.source_url(&task);
+        let tile = source::tile(&url, priority, &signal, &other).await?;
+        let run = || {
+            task::run_labelled((&*style, version), &task, &tile.bytes, covered.as_chunks::<4>().0)
+                .map_err(|e| JsError::new(&format!("isard: the vector tile {url}: {e}")))
+        };
+        let (mut packed, patterns, _, missing) = run()?;
+        let Some(labels) = style.labels.as_ref().filter(|_| !missing.is_empty()) else {
+            return Ok(PreparedVectorTile { packed, patterns }.into());
+        };
 
         // A tile drawn does not wait for its labels' glyphs: it goes now, a labels task of its tile brings them
-        if !missing.is_empty() && !task.labels_alone && style.labels.is_some() {
+        if !task.labels_alone {
             isard_layers::vector_tiles::packed::labels_later(&mut packed);
 
             return Ok(PreparedVectorTile { packed, patterns }.into());
         }
-        let (Some(l), Some((source, covered))) = (&style.labels, again) else {
-            return Ok(PreparedVectorTile { packed, patterns }.into());
-        };
+
         let browser = Browser::new(None);
 
-        l.glyphs.load(&browser, &browser, &missing).await;
+        labels.glyphs.load(&browser, &browser, &missing).await;
 
-        let (packed, patterns, ..) = task::run_labelled((&style, version), &task, &source, covered.as_chunks::<4>().0)
-            .map_err(|e| JsError::new(&e))?;
+        let (packed, patterns, ..) = run()?;
 
         Ok(PreparedVectorTile { packed, patterns }.into())
     })
 }
 
-/// The style layers things are placed on (`PlacingTask.place`: the trees', the lamps'): a renderer's, compiled once
+/// Who reads the furniture's own source layers of a tile (`SourceTile::layers`): the same for every furniture task
+const FURNITURE_READER: u32 = 0;
+
+thread_local! {
+    /// The number of the next placing style of this worker (`PlacingStyle::reader`)
+    static NEXT_READER: std::cell::Cell<u32> = const { std::cell::Cell::new(FURNITURE_READER + 1) };
+}
+
+/// What the tasks of a layer of placed things share (`runPlacingTask`): the style layers the trees or the lamps are
+/// placed on, compiled once, and their source's tile URL
 #[wasm_bindgen]
 pub struct PlacingStyle {
-    style: Style,
+    style: Rc<Style>,
+    tiles: String,
+    /// Its number among this worker's placing styles: a tile's layers are read once for each
+    reader: u32,
 }
 
 #[wasm_bindgen]
 impl PlacingStyle {
-    /// The style layers `layers` (their JSON array) compiled
+    /// The style layers `layers` (their JSON array) compiled, over the source of tile URL `tiles` (`{z}`, `{x}`,
+    /// `{y}`)
     ///
     /// # Errors
     ///
     /// `layers` is not an array of style layers
     #[wasm_bindgen(constructor)]
-    pub fn new(layers: &str) -> Result<PlacingStyle, JsError> {
+    pub fn new(layers: &str, tiles: String) -> Result<PlacingStyle, JsError> {
         let style = Style::parse(layers).map_err(|e| JsError::new(&e.to_string()))?;
+        let reader = NEXT_READER.replace(NEXT_READER.get() + 1);
 
-        Ok(Self { style })
+        Ok(Self {
+            style: Rc::new(style),
+            tiles,
+            reader,
+        })
     }
 }
 
-/// A task of a layer of placed things (`isard_layers::city::placed::layer::PlacingTask`, its input as the engine
-/// started it): what to place in which tile
-#[wasm_bindgen]
-pub struct PlacingTask {
-    task: layer::PlacingTask,
-}
+/// The task of a layer of placed things (`isard_layers::city::placed::layer::PlacingTask`, `input` as the engine
+/// started it): what it places in its tile, the trees and lamps over the features of `style`'s layers, as the engine
+/// takes it (`layer::to_words`; nothing where the source has no tile). The tile is downloaded at `priority` or found
+/// among those this worker keeps, its layers read once for every task of this style. `signal`: the task's
+/// cancellation; `other`: the worker's reader of the tiles this module does not download
+///
+/// # Errors
+///
+/// `input` is not a placing task's, the tile could not be downloaded or is malformed, or the task was cancelled
+#[wasm_bindgen(js_name = runPlacingTask, unchecked_return_type = "Promise<BigUint64Array<ArrayBuffer>>")]
+pub fn run_placing_task(
+    style: &PlacingStyle,
+    input: &[u8],
+    priority: FetchPriority,
+    signal: web_sys::AbortSignal,
+    other: js_sys::Function,
+) -> js_sys::Promise {
+    let (style, reader, tiles) = (Rc::clone(&style.style), style.reader, style.tiles.clone());
+    let task = layer::PlacingTask::from_bytes(input);
 
-#[wasm_bindgen]
-impl PlacingTask {
-    /// The task of input `input`
-    ///
-    /// # Errors
-    ///
-    /// `input` is not a placing task's
-    #[wasm_bindgen(constructor)]
-    pub fn new(input: &[u8]) -> Result<PlacingTask, JsError> {
-        let task = layer::PlacingTask::from_bytes(input).map_err(|e| JsError::new(&e))?;
+    wasm_bindgen_futures::future_to_promise(async move {
+        let task = task.map_err(|e| JsError::new(&e))?;
+        let url = tiles
+            .replace("{z}", &task.tile.z.to_string())
+            .replace("{x}", &task.tile.x.to_string())
+            .replace("{y}", &task.tile.y.to_string());
+        let tile = source::tile(&url, priority, &signal, &other).await?;
+        let layers = match task.source_layers() {
+            Some(names) => tile.layers(FURNITURE_READER, |name| names.contains(&name)),
+            None => tile.layers(reader, |name| style.layers.iter().any(|l| l.source_layer == name)),
+        }
+        .map_err(|e| JsError::new(&format!("isard: the vector tile {url}: {e}")))?;
 
-        Ok(Self { task })
-    }
+        source::weigh(&url);
 
-    /// Its tile's level, column and row
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn tile(&self) -> Vec<u32> {
-        let tile = self.task.tile;
+        let placed = layer::run(&task, &layers, Some(&style)).map_err(|e| JsError::new(&e))?;
 
-        vec![u32::from(tile.z), tile.x, tile.y]
-    }
-
-    /// The source layers of the tile it reads; undefined: the style's
-    #[wasm_bindgen(getter, js_name = sourceLayers)]
-    #[must_use]
-    pub fn source_layers(&self) -> Option<Vec<String>> {
-        self.task
-            .source_layers()
-            .map(|layers| layers.iter().copied().map(String::from).collect())
-    }
-
-    /// What it places in vector tile `read` (its source layers kept), the trees and lamps over the features of
-    /// `style`'s layers: its output, as the engine takes it (`layer::to_words`)
-    ///
-    /// # Errors
-    ///
-    /// Never: the style is given
-    pub fn place(&self, read: &VectorTile, style: &PlacingStyle) -> Result<Box<[u64]>, JsError> {
-        let placed = layer::run(&self.task, &read.layers, Some(&style.style)).map_err(|e| JsError::new(&e))?;
-
-        Ok(layer::to_words(&placed))
-    }
+        Ok(js_sys::BigUint64Array::from(&layer::to_words(&placed)[..]).into())
+    })
 }

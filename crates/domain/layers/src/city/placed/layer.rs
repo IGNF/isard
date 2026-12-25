@@ -12,7 +12,7 @@ use crate::vector_tiles::mvt::TileLayer;
 use glam::DVec2;
 use isard_graphic_engine::renderer::view::FOV;
 use isard_map::camera::Camera;
-use isard_map::camera::tiles::TileId;
+use isard_map::camera::tiles::{TileId, tile_key};
 use isard_system::{HostedTasks, Output, Priority, Task, Tasks, next_task_id};
 use std::collections::HashMap;
 
@@ -440,7 +440,8 @@ impl PlacedLayer {
             let started = self.tasks.start(Task {
                 id,
                 input: task.to_bytes().into(),
-                affinity: None,
+                // Its tile's tasks on the worker that keeps the tile
+                affinity: Some(tile_key(tile.z, tile.x, tile.y)),
                 priority: if index < 4 { Priority::High } else { Priority::Low },
             });
 

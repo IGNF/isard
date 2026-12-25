@@ -4,6 +4,7 @@
 //! The port's contract is unchanged: a `Task` carries no kind, its host does. A task's result comes back through the
 //! page's own call into the module that asked (the engine's `taskArrived`), not through `finished`.
 
+use crate::Priority;
 use crate::ports::tasks::{Output, Task, Tasks};
 use wasm_bindgen::prelude::*;
 
@@ -17,9 +18,10 @@ extern "C" {
     #[wasm_bindgen(method)]
     fn broadcast(this: &TaskHost, task: &str, version: u32, state: &[u8]);
 
-    /// Runs task `id` of those named `task`; the tasks of one `affinity` on the same worker
+    /// Runs task `id` of those named `task`; the tasks of one `affinity` on the same worker, the `urgent` ones (among
+    /// the first the view wants) before the others
     #[wasm_bindgen(method)]
-    fn start(this: &TaskHost, task: &str, id: u32, input: &[u8], affinity: Option<u64>);
+    fn start(this: &TaskHost, task: &str, id: u32, input: &[u8], affinity: Option<u64>, urgent: bool);
 
     /// Task `id` is no longer wanted: aborted, nothing given back
     #[wasm_bindgen(method)]
@@ -50,7 +52,9 @@ impl Tasks for WebTasks {
     }
 
     fn start(&mut self, task: Task) {
-        self.host.start(self.task, task.id, &task.input, task.affinity);
+        let urgent = task.priority == Priority::High;
+
+        self.host.start(self.task, task.id, &task.input, task.affinity, urgent);
     }
 
     fn cancel(&mut self, id: u32) {

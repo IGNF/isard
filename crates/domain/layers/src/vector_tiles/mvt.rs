@@ -146,6 +146,24 @@ pub struct TileLayer {
 }
 
 impl TileLayer {
+    /// The bytes its columns take of the memory, for a cache weighed in bytes (`source_tiles`)
+    #[must_use]
+    pub fn heap_bytes(&self) -> usize {
+        self.name.len()
+            + self.geometry_types.len()
+            + size_of_val(&self.ids[..])
+            + size_of_val(&self.points[..])
+            + size_of_val(&self.point_list_start[..])
+            + size_of_val(&self.feature_list_start[..])
+            + size_of_val(&self.tags[..])
+            + size_of_val(&self.feature_tag_start[..])
+            + self.text.len()
+            + size_of_val(&self.key_text[..])
+            + self.value_types.len()
+            + size_of_val(&self.value_numbers[..])
+            + size_of_val(&self.value_text[..])
+    }
+
     /// A layer without name or feature, of the specification's default extent, before it is read
     fn empty() -> Self {
         Self {
