@@ -370,6 +370,14 @@ impl Memory {
         Image::new(id, self.released.clone())
     }
 
+    /// An image of the backend's own format kept by handle: drawn into by a pass, bound by a group
+    pub(super) fn keep_image(&self, texture: wgpu::Texture) -> Image {
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));
+
+        Image::new(id, self.released.clone())
+    }
+
     /// A buffer of the engine's kept by handle, which groups described bind (`memory::Group`): a view's uniforms
     pub fn keep_buffer(&self, buffer: wgpu::Buffer) -> Buffer {
         let size = buffer.size();

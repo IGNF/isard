@@ -13,7 +13,7 @@ use super::frame::Frame;
 use super::memory::{GroupKey, Memory, Objects, target_format};
 use super::pipeline::{attributes, blend, buffer, compare, primitive, stencil};
 use crate::encode::{Attachments, ColorFormat, Commands, ComputePass, PassInto, Pipelines, RenderPass, TimedPart};
-use crate::memory::{Buffer, Group};
+use crate::memory::{Buffer, Group, Image};
 use crate::pipeline::{Step, Vertices};
 use crate::reflect::{Binding, Dimension, Reflected, Sample, Sampling};
 use std::borrow::BorrowMut;
@@ -803,21 +803,24 @@ impl<'e> WgpuCommands<'e> {
 }
 
 impl<'e> WgpuCommands<'e, wgpu::CommandEncoder> {
-    /// The commands of a `frame` begun, on an encoder of its own
-    pub(super) const fn of_frame(
+    /// Commands on an encoder of their own, a `frame`'s or not
+    pub(super) const fn owned(
         encoder: wgpu::CommandEncoder,
         (memory, pipelines): (&'e Memory, &'e WgpuPipelines),
-        frame: Frame<'e>,
+        frame: Option<Frame<'e>>,
     ) -> Self {
         Self {
             encoder,
             memory,
             pipelines,
             timestamps: None,
-            frame: Some(frame),
+            frame,
         }
     }
 }
+
+/// What a frame's pass answers without one
+const NOT_A_FRAME: &str = "commands that are not a frame's";
 
 impl<E: BorrowMut<wgpu::CommandEncoder>> Commands<WgpuPipelines> for WgpuCommands<'_, E> {
     type Pass<'p> = WgpuPass<'p, 'static>;
@@ -883,7 +886,7 @@ impl<E: BorrowMut<wgpu::CommandEncoder>> Commands<WgpuPipelines> for WgpuCommand
         timed: Option<TimedPart>,
         draw: impl for<'p> FnOnce(&mut WgpuPass<'p, 'static>) -> R,
     ) -> Result<R, String> {
-        let frame = self.frame.as_mut().ok_or("a frame's pass without a frame begun")?;
+        let frame = self.frame.as_mut().ok_or(NOT_A_FRAME)?;
         let mut render = frame.pass(BorrowMut::borrow_mut(&mut self.encoder), clear, timed)?;
         let mut pass = WgpuPass::new(
             &mut render,
@@ -891,6 +894,27 @@ impl<E: BorrowMut<wgpu::CommandEncoder>> Commands<WgpuPipelines> for WgpuCommand
             (self.memory, self.pipelines),
             frame.size(),
         );
+
+        Ok(draw(&mut pass))
+    }
+
+    fn frame_into(&mut self, picture: &Image) -> Result<(), String> {
+        let view = self.memory.objects().attachment(picture);
+
+        self.frame
+            .as_mut()
+            .ok_or(NOT_A_FRAME)?
+            .draw_into(view.ok_or("the frame's picture gone")?);
+
+        Ok(())
+    }
+
+    fn output_pass<R>(&mut self, draw: impl for<'p> FnOnce(&mut WgpuPass<'p, 'static>) -> R) -> Result<R, String> {
+        let frame = self.frame.as_ref().ok_or(NOT_A_FRAME)?;
+        let output = std::slice::from_ref(frame.output());
+        let encoder = BorrowMut::borrow_mut(&mut self.encoder);
+        let mut render = target_pass(encoder, (output, (false, true)), None, None).forget_lifetime();
+        let mut pass = WgpuPass::new(&mut render, None, (self.memory, self.pipelines), frame.size());
 
         Ok(draw(&mut pass))
     }

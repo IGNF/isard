@@ -82,8 +82,22 @@ pub trait Backend {
     /// The pipelines' maker
     fn pipelines(&self) -> &Self::Pipelines;
 
+    /// Samples a pixel of the frame's own pass
+    fn samples(&self) -> u32;
+
     /// The size of the next frames (device pixels): their depth and samples made again when it changed
     fn resize_frame(&mut self, size: (u32, u32));
+
+    /// An image of the frame's size, its colors in the frame's format (`ColorFormat::Frame`): what the page's effects
+    /// read and draw (`Commands::frame_into`)
+    fn frame_image(&self) -> Image;
+
+    /// Begins commands that draw no frame: passes into targets of the memory, compute passes
+    ///
+    /// # Errors
+    ///
+    /// When the backend cannot begin them
+    fn commands(&self) -> Result<Self::Commands<'_>, String>;
 
     /// Begins a frame drawn into `output`; None when there is nothing to draw into now (a canvas hidden or lost)
     ///
@@ -92,7 +106,7 @@ pub trait Backend {
     /// When the backend cannot begin its commands
     fn begin<'f>(&'f self, output: Self::Output<'f>) -> Result<Option<Self::Commands<'f>>, String>;
 
-    /// Sends the frame's `commands` and shows it, then copies back what was asked of the memory (`Gpu::read`)
+    /// Sends `commands`, with the copies of what was asked of the memory (`Gpu::read`), and shows the frame they draw
     ///
     /// # Errors
     ///
@@ -137,6 +151,21 @@ pub trait Commands<P: Pipelines> {
         timed: Option<TimedPart>,
         draw: impl for<'p> FnOnce(&mut Self::Pass<'p>) -> R,
     ) -> Result<R, String>;
+
+    /// The frame's own pass draws into `picture` from now on (`Backend::frame_image`), its output left to `output_pass`
+    ///
+    /// # Errors
+    ///
+    /// Commands that are not a frame's, or an image gone from the memory
+    fn frame_into(&mut self, picture: &Image) -> Result<(), String>;
+
+    /// A pass into the frame's output over all of it, single sampled and without a depth, drawn by `draw` then ended:
+    /// the page's last effect, over the picture `frame_into` gave
+    ///
+    /// # Errors
+    ///
+    /// Commands that are not a frame's, or a pass the backend cannot begin
+    fn output_pass<R>(&mut self, draw: impl for<'p> FnOnce(&mut Self::Pass<'p>) -> R) -> Result<R, String>;
 
     /// A compute pass, its dispatches recorded by `dispatch`, then ended; what `dispatch` returns
     ///

@@ -485,7 +485,7 @@ impl Renderer {
         let target = picking::Target::at(&mut target, &self.memory, size)?;
         let commands = self.queue.commandBuffer().ok_or("a command buffer")?;
         let objects = self.memory.objects();
-        let mut passes = MetalCommands::new(&commands, (&objects, &self.defaults));
+        let mut passes = MetalCommands::new(commands.clone(), (&self.memory, &self.defaults));
         let views = self.pick_views.borrow();
         let pipelines = self.pipelines.borrow();
         picking::draw_pass(&mut passes, target, block, |pass| {
@@ -671,7 +671,7 @@ impl Renderer {
 
         let objects = self.memory.objects();
         let mut frame_pass = Some(pass);
-        let mut targets = MetalCommands::new(&commands, (&objects, &self.defaults));
+        let mut targets = MetalCommands::new(commands.clone(), (&self.memory, &self.defaults));
         let (picks, copies, pipelines) = (
             self.pick_views.borrow(),
             self.copy_views.borrow(),
@@ -881,9 +881,8 @@ impl Renderer {
         );
         self.memory.flush();
 
-        let objects = self.memory.objects();
         let commands = self.queue.commandBuffer().ok_or("a command buffer")?;
-        let mut passes = MetalCommands::new(&commands, (&objects, &self.defaults));
+        let mut passes = MetalCommands::new(commands.clone(), (&self.memory, &self.defaults));
 
         passes.compute(|pass| encode_dispatches(pass, lists, (&kernels, cut, view_buffer)))?;
         commands.commit();

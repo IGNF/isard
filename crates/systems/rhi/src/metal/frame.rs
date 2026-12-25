@@ -1,0 +1,320 @@
+//! A frame on Metal (`encode::Backend`): its commands begun, its own pass resolved into a window's drawable or a texture
+//! of its own, its commands sent and the drawable shown; the time the GPU takes for it.
+
+use super::device::Device;
+use super::encode::{COLOR, Defaults, MetalCommands, MetalPipelines, texture};
+use super::memory::{Memory, MetalTexture};
+use super::pipeline::DEPTH;
+use crate::encode::Backend;
+use crate::memory::{Gpu, Image};
+use objc2::rc::Retained;
+use objc2::runtime::ProtocolObject;
+use objc2_metal::{
+    MTLBlitCommandEncoder, MTLBuffer, MTLCommandBuffer, MTLCommandBufferStatus, MTLCommandEncoder, MTLCommandQueue,
+    MTLDevice, MTLDrawable, MTLOrigin, MTLPixelFormat, MTLResourceOptions, MTLSize, MTLTexture, MTLTextureType,
+    MTLTextureUsage,
+};
+use std::cell::{Cell, OnceCell, RefCell};
+
+/// Samples a pixel of the frame
+const SAMPLES: u32 = 4;
+
+/// A window's frames' colors (a `CAMetalLayer`'s pixels)
+pub const WINDOW_COLOR: MTLPixelFormat = MTLPixelFormat::BGRA8Unorm;
+
+/// A frame's command buffer
+type Sent = Retained<ProtocolObject<dyn MTLCommandBuffer>>;
+
+/// Metal as the renderer draws on it: a device, its queue and memory, its pipelines, the textures of a frame
+pub struct Metal {
+    device: Device,
+    queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
+    memory: Memory,
+    /// The samplers and the empty textures a group leaving a binding empty takes
+    defaults: Defaults,
+    pipelines: MetalPipelines,
+    textures: FrameTextures,
+    timing: Timing,
+}
+
+/// Where a frame goes
+#[derive(Clone, Copy)]
+pub enum Output<'f> {
+    /// A texture of its own, read back after (`Metal::read_target`)
+    Target,
+    /// A window's drawable, of the frame's size, and its texture (`WINDOW_COLOR`): shown once the frame is sent
+    Drawable(&'f ProtocolObject<dyn MTLTexture>, &'f ProtocolObject<dyn MTLDrawable>),
+}
+
+/// The textures of the frames of a size
+struct FrameTextures {
+    size: (u32, u32),
+    samples: MetalTexture,
+    depth: MetalTexture,
+    /// The picture of a frame without a window, made for the first one
+    target: OnceCell<MetalTexture>,
+}
+
+impl FrameTextures {
+    fn new(device: &Device, color: MTLPixelFormat, size: (u32, u32)) -> Self {
+        let made = |format| {
+            let kind = (format, MTLTextureType::Type2DMultisample, MTLTextureUsage::RenderTarget);
+
+            texture(device.metal(), kind, size, SAMPLES)
+        };
+
+        Self {
+            size,
+            samples: made(color),
+            depth: made(DEPTH),
+            target: OnceCell::new(),
+        }
+    }
+}
+
+impl Metal {
+    /// Metal on the system's device, for frames of `size` without a window (RGBA8); none without Metal
+    #[must_use]
+    pub fn headless(size: (u32, u32)) -> Option<Self> {
+        Self::new(COLOR, size)
+    }
+
+    /// Metal on the system's device, for a window's frames of `size`; none without Metal
+    #[must_use]
+    pub fn windowed(size: (u32, u32)) -> Option<Self> {
+        Self::new(WINDOW_COLOR, size)
+    }
+
+    fn new(color: MTLPixelFormat, (width, height): (u32, u32)) -> Option<Self> {
+        let device = Device::new()?;
+        let queue = device.queue();
+
+        Some(Self {
+            memory: Memory::new(&device, &queue),
+            defaults: Defaults::new(device.metal())?,
+            pipelines: MetalPipelines {
+                device: device.clone(),
+                frame: color,
+            },
+            textures: FrameTextures::new(&device, color, (width.max(1), height.max(1))),
+            timing: Timing::default(),
+            device,
+            queue,
+        })
+    }
+
+    /// The device it draws with: a window's layer is made on it
+    #[must_use]
+    pub const fn device(&self) -> &Device {
+        &self.device
+    }
+
+    /// The last frame drawn into `Output::Target`, its rows from the top, four bytes a pixel in the frame's order; waits
+    /// for the GPU
+    ///
+    /// # Errors
+    ///
+    /// When no frame was drawn there, or Metal cannot copy it
+    pub fn read_target(&self) -> Result<Vec<u8>, String> {
+        let target = self.textures.target.get().ok_or("no frame drawn to read back")?;
+        let (width, height) = (target.width(), target.height());
+        let bytes = width * 4 * height;
+        let read = self
+            .device
+            .metal()
+            .newBufferWithLength_options(bytes, MTLResourceOptions::StorageModeShared)
+            .ok_or("a buffer to read the frame into")?;
+        let commands = self.command_buffer()?;
+        let blit = commands.blitCommandEncoder().ok_or("a blit encoder")?;
+
+        // SAFETY: the target, `width` × `height`, into a buffer as large
+        unsafe {
+            blit.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toBuffer_destinationOffset_destinationBytesPerRow_destinationBytesPerImage(
+                target,
+                0,
+                0,
+                MTLOrigin { x: 0, y: 0, z: 0 },
+                MTLSize {
+                    width,
+                    height,
+                    depth: 1,
+                },
+                &read,
+                0,
+                width * 4,
+                bytes,
+            );
+        }
+        blit.endEncoding();
+        commands.commit();
+        commands.waitUntilCompleted();
+
+        // SAFETY: the buffer holds `bytes` bytes, shared with the CPU, the GPU done with it
+        Ok(unsafe { std::slice::from_raw_parts(read.contents().cast::<u8>().as_ptr(), bytes) }.to_vec())
+    }
+
+    /// Waits until the GPU is done with what was sent
+    ///
+    /// # Errors
+    ///
+    /// When Metal makes no command buffer
+    pub fn finish(&self) -> Result<(), String> {
+        let commands = self.command_buffer()?;
+
+        commands.commit();
+        commands.waitUntilCompleted();
+
+        Ok(())
+    }
+
+    /// Measures the time of the frames on the GPU from now on, or no more
+    pub fn set_timed(&self, on: bool) {
+        self.timing.on.set(on);
+        if !on {
+            self.timing.pending.replace(None);
+        }
+    }
+
+    /// The last frame measured: its number and its time on the GPU (ms), read without waiting
+    #[must_use]
+    pub fn time(&self) -> Option<(u64, f64)> {
+        self.timing.measured()
+    }
+
+    fn command_buffer(&self) -> Result<Sent, String> {
+        self.queue
+            .commandBuffer()
+            .ok_or_else(|| "Metal makes no command buffer".to_owned())
+    }
+
+    /// A texture a frame's pass resolves into, and an effect reads
+    fn picture(&self) -> MetalTexture {
+        let usage = MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead;
+        let kind = (self.pipelines.frame, MTLTextureType::Type2D, usage);
+
+        texture(self.device.metal(), kind, self.textures.size, 1)
+    }
+}
+
+impl Backend for Metal {
+    type Pipelines = MetalPipelines;
+    type Commands<'f> = MetalCommands<'f>;
+    type Output<'f> = Output<'f>;
+
+    fn memory(&self) -> &dyn Gpu {
+        &self.memory
+    }
+
+    fn pipelines(&self) -> &MetalPipelines {
+        &self.pipelines
+    }
+
+    fn samples(&self) -> u32 {
+        SAMPLES
+    }
+
+    fn resize_frame(&mut self, size: (u32, u32)) {
+        if size != self.textures.size && size.0 > 0 && size.1 > 0 {
+            self.textures = FrameTextures::new(&self.device, self.pipelines.frame, size);
+        }
+    }
+
+    fn frame_image(&self) -> Image {
+        self.memory.keep(self.picture())
+    }
+
+    fn commands(&self) -> Result<MetalCommands<'_>, String> {
+        // What was written into the memory goes before what reads it
+        self.memory.flush();
+
+        Ok(MetalCommands::new(
+            self.command_buffer()?,
+            (&self.memory, &self.defaults),
+        ))
+    }
+
+    fn begin<'f>(&'f self, output: Output<'f>) -> Result<Option<MetalCommands<'f>>, String> {
+        let (output, drawable) = match output {
+            Output::Target => (self.textures.target.get_or_init(|| self.picture()).clone(), None),
+            Output::Drawable(texture, drawable) => (Retained::from(texture), Some(drawable)),
+        };
+        let frame = Frame {
+            samples: &self.textures.samples,
+            depth: &self.textures.depth,
+            picture: output.clone(),
+            output,
+            drawable,
+            size: self.textures.size,
+        };
+
+        Ok(Some(self.commands()?.of_frame(frame)))
+    }
+
+    fn submit(&self, commands: MetalCommands<'_>) -> Result<(), String> {
+        let MetalCommands { commands, frame, .. } = commands;
+
+        self.memory.encode_reads(&commands);
+        if let Some(drawable) = frame.as_ref().and_then(|frame| frame.drawable) {
+            commands.presentDrawable(drawable);
+        }
+        commands.commit();
+        if frame.is_some() {
+            self.timing.sent(commands);
+        }
+
+        Ok(())
+    }
+}
+
+/// A frame begun: what its own pass draws into
+pub(super) struct Frame<'f> {
+    pub(super) samples: &'f MetalTexture,
+    pub(super) depth: &'f MetalTexture,
+    /// What its samples are resolved into: its output, or an image the page's effects read
+    pub(super) picture: MetalTexture,
+    /// Where it goes
+    pub(super) output: MetalTexture,
+    /// The window's drawable, shown once the frame is sent
+    drawable: Option<&'f ProtocolObject<dyn MTLDrawable>>,
+    pub(super) size: (u32, u32),
+}
+
+/// The time of the frames on the GPU, whole, while asked for
+#[derive(Default)]
+struct Timing {
+    on: Cell<bool>,
+    /// The frames measured so far
+    frames: Cell<u64>,
+    /// The last one's number and commands, until the GPU is done with them
+    pending: RefCell<Option<(u64, Sent)>>,
+    last: Cell<Option<(u64, f64)>>,
+}
+
+impl Timing {
+    /// A frame's `commands` sent: measured once the GPU is done with them
+    fn sent(&self, commands: Sent) {
+        if !self.on.get() {
+            return;
+        }
+        self.measured();
+        self.frames.set(self.frames.get() + 1);
+        self.pending.replace(Some((self.frames.get(), commands)));
+    }
+
+    /// The last frame measured, from its commands' start to their end
+    fn measured(&self) -> Option<(u64, f64)> {
+        let done = self
+            .pending
+            .borrow()
+            .as_ref()
+            .filter(|(_, commands)| commands.status() == MTLCommandBufferStatus::Completed)
+            .map(|(frame, commands)| (*frame, (commands.GPUEndTime() - commands.GPUStartTime()) * 1000.0));
+
+        if let Some(time) = done {
+            self.pending.replace(None);
+            self.last.set(Some(time));
+        }
+
+        self.last.get()
+    }
+}

@@ -86,53 +86,8 @@ impl Engine {
     /// The last frame drawn: RGBA8, rows from the top; None but headless
     #[must_use]
     pub fn read_frame(&self) -> Option<Image> {
-        let isard_rhi::wgpu::device::Target::Texture(texture) = &self.gpu.target else {
-            return None;
-        };
-        let (device, queue) = (&self.gpu.device, &self.gpu.queue);
-        let size = texture.size();
-        // Rows of a copy into a buffer are aligned to 256 bytes
-        let row = size.width * 4;
-        let padded = row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("read frame"),
-            size: u64::from(padded * size.height),
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let pixels = self.gpu.read_target()?;
 
-        encoder.copy_texture_to_buffer(
-            texture.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(padded),
-                    rows_per_image: Some(size.height),
-                },
-            },
-            size,
-        );
-        queue.submit([encoder.finish()]);
-
-        let mapped = isard_rhi::wgpu::memory::Mapped::default();
-
-        isard_rhi::wgpu::memory::map_to_read(&buffer, &mapped);
-        device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
-        if mapped.get() != Some(true) {
-            return None;
-        }
-
-        let pixels = buffer
-            .slice(..)
-            .get_mapped_range()
-            .ok()?
-            .chunks_exact(padded as usize)
-            .flat_map(|r| &r[..row as usize])
-            .copied()
-            .collect();
-
-        Image::new(size.width, size.height, pixels)
+        Image::new(self.gpu.config.width, self.gpu.config.height, pixels)
     }
 }
