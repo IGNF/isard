@@ -24,7 +24,7 @@ touched. If this file and the repo diverge, the repo wins: report the gap.
    `isard-tools` (`apps/tools`): the `isard` command line. A trade has its own crate only if it is **loaded
    separately** (its wasm module downloaded only if the map uses it: `lidar`, `weather`, `tiles3d`) or **owned
    separately** (`geodesy`, pure, tested against PROJ). Otherwise it is a folder of its layer's crate: no small crate.
-3. **Folders follow trades**, same English names everywhere: `legacy/crates/core/src/<trade>/`,
+3. **Folders follow trades**, same English names everywhere: `crates/domain/layers/src/<trade>/`,
    `legacy/crates/renderers/wgpu/src/render/<trade>/` (after #501), `packages/typescript/src/<trade>/`.
 4. **The base contains only what every trade uses.** A module used by a single trade goes in that
    trade.

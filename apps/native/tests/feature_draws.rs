@@ -3,7 +3,7 @@
 //! they moved to the target): the native tests' scenes, close and spread over kilometres so that some of
 //! their squares are out of view, on flat ground and over a relief, opaque and translucent, a line in space, lines
 //! sorted by their parts, fills of one color and of several, picked. The fixture stays at the root of `tests/fixtures`
-//! as `vector-draws.json` does: it must outlive `legacy/crates/scene`.
+//! as `vector-draws.json` does.
 //! The test is here for the scenes it shares with the pictures (`tests/scenes/`). `ISARD_RECORD_FEATURE_DRAWS=1` records
 //! the fixture again.
 
