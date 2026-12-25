@@ -3765,7 +3765,7 @@
         "ref?": "Ref<L | undefined>",
         "spacing?": "number"
       },
-      "Layer": "const: <P = Record<string, unknown>, T extends LayerType = \"ground\" | \"splats\" | \"volumes\" | \"circles\" | \"fills\" | \"lines\" | \"flow\" | \"models\" | \"network\" | \"pointcloud\" | \"raster\" | \"shader\" | \"streetWind\" | \"tiles3d\" | \"extrusions\" | \"symbols\" | \"trees\">(props: LayerProps<P, T>) => ReactNode",
+      "Layer": "const: <P = Record<string, unknown>, T extends LayerType = \"ground\" | \"tiles3d\" | \"splats\" | \"volumes\" | \"circles\" | \"fills\" | \"lines\" | \"flow\" | \"models\" | \"network\" | \"pointcloud\" | \"raster\" | \"shader\" | \"streetWind\" | \"extrusions\" | \"symbols\" | \"trees\">(props: LayerProps<P, T>) => ReactNode",
       "LayerHandle": {
         "": "type of the class",
         "attach": "(engine: Engine) => void",
