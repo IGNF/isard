@@ -23,6 +23,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { PMTiles, type Source, zxyToTileId } from 'pmtiles';
+import type { Geometry, Position } from '../../packages/typescript/src/util/geojson.ts';
 import { writePmtiles } from '../../packages/typescript/test/cartography/pmtiles-writer.ts';
 
 const root = join(import.meta.dir, '../..');
@@ -424,4 +425,134 @@ writeFileSync(
   })}\n`,
 );
 
-console.log('tests/fixtures/{pmtiles,sqlite,mbtiles,geopackage}.json written');
+// GeoPackage features: every type of geometry, holes, heights, none; every type of column; rows over several pages
+/** A geometry's WKB, little-endian, its Z in ISO's codes */
+const wkbOf = (geometry: Geometry): Buffer => {
+  const u32 = (value: number) => {
+    const bytes = Buffer.alloc(4);
+
+    bytes.writeUInt32LE(value);
+
+    return bytes;
+  };
+  const position = (p: Position) => Buffer.from(new Float64Array(p).buffer);
+  const list = <T>(items: readonly T[], write: (item: T) => Buffer) =>
+    Buffer.concat([u32(items.length), ...items.map(write)]);
+  const line = (positions: readonly Position[]) => list(positions, position);
+  const part = (code: number, z: boolean, body: Buffer) =>
+    Buffer.concat([Buffer.from([1]), u32(code + (z ? 1000 : 0)), body]);
+
+  switch (geometry.type) {
+    case 'Point':
+      return part(1, geometry.coordinates.length > 2, position(geometry.coordinates));
+    case 'LineString':
+      return part(2, (geometry.coordinates[0]?.length ?? 2) > 2, line(geometry.coordinates));
+    case 'Polygon':
+      return part(3, (geometry.coordinates[0]?.[0]?.length ?? 2) > 2, list(geometry.coordinates, line));
+    case 'MultiPoint':
+      return part(
+        4,
+        false,
+        list(geometry.coordinates, (c) => wkbOf({ type: 'Point', coordinates: c })),
+      );
+    case 'MultiLineString':
+      return part(
+        5,
+        false,
+        list(geometry.coordinates, (c) => wkbOf({ type: 'LineString', coordinates: c })),
+      );
+    case 'MultiPolygon':
+      return part(
+        6,
+        false,
+        list(geometry.coordinates, (c) => wkbOf({ type: 'Polygon', coordinates: c })),
+      );
+    case 'GeometryCollection':
+      return part(7, false, list(geometry.geometries, wkbOf));
+  }
+};
+
+const [x, y] = [652000, 6862000];
+const ring = (size: number): Position[] => [
+  [x, y],
+  [x + size, y],
+  [x + size, y + size],
+  [x, y],
+];
+const geometriesWritten: (Geometry | null)[] = [
+  { type: 'Point', coordinates: [x + 0.25, y, 35.5] },
+  { type: 'LineString', coordinates: ring(10) },
+  { type: 'Polygon', coordinates: [ring(100), ring(10)] },
+  {
+    type: 'MultiPoint',
+    coordinates: [
+      [x, y],
+      [x + 1, y],
+    ],
+  },
+  { type: 'MultiLineString', coordinates: [ring(5), ring(6)] },
+  { type: 'MultiPolygon', coordinates: [[ring(100), ring(10)], [ring(7)]] },
+  {
+    type: 'GeometryCollection',
+    geometries: [
+      { type: 'Point', coordinates: [x, y] },
+      { type: 'LineString', coordinates: ring(3) },
+    ],
+  },
+  null,
+  // Past a page: its overflow pages
+  { type: 'LineString', coordinates: Array.from({ length: 700 }, (_, i): Position => [x + i, y + i / 8]) },
+  ...Array.from({ length: 150 }, (_, i): Geometry => ({ type: 'Point', coordinates: [x + i, y - i] })),
+];
+const featuresPath = join(archives, 'features.gpkg');
+
+rmSync(featuresPath, { force: true });
+
+const featuresFile = new Database(featuresPath);
+
+[
+  'CREATE TABLE gpkg_spatial_ref_sys (srs_name TEXT, srs_id INTEGER PRIMARY KEY, organization TEXT, organization_coordsys_id INTEGER, definition TEXT, description TEXT)',
+  "INSERT INTO gpkg_spatial_ref_sys VALUES ('RGF93 / Lambert-93', 2154, 'EPSG', 2154, 'undefined', '')",
+  'CREATE TABLE gpkg_contents (table_name TEXT PRIMARY KEY, data_type TEXT, identifier TEXT, description TEXT, srs_id INTEGER)',
+  "INSERT INTO gpkg_contents VALUES ('sites', 'features', 'Sites', 'Some sites', 2154), ('notes', 'attributes', 'Notes', '', NULL)",
+  'CREATE TABLE gpkg_geometry_columns (table_name TEXT, column_name TEXT, geometry_type_name TEXT, srs_id INTEGER, z INTEGER, m INTEGER, PRIMARY KEY (table_name, column_name))',
+  "INSERT INTO gpkg_geometry_columns VALUES ('sites', 'Shape', 'GEOMETRY', 2154, 2, 0)",
+  'CREATE TABLE sites (fid INTEGER PRIMARY KEY AUTOINCREMENT, Shape BLOB, name TEXT, height REAL, floors INTEGER, photo BLOB)',
+  'CREATE TABLE notes (id INTEGER PRIMARY KEY, note TEXT)',
+  "INSERT INTO notes VALUES (4, 'une « note »')",
+].forEach((sql) => {
+  featuresFile.run(sql);
+});
+geometriesWritten.forEach((geometry, i) => {
+  // Its header: `GP`, version 0, little-endian without an envelope (an empty geometry flagged so), the SRS's id
+  const header = Buffer.from([0x47, 0x50, 0, geometry ? 1 : 0x11, 0x6a, 0x08, 0, 0]);
+  const blob = Buffer.concat([header, geometry ? wkbOf(geometry) : Buffer.alloc(0)]);
+
+  featuresFile
+    .query('INSERT INTO sites (Shape, name, height, floors, photo) VALUES (?, ?, ?, ?, ?)')
+    .run(blob, i % 5 === 4 ? null : `Site « ${i} »\n`, i / 4, i - 3, Buffer.from([i]));
+});
+
+const featureTables = [
+  { table: 'sites', srs: 2154, columns: 'fid, name, height, floors', geometries: geometriesWritten },
+  { table: 'notes', srs: null, columns: 'id, note', geometries: [null] },
+].map(({ table, srs, columns, geometries }) => ({
+  table,
+  srs,
+  features: (featuresFile.query(`SELECT ${columns} FROM ${table} ORDER BY rowid`).all() as object[]).map(
+    (properties, i) => ({ type: 'Feature', geometry: geometries[i] ?? null, properties }),
+  ),
+}));
+
+featuresFile.close();
+writeFileSync(
+  join(fixtures, 'geopackage-features.json'),
+  `${JSON.stringify({
+    about:
+      "A GeoPackage's feature tables (tests/fixtures/archives/features.gpkg): each row's columns as SQLite answers, without its blobs, its geometry as it was written in WKB, in the table's CRS (srs, null for none); written by scripts/test/archives-fixture.ts",
+    reference: 'GeoPackage 1.3 (OGC 12-128) through SQLite, OGC 06-103r4 WKB',
+    tables: featureTables,
+  })}\n`,
+);
+
+console.log('tests/fixtures/{pmtiles,sqlite,mbtiles,geopackage,geopackage-features}.json written');

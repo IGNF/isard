@@ -1,18 +1,12 @@
-import { clamp } from './math.ts';
 /**
  * Web Mercator in [0, 1] across the world (y towards the south), for the page and the workers alike: the positions
  * sent to the engine, the tiles of a view, the flights, the label candidates of the vector tiles.
  */
 
+import { clamp } from './math.ts';
+
 /** Radians in a degree */
 export const RAD = Math.PI / 180;
-
-/** The Earth's circumference at the equator, metres (Web Mercator's sphere: WGS 84's major axis), rounded to the
- * millimetre: `isard-geodesy`'s `WEB_MERCATOR_WORLD` is the exact one, which the ported slices use */
-export const EARTH_METRES = 40_075_016.686;
-
-/** Metres in a degree of latitude (and of longitude at the equator), on that sphere */
-export const METRES_PER_DEGREE = EARTH_METRES / 360;
 
 /** The latitude where Web Mercator is square: the edges of the map */
 const MAX_LAT = 85.051128779806589;
@@ -43,19 +37,6 @@ export const latitude = (y: number): number => {
 export const toMercator = ([lon, lat]: readonly [number, number, ...unknown[]]): [x: number, y: number] => {
   return [mercatorX(lon), mercatorY(lat)];
 };
-
-/** Longitude and latitude of a Mercator x, y */
-export const fromMercator = ([x, y]: readonly [number, number]): [lon: number, lat: number] => {
-  return [longitude(x), latitude(y)];
-};
-
-/** Metres per Mercator unit at a Mercator y (towards the south, [0, 1]): the circumference at its latitude (a roof's
- * slopes, a tile's cells run in metres). The vector tiles' buildings use `isard-geodesy`'s `web_mercator_metres_at`;
- * this copy serves the GeoJSON extrusions, the placed objects and the streets' wind until their slices */
-export const metresAt = (y: number): number => EARTH_METRES * Math.cos(Math.atan(Math.sinh(Math.PI * (1 - 2 * y))));
-
-/** Metres across a tile of level `z` and row `y` at its middle */
-export const tileMetres = (z: number, y: number): number => metresAt((y + 0.5) / 2 ** z) / 2 ** z;
 
 /** A tile's URL from its source's template: every {z}, {x} and {y} replaced (`z` a level, or a WMTS matrix's id) */
 export const tileUrl = (template: string, z: number | string, x: number, y: number): string =>

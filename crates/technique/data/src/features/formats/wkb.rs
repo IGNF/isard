@@ -1,8 +1,10 @@
 //! Well-Known Binary geometries written into a layer's columns: points, lines, polygons, their multis and collections,
 //! either byte order, with Z, M or both (ISO codes 1001 to 3007, or the extended flags of `EWKB`, an SRID read
 //! past); Z kept as the height, M left out. A kind takes what GeoJSON's reader takes (`geojson`), the rest read past.
+//! Or written each in its own type (`write_mixed`, `write_geopackage_mixed`).
 
-use crate::features::geometry::{GeometryWriter, Kind};
+use crate::features::geometry::{GeometryWriter, Kind, Position};
+use crate::features::mixed_geometries::MixedGeometries;
 use std::fmt;
 
 /// Why WKB cannot be read
@@ -35,29 +37,52 @@ pub fn write(bytes: &[u8], writer: &mut GeometryWriter) -> Result<(), Error> {
         at: 0,
         little: true,
     }
-    .geometry(writer)
+    .write(writer)
+}
+
+/// One geometry's bytes written in its own type, as none when they cannot be read
+pub fn write_mixed(bytes: &[u8], geometries: &mut MixedGeometries) {
+    let mut reader = Reader {
+        bytes,
+        at: 0,
+        little: true,
+    };
+
+    geometries.geometry(|geometries| reader.write_mixed(None, geometries));
 }
 
 /// Bytes of a `GeoPackage` geometry's envelope, by its indicator (flags bits 1 to 3)
 const ENVELOPES: [usize; 5] = [0, 32, 48, 48, 64];
 
-/// A `GeoPackage` geometry blob (its `GP` header: version, flags, SRS id, envelope; then WKB) written into the current
-/// feature of `writer`; false for an empty geometry or bytes that are not one (what a blob cut short holds before its
-/// end written)
-pub fn write_geopackage(blob: &[u8], writer: &mut GeometryWriter) -> bool {
+/// The WKB of a `GeoPackage` geometry blob, after its `GP` header (version, flags, SRS id, envelope); None for an empty
+/// geometry or bytes that are not one
+fn geopackage_wkb(blob: &[u8]) -> Option<&[u8]> {
     if !blob.starts_with(b"GP") {
-        return false;
+        return None;
     }
 
-    let flags = blob.get(3).copied().unwrap_or(0);
-    let Some(&envelope) = ENVELOPES.get(usize::from((flags >> 1) & 7)) else {
-        return false;
-    };
+    let flags = *blob.get(3)?;
+    let envelope = ENVELOPES.get(usize::from((flags >> 1) & 7))?;
 
     if flags & 0x10 != 0 {
-        return false;
+        return None;
     }
-    blob.get(8 + envelope..).is_some_and(|wkb| write(wkb, writer).is_ok())
+
+    blob.get(8 + envelope..)
+}
+
+/// A `GeoPackage` geometry blob written into the current feature of `writer`; false for an empty geometry or bytes that
+/// are not one (what a blob cut short holds before its end written)
+pub fn write_geopackage(blob: &[u8], writer: &mut GeometryWriter) -> bool {
+    geopackage_wkb(blob).is_some_and(|wkb| write(wkb, writer).is_ok())
+}
+
+/// A `GeoPackage` geometry blob written in its own type, as none for an empty geometry or bytes that are not one
+pub fn write_geopackage_mixed(blob: &[u8], geometries: &mut MixedGeometries) {
+    match geopackage_wkb(blob) {
+        Some(wkb) => write_mixed(wkb, geometries),
+        None => geometries.none(),
+    }
 }
 
 /// The bytes of one geometry and those nested in it
@@ -105,50 +130,63 @@ impl Reader<'_> {
         })
     }
 
-    /// A position, written or read past; a NaN height (WKB's empty value) as none
-    fn position(&mut self, dimensions: Dimensions, writer: Option<&mut GeometryWriter>) -> Result<(), Error> {
+    /// A position; a NaN height (WKB's empty value) as none
+    fn position(&mut self, dimensions: Dimensions) -> Result<Position, Error> {
         let (x, y) = (self.f64()?, self.f64()?);
         let z = if dimensions.z { Some(self.f64()?) } else { None };
 
         if dimensions.m {
             self.f64()?;
         }
+
+        Ok((x, y, z.filter(|z| !z.is_nan())))
+    }
+
+    /// A position, written or read past
+    fn write_position(&mut self, dimensions: Dimensions, writer: Option<&mut GeometryWriter>) -> Result<(), Error> {
+        let (x, y, z) = self.position(dimensions)?;
+
         if let Some(writer) = writer {
-            writer.position(x, y, z.filter(|z| !z.is_nan()));
+            writer.position(x, y, z);
         }
 
         Ok(())
     }
 
     /// A list of positions, a line or a ring: started as a part when written
-    fn positions(&mut self, dimensions: Dimensions, mut writer: Option<&mut GeometryWriter>) -> Result<(), Error> {
+    fn write_positions(
+        &mut self,
+        dimensions: Dimensions,
+        mut writer: Option<&mut GeometryWriter>,
+    ) -> Result<(), Error> {
         let count = self.u32()?;
 
         if let Some(writer) = writer.as_deref_mut() {
             writer.part();
         }
         for _ in 0..count {
-            self.position(dimensions, writer.as_deref_mut())?;
+            self.write_position(dimensions, writer.as_deref_mut())?;
         }
 
         Ok(())
     }
 
     /// A polygon's rings: a polygon started for the polygons, its rings as lines for the lines
-    fn rings(&mut self, dimensions: Dimensions, mut writer: Option<&mut GeometryWriter>) -> Result<(), Error> {
+    fn write_rings(&mut self, dimensions: Dimensions, mut writer: Option<&mut GeometryWriter>) -> Result<(), Error> {
         let count = self.u32()?;
 
         if let Some(writer) = writer.as_deref_mut() {
             writer.polygon();
         }
         for _ in 0..count {
-            self.positions(dimensions, writer.as_deref_mut())?;
+            self.write_positions(dimensions, writer.as_deref_mut())?;
         }
 
         Ok(())
     }
 
-    fn geometry(&mut self, writer: &mut GeometryWriter) -> Result<(), Error> {
+    /// A geometry's header: its byte order, its type's code and its dimensions
+    fn header(&mut self) -> Result<(u32, Dimensions), Error> {
         self.little = self.take::<1>()?[0] == 1;
 
         let raw = self.u32()?;
@@ -164,16 +202,65 @@ impl Reader<'_> {
             z: raw & 0x8000_0000 != 0 || iso == 1 || iso == 3,
             m: raw & 0x4000_0000 != 0 || iso == 2 || iso == 3,
         };
+
+        Ok((code, dimensions))
+    }
+
+    /// A count, written before what it counts, which `each` writes
+    fn counted(
+        &mut self,
+        geometries: &mut MixedGeometries,
+        mut each: impl FnMut(&mut Self, &mut MixedGeometries) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        let count = self.u32()?;
+
+        geometries.shapes.push(count);
+        (0..count).try_for_each(|_| each(self, geometries))
+    }
+
+    /// The next geometry written in its own type, or as a part of a multi of `multi`'s type: its counts alone then,
+    /// after those of the multi
+    fn write_mixed(&mut self, multi: Option<u32>, geometries: &mut MixedGeometries) -> Result<(), Error> {
+        let (code, dimensions) = self.header()?;
+        let kind = code % 1000;
+
+        match multi {
+            None => geometries.shapes.push(kind),
+            // A multi's parts are of its single type: points in a multipoint (4), lines in 5, polygons in 6
+            Some(multi) if multi == kind + 3 => {}
+            Some(_) => return Err(Error::Type(code)),
+        }
+
+        let position = |reader: &mut Self, geometries: &mut MixedGeometries| {
+            geometries.position(reader.position(dimensions)?);
+            Ok(())
+        };
+
+        match kind {
+            1 => position(self, geometries),
+            2 => self.counted(geometries, position),
+            3 => self.counted(geometries, |reader, geometries| reader.counted(geometries, position)),
+            4..=6 => self.counted(geometries, |reader, geometries| {
+                reader.write_mixed(Some(kind), geometries)
+            }),
+            7 => self.counted(geometries, |reader, geometries| reader.write_mixed(None, geometries)),
+            _ => Err(Error::Type(code)),
+        }
+    }
+
+    /// The next geometry written into the current feature of `writer`
+    fn write(&mut self, writer: &mut GeometryWriter) -> Result<(), Error> {
+        let (code, dimensions) = self.header()?;
         let kind = writer.kind();
 
         match code % 1000 {
-            1 => self.position(dimensions, (kind == Kind::Points).then_some(writer)),
-            2 => self.positions(dimensions, (kind == Kind::Lines).then_some(writer)),
-            3 => self.rings(dimensions, (kind != Kind::Points).then_some(writer)),
+            1 => self.write_position(dimensions, (kind == Kind::Points).then_some(writer)),
+            2 => self.write_positions(dimensions, (kind == Kind::Lines).then_some(writer)),
+            3 => self.write_rings(dimensions, (kind != Kind::Points).then_some(writer)),
             // The multis and the collections: each part a geometry of its own
             4..=7 => {
                 for _ in 0..self.u32()? {
-                    self.geometry(writer)?;
+                    self.write(writer)?;
                 }
                 Ok(())
             }

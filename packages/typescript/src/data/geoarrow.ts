@@ -10,7 +10,6 @@
  * value.
  */
 
-import { getCrs, isGeographic } from '../geodesy/geodesy.api.ts';
 import type { Properties } from '../util/geojson.ts';
 import { isRecord } from '../util/guards.ts';
 import { type GeoArrowColumn, geoArrowColumn } from '../wasm/isard_features.js';
@@ -21,7 +20,8 @@ import {
   type GeometryKind,
   toMercator,
 } from './columns.ts';
-import { featuresModule } from './files.ts';
+import { featuresModule, KIND_NUMBERS } from './files.ts';
+import { projectedCrs } from './reproject.ts';
 
 /**
  * An Arrow table with a GeoArrow geometry column, as apache-arrow's `Table` is (version 9 and later): the parts isard
@@ -124,8 +124,6 @@ const validity = (chunk: Chunk): Uint8Array | undefined => {
 };
 
 // ── The geometry ──
-
-const KIND_NUMBERS: Record<GeometryKind, number> = { points: 0, lines: 1, polygons: 2 };
 
 /** A native chunk's lists down to its coordinates: each list's offsets, from the chunk's own (sliced to its rows) to
  * the one above the coordinates, and the coordinates' node */
@@ -232,7 +230,7 @@ const tableGeometry = (table: GeoArrowTable, kind: GeometryKind): { name: string
   try {
     const { name, crs, positions, heights, offsets } = columnGeometry(table, column, kind);
 
-    toMercator(positions, crs === undefined || isGeographic(crs) ? undefined : getCrs(crs));
+    toMercator(positions, projectedCrs(crs));
 
     return { name, geometry: { kind, positions, heights, offsets } };
   } finally {
