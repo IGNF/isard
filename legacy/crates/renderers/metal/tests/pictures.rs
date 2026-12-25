@@ -22,7 +22,7 @@ use isard_graphic_engine::renderer::ground::{Clock, Grid, Ground, GroundSource, 
 use isard_graphic_engine::renderer::images;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::overlay::{Drape, DrapeStyle};
-use isard_graphic_engine::renderer::pages::{Pool, Sample, Tile as GroundTile};
+use isard_graphic_engine::renderer::pages::{Pool, Sample, SourcePages, Tile as GroundTile};
 use isard_graphic_engine::renderer::picking as pick;
 use isard_graphic_engine::renderer::projections::panorama::PanoramaImages;
 use isard_graphic_engine::renderer::projections::projectors::{ProjectorImage, SIDE};
@@ -425,6 +425,78 @@ fn blocks_draped() {
 
         compare(&renderer, &view, &lists, name);
     }
+}
+
+/// `isard-wgpu`'s `blocks_draped_cut`: the raster draped on every face, cut where another raster's altitudes, rising
+/// eastwards across each of its tiles, are below sea level (`Ground::draw_cut`)
+#[test]
+fn blocks_draped_cut() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let mut layers = [layer(gpu, center, &grid(), 30.0), layer(gpu, center, &TOWER, 40.0)];
+    let camera = camera();
+    let view = camera.view();
+    let clock = Clock {
+        frame: LOADING_FRAMES + 1,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+    let relief = raster_of(gpu, &view, &ReliefTops::default(), 19, |_| height_pixels());
+    let above_sea = Cut {
+        outside: false,
+        altitudes: Some(AltitudeRange {
+            weights: Encoding::Terrarium.weights().map(|weight| weight as f32),
+            range: [0.0, 9000.0],
+        }),
+    };
+    let mut masked = Source::Masked(Masked {
+        tiles: raster(gpu, &view, &ReliefTops::default()),
+        mask: MaskPages::of(GroundSource::pool(&relief), above_sea),
+    });
+    let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
+    let drawn = ground
+        .draw_cut(gpu, &mut masked, clock)
+        .expect("pages for the cut raster");
+    let frame = Frame {
+        drape: Some(SourcePages {
+            pool: ground.pages(drawn).expect("its pages").pool(),
+            ..masked.tiles().pages()
+        }),
+        ..frame(gpu, (&camera, &view))
+    };
+
+    gpu.release();
+    for layer in &mut layers {
+        layer.drape = Some(DrapeStyle {
+            raster: 0,
+            all_faces: true,
+            opacity: 1.0,
+        });
+        layer.prepare(&frame);
+    }
+    ground.upload(gpu);
+
+    let mut lists = ground.compositions(drawn);
+
+    lists.extend(layers.iter().map(|l| (l.list(), l as &dyn Resources)));
+    compare(&renderer, &view, &lists, "blocks-draped-cut");
+}
+
+/// The pixels of a tile of a relief in Terrarium: from 96 m under the sea at its west edge to 159 m at its east one, a
+/// metre a pixel (`isard-wgpu`'s tests serve the same)
+fn height_pixels() -> Vec<u8> {
+    (0..256u32 * 256)
+        .flat_map(|i| {
+            let coded = 32768 - 96 + i % 256;
+
+            [(coded >> 8) as u8, coded as u8, 0, 255]
+        })
+        .collect()
 }
 
 /// A picture of `projections` as the native host gives it: its pixels and its size
@@ -2915,6 +2987,19 @@ fn raster(gpu: &dyn Gpu, view: &isard_map::camera::View, tops: &ReliefTops) -> R
 
 /// The same, loading its tiles down to `max_z` (enlarged past it)
 fn raster_to(gpu: &dyn Gpu, view: &isard_map::camera::View, tops: &ReliefTops, max_z: u8) -> RasterTiles {
+    raster_of(gpu, view, tops, max_z, |tile| {
+        tile_pixels(u32::from(tile.z), tile.x, tile.y)
+    })
+}
+
+/// The same, each tile's pixels given by `pixels`
+fn raster_of(
+    gpu: &dyn Gpu,
+    view: &isard_map::camera::View,
+    tops: &ReliefTops,
+    max_z: u8,
+    pixels: impl Fn(TileId) -> Vec<u8>,
+) -> RasterTiles {
     let kind = Kind {
         zooms: (0, max_z),
         slots: SLOTS,
@@ -2933,11 +3018,7 @@ fn raster_to(gpu: &dyn Gpu, view: &isard_map::camera::View, tops: &ReliefTops, m
         }
         for (load, tile) in asked {
             if let Some(slot) = raster.install(load.node, None, 0.0) {
-                gpu.write_array(
-                    raster.pool(),
-                    u32::from(slot),
-                    &tile_pixels(u32::from(tile.z), tile.x, tile.y),
-                );
+                gpu.write_array(raster.pool(), u32::from(slot), &pixels(tile));
             }
         }
         raster.show_loaded();

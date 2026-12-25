@@ -7,6 +7,7 @@ use crate::render::layers::raster::{RasterPass, RasterSource};
 use crate::render::shared::grid::Grid;
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Resources};
 use isard_graphic_engine::renderer::encode::StencilUse;
+use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_graphic_engine::streaming::budgets::Memory;
 use isard_map::camera::{Camera, View};
 use isard_map::map::layer::Layer as MapLayer;
@@ -67,8 +68,8 @@ pub struct Frame<'a> {
     pub memory: Memory,
     /// When the frame's uploads to the GPU stop (ms, `host::now`'s clock; `Map::uploads_until`)
     pub uploads_until: f64,
-    /// The raster layer draped on this layer (`Layer::drape`), when it is on the map
-    pub drape: Option<&'a RasterSource>,
+    /// The pages of the raster layer draped on this layer (`Layer::drape`), when it is on the map
+    pub drape: Option<SourcePages<'a>>,
     /// How dark the night is (0 to 1: the layers' lights, `Layer::encode_lights`)
     pub night: f32,
     /// The solid scene's depth from the camera in a color (`engine::scene`), when a layer asks for it or the sun's
@@ -114,7 +115,7 @@ impl Frame<'_> {
             relief: self
                 .relief
                 .and_then(|(source, exaggeration)| isard_engine::map::frame_relief(source, exaggeration)),
-            drape: self.drape.map(RasterSource::pages),
+            drape: self.drape,
             night: self.night,
             canvas: self.canvas,
             effect_ids: self.effect_ids,

@@ -93,7 +93,7 @@ pub struct RasterOptions {
     /// tiles still loaded as the ground's would be: a solar potential on the roofs only
     pub ground: Option<bool>,
     /// Shown within polygons only, or outside them: on the ground and on what it is draped on (`setMask`; default
-    /// everywhere); a mask of vector tiles or of another raster layer cuts it on the ground only
+    /// everywhere)
     #[api(ts = "RasterMask")]
     pub mask: Option<Page>,
     /// Follows the map's time (`setTime`, `play`): `{time}` in `url` replaced by the time it shows, its tiles of the time

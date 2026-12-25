@@ -12,6 +12,7 @@ use crate::render::layers::raster::{DrawContext, RasterSource, UNCLIPPED};
 use crate::render::shared::view::write_as;
 use isard_graphic_engine::renderer::encode::StencilUse;
 use isard_graphic_engine::renderer::graph::{Id, ORDER};
+use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_graphic_engine::streaming::budgets::Memory;
 use isard_rhi::encode::Commands as _;
 use isard_rhi::wgpu::encode::WgpuCommands;
@@ -1530,7 +1531,7 @@ impl isard_engine::map::FrameHooks<dyn Layer, crate::render::layers::raster::cap
         self.engine.place_labels(map, layers, (self.ctx, self.placing));
     }
 
-    fn prepare_layer(&mut self, map: &Map, layer: &mut dyn Layer, drape: Option<&RasterSource>) -> bool {
+    fn prepare_layer(&mut self, map: &Map, layer: &mut dyn Layer, drape: Option<SourcePages<'_>>) -> bool {
         layer.prepare(&Frame {
             drape,
             ..self.engine.frame_state(map, self.ctx)

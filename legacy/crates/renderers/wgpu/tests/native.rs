@@ -4432,6 +4432,60 @@ fn blocks_draped() {
     }
 }
 
+/// `blocks_draped`'s raster cut by a mask of data, on every face of the blocks: draped where another raster layer's
+/// altitudes are at sea level or above, the eastern five eighths of each tile, the blocks' own colors in the west
+/// (`Ground::draw_cut`); none of it left outside the other layer's alpha, opaque everywhere. `isard-metal` draws the
+/// same (its `blocks_draped_cut`)
+#[test]
+fn blocks_draped_cut() {
+    let Some((mut engine, raster)) = engine_with_a_raster_on(false) else {
+        return;
+    };
+    let relief = engine.add_raster(
+        HEIGHTS.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        Some(false),
+        None,
+        None,
+    );
+    let center = mercator_center();
+    let blocks = [
+        add_blocks(&mut engine, center, &blocks_grid(), 30.0),
+        add_blocks(&mut engine, center, &TOWER, 40.0),
+    ];
+
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let alone = engine.read_frame().expect("a headless frame read back");
+
+    for id in blocks {
+        engine.set_drape(id, Some(raster), true, 1.0);
+    }
+    engine.set_raster_data_mask(raster, Some(relief), false, Some(vec![0.0, 9000.0]), false);
+    draw_loaded(&mut engine);
+    compare(
+        "blocks-draped-cut",
+        &engine.read_frame().expect("a headless frame read back"),
+    );
+
+    engine.set_raster_data_mask(raster, Some(relief), true, None, false);
+    draw_loaded(&mut engine);
+
+    let cut_whole = engine.read_frame().expect("a headless frame read back");
+
+    assert!(
+        cut_whole.pixels() == alone.pixels(),
+        "a raster outside an opaque mask is draped nowhere"
+    );
+}
+
 /// Two squares of a vector style, an orange one then a blue one over it, as `add_vector_fills` takes them
 const TWO_SQUARES: [(u16, Square); 2] = [
     (0, ((-3000.0, 2000.0), 16000.0, 0.0, [0.95, 0.6, 0.1, 1.0])),

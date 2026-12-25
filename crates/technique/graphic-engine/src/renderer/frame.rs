@@ -805,6 +805,7 @@ fn off_frame<'a, View>(scene: &Scene<'a, View>, name: &'static str) -> Vec<Drawn
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::renderer::draw::Passes;
 
     /// A host recording the order of its steps, a request due at 250 ms
     #[derive(Default)]
@@ -961,6 +962,66 @@ mod tests {
                 mips: &[],
             })
         }
+    }
+
+    /// A list of no draw, into a page
+    struct Blank {
+        list: DrawList,
+        page: Image,
+        clear_when_empty: bool,
+    }
+
+    impl Resources for Blank {
+        fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {
+            None
+        }
+
+        fn bindings(&self, _: &Draw) -> Option<Bindings<'_>> {
+            None
+        }
+
+        fn offscreen(&self, _: &DrawList) -> Option<Target<'_>> {
+            Some(Target {
+                clear_when_empty: self.clear_when_empty,
+                ..Target::new(vec![&self.page], None)
+            })
+        }
+    }
+
+    #[test]
+    fn a_page_with_nothing_drawn_into_it_is_cleared_when_its_target_says_so() {
+        let gpu = Numbers::default();
+        let passes = |clear_when_empty, passes| {
+            let mut list = DrawList::default();
+
+            list.clear(passes);
+
+            let blank = Blank {
+                list,
+                page: gpu.target(TargetFormat::Packed, (8, 8)).expect("a target"),
+                clear_when_empty,
+            };
+            let view = View;
+            let scene = Scene {
+                view: &view,
+                backdrop: None,
+                ground: Vec::new(),
+                copies: &[],
+                layers: vec![(&blank.list, &blank as &dyn Resources).into()],
+                shadows: None,
+                analyses: SceneAnalyses::default(),
+                depth_copy: None,
+                clip: NO_CLIP,
+                images: SceneImages::default(),
+            };
+
+            off_frame(&scene, "pages").len()
+        };
+        let offscreen = Passes::NONE.with(Pass::Offscreen);
+
+        assert_eq!(passes(true, offscreen), 1, "what its slot held before is cleared");
+        assert_eq!(passes(false, offscreen), 0);
+        assert_eq!(passes(true, Passes::NONE), 0, "a list not drawn off the frame");
     }
 
     #[test]

@@ -191,6 +191,7 @@ export abstract class RasterLayerBase extends Layer {
     const layer = maskLayer(next);
 
     layer.worksFor = this;
+    layer.wholeView = true;
     layer.setPickable(false);
     this.companions.push(layer);
     this.#cut = { layer, mask: next };

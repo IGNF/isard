@@ -494,6 +494,51 @@ impl Ground {
         for &tile in tiles {
             pages.page(tile, &[], Some(overlaid.over(tile)), frame);
         }
+        Some(self.pages_only(group))
+    }
+
+    /// Records the pages of `source` cut by its mask of data, over the tiles it is drawn with, for the 3D layers it is
+    /// draped on: they read these pages (`pages`) as they would its own tiles, straight colors at its own opacity and
+    /// saturation, which stay the drape's. The frame shows none of them (a draw of no tile). Only the pages of this
+    /// frame's tiles are kept. The draw's index, None when the GPU makes no such pages
+    pub fn draw_cut<S: GroundSource>(&mut self, gpu: &dyn Gpu, source: &mut S, clock: Clock) -> Option<usize> {
+        let tiles = source.tiles().to_vec();
+        let slots = tiles.len().next_power_of_two().max(MASK_SLOTS);
+        let group = self.pages_of(gpu, source.pool().side(), slots, true)?;
+        let pages = &mut self.composed[group];
+
+        pages.unbounded = true;
+        pages.straight = true;
+        for tile in tiles {
+            // A draped tile shows at once, with no fade
+            let sample = Sample {
+                back: None,
+                fade: 1.0,
+                ..source.sample(tile, clock)
+            };
+            let Some(mask) = source.mask(tile) else {
+                continue;
+            };
+            let layer = PageLayer {
+                pool: source.pool(),
+                sample,
+                look: Look {
+                    opacity: 1.0,
+                    saturation: 1.0,
+                    ..source.look()
+                },
+                mask: Some(mask),
+            };
+
+            pages.page(tile, &[layer], None, clock.frame);
+        }
+        pages.keep_asked(clock.frame);
+
+        Some(self.pages_only(group))
+    }
+
+    /// Records a draw of no tile whose pages are group `group`'s: its index
+    fn pages_only(&mut self, group: usize) -> usize {
         self.draws.push(GroundDraw {
             first: (self.data.len() / INSTANCE) as u32,
             count: 0,
@@ -512,7 +557,7 @@ impl Ground {
             kept: None,
         });
 
-        Some(self.draws.len() - 1)
+        self.draws.len() - 1
     }
 
     /// Records one draw for a group of sources (prepared for this frame, consecutive and shown in the same columns of
@@ -537,28 +582,17 @@ impl Ground {
         fog: Option<([f32; 3], [f32; 2])>,
         overlaid: Option<(&Overlaid, &[Tile])>,
     ) -> Option<usize> {
-        // The tiles of the source with the finest ones (each samples its own level there, enlarged past its deepest):
-        // the first's would draw an ortho over a plan of fewer levels at the plan's, and nothing of the group where
-        // the first starts deeper (a region's) than the view
-        let base = finest(sources.iter().map(|s| (!s.tiles().is_empty()).then_some(s.max_z())));
-        let deepest = |tiles: &[Tile]| tiles.iter().map(|tile| tile.0).max();
-        let own = overlaid.map(|(_, own)| own).filter(|own| !own.is_empty());
-        // The ground's own tiles under what layers draw into the pages where the sources stop short of the view's
-        // level: a page of a source's deepest tile, enlarged, would blur the fills and lines drawn into it
-        let own = own.filter(|own| base.is_none_or(|base| deepest(own) > deepest(sources[base].tiles())));
-        let mut tiles = match (own, base) {
-            (Some(own), _) => own.to_vec(),
-            (None, Some(base)) => sources[base].tiles().to_vec(),
-            (None, None) => return None,
-        };
-        let slots = match (own, base) {
-            (None, Some(base)) => sources[base].pool().slots(),
-            _ => tiles.len().next_power_of_two().max(OVERLAID_SLOTS),
-        };
+        let own = overlaid.map_or(&[][..], |(_, own)| own);
+        let (base, shown) = tiles_drawn(sources.iter().map(|s| (s.max_z(), s.tiles())), own)?;
+        let mut tiles = shown.to_vec();
+        let slots = base.map_or_else(
+            || tiles.len().next_power_of_two().max(OVERLAID_SLOTS),
+            |base| sources[base].pool().slots(),
+        );
         // A source cut by a mask of data is cut in its page: composed even when alone
         let masked = sources.iter().any(|source| source.masked());
         let composed = (sources.len() > 1 || overlaid.is_some() || masked)
-            .then(|| self.composed_pages(gpu, sources, (slots, own.is_some()), overlaid.is_some()))
+            .then(|| self.composed_pages(gpu, sources, (slots, base.is_none()), overlaid.is_some()))
             .flatten();
         let over = overlaid.map(|(overlaid, _)| overlaid);
         let samples: Vec<Sample> = match (composed, sources.first_mut()) {
@@ -664,6 +698,7 @@ impl Ground {
             }
         }
         self.composed[group].unbounded = self.one_frame;
+        self.composed[group].straight = false;
         self.groups += 1;
 
         Some(group)
@@ -827,6 +862,30 @@ fn runs<T>(items: &[T], keep: impl Fn(&T) -> bool) -> Vec<Range<u32>> {
     }
 
     runs
+}
+
+/// The tiles a group's `sources` (the deepest level of each and its tiles) are drawn over, and the source they are the
+/// tiles of (none: the ground's `own`): those of the source with the finest ones (each samples its own level there,
+/// enlarged past its deepest): the first's would draw an ortho over a plan of fewer levels at the plan's, and nothing of
+/// the group where the first starts deeper (a region's) than the view. The ground's `own` tiles, given under what layers
+/// draw into the pages, where the sources stop short of the view's level: a page of a source's deepest tile, enlarged,
+/// would blur the fills and lines drawn into it. None when there is no tile to draw
+pub fn tiles_drawn<'a>(
+    sources: impl Iterator<Item = (u8, &'a [Tile])> + Clone,
+    own: &'a [Tile],
+) -> Option<(Option<usize>, &'a [Tile])> {
+    let deepest = |tiles: &[Tile]| tiles.iter().map(|tile| tile.0).max();
+    let base = finest(
+        sources
+            .clone()
+            .map(|(max_z, tiles)| (!tiles.is_empty()).then_some(max_z)),
+    );
+    let tiles = base.and_then(|base| sources.clone().nth(base)).map(|(_, tiles)| tiles);
+
+    match tiles {
+        Some(tiles) if deepest(own) <= deepest(tiles) => Some((base, tiles)),
+        _ => (!own.is_empty()).then_some((None, own)),
+    }
 }
 
 /// Of a group's sources (the deepest level of each with tiles to draw, None without), the one with the deepest, the
@@ -998,6 +1057,20 @@ mod tests {
 
         assert_eq!(ground.ground_drawn().map(|draw| draw.count), Some(1));
         assert!(ground.list(drawn, &view).runs().count() > 0);
+    }
+
+    #[test]
+    fn the_ground_s_own_tiles_are_drawn_only_where_the_sources_stop_short() {
+        let (deep, shallow, own) = ([(14, 8297, 5634)], [(12, 2074, 1408)], [(13, 4148, 2817)]);
+        let drawn = |own| tiles_drawn([(12, &shallow[..]), (14, &deep[..])].into_iter(), own);
+
+        assert_eq!(drawn(&own), Some((Some(1), &deep[..])));
+        assert_eq!(
+            tiles_drawn([(12, &shallow[..])].into_iter(), &own),
+            Some((None, &own[..]))
+        );
+        assert_eq!(tiles_drawn([(12, &[][..])].into_iter(), &own), Some((None, &own[..])));
+        assert_eq!(tiles_drawn(std::iter::empty(), &[]), None);
     }
 
     #[test]

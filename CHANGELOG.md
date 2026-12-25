@@ -123,7 +123,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   polygons are drawn into pages of their own over the ground's (`Ground::draw_mask`, `isard-engine`'s `vector_masks`),
   the raster drawn through them. What changes: the edge is as sharp as the ground at any zoom; the raster's own tiles
   are all fetched (none is left out for being wholly out of the mask) and it is not drawn where the vector tiles still
-  load; a raster in another grid can be masked so (it threw); a raster draped on a 3D layer is not cut there by it;
+  load; a raster in another grid can be masked so (it threw);
   the other side of the same polygons loads nothing again; the vector tiles' credits are shown. The Canvas 2D drawing of
   tiles in the basemap workers (`render`), `VectorTiles.tileLoader` and the wasm `setRasterSource`'s loader are gone.
 
@@ -135,7 +135,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   CPU and the GPU). What changes: the masked layer's own tiles are all fetched (none is left out for being wholly out
   of the mask); the other layer is read as the map loads it (its `minZoom`, its own mask, its tiles of the time shown),
   and where it has no tile loaded the masked layer is not drawn; a raster in another grid, a COG included, can be
-  masked by a raster and mask one (it threw); a raster draped on a 3D layer is not cut there by a raster mask;
+  masked by a raster and mask one (it threw);
   `setMask` with another raster loads no tile again.
 
 - A pick at a point (`pickFeature`, `pick`, `'hoverfeature'`) answers what is drawn there: lines, circles and a
