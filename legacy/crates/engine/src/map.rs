@@ -578,7 +578,7 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
 
         hooks.place_labels(self, &mut layers);
         load_data_masks(&mut layers);
-        loading |= self.prepare_sources(memory, ctx, &mut layers, hooks);
+        loading |= prepare_sources(memory, ctx, &mut layers, hooks);
         read_data_masks(&mut layers);
 
         // The vector layers that cut a raster layer: their polygons drawn first, off the frame, these layers at the
@@ -695,25 +695,26 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
             loading = true;
             (ctx.redraw)();
         }
-        // Drawn in the observers' cubes and the projectors' depths alone
-        if !around.is_empty() {
-            let clock = self.clock(ctx.now);
-
-            if let Some((terrain, exaggeration)) = &mut self.terrain {
-                isard_layers::xyz::ground::draw_around(
-                    &mut self.ground,
-                    ctx.view,
-                    around,
-                    (terrain, *exaggeration),
-                    clock,
-                );
-            }
-        }
+        self.draw_relief_around(ctx, around);
         if let Some((terrain, _)) = &self.terrain {
             terrain.finish(ctx.redraw);
         }
 
         (steps, loading)
+    }
+
+    /// Records the relief's draws over the tiles `around` the viewshed's observers and the projectors, drawn in the
+    /// observers' cubes and the projectors' depths alone
+    fn draw_relief_around(&mut self, ctx: &DrawContext, around: &[TileId]) {
+        if around.is_empty() {
+            return;
+        }
+
+        let clock = self.clock(ctx.now);
+
+        if let Some((terrain, exaggeration)) = &mut self.terrain {
+            isard_layers::xyz::ground::draw_around(&mut self.ground, ctx.view, around, (terrain, *exaggeration), clock);
+        }
     }
 
     /// Records the relief's ground alone over its own tiles (`Ground::draw_ground`: its depth, its color left as it
@@ -757,28 +758,6 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
     #[must_use]
     pub fn observed_relief(&self, observing: bool) -> Option<isard_graphic_engine::renderer::draw::DrawList> {
         (observing && self.terrain.is_some()).then(|| self.ground.relief_list(true))
-    }
-
-    /// Prepares the raster layers, on the ground or off it, before what draws them or reads their tiles: the tiles each
-    /// draws in this frame are known from then on. Whether tiles are still loading
-    fn prepare_sources(
-        &mut self,
-        memory: &dyn Gpu,
-        ctx: &DrawContext,
-        layers: &mut Layers<L, C>,
-        hooks: &mut impl FrameHooks<L, C>,
-    ) -> bool {
-        let mut loading = false;
-
-        for (id, slot) in layers.iter_mut() {
-            if let Slot::Raster(source) = slot {
-                source.look_mut().clip = hooks.columns(id);
-                hooks.prepare_source(source);
-                loading |= source.prepare(memory, ctx);
-            }
-        }
-
-        loading
     }
 
     /// Records the pages of each raster layer cut by a mask of data and draped on a 3D layer (`Ground::draw_cut`),
@@ -1097,12 +1076,33 @@ fn overlaid_run<L: Layer + ?Sized, C>(
     run
 }
 
+/// Prepares the raster layers, on the ground or off it, before what draws them or reads their tiles: the tiles each
+/// draws in this frame are known from then on. Whether tiles are still loading
+fn prepare_sources<L: Layer + ?Sized, C>(
+    memory: &dyn Gpu,
+    ctx: &DrawContext,
+    layers: &mut Layers<L, C>,
+    hooks: &mut impl FrameHooks<L, C>,
+) -> bool {
+    let mut loading = false;
+
+    for (id, slot) in layers.iter_mut() {
+        if let Slot::Raster(source) = slot {
+            source.look_mut().clip = hooks.columns(id);
+            hooks.prepare_source(source);
+            loading |= source.prepare(memory, ctx);
+        }
+    }
+
+    loading
+}
+
+/// A layer, and the raster layer draped on it with its id
+type LayerAndDrape<'a, L, C> = (&'a mut L, Option<(u32, &'a RasterSource<C>)>);
+
 /// Layer `index` of `layers` (None for a raster layer) and the raster layer draped on it (`Layer::drape`) with its id,
 /// when that one is on the map
-fn layer_and_drape<L: Layer + ?Sized, C>(
-    layers: &mut Layers<L, C>,
-    index: usize,
-) -> Option<(&mut L, Option<(u32, &RasterSource<C>)>)> {
+fn layer_and_drape<L: Layer + ?Sized, C>(layers: &mut Layers<L, C>, index: usize) -> Option<LayerAndDrape<'_, L, C>> {
     let (Slot::Layer(layer), mut others) = layers.split_mut(index)? else {
         return None;
     };

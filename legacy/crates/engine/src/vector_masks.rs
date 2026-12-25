@@ -304,7 +304,7 @@ mod tests {
         for center in [(-2.03, 48.63), (2.35, 48.85)] {
             let (pages, _) = frame(&mut map, &gpu, center, mask, true);
 
-            assert!(!pages.is_empty());
+            assert_ne!(pages, []);
             assert_eq!(pages, tiles_of(&map, raster));
         }
     }
