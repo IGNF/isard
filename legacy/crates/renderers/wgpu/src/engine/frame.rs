@@ -211,7 +211,7 @@ impl Engine {
 
         // The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon
         // at the horizon shows the halo beyond, not the base)
-        let depth = isard_scene::backdrop::depth(view, self.map.terrain.as_ref().map(|(_, e)| *e));
+        let depth = isard_layers::backdrop::depth(view, self.map.terrain.as_ref().map(|(_, e)| *e));
 
         self.backdrop.prepare(&self.shared.memory, view, depth);
 
@@ -578,7 +578,7 @@ impl Engine {
         let walked = isard_graphic_engine::renderer::frame::walk(
             &isard_graphic_engine::renderer::frame::Scene {
                 view,
-                backdrop: Some(self.backdrop.listed()),
+                backdrop: Some(self.backdrop.draws.listed()),
                 layers: self.scene_lists(&placeholders),
                 copies: &worlds,
                 // The relief's ground: its groups' lists
@@ -784,7 +784,7 @@ impl Engine {
                             .parts
                             .iter()
                             .flat_map(|part| &part.lists)
-                            .find(|l| std::ptr::eq(l.list, self.backdrop.list()));
+                            .find(|l| std::ptr::eq(l.list, self.backdrop.draws.list()));
 
                         if let Some(&isard_graphic_engine::renderer::graph::Listed { list, resources, .. }) = backdrop {
                             crate::layer::encode_list(&mut pass, (list, resources), &encode);

@@ -1,4 +1,4 @@
-//! What is drawn behind and under the tiles, before them, on wgpu: the scene's backdrop (`isard_scene::backdrop`:
+//! What is drawn behind and under the tiles, before them, on wgpu: the layers' backdrop (`isard_layers::backdrop`:
 //! space behind the globe, the plane's atmosphere, the globe's sphere under the tiles), drawn from its list by the
 //! frame graph through the renderer's `encode`; over the sphere, the raster layers' polar caps (`raster::caps`,
 //! `caps.wgsl`): each pole's image on a disc of the sphere at the datum, past Web Mercator's tiles.
@@ -14,7 +14,8 @@ use isard_graphic_engine::shaders::Shader;
 use isard_rhi::memory::Group;
 use isard_rhi::wgpu::memory::GroupKey;
 use isard_rhi::wgpu::pipeline::ALPHA;
-use isard_scene::backdrop;
+use isard_graphic_engine::renderer::backdrop::uniforms_size;
+use isard_layers::backdrop;
 use std::rc::Rc;
 use wgpu::util::DeviceExt;
 
@@ -25,7 +26,7 @@ const CAP_PATCHES: u32 = 16;
 const CAP: f32 = 0.086_374_1;
 const CAP_REACH: f32 = 1.01;
 
-/// The scene's backdrop (which it derefs to) on wgpu, drawn from its list by the frame graph, and the raster layers'
+/// The layers' backdrop (which it derefs to) on wgpu, drawn from its list by the frame graph, and the raster layers'
 /// polar caps
 pub struct Backdrop {
     scene: backdrop::Backdrop,
@@ -68,7 +69,7 @@ impl Backdrop {
             })
             .collect();
 
-        let layout = render::uniform_layout(device, "backdrop", Some(backdrop::uniforms_size(Material::Globe)));
+        let layout = render::uniform_layout(device, "backdrop", Some(uniforms_size(Material::Globe)));
 
         Self {
             scene: backdrop::Backdrop::new(&shared.memory, grid),
@@ -114,7 +115,7 @@ impl Backdrop {
         (shared, grid): (&Shared, &Grid),
         layers: impl Iterator<Item = &'a Caps>,
     ) {
-        if !self.scene.sphere() {
+        if !self.scene.draws.draws_sphere() {
             return;
         }
 
@@ -122,7 +123,7 @@ impl Backdrop {
 
         for caps in layers {
             if !set {
-                let globe = isard_rhi::memory::Group::new(self.scene.globe_uniforms(), &[]);
+                let globe = isard_rhi::memory::Group::new(self.scene.draws.globe_uniforms(), &[]);
 
                 pass.set_pipeline(&self.caps);
                 pass.set_bind_group(0, &self.globe_group(shared, &globe), &[]);
@@ -197,7 +198,7 @@ fn caps_pipeline(shared: &Shared, layout: &wgpu::BindGroupLayout) -> wgpu::Rende
 #[cfg(test)]
 mod tests {
     use isard_graphic_engine::renderer::draw::Material;
-    use isard_scene::backdrop::uniforms_size;
+    use isard_graphic_engine::renderer::backdrop::uniforms_size;
 
     /// The bytes of the uniforms (group 0, binding 0) a module declares, as naga lays them out
     fn declared(source: &str) -> Option<u32> {

@@ -35,6 +35,7 @@ use isard_graphic_engine::renderer::projections::projectors::SIDE as PROJECTOR_S
 use isard_graphic_engine::renderer::shadows::{Shadows, Sun};
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
+use isard_layers::backdrop::{self, Backdrop};
 use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
 use isard_layers::feature_layers::fills::FillLayer;
 use isard_layers::feature_layers::lines::LineLayer;
@@ -54,7 +55,6 @@ use isard_map::navigation::controls::{Finger, Key, Scroll};
 use isard_map::navigation::{Movement, Navigation, Surfaces};
 use isard_metal::draw::Renderer;
 use isard_rhi::memory::{Gpu, Image, ImageSource, TargetFormat};
-use isard_scene::backdrop::Backdrop;
 use isard_system::native::local::run_tasks;
 use isard_system::native::{Network, cache_folder};
 use objc2::rc::Retained;
@@ -794,7 +794,7 @@ impl Drawing {
             .camera
             .set_view(view.center[0], view.center[1], view.zoom, view.pitch, view.bearing);
         backdrop.enabled = true;
-        backdrop.halo = isard_scene::backdrop::halo(Some(&super::map::HALO));
+        backdrop.halo = backdrop::halo(Some(&super::map::HALO));
         backdrop.color = options.basemap.sea();
         map.set_terrain(gpu, Some(super::map::TERRAIN), Vec::new(), Vec::new())
             .unwrap_or_else(|e| unreachable!("the IGN relief's options: {e}"));
@@ -953,7 +953,7 @@ impl Drawing {
         self.backdrop.prepare(
             gpu,
             &view,
-            isard_scene::backdrop::depth(&view, map.terrain.as_ref().map(|(_, e)| *e)),
+            backdrop::depth(&view, map.terrain.as_ref().map(|(_, e)| *e)),
         );
         // The sun's map and the camera's depth: the shadows read them, and the copy of what is under the cursor
         self.targets.prepare(gpu, size, (true, true, false))?;
@@ -1015,7 +1015,7 @@ impl Drawing {
         let observed_relief = map.observed_relief(observing);
         let scene = Scene {
             view: &view,
-            backdrop: Some(self.backdrop.listed()),
+            backdrop: Some(self.backdrop.draws.listed()),
             layers,
             copies: &[],
             ground: Vec::new(),

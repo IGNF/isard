@@ -4,6 +4,7 @@
 //! - `vector_tiles`: vector tiles, their reading (MVT 2.1) into columns and the styles of their features
 //! - `maplibre_style`: a MapLibre style, its expressions and filters, translated into the style of each feature the
 //!   engine draws (`isard-data::style`)
+//! - `backdrop`: the space, the sky and the sphere of the body, behind and under the tiles
 //! - `city`: today which buildings are landmarks
 //! - `xyz`: tiles by level, column and row: a tile's bytes (downloaded, or read from a `PMTiles` or `MBTiles` archive),
 //!   the tile matrix sets rasters are served in (WMTS, OGC's JSON)
@@ -19,13 +20,14 @@
 //! - `networks`: a network of edges colored by a value per node: its style, its levels of detail, its layer
 //! - `defense`: a military plan's tactical graphics, from their symbol codes and control points
 //!
-//! The other modules (the rest of `fields`, `imagery`, `backdrop`), the rest of `lidar` (its traversal, tasks and
+//! The other modules (the rest of `fields`, `imagery`), the rest of `lidar` (its traversal, tasks and
 //! layer), of `feature_layers`, of `relief`
 //! (its source and loading), of `xyz` (the raster layer), of `labels` and of `city` come here as they are ported: see
 //! `docs/contribute/target.md`.
 
 #![forbid(unsafe_code)]
 
+pub mod backdrop;
 pub mod city;
 pub mod coordinate_grids;
 pub mod defense;

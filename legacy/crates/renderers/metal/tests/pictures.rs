@@ -32,6 +32,7 @@ use isard_graphic_engine::renderer::tiles3d::{
 };
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
+use isard_layers::backdrop::{Backdrop, depth};
 use isard_layers::city::extrusion::ExtrusionLayer;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::city::models::{Instance, ModelLayer};
@@ -57,7 +58,6 @@ use isard_map::camera::{Camera, View};
 use isard_metal::draw::Renderer;
 use isard_rhi::memory::{ArrayFormat, Gpu, ImageSource, TargetFormat};
 use isard_scene::Frame;
-use isard_scene::backdrop::{Backdrop, depth};
 use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile as VectorTile;
 use isard_scene::raster::{Kind, RasterTiles};
@@ -3036,7 +3036,7 @@ fn blocks_with_effects() {
 }
 
 /// `isard-wgpu`'s `globe_alone`: the globe seen from afar, no layer, drawn by the scene's backdrop
-/// (`isard_scene::backdrop`: space, its stars and halo, the globe's sphere) from its draw list
+/// (`isard_layers::backdrop`: space, its stars and halo, the globe's sphere) from its draw list
 #[test]
 fn globe_alone() {
     let Some(renderer) = Renderer::new() else {
@@ -3056,7 +3056,7 @@ fn globe_alone() {
     let mut backdrop = Backdrop::new(gpu, Rc::new(Grid::new(gpu)));
 
     backdrop.prepare(gpu, &view, depth(&view, None));
-    compare(&renderer, &view, &[(backdrop.list(), &backdrop)], "globe-alone");
+    compare(&renderer, &view, &[(backdrop.draws.list(), &backdrop.draws)], "globe-alone");
 }
 
 /// `isard-wgpu`'s `custom_layer`: a custom layer (`isard_graphic_engine::renderer::custom`: an application's own WGSL, a native host's

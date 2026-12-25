@@ -1,4 +1,4 @@
-//! What the renderer draws and how, without a GPU of its own: the layers' draw lists (`draw`: each draw's material,
+//! What the renderer draws and how, without a GPU of its own: what is behind and under the tiles (`backdrop`), the layers' draw lists (`draw`: each draw's material,
 //! mesh, bindings and spans, by handle of the GPU's memory), each material by its interface (`material`), an
 //! application's materials described at run time (`custom`), the compute kernels' dispatches (`compute`), the frame's
 //! passes as a graph (`graph`) and walked into their targets (`frame`), the camera's depth copied small and read back
@@ -19,6 +19,7 @@
 //! `isard-metal`'s `draw`, which walk the graph on their API). The frame function, uploads, generic passes and picking
 //! come here as they are ported: see `docs/contribute/target.md`.
 
+pub mod backdrop;
 pub mod collisions;
 pub mod compute;
 pub mod custom;

@@ -8,7 +8,6 @@
 //! feature tables, `isard_graphic_engine::renderer::feature_tables`; their anchor and page tables are `isard_graphic_engine::renderer::overlay`, the tables
 //! of their fills over the relief `isard_graphic_engine::scene::prisms`), a frame's state (`Frame`); the frame is walked from its graph by `isard_graphic_engine::renderer::frame`. The other layers join it as their steps of #529 move them out of `isard-wgpu`.
 
-pub mod backdrop;
 pub mod cartography;
 pub mod custom;
 pub mod raster;
