@@ -266,7 +266,10 @@ export const BUDGETS = {
    * decoding workers with the first COLLADA model */
   // 70.5 set with the module: 67.1 KB measured, most of it the COLLADA reader (formats::collada), then quick-xml's
   //      parser (no default feature: no encodings, no serde), f64 parsing and the hash maps (twiggy)
-  'isard_collada_bg.wasm': 70.5,
+  // 90.7 slice 27.2d: the whole task in the module, as natively (its textures through the Fetch port with the page's
+  //      request rules, side by side; its images decoded by createImageBitmap): 86.4 KB measured, the task's future
+  //      the largest function (twiggy)                                                                          +20.2
+  'isard_collada_bg.wasm': 90.7,
   /** The IFC module (bindings/ifc: an IFC file's STEP text read by isard-layers' city::ifc, its parts put together),
    * loaded by the decoding workers with the first IFC model; web-ifc, which meshes it, is fetched beside it */
   // 105.6 set with the module: 100.6 KB measured (the STEP reader, the product classes' table, isard-geodesy's

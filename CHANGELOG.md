@@ -964,6 +964,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the layer's features are to be set again are the engine's follow's (`isard_layers::feature_layers::follow`); the
   engine's `addFollow` takes undefined for a default, `followShown` gives undefined while the layer has its tiles.
 - Lint: a public method of `GeoMap` (`map.ts`) outside the list of `scripts/lint/map-surface.ts` fails (decision D2).
+- A COLLADA model runs in one call of the COLLADA module in the decoding workers (slice 27.2d), as natively
+  (`city::models::file::decode_collada`, one implementation): the module downloads its textures through the `Fetch`
+  port, side by side (each at the URL the page gave for its path, else next to the document; one that fails is left
+  out, its material taking its color), decodes the document and decodes its images by `createImageBitmap` in the
+  worker (before: by the page, one after the other, on the main thread); a texture that does not decode is null,
+  said in the console. The document itself is still downloaded by the worker while the module loads. The module's
+  exports `colladaImages` and `decodeCollada` become `runColladaTask` (internal). A model layer's task is now named
+  by its file's format (`glb`, `collada`, `ifc`, `ModelFormat::name`) and its input is the file's URL: the worker
+  picks the module from the name, and `readModelInput` is gone.
 
 ### Added
 

@@ -313,19 +313,23 @@ const decoderModule = (fake: ReturnType<typeof withDecoder>) => () => ({
 });
 mock.module('../../src/wasm/isard_ktx2.js', decoderModule(ktx2Wasm));
 mock.module('../../src/wasm/isard_sog.js', decoderModule(sogWasm));
-/** The COLLADA module of the workers, configurable per test: a document without textures, decoded into two words */
+/** The COLLADA module of the workers, configurable per test: a document decoded into two words, without images */
 export const colladaWasm = {
   init: mock(async (_input?: unknown) => ({})),
-  colladaImages: mock((_document: Uint8Array): string[] => []),
-  decodeCollada: mock(
-    (_document: Uint8Array, _paths: string[], _images: Uint8Array[], _transform: Float64Array) => new BigUint64Array(2),
+  runColladaTask: mock(
+    async (_url: string, _content: Uint8Array, _images: Record<string, string>, _signal: AbortSignal) => {
+      const words = new BigUint64Array(2);
+
+      return { words, images: [] as (ImageBitmap | null)[], transfer: [words.buffer] as Transferable[] };
+    },
   ),
 };
 mock.module('../../src/wasm/isard_collada.js', () => ({
   default: (input?: unknown) => colladaWasm.init(input),
-  colladaImages: (document: Uint8Array) => colladaWasm.colladaImages(document),
-  decodeCollada: (document: Uint8Array, paths: string[], images: Uint8Array[], transform: Float64Array) =>
-    colladaWasm.decodeCollada(document, paths, images, transform),
+  runColladaTask: (url: string, content: Uint8Array, images: Record<string, string>, signal: AbortSignal) =>
+    colladaWasm.runColladaTask(url, content, images, signal),
+  setRequestHeaders: () => undefined,
+  setUrlCheck: () => undefined,
 }));
 
 /** The IFC module of the workers, configurable per test: a file of `storeys` (the IFC numbers of each one's
