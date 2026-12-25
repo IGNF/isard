@@ -16,9 +16,7 @@ mod visibility;
 #[cfg(target_arch = "wasm32")]
 mod xr;
 
-pub use frame::FramePass;
 pub use picking::pick::PickAnswer;
-pub use timing::PassTimes;
 
 use crate::layer::Layer;
 use crate::render::Shared;
@@ -27,6 +25,7 @@ use crate::render::shared::grid::Grid;
 use crate::render::shared::view::ViewBinding;
 use glam::DVec2;
 use isard_graphic_engine::renderer::draping::{AltitudeRange, Cut};
+use isard_graphic_engine::renderer::frame::nodes::Renderer;
 use isard_layers::relief::encodings::Encoding;
 use isard_layers::xyz::layer::RasterOptions;
 use isard_layers::xyz::mask::DataMask;
@@ -34,8 +33,9 @@ use isard_layers::xyz::mask::Mask;
 use isard_map::camera::View;
 use isard_map::map::layers::Rank;
 use isard_rhi::wgpu::device::Device;
+use isard_rhi::wgpu::frame::Wgpu;
 use std::any::Any;
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
@@ -101,7 +101,12 @@ pub(in crate::engine) use ground;
 pub struct Engine {
     /// The map and what its layers share (`isard_layers::layered_map::LayeredMap`): its camera, its layers, its relief, its budgets
     pub(crate) map: isard_layers::layered_map::LayeredMap<dyn Layer, crate::host::Platform>,
-    pub(crate) gpu: Device,
+    /// wgpu as the renderer draws on it: the device, its memory, its pipelines
+    pub(crate) wgpu: Wgpu,
+    /// Draws the frame's nodes (`frame::draw_frame`)
+    renderer: RefCell<Renderer<Wgpu>>,
+    /// The groups of the views the engine's own layers draw with (`frame::own_view_group`), by their uniforms
+    own_view_groups: RefCell<Vec<(isard_rhi::memory::Object, wgpu::BindGroup)>>,
     pixel_ratio: f64,
     /// Asks the page for a new frame (the `redraw` callback of `create`)
     pub(crate) redraw: Rc<dyn Fn()>,
@@ -116,8 +121,6 @@ pub struct Engine {
     pub(crate) vector_wake: Rc<std::cell::Cell<f64>>,
     /// The picking pass's target, its requests (`pick`)
     picking: picking::pick::Picking,
-    /// The GPU time of the frame's parts, when profiling (`setGpuTiming`)
-    timing: Option<timing::Timing>,
     /// The sun's shadows and the night (`setSun`), and the sun's view of the frame
     scene: Option<scene::Scene>,
     sun_view: Option<View>,
@@ -133,8 +136,6 @@ pub struct Engine {
     swipe: Option<Swipe>,
     /// The copies of the scene's depth read back, what is under a screen point (`surface`)
     depth_copy: RefCell<Option<isard_graphic_engine::renderer::depth_copy::DepthCopy<View>>>,
-    /// The views' groups of the faces of the viewshed's observers' cubes, six an observer (`Map::viewshed`)
-    viewshed_views: Vec<crate::render::shared::view::ViewGroup>,
     /// The panorama the page set and the projectors' depth (`setPanorama`); the videos and photos in the scene are
     /// layers (`addSceneImage`)
     imagery: imagery::Imagery,
@@ -150,21 +151,13 @@ pub struct Engine {
     background: [f32; 3],
     /// The tile mesh shared by the ground and the globe base
     grid: Grid,
-    /// Clears the frame's stencil (`FramePass`)
-    stencil_clear: wgpu::RenderPipeline,
-    /// Clears the stencil of the solid scene's depth between two layers marking it (`encode_depth_lists`), made with the
-    /// first of these depths
-    depth_stencil_clear: OnceCell<wgpu::RenderPipeline>,
     /// Space behind the globe, the plane's sky, the globe's sphere and its caps
     backdrop: isard_layers::backdrop::Backdrop,
     /// The frame's view as the ground and the layers read it
     view_binding: ViewBinding,
-    /// The page's effects over the frame (`addEffect`)
-    effects: crate::render::passes::effects::Effects,
-    /// The pickable layers whose ids the effects read this frame (`pick_slots`)
-    effect_slots: Vec<(u32, usize)>,
-    /// The views of the copies of the world the frame draws besides (`View::copies`): their buffers and groups
-    copy_views: Vec<crate::render::shared::view::ViewGroup>,
+    /// The page's effects over the frame (`addEffect`), and whether the WGSL of each compiled, by its id
+    effects: isard_graphic_engine::renderer::effects::Effects,
+    effects_compiled: Vec<(u32, Rc<Cell<bool>>)>,
     /// What the layers over the ground share: their groups' layouts, their pipelines
     pub(crate) shared: Rc<Shared>,
     /// The labels' placement, kept from frame to frame
@@ -224,10 +217,14 @@ impl Engine {
     /// The engine of a device, `redraw` called when it needs a new frame: its pipelines made, nothing on the map
     pub(crate) fn with_gpu(gpu: Device, redraw: Rc<dyn Fn()>) -> Self {
         let target = (gpu.config.format, gpu.samples);
+        let float_targets = gpu.float_targets;
+        let wgpu = Wgpu::new(gpu).unwrap_or_else(|e| unreachable!("wgpu reports its errors itself: {e}"));
+        let device = &wgpu.device.device;
         let shared = Rc::new(Shared::new(
-            (&gpu.device, &gpu.queue),
-            (target, gpu.float_targets),
-            &crate::render::shared::view::view_layout(&gpu.device),
+            device,
+            wgpu.shared(),
+            (target, float_targets),
+            &crate::render::shared::view::view_layout(device),
         ));
         let view_binding = ViewBinding::new(&shared.memory);
 
@@ -242,19 +239,18 @@ impl Engine {
                 ..isard_layers::layered_map::LayeredMap::default()
             },
             raster_pass: RasterPass::new(&shared),
-            backdrop: isard_layers::backdrop::Backdrop::new(&shared.memory, grid.scene()),
+            backdrop: isard_layers::backdrop::Backdrop::new(&*shared.memory, grid.scene()),
             grid,
-            stencil_clear: crate::render::stencil_clear(&gpu.device, target),
-            depth_stencil_clear: OnceCell::new(),
-            effects: crate::render::passes::effects::Effects::new(&shared.memory),
-            effect_slots: Vec::new(),
-            copy_views: (0..4).map(|_| view_binding.separate_group(&shared.memory)).collect(),
+            effects: isard_graphic_engine::renderer::effects::Effects::new(&*shared.memory),
+            effects_compiled: Vec::new(),
             shared,
             placement: isard_layers::labels::placing::Placement::default(),
             view_binding,
             #[cfg(target_arch = "wasm32")]
             xr: None,
-            gpu,
+            wgpu,
+            renderer: RefCell::default(),
+            own_view_groups: RefCell::default(),
             pixel_ratio: 1.0,
             redraw,
             #[cfg(target_arch = "wasm32")]
@@ -273,10 +269,8 @@ impl Engine {
             probe: None,
             feature_styles: std::collections::HashMap::new(),
             probe_target: None,
-            viewshed_views: Vec::new(),
             imagery: imagery::Imagery::default(),
             copied_images: Vec::new(),
-            timing: None,
             background: [0.95, 0.95, 0.94],
         }
     }
@@ -287,7 +281,7 @@ impl Engine {
     /// The backend drawing: "browserwebgpu" or "gl"
     #[must_use]
     pub fn backend(&self) -> String {
-        self.gpu.backend.clone()
+        self.wgpu.device.backend.clone()
     }
 
     /// Viewport in CSS pixels and device pixel ratio
@@ -461,10 +455,29 @@ impl Engine {
     /// does not compile is reported in the console and left out, one that does drawn once it has
     #[wasm_bindgen(js_name = addEffect)]
     pub fn add_effect(&mut self, wgsl: &str, order: f64, depth: bool, ids: bool) -> u32 {
-        let target = (&self.view_binding.layout, self.gpu.config.format);
+        let memory = &*self.shared.memory;
+        let id = self.effects.add(memory, wgsl, (order, depth, ids));
+        // Its WGSL compiled once here to know whether it does: the renderer makes its pipeline the first time it is
+        // drawn, and one that does not compile is never drawn
+        let device = memory.device();
+        let errors = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let _module = crate::render::shaders::module(device, &isard_graphic_engine::shaders::Shader::Effect(wgsl));
+        let compiled = Rc::new(Cell::new(false));
+        let (done, redraw) = (compiled.clone(), self.redraw.clone());
+        // Popped now, its answer awaited: the scopes are a stack, another pushed before the task ran would be on top
+        let popped = errors.pop();
 
-        self.effects
-            .add(&self.shared.memory, target, wgsl, (order, depth, ids), &self.redraw)
+        isard_system::platform::spawn(async move {
+            if let Some(error) = popped.await {
+                isard_system::platform::error(&format!("isard: an effect does not compile: {error}"));
+            } else {
+                done.set(true);
+                redraw();
+            }
+        });
+        self.effects_compiled.push((id, compiled));
+
+        id
     }
 
     /// The numbers an effect's WGSL reads (`fx.values`: 48 at most, 12 vec4)
@@ -483,6 +496,7 @@ impl Engine {
     #[wasm_bindgen(js_name = removeEffect)]
     pub fn remove_effect(&mut self, id: u32) {
         self.effects.remove(id);
+        self.effects_compiled.retain(|(of, _)| *of != id);
     }
 
     /// Opacity and saturation (0-1) of a raster layer; nothing for another id
@@ -692,7 +706,7 @@ impl Engine {
         };
         let (grid_min, grid_max) = grid.as_ref().map_or((0, 19), |grid| grid.zooms());
         let mut layer = RasterLayer::new(
-            &self.shared.memory,
+            &*self.shared.memory,
             RasterOptions {
                 url: url_at_time(url, time),
                 min_z: min_z.unwrap_or(grid_min),
@@ -722,7 +736,7 @@ impl Engine {
             self.redraw.clone(),
         );
 
-        layer.set_caps(&self.shared.memory, self.grid.scene());
+        layer.set_caps(&*self.shared.memory, self.grid.scene());
         // The orthophotos' edges read by the decoding workers (`raster::blank`)
         #[cfg(target_arch = "wasm32")]
         layer.set_decoders(self.loader.clone());
@@ -737,7 +751,7 @@ impl Engine {
 
         if let Some(layer) = self.raster_mut(id) {
             layer.set_source(url_at_time(url, time));
-            layer.set_caps(&shared.memory, tiles);
+            layer.set_caps(&*shared.memory, tiles);
         }
     }
 }

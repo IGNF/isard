@@ -49,7 +49,7 @@ impl RasterPass {
             return;
         }
 
-        ground.upload(&shared.memory);
+        ground.upload(&*shared.memory);
 
         let Some((instances, uniforms)) = ground.buffers() else {
             return;

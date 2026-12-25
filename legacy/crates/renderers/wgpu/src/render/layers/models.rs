@@ -104,7 +104,7 @@ impl ModelFileLayer {
             if arriving.last {
                 self.loading = false;
             }
-            self.take(&frame.shared.memory, arriving);
+            self.take(&*frame.shared.memory, arriving);
         }
     }
 
@@ -184,7 +184,7 @@ impl Engine {
     ) -> u32 {
         let ground = altitude_reference.is_none_or(|r| r != "sea");
         let mut layer = ModelFileLayer {
-            scene: HeldModels::new(&self.shared.memory, ModelLayer::new(Vec::new(), ground)),
+            scene: HeldModels::new(&*self.shared.memory, ModelLayer::new(Vec::new(), ground)),
             url,
             inbox: Rc::default(),
             loading: true,

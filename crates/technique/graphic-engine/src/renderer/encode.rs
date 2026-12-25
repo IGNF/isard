@@ -434,17 +434,32 @@ pub struct NodeViews<'a> {
     pub copies: &'a [Buffer],
 }
 
+/// What a host draws itself into a pass (of type `Into`), at the place of a list it left empty for it
+/// (`draw::Placeholder`): the page's own WebGPU drawing laid over the frame at its place among the layers. A host that
+/// draws everything from lists gives `()`
+pub trait HostParts<Into> {
+    /// Draws the host's part numbered `part` into `pass`, a pass of the layers' `kind`, from the view whose uniforms
+    /// are `view`: the camera's (copy 0) or a copy of the world's (from 1, `Part::copies` in order)
+    fn draw(&self, pass: &mut Into, part: u32, kind: Pass, view: (&Buffer, usize));
+}
+
+impl<Into> HostParts<Into> for () {
+    fn draw(&self, _: &mut Into, _: u32, _: Pass, _: (&Buffer, usize)) {}
+}
+
 /// `node`'s parts encoded into `pass`, each of its lists in turn: in its columns of the swipe on the frame, from its
-/// view then again from each copy of the world when it repeats, in a picking pass from its ordinal's view
+/// view then again from each copy of the world when it repeats, in a picking pass from its ordinal's view; a list the
+/// host left for itself drawn by `host`
 ///
 /// # Errors
 ///
 /// A picking pass with more layers than views, or a pass the backend cannot begin again
-pub fn encode_node<P: Pipelines, View>(
-    pass: &mut impl RenderPass<P>,
+pub fn encode_node<P: Pipelines, View, R: RenderPass<P>>(
+    pass: &mut R,
     node: &super::graph::Drawn<'_, View>,
     views: NodeViews<'_>,
     (pipelines, samples): (&MaterialPipelines<P>, u32),
+    host: &impl HostParts<R>,
 ) -> Result<(), String> {
     let mut stencil = StencilUse::default();
 
@@ -472,7 +487,18 @@ pub fn encode_node<P: Pipelines, View>(
 
                 pass.scissor(Some([from, 0, (to.max(0.0) as u32).saturating_sub(from), u32::MAX]));
             }
-            for view in std::iter::once(view).chain(views.copies.iter().take(copies)) {
+            // The host's part, numbered by its placeholder
+            let host_part = listed.resources.backend();
+
+            for (copy, view) in std::iter::once(view)
+                .chain(views.copies.iter().take(copies))
+                .enumerate()
+            {
+                if let Some(part_number) = host_part {
+                    host.draw(pass, part_number, part.pass, (view, copy));
+                    continue;
+                }
+
                 let encoding = Encoding {
                     pipelines,
                     samples,

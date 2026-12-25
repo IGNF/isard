@@ -268,7 +268,7 @@ impl Engine {
     ) -> bool {
         self.release_freed();
 
-        let device = self.gpu.device.clone();
+        let device = self.wgpu.device.device.clone();
         self.map.map.nav.update_views();
         let base = self.map.map.nav.view.clone();
         let (css_width, css_height) = (self.map.map.nav.camera.width, self.map.map.nav.camera.height);
@@ -286,7 +286,7 @@ impl Engine {
             };
             let matrix = |at: usize| DMat4::from_cols_slice(&eye[at..at + 16]);
             let size = (w.max(1.0) as u32, h.max(1.0) as u32);
-            let eye_texture = xr.eye(&device, size, self.gpu.config.format);
+            let eye_texture = xr.eye(&device, size, self.wgpu.device.config.format);
             let view = eye_view(&base, (matrix(4), matrix(20)), placement, h / self.pixel_ratio);
             let rays = ray_vertices((matrix(4), matrix(20)), rays);
 
@@ -309,7 +309,7 @@ impl Engine {
                 [x as f32, y as f32, w as f32, h as f32],
                 &rays,
             );
-            self.gpu.queue.submit([encoder.finish()]);
+            self.wgpu.device.queue.submit([encoder.finish()]);
         }
         (self.map.map.nav.camera.width, self.map.map.nav.camera.height) = (css_width, css_height);
 
@@ -353,13 +353,13 @@ impl Engine {
             _ => return false,
         };
 
-        if self.gpu.device.as_webgpu().is_none() {
+        if self.wgpu.device.device.as_webgpu().is_none() {
             return false;
         }
 
         // Of the binding's device, as WebXR made it: alive through the session's frame, whose commands are submitted
         // within it; never destroyed by wgpu
-        let texture = self.gpu.device.create_texture_from_webgpu_handle(
+        let texture = self.wgpu.device.device.create_texture_from_webgpu_handle(
             texture,
             &wgpu::TextureDescriptor {
                 label: Some("xr layer"),
@@ -377,7 +377,7 @@ impl Engine {
             },
             None,
         );
-        let device = self.gpu.device.clone();
+        let device = self.wgpu.device.device.clone();
         let mut xr = self.xr.take().unwrap_or_else(|| Xr::new(&device));
         // Each eye into its layer, cleared by the first eye laid in it
         let target = |k: usize, viewport: [f64; 4]| {

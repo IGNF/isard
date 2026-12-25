@@ -104,7 +104,7 @@ impl Engine {
     #[wasm_bindgen(js_name = maxTextureSize)]
     #[must_use]
     pub fn max_texture_size(&self) -> u32 {
-        self.gpu.device.limits().max_texture_dimension_2d
+        self.wgpu.device.device.limits().max_texture_dimension_2d
     }
 
     /// Shows `layers` left of `x` (CSS pixels from the left of the canvas; right of it if `right`), `others` on the
@@ -180,7 +180,7 @@ impl Engine {
             .collect();
         let credits = isard_layers::relief::layer::set_terrain(
             &mut self.map.map,
-            &self.shared.memory,
+            &*self.shared.memory,
             terrain.as_deref(),
             loaders,
             cogs,

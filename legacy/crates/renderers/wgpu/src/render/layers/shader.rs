@@ -286,7 +286,7 @@ impl Engine {
     ///
     /// Its material not well described (`custom::intern`)
     pub fn add_wgsl_layer(&mut self, material: CustomMaterial, anchor: DVec3) -> Result<u32, String> {
-        let layer = CustomLayer::new(&self.shared.memory, material, anchor)?;
+        let layer = CustomLayer::new(&*self.shared.memory, material, anchor)?;
 
         Ok(self.add_layer(Box::new(layer)))
     }
@@ -295,6 +295,6 @@ impl Engine {
     pub fn wgsl_layer_mut(&mut self, id: u32) -> Option<(&mut CustomLayer, &dyn Gpu)> {
         let layer = self.map.map.layers.scene_layer_mut::<CustomLayer>(id)?;
 
-        Some((layer, &self.shared.memory))
+        Some((layer, &*self.shared.memory))
     }
 }

@@ -70,7 +70,7 @@ impl Engine {
     #[wasm_bindgen(js_name = addSymbols)]
     pub fn add_symbols(&mut self) -> Result<u32, crate::host::Error> {
         let layer = SymbolLayer {
-            scene: SceneSymbols::new(&self.shared.memory)?,
+            scene: SceneSymbols::new(&*self.shared.memory)?,
             redraw: self.redraw.clone(),
         };
 
@@ -99,7 +99,7 @@ impl Engine {
         let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<SymbolLayer>(id) {
-            layer.set_labels(&shared.memory, (anchors, boxes, styles), quads, paths)?;
+            layer.set_labels(&*shared.memory, (anchors, boxes, styles), quads, paths)?;
         }
 
         Ok(())

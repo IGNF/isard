@@ -35,7 +35,7 @@ impl Engine {
     /// Never in practice: the layer starts empty
     #[wasm_bindgen(js_name = addExtrusions)]
     pub fn add_extrusions(&mut self) -> Result<u32, crate::host::Error> {
-        let layer = ExtrusionLayer::new(&self.shared.memory);
+        let layer = ExtrusionLayer::new(&*self.shared.memory);
 
         Ok(self.add_layer(Box::new(layer)))
     }
@@ -101,7 +101,7 @@ impl Engine {
         let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
-            layer.set_batch(&shared.memory, key, (&polygons, feature, feature_count), roofs)?;
+            layer.set_batch(&*shared.memory, key, (&polygons, feature, feature_count), roofs)?;
         }
 
         Ok(())
@@ -139,7 +139,7 @@ impl Engine {
         let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
-            layer.set_anchors(&shared.memory, key, anchors)?;
+            layer.set_anchors(&*shared.memory, key, anchors)?;
         }
 
         Ok(())

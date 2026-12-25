@@ -59,28 +59,11 @@ impl Engine {
         let exaggeration = self.map.map.terrain.as_ref().map(|(_, e)| f64::from(*e));
 
         self.map.viewshed.prepare(
-            &self.shared.memory,
+            &*self.shared.memory,
             (view, size, self.pixel_ratio as f32),
             camera_depth,
             (|_, _| grounds.next().unwrap_or(0.0), exaggeration),
         );
-
-        let faces = self.map.viewshed.observer_depths();
-
-        while self.viewshed_views.len() < faces.len() {
-            self.viewshed_views
-                .push(self.view_binding.separate_group(&self.shared.memory));
-        }
-        // The scene as it stands, seen off the camera (`NO_CLIP`)
-        for ((face, _), group) in faces.iter().zip(&self.viewshed_views) {
-            crate::render::shared::view::write_as(
-                &self.gpu.queue,
-                &group.buffer,
-                face,
-                (0, true),
-                &crate::render::shared::view::NO_CLIP,
-            );
-        }
     }
 
     /// Shows what can be seen from points from now on (`Map::set_viewshed`: one observer or a list of them, as JSON),

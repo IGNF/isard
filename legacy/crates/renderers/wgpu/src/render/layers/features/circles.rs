@@ -36,7 +36,7 @@ impl Engine {
         feature: &[u32],
         feature_count: usize,
     ) -> Result<u32, crate::host::Error> {
-        let layer = CircleLayer::new(&self.shared.memory, (points, feature), feature_count)?;
+        let layer = CircleLayer::new(&*self.shared.memory, (points, feature), feature_count)?;
 
         Ok(self.add_layer(Box::new(layer)))
     }
@@ -47,7 +47,7 @@ impl Engine {
         let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<CircleLayer>(id) {
-            layer.set_geometry(&shared.memory, points, feature);
+            layer.set_geometry(&*shared.memory, points, feature);
         }
     }
 

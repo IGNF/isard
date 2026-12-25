@@ -46,7 +46,7 @@ impl Engine {
         let step = isard_layers::fields::step::advance(
             self.map.map.layers.scene_layers_mut().map(|(_, layer)| layer),
             &mut self.map.street_wind_tasks,
-            (&self.shared.memory, &self.map.map.nav.camera, now),
+            (&*self.shared.memory, &self.map.map.nav.camera, now),
         );
 
         for error in &step.errors {
@@ -99,7 +99,7 @@ impl Engine {
     /// Throws (to JavaScript) when the trails need a table past the GPU's largest texture
     #[wasm_bindgen(js_name = addFlow)]
     pub fn add_flow(&mut self, particles: Option<usize>, trail: Option<usize>) -> Result<u32, crate::host::Error> {
-        let layer = FlowLayer::new(&self.shared.memory, particles.unwrap_or(16384), trail.unwrap_or(24))?;
+        let layer = FlowLayer::new(&*self.shared.memory, particles.unwrap_or(16384), trail.unwrap_or(24))?;
 
         Ok(self.add_layer(Box::new(layer)))
     }
@@ -172,7 +172,7 @@ impl Engine {
         let (camera, shared) = (self.map.map.nav.camera.clone(), self.shared.clone());
         let moved = self
             .flow_mut(id)
-            .is_some_and(|layer| layer.step(&shared.memory, seconds, &camera));
+            .is_some_and(|layer| layer.step(&*shared.memory, seconds, &camera));
 
         if moved {
             (self.redraw)();

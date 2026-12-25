@@ -258,7 +258,7 @@ impl Engine {
         let shared = self.shared.clone();
 
         if let Some(layer) = self.map.map.layers.scene_layer_mut::<PointCloudLayer>(id) {
-            layer.set_style(&shared.memory, &style);
+            layer.set_style(&*shared.memory, &style);
         }
 
         Ok(())
@@ -441,7 +441,7 @@ impl Engine {
         let shared = self.shared.clone();
 
         if let Some(layer) = self.map.map.layers.scene_layer_mut::<PointCloudLayer>(id) {
-            layer.set_style(&shared.memory, style);
+            layer.set_style(&*shared.memory, style);
         }
     }
 }
@@ -459,7 +459,7 @@ impl Engine {
             isard_layers::layered_map::host::LayersHost::<crate::host::Platform>::new(self.redraw.clone()),
         );
         let tasks = self.map.point_cloud_tasks.clone();
-        let layer = PointCloudLayer::new(&self.shared.memory, url, crs, tasks, host)?;
+        let layer = PointCloudLayer::new(&*self.shared.memory, url, crs, tasks, host)?;
 
         Ok(self.map.map.layers.add(Box::from(layer)))
     }

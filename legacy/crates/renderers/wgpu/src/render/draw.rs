@@ -5,8 +5,7 @@
 use crate::layer::Encode;
 use crate::render::Shared;
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Resources};
-use isard_graphic_engine::renderer::encode::{Encoding, NodeViews, StencilUse, encode_list};
-use isard_graphic_engine::renderer::graph::Drawn;
+use isard_graphic_engine::renderer::encode::{Encoding, StencilUse, encode_list};
 use isard_rhi::memory::Buffer;
 use isard_rhi::wgpu::encode::WgpuPass;
 
@@ -55,7 +54,7 @@ pub fn encode_from(
     make(shared, list, (at, samples), encode.clipped);
 
     let pipelines = shared.pipelines.borrow();
-    let mut pass = WgpuPass::new(render, clear, (&shared.memory, &shared.backend), size);
+    let mut pass = WgpuPass::new(render, clear, (&*shared.memory, &*shared.backend), size);
     let encoding = Encoding {
         pipelines: &pipelines,
         samples,
@@ -65,29 +64,6 @@ pub fn encode_from(
 
     encode_list(&mut pass, stencil, (list, resources), (at, &encoding))
         .unwrap_or_else(|e| panic!("{material:?}: {e}", material = list.runs().next().map(|(m, _)| m)));
-}
-
-/// Encodes the parts of `node` (a node of the frame's graph, walked) into `pass` (begun on its targets:
-/// `isard_rhi::encode::Commands::pass`) from `views`, its materials' pipelines made first
-///
-/// # Panics
-///
-/// As `encode`, or when a picking pass has more layers than views
-pub fn encode_node<View>(pass: &mut WgpuPass<'_, '_>, node: &Drawn<'_, View>, views: NodeViews<'_>, shared: &Shared) {
-    let clipped = isard_graphic_engine::renderer::view::cuts(&node.clip);
-    // One samples a pixel for the node: its passes are all on the frame or all off it
-    let samples = node.parts.first().map_or(1, |part| samples(shared, part.pass));
-
-    for part in &node.parts {
-        for listed in &part.lists {
-            make(shared, listed.list, (part.pass, samples), clipped);
-        }
-    }
-
-    let pipelines = shared.pipelines.borrow();
-
-    isard_graphic_engine::renderer::encode::encode_node(pass, node, views, (&pipelines, samples))
-        .unwrap_or_else(|e| panic!("a node of the frame: {e}"));
 }
 
 /// The samples a pixel of a pass's attachments: the frame's in its own passes, one off it (a scene's depth, the
@@ -112,7 +88,7 @@ fn make(shared: &Shared, list: &DrawList, (at, samples): (Pass, u32), clipped: b
         shared
             .pipelines
             .borrow_mut()
-            .make(&shared.backend, (material, at), (samples, clipped))
+            .make(&*shared.backend, (material, at), (samples, clipped))
             .unwrap_or_else(|e| panic!("{material:?}'s pipelines refused by wgpu: {e}"));
     }
 }

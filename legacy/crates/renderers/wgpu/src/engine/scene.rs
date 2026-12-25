@@ -4,7 +4,6 @@
 //! through the renderer's `encode`.
 
 use super::Engine;
-use crate::render::shared::view::{self, ViewGroup};
 use isard_graphic_engine::renderer::shadows::{Shadows, Sun};
 use isard_map::camera::View;
 use isard_map::camera::sunlight;
@@ -105,8 +104,6 @@ impl SceneDepth {
 /// The scene's shadows, the sun's map, the darkening pass (reading the camera's depth: the engine's `scene_depth`)
 pub(super) struct Scene {
     shadows: Shadows,
-    /// The view of the sun, as the layers read it (group 0)
-    sun_view: ViewGroup,
 }
 
 impl Scene {
@@ -114,8 +111,7 @@ impl Scene {
         let shared = &engine.shared;
 
         Self {
-            shadows: Shadows::new(&shared.memory, sun),
-            sun_view: engine.view_binding.separate_group(&shared.memory),
+            shadows: Shadows::new(&*shared.memory, sun),
         }
     }
 
@@ -129,25 +125,17 @@ impl Scene {
         sunlight::sun_view(view, &self.shadows.sun)
     }
 
-    /// Writes the frame's uniforms (the sun's view into its group too), reading the camera's depth (`camera`) and the
-    /// sun's map's (`map`), kept by the memory, over the canvas's `size`; `flat`: the ground the plane z = 0 where
-    /// nothing was drawn
+    /// Writes the frame's uniforms, reading the camera's depth (`camera`) and the sun's map's (`map`), kept by the
+    /// memory, over the canvas's `size`; `flat`: the ground the plane z = 0 where nothing was drawn
     pub(super) fn prepare(
         &mut self,
-        (memory, queue): (&Memory, &wgpu::Queue),
-        (view, sun, clip): (&View, &View, &view::Clip),
+        memory: &Memory,
+        (view, sun): (&View, &View),
         (camera, map, size): (Object, Object, (u32, u32)),
         flat: bool,
     ) {
-        // The sun's view shares the camera's local frame: the box in it cuts the shadows as the layers
-        view::write_as(queue, &self.sun_view.buffer, sun, (0, true), clip);
         self.shadows
             .prepare(memory, &sunlight::shadow_frame(view, sun, size, flat), (camera, map));
-    }
-
-    /// The sun's view, as the layers read it (group 0) in the sun's map
-    pub(super) fn sun_view(&self) -> &ViewGroup {
-        &self.sun_view
     }
 
     /// Its shadows, as the frame graph walks them (`isard_graphic_engine::renderer::frame::Scene::shadows`)

@@ -30,7 +30,7 @@ impl Engine {
     /// the tile `key` of a vector tile layer (all its batches or tiles without a key)
     fn with_features(&mut self, id: u32, key: Option<u32>, mut f: impl FnMut(&mut FeatureTables, &dyn Gpu)) {
         let shared = self.shared.clone();
-        let gpu: &dyn Gpu = &shared.memory;
+        let gpu: &dyn Gpu = &*shared.memory;
 
         with_features(&mut self.map.map.layers, id, key, |features| f(features, gpu));
     }

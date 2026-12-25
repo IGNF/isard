@@ -21,7 +21,7 @@ impl VectorLayer {
     /// An empty layer: no sublayer until `set_sublayers`, no tile until a tile comes
     pub fn new(shared: &Shared) -> Self {
         Self {
-            scene: isard_layers::vector_tiles::drawn::VectorLayer::new(&shared.memory),
+            scene: isard_layers::vector_tiles::drawn::VectorLayer::new(&*shared.memory),
         }
     }
 }

@@ -44,7 +44,7 @@ impl Engine {
         particles: Option<usize>,
         trail: Option<usize>,
     ) -> Result<u32, crate::host::Error> {
-        let flow = FlowLayer::new(&self.shared.memory, particles.unwrap_or(16384), trail.unwrap_or(24))?;
+        let flow = FlowLayer::new(&*self.shared.memory, particles.unwrap_or(16384), trail.unwrap_or(24))?;
 
         Ok(self.add_layer(Box::new(StreetWindLayer::new(flow))))
     }

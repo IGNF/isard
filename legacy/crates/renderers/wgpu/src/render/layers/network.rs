@@ -37,7 +37,7 @@ impl NetworkLayer {
         lines: Option<(&[u32], &[f64])>,
     ) -> Result<Self, String> {
         Ok(Self {
-            scene: SceneNetwork::new(&engine.shared.memory, mercator, edges, lines)?,
+            scene: SceneNetwork::new(&*engine.shared.memory, mercator, edges, lines)?,
         })
     }
 }

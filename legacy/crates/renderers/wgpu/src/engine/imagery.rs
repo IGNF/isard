@@ -2,16 +2,12 @@
 //! panoramas, one shown at a time (`addPanoramas`, `setPanorama`), and the videos and photos in the scene
 //! (`addSceneImage`): thrown from a camera (a projector, its camera given as JSON or taken from a drone video's metadata
 //! at its time) or laid on a quad. Their state and their frame are `isard_layers::imagery::layer`'s (the same on Metal); what
-//! the frame draws of them comes from the frame's walk (`frame::SceneImages`). Here only the page's calls read, and the
-//! views the projectors' depths are drawn from (wgpu's view groups).
+//! the frame draws of them comes from the frame's walk (`frame::SceneImages`). Here only the page's calls read.
 
 use crate::engine::Engine;
-use crate::engine::timing::{FrameParts, Part};
-use crate::layer::{Encode, Frame, Layer};
-use crate::render::shared::view::{NO_CLIP, ViewGroup, write_as};
+use crate::layer::{Frame, Layer};
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::SceneImages;
-use isard_graphic_engine::renderer::graph::Drawn;
 use isard_graphic_engine::renderer::projections::projectors::SIDE;
 use isard_layers::imagery::klv;
 use isard_layers::imagery::layer::{ImageryFrame, NewPlace, PanoramaSet, SceneImage};
@@ -37,12 +33,10 @@ impl Layer for PanoramaSet {
     }
 }
 
-/// The depth the projectors' depths of the scene are drawn with in turn, and the view each is drawn from (one per
-/// projector, in their order)
+/// The depth the projectors' depths of the scene are drawn with in turn
 #[derive(Default)]
 pub(in crate::engine) struct Imagery {
     projector_depth: Option<Image>,
-    views: Vec<ViewGroup>,
 }
 
 /// The page's place of an image in the scene, as JSON: `{"camera": ProjectorCamera | null}` (null: none yet, a drone
@@ -100,20 +94,6 @@ impl Engine {
         )
     }
 
-    /// Records the walk's node of the `index`-th projector's depth (`frame::walk`, `Id::ProjectorDepths`): its lists
-    /// (the relief round the projectors, the layers' solid surfaces) drawn from its view into its target
-    pub(in crate::engine) fn encode_projector_depth(
-        &self,
-        encoder: &mut wgpu::CommandEncoder,
-        encode: &Encode,
-        parts: Option<&mut FrameParts>,
-        (drawn, index): (&Drawn<'_, View>, usize),
-    ) {
-        if let Some(group) = self.imagery.views.get(index) {
-            self.encode_depth_from_point(encoder, encode, (parts, Part::Projectors), (drawn, group));
-        }
-    }
-
     /// Where the projector of image `id` stands and looks after `change` (`SceneImage::camera`, on the relief the map
     /// has loaded); drawn again
     fn place_projector(&mut self, id: u32, change: impl FnOnce(&mut SceneImage)) {
@@ -152,7 +132,7 @@ impl Engine {
             street: self.map.map.nav.camera.first_person.is_some(),
             camera_depth,
         };
-        let memory = &self.shared.memory;
+        let memory = &*self.shared.memory;
         let mut grounds = grounds.into_iter();
 
         for (_, layer) in self.map.map.layers.iter_mut() {
@@ -165,21 +145,13 @@ impl Engine {
             }
         }
 
-        // The projectors' shared depth and their views, as many as throw an image
-        let views: Vec<View> = self
+        // The projectors' shared depth, made once one throws an image
+        let throws = self
             .layers_of::<SceneImage>()
-            .filter_map(SceneImage::projector_view)
-            .cloned()
-            .collect();
+            .any(|image| image.projector_view().is_some());
 
-        if !views.is_empty() && self.imagery.projector_depth.is_none() {
+        if throws && self.imagery.projector_depth.is_none() {
             self.imagery.projector_depth = memory.target(TargetFormat::Depth, (SIDE, SIDE)).ok();
-        }
-        while self.imagery.views.len() < views.len() {
-            self.imagery.views.push(self.view_binding.separate_group(memory));
-        }
-        for (from, group) in views.iter().zip(&self.imagery.views) {
-            write_as(&self.gpu.queue, &group.buffer, from, (0, true), &NO_CLIP);
         }
     }
 }
@@ -216,7 +188,7 @@ impl Engine {
     ) -> Result<(), crate::host::Error> {
         let cameras: Vec<CameraCalibration> = serde_json::from_str(cameras)
             .map_err(|e| crate::host::Error::from(format!("panorama cameras: {e}").as_str()))?;
-        let memory = &self.shared.memory;
+        let memory = &*self.shared.memory;
         let Some((_, layer)) = self.map.map.layers.iter_mut().find(|(i, _)| *i == id) else {
             return Ok(());
         };
@@ -255,7 +227,7 @@ impl Engine {
     /// Throws (to JavaScript) when a projector's depth passes the GPU's largest texture
     #[wasm_bindgen(js_name = addSceneImage)]
     pub fn add_scene_image(&mut self) -> Result<u32, crate::host::Error> {
-        let image = SceneImage::new(&self.shared.memory).map_err(|e| crate::host::Error::from(e.as_str()))?;
+        let image = SceneImage::new(&*self.shared.memory).map_err(|e| crate::host::Error::from(e.as_str()))?;
 
         Ok(self.add_layer(Box::new(image)))
     }
@@ -270,7 +242,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setSceneImagePlace)]
     pub fn set_scene_image_place(&mut self, id: u32, place: &str) -> Result<(), crate::host::Error> {
         let place = page_place(place)?;
-        let memory = &self.shared.memory;
+        let memory = &*self.shared.memory;
         let Some((_, layer)) = self.map.map.layers.iter_mut().find(|(i, _)| *i == id) else {
             return Ok(());
         };
@@ -349,7 +321,7 @@ impl Engine {
             return;
         };
 
-        match set.set_image(&self.shared.memory, index, image.source(), image.size()) {
+        match set.set_image(&*self.shared.memory, index, image.source(), image.size()) {
             Ok(true) => {
                 self.copied_images.push(image);
                 (self.redraw)();
@@ -367,7 +339,7 @@ impl Engine {
     /// Copies `source`, `size` texels, as the image an image in the scene `id` shows: a projector's angle of view up,
     /// where its camera does not give it, then from the image's width and height
     fn copy_scene_image(&mut self, id: u32, source: isard_rhi::memory::ImageSource<'_>, size: (u32, u32)) {
-        let memory = &self.shared.memory;
+        let memory = &*self.shared.memory;
         let Some((_, layer)) = self.map.map.layers.iter_mut().find(|(i, _)| *i == id) else {
             return;
         };

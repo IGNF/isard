@@ -114,7 +114,7 @@ impl Engine {
         let (Ok(ray), Ok(placement)) = (<[f64; 6]>::try_from(ray), <[f64; 6]>::try_from(placement)) else {
             return 0;
         };
-        let size = self.gpu.size();
+        let size = self.wgpu.device.size();
         let (width, height) = (
             f64::from(size.0) / self.pixel_ratio,
             f64::from(size.1) / self.pixel_ratio,
@@ -197,13 +197,13 @@ impl Engine {
     /// for a request given up)
     pub fn take_pick(&mut self, id: u32) -> Option<PickAnswer> {
         // A native device maps its buffers when polled (the browser's WebGPU by itself)
-        let _ = self.gpu.device.poll(wgpu::PollType::Poll);
+        let _ = self.wgpu.device.device.poll(wgpu::PollType::Poll);
 
         let mut pending = self.picking.requests.take(id)?;
 
         // Its pixels once the GPU's memory has them (none drawn: answered from the ground alone)
         if pending.pixels.is_none() {
-            pending.pixels = picking::pixels(&self.shared.memory, pending.drawn.as_ref());
+            pending.pixels = picking::pixels(&*self.shared.memory, pending.drawn.as_ref());
             if pending.pixels.is_none() {
                 self.picking.requests.put_back(id, pending);
 
@@ -249,7 +249,7 @@ impl Engine {
                 let Some((source, offset, size)) = layer.pick_bytes(&hit, &self.shared) else {
                     return true;
                 };
-                let device = &self.gpu.device;
+                let device = &self.wgpu.device.device;
                 let buffer = device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("pick detail"),
                     size,
@@ -261,7 +261,7 @@ impl Engine {
                 });
 
                 encoder.copy_buffer_to_buffer(&source, offset, &buffer, 0, size);
-                self.gpu.queue.submit([encoder.finish()]);
+                self.wgpu.device.queue.submit([encoder.finish()]);
 
                 let mapped = isard_rhi::wgpu::memory::Mapped::default();
 
@@ -301,7 +301,13 @@ impl Engine {
             let clip = self.map.clip_in(view);
 
             for (k, group) in self.picking.views[v * layers..(v + 1) * layers].iter().enumerate() {
-                view::write_as(&self.gpu.queue, &group.buffer, view, ((k + 1) as u8, false), &clip);
+                view::write_as(
+                    &self.wgpu.device.queue,
+                    &group.buffer,
+                    view,
+                    ((k + 1) as u8, false),
+                    &clip,
+                );
             }
         }
     }
@@ -359,7 +365,7 @@ impl Engine {
             return None;
         }
 
-        let size = self.gpu.size();
+        let size = self.wgpu.device.size();
         let cursor = ((x * self.pixel_ratio) as i32, (y * self.pixel_ratio) as i32);
 
         if cursor.0 < 0 || cursor.1 < 0 || cursor.0 >= size.0 as i32 || cursor.1 >= size.1 as i32 {
@@ -370,15 +376,16 @@ impl Engine {
 
         self.write_pick_views(views, slots.len());
 
-        let memory: &dyn isard_rhi::memory::Gpu = &self.shared.memory;
+        let memory: &dyn isard_rhi::memory::Gpu = &*self.shared.memory;
         // Out of the engine while the pass is drawn, which reads the engine's layers
         let mut target = self.picking.target.take();
         let mut encoder = self
-            .gpu
+            .wgpu
+            .device
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("pick") });
         let read = picking::Target::at(&mut target, memory, size).and_then(|target| {
-            let mut commands = WgpuCommands::new(&mut encoder, (&self.shared.memory, &self.shared.backend));
+            let mut commands = WgpuCommands::new(&mut encoder, (&*self.shared.memory, &*self.shared.backend));
 
             // The engine's layers still draw their picking on wgpu's own pass (#501): through the pass's `raw`
             picking::draw_pass(&mut commands, target, &block, |pass| {
@@ -398,7 +405,7 @@ impl Engine {
             .ok()?;
 
         self.shared.memory.encode_reads(&mut encoder);
-        self.gpu.queue.submit([encoder.finish()]);
+        self.wgpu.device.queue.submit([encoder.finish()]);
         self.shared.memory.map_reads();
 
         // Each layer's numbering of the frame whose buffers the pass drew: a tile loaded or dropped before the answer
@@ -429,7 +436,7 @@ impl Engine {
                 view,
                 view_group: &groups[g].group,
                 view_uniforms: &groups[g].uniforms,
-                size: self.gpu.size(),
+                size: self.wgpu.device.size(),
                 ground: &self.raster_pass,
                 ground_drawn: &self.map.map.ground,
                 grid: &self.grid,
@@ -444,7 +451,7 @@ impl Engine {
                     pass: &mut *pass,
                     stencil: &mut isard_graphic_engine::renderer::encode::StencilUse::default(),
                     clear: None,
-                    size: self.gpu.size(),
+                    size: self.wgpu.device.size(),
                 };
 
                 crate::render::draw::encode(

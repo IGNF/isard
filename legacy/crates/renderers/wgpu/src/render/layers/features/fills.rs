@@ -78,7 +78,7 @@ impl Engine {
             ring_start,
             polygon_start,
         };
-        let scene = SceneFills::new(&self.shared.memory, &polygons, feature, feature_count)?;
+        let scene = SceneFills::new(&*self.shared.memory, &polygons, feature, feature_count)?;
         let layer = FillLayer { scene };
 
         Ok(self.add_layer(Box::new(layer)))
@@ -97,7 +97,7 @@ impl Engine {
                 polygon_start,
             };
 
-            layer.set_geometry(&shared.memory, &polygons, feature);
+            layer.set_geometry(&*shared.memory, &polygons, feature);
         }
     }
 }

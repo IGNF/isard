@@ -53,7 +53,7 @@ impl Engine {
             return;
         };
 
-        if probe.poll(&self.shared.memory, isard_system::platform::now()) || probe.pending() {
+        if probe.poll(&*self.shared.memory, isard_system::platform::now()) || probe.pending() {
             (self.redraw)();
         }
     }
@@ -89,7 +89,7 @@ impl Engine {
             target: scene::SceneDepth::new(&self.shared.memory, (SIDE, SIDE)),
             view: self.view_binding.separate_group(&self.shared.memory),
         });
-        let (device, queue) = (&self.gpu.device, &self.gpu.queue);
+        let (device, queue) = (&self.wgpu.device.device, &self.wgpu.device.queue);
 
         crate::render::shared::view::write_as(
             queue,
@@ -127,7 +127,7 @@ impl Engine {
             .target
             .own_image()
             .unwrap_or_else(|| unreachable!("a probe's target is its own"));
-        let read = isard_rhi::memory::Gpu::read(&self.shared.memory, image, Look::block());
+        let read = isard_rhi::memory::Gpu::read(&*self.shared.memory, image, Look::block());
 
         self.shared.memory.encode_reads(&mut encoder);
         queue.submit([encoder.finish()]);
@@ -205,7 +205,7 @@ impl Engine {
         let probe = self.probe.get_or_insert_with(Default::default);
 
         self.map.sights.prepare(
-            &self.shared.memory,
+            &*self.shared.memory,
             (view, size, self.pixel_ratio as f32),
             probe,
             (&ground, terrain, isard_system::platform::now()),
@@ -238,7 +238,7 @@ impl Engine {
 macro_rules! probes {
     ($engine:expr, $probe:expr) => {
         isard_analysis::visibility::probe::CameraProbes {
-            depth: (&$engine.depth_copy, &$engine.shared.memory, $engine.pixel_ratio),
+            depth: (&$engine.depth_copy, &*$engine.shared.memory, $engine.pixel_ratio),
             probe: $probe,
             now: isard_system::platform::now(),
             redraw: &*$engine.redraw,

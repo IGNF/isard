@@ -133,10 +133,10 @@ impl Engine {
         width: &[f64],
         feature_count: usize,
     ) -> Result<u32, crate::host::Error> {
-        let mut layer = SceneVolumes::new(&self.shared.memory, &NO_POLYGONS, &[], feature_count)?;
+        let mut layer = SceneVolumes::new(&*self.shared.memory, &NO_POLYGONS, &[], feature_count)?;
 
         layer.set_shapes(
-            &self.shared.memory,
+            &*self.shared.memory,
             shapes_of(
                 polygon_points,
                 ring_start,
@@ -193,7 +193,7 @@ impl Engine {
                 width,
             );
 
-            layer.set_shapes(&shared.memory, shapes);
+            layer.set_shapes(&*shared.memory, shapes);
         }
     }
 
@@ -204,7 +204,7 @@ impl Engine {
         let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<VolumeLayer>(id) {
-            layer.set_heights(&shared.memory, heights);
+            layer.set_heights(&*shared.memory, heights);
         }
     }
 

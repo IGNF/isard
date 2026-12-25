@@ -9,8 +9,8 @@ use crate::renderer::compute::{DispatchList, Dispatched};
 use crate::renderer::draw::{DrawList, Pass, Resources};
 use crate::renderer::effects::{self, EffectDraw};
 use crate::renderer::encode::{
-    self, Encoding, KernelPipelines, MaterialPipelines, NodeViews, StencilUse, encode_dispatches, encode_list,
-    encode_node,
+    self, Encoding, HostParts, KernelPipelines, MaterialPipelines, NodeViews, StencilUse, encode_dispatches,
+    encode_list, encode_node,
 };
 use crate::renderer::graph::Drawn;
 use crate::renderer::picking::{self, Block};
@@ -76,10 +76,29 @@ impl<B: Backend> Renderer<B> {
     pub fn draw<'f, V: Uniforms>(
         &mut self,
         backend: &'f B,
-        (nodes, effects): (&[Drawn<'_, V>], &[EffectDraw<'_>]),
+        frame: (&[Drawn<'_, V>], &[EffectDraw<'_>]),
         clear: [f64; 4],
         output: B::Output<'f>,
     ) -> Result<bool, String> {
+        self.draw_with(backend, frame, clear, output, &())
+    }
+
+    /// `draw`, the lists the host left for itself in the frame drawn by `host` in their place (`HostParts`)
+    ///
+    /// # Errors
+    ///
+    /// As `draw`
+    pub fn draw_with<'f, V: Uniforms, H>(
+        &mut self,
+        backend: &'f B,
+        (nodes, effects): (&[Drawn<'_, V>], &[EffectDraw<'_>]),
+        clear: [f64; 4],
+        output: B::Output<'f>,
+        host: &H,
+    ) -> Result<bool, String>
+    where
+        H: for<'p> HostParts<<B::Commands<'f> as Commands<B::Pipelines>>::Pass<'p>>,
+    {
         self.materials.sweep_custom();
         self.prepare(backend, nodes)?;
         self.prepare_effects(backend, effects)?;
@@ -91,7 +110,7 @@ impl<B: Backend> Renderer<B> {
         if let Some(frame) = self.effect_images.1.first().filter(|_| !effects.is_empty()) {
             commands.frame_into(frame)?;
         }
-        self.encode(&mut commands, nodes, (backend.samples(), Some(clear)))?;
+        self.encode(&mut commands, nodes, (backend.samples(), Some(clear)), host)?;
         // The effects read the frame's view
         if let Some(view) = nodes
             .iter()
@@ -119,7 +138,7 @@ impl<B: Backend> Renderer<B> {
 
         let mut commands = backend.commands()?;
 
-        self.encode(&mut commands, nodes, (backend.samples(), None))?;
+        self.encode(&mut commands, nodes, (backend.samples(), None), &())?;
 
         backend.submit(commands)
     }
@@ -259,11 +278,12 @@ impl<B: Backend> Renderer<B> {
     }
 
     /// `nodes`' passes in turn, the frame's of `frame_samples` a pixel, cleared the first time to `clear`
-    fn encode<V, C: Commands<B::Pipelines>>(
+    fn encode<V, C: Commands<B::Pipelines>, H: for<'p> HostParts<C::Pass<'p>>>(
         &self,
         commands: &mut C,
         nodes: &[Drawn<'_, V>],
         (frame_samples, mut clear): (u32, Option<[f64; 4]>),
+        host: &H,
     ) -> Result<(), String> {
         for (node, view) in nodes.iter().zip(&self.views) {
             // A list drawn off the frame from a view of its own (a page of the ground, seen from above)
@@ -281,8 +301,14 @@ impl<B: Backend> Renderer<B> {
             let encoding = (&self.materials, samples(node, frame_samples));
 
             match &node.target {
-                Some(target) => commands.pass(&target.pass(), |pass| encode_node(pass, node, views, encoding))??,
-                None => commands.frame_pass(clear.take(), None, |pass| encode_node(pass, node, views, encoding))??,
+                Some(target) => {
+                    commands.pass(&target.pass(), |pass| encode_node(pass, node, views, encoding, host))??;
+                }
+                None => {
+                    commands.frame_pass(clear.take(), None, |pass| {
+                        encode_node(pass, node, views, encoding, host)
+                    })??;
+                }
             }
         }
 

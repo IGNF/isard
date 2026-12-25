@@ -33,7 +33,10 @@ impl Engine {
 
         // The buildings keep their ramp and layer-wide style for all their batches
         let extrusions = self.layer_mut::<ExtrusionLayer>(id).map(|extrusions| {
-            extrusions.set_ramp(&shared.memory, ramp.as_ref().map(|r| (r.rgba.as_slice(), r.min, r.max)));
+            extrusions.set_ramp(
+                &*shared.memory,
+                ramp.as_ref().map(|r| (r.rgba.as_slice(), r.min, r.max)),
+            );
             extrusions.layer = layer;
         });
 
@@ -47,10 +50,13 @@ impl Engine {
                 .or_insert_with(|| StyledFeatures::new(features.count));
             let (floats, mask) = features_style.set_style(style, now);
 
-            features.set_style(&shared.memory, &floats);
-            features.set_mask(&shared.memory, mask);
+            features.set_style(&*shared.memory, &floats);
+            features.set_mask(&*shared.memory, mask);
             if extrusions.is_none() {
-                features.set_ramp(&shared.memory, ramp.as_ref().map(|r| (r.rgba.as_slice(), r.min, r.max)));
+                features.set_ramp(
+                    &*shared.memory,
+                    ramp.as_ref().map(|r| (r.rgba.as_slice(), r.min, r.max)),
+                );
                 features.layer = layer;
             }
         });
@@ -91,7 +97,7 @@ impl Engine {
         for (&(layer, key), styled) in self.feature_styles.iter_mut().filter(|((layer, _), _)| *layer == id) {
             if let Some(mask) = styled.set_time(now) {
                 with_features(&mut self.map.map.layers, layer, key, |features: &mut FeatureTables| {
-                    features.set_mask(&shared.memory, mask);
+                    features.set_mask(&*shared.memory, mask);
                 });
                 changed = true;
             }

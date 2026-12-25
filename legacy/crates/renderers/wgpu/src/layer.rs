@@ -1,6 +1,5 @@
 //! What the layers share: how tiles load and show, what they get to prepare and encode a frame, what they do
 
-pub use crate::engine::{FramePass, PassTimes};
 /// A layer of this crate wrapping a layer of `isard-layers` (`$field`: its field holding it) with what the page's
 /// engine adds (a sorting, a page's callback, a loading): what it tells the map of itself is what the layer inside
 /// tells (`isard_map::map::layer::Layer`), its update and its lists apart, which are the wrapper's own
@@ -235,7 +234,7 @@ impl Frame<'_> {
     #[must_use]
     pub fn scene(&self) -> isard_layers::Frame<'_> {
         isard_layers::Frame {
-            gpu: &self.shared.memory,
+            gpu: &*self.shared.memory,
             camera: isard_map::camera::visible::layer_camera(self.camera, self.view),
             view: self.view,
             sun: self.sun,
@@ -280,10 +279,9 @@ pub struct Encode<'a> {
     pub shared: &'a Shared,
 }
 
-/// A layer drawn over the ground. Its frame comes in two halves: `prepare` loads what the view needs and writes its
-/// buffers (every layer's before the pass), `encode` records its draws into the frame's pass, in the layers' order. A
-/// layer whose `prepare` makes a draw list (`draws`) encodes nothing itself: the backend encodes its list in each pass
-/// it takes part in (`render::draw::encode`, the defaults of `encode`, `encode_depth`, `encode_lights`, `encode_pick`)
+/// A layer drawn over the ground. `prepare` loads what the view needs, writes its buffers and makes its draw list
+/// (`scene_draws`), which the renderer draws in the frame; the picking pass and the probes still encode it here
+/// (`draws`, `encode_depth`, `encode_pick`). A layer drawing through wgpu itself has no list: `encode`
 pub trait Layer: Any + MapLayer {
     /// Its draw list of the frame and its resources as the core describes them, when it draws from them alone (none of
     /// its hooks its own): the scene's list the frame graph walks (`isard_graphic_engine::renderer::frame::walk`), as any backend draws
@@ -313,10 +311,6 @@ pub trait Layer: Any + MapLayer {
     /// asked through `redraw`)
     fn prepare(&mut self, frame: &Frame) -> bool;
 
-    /// Records what it draws off the frame, before the frame's pass: a target it lays over the frame in `encode`; each
-    /// pass with its timestamps from `times` (a timed frame)
-    fn offscreen(&self, _encoder: &mut wgpu::CommandEncoder, _encode: &Encode, _times: &mut PassTimes<'_, '_>) {}
-
     /// Its draw list of the frame (`prepare`'s) and what its handles name on the GPU; None: it encodes its own draws
     fn draws(&self) -> Option<(&DrawList, &dyn Resources)> {
         None
@@ -336,14 +330,9 @@ pub trait Layer: Any + MapLayer {
         }
     }
 
-    /// Records its draws into the frame's pass, the stencil prepared for its materials' steps: a reference of its own
-    /// for each pixel drawn once (`Stencil::Once`: a translucent line's joins), a clear one to count in
-    /// (`Stencil::Count`), a clear one left with its values (`Stencil::Level`: the 3D tiles' levels)
-    fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode) {
-        if let Some(draws) = self.draws() {
-            encode_list(pass, draws, encode);
-        }
-    }
+    /// Records into the frame's pass what it draws through wgpu itself, at its place among the layers (the page's own
+    /// drawing laid over the frame, a ground layer's WGSL): the renderer draws every other layer from its list
+    fn encode(&self, _pass: &mut wgpu::RenderPass<'_>, _encode: &Encode) {}
 
     /// Records its solid surfaces' depth (blocks, meshes, models) into a scene's depth (`engine::scene`: the sun's map,
     /// the camera's, a probe's, a viewshed's cube): the view's group of `encode` is the camera's or another sharing its
@@ -390,18 +379,4 @@ pub trait Layer: Any + MapLayer {
     fn describe_pick(&self, _hit: &isard_graphic_engine::renderer::picking::Hit, _bytes: &[u8]) -> Option<PickDetail> {
         None
     }
-}
-
-/// Records a layer's list into the frame's pass, the stencil prepared for its materials' steps (the frame's, kept
-/// between its layers: `isard_graphic_engine::renderer::encode::StencilUse`)
-pub fn encode_list(pass: &mut FramePass<'_>, draws: (&DrawList, &dyn Resources), encode: &Encode) {
-    let (render, stencil, clear) = pass.parts();
-    let into = Encoder {
-        pass: render,
-        stencil,
-        clear: Some(clear),
-        size: encode.size,
-    };
-
-    draw::encode(into, draws, Pass::Color, encode);
 }

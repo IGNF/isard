@@ -38,26 +38,18 @@ impl ViewGroup {
     }
 }
 
-/// The frame's view and the layout of a view's group, group 0 of the pipelines that read it
+/// The layout of a view's group, group 0 of the pipelines the engine makes itself (the picking pass, the probes, its
+/// own layers)
 pub struct ViewBinding {
     pub layout: wgpu::BindGroupLayout,
-    pub view: ViewGroup,
 }
 
 impl ViewBinding {
-    /// The frame's view, kept by `memory`
+    /// The layout made on `memory`'s device
     pub fn new(memory: &Memory) -> Self {
-        let layout = view_layout(memory.device());
-
         Self {
-            view: ViewGroup::new(memory, &layout, "view"),
-            layout,
+            layout: view_layout(memory.device()),
         }
-    }
-
-    /// Writes the frame's view, cut by `clip`
-    pub fn write(&self, queue: &wgpu::Queue, view: &isard_map::camera::View, clip: &Clip) {
-        write_as(queue, &self.view.buffer, view, (0, false), clip);
     }
 
     /// A view with its own buffer (`write_as`): for the layer of `ordinal` (1 to 255) in a picking pass

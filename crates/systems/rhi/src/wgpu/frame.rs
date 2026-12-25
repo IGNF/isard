@@ -10,13 +10,15 @@ use crate::memory::{Gpu, Image, TargetFormat};
 use crate::pipeline::{Blend, Compare, STENCIL_CLEAR, Stencil, Step, Topology, Vertices, Winding};
 use crate::reflect::Reflected;
 use std::cell::Cell;
+use std::rc::Rc;
 
 /// wgpu as the renderer draws on it: a device, its memory, its pipelines
 pub struct Wgpu {
     /// The device and what it draws into
     pub device: Device,
-    memory: Memory,
-    pipelines: WgpuPipelines,
+    /// Shared with the page's engine while its own layers and exports still hold them (`Wgpu::shared`)
+    memory: Rc<Memory>,
+    pipelines: Rc<WgpuPipelines>,
     /// Draws 0 into the stencil over the frame
     stencil_clear: super::encode::Pipeline,
     /// The frames begun
@@ -44,13 +46,25 @@ impl Wgpu {
         let pipelines = WgpuPipelines::new(&device.device, device.config.format);
 
         Ok(Self {
-            memory: Memory::new(&device.device, &device.queue),
+            memory: Rc::new(Memory::new(&device.device, &device.queue)),
             stencil_clear: stencil_clear(&pipelines, device.samples)?,
-            pipelines,
+            pipelines: Rc::new(pipelines),
             frames: Cell::new(0),
             timing: None,
             device,
         })
+    }
+
+    /// Its memory and its pipelines, for what draws on the same device beside the renderer
+    #[must_use]
+    pub fn shared(&self) -> (Rc<Memory>, Rc<WgpuPipelines>) {
+        (self.memory.clone(), self.pipelines.clone())
+    }
+
+    /// Whether the time of the frames' parts is measured (`set_timed`)
+    #[must_use]
+    pub const fn timed(&self) -> bool {
+        self.timing.is_some()
     }
 
     /// A view of `image` (a target of the memory) as a frame is drawn into it; None once it is freed
@@ -126,7 +140,7 @@ impl Backend for Wgpu {
     type Output<'f> = Output<'f>;
 
     fn memory(&self) -> &dyn Gpu {
-        &self.memory
+        &*self.memory
     }
 
     fn pipelines(&self) -> &WgpuPipelines {
@@ -150,11 +164,12 @@ impl Backend for Wgpu {
     }
 
     fn commands(&self) -> Result<Self::Commands<'_>, String> {
-        Ok(WgpuCommands::owned(
-            self.encoder("commands"),
-            (&self.memory, &self.pipelines),
-            None,
-        ))
+        let mut encoder = self.encoder("commands");
+
+        // The mipmaps of the images given since the last commands, before anything reads them
+        self.memory.encode_mips(&mut encoder);
+
+        Ok(WgpuCommands::owned(encoder, (&self.memory, &self.pipelines), None))
     }
 
     fn begin<'f>(&'f self, output: Output<'f>) -> Result<Option<Self::Commands<'f>>, String> {
@@ -180,8 +195,12 @@ impl Backend for Wgpu {
             whole: false,
         };
 
+        let mut encoder = self.encoder("frame");
+
+        self.memory.encode_mips(&mut encoder);
+
         Ok(Some(WgpuCommands::owned(
-            self.encoder("frame"),
+            encoder,
             (&self.memory, &self.pipelines),
             Some(frame),
         )))

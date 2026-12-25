@@ -73,7 +73,7 @@ impl Engine {
         let geometry = Polylines { points, start, feature };
         let heights = heights.unwrap_or_default();
         let scene = SceneLines::new(
-            &self.shared.memory,
+            &*self.shared.memory,
             &geometry,
             (&heights, sea.unwrap_or(false)),
             feature_count,
@@ -104,7 +104,7 @@ impl Engine {
         if let Some(layer) = self.layer_mut::<LineLayer>(id) {
             layer.sea = sea.unwrap_or(false);
             layer.set_geometry(
-                &shared.memory,
+                &*shared.memory,
                 &Polylines { points, start, feature },
                 &heights.unwrap_or_default(),
             )?;

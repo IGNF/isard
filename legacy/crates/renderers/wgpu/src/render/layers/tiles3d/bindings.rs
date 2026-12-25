@@ -85,7 +85,7 @@ impl Engine {
     #[wasm_bindgen(js_name = textureFormats, unchecked_return_type = "import('./isard_ktx2.js').TextureFormats")]
     #[must_use]
     pub fn texture_formats(&self) -> JsValue {
-        let features = self.gpu.device.features();
+        let features = self.wgpu.device.device.features();
         let has = |feature| features.contains(feature).into();
 
         js::object(&[
