@@ -18,16 +18,10 @@ pub(crate) mod view;
 
 pub use picking::pick::PickAnswer;
 
-use crate::cartography::raster::{RasterLayer, RasterPass};
+use crate::cartography::raster::{RasterLayer, RasterPass, as_raster};
 use crate::engine::grid::Grid;
 use crate::engine::shared::Shared;
 use crate::engine::view::ViewBinding;
-use glam::DVec2;
-use isard_graphic_engine::renderer::draping::{AltitudeRange, Cut};
-use isard_layers::relief::encodings::Encoding;
-use isard_layers::xyz::layer::RasterOptions;
-use isard_layers::xyz::mask::DataMask;
-use isard_layers::xyz::mask::Mask;
 use isard_map::map::layer::Layer;
 use isard_map::map::layers::Rank;
 use isard_rhi::wgpu::device::Device;
@@ -43,31 +37,7 @@ use wasm_bindgen::prelude::*;
 const TYPES: &str = r#"
 import type { AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, IfcElement, IfcSummary, PointCloudFiles, PointCloudFilesSource } from '../types.api.js';
 export type { AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, IfcElement, IfcSummary, PointCloudFiles, PointCloudFilesSource };
-
-/** Tile counters of a raster layer */
-export interface RasterLayerStats {
-  id: number;
-  /** Tiles drawn in the last frame (stand-ins included) */
-  drawn: number;
-  /** Tiles held on the GPU */
-  loaded: number;
-  /** Requests in flight */
-  inFlight: number;
-  /** Arrived tiles waiting for their upload */
-  queued: number;
-  /** Drawn with an ancestor's texture: the tile itself is not loaded yet */
-  standIns: number;
-  /** Waiting before a new attempt after errors */
-  cooling: number;
-  /** Not served (404), covered by an ancestor */
-  missing: number;
-}
 "#;
-
-/// The raster layer `layer` is, when it is one (`isard_layers::xyz::layer::as_raster`)
-pub(crate) fn as_raster(layer: &dyn Layer) -> Option<&RasterLayer> {
-    isard_layers::xyz::layer::as_raster(layer)
-}
 
 /// The engine's ground (`isard_map::ground::relief_ground`), borrowing only the field it reads: the camera's state
 /// (`nav`) stays free to move by it
@@ -118,7 +88,7 @@ pub struct Engine {
         std::collections::HashMap<(u32, Option<u32>), isard_layers::feature_layers::style::StyledFeatures>,
     pub(crate) background: [f32; 3],
     /// The tile mesh shared by the ground and the globe base
-    grid: Grid,
+    pub(crate) grid: Grid,
     /// The frame's view as the ground and the layers read it
     view_binding: ViewBinding,
     /// The page's effects over the frame (`addEffect`), and whether the WGSL of each compiled, by its id
@@ -296,89 +266,6 @@ impl Engine {
             .collect()
     }
 
-    /// Follows a WFS as the camera moves (`followWfs`, `isard_layers::feature_layers::follow`): the features of type
-    /// `type_name` at `url` (a WFS 2.0 with GeoJSON output; undefined: the Géoplateforme's), in `srs_name` (undefined:
-    /// EPSG:4326), `count` at most a tile, `params` added to each request (name, value, name, value…), by tiles of level
-    /// `zoom`, `kept` tiles kept out of view (undefined: the follow's defaults). Its id, for `updateFollow`
-    #[wasm_bindgen(js_name = addFollow)]
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the options of `followWfs`, each from JavaScript"
-    )]
-    pub fn add_follow(
-        &mut self,
-        url: Option<String>,
-        type_name: String,
-        srs_name: Option<String>,
-        count: Option<u32>,
-        params: Vec<String>,
-        zoom: Option<u8>,
-        kept: Option<u32>,
-    ) -> u32 {
-        use isard_layers::feature_layers::{follow, sources::wfs};
-
-        let mut values = params.into_iter();
-        let params = std::iter::from_fn(|| Some((values.next()?, values.next()?))).collect();
-        let request = wfs::GetFeature {
-            url: url.unwrap_or_else(|| wfs::GEOPLATEFORME.to_owned()),
-            type_name,
-            bounds: [0.0; 4],
-            srs_name,
-            count: count.unwrap_or(follow::COUNT),
-            start: 0,
-            params,
-        };
-        let kept = kept.map_or(follow::KEPT, |kept| kept as usize);
-
-        self.map_view
-            .layered
-            .follows
-            .add(request, zoom.unwrap_or(follow::ZOOM), kept)
-    }
-
-    /// Brings follow `id`'s tiles to the view of the last frame: what the page downloads, cancels and drops; undefined
-    /// for a follow stopped
-    #[wasm_bindgen(js_name = updateFollow)]
-    pub fn update_follow(&mut self, id: u32) -> Option<FollowAsks> {
-        // The view of the last frame, or the camera's
-        let nav = &self.map_view.layered.map.nav;
-        let view = nav.drawn.clone().unwrap_or_else(|| nav.camera.view());
-        let now = isard_system::platform::now();
-        let work = self.map_view.layered.follows.update(id, &view, &nav.relief_tops, now)?;
-        let (load, urls) = work.load.into_iter().unzip();
-
-        Some(FollowAsks {
-            load,
-            urls,
-            cancel: work.cancel,
-            unload: work.unload,
-            wake: work.wake,
-        })
-    }
-
-    /// Follow `id`'s tiles the view shows, loaded (their nodes): those whose features the layer draws; undefined while
-    /// the layer has them already (no other tile shown, no tile's features arrived or dropped since the last call)
-    #[wasm_bindgen(js_name = followShown)]
-    pub fn follow_shown(&mut self, id: u32) -> Option<Vec<u32>> {
-        self.map_view.layered.follows.take_shown(id)
-    }
-
-    /// Follow `id`'s tile `node` answered: arrived (`arrived`), or failed (asked again after a pause). True when it
-    /// arrived and is still wanted; false for the page to drop its features
-    #[wasm_bindgen(js_name = followAnswered)]
-    pub fn follow_answered(&mut self, id: u32, node: u32, arrived: bool) -> bool {
-        self.map_view
-            .layered
-            .follows
-            .answered(id, node, arrived, isard_system::platform::now())
-    }
-
-    /// Stops following `id`
-    #[wasm_bindgen(js_name = removeFollow)]
-    pub fn remove_follow(&mut self, id: u32) {
-        self.map_view.layered.follows.remove(id);
-    }
-
     /// Model-view-projection matrix (16 numbers, column-major, WebGL's clip depth) of the local frame at a longitude,
     /// latitude (degrees) and altitude (metres), x east, y north, z up, in metres, for the last frame drawn (else the
     /// camera): the 3D overlays of the page (`Panel`) placed with it after each frame
@@ -398,22 +285,6 @@ impl Engine {
             .to_cols_array()
             .map(|v| v as f32)
             .to_vec()
-    }
-
-    /// Height of the French geoid above the ellipsoid at a position (metres; 0 away from France): what raises
-    /// the altitudes (NGF-IGN69) of a source onto the IGN relief
-    #[must_use]
-    #[wasm_bindgen(js_name = geoidHeight)]
-    pub fn geoid_height(lon: f64, lat: f64) -> f64 {
-        isard_geodesy::geoid::height(lon, lat)
-    }
-
-    /// `map.elevationAt`: the relief's altitude at a position (metres, exaggeration included), from the copy of its
-    /// tiles kept on the CPU; undefined without relief or where none is loaded (`isard_map::map::Map::elevation_at`)
-    #[must_use]
-    #[wasm_bindgen(js_name = elevationAt)]
-    pub fn elevation_at(&self, lon: f64, lat: f64) -> Option<f64> {
-        self.map_view.layered.map.elevation_at(lon, lat)
     }
 
     /// An effect over the frame (`isard_graphic_engine::renderer::effects`): WGSL defining `fn effect(p: vec2<f32>, uv: vec2<f32>) ->
@@ -472,71 +343,6 @@ impl Engine {
         self.effects_compiled.retain(|(of, _)| *of != id);
     }
 
-    /// Opacity and saturation (0-1) of a raster layer; nothing for another id
-    #[wasm_bindgen(js_name = setRasterStyle)]
-    pub fn set_raster_style(&mut self, id: u32, opacity: f32, saturation: f32) {
-        if let Some(layer) = self.raster_mut(id) {
-            layer.look_mut().opacity = opacity;
-            layer.look_mut().saturation = saturation;
-        }
-    }
-
-    /// A raster layer shown within polygons only, or `outside` them: `coordinates` in pairs, `lengths` the points of
-    /// each ring, `rings` the rings of each polygon; none: everywhere
-    #[wasm_bindgen(js_name = setRasterMask)]
-    pub fn set_raster_mask(&mut self, id: u32, coordinates: &[f64], lengths: &[u32], rings: &[u32], outside: bool) {
-        if let Some(layer) = self.raster_mut(id) {
-            layer.set_mask((!lengths.is_empty()).then(|| Mask::new(coordinates, lengths, rings, outside)));
-        }
-    }
-
-    /// A raster layer shown where another raster layer's tiles keep it (`raster`; none: everywhere), or a vector
-    /// tile layer's polygons (its id as `raster`, that layer then drawn nowhere else), or `outside` them: where they are opaque, or with `range` where the altitudes their colors encode (`mapbox`: Terrain-RGB,
-    /// else Terrarium) lie between its two numbers (metres, both kept). Cut as it is drawn into the ground's pages
-    #[wasm_bindgen(js_name = setRasterDataMask)]
-    pub fn set_raster_data_mask(
-        &mut self,
-        id: u32,
-        raster: Option<u32>,
-        outside: bool,
-        range: Option<Vec<f64>>,
-        mapbox: bool,
-    ) {
-        let encoding = if mapbox { Encoding::Mapbox } else { Encoding::Terrarium };
-        let altitudes = range.and_then(|range| match range[..] {
-            [min, max] => Some(AltitudeRange {
-                weights: encoding.weights().map(|weight| weight as f32),
-                range: [min as f32, max as f32],
-            }),
-            _ => None,
-        });
-        let mask = raster.filter(|&by| by != id).map(|by| DataMask {
-            by,
-            cut: Cut { outside, altitudes },
-        });
-
-        if let Some(layer) = self.raster_mut(id) {
-            layer.set_data_mask(mask);
-        }
-    }
-
-    /// A raster layer draped on the roofs, or all the faces, of a 3D Tiles layer, an extrusion layer, a vector tiles
-    /// layer's buildings or a model layer (`raster` undefined: none), as Cesium's imagery on 3D Tiles: each point of a
-    /// face takes the raster's color where it stands, its longitude and latitude whatever its height. The layer says
-    /// itself whether a raster drapes on it (`Layer::set_drape`)
-    #[wasm_bindgen(js_name = setDrape)]
-    pub fn set_drape(&mut self, id: u32, raster: Option<u32>, all_faces: bool, opacity: f32) {
-        let drape = raster.map(|raster| isard_graphic_engine::renderer::overlay::DrapeStyle {
-            raster,
-            all_faces,
-            opacity: opacity.clamp(0.0, 1.0),
-        });
-
-        if let Some((_, layer)) = self.map_view.layered.map.layers.iter_mut().find(|(i, _)| *i == id) {
-            layer.set_drape(drape);
-        }
-    }
-
     /// Removes a layer and frees its GPU objects (as it drops)
     #[wasm_bindgen(js_name = removeLayer)]
     pub fn remove_layer(&mut self, id: u32) {
@@ -561,9 +367,9 @@ impl Engine {
         self.map_view.layered.map.layers.set_rank(id, Rank::KeptOnTop);
     }
 
-    /// Adds a layer, under the layers kept on top (`keep_layer_on_top`); returns its id
+    /// Adds a layer under a new id, returned, under the layers kept on top (`keep_layer_on_top`)
     pub(crate) fn add_layer(&mut self, layer: Box<dyn Layer>) -> u32 {
-        self.push(layer)
+        self.map_view.layered.map.layers.add(layer)
     }
 
     /// The layer of this id if it is a `T`
@@ -575,185 +381,6 @@ impl Engine {
     pub(crate) fn layer_mut<T: 'static>(&mut self, id: u32) -> Option<&mut T> {
         self.map_view.layered.map.layers.layer_of_mut(id)
     }
-
-    /// The raster layer of this id
-    fn raster_mut(&mut self, id: u32) -> Option<&mut RasterLayer> {
-        isard_layers::xyz::layer::raster_mut(&mut self.map_view.layered.map.layers, id)
-    }
-
-    /// Adds a layer on top under a new id, returned
-    fn push(&mut self, layer: Box<dyn Layer>) -> u32 {
-        self.map_view.layered.map.layers.add(layer)
-    }
-
-    /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
-    /// the CPU: what the camera orbits; None without relief or before its tiles
-    pub(crate) fn relief_at(&self, m: DVec2) -> Option<f64> {
-        self.map_view.layered.map.relief_at(m)
-    }
-
-    /// The relief's altitude the camera asks of the engine (`isard_map::ground::Ground`)
-    pub(crate) fn ground_view(&self) -> isard_map::ground::Exaggerated<'_> {
-        ground!(self)
-    }
-}
-
-/// The web adapter's exports returning JavaScript objects
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen]
-impl Engine {
-    /// Tile counters of the raster layers, for diagnostics
-    #[must_use]
-    #[wasm_bindgen(unchecked_return_type = "RasterLayerStats[]")]
-    pub fn stats(&self) -> js_sys::Array {
-        // The relief comes last, with id 0
-        let terrain = self
-            .map_view
-            .layered
-            .map
-            .terrain
-            .as_ref()
-            .map(|(source, _)| (0, source.stats()));
-
-        self.map_view
-            .layered
-            .map
-            .layers
-            .iter()
-            .filter_map(|(id, layer)| Some((*id, as_raster(&**layer)?.stats())))
-            .chain(terrain)
-            .map(|(id, stats)| {
-                crate::js::object(&[
-                    ("id", id.into()),
-                    ("drawn", stats.drawn.into()),
-                    ("loaded", stats.loaded.into()),
-                    ("inFlight", stats.in_flight.into()),
-                    ("queued", stats.queued.into()),
-                    ("standIns", stats.stand_ins.into()),
-                    ("cooling", stats.cooling.into()),
-                    ("missing", stats.missing.into()),
-                ])
-            })
-            .collect()
-    }
-}
-
-/// The exports taking the host's loaders and grids (`host::TileLoader`, `host::SourceGrid`): the page's functions in a browser,
-/// the application's natively, where the methods are plain Rust
-#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
-impl Engine {
-    /// Raster tiles in Web Mercator, or in another `grid`; `url` holds {z}, {x} and {y} (or `{bbox}`, `{width}`,
-    /// `{height}` for a WMS: `isard_layers::xyz::template`), and `{time}` for a series, replaced by `time` (the time
-    /// shown, as the server takes it: `isard_layers::xyz::template::at_time`). `min_z`, `max_z`: its zooms (default
-    /// 0 and 19, or those its grid spans: `Grid::zooms`). `size`: side of the tiles' textures (256 by default);
-    /// `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |
-    /// null>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `grid`: the grid its tiles are in where it is
-    /// not Web Mercator's (`host::SourceGrid`), each Web Mercator tile and its polar caps planned from it, their source
-    /// tiles fetched and drawn by the GPU; `blank`: the server's blank tiles, counted as no tile (three numbers each:
-    /// byte length, high and low words of the FNV-1a 64 of the bytes)
-    #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = addRaster))]
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "a wasm-bindgen export: its arguments are the JavaScript API"
-    )]
-    pub fn add_raster(
-        &mut self,
-        url: String,
-        time: Option<String>,
-        min_z: Option<u8>,
-        max_z: Option<u8>,
-        opacity: f32,
-        saturation: f32,
-        size: Option<i32>,
-        loader: Option<crate::host::TileLoader>,
-        ground: Option<bool>,
-        grid: Option<crate::host::SourceGrid>,
-        blank: Option<Box<[u32]>>,
-    ) -> u32 {
-        use isard_layers::xyz::host::GivesGrid;
-
-        let (grid, cog) = match grid.and_then(GivesGrid::grid) {
-            Some(isard_layers::xyz::grid::GridSource::Known(grid)) => (Some(grid), None),
-            Some(isard_layers::xyz::grid::GridSource::File(file)) => (None, Some(file)),
-            None => (None, None),
-        };
-        let (grid_min, grid_max) = grid.as_ref().map_or((0, 19), |grid| grid.zooms());
-        let mut layer = RasterLayer::new(
-            &*self.shared.memory,
-            RasterOptions {
-                url: url_at_time(url, time),
-                min_z: min_z.unwrap_or(grid_min),
-                max_z: max_z.unwrap_or(grid_max),
-                ground: ground.unwrap_or(true),
-                relief: None,
-                body: self.map_view.layered.map.nav.camera.body,
-                size: size.unwrap_or(256).clamp(16, 1024),
-                loader,
-                grid,
-                cog,
-                // Three numbers each: byte length, FNV-1a 64's high and low words
-                blank: blank
-                    .unwrap_or_default()
-                    .as_chunks::<3>()
-                    .0
-                    .iter()
-                    .map(|&[bytes, high, low]| (bytes, u64::from(high) << 32 | u64::from(low)))
-                    .collect(),
-            },
-            isard_graphic_engine::renderer::ground::Look {
-                opacity,
-                saturation,
-                clip: isard_layers::xyz::layer::UNCLIPPED,
-            },
-            self.map_view.redraw.clone(),
-        );
-
-        layer.set_caps(&*self.shared.memory, self.grid.scene());
-        // The orthophotos' edges read by the decoding workers (`raster::blank`)
-        #[cfg(target_arch = "wasm32")]
-        layer.set_decoders(self.loader.clone());
-        self.push(Box::new(layer))
-    }
-
-    /// Another URL (its `{time}` replaced by `time`, as `addRaster`'s) for a raster layer, and of its polar
-    /// caps, its tiles and caps kept until replaced
-    #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = setRasterSource))]
-    pub fn set_raster_source(&mut self, id: u32, url: String, time: Option<String>) {
-        let (shared, tiles) = (self.shared.clone(), self.grid.scene());
-
-        if let Some(layer) = self.raster_mut(id) {
-            layer.set_source(url_at_time(url, time));
-            layer.set_caps(&*shared.memory, tiles);
-        }
-    }
-}
-
-/// A raster's URL at the time it shows: its template as it is when it does not follow the map's time
-fn url_at_time(template: String, time: Option<String>) -> String {
-    match time {
-        Some(time) => isard_layers::xyz::template::at_time(&template, &time),
-        None => template,
-    }
-}
-
-/// What the page is asked to do for a WFS followed (`updateFollow`)
-#[wasm_bindgen]
-pub struct FollowAsks {
-    /// The tiles to download (their nodes), the nearest first
-    #[wasm_bindgen(getter_with_clone)]
-    pub load: Vec<u32>,
-    /// Their URLs
-    #[wasm_bindgen(getter_with_clone)]
-    pub urls: Vec<String>,
-    /// The requests to cancel (by node): tiles left behind
-    #[wasm_bindgen(getter_with_clone)]
-    pub cancel: Vec<u32>,
-    /// The tiles let go (by node): their features dropped
-    #[wasm_bindgen(getter_with_clone)]
-    pub unload: Vec<u32>,
-    /// When to update again though the view does not move (ms, `performance.now()`'s clock): a request waiting its
-    /// turn, a retry
-    pub wake: Option<f64>,
 }
 
 /// Natively, the application loads a basemap's sprite at the screen's density

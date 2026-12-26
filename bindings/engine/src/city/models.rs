@@ -5,9 +5,9 @@
 //! the application's decoder; in a browser by the page's decoding workers (Draco and KTX2 decoded there, its images by
 //! the browser), which hand it back through `taskArrived`. Its images are made textures of the GPU's memory, mipmapped.
 
-use crate::engine::Engine;
 #[cfg(target_arch = "wasm32")]
 use crate::city::prepared_image::prepared_images;
+use crate::engine::Engine;
 use isard_graphic_engine::formats::gltf::Mesh;
 use isard_graphic_engine::renderer::images::{MeshImages, upload_images};
 use isard_graphic_engine::renderer::meshes::UploadedMesh;

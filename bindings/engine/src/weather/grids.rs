@@ -105,12 +105,7 @@ fn abort_with(reads: &Rc<RefCell<GridReads>>, id: u32, signal: &web_sys::AbortSi
 
 /// A URL against the page's: the decoding workers fetch it, and a relative URL would be theirs
 fn against_page(url: &str) -> String {
-    let base = Reflect::get(&js_sys::global(), &"document".into())
-        .and_then(|document| Reflect::get(&document, &"baseURI".into()))
-        .ok()
-        .and_then(|base| base.as_string());
-
-    base.map_or_else(|| url.to_owned(), |base| isard_system::url::resolve(&base, url))
+    crate::js::page_base().map_or_else(|| url.to_owned(), |base| isard_system::url::resolve(&base, url))
 }
 
 /// A grid as the page reads it (`Grid`): no standard name, units, level or time where the file says none

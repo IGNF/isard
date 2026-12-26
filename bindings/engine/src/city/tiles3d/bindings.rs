@@ -3,9 +3,9 @@
 //! the layer's counters. Natively, the layer added and styled (the workers,
 //! the features' properties and colors are the page's).
 
-use crate::engine::Engine;
 #[cfg(target_arch = "wasm32")]
 use crate::city::prepared_image::prepared_images;
+use crate::engine::Engine;
 #[cfg(target_arch = "wasm32")]
 use crate::js;
 #[cfg(not(target_arch = "wasm32"))]

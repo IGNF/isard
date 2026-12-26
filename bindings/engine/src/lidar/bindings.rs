@@ -140,18 +140,6 @@ fn page_files_source(files: &JsValue, base: &str) -> Result<Option<isard_layers:
     Err("a point cloud's `files`: a function, `{ vpc }` or `{ lidarHd: true }`".into())
 }
 
-/// The page's address, the base of its relative URLs (`document.baseURI`); none off a document
-#[cfg(target_arch = "wasm32")]
-fn page_base() -> Option<String> {
-    let document = crate::js::get(&js_sys::global(), "document");
-
-    if document.is_undefined() {
-        return None;
-    }
-
-    crate::js::get(&document, "baseURI").as_string()
-}
-
 /// The page's CRS of a file: its function `resolve(wkt, code)` gives `{ inverse, code? }` (its `crs` option, else the
 /// one registered or built in by its geodesy module), undefined for a CRS it does not know
 #[cfg(target_arch = "wasm32")]
@@ -296,7 +284,7 @@ impl Engine {
     ) -> Result<u32, crate::host::Error> {
         use isard_layers::lidar::layer::{CELL_ZOOM, Opened, PointCloudCrs};
 
-        let base = page_base().unwrap_or_default();
+        let base = crate::js::page_base().unwrap_or_default();
         let url = url.map(|url| isard_system::url::resolve(&base, &url));
         let opened = Opened::of(url, page_files_source(files, &base)?)?;
         let rate = requests_per_second.unwrap_or_else(|| opened.requests_per_second());

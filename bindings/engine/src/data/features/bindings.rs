@@ -1,9 +1,9 @@
 //! The JavaScript API shared by the feature layers: their styles (evaluated feature by feature in
 //! `isard_layers::feature_layers::style`), their features' properties, the map's time, their values
 
-use crate::city::extrusions::ExtrusionLayer;
 use crate::engine::Engine;
 use isard_graphic_engine::renderer::feature_tables::FeatureTables;
+use isard_layers::city::extrusion::ExtrusionLayer;
 use isard_layers::feature_layers::style::{FeatureStyle, StyledFeatures};
 use isard_layers::feature_layers::tables::with_features;
 use wasm_bindgen::prelude::*;

@@ -40,6 +40,11 @@ pub fn number(value: &JsValue, key: &str) -> Option<f64> {
     get(value, key).as_f64()
 }
 
+/// The page's address, the base of its relative URLs (`document.baseURI`); none off a document
+pub fn page_base() -> Option<String> {
+    get(&get(&js_sys::global(), "document"), "baseURI").as_string()
+}
+
 /// A camera's pose as JavaScript reads it (`Camera`): center (degrees), zoom, pitch and bearing (degrees)
 pub fn camera(pose: isard_map::camera::Pose) -> JsValue {
     object(&[

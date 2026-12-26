@@ -82,7 +82,6 @@ fn texture_layout(device: &wgpu::Device, bindings: &[u32]) -> wgpu::BindGroupLay
     })
 }
 
-/// The module of the custom layers' passes
 /// The layout of a layer's color (1) and depth (2) read in the picking pass (`custom_pick.wgsl`)
 fn deep_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     let texture = |binding, sample_type| wgpu::BindGroupLayoutEntry {

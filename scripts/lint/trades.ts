@@ -8,8 +8,9 @@
  *   declared graph has no cycle.
  * - The docs say it: the table of docs/contribute/domain.md is made from `trades.json` (`--write` makes it again).
  *
- * Each checked tree is a `Tree` (its folders and the imports between them): the SDK's sources, its tests, and the
- * crates' dependencies on each other. The modules of `crates/domain/layers/src` are checked between themselves
+ * Each checked tree is a `Tree` (its folders and the imports between them): the SDK's sources, its tests, the crates'
+ * dependencies on each other, and the modules of the page's engine (`bindings/engine/src`, the exports of a trade in
+ * the module of its name). The modules of `crates/domain/layers/src` are checked between themselves
  * (`moduleProblems`): each belongs to a trade or to the base, and their imports have no cycle but those left to break
  * (`cyclesLeft`), a list that only shrinks.
  *
@@ -34,8 +35,9 @@ export interface Trade {
 }
 
 export interface Table {
-  /** The base's folders: the SDK's sources and tests', and its Rust places, as a trade's */
-  base: { about: string; src: string[]; test: string[]; rust: string[] };
+  /** The base's folders: the SDK's sources and tests', its Rust places, as a trade's, and the engine's modules that are
+   * no trade's */
+  base: { about: string; src: string[]; test: string[]; rust: string[]; engine: string[] };
   trades: Record<string, Trade>;
   /** The imports between the layers' Rust modules that close a cycle, left to break */
   cyclesLeft: CycleLeft[];
@@ -290,8 +292,33 @@ const rustCrates = (table: Table): Tree => {
   return { name: 'crates', folders: [], base: [], folderOf: () => undefined, edges };
 };
 
-/** The trees checked */
-const trees = (table: Table): Tree[] => [typescriptSources(table), typescriptTests(table), rustCrates(table)];
+/** The page's engine, whose modules carry the trades' names */
+const ENGINE = 'bindings/engine/src';
+
+/** The page's engine cut by module (`modules`: those each imports): a module is a trade's, by its name, or the base's; a
+ * trade without an export has none */
+export const engineTree = (table: Table, modules: Record<string, string[]>): Tree => {
+  const tradeOf = new Map(Object.entries(table.trades).map(([name, trade]) => [trade.ts, name]));
+  const edges = Object.entries(modules).flatMap(([module, uses]) => {
+    const from = tradeOf.get(module);
+
+    if (from === undefined) return [];
+
+    return uses.flatMap((used) => {
+      const to = tradeOf.get(used);
+
+      return to === undefined ? [] : [{ from, to, file: `${ENGINE}/${module}`, imported: `crate::${used}` }];
+    });
+  });
+
+  return {
+    name: ENGINE,
+    folders: Object.keys(modules),
+    base: table.base.engine,
+    folderOf: (trade) => (modules[trade.ts] === undefined ? undefined : trade.ts),
+    edges,
+  };
+};
 
 /** The layers' crate, its modules checked between themselves */
 const LAYERS = 'crates/domain/layers/src';
@@ -365,6 +392,14 @@ const rustModules = (dir: string): Record<string, string[]> => {
   return modules;
 };
 
+/** The trees checked */
+const trees = (table: Table): Tree[] => [
+  typescriptSources(table),
+  typescriptTests(table),
+  rustCrates(table),
+  engineTree(table, rustModules(ENGINE)),
+];
+
 const DOMAIN = join(root, 'docs/contribute/domain.md');
 const START = '<!-- trades: made by `bun scripts/lint/trades.ts --write` from scripts/lint/trades.json -->';
 const END = '<!-- trades: end -->';
@@ -412,7 +447,7 @@ export const tableErrors = (value: unknown): string[] => {
     ? ['base: not an object']
     : [
         ...(typeof base.about === 'string' ? [] : ['base.about: not a string']),
-        ...(['src', 'test', 'rust'] as const).flatMap((key) =>
+        ...(['src', 'test', 'rust', 'engine'] as const).flatMap((key) =>
           isStrings(base[key]) ? [] : [`base.${key}: not a list of names`],
         ),
       ];
@@ -473,6 +508,6 @@ if (import.meta.main) {
     process.exit(1);
   }
   console.log(
-    `trades: ${Object.keys(table.trades).length} trades, their imports as declared, without a cycle; ${table.cyclesLeft.length} left between the layers' Rust modules`,
+    `trades: ${Object.keys(table.trades).length} trades, their imports as declared, without a cycle, the engine's modules named as they are; ${table.cyclesLeft.length} left between the layers' Rust modules`,
   );
 }

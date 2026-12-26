@@ -10,6 +10,7 @@ mod city;
 mod custom;
 mod data;
 pub(crate) mod engine;
+mod geodesy;
 pub mod host;
 mod imagery;
 #[cfg(target_arch = "wasm32")]
@@ -17,6 +18,7 @@ mod js;
 mod layer;
 mod lidar;
 mod networks;
+mod relief;
 mod settings;
 mod weather;
 #[cfg(target_arch = "wasm32")]

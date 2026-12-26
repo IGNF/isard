@@ -8,7 +8,6 @@ use isard_layers::city::volumes::VolumeLayer;
 use isard_layers::city::volumes::shapes::{Shapes, VolumeFeatures, circle, stretches};
 use wasm_bindgen::prelude::*;
 
-/// The scene's volume layer, drawn from its list
 /// No polygons: a layer made empty, then given its shapes
 const NO_POLYGONS: Polygons<'static> = Polygons {
     points: &[],
