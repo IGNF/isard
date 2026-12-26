@@ -1788,6 +1788,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- A vector basemap's labels whose `layers` function throws (`VectorTiles.labels({ layers })`) say so once in the console,
+  as `vectors()` does; they were missing without a word.
 - Raster and vector tiles left unasked: when the answers to the last requests allowed at once all came between two
   frames (from a cache), or all failed, the map said it was loaded and the rest was asked at the next gesture only. The
   streaming now says that it is to be updated again (`Streaming::needs_update`) and a frame is asked for.
