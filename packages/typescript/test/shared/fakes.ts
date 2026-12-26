@@ -11,6 +11,7 @@ import {
   FeatureExpressions,
   type FirstPersonView,
   initSync,
+  loadVectorStyle,
   type PickResult,
   rampColors,
 } from '../../src/wasm/isard_webgpu.js';
@@ -313,8 +314,9 @@ export class FakeStyleRasters {
   free(): void {}
 }
 
-/** What the engine's module computes without a GPU, the real one: the expressions of a style, the colors of a ramp */
-const computed = { FeatureExpressions, rampColors };
+/** What the engine's module computes without a GPU, the real one: a style loaded, its expressions, the colors of a
+ * ramp */
+const computed = { FeatureExpressions, loadVectorStyle, rampColors };
 
 initSync({ module: readFileSync(new URL('../../src/wasm/isard_webgpu_bg.wasm', import.meta.url)) });
 
