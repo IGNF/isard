@@ -15,6 +15,9 @@ use isard_map::camera::Camera;
 use isard_map::time::steps;
 use isard_rhi::memory::Gpu;
 use serde::Deserialize;
+use isard_map::map::layer::FrameScene;
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 
 /// The look of the trails
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -255,13 +258,13 @@ impl isard_map::map::layer::Layer for FlowLayer {
         false
     }
 
-    fn list(
-        &self,
-    ) -> Option<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        Some((self.trails.list(), &self.trails))
+    /// Its list of the frame (`update`'s), its handles its own
+    fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
+        scene.layers.push(Listed {
+            list: self.trails.list(),
+            resources: &self.trails,
+            layering,
+        });
     }
 
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {

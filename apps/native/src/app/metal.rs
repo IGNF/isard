@@ -60,7 +60,7 @@ use isard_map::camera::View as CameraView;
 use isard_map::camera::sunlight;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::tiles::ground_view;
-use isard_map::map::layer::Layer;
+use isard_map::map::layer::{Layer, write_frame_list};
 use isard_map::map::update::{FrameHooks, Step};
 use isard_map::navigation::controls::{Finger, Key, Scroll};
 use isard_map::navigation::{Movement, Navigation, Surfaces};
@@ -1044,14 +1044,13 @@ impl Drawing {
 
         // The ground's groups and the layers in their order, each layer laid as its state says
         let ground = ground_lists(map, &steps, &view);
-        let layers = scene_lists(map, &steps, &ground);
         let depth_copy = self.depth_copy.borrow();
         let observing = map.viewshed.wanted() || self.scene_images.iter().any(|image| image.observer().is_some());
         let observed_relief = map.map.observed_relief(observing);
-        let scene = Scene {
+        let mut scene = Scene {
             view: &view,
             backdrop: Some(self.backdrop.draws.listed()),
-            layers,
+            layers: Vec::new(),
             copies: &[],
             ground: Vec::new(),
             shadows: Some(self.shadows.drawn(&sun_view)),
@@ -1070,8 +1069,10 @@ impl Drawing {
                 observed_relief.as_ref(),
             ),
         };
-        let nodes = walk(&scene, &self.targets);
 
+        write_lists(map, &steps, &ground, &mut scene);
+
+        let nodes = walk(&scene, &self.targets);
         let drawn = match output {
             Output::Window(layer) => {
                 fit_layer(layer, size, ratio);
@@ -1174,21 +1175,24 @@ fn screenshot(options: &Options, path: &str, ratio: f64) -> Result<(), String> {
     image::save_buffer(path, &pixels, size.0, size.1, image::ColorType::Rgba8).map_err(|e| e.to_string())
 }
 
-/// The lists of the frame's `steps` in their order: the ground's groups (`ground`, listed for each step drawing one)
-/// and each layer's stages and list, laid as its state says
-fn scene_lists<'a>(
+/// Writes into `scene.layers` the lists of the frame's `steps` in their order: the ground's groups (`ground`, listed
+/// for each step drawing one) and what each layer writes itself (`Layer::lists`), laid as its state says
+fn write_lists<'a>(
     map: &'a MetalMap,
     steps: &[Step],
     ground: &'a [Option<isard_graphic_engine::renderer::draw::DrawList>],
-) -> Vec<Listed<'a>> {
-    let mut layers = Vec::new();
-
+    scene: &mut Scene<'a, CameraView>,
+) {
     for (step, ground) in steps.iter().zip(ground) {
         match (step, ground) {
             // A draw of the ground: its pages composed off the frame first
             (Step::Rasters(k), Some(list)) => {
-                layers.extend(map.map.ground.compositions(*k).into_iter().map(Listed::from));
-                layers.push(Listed::from((list, &map.map.ground as &dyn Resources)));
+                scene
+                    .layers
+                    .extend(map.map.ground.compositions(*k).into_iter().map(Listed::from));
+                scene
+                    .layers
+                    .push(Listed::from((list, &map.map.ground as &dyn Resources)));
             }
             (Step::Layer(i), _) => {
                 let Some((id, layer)) = map.map.layers.get(*i) else {
@@ -1201,23 +1205,11 @@ fn scene_lists<'a>(
                     counted: isard_graphic_engine::renderer::graph::Counted::Layer(*id),
                 };
 
-                layers.extend(
-                    layer
-                        .stages()
-                        .into_iter()
-                        .chain(layer.list())
-                        .map(|(list, resources)| Listed {
-                            list,
-                            resources,
-                            layering,
-                        }),
-                );
+                layer.lists(scene, layering);
             }
             _ => {}
         }
     }
-
-    layers
 }
 
 /// The camera's `depth` copied this frame when due (`isard_graphic_engine::renderer::depth_copy`, made on first use): the time after which
@@ -1562,13 +1554,15 @@ impl Drawing {
             _ => None,
         });
         // `pick_slots` names layers only
-        let layers: Vec<Listed<'_>> = slots
-            .iter()
-            .filter_map(|&(_, slot)| match map.map.layers.get(slot) {
-                Some((_, layer)) => layer.list().map(Into::into),
-                _ => None,
-            })
-            .collect();
+        let mut picked = Scene::of(view);
+
+        for &(_, slot) in &slots {
+            if let Some((_, layer)) = map.map.layers.get(slot) {
+                write_frame_list(&**layer, &mut picked, Layering::PLAIN);
+            }
+        }
+
+        let layers = picked.layers;
         let ground = relief
             .as_ref()
             .map(|list| (list, &map.map.ground as &dyn Resources).into());
@@ -1623,7 +1617,12 @@ impl Drawing {
                 _ => None,
             })
             .collect();
-        let layers: Vec<Listed<'_>> = scene_lists(map, steps, &ground)
+        let mut seen = Scene::of(&look.view);
+
+        write_lists(map, steps, &ground, &mut seen);
+
+        let layers: Vec<Listed<'_>> = seen
+            .layers
             .into_iter()
             .filter(|listed| {
                 let of_ground = std::ptr::addr_eq(listed.resources, &map.map.ground as &dyn Resources);

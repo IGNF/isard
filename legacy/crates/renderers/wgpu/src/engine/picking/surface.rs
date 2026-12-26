@@ -13,7 +13,9 @@ use isard_analysis::visibility::probe::{Look, SIDE, Solid};
 use isard_analysis::visibility::sight::SightMeasure;
 use isard_graphic_engine::renderer::draw::Resources;
 use isard_graphic_engine::renderer::frame::depth_node;
+use isard_graphic_engine::renderer::graph::Layering;
 use isard_map::camera::View;
+use isard_map::map::layer::write_frame_list;
 use isard_rhi::memory::TargetFormat;
 use wasm_bindgen::prelude::*;
 
@@ -94,22 +96,24 @@ impl Engine {
         let map = &self.map.map;
         let relief = (!matches!(look.solid, Solid::Floor | Solid::Layers) && map.terrain.is_some())
             .then(|| map.ground.relief_list(look.solid == Solid::Relief));
-        let layers = map
-            .layers
-            .iter()
-            .filter(|(_, layer)| match look.solid {
+        // The relief, then each layer's list of the frame
+        let mut seen = isard_graphic_engine::renderer::frame::Scene::of(&look.view);
+
+        seen.layers
+            .extend(relief.as_ref().map(|list| (list, &map.ground as &dyn Resources).into()));
+        for (_, layer) in &map.layers {
+            let measured = match look.solid {
                 Solid::All | Solid::Layers => true,
                 Solid::Floor => layer.carries_ground(),
                 Solid::Relief => false,
-            })
-            .filter_map(|(_, layer)| layer.list());
-        let lists = relief
-            .as_ref()
-            .map(|list| (list, &map.ground as &dyn Resources))
-            .into_iter()
-            .chain(layers)
-            .map(Into::into)
-            .collect();
+            };
+
+            if measured {
+                write_frame_list(&**layer, &mut seen, Layering::PLAIN);
+            }
+        }
+
+        let lists = seen.layers;
         // Asked before it is drawn: the commands drawing it copy it once done
         let read = memory.read(color, Look::block());
         let node = depth_node(&look.view, (&*color, &*depth), lists, "probe");

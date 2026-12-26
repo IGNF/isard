@@ -44,6 +44,9 @@ use isard_system::HostedTasks;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
+use isard_map::map::layer::FrameScene;
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 
 pub use heads::{own_or_built_in, unknown_crs};
 
@@ -633,13 +636,13 @@ impl isard_map::map::layer::Layer for PointCloudLayer {
         Self::prepare(self, frame, &Loading::of(loading))
     }
 
-    fn list(
-        &self,
-    ) -> Option<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        Some((Self::list(self), self))
+    /// Its list of the frame (`update`'s), its handles its own
+    fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
+        scene.layers.push(Listed {
+            list: Self::list(self),
+            resources: self,
+            layering,
+        });
     }
 
     // Its lit points laid over the frame once

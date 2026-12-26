@@ -10,7 +10,7 @@ use isard_graphic_engine::renderer::draw::Pass;
 use isard_graphic_engine::renderer::effects::EffectFrame;
 use isard_graphic_engine::renderer::encode::{HostParts, takes_ordinal};
 use isard_graphic_engine::renderer::frame::{LayerFrame, takes_part_in};
-use isard_graphic_engine::renderer::graph::{Drawn, Id, Listed};
+use isard_graphic_engine::renderer::graph::{Counted, Drawn, Id, Listed};
 use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_graphic_engine::renderer::pages::slots::Masking;
 use isard_graphic_engine::streaming::budgets::Memory;
@@ -24,8 +24,8 @@ use isard_rhi::memory::Buffer;
 use isard_rhi::wgpu::encode::WgpuPass;
 use isard_rhi::wgpu::frame::Output;
 
-/// An entry of the frame's scene (`Engine::placeholders`): the backend's part in its place, a layer drawing from its
-/// own list (`Layer::list`) by its index, or the ground's list
+/// An entry of the frame's scene (`Engine::placeholders`): the backend's part in its place, a layer writing its own
+/// lists (`Layer::lists`) by its index, or the ground's list
 enum Walked {
     Part(isard_graphic_engine::renderer::draw::Placeholder),
     Layer(usize),
@@ -495,20 +495,18 @@ impl Engine {
         let observing = self.wants_viewshed() || self.projector_observers().next().is_some();
         let observed_relief = self.map.map.observed_relief(observing);
         let caps = self.caps_over();
-        let mut layers = self.scene_lists(&placeholders);
-
         // The raster layers' polar caps over the sphere, after the backdrop, in the layers' order
-        layers.splice(
-            0..0,
-            caps.iter().map(|(list, over)| Listed {
+        let layers = caps
+            .iter()
+            .map(|(list, over)| Listed {
                 list,
                 resources: over,
                 // Laid as the backdrop: once, counted to it
                 layering: self.backdrop.draws.listed().layering,
-            }),
-        );
+            })
+            .collect();
 
-        let scene = isard_graphic_engine::renderer::frame::Scene {
+        let mut scene = isard_graphic_engine::renderer::frame::Scene {
             view,
             backdrop: Some(self.backdrop.draws.listed()),
             layers,
@@ -546,6 +544,9 @@ impl Engine {
             clip: self.map.clip_in(view),
             images: self.scene_images(observed_relief.as_ref()),
         };
+
+        self.write_lists(&placeholders, &mut scene);
+
         let effects = self.effect_draws(&scene.layers, view, now);
         let maskings = self.maskings();
         let mut nodes = slot_nodes(&maskings, view);
@@ -573,12 +574,11 @@ impl Engine {
             let ids: Vec<u32> = layers
                 .iter()
                 .filter(|listed| takes_part_in(listed, Pass::Pick) && takes_ordinal(listed))
-                // A layer the engine draws itself by its placeholder's number, another by its list
-                .filter_map(|listed| match listed.resources.backend() {
-                    Some(layer) => Some(layer as usize),
-                    None => self.layer_of_list(listed.list),
+                // A layer's list and the placeholder of one the engine draws itself are counted to their layer
+                .filter_map(|listed| match listed.layering.counted {
+                    Counted::Layer(id) => Some(id),
+                    Counted::Backdrop | Counted::Ground => None,
                 })
-                .filter_map(|i| self.map.map.layers.get(i).map(|(id, _)| *id))
                 .collect();
 
             self.effects.set_layers(memory, &ids);
@@ -816,8 +816,8 @@ impl Engine {
 
     /// The frame's `steps` as the frame graph walks them, in their order: a group of raster layers by its list (`Ground::list`,
     /// `view` choosing its indices: in the frame, its relief in the depths), a layer by its index in the scene's place
-    /// (`Placeholder`), the engine drawing it itself in the frame's pass (`OwnDraws`); a layer
-    /// drawing from its scene list alone (`Layer::list`) has its list there instead (`Walked::Layer`)
+    /// (`Placeholder`), the engine drawing it itself in the frame's pass (`OwnDraws`); any other layer writes its
+    /// own lists there instead (`Walked::Layer`)
     fn placeholders(&self, steps: &[Step], view: &View) -> Vec<Walked> {
         use isard_graphic_engine::renderer::draw::{Pass, Passes, Placeholder};
 
@@ -837,7 +837,7 @@ impl Engine {
                         .list(draw, &isard_map::ground::tiles::ground_view(view)),
                 )),
                 Step::Layer(i) => match self.map.map.layers.get(i) {
-                    Some((_, l)) if l.list().is_some() => Some(Walked::Layer(i)),
+                    Some((_, l)) if own(&**l).is_none() => Some(Walked::Layer(i)),
                     Some((_, l)) if with_ids && l.has_ids() => {
                         Some(Walked::Part(Placeholder::new(i as u32, layer.with(Pass::Pick))))
                     }
@@ -848,86 +848,46 @@ impl Engine {
             .collect()
     }
 
-    /// The scene's lists of `walked` (`placeholders`): a placeholder's, the ground's, or a layer's own
-    /// (`Layer::list`) after its stages off the frame (`Layer::stages`)
-    fn scene_lists<'a>(&'a self, walked: &'a [Walked]) -> isard_graphic_engine::renderer::frame::Lists<'a> {
-        use isard_graphic_engine::renderer::graph::{Layering, Listed};
+    /// Writes into `scene.layers` the lists of `walked` (`placeholders`), in their order: a placeholder, a draw of
+    /// the ground after its pages composed off the frame, or what a layer writes itself (`Layer::lists`)
+    fn write_lists<'a>(&'a self, walked: &'a [Walked], scene: &mut isard_graphic_engine::renderer::frame::Scene<'a, View>) {
+        use isard_graphic_engine::renderer::draw::Resources;
+        use isard_graphic_engine::renderer::graph::Layering;
 
+        let layers = &self.map.map.layers;
+        let ground = &self.map.map.ground;
         // How a layer is laid in the frame: on the copies of the world, above the shadows, in its columns of the swipe
-        let layering = |i: usize| match self.map.map.layers.get(i) {
-            Some((id, layer)) => Layering {
-                repeats: layer.repeats(),
-                above_shadows: layer.above_shadows(),
-                columns: swipe_columns(self.swipe.as_ref(), *id, self.pixel_ratio),
-                counted: isard_graphic_engine::renderer::graph::Counted::Layer(*id),
-            },
-            _ => Layering::PLAIN,
-        };
-        let laid = |lists: Vec<(
-            &'a isard_graphic_engine::renderer::draw::DrawList,
-            &'a dyn isard_graphic_engine::renderer::draw::Resources,
-        )>,
-                    i: usize| {
-            let layering = layering(i);
-
-            lists
-                .into_iter()
-                .map(move |(list, resources)| Listed {
-                    list,
-                    resources,
-                    layering,
-                })
-                .collect::<Vec<_>>()
+        let layering = |id: u32, layer: &dyn Layer| Layering {
+            repeats: layer.repeats(),
+            above_shadows: layer.above_shadows(),
+            columns: swipe_columns(self.swipe.as_ref(), id, self.pixel_ratio),
+            counted: Counted::Layer(id),
         };
 
-        walked
-            .iter()
-            .flat_map(|w| match w {
-                // A layer drawing with hooks of its own: its stages off the frame first (a vector layer's pixels over
-                // the relief)
-                Walked::Part(p) => {
-                    let i =
-                        isard_graphic_engine::renderer::draw::Resources::backend(p).map_or(usize::MAX, |i| i as usize);
-                    let mut lists = match self.map.map.layers.get(i) {
-                        Some((_, layer)) => layer.stages(),
-                        _ => Vec::new(),
+        for entry in walked {
+            match entry {
+                Walked::Part(placeholder) => {
+                    let Some((id, layer)) = placeholder.backend().and_then(|i| layers.get(i as usize)) else {
+                        continue;
                     };
 
-                    lists.push((&p.list, p as &dyn isard_graphic_engine::renderer::draw::Resources));
-                    laid(lists, i)
+                    scene.layers.push(Listed {
+                        list: &placeholder.list,
+                        resources: placeholder,
+                        layering: layering(*id, &**layer),
+                    });
                 }
-                // A draw of the ground: its pages composed off the frame first
-                Walked::Ground(k, list) => self
-                    .map
-                    .map
-                    .ground
-                    .compositions(*k)
-                    .into_iter()
-                    .chain(std::iter::once((
-                        list,
-                        &self.map.map.ground as &dyn isard_graphic_engine::renderer::draw::Resources,
-                    )))
-                    .map(Into::into)
-                    .collect(),
-                Walked::Layer(i) => match self.map.map.layers.get(*i) {
-                    Some((_, layer)) => {
-                        let mut lists = layer.stages();
-
-                        lists.extend(layer.list());
-                        laid(lists, *i)
+                Walked::Ground(draw, list) => {
+                    scene.layers.extend(ground.compositions(*draw).into_iter().map(Listed::from));
+                    scene.layers.push((list, ground as &dyn Resources).into());
+                }
+                Walked::Layer(i) => {
+                    if let Some((id, layer)) = layers.get(*i) {
+                        layer.lists(scene, layering(*id, &**layer));
                     }
-                    _ => Vec::new(),
-                },
-            })
-            .collect()
-    }
-
-    /// The layer whose own list `list` is (`Layer::list`), by its index
-    fn layer_of_list(&self, list: &isard_graphic_engine::renderer::draw::DrawList) -> Option<usize> {
-        self.map.map.layers.iter().position(|(_, layer)| {
-            layer.list().is_some_and(|(own, _)| std::ptr::eq(own, list))
-                || layer.stages().iter().any(|(own, _)| std::ptr::eq(*own, list))
-        })
+                }
+            }
+        }
     }
 }
 

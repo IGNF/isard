@@ -41,6 +41,9 @@ use isard_map::camera::visible;
 use isard_rhi::memory::{Gpu, Group, Object};
 use std::ops::Range;
 use tile::Tile;
+use isard_map::map::layer::FrameScene;
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 
 /// Highest block above its ground, metres, to bound the tiles in view (the tallest towers are lower)
 const MAX_HEIGHT: f64 = 1000.0;
@@ -600,8 +603,8 @@ impl VectorLayer {
     /// Its lists off the frame, before its own: its fills and lines into the ground's pages, each into
     /// its page (`Resources::offscreen`)
     #[must_use]
-    pub fn stages(&self) -> Vec<&DrawList> {
-        self.pages.lists().collect()
+    pub fn stages(&self) -> impl Iterator<Item = &DrawList> {
+        self.pages.lists()
     }
 
     /// Writes the sublayers' slots for this frame. The frame's own, when they changed since they were written: its
@@ -867,25 +870,18 @@ impl isard_map::map::layer::Layer for VectorLayer {
         false
     }
 
-    fn list(
-        &self,
-    ) -> Option<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        Some((&self.list, self))
-    }
-
-    fn stages(
-        &self,
-    ) -> Vec<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        Self::stages(self)
-            .into_iter()
-            .map(|list| (list, self as &dyn isard_graphic_engine::renderer::draw::Resources))
-            .collect()
+    /// Its lists off the frame, each into its target, then its list of the frame
+    fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
+        scene.layers.extend(Self::stages(self).map(|list| Listed {
+            list,
+            resources: self,
+            layering,
+        }));
+        scene.layers.push(Listed {
+            list: &self.list,
+            resources: self,
+            layering,
+        });
     }
 
     fn held(&self) -> usize {

@@ -34,6 +34,9 @@ use isard_rhi::memory::{Buffer, BufferUse, Gpu, Table, TableFormat};
 use isard_rhi::memory::{Group, Handle, Slots as Store};
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use isard_map::map::layer::FrameScene;
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 
 /// Highest block above its ground, metres, to bound the batches in view (the tallest towers are lower)
 const MAX_HEIGHT: f64 = 1000.0;
@@ -339,13 +342,13 @@ impl isard_map::map::layer::Layer for ExtrusionLayer {
         Self::prepare(self, frame)
     }
 
-    fn list(
-        &self,
-    ) -> Option<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        Some((Self::list(self), self))
+    /// Its list of the frame (`update`'s), its handles its own
+    fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
+        scene.layers.push(Listed {
+            list: Self::list(self),
+            resources: self,
+            layering,
+        });
     }
 
     fn solid(&self) -> bool {

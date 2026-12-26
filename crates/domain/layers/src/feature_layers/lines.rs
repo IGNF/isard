@@ -24,6 +24,9 @@ use isard_map::camera::visible;
 use isard_map::camera::visible::Visible;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Table, TableFormat};
 use isard_rhi::memory::{Group, Handle};
+use isard_map::map::layer::FrameScene;
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 
 /// Caps of a line's ends (`lines.wgsl`): round
 const CAP_ROUND: f32 = 1.0;
@@ -295,8 +298,8 @@ impl LineLayer {
     /// The lists it draws off the frame, before it: over the relief, one into each page of the ground composed this
     /// frame (`Resources::offscreen`)
     #[must_use]
-    pub fn stages(&self) -> Vec<&DrawList> {
-        self.pages.lists().collect()
+    pub fn stages(&self) -> impl Iterator<Item = &DrawList> {
+        self.pages.lists()
     }
 
     /// This frame's draw (`prepare`)
@@ -335,28 +338,21 @@ impl isard_map::map::layer::Layer for LineLayer {
         Self::take_pages(self, pages);
     }
 
-    fn list(
-        &self,
-    ) -> Option<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        Some((Self::list(self), self))
+    /// Its lists off the frame, each into its target, then its list of the frame
+    fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
+        scene.layers.extend(Self::stages(self).map(|list| Listed {
+            list,
+            resources: self,
+            layering,
+        }));
+        scene.layers.push(Listed {
+            list: Self::list(self),
+            resources: self,
+            layering,
+        });
     }
 
     // Over the relief, its lists into the ground's pages a stage each
-    fn stages(
-        &self,
-    ) -> Vec<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        Self::stages(self)
-            .into_iter()
-            .map(|list| (list, self as &dyn isard_graphic_engine::renderer::draw::Resources))
-            .collect()
-    }
-
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }

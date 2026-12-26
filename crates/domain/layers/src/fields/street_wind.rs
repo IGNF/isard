@@ -17,6 +17,9 @@ use isard_map::camera::Camera;
 use isard_rhi::memory::Gpu;
 use isard_system::{Fetch, HostedTasks, IntoBytes, Output, Priority, Request, Task, next_task_id};
 use serde::Deserialize;
+use isard_map::map::layer::FrameScene;
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 
 /// A square of the map to solve
 #[derive(Clone, Debug, PartialEq)]
@@ -589,13 +592,13 @@ impl isard_map::map::layer::Layer for StreetWindLayer {
         self.solving()
     }
 
-    fn list(
-        &self,
-    ) -> Option<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        Some((self.flow.trails.list(), &self.flow.trails))
+    /// Its list of the frame (`update`'s), its handles its own
+    fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
+        scene.layers.push(Listed {
+            list: self.flow.trails.list(),
+            resources: &self.flow.trails,
+            layering,
+        });
     }
 
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {

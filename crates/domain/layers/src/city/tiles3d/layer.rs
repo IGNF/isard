@@ -24,6 +24,9 @@ mod tile;
 
 pub use draws::{tile_drape, tile_place};
 use tile::TileContent;
+use isard_map::map::layer::FrameScene;
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 pub use tile::tile_mesh;
 
 use super::content::Mesh;
@@ -670,8 +673,13 @@ impl Layer for Tiles3dLayer {
         self.prepare(frame, loading)
     }
 
-    fn list(&self) -> Option<(&DrawList, &dyn Resources)> {
-        Some((self.draws.scene.list(), self))
+    /// Its list of the frame (`update`'s), its handles its own
+    fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
+        scene.layers.push(Listed {
+            list: self.draws.scene.list(),
+            resources: self,
+            layering,
+        });
     }
 
     /// Its splats' sort and projection

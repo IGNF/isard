@@ -14,6 +14,9 @@ use isard_map::map::layer::Layer;
 use isard_map::map::update::FrameLoading;
 use isard_rhi::memory::Gpu;
 use std::any::Any;
+use isard_map::map::layer::FrameScene;
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 
 /// A custom layer: what it draws, and where it stands
 pub struct CustomLayer {
@@ -45,8 +48,13 @@ impl Layer for CustomLayer {
         false
     }
 
-    fn list(&self) -> Option<(&DrawList, &dyn Resources)> {
-        Some((self.draws.list(), &self.draws))
+    /// Its list of the frame (`update`'s), its handles its own
+    fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
+        scene.layers.push(Listed {
+            list: self.draws.list(),
+            resources: &self.draws,
+            layering,
+        });
     }
 
     fn solid(&self) -> bool {

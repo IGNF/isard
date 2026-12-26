@@ -17,6 +17,7 @@ use isard_graphic_engine::renderer::draw::{Pass, Passes, Placeholder, Resources}
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Hit, Requests};
 use isard_map::camera;
+use isard_map::map::layer::write_frame_list;
 use isard_rhi::wgpu::memory::map_to_read;
 use wasm_bindgen::prelude::*;
 
@@ -370,23 +371,28 @@ impl Engine {
             .iter()
             .map(|&(_, slot)| Placeholder::new(slot as u32, Passes::NONE.with(Pass::Pick)))
             .collect();
-        let picked: Vec<Listed<'_>> = slots
-            .iter()
-            .zip(&own)
-            .filter_map(|(&(_, slot), own)| {
-                let (_, layer) = layers.get(slot)?;
-                let (list, resources) = layer.list().unwrap_or((&own.list, own));
+        // One list a layer, in the pass's order: the one it draws in the frame, or its placeholder
+        let mut picked = isard_graphic_engine::renderer::frame::Scene::of(view);
 
-                Some(Listed {
-                    list,
-                    resources,
-                    layering: Layering {
-                        repeats: layer.repeats(),
-                        ..Layering::PLAIN
-                    },
-                })
-            })
-            .collect();
+        for (&(_, slot), own) in slots.iter().zip(&own) {
+            let Some((_, layer)) = layers.get(slot) else {
+                continue;
+            };
+            let layering = Layering {
+                repeats: layer.repeats(),
+                ..Layering::PLAIN
+            };
+
+            if !write_frame_list(&**layer, &mut picked, layering) {
+                picked.layers.push(Listed {
+                    list: &own.list,
+                    resources: own,
+                    layering,
+                });
+            }
+        }
+
+        let picked = picked.layers;
         let host = crate::engine::frame::OwnDraws {
             engine: self,
             view,

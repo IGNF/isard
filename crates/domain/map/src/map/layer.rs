@@ -3,7 +3,7 @@
 //! draws the lists they give. Every method has a default, so that a layer says only what it does.
 //!
 //! A frame asks a layer three things, in this order: its update (`update`: what the view needs loaded, its buffers
-//! written, its draws listed), its lists (`dispatches`, `stages`, `list`), and after the frame what it may let go
+//! written, its draws listed), its lists (`dispatches`, `lists`), and after the frame what it may let go
 //! (`held`, `unloadable`, `unload`: the map's memory budget, `update::keep_to_budget`).
 
 use super::update::FrameLoading;
@@ -13,12 +13,33 @@ use crate::ground::kept::KeptAltitudes;
 use glam::DVec2;
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
 use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid};
-use isard_graphic_engine::renderer::draw::{DrawList, Resources};
-use isard_graphic_engine::renderer::frame::LayerFrame;
+use isard_graphic_engine::renderer::frame::{LayerFrame, Scene};
+use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::overlay::DrapeStyle;
 use isard_graphic_engine::renderer::picking::Nodes;
 use isard_graphic_engine::streaming::budgets::Unloadable;
 use std::any::Any;
+
+/// The scene of a frame seen from the map's camera, which the layers write their lists into (`Layer::lists`)
+pub type FrameScene<'a> = Scene<'a, View>;
+
+/// Writes into `scene.layers` the list `layer` draws in the frame, without its lists off the frame (the last one
+/// `Layer::lists` writes); whether it has one. What a picking pass and a probe draw: the layers as the frame drew them
+pub fn write_frame_list<'a, L: Layer + ?Sized>(layer: &'a L, scene: &mut FrameScene<'a>, layering: Layering) -> bool {
+    let before = scene.layers.len();
+
+    layer.lists(scene, layering);
+
+    if scene.layers.len() == before {
+        return false;
+    }
+
+    let own = scene.layers.swap_remove(scene.layers.len() - 1);
+
+    scene.layers.truncate(before);
+    scene.layers.push(own);
+    true
+}
 
 /// A layer of the map
 pub trait Layer {
@@ -35,15 +56,10 @@ pub trait Layer {
         None
     }
 
-    /// Its lists drawn off the frame before its own (a network's heat map), each with what its handles name
-    fn stages(&self) -> Vec<(&DrawList, &dyn Resources)> {
-        Vec::new()
-    }
-
-    /// Its list of the frame (`update`'s) and what its handles name; none for a layer its host draws itself
-    fn list(&self) -> Option<(&DrawList, &dyn Resources)> {
-        None
-    }
+    /// Writes its lists into the frame's `scene`, each laid as `layering` says: into `scene.layers` its lists drawn
+    /// off the frame (a network's heat map), then, last, its list of the frame (`update`'s). Nothing for a layer its
+    /// host draws itself
+    fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
 
     /// The layer `id` was removed: what this one held of it let go (a link to it: buildings colored by a network)
     fn forget(&mut self, _id: u32) {}
@@ -208,12 +224,8 @@ impl<T: Layer + ?Sized> Layer for Box<T> {
         (**self).dispatches()
     }
 
-    fn stages(&self) -> Vec<(&DrawList, &dyn Resources)> {
-        (**self).stages()
-    }
-
-    fn list(&self) -> Option<(&DrawList, &dyn Resources)> {
-        (**self).list()
+    fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
+        (**self).lists(scene, layering);
     }
 
     fn forget(&mut self, id: u32) {

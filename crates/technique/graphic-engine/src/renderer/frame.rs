@@ -272,6 +272,25 @@ pub struct Scene<'a, View> {
     pub analyses: SceneAnalyses<'a, View>,
 }
 
+impl<'a, View> Scene<'a, View> {
+    /// A scene seen from `view` with nothing in it yet: no list, no copy of the world, nothing cut
+    #[must_use]
+    pub fn of(view: &'a View) -> Self {
+        Self {
+            view,
+            backdrop: None,
+            layers: Vec::new(),
+            copies: &[],
+            ground: Vec::new(),
+            shadows: None,
+            depth_copy: None,
+            clip: NO_CLIP,
+            images: SceneImages::default(),
+            analyses: SceneAnalyses::default(),
+        }
+    }
+}
+
 /// What the analyses of the scene draw in a frame (a viewshed, the lines of sight). Before the frame
 /// (`Id::ViewshedDepths`), for each observer in turn: the solid scene's depth drawn from each face of its cube, as a
 /// projector's is, then its comparison off the frame (`viewshed::Viewshed`). Over the frame once its layers are drawn

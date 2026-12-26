@@ -965,7 +965,7 @@ fn ground_under(
 fn pages_lists<'a>(ground: &'a Ground, index: usize, layer: &'a VectorLayer) -> Vec<(&'a DrawList, &'a dyn Resources)> {
     let mut lists = ground.compositions(index);
 
-    lists.extend(layer.stages().into_iter().map(|stage| (stage, layer as &dyn Resources)));
+    lists.extend(layer.stages().map(|stage| (stage, layer as &dyn Resources)));
 
     lists
 }
@@ -1178,7 +1178,6 @@ fn vector_lines_over_relief() {
     lists.extend(
         layer
             .stages()
-            .into_iter()
             .map(|stage| (stage, &layer as &dyn Resources)),
     );
     lists.push((&list, &ground));
