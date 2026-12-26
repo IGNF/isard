@@ -102,9 +102,9 @@ describe("a vector basemap's labels", () => {
 
     // With its style, or after it
     const [name, args] =
-      engine.calls.findLast(
-        ([name, args]) => name === 'setVectorTileLabelStyle' || (name === 'setVectorTileLayer' && args[6]),
-      ) ?? [];
+      engine.calls
+        .filter(([name, args]) => name === 'setVectorTileLabelStyle' || (name === 'setVectorTileLayer' && args[6]))
+        .at(-1) ?? [];
 
     return {
       asked: [...new Set(asked)].sort(),

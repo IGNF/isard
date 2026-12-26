@@ -20,7 +20,7 @@ fn the_labels_style_is_the_page_s() {
     let fixture = fixture();
     let cases = fixture.get("labels").and_then(Json::as_array).unwrap();
 
-    assert!(!cases.is_empty());
+    assert_eq!(cases.len(), 7);
     for case in cases {
         let name = case.get("name").and_then(Json::as_str).unwrap();
         let expected = case.get("labels").unwrap();

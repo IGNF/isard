@@ -49,14 +49,14 @@ impl VectorTileSource {
     }
 
     /// Tile `z/x/y` as a node (`isard_map::ground::pyramid::tile_node`), refined past `REFINE_PIXELS`
-    fn node(self, z: u8, x: u32, y: u32) -> Node {
+    fn node(z: u8, x: u32, y: u32) -> Node {
         tile_node((z, x, y), REFINE_PIXELS, true)
     }
 }
 
 impl Source for VectorTileSource {
     fn roots(&self, out: &mut Vec<Node>) {
-        out.push(self.node(0, 0, 0));
+        out.push(Self::node(0, 0, 0));
     }
 
     /// Its four children, north-west, north-east, south-west, south-east; none at the deepest level
@@ -68,7 +68,7 @@ impl Source for VectorTileSource {
         }
 
         for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-            out.push(self.node(z + 1, 2 * x + dx, 2 * y + dy));
+            out.push(Self::node(z + 1, 2 * x + dx, 2 * y + dy));
         }
     }
 }
