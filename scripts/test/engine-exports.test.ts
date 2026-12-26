@@ -22,13 +22,15 @@ const rustFiles = (folder: string): string[] =>
 
 const exportedNames = (): string[] => {
   const names = rustFiles(ENGINE_SOURCES).flatMap((file) =>
-    [...readFileSync(file, 'utf8').matchAll(/\bjs_name\s*=\s*"?([A-Za-z_$][\w$]*)"?/g)].map((match) => match[1]),
+    [...readFileSync(file, 'utf8').matchAll(/\bjs_name\s*=\s*"?([A-Za-z_$][\w$]*)"?/g)].flatMap(
+      (match) => match[1] ?? [],
+    ),
   );
 
   return [...new Set(names)].sort();
 };
 
-test("the engine exports the names the SDK calls, no more and no fewer", () => {
+test('the engine exports the names the SDK calls, no more and no fewer', () => {
   const names = exportedNames();
 
   if (process.env.ENGINE_EXPORTS === 'write') writeFileSync(FIXTURE, `${names.join('\n')}\n`);
