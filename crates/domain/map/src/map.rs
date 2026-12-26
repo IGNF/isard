@@ -57,7 +57,7 @@ pub struct Map<L: ?Sized, R> {
     /// (`start_uploads`), each still uploading one tile past it so that none stops loading
     pub uploads_until: f64,
     /// The map's time (ms since 1970, the page's clock) the model layers and the dated features of 3D Tiles stand at
-    /// (`set_map_time`)
+    /// (`LayeredMap::set_time`)
     pub time: f64,
     /// The GPU memory its tiles and pools may hold (bytes, `setMemoryBudget`)
     pub memory_budget: usize,
