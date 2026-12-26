@@ -1,5 +1,5 @@
 /** The page's pool of task workers (src/decoding/task-pool.ts): where a task goes, what follows its replies */
-import { afterAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -174,7 +174,7 @@ describe('workers', () => {
     const again = row.map(start);
 
     [0, 1, 2, 3].forEach((w) => {
-      expect(worker(w).started()).toEqual([first[w], first[w + 4], again[w], again[w + 4]]);
+      expect(worker(w).started()).toEqual([first, again].flatMap((ids) => ids.filter((_, x) => x % 4 === w)));
     });
   });
 
@@ -196,17 +196,63 @@ describe('workers', () => {
 });
 
 describe('workers started ahead', () => {
-  test('start at once and load the vector tiles module, after they are told where the modules are', () => {
+  /** The smallest WebAssembly module: its magic number and version, nothing in it */
+  const emptyModule = Uint8Array.of(0, 0x61, 0x73, 0x6d, 1, 0, 0, 0);
+  const told = (w: FakeWorker) => w.got('vectorTilesModule').map((m) => m.module);
+  const answers = (response: () => Response) => {
+    const download = spyOn(globalThis, 'fetch').mockImplementation((async () => response()) as unknown as typeof fetch);
+
+    return { download, settled: () => new Promise((resolve) => setTimeout(resolve, 5)) };
+  };
+
+  afterEach(() => {
+    mock.restore();
+  });
+
+  test('start at once; the vector tiles module, downloaded and compiled once by the page, is given to all of them', async () => {
+    const { download, settled } = answers(() => new Response(emptyModule));
     const tasks = pool(2);
 
     tasks.loadVectorTilesAhead();
+    tasks.loadVectorTilesAhead();
     expect(FakeWorker.all).toHaveLength(2);
     FakeWorker.all.forEach((w) => {
-      expect(w.messages.map((m) => m.type)).toEqual(['modules', 'loadVectorTiles']);
+      expect(w.messages.map((m) => m.type)).toEqual(['modules', 'vectorTilesModule']);
+      expect(told(w)).toEqual(['coming']);
     });
-    // The first task starts no other worker
+    await settled();
+    expect(download).toHaveBeenCalledTimes(1);
+
+    const [, module] = told(worker(0));
+
+    expect(module).toBeInstanceOf(WebAssembly.Module);
+    expect(told(worker(1))[1]).toBe(module);
+  });
+
+  test('a worker started in the place of a lost one is given the module too', async () => {
+    const { download, settled } = answers(() => new Response(emptyModule));
+    const tasks = pool(1);
+
+    tasks.loadVectorTilesAhead();
+    await settled();
+    worker(0).reply({ type: 'started' });
     tasks.start({ task: 'tiles3d', input: input() }, nobody);
-    expect(FakeWorker.all).toHaveLength(2);
+    worker(0).crash();
+    tasks.start({ task: 'tiles3d', input: input() }, nobody);
+    expect(told(worker(1))).toEqual(told(worker(0)).slice(1));
+    expect(download).toHaveBeenCalledTimes(1);
+  });
+
+  test('a module the page cannot have is left to each worker', async () => {
+    const { settled } = answers(() => new Response(null, { status: 404 }));
+    const tasks = pool(2);
+
+    tasks.loadVectorTilesAhead();
+    await settled();
+    expect(FakeWorker.all.map(told)).toEqual([
+      ['coming', 'failed'],
+      ['coming', 'failed'],
+    ]);
   });
 
   test('nothing is loaded ahead in the page, nor once every worker failed', () => {
@@ -221,7 +267,7 @@ describe('workers started ahead', () => {
     worker(0).crash();
     tasks.loadVectorTilesAhead();
     expect(FakeWorker.all).toHaveLength(1);
-    expect(worker(0).got('loadVectorTiles')).toEqual([]);
+    expect(worker(0).got('vectorTilesModule')).toEqual([]);
   });
 });
 

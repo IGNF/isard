@@ -147,6 +147,10 @@ export type TaskAsked =
 /** A task's name: the engine's (`setTasks`) and those the page starts itself */
 export type TaskName = TaskAsked['task'];
 
+/** A module the page compiles for its workers: on its way (`'coming'`: the tasks that need it wait for it), compiled, or
+ * not to be had from the page (`'failed'`: each worker loads its own) */
+export type SharedModule = WebAssembly.Module | 'coming' | 'failed';
+
 export type TaskRequest =
   /** Where the modules are, the compressed texture formats the GPU reads, and the bytes of source tiles this worker
    * keeps for its vector tiles' tasks (`keptShare`): once, before any task */
@@ -157,8 +161,8 @@ export type TaskRequest =
    * layer whose tasks share it, when each layer has its own (a vector layer's style); a null state: that layer is
    * gone, its state forgotten */
   | { type: 'broadcast'; task: TaskName; key?: number; version: number; state: Uint8Array<ArrayBuffer> | null }
-  /** The vector tiles module loaded now, ahead of the first task that needs it (`TaskPool.loadVectorTilesAhead`) */
-  | { type: 'loadVectorTiles' }
+  /** The vector tiles module, compiled once in the page for every worker (`TaskPool.loadVectorTilesAhead`) */
+  | { type: 'vectorTilesModule'; module: SharedModule }
   | TaskStart
   /** Task `id` is no longer wanted: aborted, answered as an error with `aborted` */
   | { type: 'cancel'; id: number }

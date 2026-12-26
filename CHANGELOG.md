@@ -1067,6 +1067,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `imagery` is `isard_layers::imagery::layer`, `symbols` is `isard_layers::labels::placing` (the map's symbol layers given
   as a list), `flows` is `isard_layers::fields::step`, `viewshed` is `isard_analysis::visibility::viewshed::drawn`,
   `sights` is `isard_analysis::visibility::sight::drawn` and `probe` is `isard_analysis::visibility::probe`.
+- The vector tiles module is downloaded and compiled once, by the page, then given to its workers, instead of once by
+  each of them: the first tiles of a map come sooner on a slow network.
 
 ### Added
 

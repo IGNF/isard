@@ -7,7 +7,8 @@
  * API - Features) gathered here into one collection (`featureCollection`).
  */
 
-import { compileModule, servicesUrl } from '../engine-loader.ts';
+import { servicesUrl } from '../engine-loader.ts';
+import { compileModule } from '../util/compile.ts';
 import { httpError, request } from '../util/fetch.ts';
 import type { Feature, FeatureCollection, Properties } from '../util/geojson.ts';
 import type * as Services from '../wasm/isard_services.js';
