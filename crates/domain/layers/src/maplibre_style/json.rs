@@ -57,6 +57,18 @@ impl Json {
         }
     }
 
+    /// Sets its value at `key` (in its place, or added last); nothing if it is not an object
+    pub fn set(&mut self, key: &str, value: Json) {
+        let Json::Object(entries) = self else {
+            return;
+        };
+
+        match entries.iter_mut().find(|(k, _)| k == key) {
+            Some((_, v)) => *v = value,
+            None => entries.push((key.to_owned(), value)),
+        }
+    }
+
     /// Its text, if it is one
     #[must_use]
     pub fn as_str(&self) -> Option<&str> {

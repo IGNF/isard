@@ -1173,6 +1173,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   Metal too, `--fly` and touch gestures through wgpu. A layer that cannot be opened stops the application on both.
   Escape quits on Metal too, and its window is named "isard". On both a frame is drawn only when something asks for it
   (a tile arrived, a gesture, a delay over), where Metal drew at every refresh while the map loaded.
+- What a vector basemap draws of its style is worked out by the engine, the same for the page and the native
+  application (`isard_layers::vector_tiles::layer`: `drawn_layers`, `labels_of_style`; `maplibre_style::load`,
+  `maplibre_style::sprites`): the style layers of `vectors()`, the style of `labels()`, the flat buildings of the map's
+  basemap, the sprites loaded. The page only runs the application's functions (`layers`, `streets`) and decodes the
+  sprites' sheets. `loadVectorStyle` gives the engine's style (`LoadedVectorStyle`), which `Engine.addSprites` takes in
+  place of `addSprite`; `new VectorTiles` no longer takes the function that loaded its style, meant for the SDK's tests.
 
 ### Added
 
@@ -1975,6 +1981,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `addMilitarySymbols` and its `setData` threw when the `sidc` expression gave no value for one feature, or a number:
   a feature without a value now has no symbol and the others are drawn, a number is read as its text. The provider is
   not asked for an empty code.
+- The sprites of a style of which one failed to load, loaded again by a later layer of the same `VectorTiles`: its images
+  are given to the map too. Its labels named them, but their icons stayed missing.
+- Natively, a style's sprites are loaded as on the page: only for labels that show icons, the plain files asked at once,
+  without retries first, when a server has not the `@2x` ones.
 
 ### Removed
 

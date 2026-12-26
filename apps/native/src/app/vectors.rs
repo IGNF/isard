@@ -19,7 +19,7 @@ use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::load::{LoadedStyle, NoArchives, StyleInput, load_style};
 use isard_layers::maplibre_style::sprites::{Sheet, Sprite, load_sprites};
 use isard_layers::vector_tiles::known_styles::basemap_style;
-use isard_layers::vector_tiles::layer::VectorTileLayer;
+use isard_layers::vector_tiles::layer::{VectorTileLayer, shows_icons};
 use isard_layers::vector_tiles::source::VectorTileSource;
 use isard_layers::vector_tiles::task::{TaskStyle, download_and_run};
 use isard_system::Tasks;
@@ -181,15 +181,20 @@ impl VectorLayer {
         }
     }
 
-    /// Loads the sprites of `style` on a thread (none for a style that could not be loaded), the `@2x` ones on a
-    /// `high_density` screen, then wakes the window's thread
+    /// Loads the sprites of `style` on a thread (none for a style that could not be loaded, or whose labels show no
+    /// icon), the `@2x` ones on a `high_density` screen, then wakes the window's thread
     fn load_style_sprites(&self, style: Option<&LoadedStyle>, high_density: bool) {
-        let sprite = style.and_then(|loaded| loaded.style.get("sprite")).cloned();
+        let sprite = style
+            .filter(|loaded| shows_icons(loaded))
+            .and_then(|loaded| loaded.style.get("sprite"))
+            .cloned();
         let (http, wake) = self.network.clone();
         let sprites = self.sprites.clone();
         let load = move || {
             let found = match sprite {
-                Some(sprite) => block_on(load_sprites((&*http, &Thread), &sprite, high_density, decode_sheet)),
+                Some(sprite) => block_on(load_sprites(&*http, &sprite, high_density, async |png: Vec<u8>| {
+                    decode_sheet(&png)
+                })),
                 None => Vec::new(),
             };
 
@@ -207,7 +212,7 @@ impl VectorLayer {
     /// The style layers its options keep given to the map with its threads, its tiles streamed (as
     /// the page's layer: its tasks, its style, then its loading)
     fn set_style(&mut self, map: &mut NativeMap<impl NativeBackend>, loaded: &LoadedStyle) -> Result<(), String> {
-        let layer = VectorTileLayer::of_style(loaded, self.options.layers, self.options.roofs)?;
+        let layer = VectorTileLayer::of_style(loaded, |_, layer| (self.options.layers)(layer), self.options.roofs);
         let source = VectorTileSource::new(loaded.max_zoom);
         let (vector_tiles, layers) = map.vector_tiles();
 
@@ -231,12 +236,11 @@ impl VectorLayer {
         let sprite_prefix = format!("{}/", self.id);
 
         for sprite in sprites {
-            map.sprites()
-                .add(&sprite_prefix, &sprite.id, &sprite.index, sprite.sheet.clone());
+            map.sprites().add(&sprite_prefix, sprite);
         }
 
         let (vector_tiles, layers) = map.vector_tiles();
-        let labels = VectorTileLayer::labels_of_style(loaded, |_| true, sprites, true);
+        let labels = VectorTileLayer::labels_of_style(loaded, |_, _| true, sprites, true);
 
         vector_tiles.set_label_style(layers, self.id, &labels);
         vector_tiles.set_labels(self.id, symbols, &sprite_prefix);

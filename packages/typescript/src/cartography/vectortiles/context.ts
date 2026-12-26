@@ -6,10 +6,9 @@
 import type { TaskAsked, TaskResult } from '../../decoding/tasks.ts';
 import type { Layer } from '../../layers/layers.ts';
 import type { GeoMap } from '../../map.ts';
-import type { Style, StyleLayer } from '../../style/style.ts';
-import type { LoadedSprite } from '../icons.ts';
+import type { StyleLayer } from '../../style/style.ts';
 import type { TileRequests } from './requests.ts';
-import type { LoadedStyle } from './style.ts';
+import type { EngineStyle } from './style.ts';
 
 /** The style layers things are placed on and their source, as the workers were told them under `key` */
 export interface PlacementLayers {
@@ -20,8 +19,9 @@ export interface PlacementLayers {
 
 export interface VectorTilesContext {
   readonly map: GeoMap;
-  /** The style once loaded, with its source resolved */
-  readonly ready: Promise<LoadedStyle>;
+  /** The style once loaded, with its source resolved. Its `engineStyle` is freed once `destroyed`: checked before each
+   * use */
+  readonly ready: Promise<EngineStyle>;
   /** Its layers, removed with it: a layer made is added to them */
   readonly layers: Layer[];
   /** Called when it is destroyed: a layer adds what stops it (its listeners, its timers) */
@@ -40,10 +40,8 @@ export interface VectorTilesContext {
   runTileTask(asked: TaskAsked, signal: AbortSignal, affinity: bigint | undefined): Promise<TaskResult>;
   /** Tells the workers the style layers `select` keeps and their source, for the tasks placing things on them */
   broadcastPlacementLayers(select: (layer: StyleLayer) => boolean): Promise<PlacementLayers>;
-  /** The style's sprites, kept once all of them came */
-  loadSprites(sprite: Style['sprite']): Promise<LoadedSprite[]>;
-  /** The style's sprites given to the map's icons (under `iconPrefix`), once: the engine cuts the labels' icons and
-   * the fills' patterns from them */
+  /** The style's sprites loaded and given to the map's icons (under `iconPrefix`), once: the engine cuts the labels'
+   * icons and the fills' patterns from them */
   addSprites(): Promise<void>;
   /** Makes a layer's tiles follow the view, its `requests` aborted when it is destroyed or the layer removed */
   followView(layer: Layer, update: () => Promise<unknown>, requests: TileRequests, moving: () => unknown): void;

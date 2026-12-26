@@ -1,7 +1,8 @@
 /**
  * From a vector basemap's style to its layers: the style layers `vectors()` draws, the style of its labels and the
- * sprites loaded for them, against `tests/fixtures/style-layers.json`. The fixture was recorded from the page, which
- * works them out in TypeScript, for the engine's own (`VectorTileLayer::of_style`, `labels_of_style`) to replace it.
+ * sprites loaded for them, against `tests/fixtures/style-layers.json`. The fixture was recorded when the page worked them
+ * out in TypeScript; the engine does now (`isard_layers::vector_tiles::layer`: `drawn_layers`, `labels_of_style`), which
+ * `crates/domain/layers/tests/style_layers.rs` holds to the same cases.
  *
  *   ISARD_RECORD_STYLE_LAYERS=1 bun test test/cartography/vectortiles/style-layers.test.ts    records it again
  */

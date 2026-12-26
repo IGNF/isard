@@ -9,6 +9,7 @@ use super::source::source_tile;
 use super::task::{TaskStyle, VectorTileTask};
 use crate::city::RoofMode;
 use crate::labels::glyphs::GLYPHS_URL;
+use crate::maplibre_style::Drawn;
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::load::LoadedStyle;
 use crate::maplibre_style::sprites::{Sprite, sprites_json};
@@ -93,29 +94,23 @@ impl VectorTileLayer {
         Ok(layer)
     }
 
-    /// The style of a layer drawing the style layers of `loaded` that `keep` keeps (as the SDK's `vectors({ layers })`),
-    /// its streets glowing at night, its tiles cut from the style's vector source, their roofs made as `roofs` says
-    ///
-    /// # Errors
-    ///
-    /// A style layer kept is not drawn as vectors
-    pub fn of_style(loaded: &LoadedStyle, keep: impl Fn(&Json) -> bool, roofs: RoofMode) -> Result<Self, String> {
-        let layers: Vec<String> = loaded
-            .style
-            .get("layers")
-            .and_then(Json::as_array)
+    /// The style of a layer drawing the style layers of `loaded` that `keep` keeps (`drawn_layers`), its streets
+    /// glowing at night, its tiles cut from the style's vector source, their roofs made as `roofs` says
+    #[must_use]
+    pub fn of_style(loaded: &LoadedStyle, keep: impl Fn(usize, &Json) -> bool, roofs: RoofMode) -> Self {
+        let layers = drawn_layers(loaded, keep, &[])
             .into_iter()
-            .flatten()
-            .filter(|layer| keep(layer))
-            .map(Json::to_string)
+            .map(|(_, layer)| layer.clone())
             .collect();
 
-        Self::new(
-            &format!("[{}]", layers.join(",")),
-            &[],
-            (&loaded.tiles, loaded.max_zoom),
+        Self {
+            layers,
+            lit: Vec::new(),
+            tiles: loaded.tiles.clone(),
+            max_zoom: loaded.max_zoom,
             roofs,
-        )
+            labels: None,
+        }
     }
 
     /// The layer with its tiles' labels: `labels`, a JSON object of the style's `symbol` and `fill-extrusion` layers
@@ -131,29 +126,29 @@ impl VectorTileLayer {
         }
     }
 
-    /// The labels, as `with_labels` takes them, of `loaded`'s `symbol` layers that `keep` keeps, from its glyphs
-    /// (`GLYPHS_URL` without) and its `sprites` as the host loaded them (`maplibre_style::sprites::load_sprites`), a label in a building on its
+    /// The labels, as `with_labels` takes them, of `loaded`'s `symbol` layers that `keep` keeps (given each layer's
+    /// place in the style), from its glyphs (`GLYPHS_URL` without) and, if one of them shows an icon (`shows_icons`),
+    /// its `sprites` as the host loaded them (`maplibre_style::sprites::load_sprites`), a label in a building on its
     /// roof when `roofs`
     #[must_use]
     pub fn labels_of_style(
         loaded: &LoadedStyle,
-        keep: impl Fn(&Json) -> bool,
+        keep: impl Fn(usize, &Json) -> bool,
         sprites: &[Sprite],
         roofs: bool,
     ) -> String {
         let layers: Vec<String> = loaded
-            .style
-            .get("layers")
-            .and_then(Json::as_array)
-            .into_iter()
-            .flatten()
-            .filter(|layer| match layer.get("type").and_then(Json::as_str) {
-                Some("symbol") => keep(layer),
+            .layers()
+            .iter()
+            .enumerate()
+            .filter(|(place, layer)| match layer.get("type").and_then(Json::as_str) {
+                Some("symbol") => keep(*place, layer),
                 Some("fill-extrusion") => true,
                 _ => false,
             })
-            .map(Json::to_string)
+            .map(|(_, layer)| layer.to_string())
             .collect();
+        let sprites = if shows_icons(loaded) { sprites } else { &[] };
         let glyphs = match loaded.style.get("glyphs") {
             None | Some(Json::Null) => Json::String(GLYPHS_URL.to_owned()),
             Some(url) => url.clone(),
@@ -226,6 +221,50 @@ impl VectorTileLayer {
             _ => Restyle::Styles,
         })
     }
+}
+
+/// The style layers a vector layer draws, each with its place in the style's `layers` followed by `extra`: those of
+/// `loaded` that `keep` keeps (given their place), then the application's own (`extra`, the SDK's `extraLayers`). Those
+/// not drawn as vectors (symbols, rasters) are left out
+pub fn drawn_layers<'a>(
+    loaded: &'a LoadedStyle,
+    keep: impl Fn(usize, &Json) -> bool,
+    extra: &'a [Json],
+) -> Vec<(usize, &'a Json)> {
+    let of_style = loaded.layers();
+    let kept = of_style.iter().enumerate().filter(|(place, layer)| keep(*place, layer));
+    let added = extra.iter().enumerate().map(|(i, layer)| (of_style.len() + i, layer));
+
+    kept.chain(added)
+        .filter(|(_, layer)| layer.get("type").and_then(Json::as_str).and_then(Drawn::of).is_some())
+        .collect()
+}
+
+/// The paint properties of the patterns a vector layer draws, whose images come from the style's sprites
+const PATTERNS: [&str; 4] = [
+    "fill-pattern",
+    "background-pattern",
+    "line-pattern",
+    "fill-extrusion-pattern",
+];
+
+/// Whether style layer `layer` is drawn with a pattern: its tiles then need the style's sprites
+#[must_use]
+pub fn has_pattern(layer: &Json) -> bool {
+    layer
+        .get("paint")
+        .is_some_and(|paint| PATTERNS.iter().any(|name| paint.get(name).is_some()))
+}
+
+/// Whether a symbol layer of `loaded` shows an icon: its labels then need the style's sprites
+#[must_use]
+pub fn shows_icons(loaded: &LoadedStyle) -> bool {
+    loaded.layers().iter().any(|layer| {
+        layer.get("type").and_then(Json::as_str) == Some("symbol")
+            && layer
+                .get("layout")
+                .is_some_and(|layout| layout.get("icon-image").is_some())
+    })
 }
 
 /// Where a vector tile layer's tiles are prepared, the style they are prepared under, and the tiles to prepare again
@@ -478,17 +517,14 @@ impl VectorTileTasks {
 
 /// `object` with `key` set to `value` (in its place, or added last); not an object: an object of that key alone
 fn with(object: &Json, key: &str, value: Json) -> Json {
-    let mut entries = match object {
-        Json::Object(entries) => entries.clone(),
-        _ => Vec::new(),
+    let mut changed = match object {
+        Json::Object(_) => object.clone(),
+        _ => Json::Object(Vec::new()),
     };
 
-    match entries.iter_mut().find(|(k, _)| k == key) {
-        Some((_, v)) => *v = value,
-        None => entries.push((key.to_owned(), value)),
-    }
+    changed.set(key, value);
 
-    Json::Object(entries)
+    changed
 }
 
 /// `object` without `key`
@@ -575,8 +611,8 @@ mod tests {
             max_zoom: 14,
             rasters: Vec::new(),
         };
-        let raised = |layer: &Json| layer.get("type").and_then(Json::as_str) == Some("fill-extrusion");
-        let buildings = VectorTileLayer::of_style(&loaded, raised, RoofMode::Data).expect("a layer");
+        let raised = |_: usize, layer: &Json| layer.get("type").and_then(Json::as_str) == Some("fill-extrusion");
+        let buildings = VectorTileLayer::of_style(&loaded, raised, RoofMode::Data);
 
         assert_eq!(buildings.layers.len(), 2);
     }

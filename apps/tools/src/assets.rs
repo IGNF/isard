@@ -94,7 +94,7 @@ fn style_fonts(style: &Value) -> Vec<String> {
     fonts
 }
 
-/// A sprite's file of `extension` at `ratio` (`…@2x.png`), its query kept after it (TS `spriteFile`)
+/// A sprite's file of `extension` at `ratio` (`…@2x.png`), its query kept after it (`isard_layers::maplibre_style::sprites::sprite_file`)
 fn sprite_file(url: &str, extension: &str, ratio: u32) -> String {
     let suffix = format!("{}.{extension}", if ratio > 1 { "@2x" } else { "" });
 

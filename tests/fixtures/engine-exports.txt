@@ -19,7 +19,7 @@ Engine.addPointCloud
 Engine.addRaster
 Engine.addSceneImage
 Engine.addShaderLayer
-Engine.addSprite
+Engine.addSprites
 Engine.addStreetWind
 Engine.addSymbols
 Engine.addTiles3d
@@ -246,6 +246,12 @@ FollowAsks.unload
 FollowAsks.urls
 FollowAsks.wake
 LabelAtlases
+LoadedVectorStyle
+LoadedVectorStyle.drawnLayers
+LoadedVectorStyle.labels
+LoadedVectorStyle.loadSprites
+LoadedVectorStyle.read
+LoadedVectorStyle.showsIcons
 StyleRasters
 StyleRasters.constructor
 StyleRasters.opacities
