@@ -191,3 +191,83 @@ fn a_property_a_feature_does_not_have_gives_the_style_s_default() {
         );
     }
 }
+
+/// The defaults of a style of the public API (`#[api(default = "…")]`) for the fields given, read in its declaration:
+/// each field's name in the style's JSON and its value, None for `undefined`
+fn declared(source: &str, style: &str, fields: &[&str]) -> serde_json::Map<String, Json> {
+    let (_, style) = source.split_once(&format!("pub struct {style} {{")).expect("its style");
+    let (style, _) = style.split_once("\n}").expect("the style's end");
+
+    fields
+        .iter()
+        .map(|field| {
+            let (before, _) = style.split_once(&format!("pub {field}:")).expect("its field");
+            let (_, default) = before.rsplit_once("default = \"").expect("its default");
+            let (default, _) = default.split_once("\")]").expect("the default's end");
+            let value = match default {
+                "undefined" => Json::Null,
+                text => serde_json::from_str(&text.replace('\'', "\"")).expect("a value"),
+            };
+            let name = match *field {
+                "stroke_color" => "strokeColor",
+                "stroke_width" => "strokeWidth",
+                "outline_color" => "outlineColor",
+                "outline_width" => "outlineWidth",
+                name => name,
+            };
+
+            (name.to_owned(), value)
+        })
+        .collect()
+}
+
+#[test]
+fn a_feature_without_a_value_takes_the_defaults_the_public_api_declares() {
+    let features = include_str!("../src/feature_layers/api.rs");
+    let extrusions = include_str!("../src/city/extrusion/api.rs");
+    let volumes = include_str!("../src/city/volumes/api.rs");
+    let kinds: [(&str, &str, &str, &[&str]); 5] = [
+        ("lines", features, "LineStyle", &["color", "width"]),
+        (
+            "circles",
+            features,
+            "CircleStyle",
+            &["color", "radius", "stroke_color", "stroke_width"],
+        ),
+        ("fills", features, "FillStyle", &["color"]),
+        ("extrusions", extrusions, "ExtrusionStyle", &["color", "height", "base"]),
+        (
+            "volumes",
+            volumes,
+            "VolumeStyle",
+            &["color", "outline_color", "outline_width"],
+        ),
+    ];
+    let floats = |kind: &str, style: &Json| {
+        let mut features = StyledFeatures::new(1);
+
+        features.set_properties("[{}]").expect("properties");
+        features
+            .set_style(FeatureStyle::parse(kind, &style.to_string()).expect("a style"), 0.0)
+            .0
+            .to_vec()
+    };
+
+    for (kind, source, style, fields) in kinds {
+        let defaults = declared(source, style, fields);
+        let each = |value: Json| Json::Object(defaults.keys().map(|name| (name.clone(), value.clone())).collect());
+        let expected = floats(kind, &Json::Object(defaults.clone()));
+
+        assert_eq!(
+            floats(kind, &each(serde_json::json!(["get", "nope"]))),
+            expected,
+            "{kind}: an expression"
+        );
+        assert_eq!(
+            floats(kind, &each(serde_json::json!({ "values": [null] }))),
+            expected,
+            "{kind}: a function"
+        );
+        assert_eq!(floats(kind, &serde_json::json!({})), expected, "{kind}: nothing given");
+    }
+}

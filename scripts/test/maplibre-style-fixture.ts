@@ -483,6 +483,7 @@ const EXPRESSIONS: [string, string, Json, number?, Properties?][] = [
     ['interpolate', ['linear'], ['zoom'], 10, 1, 14, ['get', 'nope']],
     11,
   ],
+  ['step of what is not a number', 'number', ['step', ['sqrt', -1], 1, 5, 2]],
   ['step of a missing property', 'number', ['step', ['get', 'nope'], 1, 5, 2]],
   ['rgb of a missing property', 'color', ['rgb', ['get', 'nope'], 0, 0]],
   ['upcase of a missing property', 'string', ['upcase', ['get', 'nope']]],

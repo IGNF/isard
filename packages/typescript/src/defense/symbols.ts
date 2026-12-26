@@ -46,7 +46,8 @@ export const militaryIcons = <P>(
       );
       const symbols = JSON.stringify(
         features.map((f, i) => ({
-          sidc: values.of(options.sidc, i),
+          // An expression may give no value (a property the feature does not have), or a number
+          sidc: String(values.of(options.sidc, i) ?? ''),
           fields: JSON.stringify(options.symbol?.(f.properties, i) ?? {}),
         })),
       );

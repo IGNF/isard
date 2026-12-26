@@ -128,7 +128,7 @@ pub enum Binding<T> {
     /// A MapLibre expression of the feature's properties (`["get", "color"]`), evaluated once per feature, and the
     /// style's default, for a feature it has no value for (a property it does not have)
     Expression(Expression, T),
-    /// What the application's function gave for each feature, in their order
+    /// What the application's function gave for each feature, in their order, the style's default where it gave nothing
     PerFeature(Vec<T>),
 }
 
@@ -143,11 +143,14 @@ pub trait StyleValue: Copy {
 /// Black: a color that is not one, as CSS colors the former style read
 const BLACK: Rgba = [0.0, 0.0, 0.0, 1.0];
 
+/// A CSS color as the feature tables hold it; black for a text that is not one
+fn css(color: &str) -> Rgba {
+    parse_css_color(color).map_or(BLACK, |c| c.0.map(|v| v as f32))
+}
+
 impl StyleValue for Rgba {
     fn of_json(json: &Json) -> Self {
-        json.as_str()
-            .and_then(parse_css_color)
-            .map_or(BLACK, |c| c.0.map(|v| v as f32))
+        json.as_str().map_or(BLACK, css)
     }
 
     fn of_value(value: &Value) -> Self {
@@ -203,13 +206,22 @@ fn per_feature(json: &Json) -> Option<&Vec<Json>> {
 }
 
 impl<T: StyleValue> Binding<T> {
-    /// From the style's JSON; `default` where the style has none, or where its expression has no value
+    /// From the style's JSON; `default` where the style has none, or where its expression or the application's function
+    /// has no value
     fn of(json: Option<&Json>, default: T, compiler: &mut Compiler) -> Self {
         match json {
             None | Some(Json::Null) => Self::Constant(default),
             Some(json) if is_expression(json) => Self::Expression(compiler.value(json), default),
             Some(json) => match per_feature(json) {
-                Some(values) => Self::PerFeature(values.iter().map(T::of_json).collect()),
+                Some(values) => Self::PerFeature(
+                    values
+                        .iter()
+                        .map(|value| match value {
+                            Json::Null => default,
+                            value => T::of_json(value),
+                        })
+                        .collect(),
+                ),
                 None => Self::Constant(T::of_json(json)),
             },
         }
@@ -284,8 +296,9 @@ pub enum Look {
 const NONE: Rgba = [0.0; 4];
 
 impl Look {
-    /// The values of the style of a layer of `kind` (`lines`, `circles`, `fills`, `volumes`, `extrusions`), their defaults those of
-    /// the public API
+    /// The values of the style of a layer of `kind` (`lines`, `circles`, `fills`, `volumes`, `extrusions`), their
+    /// defaults those the public API declares (`LineStyle`… in the `api.rs` files, which are not compiled: the test
+    /// `feature_layers_style` compares the two)
     fn of(kind: &str, style: &Json, compiler: &mut Compiler) -> Result<Self, String> {
         Ok(match kind {
             "lines" => Self::Line {
@@ -302,13 +315,13 @@ impl Look {
                 color: Binding::of(style.get("color"), BLACK, compiler),
             },
             "volumes" => Self::Volume {
-                color: Binding::of(style.get("color"), BLACK, compiler),
+                color: Binding::of(style.get("color"), css("#1c7ed6"), compiler),
                 outline_color: Binding::of(style.get("outlineColor"), None, compiler),
-                outline_width: Binding::of(style.get("outlineWidth"), Stops::constant(0.0), compiler),
+                outline_width: Binding::of(style.get("outlineWidth"), Stops::constant(1.5), compiler),
             },
             "extrusions" => Self::Extrusion {
-                color: Binding::of(style.get("color"), BLACK, compiler),
-                height: Binding::of(style.get("height"), Stops::constant(0.0), compiler),
+                color: Binding::of(style.get("color"), css("#e4e1dc"), compiler),
+                height: Binding::of(style.get("height"), Stops::constant(6.0), compiler),
                 base: Binding::of(style.get("base"), Stops::constant(0.0), compiler),
             },
             _ => return Err(format!("no feature layer of kind {kind}")),

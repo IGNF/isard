@@ -122,6 +122,10 @@ const KNOWN: &[(&str, &str)] = &[
         "isard leaves NaN out, MapLibre gives it (the default, then)",
     ),
     ("interpolate of what is not a number", "isard takes the last stop"),
+    (
+        "step of what is not a number",
+        "isard takes the first output, MapLibre raises an error (the default, then)",
+    ),
     ("step to a missing property, coalesced", UNTYPED),
     ("case to a missing property, coalesced", UNTYPED),
     ("image of a missing property, coalesced", UNTYPED),

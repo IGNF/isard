@@ -145,22 +145,27 @@ impl FeatureExpressions {
                 Value::Number(n) if n.is_finite() => numbers.push(n),
                 // No value (a property the feature does not have) leaves the others numbers
                 Value::Null | Value::Number(_) => numbers.push(f64::NAN),
-                // A text, a color, a list: all written as JSON, from the first
-                _ => return Values::Json(self.json(expression, count)),
+                // A text, a color, a list: all are written as JSON
+                value => return Values::Json(self.json(expression, &numbers, &value, count)),
             }
         }
 
         Values::Numbers(numbers)
     }
 
-    /// The values of an expression for the first `count` features, as a JSON list
-    fn json(&self, expression: &Expression, count: usize) -> String {
+    /// The values of an expression for the first `count` features, as a JSON list: the `numbers` of the first ones,
+    /// already evaluated (NaN for none), the `value` after them, which is not a number, and the rest, evaluated here
+    fn json(&self, expression: &Expression, numbers: &[f64], value: &Value, count: usize) -> String {
         let mut text = String::from("[");
 
-        for index in 0..count {
-            if index > 0 {
-                text.push(',');
-            }
+        for &number in numbers {
+            write_json(&mut text, &Value::Number(number));
+            text.push(',');
+        }
+        write_json(&mut text, value);
+
+        for index in numbers.len() + 1..count {
+            text.push(',');
             write_json(&mut text, &expression.evaluate(&context(&Feature { of: self, index })));
         }
         text.push(']');
@@ -290,6 +295,29 @@ mod tests {
         assert_eq!(numbers(&compiled.values(0, 3)), [None, Some(200.0), None]);
         assert_eq!(numbers(&compiled.values(1, 3)), [None, Some(2.0), None]);
         assert_eq!(compiled.values(2, 3), json(r#"["","2",""]"#));
+    }
+
+    #[test]
+    fn a_text_after_features_without_a_value_is_evaluated_once_a_feature() {
+        use std::cell::Cell;
+
+        thread_local! {
+            static WRITTEN: Cell<usize> = const { Cell::new(0) };
+        }
+
+        let expressions =
+            list(r#"[["case", ["has", "text"], ["number-format", ["get", "floor"], {}], ["get", "floor"]]]"#);
+        let mut compiled = FeatureExpressions::compile(&expressions, None, |number, format| {
+            WRITTEN.set(WRITTEN.get() + 1);
+
+            plain_number(number, format)
+        });
+
+        compiled.set_column("floor", Column::numbers(&[0.0, 1.5, 2.0, 3.0, 0.0], &[0, 4]));
+        compiled.set_column("text", Column::numbers(&[0.0, 0.0, 1.0, 1.0, 0.0], &[0, 1, 4]));
+
+        assert_eq!(compiled.values(0, 5), json(r#"[null,1.5,"2","3",null]"#));
+        assert_eq!(WRITTEN.get(), 2);
     }
 
     #[test]

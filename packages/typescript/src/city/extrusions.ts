@@ -270,11 +270,14 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
   private sendTile(engine: Engine, id: number, tile: Tile<P>): void {
     const g = tile.arrays ?? polygonGeometry(tile.features ?? []);
     const { roof, roofHeight } = this.style;
-    // Each feature's roof as the style names it, and its height; none: all flat
+    // Each feature's roof as the style names it, and its height, not a number where the style gives none (the engine
+    // makes it as its slopes do, where 0 would flatten it); none: all flat
     const flat = roof === 'flat';
     const values = styleValues(flat ? {} : { roof, roofHeight }, tile.properties);
     const roofs = flat ? [] : tile.properties.map((_, i) => values.of(roof, i) ?? 'flat');
-    const heights = flat ? new Float32Array() : Float32Array.from(tile.properties, (_, i) => values.of(roofHeight, i));
+    const heights = flat
+      ? new Float32Array()
+      : Float32Array.from(tile.properties, (_, i) => values.of(roofHeight, i) ?? Number.NaN);
 
     // A batch sent anew: the engine forgets its properties
     tile.propertiesSent = false;

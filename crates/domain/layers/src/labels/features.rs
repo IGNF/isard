@@ -167,8 +167,8 @@ fn style_of(label: &Json) -> Candidate {
         height: Some(number(label, "height", 0.0)),
         font,
         size: size(label, "size", 12.0),
-        color: color(label, "color"),
-        halo_color: color(label, "haloColor"),
+        color: color(label, "color", BLACK),
+        halo_color: color(label, "haloColor", WHITE),
         halo_width: number(label, "haloWidth", 0.0),
         anchor: text(label, "anchor", "center"),
         offset: pair(label, "offset"),
@@ -194,7 +194,7 @@ fn icon_of(icon: &Json) -> CandidateIcon {
             &[top, right, bottom, left] => [top, right, bottom, left],
             _ => [0.0; 4],
         },
-        color: color(icon, "color"),
+        color: color(icon, "color", BLACK),
         opacity: number(icon, "opacity", 1.0),
     }
 }
@@ -223,17 +223,23 @@ fn pair(json: &Json, key: &str) -> [f64; 2] {
     }
 }
 
-/// A CSS color, or its red, green, blue and alpha from 0 to 1; transparent if absent, black for what is not a color
-fn color(json: &Json, key: &str) -> Color {
-    let Some(value) = json.get(key) else {
-        return Color([0.0; 4]);
+const BLACK: Color = Color([0.0, 0.0, 0.0, 1.0]);
+const WHITE: Color = Color([1.0; 4]);
+
+/// A CSS color, or its red, green, blue and alpha from 0 to 1; transparent if absent, `fallback` for null (an
+/// expression without a value), black for what is not a color
+fn color(json: &Json, key: &str, fallback: Color) -> Color {
+    let value = match json.get(key) {
+        None => return Color([0.0; 4]),
+        Some(Json::Null) => return fallback,
+        Some(value) => value,
     };
     let known = match numbers(json, key).as_slice() {
         &[r, g, b, a] => Some(Color([r, g, b, a])),
         _ => value.as_str().and_then(parse_css_color),
     };
 
-    known.unwrap_or(Color([0.0, 0.0, 0.0, 1.0]))
+    known.unwrap_or(BLACK)
 }
 
 /// A number, or zoom stops (`[[zoom, value], …]`)
@@ -290,6 +296,16 @@ mod tests {
         let features = Json::parse(features).expect("JSON");
 
         label_features(&features, &Json::Object(Vec::new()), fonts, atlas)
+    }
+
+    #[test]
+    fn a_color_without_a_value_is_its_field_s_default() {
+        let label = Json::parse(r#"{"color": null, "haloColor": null, "icon": {"color": null}}"#).expect("JSON");
+        let candidate = style_of(&label);
+
+        assert_eq!(candidate.halo_color, WHITE);
+        assert_eq!(candidate.color, BLACK);
+        assert_eq!(candidate.icon.expect("an icon").color, BLACK);
     }
 
     #[test]
@@ -358,18 +374,19 @@ mod tests {
     const LABEL: usize = crate::labels::placement::LABEL_FLOATS;
 
     #[test]
-    fn a_color_is_css_or_its_numbers_black_for_anything_else_transparent_if_absent() {
+    fn a_color_is_css_or_its_numbers_its_default_for_null_black_for_anything_else_transparent_if_absent() {
         let label = Json::parse(
             r##"{"css": "#f00", "numbers": [1, 0, 0, 1], "text": "no color", "null": null, "number": 5, "boolean": true,
                  "three numbers": [1, 0, 0]}"##,
         )
         .expect("JSON");
 
-        assert_eq!(color(&label, "css"), color(&label, "numbers"));
-        for other in ["text", "null", "number", "boolean", "three numbers"] {
-            assert_eq!(color(&label, other), Color([0.0, 0.0, 0.0, 1.0]), "{other}");
+        assert_eq!(color(&label, "css", WHITE), color(&label, "numbers", WHITE));
+        assert_eq!(color(&label, "null", WHITE), WHITE);
+        for other in ["text", "number", "boolean", "three numbers"] {
+            assert_eq!(color(&label, other, WHITE), Color([0.0, 0.0, 0.0, 1.0]), "{other}");
         }
-        assert_eq!(color(&label, "absent"), Color([0.0; 4]));
+        assert_eq!(color(&label, "absent", WHITE), Color([0.0; 4]));
     }
 
     #[test]

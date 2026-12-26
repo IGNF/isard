@@ -2,8 +2,9 @@
 //! once from the style's JSON and evaluated for a feature at a zoom, as MapLibre evaluates them
 //! (`tests/fixtures/maplibre-style.json`). Where MapLibre raises an evaluation error (a property the feature does not
 //! have given to an operator that needs a number, a text, a truth), the expression gives no value, whatever is around
-//! the error: a filter then drops the feature, a property takes its default. An operator isard does not know gives none
-//! either; the compiler lists them, for the style's reader to say so once.
+//! the error: a filter then drops the feature, a property takes its default. An operator isard does not know (`within`)
+//! is not an error, since MapLibre evaluates it: it has no value, is false in a condition, and the rest is evaluated;
+//! the compiler lists them, for the style's reader to say so once.
 
 use super::color::Color;
 use super::function;
@@ -208,6 +209,8 @@ enum Node {
     Var(usize),
     /// An operator isard does not know: no value
     Unsupported,
+    /// An expression that reads the value of an operator isard does not know: where it has none, that is not an error
+    ReadsUnsupported(Box<Node>),
 }
 
 /// How `number-format` writes a number, what the style leaves out None
@@ -253,8 +256,9 @@ pub struct Compiler {
     names: Vec<String>,
     /// The operators met that isard does not know
     pub unsupported: BTreeSet<String>,
-    /// The names bound by the `let` being compiled, the innermost last
-    scope: Vec<String>,
+    /// The names bound by the `let` being compiled, the innermost last, and whether each one's value is that of an
+    /// operator isard does not know (`Node::is_unsupported`)
+    scope: Vec<(String, bool)>,
 }
 
 /// The operators `compile` knows (each compiled to its own node: a test checks it)
@@ -433,7 +437,14 @@ impl Compiler {
             return Node::Literal(Constant::of(json));
         };
 
-        self.operator(op, args)
+        let node = self.operator(op, args);
+        let reads_unsupported = !self.unsupported.is_empty() && node.parts().into_iter().any(Node::is_unsupported);
+
+        if reads_unsupported {
+            Node::ReadsUnsupported(Box::new(node))
+        } else {
+            node
+        }
     }
 
     fn boxed(&mut self, json: Option<&Json>) -> Box<Node> {
@@ -618,10 +629,11 @@ impl Compiler {
                 let name = arg(0).and_then(Json::as_str).unwrap_or_default();
 
                 // The innermost binding of the name; none: no value
-                self.scope
-                    .iter()
-                    .rposition(|n| n == name)
-                    .map_or(E::Literal(Constant::Null), E::Var)
+                match self.scope.iter().rposition(|(n, _)| n == name) {
+                    Some(at) if self.scope[at].1 => E::ReadsUnsupported(Box::new(E::Var(at))),
+                    Some(at) => E::Var(at),
+                    None => E::Literal(Constant::Null),
+                }
             }
             _ => {
                 self.unsupported.insert(op.to_owned());
@@ -644,7 +656,8 @@ impl Compiler {
             .collect();
         let outer = self.scope.len();
 
-        self.scope.extend(pairs.iter().map(|(name, _)| name.clone()));
+        self.scope
+            .extend(pairs.iter().map(|(name, value)| (name.clone(), value.is_unsupported())));
 
         let body = self.compile(body);
 
@@ -870,6 +883,12 @@ impl Expression {
     pub fn computes_names(&self) -> bool {
         self.0
             .any(&|e| matches!(e, Node::GetComputed(_) | Node::HasComputed(_)))
+    }
+
+    /// Whether it is an operator isard does not know, or reads the value of one: no value is then not an error
+    #[must_use]
+    pub fn is_unsupported(&self) -> bool {
+        self.0.is_unsupported()
     }
 
     /// Whether it reads the feature (else it is the same for every feature at a zoom)
@@ -1208,13 +1227,20 @@ impl Node {
             }
             E::Var(at) => return bound.get(*at)?.clone(),
             E::Unsupported => Value::Null,
+            E::ReadsUnsupported(e) => e.evaluate(ctx, bound).unwrap_or(Value::Null),
         })
     }
 
     /// Its value where the operator needs one (a number, a text, a truth): null, as a property the feature does not
-    /// have, is an evaluation error
+    /// have, is an evaluation error, unless an operator isard does not know gave it
     fn present<'a>(&'a self, ctx: &Context<'a>, bound: &mut Vec<Option<Value<'a>>>) -> Option<Value<'a>> {
-        self.evaluate(ctx, bound).filter(|value| !value.is_null())
+        self.evaluate(ctx, bound)
+            .filter(|value| !value.is_null() || self.is_unsupported())
+    }
+
+    /// Whether it is an operator isard does not know, or reads the value of one
+    fn is_unsupported(&self) -> bool {
+        matches!(self, Node::Unsupported | Node::ReadsUnsupported(_))
     }
 
     /// Its number, where the operator needs one (`present`)
@@ -1250,6 +1276,7 @@ impl Node {
                 Vec::new()
             }
             E::Unsupported => Vec::new(),
+            E::ReadsUnsupported(e) => vec![e],
             E::GetComputed(e)
             | E::HasComputed(e)
             | E::NumberFormat(e, _, _)
@@ -1350,5 +1377,46 @@ mod tests {
                 .0,
             Node::Literal(_)
         ));
+    }
+
+    /// The value of an expression for a feature with no property
+    fn value_of(expression: &str) -> String {
+        let context = Context {
+            zoom: 0.0,
+            geometry_type: GeometryType::Unknown,
+            id: None,
+            properties: &NoProperties,
+        };
+        let expression = Compiler::default().value(&Json::parse(expression).expect("JSON"));
+
+        format!("{:?}", expression.evaluate(&context))
+    }
+
+    #[test]
+    fn an_operator_isard_does_not_know_has_no_value_and_leaves_the_rest_evaluated() {
+        for (expression, expected) in [
+            (r#"["within", {}]"#, "Null"),
+            (r#"["case", ["within", {}], 1, 2]"#, "Number(2.0)"),
+            (r#"["!", ["is-supported-script", "a"]]"#, "Bool(true)"),
+            (r#"["any", ["within", {}], true]"#, "Bool(true)"),
+            (r#"["all", ["within", {}], true]"#, "Bool(false)"),
+            (r#"["+", ["distance", {}], 1]"#, "Number(1.0)"),
+            (r#"["coalesce", ["within", {}], 3]"#, "Number(3.0)"),
+            // Deeper in the condition
+            (r#"["!", ["coalesce", ["within", {}], null]]"#, "Bool(true)"),
+            (
+                r#"["case", ["boolean", ["feature-state", "hover"]], 1, 2]"#,
+                "Number(2.0)",
+            ),
+            (
+                r#"["let", "in", ["within", {}], ["case", ["var", "in"], 1, 2]]"#,
+                "Number(2.0)",
+            ),
+            // A property the feature does not have is still an error beside it
+            (r#"["case", ["within", {}], 1, ["+", ["get", "nope"], 1]]"#, "Null"),
+            (r#"["case", ["get", "nope"], 1, ["within", {}]]"#, "Null"),
+        ] {
+            assert_eq!(value_of(expression), expected, "{expression}");
+        }
     }
 }
