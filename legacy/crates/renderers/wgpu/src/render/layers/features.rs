@@ -33,7 +33,7 @@ impl Engine {
         let gpu: &dyn Gpu = &*shared.memory;
 
         with_features(&mut self.map_view.layered.map.layers, id, key, |features| {
-            f(features, gpu)
+            f(features, gpu);
         });
     }
 }
