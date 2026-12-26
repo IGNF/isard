@@ -1094,22 +1094,14 @@ mod tests {
     fn every_tile_is_colored_again_though_each_frame_crosses_a_date() {
         let tiles = 2 * COLORS_PER_FRAME + 10;
         let mut city = City::dated(tiles, 1920);
-        let colored_at_the_start: Vec<_> = city
-            .layer
-            .draw
-            .iter()
-            .map(|&tile| city.layer.content(tile).unwrap().colored_for)
-            .collect();
         let mut waiting: Vec<bool> = vec![true; tiles];
 
         // Each frame at a time where other buildings stand than at the last one
         for at in [1890, 1960, 1890] {
             city.go_to(at);
-            for (waits, (&tile, start)) in waiting
-                .iter_mut()
-                .zip(city.layer.draw.iter().zip(&colored_at_the_start))
-            {
-                *waits &= city.layer.content(tile).unwrap().colored_for == *start;
+            for (waits, &tile) in waiting.iter_mut().zip(&city.layer.draw) {
+                // Its colors still those of 1920
+                *waits &= stands_at(city.layer.content(tile).unwrap().colored_for, year(1920));
             }
         }
         assert!(!waiting.contains(&true), "some tiles never colored again");

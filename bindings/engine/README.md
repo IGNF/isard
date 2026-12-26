@@ -38,8 +38,7 @@ flowchart TB
     page's task host (`tasks`), and what the page's own WebGPU layers are bound with: `shared` (`Shared`,
     `engine.shared`: the GPU's memory, the layout of the view's group), `view` (the view's uniforms,
     `isard_graphic_engine::renderer::view`, as group 0).
-  - `camera.rs`, `settings.rs` and `time.rs`: the camera's exports (set, moved, cast on the ground), the settings' and
-    the map's time, given to the layers of every trade.
+  - `camera.rs` and `settings.rs`: the camera's exports (set, moved, cast on the ground) and the settings'.
   - One module a trade, the page's API of its layers (`addFills`, `setPointCloudStyle`…: its exports to JavaScript, the
     page's values read) over the layers of `isard-layers`, which hold their state and write their draw lists:
     `cartography` (`raster` and the page as its host, `page`; `vectors`, `symbols`), `data` (`features`: lines,

@@ -49,10 +49,10 @@ ones would rush past ([A map in time](../examples/time-series)). In React, `onTi
   arrive: no hole, no flash.
 - **Features** (`time` of `addLines`, `addFills`, `addCircles` and `addExtrusions`): each feature shown from the date in
   its `start` property, until the one in its `end` (excluded). A date is a year (up to 9999), milliseconds since 1970 or
-  a date in text, its year first (`'1889-03-31'`, `'1889/03/31'`, `'1889-03-31T12:00:00+01:00'`; UTC without a zone, a
-  year before our era signed: `'-000044-03-15'`); a feature without one stands from always, or for ever. The
-  features shown are a mask on the GPU, sent again only when it changes: running the clock costs a pass over the
-  features' dates a frame.
+  a date in text, its year first, in four digits (`'1889-03-31'`, `'1889/03/31'`, `'1889-03-31T12:00:00+01:00'`; UTC
+  without a zone, a year before our era signed: `'-000044-03-15'`); a feature without one stands from always, or for
+  ever. The features shown are a mask on the GPU, sent again only when it changes: running the clock costs a pass over
+  the features' dates a frame.
 - **3D Tiles** (`Tiles3dOptions.time`): the same, by the properties of each tile's features (their batch table, their
   metadata); a feature not standing is taken out of the frame, the shadows and the picking. A tile's features are
   colored again only when the time crosses one of their dates.
