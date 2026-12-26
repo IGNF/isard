@@ -6,8 +6,8 @@
 import { TaskPool } from './decoding/task-pool.ts';
 import { qualitySettings } from './map/module.api.ts';
 import type { GeoMapOptions } from './types.ts';
+import { compileModule } from './util/compile.ts';
 import { touchScreen } from './util/device.ts';
-import { request } from './util/fetch.ts';
 import type {
   Camera,
   circleRing,
@@ -234,20 +234,6 @@ export const loadEngine = (url: string | URL): Promise<Bindings> => {
   engine = loading;
 
   return loading;
-};
-
-/** Downloads and compiles a WebAssembly module of isard (`what` names it in the error: the engine, a page fails there
- * first) */
-export const compileModule = async (url: string | URL, what: string): Promise<WebAssembly.Module> => {
-  const response = await request(url);
-
-  if (!response.ok) throw new Error(`isard: failed to load ${what} from ${url}: ${response.status}`);
-  try {
-    return await WebAssembly.compileStreaming(response.clone());
-  } catch {
-    // Servers that do not send application/wasm
-    return WebAssembly.compile(await response.arrayBuffer());
-  }
 };
 
 /** Where the workers load the point cloud module from (`isard_points_bg.wasm`, the LAZ decoder): the option, or next

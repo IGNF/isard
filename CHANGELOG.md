@@ -1082,6 +1082,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `imagery` is `isard_layers::imagery::layer`, `symbols` is `isard_layers::labels::placing` (the map's symbol layers given
   as a list), `flows` is `isard_layers::fields::step`, `viewshed` is `isard_analysis::visibility::viewshed::drawn`,
   `sights` is `isard_analysis::visibility::sight::drawn` and `probe` is `isard_analysis::visibility::probe`.
+- The vector tiles module is downloaded and compiled once, by the page, then given to its workers, instead of once by
+  each of them: the first tiles of a map come sooner on a slow network.
 
 ### Added
 
@@ -1833,13 +1835,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - Two 3D Tiles layers on the same map draw again (the `swipe-mesh` example): the second one's tiles in the scene's depth
   needed the stencil the first had marked cleared, in a pass that could not clear it, and the engine stopped at the
   first frame showing both (`RuntimeError: unreachable`, then a black page).
-- A trap of the vector tiles module after a tile's download (while the tile is cut) is recovered from in its worker:
-  its instance is made again and only the tasks it was running fail, asked again by the engine. Such a trap is an
-  exception nobody catches in the worker (`error`, not `unhandledrejection`, the one event the worker listened to), so
-  it reached the page as a failure of the worker, whose tiles in flight all failed.
 - A 3D Tiles layer whose root tileset is not at its URL (404, 410, 204) says so in the console and asks for it again
   after a growing pause, as for any other failure; it stayed empty without a message. Gaussian splats of a tile that
   the GPU cannot hold are said in the console too.
+- An error nobody caught in a decoding worker (a trap of one of its wasm modules after a download, while a tile is cut)
+  no longer leaves the worker running with that module in no known state: the worker is stopped, the tasks it was
+  running fail, and the next task sent there starts another in its place, given the layers' styles again. The engine
+  asks the failed tiles again. The elements of an IFC model whose file that worker kept are picked without their
+  properties until the model is loaded again.
 
 ### Removed
 

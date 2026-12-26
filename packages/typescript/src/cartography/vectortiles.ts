@@ -109,7 +109,7 @@ export class VectorTiles {
     this.pool = pool;
     this.ownPool = own;
     // The workers start and load the vector tiles module while the style downloads, not with the first tile
-    pool.startAhead('vectorTiles');
+    pool.loadVectorTilesAhead();
 
     const style = options.style ?? OPENFREEMAP_STYLES.positron;
 

@@ -18,7 +18,7 @@ import { runPointCloud } from '../lidar/worker/points.ts';
 import { runFieldTask } from '../weather/worker/fields.ts';
 import { type Answer, type Running, rulesChanged, setModules } from './task-modules.ts';
 import { type TaskAsked, type TaskReply, type TaskRequest, type TaskStart, WEB_IFC } from './tasks.ts';
-import { loadVectorTilesModule } from './vector-tiles-module.ts';
+import { takeVectorTilesModule } from './vector-tiles-module.ts';
 
 /** Where a task's reply goes, with the buffers it transfers: a worker's `postMessage`, or the page's own pool */
 export type Reply = (message: TaskReply, transfer?: Transferable[]) => void;
@@ -109,9 +109,8 @@ export const handleMessage = (message: TaskRequest, reply: Reply): void => {
       if (message.task === 'vectors') setVectorStyle(message.key, message.version, message.state);
       if (message.task === 'place') setPlacingStyle(message.key, message.state);
       break;
-    case 'load':
-      // A failure is said by the module's loading itself, once, and fails the tasks that need it
-      loadVectorTilesModule().catch(() => undefined);
+    case 'vectorTilesModule':
+      takeVectorTilesModule(message.module);
       break;
     case 'start':
       void start(message, reply);

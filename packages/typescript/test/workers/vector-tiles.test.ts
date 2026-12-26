@@ -971,43 +971,6 @@ describe('downloads', () => {
     expect(requestsOf('https://t/9/2/1.pbf')).toHaveLength(2);
   });
 
-  test('a trap nobody caught (after the download, as the tile is cut): the worker recovers and goes on, its task failed', async () => {
-    // In a worker a trap after the download is an exception nobody catches (wasm-bindgen resumes the task's future in
-    // a microtask of its own): the worker's `error` event, which the page would take for the worker's failure. Bun
-    // fails a test on such an exception, so the event is sent here with a real trap of the module
-    tiles.set('https://t/9/3/1.pbf', 'stall');
-    tiles.set('https://t/9/3/2.pbf', square());
-
-    const key = vectorLayer(fill);
-    const pending = start(vectorWork(key, [9, 3, 1]));
-
-    await settle();
-
-    const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
-
-    await overwriteMemory();
-
-    const uncaught = new ErrorEvent('error', { error: nextAllocation(), cancelable: true });
-
-    dispatchEvent(uncaught);
-    // Dealt with in the worker: the page is not told its worker failed
-    expect(uncaught.defaultPrevented).toBe(true);
-    warn.mockRestore();
-    expect(await pending.run).toMatchObject({
-      type: 'error',
-      id: pending.id,
-      aborted: false,
-      error: expect.stringContaining('trapped'),
-    });
-    expect(await ask(vectorWork(key, [9, 3, 2]))).toMatchObject(PREPARED);
-
-    // Any other exception nobody caught is not the module's: left to reach the page
-    const other = new ErrorEvent('error', { error: new Error('a bug elsewhere'), cancelable: true });
-
-    dispatchEvent(other);
-    expect(other.defaultPrevented).toBe(false);
-  });
-
   test('outside the allowed origins: never asked, no tile there', async () => {
     tiles.set('https://t/3/3/3.pbf', square());
     rules([], ['https://elsewhere.example']);
@@ -1030,25 +993,37 @@ describe('downloads', () => {
     tiles.set('https://t/9/1/3.pbf', 'hang');
 
     const key = vectorLayer(fill);
+    const aborted = () => requestsOf('https://t/9/1/3.pbf').map((init) => init?.signal?.aborted);
+    // Whole turns of the event loop, which a task takes before it downloads
+    const turns = async () => {
+      for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    // The first download, once aborted, ends when the test says: a browser's ends a while after
+    const firstDownload = Promise.withResolvers<Response>();
+
+    server.mockImplementationOnce(() => firstDownload.promise);
+
     const first = start(vectorWork(key, [9, 1, 3]));
 
-    await settle();
-    // Asked again before the aborted download has ended
+    await turns();
     send({ type: 'cancel', id: first.id });
+    await turns();
+    expect(aborted()).toEqual([true]);
 
     const second = start(vectorWork(key, [9, 1, 3]));
 
-    await first.run;
-    await settle();
+    await turns();
+    firstDownload.reject(new DOMException('aborted', 'AbortError'));
+    await turns();
 
     const third = start(vectorWork(key, [9, 1, 3]));
 
-    await settle();
-    expect(requestsOf('https://t/9/1/3.pbf').map((init) => init?.signal?.aborted)).toEqual([true, false]);
+    await turns();
+    expect(aborted()).toEqual([true, false]);
     send({ type: 'cancel', id: second.id });
     send({ type: 'cancel', id: third.id });
-    await Promise.all([second.run, third.run]);
-    expect(requestsOf('https://t/9/1/3.pbf').map((init) => init?.signal?.aborted)).toEqual([true, true]);
+    await Promise.all([first.run, second.run, third.run]);
+    expect(aborted()).toEqual([true, true]);
   });
 });
 
