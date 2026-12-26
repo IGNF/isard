@@ -14,7 +14,7 @@
 
 import { ExtrusionLayerBase } from '../city/extrusions.ts';
 import type { ModelLayer } from '../city/models.api.ts';
-import { newShareKey, type TaskPool } from '../decoding/task-pool.ts';
+import { newLayerKey, type TaskPool } from '../decoding/task-pool.ts';
 import type { TaskAsked } from '../decoding/tasks.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
@@ -25,7 +25,7 @@ import type { SymbolLayer } from './symbols.api.ts';
 import { VectorLayer, type VectorsOptions } from './vectors.api.ts';
 import { VectorLayerBase } from './vectors.ts';
 import { VectorLayerCompanions } from './vectortiles/companions.ts';
-import type { PlacingLayers, VectorTilesContext } from './vectortiles/context.ts';
+import type { PlacementLayers, VectorTilesContext } from './vectortiles/context.ts';
 import {
   type FurnitureOptions,
   furniture,
@@ -80,10 +80,10 @@ export class VectorTiles {
   /** The pool is this instance's own (a worker count other than the map's): stopped with it */
   private readonly ownPool: boolean;
   /** Its name among the page's `VectorTiles`: the prefix of its sprites' images among the map's icons */
-  private readonly namespace = `v${newShareKey()}`;
+  private readonly namespace = `v${newLayerKey()}`;
   private destroyed = false;
-  /** The states its layers' tasks share in the pool's workers, forgotten there on destroy */
-  private readonly shared: { task: 'vectors' | 'place'; key: number }[] = [];
+  /** The states of its layers the pool's workers hold, forgotten there on destroy */
+  private readonly layerStates: { task: 'vectors' | 'place'; key: number }[] = [];
   private readonly cleanup: (() => void)[] = [];
   /** Credits of its vector layers */
   private readonly attribution: string | undefined;
@@ -108,6 +108,8 @@ export class VectorTiles {
 
     this.pool = pool;
     this.ownPool = own;
+    // The workers start and load the vector tiles module while the style downloads, not with the first tile
+    pool.startAhead('vectorTiles');
 
     const style = options.style ?? OPENFREEMAP_STYLES.positron;
 
@@ -129,18 +131,18 @@ export class VectorTiles {
       cleanup: this.cleanup,
       iconPrefix: this.iconPrefix,
       destroyed: () => this.destroyed,
-      shareKey: (task) => {
-        const key = newShareKey();
+      newLayerKey: (task) => {
+        const key = newLayerKey();
 
-        this.shared.push({ task, key });
+        this.layerStates.push({ task, key });
 
         return key;
       },
-      share: (task, key, version, state) => {
+      broadcastLayerState: (task, key, version, state) => {
         if (!this.destroyed) this.pool.broadcast(task, version, state, key);
       },
-      run: (asked, signal, affinity) => this.run(asked, signal, affinity),
-      placing: (select) => this.placing(select),
+      runTileTask: (asked, signal, affinity) => this.runTileTask(asked, signal, affinity),
+      broadcastPlacementLayers: (select) => this.broadcastPlacementLayers(select),
       loadSprites: (sprite) => this.loadSprites(sprite),
       addSprites: () => this.addSprites(),
       followView: (layer, update, requests, moving) => {
@@ -199,20 +201,21 @@ export class VectorTiles {
     return `${this.namespace}/`;
   }
 
-  private run(asked: TaskAsked, signal: AbortSignal, affinity: bigint | undefined) {
+  /** A task of one of its layers' tiles, on the worker of its source tile, counted among what the map is loading */
+  private runTileTask(asked: TaskAsked, signal: AbortSignal, affinity: bigint | undefined) {
     if (this.destroyed) return Promise.reject(new DOMException('isard: vector tiles destroyed', 'AbortError'));
 
     return this.map.track(this.pool.run(asked, signal, { affinity }));
   }
 
-  /** Shares the style layers `select` keeps and their source with the tasks of a layer of placed things */
-  private async placing(select: (layer: StyleLayer) => boolean): Promise<PlacingLayers> {
+  /** Tells the workers the style layers `select` keeps and their source, for the tasks placing things on them */
+  private async broadcastPlacementLayers(select: (layer: StyleLayer) => boolean): Promise<PlacementLayers> {
     const { style, tiles, maxzoom } = await this.ready;
     const layers = style.layers.filter(select);
 
     if (this.destroyed) throw new DOMException('isard: vector tiles destroyed', 'AbortError');
 
-    const key = this.context.shareKey('place');
+    const key = this.context.newLayerKey('place');
 
     this.pool.broadcast('place', 1, new TextEncoder().encode(JSON.stringify({ tiles, layers })), key);
 
@@ -454,10 +457,10 @@ export class VectorTiles {
         this.map.icons.removeSprites(this.iconPrefix);
       })
       .catch(() => undefined);
-    this.shared.forEach(({ task, key }) => {
-      this.pool.unshare(task, key);
+    this.layerStates.forEach(({ task, key }) => {
+      this.pool.forgetLayerState(task, key);
     });
-    this.shared.length = 0;
+    this.layerStates.length = 0;
     if (this.ownPool) this.pool.destroy();
   }
 }

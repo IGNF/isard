@@ -64,7 +64,7 @@ export interface FurnitureOptions extends Placement {
 type Model = Pick<ModelOptions, 'url' | 'data' | 'builtIn' | 'colors'>;
 
 /** What a kind of placed things is made of */
-interface Placing {
+interface PlacedKind {
   /** A model per kind; a kind past them drawn with the first */
   models: [Model, ...Model[]];
   /** Past the near radius, the kinds' simplified models (as many) */
@@ -79,13 +79,12 @@ interface Placing {
 
 /** The layers of the things placed: one per kind, then one per kind's simplified model; the first holds the others
  * (`Layer.companions`) and the engine's layer of placed things goes with it */
-const placed = (context: VectorTilesContext, placing: Placing): ModelLayer => {
+const placedLayers = (context: VectorTilesContext, kind: PlacedKind): ModelLayer => {
   const { map } = context;
-  const add = (model: Model) =>
-    map.addModels({ ...model, instances: [], ...(placing.before && { before: placing.before }) });
-  const [first, ...more] = placing.models;
-  const layers: [ModelLayer, ...ModelLayer[]] = [add(first), ...more.map(add), ...(placing.far ?? []).map(add)];
-  const shared = context.placing(placing.layers);
+  const add = (model: Model) => map.addModels({ ...model, instances: [], ...(kind.before && { before: kind.before }) });
+  const [first, ...more] = kind.models;
+  const layers: [ModelLayer, ...ModelLayer[]] = [add(first), ...more.map(add), ...(kind.far ?? []).map(add)];
+  const placementLayers = context.broadcastPlacementLayers(kind.layers);
   /** The tasks the engine started, by request, each aborted if the engine cancels it */
   const inFlight = new Map<number, AbortController>();
   const abortAll = () => {
@@ -101,7 +100,7 @@ const placed = (context: VectorTilesContext, placing: Placing): ModelLayer => {
   /** The page's side of the layer's tasks (tasks named `place`): each run on the worker of its tile, what it placed
    * handed to the engine (nothing for a missing tile), a failure said */
   const host: TaskHost = {
-    // The style layers and their source are shared by the page itself (`context.placing`), once
+    // The page itself tells the workers the style layers and their source (`broadcastPlacementLayers`), once
     broadcast: () => undefined,
     start: (_task, request, input, tile, urgent) => {
       const controller = new AbortController();
@@ -109,14 +108,18 @@ const placed = (context: VectorTilesContext, placing: Placing): ModelLayer => {
       const copy = input.slice();
 
       inFlight.set(request, controller);
-      shared
+      placementLayers
         .then(({ key }) =>
-          context.run({ task: 'place', key, input: copy, priority: urgent ? 'auto' : 'low' }, controller.signal, tile),
+          context.runTileTask(
+            { task: 'place', key, input: copy, priority: urgent ? 'auto' : 'low' },
+            controller.signal,
+            tile,
+          ),
         )
         .then((result) => {
           if (controller.signal.aborted) return;
           if (result.task === 'place') map.engine.placedArrived(request, result.words);
-          else map.engine.placedFailed(request, 'isard: not what a placing task gives');
+          else map.engine.placedFailed(request, 'isard: not what a task placing things gives');
         })
         .catch((error: unknown) => {
           if (!controller.signal.aborted) map.engine.placedFailed(request, String(error));
@@ -131,12 +134,12 @@ const placed = (context: VectorTilesContext, placing: Placing): ModelLayer => {
   /** The engine's layer of placed things over the model layers, once the worker has the style layers (and again in a
    * new engine after a device loss, which made the model layers again) */
   const start = async () => {
-    const { maxzoom, layers: list } = await shared;
+    const { maxzoom, layers: list } = await placementLayers;
 
     if (context.destroyed() || layers.some((l) => l.id < 0)) return;
     abortAll();
 
-    const options = { ...placing.options(list), models: placing.models.length, level: maxzoom };
+    const options = { ...kind.options(list), models: kind.models.length, level: maxzoom };
 
     map.engine.addPlaced(
       Uint32Array.from(layers, (l) => l.id),
@@ -179,7 +182,7 @@ export const trees = (context: VectorTilesContext, options: TreesOptions = {}): 
   } = options;
   const own = options.url !== undefined ? { url: options.url } : options.data && { data: options.data };
 
-  return placed(context, {
+  return placedLayers(context, {
     models: own ? [own] : [treeModel(false, false, colors), treeModel(true, false, colors)],
     ...(!own && { far: [treeModel(false, true, colors), treeModel(true, true, colors)] }),
     layers: (l) => l.type === 'fill' && layers(l),
@@ -199,7 +202,7 @@ export const trees = (context: VectorTilesContext, options: TreesOptions = {}): 
 export const lamps = (context: VectorTilesContext, options: LampsOptions = {}): ModelLayer => {
   const { layers = isStreet, spacing, minZoom, maxTiles, maxLamps, maxInstances, light } = options;
   const engine = loadedEngine();
-  const layer = placed(context, {
+  const layer = placedLayers(context, {
     models: [{ builtIn: 'lamp' }],
     layers: (l) => l.type === 'line' && layers(l),
     options: () => ({ lamps: { spacing, max: maxLamps }, minZoom, maxTiles, maxInstances }),
@@ -216,7 +219,7 @@ export const furniture = (context: VectorTilesContext, options: FurnitureOptions
   const { minZoom, maxTiles, maxObjects, maxInstances } = options;
   const [shelter, ...others] = FURNITURE.map((kind) => ({ builtIn: kind }));
 
-  return placed(context, {
+  return placedLayers(context, {
     models: [shelter ?? { builtIn: 'shelter' }, ...others],
     // The source of the style's buildings and streets: OpenMapTiles' layers read from its tiles
     layers: (l) => l.type === 'line' || l.type === 'fill',
