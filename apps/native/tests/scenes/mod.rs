@@ -1292,6 +1292,19 @@ pub fn custom_inputs_material() -> isard_graphic_engine::renderer::custom::Custo
     }
 }
 
+/// A ground layer's code: the checker (`CUSTOM_CHECKER`) stretched over the layer's bounds, tinted by its `tint`
+/// uniform and as opaque as the tint's alpha (premultiplied), `span` the bounds' side
+pub const GROUND_LAYER: &str = "fn ground(offset: vec2f) -> vec4f {
+  let cell = textureSampleLevel(checker, isard_nearest, offset / u.span + 0.5, 0.0);
+  return vec4f(u.tint.rgb * cell.r, 1.0) * u.tint.a;
+}";
+
+/// The side of the ground layer's bounds (Mercator, the world 1 across), centred on the screen's center
+pub const GROUND_LAYER_SPAN: f64 = 0.0004;
+
+/// The tint of the ground layer: a blue, the ground showing through
+pub const GROUND_LAYER_TINT: [f64; 4] = [0.3, 0.55, 1.0, 0.6];
+
 /// The custom layer's triangle: three corners in metres east, north, up of `CENTER`, 10 m over the flat ground
 pub const CUSTOM_TRIANGLE: [f32; 9] = [-130.0, -100.0, 10.0, 130.0, -100.0, 10.0, 0.0, 130.0, 10.0];
 
