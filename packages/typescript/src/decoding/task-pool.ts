@@ -325,15 +325,6 @@ export class TaskPool implements TileLoaderLike {
     this.channels = Array.from({ length: Math.max(1, this.size) }, () => this.newChannel());
   }
 
-  /** A worker (or the page in its place) started, told what it needs before its first task */
-  private newChannel(): Channel {
-    const channel = this.inPage ? this.page() : this.worker();
-
-    this.greet(channel);
-
-    return channel;
-  }
-
   /** The worker of a task; the workers start with the first one: a map without any costs nothing. A lost worker is
    * replaced here, not as it fails: one that always fails is started again no faster than tasks are asked for */
   private channelFor({ affinity, beside }: TaskPlace): Channel | undefined {
@@ -357,10 +348,11 @@ export class TaskPool implements TileLoaderLike {
     return replacement;
   }
 
-  /** What a worker is told before its first task: where the modules are, the request rules, the shared states */
-  private greet(channel: Channel): void {
+  /** A worker (or the page in its place) started, told before its first task where the modules are, the request
+   * rules, the shared states */
+  private newChannel(): Channel {
+    const channel = this.inPage ? this.page() : this.worker();
     const rules = requestRules();
-
     const keptBytes = keptShare(Math.max(1, this.size), this.keptMegabytes);
 
     channel.post({ type: 'modules', modules: this.modules, formats: this.formats, keptBytes });
@@ -368,6 +360,8 @@ export class TaskPool implements TileLoaderLike {
     this.states.forEach(({ task, key, version, state }) => {
       channel.post({ type: 'broadcast', task, version, state, ...(key === undefined ? {} : { key }) });
     });
+
+    return channel;
   }
 
   private worker(): Channel {
@@ -457,18 +451,15 @@ export class TaskPool implements TileLoaderLike {
   /** A worker failed. One whose script never ran (a bundler serving it from elsewhere) is not started again: out of
    * the pool, and when none is left the next tasks fail at once */
   private fail(channel: Channel, message: string): void {
-    if (channel.started) {
-      this.lose(channel, new Error(`isard: ${message}`));
+    const hint = channel.started
+      ? ''
+      : '. If a bundler moves the worker, give its URL in the `workerUrl` option (see "With a bundler" in the guide)';
+    const error = new Error(`isard: ${message}${hint}`);
 
-      return;
+    if (!channel.started) {
+      this.channels = this.channels.filter((c) => c !== channel);
+      if (this.channels.length === 0) this.failed = error;
     }
-
-    const error = new Error(
-      `isard: ${message}. If a bundler moves the worker, give its URL in the \`workerUrl\` option (see "With a bundler" in the guide)`,
-    );
-
-    this.channels = this.channels.filter((c) => c !== channel);
-    if (this.channels.length === 0) this.failed = error;
     this.lose(channel, error);
   }
 }
