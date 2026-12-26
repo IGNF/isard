@@ -234,7 +234,7 @@ What the application does not do that the SDK does (the SDK's code, in TypeScrip
   sprite natively) are not drawn;
 - the trees, street lamps and furniture of `vectorTiles()`, generated roofs, Bâtiments 3D, the streets' wind;
 
-The MVT reader is the browser's workers' too (`isard-layers::vector_tiles::mvt`, through the vector tiles module), and
+The MVT reader is the browser's workers' too (`isard-layers::mvt`, through the vector tiles module), and
 so is the cut of the polygons. The glyph reader and the shaping of a text are the page's too
 (`isard-layers::labels`).
 

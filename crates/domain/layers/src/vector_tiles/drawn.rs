@@ -840,7 +840,7 @@ impl VectorLayer {
         &self,
         key: u32,
         index: u32,
-    ) -> Result<Option<(usize, crate::vector_tiles::pick::PickedFeature)>, crate::vector_tiles::mvt::Error> {
+    ) -> Result<Option<(usize, crate::vector_tiles::pick::PickedFeature)>, crate::mvt::Error> {
         let Some(tile) = self.streaming.content(key) else {
             return Ok(None);
         };

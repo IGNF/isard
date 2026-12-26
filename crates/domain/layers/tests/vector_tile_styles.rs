@@ -7,7 +7,7 @@
 use isard_graphic_engine::renderer::{FEATURE_TEXELS, PatternPlace, feature_texels_of_floats};
 use isard_layers::maplibre_style::Style;
 use isard_layers::maplibre_style::paint::Part;
-use isard_layers::vector_tiles::mvt;
+use isard_layers::mvt;
 use isard_layers::vector_tiles::styles::{TileAt, reads_geometry, source_layers, style_tile};
 use serde_json::Value as Json;
 use std::io::Read as _;

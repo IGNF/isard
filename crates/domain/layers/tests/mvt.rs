@@ -2,7 +2,7 @@
 //! `bun scripts/test/mvt-fixture.ts` from `@mapbox/vector-tile`, described in
 //! `packages/typescript/test/data/mvt-fingerprint.ts`). The SDK's workers read their tiles through this reader.
 
-use isard_layers::vector_tiles::mvt::{self, Value};
+use isard_layers::mvt::{self, Value};
 use serde_json::json;
 use std::fmt::Write as _;
 use std::io::Read as _;

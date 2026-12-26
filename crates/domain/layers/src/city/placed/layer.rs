@@ -8,7 +8,7 @@ use super::{Placed, furniture, lamps, trees};
 use crate::city::models::Instance;
 use crate::maplibre_style::Style;
 use crate::maplibre_style::json::Json;
-use crate::vector_tiles::mvt::TileLayer;
+use crate::mvt::TileLayer;
 use glam::DVec2;
 use isard_graphic_engine::renderer::view::FOV;
 use isard_map::camera::Camera;

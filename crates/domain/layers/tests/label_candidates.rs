@@ -13,7 +13,7 @@ use isard_layers::labels::tile::{GlyphRanges, label_with_glyphs};
 use isard_layers::maplibre_style::color::parse_css_color;
 use isard_layers::maplibre_style::expression::{Compiler, Context, NoProperties};
 use isard_layers::maplibre_style::json::Json;
-use isard_layers::vector_tiles::mvt::{self, GeometryType};
+use isard_layers::mvt::{self, GeometryType};
 use isard_system::{Clock, Fetch, FetchError, Request};
 use serde_json::Value;
 use std::collections::HashMap;

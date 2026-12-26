@@ -4,7 +4,7 @@
 //!
 //! A task's input is a square of the map (`StreetWindTask`: the basemap's style, the layers of buildings in its
 //! tiles, the square in Mercator, its grid of cells). Its function loads the style to find the vector tiles, downloads
-//! those over the square through the `Fetch` port, reads their buildings (`vector_tiles::mvt`), lays them on the
+//! those over the square through the `Fetch` port, reads their buildings (`mvt`), lays them on the
 //! square's cells and solves the flow round them for a wind towards the east and one towards the north
 //! (`isard_analysis::street_wind`), given back as words (`to_words`, read back by `flows_from_words`). The layer mixes
 //! the two by the wind far away (`set_wind`): a new wind needs no new solution.
@@ -12,7 +12,7 @@
 use super::layer::FlowLayer;
 use super::wind::FlowField;
 use crate::maplibre_style::load::{NoArchives, StyleInput, load_style};
-use crate::vector_tiles::mvt::{self, GeometryType};
+use crate::mvt::{self, GeometryType};
 use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::graph::Listed;
 use isard_map::camera::Camera;

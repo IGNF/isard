@@ -2,6 +2,7 @@
 //! MapLibre's expressions read them.
 
 use super::color::{Color, parse_css_color};
+use crate::mvt;
 use std::borrow::Cow;
 
 /// A value of an expression: borrowed from the style or the feature where it can be
@@ -19,6 +20,17 @@ pub enum Value<'a> {
     Color(Color),
     /// A list
     Array(Vec<Value<'a>>),
+}
+
+/// The value of a vector tile's property
+impl<'a> From<mvt::Value<'a>> for Value<'a> {
+    fn from(value: mvt::Value<'a>) -> Self {
+        match value {
+            mvt::Value::String(text) => Self::str(text),
+            mvt::Value::Number(number) => Self::Number(number),
+            mvt::Value::Bool(truth) => Self::Bool(truth),
+        }
+    }
 }
 
 impl<'a> Value<'a> {

@@ -22,7 +22,7 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 
 | Module | |
 |---|---|
-| `vector_tiles::mvt` | a Mapbox Vector Tile (MVT 2.1) read into columns, the one reader of isard: the SDK's workers through the vector tiles module (`isard_vector_tiles_bg.wasm`, `bindings/vector-tiles`), the native application and the LiDAR HD index alike |
+| `mvt` | a Mapbox Vector Tile (MVT 2.1) read into columns, the one reader of isard: the SDK's workers through the vector tiles module (`isard_vector_tiles_bg.wasm`, `bindings/vector-tiles`), the native application and the LiDAR HD index alike |
 | `vector_tiles::styles` | the styles of a tile's features as `vectors()` draws them, style layer after style layer (its filter at the whole zooms the tile is drawn over, overzoom, the 3D buildings' places left out, the landmarks), for the workers and the native application alike |
 | `vector_tiles::cut` | a tile's styled features cut to the tile in Mercator: polygons ring by ring with their roofs, lines simplified, circles, backgrounds; past the source's deepest level from its tile there (overzoom, `vector_tiles::source`) |
 | `vector_tiles::mesh` | a cut tile made ready for the GPU: fills triangulated sublayer by sublayer, lines in pieces, buildings extruded (`city::extrusion`) |
@@ -34,7 +34,7 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 | `vector_tiles::rules` | the rules a vector layer draws its style layers by (`isard-data::style::layer::LayerRule`), and which of its lines glow at night (`is_street`) |
 | `vector_tiles::task` | a tile asked of the `Tasks` port (`isard-system`): its input, the style broadcast to the workers, and the one function the workers and the native threads run (`run`, `download_and_run` through `Fetch`) |
 | `vector_tiles::regrid` | a vector tile of another grid (Lambert-93, a polar grid, WorldCRS84Quad) recomposed into a Mercator tile: the source tiles it overlaps, their features reprojected and cut to it (`graphic-engine::scene::clip`); for the workers' regrid module (`isard_regrid_bg.wasm`, `bindings/regrid`) and the native tile task alike |
-| `vector_tiles::mvt_writer` | a recomposed tile written back as MVT bytes, so the workers' cache, picks and restyles read it as any other tile |
+| `mvt::writer` | a recomposed tile written back as MVT bytes, so the workers' cache, picks and restyles read it as any other tile |
 | `vector_tiles::packed` | a prepared tile in one buffer of 8-byte words, handed to the engine in one call and read there without a copy |
 | `vector_tiles::style_layers` | a layer's style layers in its tiles: their translation on the ground (`*-translate`), their patterns' origin, their features' and parts' ranges |
 | `vector_tiles::known_styles` | the vector styles isard knows by name and the basemaps by name, read from `data/vector-styles.json` (also their credits; the SDK's `styles.api.ts` is generated from it) |

@@ -4,13 +4,13 @@
 //! deepest level is styled from its tile there (overzoom), at its own zooms. The geometry of the features listed is
 //! cut apart, in the same order (`StyledFeature`).
 
-use super::mvt::{self, GeometryType, TileLayer};
 use super::source::Deeper;
 use crate::city::landmark_buildings;
 use crate::maplibre_style::expression::{Context, Name, NoProperties, Properties};
 use crate::maplibre_style::paint::Part;
 use crate::maplibre_style::value::Value;
 use crate::maplibre_style::{Drawn, Style, StyleLayer};
+use crate::mvt::{self, GeometryType, TileLayer};
 use glam::DVec2;
 use isard_data::style::{FeatureStyle, Primitive, TileStyles};
 use isard_geodesy::crs::{Crs, WEB_MERCATOR_RADIUS};
@@ -138,21 +138,12 @@ struct FeatureProperties<'a> {
     keys: &'a [Option<u32>],
 }
 
-/// A property's value as the style's expressions read it
-pub(crate) fn value_of(v: mvt::Value<'_>) -> Value<'_> {
-    match v {
-        mvt::Value::String(s) => Value::str(s),
-        mvt::Value::Number(n) => Value::Number(n),
-        mvt::Value::Bool(b) => Value::Bool(b),
-    }
-}
-
 impl Properties for FeatureProperties<'_> {
     fn get(&self, name: &Name) -> Option<Value<'_>> {
         let key = (*self.keys.get(name.id as usize)?)?;
         let &[_, value] = self.tags.iter().find(|[k, _]| *k == key)?;
 
-        self.layer.value(value as usize).map(value_of)
+        self.layer.value(value as usize).map(Value::from)
     }
 
     fn get_text(&self, name: &str) -> Option<Value<'_>> {
@@ -161,7 +152,7 @@ impl Properties for FeatureProperties<'_> {
             .iter()
             .find(|&&[k, _]| self.layer.key(k as usize) == Some(name))?;
 
-        self.layer.value(value as usize).map(value_of)
+        self.layer.value(value as usize).map(Value::from)
     }
 }
 
