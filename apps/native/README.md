@@ -235,9 +235,8 @@ What the application does not do that the SDK does (the SDK's code, in TypeScrip
 - the trees, street lamps and furniture of `vectorTiles()`, generated roofs, Bâtiments 3D, the streets' wind;
 
 The MVT reader is the browser's workers' too (`isard-layers::vector_tiles::mvt`, through the vector tiles module), and
-so is the cut of the polygons. The glyph reader and the shaping of a text are Rust versions of the SDK's
-(`cartography/glyphs.ts`), in the core: the browser's workers still run the TypeScript ones, until the labels' slice
-of the target ports them.
+so is the cut of the polygons. The glyph reader and the shaping of a text are the page's too
+(`isard-layers::labels`).
 
 ## Its tests
 

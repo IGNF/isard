@@ -192,9 +192,10 @@ Built to be kept up for ten years by many trades, so each finds its own code in 
 
 - **Performance above everything**: nothing gets slower against `main`; a cost in bytes may be accepted on purpose, a
   cost in time may not.
-- **Crates by layer**: the core, pure (no GPU, no browser); the renderer, the only code that knows the GPU, so that
+- **Crates by layer**: the domain and the graphic engine, pure (no GPU, no browser); the renderer, the only code that knows the GPU, so that
   replacing WebGPU one day rewrites one crate; the tools, the command line. A trade has a crate of its own only when
-  it is loaded apart (lidar, weather, 3D Tiles: maps without them do not download them) or owned apart (geodesy).
+  it is owned apart (geodesy); a module loaded apart (lidar, weather, 3D Tiles: maps without them do not download
+  them) is a crate of `bindings/`.
 - **Folders by trade**, the same English names in every layer: geodesy, data, networks, relief, weather, lidar, city,
   cartography, imagery, defense, analysis (`packages/typescript/src/<trade>/`, `test/<trade>/`, the layers'
   `src/<trade>/`). The base holds only what every trade uses.

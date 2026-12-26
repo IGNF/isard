@@ -474,7 +474,7 @@ it is today, where it goes, and why.
   live in `isard-layers`, their `prepare` making a draw list in the renderer's types (`isard_graphic_engine::renderer::draw`: a draw per batch,
   or per tile, in view, its material, its mesh and bindings by handle, its ranges of indices, the passes it takes part
   in), which each backend encodes (`render::draw` on wgpu: the material's pipelines, the handles resolved by the
-  layer), at no cost measured. What a layer keeps on the GPU goes through a port of the core
+  layer), at no cost measured. What a layer keeps on the GPU goes through a port
   (`isard_rhi::memory`): buffers, tables and images made and written from the bytes the layer already has, held
   by owned handles that go back to the backend when dropped (freed at the next frame, once no list names them), the
   groups binding them made and kept by the backend (`render::draw::memory`). The frame's passes, what each reads and
@@ -492,7 +492,7 @@ it is today, where it goes, and why.
   Tiles). _Target_: every part of the frame on it, none left to wgpu's own pipelines (#501). _Why_: the proof that
   replacing the renderer in ten years means writing one backend, and a check now that nothing of wgpu leaks into the
   scene. Native backends for Linux (Vulkan) and Windows (DirectX 12) follow the same way, so what the backends share
-  stays in the core and names no API: the lists, the memory port, the WGSL (naga writes MSL, SPIR-V and HLSL alike),
+  stays in `crates/technique` and names no API: the lists, the memory port, the WGSL (naga writes MSL, SPIR-V and HLSL alike),
   the view's uniforms.
 - **Virtual texturing** ([#503](https://github.com/IGNF/isard/issues/503)). _Today_: a texture array per raster source,
   least recently used first (`render/layers/raster.rs`), page tables (`crates/technique/graphic-engine/src/renderer/pages.rs`,

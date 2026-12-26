@@ -16,7 +16,7 @@ goes from the setup to a first pull request, editors and visual tests included.
 
 ## Where new code goes
 
-The repository is cut by layer into crates (the core, pure; the renderer, the only code that knows the GPU; the tools)
+The repository is cut by layer into crates (the domain and the graphic engine, pure; the renderer, the only code that knows the GPU; the tools)
 and by trade into folders, the same English names in every layer: geodesy, data, networks, relief, weather, lidar,
 city, cartography, imagery, defense, analysis. New code goes to its trade's folder (`packages/typescript/src/<trade>/`,
 its tests in `packages/typescript/test/<trade>/`, the Rust layers' `crates/domain/layers/src/<module>/`); the base (`map/`, `layers/`, `ui/`,

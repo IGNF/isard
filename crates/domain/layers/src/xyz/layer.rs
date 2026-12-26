@@ -232,7 +232,7 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
     }
 
     /// What reads its images' edges off the page's main thread: the page's decoding workers in a browser
-    /// (`host::Host::Decoders`)
+    /// (`host::RasterHost::Decoders`)
     pub fn set_decoders(&mut self, decoders: H::Decoders) {
         self.decoders = Rc::new(decoders);
     }
