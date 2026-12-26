@@ -331,10 +331,13 @@ fn add_images(map: &mut NativeMap<impl NativeBackend>, options: &Options, http: 
     Ok(())
 }
 
-/// The application's network (its files kept with `cache`) given to the layers' host, and its image decoder's threads
+/// The application's network (its answers kept with `cache`) given to the layers' host, and its image decoder's threads
 fn open_network(cache: bool, wake: &Wake) -> Result<Network, String> {
-    let folder = if cache { cache_folder("isard-native") } else { None };
-    let http = Network::new(network::USER_AGENT, folder);
+    let http = if cache {
+        Network::new(network::USER_AGENT, cache_folder("isard-native"))
+    } else {
+        Network::with_cache(network::USER_AGENT, None)
+    };
 
     set_network(Some(Rc::new(network::Requests::new(&http, wake))));
     set_images(Images::new(available_threads() / 2, wake).map_err(|e| e.to_string())?);

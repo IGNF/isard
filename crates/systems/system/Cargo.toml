@@ -64,5 +64,14 @@ objc2-core-video = { version = "0.3.2", optional = true, default-features = fals
 objc2-core-foundation = { version = "0.3.2", optional = true, default-features = false, features = ["std"] }
 objc2-foundation = { version = "0.3.2", optional = true, default-features = false, features = ["std", "NSArray", "NSDictionary", "NSError", "NSString", "NSURL", "NSValue"] }
 
+# Benchmarks (benches/, criterion): `cargo bench -p isard-system --features native`
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "native_cache"
+harness = false
+required-features = ["native"]
+
 [lints]
 workspace = true

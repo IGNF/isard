@@ -315,7 +315,7 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
         return Err("a folder to gather the files into".into());
     };
     let what = options(args)?;
-    let network = isard_system::native::Network::new("isard-assets", None);
+    let network = isard_system::native::Network::with_cache("isard-assets", None);
     let get = |url: &str| {
         network
             .get_blocking(&isard_system::Request::new(url))

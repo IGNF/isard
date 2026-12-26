@@ -2,10 +2,10 @@
 //!
 //! - `ports`: the traits the other crates call, without knowing where they run: `Fetch` (the bytes at a URL), `Clock`
 //!   (the time and a wait), `Tasks` (work away from the frame's thread), `ImageDecode` (an encoded image decoded off the frame's
-//!   thread) and `VideoDecode` (a video's frame at a time). The last decided in `docs/contribute/target.md` (`Cache`) comes with its first user.
+//!   thread), `VideoDecode` (a video's frame at a time) and `Cache` (where the native network keeps its answers).
 //! - `web` (feature `web`): the browser's, from a page or a worker: `fetch` with the page's request rules, `setTimeout`,
 //!   `performance.now()`, `createImageBitmap` (`web::images`), the console (`web::console`).
-//! - `native` (feature `native`): HTTPS on the calling thread with a cache on disk, the thread's own sleep, `Tasks` on
+//! - `native` (feature `native`): HTTPS on the calling thread with an HTTP cache on disk or in memory, the thread's own sleep, `Tasks` on
 //!   threads, images decoded on threads (`native::images`), the tasks, the clock and the network of a thread that never waits
 //!   (`native::local`: the application's, which draws), the standard error (`native::console`), a video file's frames from the operating system's
 //!   decoder (`native::video`: `AVFoundation` on Apple's systems, none elsewhere yet).
@@ -28,13 +28,14 @@ pub mod web;
 ))]
 pub mod platform;
 
+pub use ports::cache::Cache;
 pub use ports::clock::Clock;
 pub use ports::fetch::{Answer, Fetch, FetchError, IntoBytes, Priority, Request, Timeout};
 pub use ports::image_decode::{DecodeError, DecodeSize, Decoded, ImageDecode, edges};
 pub use ports::tasks::{HostedTasks, Output, Task, Tasks, next_task_id};
 pub use ports::video_decode::{VideoDecode, VideoError, VideoFrame};
 
-/// FNV-1a, 64 bits: the name of a cached answer's file natively, the fingerprint of a source's blank tiles
+/// FNV-1a, 64 bits: the name of a cached entry's file natively, the fingerprint of a source's blank tiles
 #[must_use]
 pub fn fnv1a(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
