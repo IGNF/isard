@@ -146,34 +146,31 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
-- The page's engine is a binding: the crate `isard-wgpu` of `legacy/crates/renderers/wgpu` is `isard-bindings-engine`
-  in `bindings/engine`, its exports to JavaScript each in the module of its trade (`cartography`, `data`, `relief`,
+- The page's engine is a binding: the crate `isard-wgpu` of `legacy/crates/renderers/wgpu` is `isard-bindings-engine` in
+  `bindings/engine`, its exports to JavaScript each in the module of its trade (`cartography`, `data`, `relief`,
   `geodesy`, `city`, `lidar`, `imagery`, `weather`, `networks`, `analysis`, their names checked by
   `scripts/lint/trades.ts`; `camera`, `settings`, `custom`, `xr` and `engine` beside them). The module `isard_webgpu`
   and every export are unchanged: `tests/fixtures/engine-exports.txt` lists its types, functions, methods and fields.
   `legacy/` is deleted; the lint now keeps the crates of `crates/` from depending on `bindings/` and `apps/`, and the
   other bindings from the page's engine. The software bill of materials lists the seven modules embedded in the
   package's JavaScript too.
-
 - A map's view holds what every host gave the same way: the callback asking for a frame (`MapView::redraw`) and the
-  pixel ratio (`MapView::pixel_ratio`); a host asks for a later frame through one method (`ViewHost::wake_at`)
-  and keeps the earliest only. On the page, the frame that copies the depth of the view the camera stopped on shares
-  that one timer instead of a timer of its own; natively on Metal, it no longer postpones an earlier one already asked.
-  So every frame of a move asks for it until it is due, and a street wind square that failed for its retry: a frame
-  asked for sooner by something else no longer makes them lost.
-
+  pixel ratio (`MapView::pixel_ratio`); a host asks for a later frame through one method (`ViewHost::wake_at`) and keeps
+  the earliest only. On the page, the frame that copies the depth of the view the camera stopped on shares that one
+  timer instead of a timer of its own; natively on Metal, it no longer postpones an earlier one already asked. So every
+  frame of a move asks for it until it is due, and a street wind square that failed for its retry: a frame asked for
+  sooner by something else no longer makes them lost.
 - One frame for both hosts: `isard_layers::layered_map::frame::ViewFrame` is the only implementation of the renderer's
-  `FrameSource`; the page's engine and the native application each implement the port `ViewHost` (where the frame
-  goes, the clock and the wake-ups, their own layers, effects and images in the scene) and no longer write the
-  frame's steps. `MapView` gains the steps that were each host's: `prepare_targets`, `upload_ground`,
-  `relief_arrived`, `prepare_viewshed`, `prepare_sights`. Natively this follows the page: the camera's depth is drawn
-  for its readers only (always while the sun casts shadows, as the application's does), the relief's ground alone is
-  drawn for the layers reading it, a frame is asked when relief arrives during a frame, when a viewshed's observer
-  waits for the relief under it, and with lines of sight when the probe's answer changed or is on its way back, what the raster layers draw into their pages goes with the frame's commands, and the
-  ground's draws are uploaded only when there are some. The images in the scene are prepared by one function
-  (`isard_layers::imagery::layer::prepare_images`): the projectors' shared depth is made when an image is thrown in the
-  frame, and a depth the GPU does not make is an error on every host.
-
+  `FrameSource`; the page's engine and the native application each implement the port `ViewHost` (where the frame goes,
+  the clock and the wake-ups, their own layers, effects and images in the scene) and no longer write the frame's steps.
+  `MapView` gains the steps that were each host's: `prepare_targets`, `upload_ground`, `relief_arrived`,
+  `prepare_viewshed`, `prepare_sights`. Natively this follows the page: the camera's depth is drawn for its readers only
+  (always while the sun casts shadows, as the application's does), the relief's ground alone is drawn for the layers
+  reading it, a frame is asked when relief arrives during a frame, when a viewshed's observer waits for the relief under
+  it, and with lines of sight when the probe's answer changed or is on its way back, what the raster layers draw into
+  their pages goes with the frame's commands, and the ground's draws are uploaded only when there are some. The images
+  in the scene are prepared by one function (`isard_layers::imagery::layer::prepare_images`): the projectors' shared
+  depth is made when an image is thrown in the frame, and a depth the GPU does not make is an error on every host.
 - One view of a map for both hosts: `isard_layers::layered_map::view::MapView<B, H>` holds the map, the renderer, the
   backdrop, the frame graph's targets, the depth copy, the labels' placement, the probes, the sun's shadows and the
   swipe, and runs the frame's steps the page's engine and the native application each wrote (`take_results`,
@@ -1782,7 +1779,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - Natively, what a thread finishes (a 3D Tiles tile, a point cloud's chunk, a vector tile, a model's file) asks for the
   frame that shows it, and a loading that waits for the camera to rest asks for the frame that comes when it does: the
   window draws only when asked, and a point cloud or a tileset stopped half loaded until a gesture.
-
 - Picking with two 3D Tiles layers on the map (`pick`, the hover): a coarse tile one layer draws while its finer
   tiles load was not picked where another 3D Tiles layer drew, the layer behind answering instead. The picking pass
   is now drawn by the renderer every backend shares, which clears the tiles' levels between two layers.
