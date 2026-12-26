@@ -27,18 +27,22 @@ pub(super) async fn decode_image(bytes: &[u8], mime: &str) -> Option<Box<dyn Mes
 /// An IFC model's summary taken in (`IfcFile.summary`, parsed by the page): kept for `modelIfc` and `modelFeature`, its
 /// place the model's instance while the page gives none (its altitude its elevation above the sea with
 /// `altitudeReference: 'sea'`, else on the ground)
-pub(super) fn take_ifc(layer: &mut super::ModelFileLayer, ifc: JsValue) {
+pub(super) fn take_ifc(
+    source: &mut super::ModelSource,
+    held: &mut isard_layers::city::models::layer::HeldModels,
+    ifc: JsValue,
+) {
     let number = |value: &JsValue, key: &str| crate::js::get(value, key).as_f64();
     // No place: `null` in the summary
     let place = Some(crate::js::get(&ifc, "place")).filter(JsValue::is_object);
 
-    layer.file_place = place.and_then(|place| {
+    source.file_place = place.and_then(|place| {
         let lon_lat = crate::js::get(&place, "lonLat");
 
         Some(isard_layers::city::models::Instance {
             lon: number(&lon_lat, "0")?,
             lat: number(&lon_lat, "1")?,
-            altitude: if layer.models.ground() {
+            altitude: if held.models.ground() {
                 0.0
             } else {
                 number(&place, "elevation").unwrap_or(0.0)
@@ -49,8 +53,8 @@ pub(super) fn take_ifc(layer: &mut super::ModelFileLayer, ifc: JsValue) {
             scale: 1.0,
         })
     });
-    layer.ifc = ifc;
-    if !layer.instances_given {
-        layer.set_instances(None);
+    source.ifc = ifc;
+    if !source.instances_given {
+        source.set_instances(held, None);
     }
 }

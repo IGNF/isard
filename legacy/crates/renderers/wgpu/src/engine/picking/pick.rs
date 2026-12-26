@@ -8,10 +8,11 @@
 //!
 //! `requestPick` draws the pass and hands out the request's number, `pollPick` its answer once there; several may be
 //! in flight (the hover's and a click's). A feature whose data lies on the GPU alone (a point cloud's point:
-//! `Layer::pick_bytes`) is read back too before the answer, which `pointCloudFeature` then gives at once.
+//! `PointCloudLayer::picked_vertex`) is read back too before the answer, which `pointCloudFeature` then gives at once.
 
 use crate::engine::Engine;
 use crate::layer::PickDetail;
+use crate::render::layers::points::{Cloud, point_detail};
 use isard_graphic_engine::renderer::draw::{Pass, Passes, Placeholder, Resources};
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Hit, Requests};
@@ -54,7 +55,7 @@ struct Pending {
     /// The ground position under the point when asked (Mercator)
     ground: Option<glam::DVec2>,
     /// Once its pixels are read (`read`): the feature hit, and the data of that feature on its way back
-    /// (`Layer::pick_bytes`)
+    /// (`PointCloudLayer::picked_vertex`)
     read: bool,
     hit: Option<Hit>,
     detail: Option<(wgpu::Buffer, isard_rhi::wgpu::memory::Mapped)>,
@@ -68,7 +69,7 @@ const DETAILS: usize = 64;
 #[derive(Default)]
 pub(in crate::engine) struct Picking {
     requests: Requests<Pending>,
-    /// What the data read back says of the features picked, by hit (`Layer::describe_pick`)
+    /// What the data read back says of the features picked, by hit (`points::point_detail`)
     details: Vec<(Hit, PickDetail)>,
 }
 
@@ -233,21 +234,23 @@ impl Engine {
         })
     }
 
-    /// Reads back the data of the feature hit when its layer keeps it on the GPU (`Layer::pick_bytes`), its details
-    /// kept once there (`Layer::describe_pick`); whether the request can be answered now
+    /// Reads back the data of the feature hit when its layer keeps it on the GPU (a point cloud's point), its details
+    /// kept once there (`point_detail`); whether the request can be answered now
     fn detail_read(&mut self, pending: &mut Pending, hit: Option<Hit>) -> bool {
         let Some(hit) = hit else {
             return true;
         };
-        let Some((_, layer)) = self.map.map.layers.iter().find(|(i, _)| *i == hit.layer) else {
+        // A point cloud alone keeps what it says of its point on the GPU: the point's vertex in its node's buffer
+        let Some(cloud) = self.map.map.layers.scene_layer::<Cloud>(hit.layer) else {
             return true;
         };
 
         match &pending.detail {
             None => {
-                let Some((source, offset, size)) = layer.pick_bytes(&hit, &self.shared) else {
+                let Some((vertices, offset, size)) = cloud.picked_vertex(&hit) else {
                     return true;
                 };
+                let source = self.shared.memory.objects().buffer(vertices).clone();
                 let device = &self.wgpu.device.device;
                 let buffer = device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("pick detail"),
@@ -274,7 +277,8 @@ impl Engine {
                 let described = (mapped.get() == Some(true))
                     .then(|| buffer.slice(..).get_mapped_range().ok().map(|range| range.to_vec()))
                     .flatten()
-                    .and_then(|bytes| layer.describe_pick(&hit, &bytes));
+                    .and_then(|bytes| cloud.point(&hit, &bytes))
+                    .map(|point| point_detail(&point));
                 let details = &mut self.picking.details;
 
                 if let Some(value) = described {
@@ -371,7 +375,7 @@ impl Engine {
             .zip(&own)
             .filter_map(|(&(_, slot), own)| {
                 let (_, layer) = layers.get(slot)?;
-                let (list, resources) = layer.scene_draws().unwrap_or((&own.list, own));
+                let (list, resources) = layer.list().unwrap_or((&own.list, own));
 
                 Some(Listed {
                     list,

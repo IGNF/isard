@@ -2,25 +2,12 @@
 //! (`isard_layers::city::extrusion`), drawn from its list by the renderer.
 
 use crate::engine::Engine;
-use crate::layer::{Frame, Layer};
-use crate::render::layers::network::NetworkLayer;
-use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion;
 pub use isard_layers::city::extrusion::ExtrusionLayer;
 use isard_layers::city::roof_of_style;
-use isard_map::map::layer::Layer as MapLayer;
+use isard_layers::networks::layer::NetworkLayer;
 use wasm_bindgen::prelude::*;
-
-impl Layer for ExtrusionLayer {
-    fn prepare(&mut self, frame: &Frame) -> bool {
-        MapLayer::update(self, &frame.scene(), &frame.loading())
-    }
-
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::list(self)
-    }
-}
 
 #[wasm_bindgen]
 impl Engine {
@@ -108,8 +95,8 @@ impl Engine {
     pub fn set_facades(&mut self, id: u32, on: bool) {
         if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
             layer.facades = on;
-        } else if let Some(layer) = self.layer_mut::<crate::render::layers::vectors::VectorLayer>(id) {
-            layer.scene.facades = on;
+        } else if let Some(layer) = self.layer_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id) {
+            layer.facades = on;
         }
     }
 

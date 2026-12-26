@@ -15,7 +15,6 @@
 //! and textures (`isard_graphic_engine::shaders::inputs`).
 
 use crate::engine::Engine;
-use crate::layer::{Frame, Layer};
 use glam::DVec3;
 use isard_graphic_engine::renderer::custom::{CustomBlend, CustomMaterial, CustomTopology};
 use isard_layers::custom::CustomLayer;
@@ -49,21 +48,6 @@ fn blend(name: &str) -> Result<CustomBlend, String> {
 }
 
 /// A custom layer of the scene's (`isard_layers::custom`: an application's own WGSL, any backend's), drawn from its list
-impl Layer for CustomLayer {
-    fn prepare(&mut self, frame: &Frame) -> bool {
-        isard_map::map::layer::Layer::update(self, &frame.scene(), &frame.loading())
-    }
-
-    fn scene_draws(
-        &self,
-    ) -> Option<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        isard_map::map::layer::Layer::list(self)
-    }
-}
-
 #[wasm_bindgen]
 impl Engine {
     /// Shader layer drawing the page's geometry with `code` (WGSL defining `vertex` and `fragment`, see

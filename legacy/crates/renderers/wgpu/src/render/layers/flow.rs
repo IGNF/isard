@@ -3,10 +3,8 @@
 //! `isard_graphic_engine`), drawn from its list by the renderer, stepped in each frame while it plays (`render`).
 
 use crate::engine::Engine;
-use crate::layer::{Frame, Layer};
 #[cfg(target_arch = "wasm32")]
 use isard_data::grids::Grid;
-use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 #[cfg(target_arch = "wasm32")]
 use isard_layers::fields::image::{self, ImageFields};
 use isard_layers::fields::layer::FlowLayer;
@@ -15,24 +13,9 @@ use isard_layers::fields::layer::FlowStyle;
 use isard_layers::fields::street_wind::StreetWindLayer;
 #[cfg(target_arch = "wasm32")]
 use isard_layers::fields::wind::{self, FlowField, TimedField, WindComponents};
-use isard_map::map::layer::Layer as MapLayer;
 #[cfg(target_arch = "wasm32")]
 use js_sys::{Array, Float32Array, Object, Reflect};
 use wasm_bindgen::prelude::*;
-
-impl Layer for FlowLayer {
-    fn prepare(&mut self, frame: &Frame) -> bool {
-        MapLayer::update(self, &frame.scene(), &frame.loading())
-    }
-
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn Resources)> {
-        MapLayer::list(self)
-    }
-
-    fn scene_stages(&self) -> Vec<(&DrawList, &dyn Resources)> {
-        MapLayer::stages(self)
-    }
-}
 
 impl Engine {
     /// The flow layers' step in this frame at `now` (ms, the host's clock), the street wind layers' squares following
@@ -57,7 +40,9 @@ impl Engine {
     /// The flow layers that follow the map's clock shown at its `time`
     pub(crate) fn flows_at_map_time(&mut self, time: f64) {
         for (_, layer) in self.map.map.layers.iter_mut() {
-            let layer: &mut dyn std::any::Any = layer.as_mut();
+            let Some(layer) = layer.scene_mut() else {
+                continue;
+            };
 
             if let Some(flow) = layer.downcast_mut::<FlowLayer>() {
                 flow.set_map_time(time);
@@ -68,7 +53,7 @@ impl Engine {
     /// The flow layer `id`, or the street wind layer `id`'s (the native application's)
     pub fn flow_mut(&mut self, id: u32) -> Option<&mut FlowLayer> {
         let (_, layer) = self.map.map.layers.iter_mut().find(|(i, _)| *i == id)?;
-        let layer: &mut dyn std::any::Any = layer.as_mut();
+        let layer = layer.scene_mut()?;
 
         if layer.is::<StreetWindLayer>() {
             return layer.downcast_mut::<StreetWindLayer>().map(|street| &mut street.flow);

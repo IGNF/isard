@@ -3,26 +3,7 @@
 
 mod bindings;
 
-use crate::layer::{Frame, Layer};
-use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
-use isard_graphic_engine::renderer::draw::{DrawList, Resources};
-use isard_layers::city::tiles3d::layer::Tiles3dLayer;
-use isard_map::map::layer::Layer as MapLayer;
 use wasm_bindgen::prelude::*;
-
-impl Layer for Tiles3dLayer {
-    fn prepare(&mut self, frame: &Frame) -> bool {
-        self.update(&frame.scene(), &frame.loading())
-    }
-
-    fn scene_dispatches(&self) -> Option<(&DispatchList, &dyn Dispatched)> {
-        MapLayer::dispatches(self)
-    }
-
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn Resources)> {
-        MapLayer::list(self)
-    }
-}
 
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r"

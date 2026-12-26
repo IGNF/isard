@@ -158,7 +158,7 @@ pub fn label_features(
 }
 
 impl MapTarget for Engine {
-    type Layer = Box<dyn isard_wgpu::Layer>;
+    type Layer = Box<dyn isard_map::map::layer::Layer>;
 
     fn add_vector_tiles(&mut self) -> Result<u32, String> {
         Engine::add_vector_tiles(self)

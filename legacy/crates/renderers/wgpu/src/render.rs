@@ -14,6 +14,10 @@ pub struct Shared {
     /// Half floats can be drawn into, blended and filtered
     pub float_targets: bool,
     /// The view's group (0)
+    #[cfg_attr(
+        not(target_arch = "wasm32"),
+        expect(dead_code, reason = "read on the web only: by the layers the page draws itself")
+    )]
     pub view_layout: wgpu::BindGroupLayout,
     /// Linear, clamped: the ramps, the atlases
     pub linear: wgpu::Sampler,
@@ -22,9 +26,11 @@ pub struct Shared {
     /// An empty pool of a raster's tiles: bound without a raster draped (`draped`)
     pub empty_pool: wgpu::TextureView,
     /// wgpu's pipelines, the renderer's own (`Wgpu::shared`)
+    #[cfg_attr(
+        not(target_arch = "wasm32"),
+        expect(dead_code, reason = "read on the web only: by an immersive session's eyes")
+    )]
     pub backend: Rc<isard_rhi::wgpu::encode::WgpuPipelines>,
-    /// Reads the images with their mipmaps (trilinear: a video's single level as well)
-    pub images: wgpu::Sampler,
     /// The buffers and tables the layers hold by handle (`isard_rhi::memory`), the renderer's own (`Wgpu::shared`)
     pub memory: Rc<isard_rhi::wgpu::memory::Memory>,
 }
@@ -54,13 +60,6 @@ impl Shared {
             empty_heights: layers::raster::empty(device, wgpu::TextureFormat::R32Float),
             empty_pool: layers::raster::empty(device, wgpu::TextureFormat::Rgba8Unorm),
             backend,
-            images: device.create_sampler(&wgpu::SamplerDescriptor {
-                label: Some("images"),
-                mag_filter: wgpu::FilterMode::Linear,
-                min_filter: wgpu::FilterMode::Linear,
-                mipmap_filter: wgpu::MipmapFilterMode::Linear,
-                ..Default::default()
-            }),
             memory,
         }
     }
@@ -68,30 +67,6 @@ impl Shared {
     /// What the pipelines of the frame draw into: the canvas's format and the samples a pixel
     pub fn target(&self) -> (wgpu::TextureFormat, u32) {
         (self.format, self.samples)
-    }
-
-    /// The samples a pixel of a pipeline drawing into the frame, or into the picking pass (1)
-    pub fn multisample(&self, pick: bool) -> wgpu::MultisampleState {
-        multisample(if pick { 1 } else { self.samples })
-    }
-
-    /// A pipeline layout of these groups, after the view's
-    pub fn pipeline_layout(
-        &self,
-        device: &wgpu::Device,
-        label: &str,
-        groups: &[&wgpu::BindGroupLayout],
-    ) -> wgpu::PipelineLayout {
-        let layouts: Vec<Option<&wgpu::BindGroupLayout>> = std::iter::once(&self.view_layout)
-            .chain(groups.iter().copied())
-            .map(Some)
-            .collect();
-
-        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some(label),
-            bind_group_layouts: &layouts,
-            immediate_size: 0,
-        })
     }
 }
 

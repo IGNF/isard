@@ -4,58 +4,14 @@
 //! drawn from its list by the renderer.
 
 use crate::engine::Engine;
-use crate::layer::{Frame, Layer};
-use isard_graphic_engine::renderer::draw::DrawList;
 use isard_layers::labels::features::{Labelling, label_features};
 use isard_layers::labels::glyphs;
-pub use isard_layers::labels::layer::SymbolLayer as SceneSymbols;
+use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::sprites::Sheet;
-use isard_map::map::layer::Layer as MapLayer;
-use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 /// The target's symbol layer (which it derefs to), its fading asking for frames
-pub struct SymbolLayer {
-    scene: SceneSymbols,
-    redraw: Rc<dyn Fn()>,
-}
-
-impl std::ops::Deref for SymbolLayer {
-    type Target = SceneSymbols;
-
-    fn deref(&self) -> &SceneSymbols {
-        &self.scene
-    }
-}
-
-impl std::ops::DerefMut for SymbolLayer {
-    fn deref_mut(&mut self) -> &mut SceneSymbols {
-        &mut self.scene
-    }
-}
-
-crate::layer::delegate_state!(SymbolLayer, scene);
-
-impl Layer for SymbolLayer {
-    // Its labels fading: a frame asked for through the page
-    fn prepare(&mut self, frame: &Frame) -> bool {
-        if MapLayer::update(&mut self.scene, &frame.scene(), &frame.loading()) {
-            (self.redraw)();
-        }
-
-        false
-    }
-
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::list(&self.scene)
-    }
-
-    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::stages(&self.scene)
-    }
-}
-
 #[wasm_bindgen]
 impl Engine {
     /// An empty symbol layer
@@ -65,10 +21,7 @@ impl Engine {
     /// Never in practice: its tables start empty
     #[wasm_bindgen(js_name = addSymbols)]
     pub fn add_symbols(&mut self) -> Result<u32, crate::host::Error> {
-        let layer = SymbolLayer {
-            scene: SceneSymbols::new(&*self.shared.memory)?,
-            redraw: self.redraw.clone(),
-        };
+        let layer = SymbolLayer::new(&*self.shared.memory)?;
 
         Ok(self.add_layer(Box::new(layer)))
     }

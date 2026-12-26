@@ -5,7 +5,6 @@
 //! the frame draws of them comes from the frame's walk (`frame::SceneImages`). Here only the page's calls read.
 
 use crate::engine::Engine;
-use crate::layer::{Frame, Layer};
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::SceneImages;
 use isard_graphic_engine::renderer::projections::projectors::SIDE;
@@ -16,23 +15,10 @@ use isard_layers::xyz::host::DecodedImage;
 use isard_map::camera::View;
 use isard_map::camera::observer::Observer;
 use isard_rhi::memory::{Gpu as _, Image, Object, TargetFormat};
-use std::any::Any;
 use wasm_bindgen::prelude::*;
 
 /// Drawn by the frame's walk, over the frame: nothing through the layers' passes
-impl Layer for SceneImage {
-    fn prepare(&mut self, _frame: &Frame) -> bool {
-        false
-    }
-}
-
 /// Drawn by the frame's walk, over the frame: nothing through the layers' passes
-impl Layer for PanoramaSet {
-    fn prepare(&mut self, _frame: &Frame) -> bool {
-        false
-    }
-}
-
 /// The depth the projectors' depths of the scene are drawn with in turn
 #[derive(Default)]
 pub(in crate::engine) struct Imagery {
@@ -63,7 +49,7 @@ impl Engine {
             .map
             .layers
             .iter()
-            .filter_map(|(_, layer)| (layer.as_ref() as &dyn Any).downcast_ref::<T>())
+            .filter_map(|(_, layer)| layer.scene()?.downcast_ref::<T>())
     }
 
     /// Whether the camera's depth of the solid scene is read: a panorama with an image, a projector with one
@@ -136,7 +122,9 @@ impl Engine {
         let mut grounds = grounds.into_iter();
 
         for (_, layer) in self.map.map.layers.iter_mut() {
-            let layer = layer.as_mut() as &mut dyn Any;
+            let Some(layer) = layer.scene_mut() else {
+                continue;
+            };
 
             if let Some(set) = layer.downcast_mut::<PanoramaSet>() {
                 set.prepare(memory, &frame);
@@ -192,7 +180,7 @@ impl Engine {
         let Some((_, layer)) = self.map.map.layers.iter_mut().find(|(i, _)| *i == id) else {
             return Ok(());
         };
-        let Some(set) = (layer.as_mut() as &mut dyn Any).downcast_mut::<PanoramaSet>() else {
+        let Some(set) = layer.scene_mut().and_then(|layer| layer.downcast_mut::<PanoramaSet>()) else {
             return Ok(());
         };
 
@@ -246,7 +234,7 @@ impl Engine {
         let Some((_, layer)) = self.map.map.layers.iter_mut().find(|(i, _)| *i == id) else {
             return Ok(());
         };
-        let Some(image) = (layer.as_mut() as &mut dyn Any).downcast_mut::<SceneImage>() else {
+        let Some(image) = layer.scene_mut().and_then(|layer| layer.downcast_mut::<SceneImage>()) else {
             return Ok(());
         };
 
@@ -315,7 +303,7 @@ impl Engine {
             .layers
             .iter_mut()
             .filter(|(i, _)| *i == id)
-            .find_map(|(_, layer)| (layer.as_mut() as &mut dyn Any).downcast_mut::<PanoramaSet>());
+            .find_map(|(_, layer)| layer.scene_mut()?.downcast_mut::<PanoramaSet>());
         let Some(set) = set else {
             image.close();
             return;
@@ -343,7 +331,7 @@ impl Engine {
         let Some((_, layer)) = self.map.map.layers.iter_mut().find(|(i, _)| *i == id) else {
             return;
         };
-        let Some(image) = (layer.as_mut() as &mut dyn Any).downcast_mut::<SceneImage>() else {
+        let Some(image) = layer.scene_mut().and_then(|layer| layer.downcast_mut::<SceneImage>()) else {
             return;
         };
 

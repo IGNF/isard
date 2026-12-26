@@ -659,6 +659,14 @@ impl Tiles3dLayer {
 }
 
 impl Layer for Tiles3dLayer {
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
     fn update(&mut self, frame: &crate::Frame<'_>, loading: &FrameLoading<'_>) -> bool {
         self.prepare(frame, loading)
     }

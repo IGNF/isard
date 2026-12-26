@@ -18,7 +18,6 @@ mod xr;
 
 pub use picking::pick::PickAnswer;
 
-use crate::layer::Layer;
 use crate::render::Shared;
 use crate::render::layers::raster::{RasterLayer, RasterPass};
 use crate::render::shared::grid::Grid;
@@ -31,10 +30,10 @@ use isard_layers::xyz::layer::RasterOptions;
 use isard_layers::xyz::mask::DataMask;
 use isard_layers::xyz::mask::Mask;
 use isard_map::camera::View;
+use isard_map::map::layer::Layer;
 use isard_map::map::layers::Rank;
 use isard_rhi::wgpu::device::Device;
 use isard_rhi::wgpu::frame::Wgpu;
-use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -101,6 +100,8 @@ pub(in crate::engine) use ground;
 pub struct Engine {
     /// The map and what its layers share (`isard_layers::layered_map::LayeredMap`): its camera, its layers, its relief, its budgets
     pub(crate) map: isard_layers::layered_map::LayeredMap<dyn Layer, crate::host::Platform>,
+    /// What the engine keeps of each model layer's file, by the layer's id (`render::layers::models::ModelSource`)
+    pub(crate) model_sources: Vec<(u32, crate::render::layers::models::ModelSource)>,
     /// wgpu as the renderer draws on it: the device, its memory, its pipelines
     pub(crate) wgpu: Wgpu,
     /// Draws the frame's nodes (`frame::draw_frame`)
@@ -232,6 +233,7 @@ impl Engine {
         let grid = Grid::new(&shared.memory);
 
         Self {
+            model_sources: Vec::new(),
             map: isard_layers::layered_map::LayeredMap {
                 map: isard_map::map::Map {
                     ground: isard_graphic_engine::renderer::ground::Ground::new(grid.scene()),
@@ -575,6 +577,7 @@ impl Engine {
     #[wasm_bindgen(js_name = removeLayer)]
     pub fn remove_layer(&mut self, id: u32) {
         self.map.model_files.cancel(id);
+        self.model_sources.retain(|(layer, _)| *layer != id);
         self.map.map.layers.remove(id);
         self.feature_styles.retain(|&(layer, _), _| layer != id);
     }
@@ -600,19 +603,13 @@ impl Engine {
     }
 
     /// The layer of this id if it is a `T`
-    pub(crate) fn layer<T: Layer>(&self, id: u32) -> Option<&T> {
-        let (_, layer) = self.map.map.layers.iter().find(|(i, _)| *i == id)?;
-        let layer: &dyn Any = layer.as_ref();
-
-        layer.downcast_ref()
+    pub(crate) fn layer<T: 'static>(&self, id: u32) -> Option<&T> {
+        self.map.map.layers.scene_layer(id)
     }
 
     /// The layer of this id if it is a `T`
-    pub(crate) fn layer_mut<T: Layer>(&mut self, id: u32) -> Option<&mut T> {
-        let (_, layer) = self.map.map.layers.iter_mut().find(|(i, _)| *i == id)?;
-        let layer: &mut dyn Any = layer.as_mut();
-
-        layer.downcast_mut()
+    pub(crate) fn layer_mut<T: 'static>(&mut self, id: u32) -> Option<&mut T> {
+        self.map.map.layers.scene_layer_mut(id)
     }
 
     /// The raster layer of this id

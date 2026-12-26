@@ -427,11 +427,27 @@ impl isard_map::map::layer::Layer for SceneImage {
     fn repeats(&self) -> bool {
         false
     }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
 }
 
 /// Drawn by the frame's walk over the frame, on the camera's view alone
 impl isard_map::map::layer::Layer for PanoramaSet {
     fn repeats(&self) -> bool {
         false
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
     }
 }

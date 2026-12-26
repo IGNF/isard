@@ -11,7 +11,7 @@
 //! `ISARD_CIRCUMFERENCE` come with them. Only the ground tiles that meet the layer's bounds are drawn.
 
 use crate::engine::Engine;
-use crate::layer::{Encode, Frame, Layer};
+use crate::layer::{Encode, Frame, OwnLayer};
 use crate::render::shared::inputs::{Inputs, Region};
 use glam::DVec2;
 use isard_graphic_engine::renderer::draw::Material;
@@ -216,9 +216,17 @@ impl isard_map::map::layer::Layer for GroundLayer {
     fn draws_on_ground(&self) -> bool {
         true
     }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
 }
 
-impl Layer for GroundLayer {
+impl OwnLayer for GroundLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         self.runs.clear();
         if !self.visible {

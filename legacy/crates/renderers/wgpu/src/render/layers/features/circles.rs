@@ -2,21 +2,8 @@
 //! (`isard_layers::feature_layers::circles`), drawn from its list by the renderer.
 
 use crate::engine::Engine;
-use crate::layer::{Frame, Layer};
-use isard_graphic_engine::renderer::draw::DrawList;
 pub use isard_layers::feature_layers::circles::CircleLayer;
-use isard_map::map::layer::Layer as MapLayer;
 use wasm_bindgen::prelude::*;
-
-impl Layer for CircleLayer {
-    fn prepare(&mut self, frame: &Frame) -> bool {
-        MapLayer::update(self, &frame.scene(), &frame.loading())
-    }
-
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::list(self)
-    }
-}
 
 #[wasm_bindgen]
 impl Engine {

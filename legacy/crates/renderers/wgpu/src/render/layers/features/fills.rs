@@ -2,48 +2,11 @@
 //! (`isard_layers::feature_layers::fills`), drawn from its list by the renderer.
 
 use crate::engine::Engine;
-use crate::layer::{Frame, Layer};
-use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::scene::shapes::Polygons;
-pub use isard_layers::feature_layers::fills::FillLayer as SceneFills;
-use isard_map::map::layer::Layer as MapLayer;
+use isard_layers::feature_layers::fills::FillLayer;
 use wasm_bindgen::prelude::*;
 
 /// The scene's fill layer (which it derefs to)
-pub struct FillLayer {
-    scene: SceneFills,
-}
-
-impl std::ops::Deref for FillLayer {
-    type Target = SceneFills;
-
-    fn deref(&self) -> &SceneFills {
-        &self.scene
-    }
-}
-
-impl std::ops::DerefMut for FillLayer {
-    fn deref_mut(&mut self) -> &mut SceneFills {
-        &mut self.scene
-    }
-}
-
-crate::layer::delegate_state!(FillLayer, scene);
-
-impl Layer for FillLayer {
-    fn prepare(&mut self, frame: &Frame) -> bool {
-        MapLayer::update(&mut self.scene, &frame.scene(), &frame.loading())
-    }
-
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::list(&self.scene)
-    }
-
-    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::stages(&self.scene)
-    }
-}
-
 #[wasm_bindgen]
 impl Engine {
     /// Fill layer of `feature_count` features: polygons given by their points (Mercator [0, 1], interleaved), the first
@@ -68,8 +31,8 @@ impl Engine {
             ring_start,
             polygon_start,
         };
-        let scene = SceneFills::new(&*self.shared.memory, &polygons, feature, feature_count)?;
-        let layer = FillLayer { scene };
+        let scene = FillLayer::new(&*self.shared.memory, &polygons, feature, feature_count)?;
+        let layer = scene;
 
         Ok(self.add_layer(Box::new(layer)))
     }

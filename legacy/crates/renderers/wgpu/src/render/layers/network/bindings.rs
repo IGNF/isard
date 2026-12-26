@@ -114,7 +114,7 @@ impl Engine {
         edges: &[u32],
         lines: Option<(&[u32], &[f64])>,
     ) -> Result<u32, String> {
-        let layer = NetworkLayer::new(self, (mercator, edges), lines)?;
+        let layer = NetworkLayer::new(&*self.shared.memory, mercator, edges, lines)?;
 
         Ok(self.add_layer(Box::new(layer)))
     }

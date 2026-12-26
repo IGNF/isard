@@ -16,6 +16,10 @@ use wasm_bindgen::prelude::*;
 /// target of the GPU's memory (`Gpu::target`), drawn by the renderer
 pub(super) struct SceneDepth {
     /// Its color, as a layer of the page binds it
+    #[cfg_attr(
+        not(target_arch = "wasm32"),
+        expect(dead_code, reason = "read on the web only: by the layers the page draws itself")
+    )]
     pub(super) color: wgpu::TextureView,
     /// Its color in the memory, as the groups bind it
     pub(super) image: Object,

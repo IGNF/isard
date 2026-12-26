@@ -1,8 +1,8 @@
 //! The JavaScript API of the vector layers, and the tiles installed as the vector tiles module made them ready
 
-use super::VectorLayer;
 use crate::engine::Engine;
 use isard_layers::maplibre_style::json::Json;
+use isard_layers::vector_tiles::drawn::VectorLayer;
 use isard_layers::vector_tiles::layer::{Group, VectorTileLayer};
 use isard_layers::vector_tiles::rules::is_street;
 use wasm_bindgen::prelude::*;
@@ -25,7 +25,7 @@ impl Engine {
     /// Never in practice: the layer starts empty
     #[wasm_bindgen(js_name = addVectorTiles)]
     pub fn add_vector_tiles(&mut self) -> Result<u32, crate::host::Error> {
-        let layer = VectorLayer::new(&self.shared);
+        let layer = VectorLayer::new(&*self.shared.memory);
 
         let id = self.map.map.layers.add(Box::new(layer));
 
@@ -256,7 +256,7 @@ impl Engine {
     #[must_use]
     pub fn vector_tiles_drawn(&self, id: u32) -> Vec<u32> {
         self.layer::<VectorLayer>(id)
-            .map(|layer| layer.scene.drawn().to_vec())
+            .map(|layer| layer.drawn().to_vec())
             .unwrap_or_default()
     }
 
@@ -267,10 +267,9 @@ impl Engine {
         let Some(layer) = self.layer::<VectorLayer>(id) else {
             return Vec::new();
         };
-        let tree = layer.scene.streaming.tree();
+        let tree = layer.streaming.tree();
 
         layer
-            .scene
             .drawn()
             .iter()
             .flat_map(|&node| {
@@ -399,7 +398,7 @@ impl Engine {
         &mut self,
     ) -> (
         &mut isard_layers::vector_tiles::loading::VectorTileLoading,
-        &mut isard_layers::layered_map::Layers<dyn crate::layer::Layer>,
+        &mut isard_layers::layered_map::Layers<dyn isard_map::map::layer::Layer>,
     ) {
         (&mut self.map.vector_tiles, &mut self.map.map.layers)
     }

@@ -102,7 +102,7 @@ impl Engine {
                 Solid::Floor => layer.carries_ground(),
                 Solid::Relief => false,
             })
-            .filter_map(|(_, layer)| layer.scene_draws());
+            .filter_map(|(_, layer)| layer.list());
         let lists = relief
             .as_ref()
             .map(|list| (list, &map.ground as &dyn Resources))

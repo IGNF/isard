@@ -14,7 +14,7 @@
 
 use crate::engine::Engine;
 use crate::js;
-use crate::layer::{Encode, Frame, Layer};
+use crate::layer::{Encode, Frame, OwnLayer};
 use isard_graphic_engine::shaders::Shader;
 use isard_map::camera::Pose;
 use isard_map::camera::View;
@@ -386,9 +386,17 @@ impl isard_map::map::layer::Layer for CustomLayer {
     fn draws_page(&self) -> bool {
         true
     }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
 }
 
-impl Layer for CustomLayer {
+impl OwnLayer for CustomLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         self.targets(frame.device, frame_size(frame));
         self.camera = Pose::of(frame.camera);
@@ -643,9 +651,17 @@ impl isard_map::map::layer::Layer for CanvasLayer {
     fn draws_page(&self) -> bool {
         true
     }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
 }
 
-impl Layer for CanvasLayer {
+impl OwnLayer for CanvasLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         self.size = frame_size(frame);
         self.scene = if self.depth { frame.scene_depth.cloned() } else { None };

@@ -4,7 +4,7 @@
 //! pass.
 
 use super::{Engine, as_raster, as_raster_mut, scene};
-use crate::layer::{Encode, Frame, Layer};
+use crate::layer::{Encode, Frame, OwnLayer, own, own_mut};
 use crate::render::layers::raster::RasterLayer;
 use isard_graphic_engine::renderer::draw::Pass;
 use isard_graphic_engine::renderer::effects::EffectFrame;
@@ -14,17 +14,18 @@ use isard_graphic_engine::renderer::graph::{Drawn, Id, Listed};
 use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_graphic_engine::renderer::pages::slots::Masking;
 use isard_graphic_engine::streaming::budgets::Memory;
-use isard_layers::lidar::layer::upload_next_node;
+use isard_layers::lidar::layer::{PointCloudLayer as Cloud, upload_next_node};
 use isard_layers::vector_tiles::loading::labels::LabelImages;
 use isard_layers::xyz::host::DecodedImage;
 use isard_layers::xyz::layer::UNCLIPPED;
+use isard_map::map::layer::Layer;
 use isard_map::map::update::FrameInputs;
 use isard_rhi::memory::Buffer;
 use isard_rhi::wgpu::encode::WgpuPass;
 use isard_rhi::wgpu::frame::Output;
 
 /// An entry of the frame's scene (`Engine::placeholders`): the backend's part in its place, a layer drawing from its
-/// own list (`Layer::scene_draws`) by its index, or the ground's list
+/// own list (`Layer::list`) by its index, or the ground's list
 enum Walked {
     Part(isard_graphic_engine::renderer::draw::Placeholder),
     Layer(usize),
@@ -277,6 +278,7 @@ impl Engine {
             self.wake_at(wake);
         }
 
+        let models_loading = self.receive_models();
         let (steps, loading) = self.update_map(&inputs, placing);
 
         self.apply_masks();
@@ -315,7 +317,7 @@ impl Engine {
         // After the draw, the vector tiles' tasks started (as Cesium sends its requests)
         self.map.vector_tiles.dispatch_tasks(&self.map.map.layers);
 
-        loading || tiles_waiting
+        loading || tiles_waiting || models_loading
     }
 }
 
@@ -429,7 +431,6 @@ impl Engine {
             night: self.scene.as_ref().map_or(0.0, scene::Scene::night),
             #[cfg(target_arch = "wasm32")]
             scene_depth: self.scene_depth.as_ref().map(|d| &d.color),
-            ground_depth: self.ground_depth.as_ref().map(|d| &d.color),
             ground_image: self.ground_depth.as_ref().map(|d| d.image),
             scene_image: self.scene_depth.as_ref().map(|d| d.image),
             canvas: self.wgpu.device.size(),
@@ -624,7 +625,7 @@ impl Engine {
             .map
             .layers
             .iter()
-            .filter_map(|(_, layer)| layer.scene_dispatches())
+            .filter_map(|(_, layer)| layer.dispatches())
             .collect();
 
         renderer.dispatch(&self.wgpu, (view, clip), &dispatches)?;
@@ -639,7 +640,9 @@ impl Engine {
 
             renderer.draw_off_frame(&self.wgpu, &nodes[..at])?;
             for (_, layer) in &self.map.map.layers {
-                layer.draw_page((&self.wgpu.device.device, &self.wgpu.device.queue), view);
+                if let Some(own) = own(&**layer) {
+                    own.draw_page((&self.wgpu.device.device, &self.wgpu.device.queue), view);
+                }
             }
             at
         } else {
@@ -749,29 +752,31 @@ impl HostParts<WgpuPass<'_, '_>> for OwnDraws<'_> {
             None => Some(self.view),
             Some(world) => self.worlds.get(world),
         };
-        let (Some((_, layer)), Some(view)) = (engine.map.map.layers.get(part as usize), view) else {
+        let layer = engine
+            .map
+            .map
+            .layers
+            .get(part as usize)
+            .and_then(|(_, layer)| own(&**layer));
+        let (Some(layer), Some(view)) = (layer, view) else {
             return;
         };
         // Over the frame, or into the features' ids an effect reads (the view's uniforms then carry its ordinal)
         let draw = match kind {
-            Pass::Color => Layer::encode,
-            Pass::Pick => Layer::encode_pick,
+            Pass::Color => OwnLayer::encode,
+            Pass::Pick => OwnLayer::encode_pick,
             _ => return,
         };
 
         draw(
-            &**layer,
+            layer,
             pass.raw(),
             &Encode {
                 view,
                 view_group: &engine.own_view_group(uniforms),
-                view_uniforms: uniforms,
-                size: engine.wgpu.device.size(),
                 ground: &engine.raster_pass,
                 ground_drawn: &engine.map.map.ground,
                 grid: &engine.grid,
-                clipped: engine.map.clip_volume.is_some(),
-                shared: &engine.shared,
             },
         );
     }
@@ -812,7 +817,7 @@ impl Engine {
     /// The frame's `steps` as the frame graph walks them, in their order: a group of raster layers by its list (`Ground::list`,
     /// `view` choosing its indices: in the frame, its relief in the depths), a layer by its index in the scene's place
     /// (`Placeholder`), the engine drawing it itself in the frame's pass (`OwnDraws`); a layer
-    /// drawing from its scene list alone (`Layer::scene_draws`) has its list there instead (`Walked::Layer`)
+    /// drawing from its scene list alone (`Layer::list`) has its list there instead (`Walked::Layer`)
     fn placeholders(&self, steps: &[Step], view: &View) -> Vec<Walked> {
         use isard_graphic_engine::renderer::draw::{Pass, Passes, Placeholder};
 
@@ -832,7 +837,7 @@ impl Engine {
                         .list(draw, &isard_map::ground::tiles::ground_view(view)),
                 )),
                 Step::Layer(i) => match self.map.map.layers.get(i) {
-                    Some((_, l)) if l.scene_draws().is_some() => Some(Walked::Layer(i)),
+                    Some((_, l)) if l.list().is_some() => Some(Walked::Layer(i)),
                     Some((_, l)) if with_ids && l.has_ids() => {
                         Some(Walked::Part(Placeholder::new(i as u32, layer.with(Pass::Pick))))
                     }
@@ -844,7 +849,7 @@ impl Engine {
     }
 
     /// The scene's lists of `walked` (`placeholders`): a placeholder's, the ground's, or a layer's own
-    /// (`Layer::scene_draws`) after its stages off the frame (`Layer::scene_stages`)
+    /// (`Layer::list`) after its stages off the frame (`Layer::stages`)
     fn scene_lists<'a>(&'a self, walked: &'a [Walked]) -> isard_graphic_engine::renderer::frame::Lists<'a> {
         use isard_graphic_engine::renderer::graph::{Layering, Listed};
 
@@ -884,7 +889,7 @@ impl Engine {
                     let i =
                         isard_graphic_engine::renderer::draw::Resources::backend(p).map_or(usize::MAX, |i| i as usize);
                     let mut lists = match self.map.map.layers.get(i) {
-                        Some((_, layer)) => layer.scene_stages(),
+                        Some((_, layer)) => layer.stages(),
                         _ => Vec::new(),
                     };
 
@@ -906,9 +911,9 @@ impl Engine {
                     .collect(),
                 Walked::Layer(i) => match self.map.map.layers.get(*i) {
                     Some((_, layer)) => {
-                        let mut lists = layer.scene_stages();
+                        let mut lists = layer.stages();
 
-                        lists.extend(layer.scene_draws());
+                        lists.extend(layer.list());
                         laid(lists, *i)
                     }
                     _ => Vec::new(),
@@ -917,11 +922,11 @@ impl Engine {
             .collect()
     }
 
-    /// The layer whose own list `list` is (`Layer::scene_draws`), by its index
+    /// The layer whose own list `list` is (`Layer::list`), by its index
     fn layer_of_list(&self, list: &isard_graphic_engine::renderer::draw::DrawList) -> Option<usize> {
         self.map.map.layers.iter().position(|(_, layer)| {
-            layer.scene_draws().is_some_and(|(own, _)| std::ptr::eq(own, list))
-                || layer.scene_stages().iter().any(|(own, _)| std::ptr::eq(*own, list))
+            layer.list().is_some_and(|(own, _)| std::ptr::eq(own, list))
+                || layer.stages().iter().any(|(own, _)| std::ptr::eq(*own, list))
         })
     }
 }
@@ -962,14 +967,41 @@ impl isard_map::map::update::FrameHooks<dyn Layer, RasterLayer> for Hooks<'_, '_
         self.engine.place_labels(map, layers, (self.inputs, self.placing));
     }
 
-    fn prepare_layer(&mut self, map: &Map, layer: &mut dyn Layer, drape: Option<SourcePages<'_>>) -> bool {
-        layer.prepare(&Frame {
+    fn prepare_layer(&mut self, map: &Map, layer: &mut (dyn Layer + 'static), drape: Option<SourcePages<'_>>) -> bool {
+        let frame = Frame {
             drape,
             ..self.engine.frame_state(map, self.inputs)
-        })
+        };
+
+        if let Some(own) = own_mut(layer) {
+            return own.prepare(&frame);
+        }
+
+        // A point cloud's nodes are received and uploaded by the frame's own steps (`FrameSource::upload_next`)
+        if let Some(cloud) = layer.scene_mut().and_then(|scene| scene.downcast_mut::<Cloud>()) {
+            return cloud.prepare(
+                &frame.scene(),
+                &isard_layers::lidar::layer::Loading::of(&frame.loading()),
+            );
+        }
+
+        let again = layer.update(&frame.scene(), &frame.loading());
+
+        // A symbol layer's labels fading: a frame asked for through the page, the map not loading for it
+        if again
+            && layer
+                .scene()
+                .is_some_and(<dyn std::any::Any>::is::<isard_layers::labels::layer::SymbolLayer>)
+        {
+            (self.engine.redraw)();
+
+            return false;
+        }
+
+        again
     }
 
-    fn prepare_source(&mut self, source: &mut dyn Layer) {
+    fn prepare_source(&mut self, source: &mut (dyn Layer + 'static)) {
         if let Some(source) = isard_layers::xyz::layer::as_raster_mut(source) {
             let source: &mut RasterLayer = source;
 

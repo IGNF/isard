@@ -5,7 +5,6 @@
 //! the first of its model layers.
 
 use crate::engine::Engine;
-use crate::render::layers::models::ModelFileLayer;
 use isard_layers::city::models::Instance;
 use isard_layers::city::placed::models::{LAMP_HEAD, LAMP_LIGHT};
 use isard_layers::city::placed::trees;
@@ -73,9 +72,7 @@ impl Engine {
     /// The frame's part of the placed things (`Map::choose_placed`): the instances chosen set on their model layers
     pub(crate) fn place_things(&mut self) {
         for (id, instances) in self.map.choose_placed() {
-            if let Some(layer) = self.layer_mut::<ModelFileLayer>(id) {
-                layer.set_placed_instances(instances);
-            }
+            self.set_placed_instances(id, instances);
         }
     }
 

@@ -2,48 +2,13 @@
 //! (`isard_layers::city::volumes`), drawn from its list by the renderer.
 
 use crate::engine::Engine;
-use crate::layer::{Frame, Layer};
 use glam::DVec2;
-use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::scene::shapes::Polygons;
-pub use isard_layers::city::volumes::VolumeLayer as SceneVolumes;
+use isard_layers::city::volumes::VolumeLayer;
 use isard_layers::city::volumes::shapes::{Shapes, VolumeFeatures, circle, stretches};
-use isard_map::map::layer::Layer as MapLayer;
 use wasm_bindgen::prelude::*;
 
 /// The scene's volume layer, drawn from its list
-pub struct VolumeLayer(SceneVolumes);
-
-impl std::ops::Deref for VolumeLayer {
-    type Target = SceneVolumes;
-
-    fn deref(&self) -> &SceneVolumes {
-        &self.0
-    }
-}
-
-impl std::ops::DerefMut for VolumeLayer {
-    fn deref_mut(&mut self) -> &mut SceneVolumes {
-        &mut self.0
-    }
-}
-
-crate::layer::delegate_state!(VolumeLayer, 0);
-
-impl Layer for VolumeLayer {
-    fn prepare(&mut self, frame: &Frame) -> bool {
-        MapLayer::update(&mut self.0, &frame.scene(), &frame.loading())
-    }
-
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::list(&self.0)
-    }
-
-    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::stages(&self.0)
-    }
-}
-
 /// No polygons: a layer made empty, then given its shapes
 const NO_POLYGONS: Polygons<'static> = Polygons {
     points: &[],
@@ -129,7 +94,7 @@ impl Engine {
         width: &[f64],
         feature_count: usize,
     ) -> Result<u32, crate::host::Error> {
-        let mut layer = SceneVolumes::new(&*self.shared.memory, &NO_POLYGONS, &[], feature_count)?;
+        let mut layer = VolumeLayer::new(&*self.shared.memory, &NO_POLYGONS, &[], feature_count)?;
 
         layer.set_shapes(
             &*self.shared.memory,
@@ -148,7 +113,7 @@ impl Engine {
             ),
         );
 
-        Ok(self.add_layer(Box::new(VolumeLayer(layer))))
+        Ok(self.add_layer(Box::new(layer)))
     }
 
     /// New features of a volume layer, as `addVolumes` takes them

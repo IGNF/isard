@@ -66,12 +66,12 @@ flowchart TB
       `isard_graphic_engine::shaders::inputs`).
   - `render::Shared` (`engine.shared`): the groups' layouts of the passes written by hand, the empty textures, the
     draw lists' pipelines (`backend`, `pipelines`).
-  - `layer.rs`: `Layer::place` (labels), `Layer::prepare` (load, write buffers), `Layer::offscreen` (its own targets,
-    before the frame's pass: the network's heat map) then `Layer::encode` (into the frame's pass); `Layer::forget` (a
-    layer removed: the links to it). The frame is one pass, multisampled (4 samples, `antialias`), its samples and
-    depth not kept past it. The stencil (`engine::FramePass`) is kept between its layers as the renderer prepares it
-    (`isard_graphic_engine::renderer::encode::StencilUse`); cleared by 0 drawn over the screen
-    (`render::stencil_clear`), the pass not begun again.
+  - `layer.rs`: the map holds the layers of `isard-layers` themselves (`isard_map::map::layer::Layer`: `update`, then
+    `stages`, `list`, `dispatches`), drawn by the renderer; `OwnLayer` is what the engine still draws through wgpu
+    itself (the page's own WebGPU layers, a ground layer's WGSL), found by its type (`own`, `own_mut`) and drawn at
+    its place in the frame's pass (`engine/frame.rs OwnDraws`). The frame is one pass, multisampled (4 samples,
+    `antialias`), its samples and depth not kept past it; the stencil is kept between its layers as the renderer
+    prepares it (`isard_graphic_engine::renderer::encode::StencilUse`).
   - `render/draw.rs`: the draw lists on wgpu. A layer whose `prepare` makes a draw list (`isard_graphic_engine::renderer::draw::DrawList`:
     draws of a material, their mesh and bindings by handle, their ranges, the passes it takes part in; `Layer::draws`)
     encodes nothing itself: `render::draw::encode` encodes its list in each pass (the defaults of `Layer::encode`,

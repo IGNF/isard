@@ -4,27 +4,10 @@
 //! workers through the `Tasks` port (`setTasks`), its flows taken back in a frame after they arrived.
 
 use crate::engine::Engine;
-use crate::layer::{Frame, Layer};
-use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_layers::fields::layer::FlowLayer;
 use isard_layers::fields::street_wind::StreetWindLayer;
 use isard_layers::fields::street_wind::Streets;
-use isard_map::map::layer::Layer as MapLayer;
 use wasm_bindgen::prelude::*;
-
-impl Layer for StreetWindLayer {
-    fn prepare(&mut self, frame: &Frame) -> bool {
-        MapLayer::update(self, &frame.scene(), &frame.loading())
-    }
-
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn Resources)> {
-        MapLayer::list(self)
-    }
-
-    fn scene_stages(&self) -> Vec<(&DrawList, &dyn Resources)> {
-        MapLayer::stages(self)
-    }
-}
 
 #[wasm_bindgen]
 impl Engine {
@@ -109,7 +92,9 @@ impl Engine {
         let Some((_, layer)) = self.map.map.layers.iter_mut().find(|(i, _)| *i == id) else {
             return;
         };
-        let layer: &mut dyn std::any::Any = layer.as_mut();
+        let Some(layer) = layer.scene_mut() else {
+            return;
+        };
 
         if let Some(layer) = layer.downcast_mut::<StreetWindLayer>() {
             layer.set_streets(streets, &mut self.map.street_wind_tasks);
