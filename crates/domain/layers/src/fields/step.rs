@@ -37,10 +37,11 @@ pub fn advance<'a>(
 
             match street.follow(tasks, camera, now) {
                 Ok(changed) => step.again |= changed,
-                Err(error) => {
-                    step.errors.push(error);
-                    step.wake_at = Some(step.wake_at.map_or(street.retry_at(), |at| at.min(street.retry_at())));
-                }
+                Err(error) => step.errors.push(error),
+            }
+            // Asked at every step until then: a host may keep only the earliest of the frames asked of it
+            if now < street.retry_at() {
+                step.wake_at = Some(step.wake_at.map_or(street.retry_at(), |at| at.min(street.retry_at())));
             }
             step.again |= street.advance(gpu, now, camera);
         } else if let Some(flow) = layer.downcast_mut::<FlowLayer>() {

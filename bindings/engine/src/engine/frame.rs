@@ -70,7 +70,7 @@ impl ViewHost for Engine {
     }
 
     fn place_things(&mut self) {
-        Engine::place_things(self);
+        self.choose_placed();
     }
 
     fn begin_view(&mut self, (w, h): (u32, u32), into: &Self::Into<'_>) -> (u32, u32) {
@@ -100,8 +100,23 @@ impl ViewHost for Engine {
         self.ground_depth = targets.ground().map(|images| scene::SceneDepth::of(memory, images));
     }
 
+    /// The earliest frame asked for is the only one kept: one asked for later than it is dropped (its asker asks again
+    /// with that frame, if it still wants it)
     fn wake_at(&mut self, at: f64) {
-        Engine::wake_at(self, Some(at));
+        if at >= self.next_wake.get() {
+            return;
+        }
+
+        let (next, redraw) = (self.next_wake.clone(), self.map_view.redraw.clone());
+
+        next.set(at);
+        isard_system::platform::spawn(async move {
+            isard_system::platform::sleep(at - isard_system::platform::now()).await;
+            if next.get() <= at {
+                next.set(f64::INFINITY);
+            }
+            redraw();
+        });
     }
 
     fn receive(&mut self) -> bool {
@@ -122,7 +137,7 @@ impl ViewHost for Engine {
     }
 
     fn scene_images<'a>(&'a self, observed_relief: Option<&'a DrawList>) -> SceneImages<'a, View> {
-        Engine::scene_images(self, observed_relief)
+        self.images_drawn(observed_relief)
     }
 
     /// A layer the engine draws itself through wgpu (`OwnLayer`) is a host's part in the frame's pass (`OwnDraws`),
@@ -191,35 +206,14 @@ impl Engine {
         let next = isard_graphic_engine::renderer::frame::frame(&mut ViewFrame(self), None)
             .unwrap_or_else(|e| unreachable!("wgpu reports its errors itself: {e}"));
 
-        Engine::wake_at(self, next.wake_at);
+        if let Some(at) = next.wake_at {
+            self.wake_at(at);
+        }
         next.again
     }
 }
 
 impl Engine {
-    /// Asks for a frame at `wake` (ms, the host's clock) unless one is asked for by then: a request of the vector
-    /// tiles waiting for its turn, a retry, a cancel, due though nothing moves
-    pub(crate) fn wake_at(&self, wake: Option<f64>) {
-        let Some(at) = wake else {
-            return;
-        };
-
-        if at >= self.vector_wake.get() {
-            return;
-        }
-
-        let (cell, redraw) = (self.vector_wake.clone(), self.map_view.redraw.clone());
-
-        cell.set(at);
-        isard_system::platform::spawn(async move {
-            isard_system::platform::sleep(at - isard_system::platform::now()).await;
-            if cell.get() <= at {
-                cell.set(f64::INFINITY);
-            }
-            redraw();
-        });
-    }
-
     /// The page's effects drawn this frame, their uniforms written for `view` at `now` (ms); with one reading the
     /// features' ids, the layers' ids by their ordinal there: the lists of `layers` drawing colors in the picking pass,
     /// in the walk's order

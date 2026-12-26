@@ -858,6 +858,23 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_square_asks_for_its_frame_at_every_step_until_then() {
+        let gpu = isard_rhi::memory::Numbers::default();
+        let mut tasks = HostedTasks::default();
+        let mut layer = layer(&mut tasks);
+        let street = Camera::new(2.3, 48.8, 16.0);
+        let mut wake = |now| {
+            let layers = std::iter::once(&mut layer as &mut dyn std::any::Any);
+
+            crate::fields::step::advance(layers, &mut tasks, (&gpu, &street, now)).wake_at
+        };
+
+        assert_eq!(wake(0.0), Some(1000.0), "failed: no host");
+        // A host may have dropped the frame asked for first, for an earlier one of another layer
+        assert_eq!(wake(80.0), Some(1000.0));
+    }
+
+    #[test]
     fn below_street_level_the_particles_neither_move_nor_ask_for_a_frame() {
         let gpu = isard_rhi::memory::Numbers::default();
         let mut tasks = HostedTasks::default();

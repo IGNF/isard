@@ -13,6 +13,7 @@ use isard_layers::fields::layer::FlowStyle;
 use isard_layers::fields::street_wind::StreetWindLayer;
 #[cfg(target_arch = "wasm32")]
 use isard_layers::fields::wind::{self, FlowField, TimedField, WindComponents};
+use isard_layers::layered_map::frame::ViewHost as _;
 #[cfg(target_arch = "wasm32")]
 use js_sys::{Array, Float32Array, Object, Reflect};
 use wasm_bindgen::prelude::*;
@@ -36,7 +37,9 @@ impl Engine {
         for error in &step.errors {
             isard_system::platform::warn(&format!("isard: {error}"));
         }
-        self.wake_at(step.wake_at);
+        if let Some(at) = step.wake_at {
+            self.wake_at(at);
+        }
         if step.again {
             (self.map_view.redraw)();
         }

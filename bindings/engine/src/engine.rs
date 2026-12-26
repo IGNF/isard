@@ -68,9 +68,10 @@ pub struct Engine {
     /// The files being read into grids for the page (`readGrids`), shared with their signals' abort
     #[cfg(target_arch = "wasm32")]
     pub(crate) grid_reads: Rc<RefCell<crate::weather::grids::GridReads>>,
-    /// When the frame asked for later is due (ms, the host's clock; infinite: none asked): the vector tiles'
-    /// streaming's, a street wind square's retry (`wake_at`)
-    pub(crate) vector_wake: Rc<std::cell::Cell<f64>>,
+    /// When the next frame asked for though nothing changes is due, the earliest of them (ms, the host's clock;
+    /// infinite: none asked; `ViewHost::wake_at`): for the vector tiles' streaming, a street wind square's retry, the
+    /// copy of the depth of the view the camera stops on
+    next_wake: Rc<Cell<f64>>,
     /// The picking pass's target, its requests (`pick`)
     pub(crate) picking: picking::pick::Picking,
     /// The solid scene's depth from the camera (the views on `targets`'), drawn before the frame's pass for the shadows
@@ -194,7 +195,7 @@ impl Engine {
             loader: None,
             #[cfg(target_arch = "wasm32")]
             grid_reads: Rc::default(),
-            vector_wake: Rc::new(std::cell::Cell::new(f64::INFINITY)),
+            next_wake: Rc::new(Cell::new(f64::INFINITY)),
             picking: picking::pick::Picking::default(),
             scene_depth: None,
             ground_depth: None,

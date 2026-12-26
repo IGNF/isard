@@ -81,7 +81,8 @@ pub trait ViewHost {
     /// layers
     fn parts(&mut self) -> (&mut HostedView<Self>, &Self::Backend, Self::Own<'_>);
 
-    /// The frame's time (ms, the host's clock)
+    /// The time of the frame's steps (ms, the host's clock, `RasterHost::now`'s): the clock itself, a little later at
+    /// each step, or read once at the frame's start (`begin_frame`), as the host prefers
     fn now(&self) -> f64;
 
     /// The frame's size, in device pixels
@@ -197,10 +198,9 @@ impl<T: ViewHost> FrameSource for ViewFrame<'_, T> {
 
         // The controls that go on by themselves, then, after the probes' answers, the top round the eye as fresh as
         // it is
-        let (pixel_ratio, redraw) = (self.0.map_view().pixel_ratio, self.0.map_view().redraw.clone());
         let (map_view, backend, _) = self.0.parts();
 
-        map_view.step_camera(backend.memory(), pixel_ratio, now, &*redraw);
+        map_view.step_camera(backend.memory(), now);
         map_view.layered.map.nav.update_views();
     }
 
@@ -247,20 +247,37 @@ impl<T: ViewHost> FrameSource for ViewFrame<'_, T> {
         // What the probes read: a floor measured while tiles load is measured again once all are there
         map_view.layered.map.tiles_loading = loading;
 
-        // The floor under the center not settled (asked, on its way back, measured while tiles loaded): the map not
-        // idle until it is, the camera's height following it; a frame asked for once the tiles are all there (while
-        // they load, those that arrive ask for theirs, a probe on its way back for its own)
-        let floor_settled = map_view.probe.as_ref().is_none_or(Probe::floor_settled);
+        let after = after_draw(loading, map_view.probe.as_ref().is_none_or(Probe::floor_settled));
 
-        if !floor_settled && !loading {
+        if after.asks {
             (self.0.map_view().redraw)();
         }
 
-        Ok(loading || !floor_settled)
+        Ok(after.loading)
     }
 
     fn purge(&mut self) {
         self.0.backend().memory().release();
+    }
+}
+
+/// What a frame drawn says of the map
+#[derive(Debug, PartialEq)]
+struct AfterDraw {
+    /// It still loads (it is not idle)
+    loading: bool,
+    /// It asks for the next frame itself
+    asks: bool,
+}
+
+/// What a frame drawn with tiles still `loading`, the floor under the center settled or not (`Probe::floor_settled`:
+/// not while it is asked, on its way back, or measured while tiles loaded), says of the map: loading until both are
+/// there, as the camera's height follows the floor. The frame asks for the next when the floor alone is missing: while
+/// tiles load, those that arrive ask for theirs
+const fn after_draw(loading: bool, floor_settled: bool) -> AfterDraw {
+    AfterDraw {
+        loading: loading || !floor_settled,
+        asks: !floor_settled && !loading,
     }
 }
 
@@ -302,8 +319,7 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         placing: Placing,
     ) -> Result<bool, String> {
         let canvas = self.0.begin_view(size, &into);
-        let (now, pixel_ratio, reads) = (self.0.now(), self.0.map_view().pixel_ratio, self.0.reads());
-        let redraw = self.0.map_view().redraw.clone();
+        let (now, reads) = (self.0.now(), self.0.reads());
         let moving = self.0.parts().0.layered.map.nav.moving(now);
 
         // The vector tiles left past the frame's upload step (`FrameSource::upload_next`): a frame asked for them, as
@@ -311,7 +327,7 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         let tiles_waiting = self.0.map_view().layered.vector_tiles.waiting();
 
         if tiles_waiting {
-            redraw();
+            (self.0.map_view().redraw)();
         }
 
         let (map_view, backend, _) = self.0.parts();
@@ -325,7 +341,7 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         // every frame of a move, as a host may keep only the earliest wake
         let (map_view, backend, _) = self.0.parts();
         let gpu = backend.memory();
-        let copy_wake = map_view.prepare_depth_copy(gpu, canvas, (view, pixel_ratio), (now, moving));
+        let copy_wake = map_view.prepare_depth_copy(gpu, canvas, view, (now, moving));
         // The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon
         // at the horizon shows the halo beyond, not the base)
         let depth = backdrop::depth(view, map_view.layered.map.terrain.as_ref().map(|(_, e)| *e));
@@ -351,12 +367,10 @@ impl<T: ViewHost> ViewFrame<'_, T> {
             view,
             now,
             moving,
-            pixel_ratio,
             canvas,
             effect_ids: reads.ids,
             float_targets: reads.float_targets,
             placing,
-            redraw: &redraw,
         };
         let (map_view, backend, mut own) = self.0.parts();
         let updated = map_view.update(backend.memory(), &frame, observed, &mut own);
@@ -369,16 +383,16 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         let gpu = backend.memory();
 
         if map_view.relief_arrived() {
-            redraw();
+            (map_view.redraw)();
         }
         map_view.prepare_shadows(gpu, view, size);
         // What reads the camera's depth of the solid scene
-        map_view.prepare_viewshed(gpu, (view, size, pixel_ratio), now, &*redraw);
+        map_view.prepare_viewshed(gpu, (view, size), now);
         self.0.prepare_images(view, size)?;
 
         let (map_view, backend, _) = self.0.parts();
 
-        map_view.prepare_sights(backend.memory(), (view, size, pixel_ratio), now, &*redraw);
+        map_view.prepare_sights(backend.memory(), (view, size), now);
         self.draw_scene(view, &updated.steps, now, into)?;
 
         // The next probe the camera or the host asked for, drawn after the frame
@@ -403,7 +417,7 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         let projecting = host.projectors().next().is_some();
         let parts = map_view.frame_parts(steps, view, projecting, |layer| host.own_passes(layer));
         let images = host.scene_images(parts.observed_relief.as_ref());
-        let scene = map_view.scene(&parts, (view, host.map_view().pixel_ratio), images);
+        let scene = map_view.scene(&parts, view, images);
         let maskings = map_view.layered.maskings();
         let mut nodes = page_nodes(&maskings, view);
 
@@ -449,5 +463,28 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         host.draw_page_layers(view);
 
         Ok(sent)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AfterDraw, after_draw};
+
+    #[test]
+    fn a_floor_not_settled_asks_for_a_frame_once_the_tiles_are_there() {
+        let says = |loading, asks| AfterDraw { loading, asks };
+
+        assert_eq!(
+            after_draw(false, true),
+            says(false, false),
+            "all there: the map is idle"
+        );
+        assert_eq!(
+            after_draw(true, true),
+            says(true, false),
+            "the tiles ask as they arrive"
+        );
+        assert_eq!(after_draw(true, false), says(true, false), "the tiles first");
+        assert_eq!(after_draw(false, false), says(true, true), "the floor alone is missing");
     }
 }

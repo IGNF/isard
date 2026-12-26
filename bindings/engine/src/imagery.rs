@@ -63,7 +63,7 @@ impl Engine {
 
     /// What the frame's walk draws of the images in the scene: the projectors' depths, the relief round them
     /// (`Map::observed_relief`'s), the images over the frame
-    pub(crate) fn scene_images<'a>(&'a self, observed_relief: Option<&'a DrawList>) -> SceneImages<'a, View> {
+    pub(crate) fn images_drawn<'a>(&'a self, observed_relief: Option<&'a DrawList>) -> SceneImages<'a, View> {
         let images: Vec<&SceneImage> = self.layers_of().collect();
         let panoramas: Vec<&PanoramaSet> = self.layers_of().collect();
         let observed_relief =
