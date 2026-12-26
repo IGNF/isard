@@ -1,4 +1,4 @@
-//! isard's engine on `wgpu`: in WebAssembly through WebGPU; natively through Vulkan, Metal or DirectX 12. The CPU
+//! isard's engine on `wgpu`: in WebAssembly, through WebGPU. The CPU
 //! crates shared (`isard-map`: the camera, the tiles). What it asks of its host (the clock, the requests,
 //! the decoded images) goes through `isard_layers::xyz::host` and `isard_system::platform`: the browser's in WebAssembly, the native one
 //! elsewhere (`host`).
