@@ -60,6 +60,11 @@ impl ViewHost for Engine {
 
     fn begin_frame(&mut self) {}
 
+    /// The flows' particles, stepped while they play
+    fn play(&mut self, now: f64) {
+        self.advance_flows(now);
+    }
+
     fn place_things(&mut self) {
         self.choose_placed();
     }
@@ -183,8 +188,6 @@ impl Engine {
     /// Draws a frame: the backdrop, the ground; returns true while tiles are still loading (a new frame will be asked
     /// through `redraw`)
     pub fn render(&mut self) -> bool {
-        self.advance_flows(isard_system::platform::now());
-
         // A target or a pipeline wgpu does not make is the engine's own fault: its errors on the device are reported
         // by wgpu
         let next = isard_graphic_engine::renderer::frame::frame(&mut ViewFrame(self), None)
