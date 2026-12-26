@@ -181,7 +181,7 @@ nor in the WebAssembly module):
 | the tiles an application draws (`DrawsTiles`: `addRaster`'s `loader`)                           | the page's function returning a promise                                                        | the application's `Tiles`                                                                |
 | a raster's grid where it is not Web Mercator's (`GivesGrid`: `addRaster`'s `grid`)              | its matrices in numbers and its CRS's conversions, the geodesy module's (`PageGrid`)           | a `raster::Grid` made with a CRS of `isard-geodesy`                                      |
 | a decoded image copied into a texture (`DecodedImage::source`, `isard_rhi`'s `Gpu::copy_image`) | an `ImageBitmap` (`copyExternalImageToTexture`)                                                | RGBA pixels (`write_array`)                                                              |
-| the surface (`gpu::Target`)                                                                     | the canvas                                                                                     | a window's surface, or a texture of its own read back (`Engine::headless`, `read_frame`) |
+| the surface (`gpu::Target`)                                                                     | the canvas                                                                                     | a window's surface, or a texture of its own read back (`NativeMap::headless`, `read_frame`) |
 
 The 3D Tiles loader (`setTileLoader`, `TileLoaderLike`) is the page's port of the same kind, its tiles decoded in the
 page's workers. The exports are the engine's methods: their `#[wasm_bindgen]` annotations are inert off WebAssembly,
@@ -196,7 +196,7 @@ WebGPU custom layers (on its own `GPUDevice`) and the page's images and videos (
 video or a canvas) ([#516](https://github.com/IGNF/isard/issues/516)). `apps/native/tests/wgpu.rs` draws
 frames headless and compares them as the visual tests compare theirs (lavapipe's software Vulkan in the checks;
 skipped without an adapter), and `apps/native/tests/metal.rs` draws the same scenes on Metal against
-wgpu's pictures. `apps/native` opens a map in a window (`Engine::windowed`, or on Metal with `--backend metal`): its
+wgpu's pictures. `apps/native` opens a map in a window (through wgpu, or on Metal with `--backend metal`): its
 `Network` a pool of threads making HTTPS requests with a cache on disk, its `Images` (`isard_system::native::images`) another decoding JPEG and PNG,
 each answer waking the event loop, which runs the engine's tasks and asks for a frame; one frame at most per display
 refresh, as a page's.
