@@ -2,7 +2,7 @@
 
 use crate::render::Shared;
 use crate::render::layers::ground::GroundLayer;
-use crate::render::layers::raster::{RasterLayer, RasterPass};
+use crate::render::layers::raster::{RasterPass, ReliefLayer};
 use crate::render::shared::grid::Grid;
 use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_graphic_engine::streaming::budgets::Memory;
@@ -43,7 +43,7 @@ pub struct Frame<'a> {
     /// The sun's view (its shadow map's), with a sun or a night (`setSun`): what casts a shadow seen
     pub sun: Option<&'a View>,
     /// The relief: its elevation source and vertical exaggeration; None on flat ground
-    pub relief: Option<(&'a RasterLayer, f32)>,
+    pub relief: Option<(&'a ReliefLayer, f32)>,
     /// What the layers over the ground share
     pub shared: &'a Shared,
     /// The glyph and icon atlases of the symbol layers and patterns

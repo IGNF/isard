@@ -8,8 +8,9 @@
 
 use super::{LayeredMap, Layers};
 use crate::labels::placing::{Placement, Placing};
+use crate::relief::layer::ReliefLayer;
 use crate::xyz::host::RasterHost;
-use crate::xyz::layer::{RasterLayer, as_raster};
+use crate::xyz::layer::as_raster;
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Passes, Placeholder, Resources};
 use isard_graphic_engine::renderer::frame::SceneAnalyses;
@@ -175,7 +176,7 @@ pub fn page_nodes<'a>(maskings: &'a [Masking<'a>], view: &'a View) -> Vec<Drawn<
 /// frame is wanted (a layer waits for what is placed, or the placement goes on over the next frames)
 pub fn place_labels<H: RasterHost>(
     placement: &mut Placement,
-    map: &Map<dyn Layer, RasterLayer<H>>,
+    map: &Map<dyn Layer, ReliefLayer<H>>,
     layers: &mut Layers<dyn Layer>,
     inputs: &FrameInputs<'_>,
     placing: Placing,

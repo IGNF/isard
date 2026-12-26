@@ -105,11 +105,6 @@
       "from": "vector_tiles",
       "to": "labels",
       "why": "a vector tile's task lays out its labels, which are read from its layers"
-    },
-    {
-      "from": "xyz",
-      "to": "relief",
-      "why": "the relief is a raster layer, whose tiles are read by the relief's sources (`xyz::attempt::Relief`)"
     }
   ]
 }

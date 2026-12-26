@@ -72,7 +72,6 @@ fn cut_raster(gpu: &Numbers, ground: bool) -> (Vectors, u32, u32) {
         ground,
         relief: None,
         body: isard_geodesy::body::Body::EARTH,
-        geoid: false,
         size: 256,
         loader: None,
         grid: None,

@@ -52,6 +52,7 @@ use isard_layers::layered_map::{LayeredMap, Layers};
 use isard_layers::lidar::layer::PointCloudLayer;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::sprites::Sprites;
+use isard_layers::relief::layer::ReliefLayer;
 use isard_layers::vector_tiles::loading::VectorTileLoading;
 use isard_layers::vector_tiles::loading::labels::LabelImages;
 use isard_layers::xyz::layer::{RasterLayer, RasterOptions, as_raster_mut};
@@ -104,7 +105,7 @@ use isard_layers::fields::street_wind::StreetWindLayer;
 type MetalMap = LayeredMap<dyn Layer, Native>;
 
 /// Its map alone (`isard_map::map::Map`), its relief a raster layer of the application
-type GroundMap = isard_map::map::Map<dyn Layer, RasterLayer<Native>>;
+type GroundMap = isard_map::map::Map<dyn Layer, ReliefLayer<Native>>;
 
 /// The map's view, basemap and cache, as the command line asks
 pub struct Options {
@@ -1586,7 +1587,7 @@ struct Hooks<'a> {
     redraw: &'a dyn Fn(),
 }
 
-impl FrameHooks<dyn Layer, RasterLayer<Native>> for Hooks<'_> {
+impl FrameHooks<dyn Layer, ReliefLayer<Native>> for Hooks<'_> {
     fn redraw(&self) {
         (self.redraw)();
     }
@@ -1651,7 +1652,6 @@ fn basemap(gpu: &dyn Gpu, map: &MetalMap, basemap: Basemap, redraw: Rc<dyn Fn()>
             ground: true,
             relief: None,
             body: map.map.nav.camera.body,
-            geoid: false,
             size: 256,
             loader: None,
             grid,

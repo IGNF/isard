@@ -6,6 +6,7 @@ use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid};
 use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::ground::{Look, UNIFORM_STRIDE};
 use isard_graphic_engine::renderer::pages::SourcePages;
+use isard_layers::relief::layer::ReliefLayer;
 use isard_layers::xyz::host::Fetch;
 use isard_layers::xyz::layer::{RasterLayer, RasterOptions, UNCLIPPED};
 use isard_layers::xyz::native::{Abort, Image, Native, TileLoader, Tiles};
@@ -61,13 +62,13 @@ impl Tiles for WhiteTiles {
     }
 }
 
-type TestMap = Map<dyn Layer, RasterLayer<Native>>;
+type TestMap = Map<dyn Layer, ReliefLayer<Native>>;
 
 /// The backend's part of a frame: the columns of the canvas its layers show in, by id (the others: all of it)
 #[derive(Default)]
 struct Swipe(Vec<(u32, [f32; 2])>);
 
-impl FrameHooks<dyn Layer, RasterLayer<Native>> for Swipe {
+impl FrameHooks<dyn Layer, ReliefLayer<Native>> for Swipe {
     fn redraw(&self) {}
 
     fn place_labels(&mut self, _map: &TestMap, _layers: &mut Layers<Box<dyn Layer>>) {}
@@ -106,7 +107,6 @@ fn add_raster(map: &mut TestMap, ground: bool) -> u32 {
         ground,
         relief: None,
         body: isard_geodesy::body::Body::EARTH,
-        geoid: false,
         size: 256,
         loader: Some(TileLoader(Rc::new(WhiteTiles))),
         grid: None,
