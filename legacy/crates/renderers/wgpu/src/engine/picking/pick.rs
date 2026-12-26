@@ -120,9 +120,12 @@ impl Engine {
             f64::from(size.0) / self.pixel_ratio,
             f64::from(size.1) / self.pixel_ratio,
         );
-        let Some(view) =
-            isard_map::camera::eyes::ray_view(&self.map.map.nav.camera.view(), ray, placement, (width, height))
-        else {
+        let Some(view) = isard_map::camera::eyes::ray_view(
+            &self.map_view.map.map.nav.camera.view(),
+            ray,
+            placement,
+            (width, height),
+        ) else {
             return 0;
         };
         let middle = (width / 2.0, height / 2.0);
@@ -212,7 +215,7 @@ impl Engine {
             }
         }
         if !pending.read {
-            pending.hit = self.map.map.picked(
+            pending.hit = self.map_view.map.map.picked(
                 pending.drawn.as_ref().zip(pending.pixels.as_deref()),
                 pending.ground,
                 pending.only.as_deref(),
@@ -242,7 +245,7 @@ impl Engine {
             return true;
         };
         // A point cloud alone keeps what it says of its point on the GPU: the point's vertex in its node's buffer
-        let Some(cloud) = self.map.map.layers.layer_of::<Cloud>(hit.layer) else {
+        let Some(cloud) = self.map_view.map.map.layers.layer_of::<Cloud>(hit.layer) else {
             return true;
         };
 
@@ -320,12 +323,13 @@ impl Engine {
         // The layers' buffers are the last frame's: drawn with its view, and again on the copies of the world it draws
         // (`View::copies`), as the frame is
         let drawn = self
+            .map_view
             .map
             .map
             .nav
             .drawn
             .clone()
-            .unwrap_or_else(|| self.map.map.nav.camera.view());
+            .unwrap_or_else(|| self.map_view.map.map.nav.camera.view());
         let copies: Vec<camera::View> = drawn.copies().into_iter().map(|copy| drawn.copy(copy)).collect();
 
         self.draw_pick_in((&drawn, &copies), (x, y), radius, only)
@@ -342,7 +346,7 @@ impl Engine {
         radius: f64,
         only: Option<&[u32]>,
     ) -> Option<Drawn> {
-        let slots = self.map.map.pick_slots(only, false)?;
+        let slots = self.map_view.map.map.pick_slots(only, false)?;
 
         if !x.is_finite() || !y.is_finite() {
             return None;
@@ -356,16 +360,17 @@ impl Engine {
         }
 
         let block = Block::around(cursor, radius * self.pixel_ratio, (size.0 as i32, size.1 as i32));
-        let layers = &self.map.map.layers;
+        let layers = &self.map_view.map.map.layers;
         let relief = self
+            .map_view
             .map
             .map
             .terrain
             .is_some()
-            .then(|| self.map.map.ground.relief_list(false));
+            .then(|| self.map_view.map.map.ground.relief_list(false));
         let ground = relief
             .as_ref()
-            .map(|list| (list, &self.map.map.ground as &dyn Resources).into());
+            .map(|list| (list, &self.map_view.map.map.ground as &dyn Resources).into());
         // A layer the page draws itself has no list: a placeholder numbered by its place among the layers
         let own: Vec<Placeholder> = slots
             .iter()
@@ -398,9 +403,9 @@ impl Engine {
             view,
             worlds: copies,
         };
-        let read = self.renderer.borrow_mut().pick_with(
+        let read = self.map_view.renderer.borrow_mut().pick_with(
             &self.wgpu,
-            (view, copies, &self.map.clip_in(view)),
+            (view, copies, &self.map_view.map.clip_in(view)),
             (ground, &picked),
             (size, &block),
             &host,
@@ -411,7 +416,7 @@ impl Engine {
             .ok()?;
         // Each layer's numbering of the frame whose buffers the pass drew: a tile loaded or dropped before the answer
         // shifts nothing
-        let layers = self.map.map.pick_numbering(&slots);
+        let layers = self.map_view.map.map.pick_numbering(&slots);
 
         Some(Drawn { layers, block, read })
     }

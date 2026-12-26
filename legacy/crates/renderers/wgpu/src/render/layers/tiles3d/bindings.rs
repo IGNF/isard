@@ -46,7 +46,7 @@ impl Engine {
     pub(crate) fn tiles3d_arrived(&mut self, request: u32, words: Box<[u64]>, images: &js_sys::Array) {
         let mut images = Some(prepared_images(images));
 
-        for (_, layer) in self.map.map.layers.iter_mut() {
+        for (_, layer) in self.map_view.map.map.layers.iter_mut() {
             if let Some(tiles) = layer
                 .as_any_mut()
                 .and_then(|layer| layer.downcast_mut::<Tiles3dLayer>())
@@ -55,7 +55,7 @@ impl Engine {
                 images = tiles.images_prepared(request, given).err();
             }
         }
-        self.map.tiles3d_tasks.borrow_mut().arrived(request, Ok(words));
+        self.map_view.map.tiles3d_tasks.borrow_mut().arrived(request, Ok(words));
     }
 }
 
@@ -69,13 +69,13 @@ impl Engine {
         self.loader = (!loader.is_null() && !loader.is_undefined()).then_some(loader);
 
         // The raster layers already added: their orthophotos' edges read by these workers
-        for (_, slot) in self.map.map.layers.iter_mut() {
+        for (_, slot) in self.map_view.map.map.layers.iter_mut() {
             if let Some(layer) = crate::engine::as_raster_mut(&mut **slot) {
                 layer.set_decoders(self.loader.clone());
             }
         }
         // The relief's PNG tiles decoded into pixels by these workers
-        if let Some((terrain, _)) = &mut self.map.map.terrain {
+        if let Some((terrain, _)) = &mut self.map_view.map.map.terrain {
             terrain.set_decoders(self.loader.clone());
         }
     }
@@ -131,7 +131,7 @@ impl Engine {
         let layer = Tiles3dLayer::new(
             options,
             Tiles3dHost {
-                tasks: self.map.tiles3d_tasks.clone(),
+                tasks: self.map_view.map.tiles3d_tasks.clone(),
                 // In a browser its images come with its tiles, prepared by the page's workers
                 #[cfg(target_arch = "wasm32")]
                 decode_images: None,
@@ -302,7 +302,7 @@ impl Engine {
     /// `isard_layers::city::tiles3d::task::download_and_decode` (the application's network). Without them a 3D Tiles
     /// layer stays empty, said once
     pub fn set_tiles3d_tasks(&mut self, host: Box<dyn isard_system::Tasks>) {
-        self.map.tiles3d_tasks.borrow_mut().set_host(host);
+        self.map_view.map.tiles3d_tasks.borrow_mut().set_host(host);
     }
 
     /// The colors of a 3D Tiles layer's features (`setTiles3dFeatureColors`): from a tile's features' properties and

@@ -157,17 +157,22 @@ impl Engine {
         self.release_freed();
 
         let device = self.wgpu.device.device.clone();
-        self.map.map.nav.update_views();
-        let base = self.map.map.nav.view.clone();
-        let (css_width, css_height) = (self.map.map.nav.camera.width, self.map.map.nav.camera.height);
+        self.map_view.map.map.nav.update_views();
+        let base = self.map_view.map.map.nav.view.clone();
+        let (css_width, css_height) = (
+            self.map_view.map.map.nav.camera.width,
+            self.map_view.map.map.nav.camera.height,
+        );
         let mut loading = false;
 
         // The vector tiles the native threads finished, uploaded by each eye's frame within its own budget
         let host = self.layer_host();
 
-        self.map
-            .vector_tiles
-            .take_results(&mut self.map.map.layers, isard_system::platform::now(), &host);
+        self.map_view.map.vector_tiles.take_results(
+            &mut self.map_view.map.map.layers,
+            isard_system::platform::now(),
+            &host,
+        );
         for (k, eye) in eyes.as_chunks::<EYE_NUMBERS>().0.iter().enumerate() {
             let Some((target, [x, y, w, h])) = target(k, [eye[0], eye[1], eye[2], eye[3]]) else {
                 continue;
@@ -179,8 +184,10 @@ impl Engine {
             let rays = ray_vertices((matrix(4), matrix(20)), rays);
 
             // The eye's size as the camera's while it is drawn (the labels placed, the tiles sized on it)
-            (self.map.map.nav.camera.width, self.map.map.nav.camera.height) =
-                (w / self.pixel_ratio, h / self.pixel_ratio);
+            (
+                self.map_view.map.map.nav.camera.width,
+                self.map_view.map.map.nav.camera.height,
+            ) = (w / self.pixel_ratio, h / self.pixel_ratio);
             isard_graphic_engine::renderer::frame::upload(self);
             loading |= self.render_view(
                 &view,
@@ -203,7 +210,10 @@ impl Engine {
             }
             self.wgpu.device.queue.submit([encoder.finish()]);
         }
-        (self.map.map.nav.camera.width, self.map.map.nav.camera.height) = (css_width, css_height);
+        (
+            self.map_view.map.map.nav.camera.width,
+            self.map_view.map.map.nav.camera.height,
+        ) = (css_width, css_height);
 
         loading
     }

@@ -246,7 +246,7 @@ impl CustomLayer {
             pipelines: (fill, over),
             pick,
             targets: None,
-            camera: Pose::of(&engine.map.map.nav.camera),
+            camera: Pose::of(&engine.map_view.map.map.nav.camera),
         }
     }
 
@@ -529,7 +529,7 @@ impl CanvasLayer {
             size: (1, 1),
             scene: None,
             drawn: RefCell::new(None),
-            camera: Pose::of(&engine.map.map.nav.camera),
+            camera: Pose::of(&engine.map_view.map.map.nav.camera),
         }
     }
 

@@ -32,6 +32,6 @@ impl Engine {
         let shared = self.shared.clone();
         let gpu: &dyn Gpu = &*shared.memory;
 
-        with_features(&mut self.map.map.layers, id, key, |features| f(features, gpu));
+        with_features(&mut self.map_view.map.map.layers, id, key, |features| f(features, gpu));
     }
 }

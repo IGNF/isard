@@ -6,6 +6,7 @@
 
 pub mod frame_scene;
 pub mod host;
+pub mod view;
 
 use crate::xyz::host::RasterHost;
 use crate::xyz::layer::RasterLayer;

@@ -43,23 +43,28 @@ impl Engine {
         let mut style = Some(style);
         let styles = &mut self.feature_styles;
 
-        with_features(&mut self.map.map.layers, id, key, |features: &mut FeatureTables| {
-            let Some(style) = style.take() else { return };
-            let features_style = styles
-                .entry((id, key))
-                .or_insert_with(|| StyledFeatures::new(features.count));
-            let (floats, mask) = features_style.set_style(style, now);
+        with_features(
+            &mut self.map_view.map.map.layers,
+            id,
+            key,
+            |features: &mut FeatureTables| {
+                let Some(style) = style.take() else { return };
+                let features_style = styles
+                    .entry((id, key))
+                    .or_insert_with(|| StyledFeatures::new(features.count));
+                let (floats, mask) = features_style.set_style(style, now);
 
-            features.set_style(&*shared.memory, &floats);
-            features.set_mask(&*shared.memory, mask);
-            if extrusions.is_none() {
-                features.set_ramp(
-                    &*shared.memory,
-                    ramp.as_ref().map(|r| (r.rgba.as_slice(), r.min, r.max)),
-                );
-                features.layer = layer;
-            }
-        });
+                features.set_style(&*shared.memory, &floats);
+                features.set_mask(&*shared.memory, mask);
+                if extrusions.is_none() {
+                    features.set_ramp(
+                        &*shared.memory,
+                        ramp.as_ref().map(|r| (r.rgba.as_slice(), r.min, r.max)),
+                    );
+                    features.layer = layer;
+                }
+            },
+        );
 
         Ok(())
     }
@@ -74,9 +79,14 @@ impl Engine {
     pub fn set_feature_properties(&mut self, id: u32, properties: &str, key: Option<u32>) -> Result<(), JsError> {
         let mut count = None;
 
-        with_features(&mut self.map.map.layers, id, key, |features: &mut FeatureTables| {
-            count = Some(features.count);
-        });
+        with_features(
+            &mut self.map_view.map.map.layers,
+            id,
+            key,
+            |features: &mut FeatureTables| {
+                count = Some(features.count);
+            },
+        );
 
         let Some(count) = count else { return Ok(()) };
         let styled = self
@@ -96,9 +106,14 @@ impl Engine {
 
         for (&(layer, key), styled) in self.feature_styles.iter_mut().filter(|((layer, _), _)| *layer == id) {
             if let Some(mask) = styled.set_time(now) {
-                with_features(&mut self.map.map.layers, layer, key, |features: &mut FeatureTables| {
-                    features.set_mask(&*shared.memory, mask);
-                });
+                with_features(
+                    &mut self.map_view.map.map.layers,
+                    layer,
+                    key,
+                    |features: &mut FeatureTables| {
+                        features.set_mask(&*shared.memory, mask);
+                    },
+                );
                 changed = true;
             }
         }

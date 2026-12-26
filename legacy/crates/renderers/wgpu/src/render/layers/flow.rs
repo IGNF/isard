@@ -23,9 +23,9 @@ impl Engine {
     /// a square that failed is asked for again
     pub(crate) fn advance_flows(&mut self, now: f64) {
         let step = isard_layers::fields::step::advance(
-            self.map.map.layers.layers_as_any_mut().map(|(_, layer)| layer),
-            &mut self.map.street_wind_tasks,
-            (&*self.shared.memory, &self.map.map.nav.camera, now),
+            self.map_view.map.map.layers.layers_as_any_mut().map(|(_, layer)| layer),
+            &mut self.map_view.map.street_wind_tasks,
+            (&*self.shared.memory, &self.map_view.map.map.nav.camera, now),
         );
 
         for error in &step.errors {
@@ -39,7 +39,7 @@ impl Engine {
 
     /// The flow layers that follow the map's clock shown at its `time`
     pub(crate) fn flows_at_map_time(&mut self, time: f64) {
-        for (_, layer) in self.map.map.layers.iter_mut() {
+        for (_, layer) in self.map_view.map.map.layers.iter_mut() {
             let Some(layer) = layer.as_any_mut() else {
                 continue;
             };
@@ -52,7 +52,7 @@ impl Engine {
 
     /// The flow layer `id`, or the street wind layer `id`'s (the native application's)
     pub fn flow_mut(&mut self, id: u32) -> Option<&mut FlowLayer> {
-        let (_, layer) = self.map.map.layers.iter_mut().find(|(i, _)| *i == id)?;
+        let (_, layer) = self.map_view.map.map.layers.iter_mut().find(|(i, _)| *i == id)?;
         let layer = layer.as_any_mut()?;
 
         if layer.is::<StreetWindLayer>() {
@@ -116,7 +116,7 @@ impl Engine {
     /// Whether a flow layer's fields are mixed at the map's time (`setMapTime`) rather than its own
     #[wasm_bindgen(js_name = setFlowClock)]
     pub fn set_flow_clock(&mut self, id: u32, clock: bool) {
-        let time = self.map.map.time;
+        let time = self.map_view.map.map.time;
 
         self.change_flow(id, |layer| {
             layer.clock = clock;
@@ -150,7 +150,7 @@ impl Engine {
     /// whether they moved (none in view, or no field: the map is not drawn again)
     #[wasm_bindgen(js_name = stepFlow)]
     pub fn step_flow(&mut self, id: u32, seconds: f64) -> bool {
-        let (camera, shared) = (self.map.map.nav.camera.clone(), self.shared.clone());
+        let (camera, shared) = (self.map_view.map.map.nav.camera.clone(), self.shared.clone());
         let moved = self
             .flow_mut(id)
             .is_some_and(|layer| layer.step(&*shared.memory, seconds, &camera));

@@ -29,7 +29,8 @@ impl Engine {
     #[must_use]
     pub fn surface(&self, x: f64, y: f64) -> JsValue {
         let Some((m, altitude, ground)) =
-            self.map
+            self.map_view
+                .map
                 .map
                 .nav
                 .surface_point((&self.ground_view(), &probes!(self, None)), x, y)
@@ -46,7 +47,7 @@ impl Engine {
     /// Reads the probe back once mapped, a frame asked for if its answer changed, or while it is on its way back
     /// (the next frame reads it)
     pub(in crate::engine) fn poll_probe(&mut self) {
-        let Some(probe) = &mut self.probe else {
+        let Some(probe) = &mut self.map_view.probe else {
             return;
         };
 
@@ -58,14 +59,15 @@ impl Engine {
     /// Draws the next probe asked for, after the frame (none while one is on its way back): the solid scene's depth as
     /// the probe sees it, a block round its middle read back
     pub(in crate::engine) fn run_probe(&mut self) {
-        let Some(view) = self.map.map.nav.drawn.clone() else {
+        let Some(view) = self.map_view.map.map.nav.drawn.clone() else {
             return;
         };
-        let center = self.map.map.nav.camera.center;
+        let center = self.map_view.map.map.nav.camera.center;
         let look = {
             let ground = crate::engine::ground!(self);
 
-            self.probe
+            self.map_view
+                .probe
                 .as_mut()
                 .and_then(|probe| probe.next((&view, center), &ground, isard_system::platform::now()))
         };
@@ -73,7 +75,7 @@ impl Engine {
         if let Some(look) = look {
             let read = self.probe_with(&look);
 
-            if let Some(probe) = &mut self.probe {
+            if let Some(probe) = &mut self.map_view.probe {
                 probe.sent(look, view, read);
             }
         }
@@ -84,7 +86,7 @@ impl Engine {
     /// ground asked for), the layers' solid surfaces, or for a floor only the layers carrying their own ground
     fn probe_with(&mut self, look: &Look) -> isard_rhi::memory::Read {
         let memory: &dyn isard_rhi::memory::Gpu = &*self.shared.memory;
-        let (color, depth) = self.probe_target.get_or_insert_with(|| {
+        let (color, depth) = self.map_view.probe_target.get_or_insert_with(|| {
             let made = |format| {
                 memory
                     .target(format, (SIDE, SIDE))
@@ -93,7 +95,7 @@ impl Engine {
 
             (made(TargetFormat::Packed), made(TargetFormat::Depth))
         });
-        let map = &self.map.map;
+        let map = &self.map_view.map.map;
         let relief = (!matches!(look.solid, Solid::Floor | Solid::Layers) && map.terrain.is_some())
             .then(|| map.ground.relief_list(look.solid == Solid::Relief));
         // The relief, then each layer's list of the frame
@@ -122,7 +124,7 @@ impl Engine {
         let node = depth_node(&look.view, (&*color, &*depth), lists, "probe");
 
         // A pipeline wgpu does not make is the engine's own fault: its errors on the device are reported by wgpu
-        if let Err(error) = self.renderer.get_mut().draw_off_frame(&self.wgpu, &[node]) {
+        if let Err(error) = self.map_view.renderer.get_mut().draw_off_frame(&self.wgpu, &[node]) {
             panic!("a probe's depth: {error}");
         }
 
@@ -131,7 +133,7 @@ impl Engine {
 
     /// The probes, made on first use
     fn probes(&mut self) -> &mut isard_analysis::visibility::probe::Probe {
-        self.probe.get_or_insert_with(Default::default)
+        self.map_view.probe.get_or_insert_with(Default::default)
     }
 }
 
@@ -147,7 +149,7 @@ impl Engine {
         self.probes();
 
         let ground = crate::engine::ground!(self);
-        let probe = self.probe.as_mut()?;
+        let probe = self.map_view.probe.as_mut()?;
         let (top, wants) = probe.surface_at((lon, lat), &ground, isard_system::platform::now());
 
         if wants {
@@ -168,12 +170,12 @@ impl Engine {
         self.poll_probe();
         self.probes();
 
-        let terrain = self.map.map.terrain.is_some();
+        let terrain = self.map_view.map.map.terrain.is_some();
         let ground = crate::engine::ground!(self);
-        let probe = self.probe.as_mut()?;
+        let probe = self.map_view.probe.as_mut()?;
         let (measure, wants) = probe.measure_sight(
             ends,
-            (self.map.map.nav.drawn.as_ref(), &ground, terrain),
+            (self.map_view.map.map.nav.drawn.as_ref(), &ground, terrain),
             isard_system::platform::now(),
         );
 
@@ -187,16 +189,16 @@ impl Engine {
     /// The frame's outlines of the lines of sight drawn, seen from `view` (`size`: the canvas, device pixels), each
     /// line from the probes' last measure of it (`SightLines::prepare`)
     pub(in crate::engine) fn prepare_sights(&mut self, view: &View, size: (u32, u32)) {
-        if self.map.sights.lines().is_empty() {
+        if self.map_view.map.sights.lines().is_empty() {
             return;
         }
         self.poll_probe();
 
-        let terrain = self.map.map.terrain.is_some();
+        let terrain = self.map_view.map.map.terrain.is_some();
         let ground = crate::engine::ground!(self);
-        let probe = self.probe.get_or_insert_with(Default::default);
+        let probe = self.map_view.probe.get_or_insert_with(Default::default);
 
-        self.map.sights.prepare(
+        self.map_view.map.sights.prepare(
             &*self.shared.memory,
             (view, size, self.pixel_ratio as f32),
             probe,
@@ -209,9 +211,9 @@ impl Engine {
     pub(in crate::engine) fn relief_drawn(&mut self, lon: f64, lat: f64) -> f64 {
         self.probes();
 
-        let terrain = self.map.map.terrain.is_some();
+        let terrain = self.map_view.map.map.terrain.is_some();
         let ground = crate::engine::ground!(self);
-        let Some(probe) = self.probe.as_mut() else {
+        let Some(probe) = self.map_view.probe.as_mut() else {
             return 0.0;
         };
         let (drawn, wants) = probe.relief_drawn((lon, lat), (&ground, terrain), isard_system::platform::now());
@@ -225,17 +227,27 @@ impl Engine {
 }
 
 /// What the camera asks of what was drawn (`isard_analysis::visibility::probe::CameraProbes`), borrowing only the fields it uses:
-/// the camera's state (`nav`) stays free to move by it. `probe`: `Some(&mut engine.probe)` in a frame or a gesture,
+/// the camera's state (`nav`) stays free to move by it. `probe`: `Some(&mut engine.map_view.probe)` in a frame or a gesture,
 /// `None` for a question outside them (`&self`), which reads the depth copy alone
 macro_rules! probes {
     ($engine:expr, $probe:expr) => {
         isard_analysis::visibility::probe::CameraProbes {
-            depth: (&$engine.depth_copy, &*$engine.shared.memory, $engine.pixel_ratio),
+            depth: (
+                &$engine.map_view.depth_copy,
+                &*$engine.shared.memory,
+                $engine.pixel_ratio,
+            ),
             probe: $probe,
             now: isard_system::platform::now(),
             redraw: &*$engine.redraw,
-            carries_ground: $engine.map.map.layers.iter().any(|(_, slot)| slot.carries_ground()),
-            tiles_loading: $engine.map.map.tiles_loading,
+            carries_ground: $engine
+                .map_view
+                .map
+                .map
+                .layers
+                .iter()
+                .any(|(_, slot)| slot.carries_ground()),
+            tiles_loading: $engine.map_view.map.map.tiles_loading,
         }
     };
 }

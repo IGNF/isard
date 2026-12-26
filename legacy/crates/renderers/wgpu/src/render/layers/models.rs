@@ -116,7 +116,7 @@ impl Engine {
     pub(super) fn model_mut(&mut self, id: u32) -> Option<(&mut ModelSource, &mut HeldModels)> {
         let (_, source) = self.model_sources.iter_mut().find(|(layer, _)| *layer == id)?;
 
-        Some((source, self.map.map.layers.layer_of_mut(id)?))
+        Some((source, self.map_view.map.map.layers.layer_of_mut(id)?))
     }
 
     /// What the engine keeps of the file of model layer `id`
@@ -141,7 +141,7 @@ impl Engine {
         let mut loading = false;
 
         for (id, source) in &mut self.model_sources {
-            if let Some(held) = self.map.map.layers.layer_of_mut(*id) {
+            if let Some(held) = self.map_view.map.map.layers.layer_of_mut(*id) {
                 source.receive(&*gpu, held);
             }
             loading |= source.loading;
@@ -186,7 +186,7 @@ impl Engine {
             ifc: JsValue::UNDEFINED,
         };
 
-        layer.models.place_at(self.map.map.time);
+        layer.models.place_at(self.map_view.map.map.time);
 
         if let Some(name) = built_in {
             return self.add_built_in_models((layer, source), &name, colors.as_deref());
@@ -198,7 +198,7 @@ impl Engine {
         self.model_sources.push((id, source));
 
         let loading = isard_layers::city::models::file::ModelFormat::of(format.as_deref())
-            .and_then(|format| self.map.model_files.load(id, &url, format));
+            .and_then(|format| self.map_view.map.model_files.load(id, &url, format));
 
         if let Err(e) = loading {
             self.model_failed(id, &e);
@@ -336,9 +336,9 @@ impl Engine {
     pub fn set_map_time(&mut self, time: f64) {
         let mut moved = false;
 
-        self.map.map.time = time;
+        self.map_view.map.map.time = time;
         self.flows_at_map_time(time);
-        for (_, slot) in self.map.map.layers.iter_mut() {
+        for (_, slot) in self.map_view.map.map.layers.iter_mut() {
             if let Some(models) = slot.as_any_mut().and_then(|layer| layer.downcast_mut::<HeldModels>()) {
                 moved |= models.models.place_at(time);
             }
@@ -356,7 +356,7 @@ impl Engine {
     /// binary, prepared by the worker (one per index of the mesh's images: an `ImageBitmap`, a `CompressedTexture`,
     /// or null), closed if the layer is gone; none for a COLLADA document, whose images the browser then decodes
     pub(crate) fn model_arrived(&mut self, id: u32, words: &[u64], images: Option<&js_sys::Array>) {
-        self.map.model_files.arrived(id);
+        self.map_view.map.model_files.arrived(id);
         let Some(images) = images.map(prepared_images) else {
             return self.words_arrived(id, words, None, true);
         };
@@ -384,7 +384,7 @@ impl Engine {
     /// `last`: the file's last storey, the layer no longer loading
     pub(crate) fn ifc_storey_arrived(&mut self, id: u32, words: &[u64], storey: u32, ifc: JsValue, last: bool) {
         if last {
-            self.map.model_files.arrived(id);
+            self.map_view.map.model_files.arrived(id);
         }
         let Some((source, held)) = self.model_mut(id) else {
             return;
@@ -430,13 +430,13 @@ impl Engine {
     /// Where the model layers' files are loaded from now on: threads running `file::download_and_decode` (the
     /// application's network), whose results each frame takes (`take_model_files`)
     pub fn set_model_tasks(&mut self, host: Box<dyn isard_system::Tasks>) {
-        self.map.model_files.set_host(host);
+        self.map_view.map.model_files.set_host(host);
     }
 
     /// The model files the threads finished, each layer's images then decoded by the application's decoder (as it
     /// answers later) and put in the GPU's memory by the frame after
     pub(crate) fn take_model_files(&mut self) {
-        for (id, decoded) in self.map.model_files.finished() {
+        for (id, decoded) in self.map_view.map.model_files.finished() {
             let mut mesh = match decoded {
                 Ok(mesh) => mesh,
                 Err(e) => {
@@ -493,7 +493,7 @@ impl Engine {
     /// The model of layer `id` could not be loaded or decoded: `message` reported, the layer left empty (nothing said
     /// for a layer removed meanwhile, whose request was aborted)
     pub(crate) fn model_failed(&mut self, id: u32, message: &str) {
-        self.map.model_files.arrived(id);
+        self.map_view.map.model_files.arrived(id);
         if let Some((source, _)) = self.model_mut(id) {
             source.loading = false;
             isard_system::platform::error(&format!("Model {}: {message}", source.url));
