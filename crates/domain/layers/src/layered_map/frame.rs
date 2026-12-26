@@ -214,14 +214,15 @@ impl<T: ViewHost> FrameSource for ViewFrame<'_, T> {
     }
 
     fn now(&self) -> f64 {
-        // The clock of the map's upload budget (`Map::start_uploads`)
-        isard_system::platform::now()
+        // The clock of the map's upload budget (`Map::start_uploads`), read again as the uploads go; the frame's steps
+        // take their time from the host (`ViewHost::now`)
+        T::Raster::now()
     }
 
     fn start_uploads(&mut self) -> f64 {
         let map = &mut self.0.parts().0.layered.map;
 
-        map.start_uploads(isard_system::platform::now());
+        map.start_uploads(T::Raster::now());
         map.uploads_until
     }
 
