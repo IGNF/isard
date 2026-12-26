@@ -773,7 +773,7 @@ export class GeoMap extends GeoMapApi {
   };
 
   /** @internal An effect given to the engine, and to each new one */
-  protected enter<T extends InScene>(item: T): T {
+  protected addToScene<T extends InScene>(item: T): T {
     item.attach(this.engine);
     this.inScene.add(item);
     this.requestRender();
