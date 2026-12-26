@@ -186,12 +186,50 @@ impl<H: RasterHost> RasterLayer<H> {
             caps.prepare(memory, view.globe.factor, (look.opacity, look.saturation), redraw);
         }
     }
+}
 
-    /// Frees the images copied into the pool and the caps this frame, once the frame is submitted
-    pub fn release_all(&mut self) {
-        isard_map::map::layer::Layer::frame_drawn(self);
-        if let Some(caps) = &mut self.caps {
-            caps.release();
-        }
+#[cfg(all(test, feature = "native"))]
+mod tests {
+    use super::*;
+    use crate::xyz::layer::tests::source;
+    use crate::xyz::reprojection::Matrix;
+    use isard_geodesy::crs::Crs;
+    use isard_map::map::layer::Layer;
+    use isard_rhi::memory::Numbers;
+
+    #[test]
+    fn a_frame_drawn_lets_go_the_images_copied_into_the_caps() {
+        let gpu = Numbers::default();
+        let mut layer = source();
+        let world = Matrix {
+            id: "0".into(),
+            resolution: 180.0 / 256.0,
+            resolution_y: 180.0 / 256.0,
+            origin: [-180.0, 90.0],
+            tile_width: 256.0,
+            tile_height: 256.0,
+            matrix_width: 2.0,
+            matrix_height: 1.0,
+            limits: None,
+        };
+        let crs = Crs::from_epsg(4326).expect("longitudes and latitudes");
+
+        layer.options.grid = Some(Rc::new(Grid::new(vec![world], None, Box::new(crs))));
+        layer.set_caps(&gpu, Rc::new(ground::Grid::new(&gpu)));
+
+        let caps = layer.caps.as_mut().expect("a grid reaching the poles has caps");
+        let mosaic = Mosaic {
+            sources: Vec::new(),
+            size: (1, 1),
+            mesh: Vec::new(),
+        };
+
+        // The north's image arrives, copied by the frame's preparation
+        caps.inbox.borrow_mut().push((0, mosaic));
+        caps.prepare(&gpu, 0.0, (1.0, 1.0), &(Rc::new(|| {}) as Rc<dyn Fn()>));
+        assert_eq!(caps.uploaded.len(), 1);
+
+        layer.frame_drawn();
+        assert!(layer.caps.as_ref().is_some_and(|caps| caps.uploaded.is_empty()));
     }
 }

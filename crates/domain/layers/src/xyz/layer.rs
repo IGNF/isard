@@ -684,6 +684,9 @@ impl<H: RasterHost, A: AltitudeSource<H>> Layer for RasterLayer<H, A> {
 
     fn frame_drawn(&mut self) {
         self.release();
+        if let Some(caps) = &mut self.caps {
+            caps.release();
+        }
     }
 }
 
@@ -798,14 +801,14 @@ pub fn raster_mut<L: Layer + ?Sized, H: RasterHost>(
 }
 
 #[cfg(all(test, feature = "native"))]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use isard_map::camera::Camera;
     use isard_map::camera::tiles::ReliefTops;
     use isard_rhi::memory::Numbers;
 
     /// A raster layer on the ground, none of its tiles loaded
-    fn source() -> RasterLayer<crate::xyz::native::Native> {
+    pub(in crate::xyz) fn source() -> RasterLayer<crate::xyz::native::Native> {
         let options = RasterOptions {
             url: "https://tiles.test/{z}/{x}/{y}.png".into(),
             min_z: 0,
