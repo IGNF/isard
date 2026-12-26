@@ -77,11 +77,12 @@ pub struct NativeMap<B: NativeBackend> {
     pub backend: B,
     /// The map as the renderer shows it: its camera, its layers, the renderer, the sky, the frame graph's targets
     pub map_view: MapView<B, Native>,
-    /// The images in the scene, thrown from a camera or laid on a quad
+    /// The images in the scene, thrown from a camera or laid on a quad. Open, as the panoramas and the effects are, to a
+    /// host using the map without the application: the picture tests add theirs there
     pub scene_images: Vec<SceneImage>,
     /// The 360° photos shown around their viewpoint
     pub panoramas: Vec<PanoramaSet>,
-    /// The effects drawn over the frame
+    /// The effects drawn over the frame; the application adds none
     pub effects: Effects,
     /// Whether it was said that the effects are drawn without the features' ids
     told_effects_without_ids: Cell<bool>,
@@ -106,6 +107,8 @@ pub struct NativeMap<B: NativeBackend> {
     /// The frame's time (ms, the host's clock), and whether the application's layers wait for tiles in it
     now: f64,
     waiting: bool,
+    /// When the map was opened (ms, the host's clock): its videos start then
+    opened: f64,
     /// When a frame is asked for though nothing moves (a retry due)
     wake_at: Option<Instant>,
     picks: Requests<Pick>,
@@ -162,6 +165,7 @@ impl<B: NativeBackend> NativeMap<B> {
             size,
             now: 0.0,
             waiting: false,
+            opened: isard_system::platform::now(),
             wake_at: None,
             picks: Requests::default(),
         };
@@ -266,6 +270,11 @@ impl<B: NativeBackend> NativeMap<B> {
             .map
             .nav
             .ground_mercator((&relief!(self), &probes!(self, None)), x, y)
+    }
+
+    /// Whether the basemap's buildings or labels waited for tiles at the last frame
+    pub(super) const fn waiting(&self) -> bool {
+        self.waiting
     }
 
     /// When a frame is asked for though nothing moves, if it is
@@ -410,8 +419,13 @@ impl<B: NativeBackend> ViewHost for NativeMap<B> {
     }
 
     fn before_draw(&mut self) -> Result<(), String> {
-        self.play_videos()?;
-        self.show_panorama()
+        self.play_videos();
+        // Told once: it was taken out to be shown
+        if let Err(error) = self.show_panorama() {
+            eprintln!("isard-native: panorama: {error}");
+        }
+
+        Ok(())
     }
 
     /// The size was given before the frame (`resize`)

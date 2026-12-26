@@ -36,6 +36,7 @@ impl<B: NativeBackend> NativeMap<B> {
         let mut layer = HeldModels::new(self.gpu(), ModelLayer::new(Vec::new(), above_ground));
 
         layer.models.set_instances(instances);
+        layer.models.place_at(self.map_view.layered.map.time);
 
         let id = self.add_layer(layer);
 
@@ -61,6 +62,7 @@ impl<B: NativeBackend> NativeMap<B> {
         let (uploaded, reach) = upload(gpu, &mesh, Vec::new());
 
         models.models.glow = glow;
+        models.models.place_at(self.map_view.layered.map.time);
         models.set_mesh(gpu, uploaded, None, reach);
         (self.map_view.redraw)();
 
@@ -125,5 +127,53 @@ impl ModelFiles {
             .iter()
             .position(|(layer, _)| *layer == id)
             .map_or_else(String::new, |at| self.loading.swap_remove(at).1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use isard_layers::city::models::paths::Path;
+    use isard_rhi::wgpu::frame::Wgpu;
+
+    /// A model layer added when the map already has a time stands at it: the paths and the animation it is given after
+    /// are read then, not in 1970
+    #[test]
+    fn a_model_added_after_the_map_s_time_is_given_follows_it() {
+        let mut map = match NativeMap::<Wgpu>::headless((64, 64), 1.0) {
+            Ok(map) => map,
+            Err(error) => return eprintln!("skipped: no wgpu adapter ({error})"),
+        };
+        let time = 1_700_000_000_000.0;
+
+        map.map_view.layered.map.time = time;
+
+        let file = map.add_model_file("missing.glb", ModelFormat::Glb, (Vec::new(), true));
+        let built_in = map.add_built_in_models("broadleaved", None).expect("a built-in tree");
+
+        for id in [file, built_in] {
+            let layer = map.layer_mut::<HeldModels>(id).expect("the layer added");
+
+            // On a path of a minute round the map's time, along a meridian from 48 to 49 degrees north
+            layer.models.set_instances(vec![Instance {
+                lon: 2.0,
+                lat: 48.0,
+                altitude: 0.0,
+                heading: 0.0,
+                pitch: 0.0,
+                roll: 0.0,
+                scale: 1.0,
+            }]);
+            layer.models.set_paths(
+                &[0],
+                Path::parse(
+                    &[time - 30_000.0, time + 30_000.0],
+                    &[2.0, 48.0, 0.0, 2.0, 49.0, 0.0],
+                    &[2],
+                ),
+            );
+
+            assert!((layer.models.instances()[0].lat - 48.5).abs() < 0.01);
+        }
     }
 }

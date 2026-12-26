@@ -1174,6 +1174,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   WGSL is kept as long as the page, as a shader layer's: write what changes in its uniforms, not in new code.
 - `isard-native` is one application on wgpu and on Metal: `--model`, `--nitf` and `--pixel-ratio` in the window work on
   Metal too, `--fly` and touch gestures through wgpu. A layer that cannot be opened stops the application on both.
+  Escape quits on Metal too, and its window is named "isard". On both a frame is drawn only when something asks for it
+  (a tile arrived, a gesture, a delay over), where Metal drew at every refresh while the map loaded.
 
 ### Added
 

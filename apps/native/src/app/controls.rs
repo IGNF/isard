@@ -3,7 +3,7 @@
 //! turns and tilts around what the cursor grabbed; the wheel zooms around the cursor, eased, a trackpad's scroll and
 //! pinch directly; the trackpad's rotation turns; the keys ease the camera. The events read here, what they do is the
 //! map's controls (`drag`, `release`, `wheel`, `key`: `isard_map::navigation::controls`, the same code as the
-//! browser's), the inertia and the wheel's easing stepped in the engine's frame. At street level, W A S D E Q fly the
+//! browser's), the inertia and the wheel's easing stepped in the map's frame. At street level, W A S D E Q fly the
 //! eye while held, faster with Shift. The rates are the controls' (`isard_map::navigation::controls`): this file hands
 //! over winit's raw values.
 
@@ -165,23 +165,80 @@ impl Controls {
     }
 }
 
-#[cfg(all(test, target_vendor = "apple"))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use isard_graphic_engine::renderer::frame::FrameSource;
     use isard_layers::layered_map::frame::ViewFrame;
     use isard_map::camera::Pose;
     use isard_map::navigation::Movement;
-    use isard_rhi::metal::frame::Metal;
+    use isard_map::navigation::controls::Finger;
     use isard_rhi::wgpu::frame::Wgpu;
     use std::time::Duration;
 
-    /// The frames' steps on both maps (the flight, the controls' motions) until neither moves any more
-    fn settle(wgpu: &mut NativeMap<Wgpu>, metal: &mut NativeMap<Metal>) {
-        for _ in 0..200 {
-            let moving = [step(wgpu), step(metal)];
+    /// Where the camera is after each step of `gestures`: its center (Mercator), zoom, pitch, bearing. Recorded on 26
+    /// December 2026 from the engine the application drew through on wgpu until then (commit 6a4e07431, `Engine`), given
+    /// the same events
+    const RECORDED: [(&str, [f64; 5]); 7] = [
+        (
+            "drags",
+            [0.506_517_502_071_765_7, 0.344_048_360_400_371_2, 14.0, 44.0, -2.0],
+        ),
+        (
+            "key",
+            [0.506_505_588_404_718_5, 0.344_048_776_434_791_9, 14.0, 44.0, -2.0],
+        ),
+        (
+            "wheel",
+            [0.506_508_690_702_065, 0.344_049_653_513_076_04, 14.33, 44.0, -2.0],
+        ),
+        (
+            "trackpad",
+            [0.506_508_522_203_218_5, 0.344_049_605_875_257_2, 14.31, 44.0, -2.0],
+        ),
+        (
+            "a finger parting",
+            [
+                0.506_509_395_845_159_1,
+                0.344_049_575_367_008_36,
+                14.447_503_523_749_937,
+                44.0,
+                -2.0,
+            ],
+        ),
+        (
+            "the other turning",
+            [
+                0.506_508_091_880_542_4,
+                0.344_048_052_477_501_6,
+                14.642_241_420_182_343,
+                44.0,
+                -8.842_773_412_630_89,
+            ],
+        ),
+        (
+            "both moved up",
+            [
+                0.506_508_256_055_488,
+                0.344_049_107_771_587_1,
+                14.649_419_066_670_877,
+                44.0,
+                -14.553_366_550_130_477,
+            ],
+        ),
+    ];
 
-            if moving == [false, false] {
+    /// The frames' steps on `map` (the flight, the controls' motions), without drawing it, until it moves no more
+    fn settle(map: &mut NativeMap<impl NativeBackend>) {
+        for _ in 0..200 {
+            let mut frame = ViewFrame(&mut *map);
+
+            frame.take_results();
+            frame.apply_changes();
+
+            let nav = &map.map_view.layered.map.nav;
+
+            if !nav.flying() && !nav.controls_going() {
                 return;
             }
             std::thread::sleep(Duration::from_millis(10));
@@ -189,50 +246,38 @@ mod tests {
         panic!("the camera still moving");
     }
 
-    /// A frame's steps on `map` without drawing it; whether its camera still moves
-    fn step(map: &mut NativeMap<impl NativeBackend>) -> bool {
-        let mut frame = ViewFrame(&mut *map);
-
-        frame.take_results();
-        frame.apply_changes();
-
-        let nav = &map.map_view.layered.map.nav;
-
-        nav.flying() || nav.controls_going()
-    }
-
-    fn same_camera(wgpu: &NativeMap<Wgpu>, metal: &NativeMap<Metal>, step: &str) {
-        let (wgpu, metal) = (wgpu.camera_as_moved(), &metal.map_view.layered.map.nav.camera);
-        let pairs = [
-            (wgpu.center.x, metal.center.x, "x"),
-            (wgpu.center.y, metal.center.y, "y"),
-            (wgpu.zoom, metal.zoom, "zoom"),
-            (wgpu.pitch, metal.pitch, "pitch"),
-            (wgpu.bearing, metal.bearing, "bearing"),
-        ];
-
-        for (a, b, what) in pairs {
-            assert!(
-                (a - b).abs() <= 1e-9 * b.abs().max(1.0),
-                "{step}, {what}: wgpu {a}, Metal {b}"
-            );
-        }
-    }
-
-    /// The same events move the camera alike on both backends: a drag, a right drag turning round what it grabbed, a
-    /// key's eased move, a wheel's eased notch, a trackpad's scroll
-    #[test]
-    fn the_controls_move_the_camera_alike_on_both_backends() {
-        let mut wgpu = match NativeMap::<Wgpu>::headless((800, 600), 1.0) {
+    /// The map of 800 by 600 CSS pixels at `ratio` device pixels each goes where `RECORDED` says: a drag then a right
+    /// drag turning round what it grabbed, a key's eased move, a wheel's eased notch, a trackpad's scroll, two fingers
+    fn gestures<B: NativeBackend>(ratio: f64) {
+        let size = ((800.0 * ratio) as u32, (600.0 * ratio) as u32);
+        let mut map = match NativeMap::<B>::headless(size, ratio) {
             Ok(map) => map,
-            Err(error) => return eprintln!("skipped: no wgpu adapter ({error})"),
+            Err(error) => return eprintln!("skipped: nothing to draw natively with ({error})"),
         };
-        let mut metal = match NativeMap::<Metal>::headless((800, 600), 1.0) {
-            Ok(map) => map,
-            Err(error) => return eprintln!("skipped: {error}"),
+        let mut controls = Controls::default();
+        let mut recorded = RECORDED.iter();
+        let mut check = |map: &mut NativeMap<B>| {
+            settle(map);
+
+            let (step, expected) = recorded.next().expect("a step recorded");
+            let camera = map.camera_as_moved();
+            let pose = [
+                camera.center.x,
+                camera.center.y,
+                camera.zoom,
+                camera.pitch,
+                camera.bearing,
+            ];
+
+            for (value, expected) in pose.iter().zip(expected) {
+                assert!(
+                    (value - expected).abs() <= 1e-9 * expected.abs().max(1.0),
+                    "{step}: {pose:?}, recorded {expected}"
+                );
+            }
         };
 
-        wgpu.move_to(
+        map.move_to(
             Pose {
                 lon: 2.35,
                 lat: 48.85,
@@ -242,57 +287,67 @@ mod tests {
             },
             Movement::Jump,
         );
-        metal.map_view.layered.map.nav.camera = wgpu.camera_as_moved();
-
-        let start = wgpu.camera_as_moved();
-        let (mut on_wgpu, mut on_metal) = (Controls::default(), Controls::default());
-
-        macro_rules! both {
-            ($controls:ident . $method:ident ($($arg:expr),*)) => {{
-                on_wgpu.$method(&mut wgpu, $($arg),*);
-                on_metal.$method(&mut metal, $($arg),*);
-            }};
-        }
 
         // A drag, held still before its release (no fling: the inertia's speed is the clock's)
-        both!(controls.cursor((400.0, 300.0)));
-        both!(controls.button(MouseButton::Left, ElementState::Pressed));
-        both!(controls.cursor((450.0, 320.0)));
-        both!(controls.cursor((500.0, 340.0)));
+        controls.cursor(&mut map, (400.0, 300.0));
+        controls.button(&mut map, MouseButton::Left, ElementState::Pressed);
+        controls.cursor(&mut map, (450.0, 320.0));
+        controls.cursor(&mut map, (500.0, 340.0));
         std::thread::sleep(Duration::from_millis(60));
-        both!(controls.button(MouseButton::Left, ElementState::Released));
+        controls.button(&mut map, MouseButton::Left, ElementState::Released);
         // A right drag turns and tilts
-        both!(controls.button(MouseButton::Right, ElementState::Pressed));
-        both!(controls.cursor((530.0, 330.0)));
-        both!(controls.button(MouseButton::Right, ElementState::Released));
-        settle(&mut wgpu, &mut metal);
-        same_camera(&wgpu, &metal, "drags");
-        let moved = &metal.map_view.layered.map.nav.camera;
+        controls.button(&mut map, MouseButton::Right, ElementState::Pressed);
+        controls.cursor(&mut map, (530.0, 330.0));
+        controls.button(&mut map, MouseButton::Right, ElementState::Released);
+        check(&mut map);
 
-        assert!(
-            moved.center.distance(start.center) > 1e-6 && (moved.bearing - start.bearing).abs() > 1.0,
-            "the drags moved and turned the camera"
+        controls.key(&mut map, KeyCode::ArrowLeft, ElementState::Pressed);
+        controls.key(&mut map, KeyCode::ArrowLeft, ElementState::Released);
+        check(&mut map);
+
+        controls.wheel(&mut map, MouseScrollDelta::LineDelta(0.0, 1.0), 2.0);
+        check(&mut map);
+        controls.wheel(&mut map, MouseScrollDelta::PixelDelta((0.0, -12.0).into()), 2.0);
+        check(&mut map);
+
+        let finger = |x: f64, y: f64, moved: (f64, f64)| Finger {
+            at: glam::DVec2::new(x, y),
+            moved: moved.into(),
+        };
+
+        map.two_fingers(
+            finger(300.0, 300.0, (-20.0, 0.0)),
+            glam::DVec2::new(280.0, 300.0),
+            finger(500.0, 300.0, (0.0, 0.0)),
         );
-
-        both!(controls.key(KeyCode::ArrowLeft, ElementState::Pressed));
-        both!(controls.key(KeyCode::ArrowLeft, ElementState::Released));
-        settle(&mut wgpu, &mut metal);
-        same_camera(&wgpu, &metal, "key");
-
-        let zoom = metal.map_view.layered.map.nav.camera.zoom;
-
-        both!(controls.wheel(MouseScrollDelta::LineDelta(0.0, 1.0), 2.0));
-        settle(&mut wgpu, &mut metal);
-        let notch = Scroll::Notches(1.0).pixels() * isard_map::navigation::controls::WHEEL_RATE;
-
-        assert!(
-            (metal.map_view.layered.map.nav.camera.zoom - zoom - notch).abs() < 1e-6,
-            "a notch zooms about a third of a level"
+        check(&mut map);
+        map.two_fingers(
+            finger(500.0, 300.0, (30.0, 30.0)),
+            glam::DVec2::new(530.0, 330.0),
+            finger(280.0, 300.0, (-20.0, 0.0)),
         );
-        same_camera(&wgpu, &metal, "wheel");
+        check(&mut map);
+        map.two_fingers(
+            finger(300.0, 300.0, (0.0, -20.0)),
+            glam::DVec2::new(300.0, 280.0),
+            finger(500.0, 300.0, (0.0, -20.0)),
+        );
+        check(&mut map);
+    }
 
-        both!(controls.wheel(MouseScrollDelta::PixelDelta((0.0, -12.0).into()), 2.0));
-        settle(&mut wgpu, &mut metal);
-        same_camera(&wgpu, &metal, "trackpad");
+    #[test]
+    fn the_gestures_move_the_camera_as_recorded_on_wgpu() {
+        gestures::<Wgpu>(1.0);
+    }
+
+    #[test]
+    fn the_gestures_move_the_camera_as_recorded_with_two_device_pixels_a_css_pixel() {
+        gestures::<Wgpu>(2.0);
+    }
+
+    #[cfg(target_vendor = "apple")]
+    #[test]
+    fn the_gestures_move_the_camera_as_recorded_on_metal() {
+        gestures::<isard_rhi::metal::frame::Metal>(1.0);
     }
 }

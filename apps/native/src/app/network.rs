@@ -1,5 +1,5 @@
-//! The engine's requests on a pool of threads, through isard's native network (`isard_system::native::Network`: HTTPS,
-//! a cache on disk), answered as a thread that never waits asks them (`isard_system::native::local::LocalNetwork`): a request the engine aborts before a thread
+//! The map's requests on a pool of threads, through isard's native network (`isard_system::native::Network`: HTTPS,
+//! a cache on disk), answered as a thread that never waits asks them (`isard_system::native::local::LocalNetwork`): a request the map aborts before a thread
 //! takes it is never made; each answer wakes the event loop. And the vector tiles' answers shared by the threads that
 //! ask for the same tile at once (`Shared`, a `Fetch` port).
 
@@ -13,7 +13,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::task::Poll;
 
-/// Threads making the engine's requests, a blocking request each: the orthophotos, the relief and the labels share
+/// Threads making the map's requests, a blocking request each: the orthophotos, the relief and the labels share
 /// them (the buildings have their own). 24, as many as a raster layer asks at once (`LoadingProfile::raster_requests`):
 /// after a fast flight over the orthophotos on the globe, everything in view loads in 1.1 to 1.3 s, 1.3 to 2.0 s with 8
 const THREADS: usize = 24;
@@ -32,7 +32,7 @@ type Delivered = Option<Answer>;
 struct Slot {
     /// Delivered once the thread is done
     answer: Mutex<Option<Delivered>>,
-    /// The engine let it go: not asked for if not yet
+    /// The map let it go: not asked for if not yet
     dropped: AtomicBool,
 }
 
@@ -44,7 +44,7 @@ struct Job {
     slot: Arc<Slot>,
 }
 
-/// The engine's network: its requests queued for the threads, in the order they come
+/// The map's network: its requests queued for the threads, in the order they come
 pub struct Requests {
     jobs: Sender<Job>,
 }
@@ -88,7 +88,7 @@ fn serve(network: &Network, wake: &Wake, queue: &Mutex<Receiver<Job>>) {
     }
 }
 
-/// The answer's future: dropped (the engine let the request go) before a thread takes it, never asked for
+/// The answer's future: dropped (the map let the request go) before a thread takes it, never asked for
 struct Pending(Arc<Slot>);
 
 impl Drop for Pending {

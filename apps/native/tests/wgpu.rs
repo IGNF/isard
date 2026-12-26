@@ -2739,7 +2739,7 @@ fn vector_tiles_follow_a_pan() {
             return;
         }
     };
-    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let id = engine.add_vector_tiles();
 
     set_vector_style(&mut engine, id, &style_layers(&[0]));
 
@@ -2777,7 +2777,7 @@ const LINES_GROUND: [Square; 1] = [((0.0, 0.0), 400.0, 0.0, [0.35, 0.5, 0.3, 1.0
 
 /// A layer of `vector_lines`' style, its one tile: the fill, then the lines (their features after the fill's); its id
 fn add_vector_lines(engine: &mut WgpuMap) -> u32 {
-    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let id = engine.add_vector_tiles();
     let center = mercator_center();
     let fill = squares(center, &LINES_GROUND);
     let line_points: Vec<f64> = LINES
@@ -2845,7 +2845,7 @@ fn vector_style_frame_time() {
         }
     };
     let kinds: Vec<u8> = (0..VECTOR_STYLE_SUBLAYERS).map(|s| u8::from(s % 2 == 1)).collect();
-    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let id = engine.add_vector_tiles();
     let center = mercator_center();
     let fill = squares(center, &LINES_GROUND);
     let line_points: Vec<f64> = LINES[0]
@@ -2990,7 +2990,7 @@ fn vector_fills_over_relief() {
     set_hill(&mut engine);
     engine.add_raster(TILES.to_owned(), Some(0), Some(19), 1.0, 1.0, None, None, None, None);
 
-    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let id = engine.add_vector_tiles();
     let shapes = [
         ((-3000.0, 2000.0), 16000.0, 0.0, [0.95, 0.6, 0.1, 1.0]),
         ((5000.0, -4000.0), 14000.0, 0.0, [0.1, 0.4, 0.9, 1.0]),
@@ -3049,7 +3049,7 @@ fn vector_line_under_the_camera() {
 
     set_hill(&mut engine);
 
-    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let id = engine.add_vector_tiles();
     let center = mercator_center();
     let unit = squares(center, &[]).unit;
     let street = [center.x, center.y - 300.0 * unit, center.x, center.y + 300.0 * unit];
@@ -3104,7 +3104,7 @@ fn a_vector_pick_keeps_its_tile_when_another_arrives_before_the_answer() {
             return;
         }
     };
-    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let id = engine.add_vector_tiles();
     let center = mercator_center();
     let unit = squares(center, &[]).unit;
     let street = [center.x, center.y - 300.0 * unit, center.x, center.y + 300.0 * unit];
@@ -3204,7 +3204,7 @@ fn a_vector_line_is_picked_where_it_is_drawn() {
             return;
         }
     };
-    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let id = engine.add_vector_tiles();
     let center = mercator_center();
     let unit = squares(center, &[]).unit;
     let street = [center.x, center.y - 300.0 * unit, center.x, center.y + 300.0 * unit];
@@ -3664,7 +3664,7 @@ fn blocks_in_the_sun() {
 
 /// A layer of `vector_blocks`'s style, its two tiles, their walls' windows shown; its id
 fn add_vector_blocks(engine: &mut WgpuMap) -> u32 {
-    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let id = engine.add_vector_tiles();
 
     set_vector_style(engine, id, &style_layers(&VECTOR_SUBLAYERS));
 
@@ -3703,7 +3703,7 @@ fn vector_tiles_past_the_upload_budget_ask_for_a_frame() {
         upload_budget_ms: 0.0,
         ..isard_graphic_engine::streaming::budgets::LoadingProfile::IMMEDIATE
     });
-    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let id = engine.add_vector_tiles();
 
     set_vector_style(&mut engine, id, &style_layers(&VECTOR_SUBLAYERS));
 
@@ -4176,7 +4176,7 @@ fn vector_tile_tasks() {
     let layers = r##"[{"id":"bg","type":"background","paint":{"background-color":"#336699"}}]"##;
     let roofs = isard_layers::city::RoofMode::Data;
     let tasks = HeldTasks::default();
-    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let id = engine.add_vector_tiles();
 
     let layer = VectorTileLayer::new(layers, &[], ("https://tiles.test/{z}/{x}/{y}.pbf", 14), roofs).expect("a style");
 
@@ -4303,7 +4303,7 @@ fn a_vector_tile_layer_s_labels_come_after_its_tiles() {
         (t.id, Ok(packed.into_boxed_slice()))
     };
     let tasks = HeldTasks::default();
-    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let id = engine.add_vector_tiles();
     let symbols = engine.add_symbols().expect("a symbol layer");
     let layer = VectorTileLayer::new(layers, &[], source, roofs).expect("a style");
 
@@ -4408,7 +4408,7 @@ fn a_vector_tile_in_flight_during_a_restyle_is_restyled_on_arrival() {
     let source = ("https://tiles.test/{z}/{x}/{y}.pbf", 14);
     let roofs = isard_layers::city::RoofMode::Data;
     let tasks = HeldTasks::default();
-    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let id = engine.add_vector_tiles();
     let layer = VectorTileLayer::new(layers, &[], source, roofs).expect("a style");
 
     engine.vector_tiles().0.set_tasks(id, Box::new(tasks.clone()));
@@ -4474,7 +4474,7 @@ fn a_vector_tile_in_flight_during_a_restyle_is_restyled_on_arrival() {
 /// from above at `zoom` and `bearing`, its one tile holding `tile`'s squares (each with its sublayer, in their order);
 /// its id
 fn add_vector_fills(engine: &mut WgpuMap, style: &str, (zoom, bearing): (f64, f64), tile: &[(u16, Square)]) -> u32 {
-    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let id = engine.add_vector_tiles();
     let sublayers = style.matches(r#""type":"fill""#).count();
     let kinds = vec![0u8; sublayers];
     let (sublayer, shapes): (Vec<u16>, Vec<_>) = tile.iter().copied().unzip();
@@ -4788,4 +4788,84 @@ fn vector_tiles_loading(engine: &mut WgpuMap) -> bool {
     let (vector_tiles, layers) = engine.vector_tiles();
 
     vector_tiles.loading(layers)
+}
+
+/// A map drawn as a window draws it, only when a frame is asked for (what arrives, a wake), shows all its tiles: no
+/// frame is drawn for nothing while they load, and none is missing at the end
+fn loads_by_the_frames_asked_for<B: isard_native::NativeBackend>() {
+    use isard_graphic_engine::renderer::ground::Look;
+    use isard_layers::xyz::layer::{RasterOptions, UNCLIPPED};
+
+    let backend = match B::headless((WIDTH, HEIGHT)) {
+        Ok(backend) => backend,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: nothing to draw natively with ({error})");
+
+            return;
+        }
+    };
+    let asked = Rc::new(std::cell::Cell::new(true));
+    let ask = asked.clone();
+    let mut map = isard_native::NativeMap::new(backend, (WIDTH, HEIGHT), 1.0, Rc::new(move || ask.set(true)));
+
+    serve(Rc::new(Server));
+    map.add_raster(
+        RasterOptions {
+            url: TILES.to_owned(),
+            min_z: 0,
+            max_z: 19,
+            ground: true,
+            relief: None,
+            body: isard_geodesy::body::Body::default(),
+            size: 256,
+            loader: None,
+            grid: None,
+            cog: None,
+            blank: Rc::from([]),
+        },
+        Look {
+            opacity: 1.0,
+            saturation: 1.0,
+            clip: UNCLIPPED,
+        },
+    );
+    map.move_to(
+        isard_map::camera::Pose {
+            lon: CENTER.0,
+            lat: CENTER.1,
+            zoom: 10.0,
+            pitch: 60.0,
+            bearing: 0.0,
+        },
+        isard_map::navigation::Movement::Jump,
+    );
+
+    let start = std::time::Instant::now();
+    let mut loading = true;
+
+    // Until nothing asks for a frame for a while
+    let mut quiet = start;
+
+    while quiet.elapsed().as_millis() < 500 {
+        assert!(start.elapsed().as_secs() < 60, "frames still asked for");
+        run_tasks();
+        if asked.replace(false) {
+            loading = map.draw_frame(None).expect("a frame");
+            quiet = std::time::Instant::now();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+
+    assert!(!loading, "tiles arrived without asking for the frame that shows them");
+}
+
+#[test]
+fn a_map_loads_by_the_frames_asked_for_on_wgpu() {
+    loads_by_the_frames_asked_for::<isard_rhi::wgpu::frame::Wgpu>();
+}
+
+#[cfg(target_vendor = "apple")]
+#[test]
+fn a_map_loads_by_the_frames_asked_for_on_metal() {
+    loads_by_the_frames_asked_for::<isard_rhi::metal::frame::Metal>();
 }

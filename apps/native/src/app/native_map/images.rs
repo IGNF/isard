@@ -87,8 +87,8 @@ impl<B: NativeBackend> NativeMap<B> {
     }
 
     /// Copies the videos' frames at the frame's time to their images, each thrown from the camera its metadata gives
-    /// then, aimed on the relief loaded by now
-    pub(super) fn play_videos(&mut self) -> Result<(), String> {
+    /// then, aimed on the relief loaded by now. A video whose frame cannot be copied is told and stops there
+    pub(super) fn play_videos(&mut self) {
         let gpu = self.backend.memory();
         let map = &self.map_view.layered.map;
         let ground = |[lon, lat]: [f64; 2]| map.elevation_at(lon, lat);
@@ -96,16 +96,18 @@ impl<B: NativeBackend> NativeMap<B> {
         for (index, video) in &mut self.videos {
             let image = &mut self.scene_images[*index];
 
-            if let Some(frame) = video.frame_at(self.now) {
-                image.copy(gpu, ImageSource::Rgba(frame.rgba), frame.size)?;
+            let copied = video.frame_at(self.now - self.opened).map_or(Ok(false), |frame| {
+                image.copy(gpu, ImageSource::Rgba(frame.rgba), frame.size)
+            });
+
+            if let Err(error) = copied {
+                video.fail(&error);
             }
             image.set_time(video.time());
             if let Some(camera) = image.camera(&ground) {
                 image.aim(&camera);
             }
         }
-
-        Ok(())
     }
 
     /// Prepares the images for a frame from `view` on a canvas of `canvas` device pixels, each on the relief under it,

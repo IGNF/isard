@@ -258,11 +258,12 @@ pub(crate) mod tests {
     }
 
     /// Compares a frame (`WIDTH` × `HEIGHT` RGBA pixels) with the picture `name` of `data/`, by
-    /// pixelmatch's color distance, past `max_diff` of its pixels apart; `ISARD_NATIVE_UPDATE=1` writes it
+    /// pixelmatch's color distance, past `max_diff` of its pixels apart; `ISARD_NATIVE_UPDATE=1` writes it, from wgpu's
+    /// frame only: Metal's is always held to the same picture
     fn compare(pixels: &[u8], name: &str, (backend, max_diff): (&str, f64)) {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data").join(name);
 
-        if std::env::var_os("ISARD_NATIVE_UPDATE").is_some() {
+        if std::env::var_os("ISARD_NATIVE_UPDATE").is_some() && !backend.starts_with("Metal") {
             return image::save_buffer(&path, pixels, WIDTH, HEIGHT, image::ColorType::Rgba8).expect("written");
         }
 

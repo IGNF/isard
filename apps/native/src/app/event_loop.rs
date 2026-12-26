@@ -151,8 +151,10 @@ impl<B: NativeBackend> ApplicationHandler<Arrived> for App<B> {
         self.woken.store(false, Ordering::Release);
         // The tasks whose answers came in go on: those done ask for a frame (`redraw`)
         run_tasks();
-        // A tile the threads finished is uploaded at the next frame
-        if let Some(running) = &self.running {
+        // The basemap's tiles have no task to ask for the frame that puts them on the GPU
+        if let Some(running) = &self.running
+            && running.map.waiting()
+        {
             running.window.request_redraw();
         }
     }
@@ -300,7 +302,7 @@ impl<B: NativeBackend> Running<B> {
     fn touched(&mut self, touch: &winit::event::Touch) {
         use winit::event::TouchPhase;
 
-        let ratio = self.ratio();
+        let ratio = self.map.pixel_ratio();
         let at = glam::DVec2::new(touch.location.x / ratio, touch.location.y / ratio);
 
         match touch.phase {
@@ -384,15 +386,14 @@ impl<B: NativeBackend> Running<B> {
         Ok(true)
     }
 
-    /// The map's frame drawn into the window at its size, another asked for while something loads
+    /// The map's frame drawn into the window at its size. No other is asked for because something loads: what arrives
+    /// asks for its own
     fn frame(&mut self) -> Result<(), String> {
         let ratio = self.ratio();
 
         self.map
             .resize(B::window_size(&self.window, &self.surface, ratio), ratio);
-        if self.map.draw_frame(Some(&self.surface))? {
-            self.window.request_redraw();
-        }
+        self.map.draw_frame(Some(&self.surface))?;
 
         Ok(())
     }

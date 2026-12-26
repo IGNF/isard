@@ -66,14 +66,14 @@ pub trait NativeBackend: Backend + Sized + 'static {
     ///
     /// # Errors
     ///
-    /// When the device is lost
+    /// When wgpu cannot wait for the GPU's work (a lost device is fatal, not an error here)
     fn poll(&self) -> Result<(), String>;
 
     /// Waits until the GPU is done with the frames sent
     ///
     /// # Errors
     ///
-    /// When the device is lost
+    /// When wgpu cannot wait for the GPU's work (a lost device is fatal, not an error here)
     fn finish(&self) -> Result<(), String>;
 
     /// The last frame drawn without a window: RGBA8, rows from the top; waits for the GPU

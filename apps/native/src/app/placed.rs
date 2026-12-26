@@ -68,7 +68,7 @@ impl Things {
         }
     }
 
-    /// The options of the engine's layer (`PlacedOptions::parse`) over the style layers `placed_on`, its tiles of level
+    /// The options of the map's layer (`PlacedOptions::parse`) over the style layers `placed_on`, its tiles of level
     /// `level`; the rest the kind's defaults (`PlacedDefaults`), as the SDK's
     fn options(self, placed_on: &[&Json], level: u8) -> String {
         match self {
@@ -131,7 +131,7 @@ impl PlacedThings {
         }
     }
 
-    /// The model layers of `kind` and the engine's layer filling them, its tasks on threads
+    /// The model layers of `kind` and the map's layer filling them, its tasks on threads
     fn add(&self, map: &mut NativeMap<impl NativeBackend>, kind: Things, loaded: &LoadedStyle) -> Result<(), String> {
         let layers = loaded
             .style

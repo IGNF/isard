@@ -1,14 +1,14 @@
 //! The application's vector layer, as a page writes `map.vectorTiles({ style }).vectors({ layers, roofs })`: a basemap
 //! known by name (`vector_tiles::known_styles`), its style loaded once as the page loads it (`maplibre_style::load`),
 //! the style layers its options keep drawn by the layer the page draws them with (`vector_tiles::layer`, its first
-//! level and deepest level as there). The engine streams its tiles and hands them to its tasks: threads
+//! level and deepest level as there). The map streams its tiles and hands them to its tasks: threads
 //! (`isard_system::native::threads`) running `vector_tiles::task::download_and_run`, the steps the page's workers run
 //! (the source tile downloaded, read, styled, cut, made ready for the GPU and packed), under the style the map
 //! broadcast to them; the frame's thread only uploads what comes out, within its budget. Its labels, as a page writes
 //! `labels()`: a layer drawing none of the style's layers whose tiles bring the labels of its symbol layers, joined and
 //! shown by the map in a symbol layer of their own (`VectorTileLayer::with_style_labels`), their icons from the
 //! style's sprites: fetched as the page fetches them, their sheets decoded here (PNG to pixels), read and cut by the
-//! engine (`isard_layers::maplibre_style::sprites`).
+//! map (`isard_layers::maplibre_style::sprites`).
 
 use super::backend::NativeBackend;
 use super::native_map::NativeMap;
@@ -88,7 +88,7 @@ impl VectorLayer {
         (http, style): (&Arc<Shared>, &SharedStyle),
         wake: &Wake,
     ) -> Result<Self, String> {
-        let id = map.add_vector_tiles()?;
+        let id = map.add_vector_tiles();
         let symbols = if options.labels {
             let symbols = map.add_symbols()?;
 

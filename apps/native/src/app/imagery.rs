@@ -2,8 +2,8 @@
 //! `map.addProjectedImage`'s options as JSON (`{"image": …, "camera": {…}, "opacity": …}`), `--panoramas`
 //! `map.addPanoramas`'s 360° photos (`{"photos": [{"url": …, "lonLat": […], "heading": …}], "backgroundDistance": …}`),
 //! the first shown, `--video` `map.addVideo`'s (`{"video": …, "klv": …}` or with a `camera` or `corners`). Their images
-//! are read at the start (a URL, or a file's path), decoded here; then the engine's calls on wgpu,
-//! `isard_layers::imagery::layer` on Metal, as the page's.
+//! are read at the start (a URL, or a file's path), decoded here; then added to the map
+//! (`isard_layers::imagery::layer`) as the page's.
 //!
 //! A video plays on the map's clock (as Cesium's `VideoSynchronizer`: the map's time decides the frame shown, the
 //! video looping), where the page's `<video>` element has its own: `PlayedVideo::frame_at` takes the frame's time.
@@ -81,6 +81,12 @@ pub struct PlayedVideo {
 }
 
 impl PlayedVideo {
+    /// It cannot go on: told, the frame shown stays
+    pub fn fail(&mut self, error: &str) {
+        eprintln!("isard-native: {}: {error}", self.options.video);
+        self.failed = true;
+    }
+
     /// The frame to show at the map's clock `now` (ms since the map opened), the video looping; None while the frame
     /// shown is still the one
     pub fn frame_at(&mut self, now: f64) -> Option<VideoFrame<'_>> {

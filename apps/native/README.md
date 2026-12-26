@@ -226,14 +226,14 @@ The engine's layers that are not built natively ([#516](https://github.com/IGNF/
 - **the page's raw WebGPU custom layers** (its own `GPUDevice`; its WGSL layers are native, `add_wgsl_layer`) and
   **the page's images** fed from a canvas (projectors, quads, panoramas);
 - **immersive sessions** (WebXR);
-- **picking's details** (`describePick`'s JavaScript value): the hit itself is native (`take_pick`), not used here.
+- **picking's details** (`describePick`'s JavaScript value): the application tells the hit itself (`take_pick`).
 
 What the application does not do that the SDK does (the SDK's code, in TypeScript, is not run natively):
 
 - only the buildings of Liberty's style are drawn as geometry (`vectors.rs`'s `BUILDINGS`), with the labels of its
   symbol layers (`LABELS`); the other style layers (roads, water, land use as geometry) and the labels' icons (no
   sprite natively) are not drawn;
-- the trees, street lamps and furniture of `vectorTiles()`, generated roofs, Bâtiments 3D, the streets' wind;
+- the generated roofs of `vectorTiles()` and Bâtiments 3D;
 
 The MVT reader is the browser's workers' too (`isard-layers::mvt`, through the vector tiles module), and
 so is the cut of the polygons. The glyph reader and the shaping of a text are the page's too
@@ -241,7 +241,7 @@ so is the cut of the polygons. The glyph reader and the shaping of a text are th
 
 ## Its tests
 
-`tests/wgpu.rs` draws the native scenes headless through `isard-bindings-engine` and compares them with `data/pictures/`
+`tests/wgpu.rs` draws the native scenes headless through the application's map (`NativeMap`) on wgpu and compares them with `data/pictures/`
 (`ISARD_NATIVE_UPDATE=1` writes them); `tests/metal.rs` draws the same scenes on Metal without wgpu, held to the same
 pictures; `tests/polar_caps.rs` the poles' images. The scenes are written once, in `tests/scenes/`. Without a GPU, they
 say so and pass.

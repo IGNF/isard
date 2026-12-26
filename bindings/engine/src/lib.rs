@@ -8,7 +8,7 @@
     not(target_arch = "wasm32"),
     expect(
         dead_code,
-        reason = "what makes the engine is called from the page's exports, on wasm32 only"
+        reason = "what makes the engine is called from the page's exports, on wasm32 only: the lint of that target tells what is really unused"
     )
 )]
 

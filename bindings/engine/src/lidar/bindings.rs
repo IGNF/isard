@@ -1,6 +1,6 @@
 //! The API of the point clouds: the cloud added, styled and measured through the map's layer
-//! (`isard_layers::lidar::layer`); to the page (JavaScript: its CRS, its own files and its tasks JavaScript functions),
-//! and the same natively to the application (its CRS a Rust function, its counters and description Rust values)
+//! (`isard_layers::lidar::layer`), its CRS, its own files and its tasks
+//! JavaScript functions
 
 #[cfg(target_arch = "wasm32")]
 use super::Cloud;

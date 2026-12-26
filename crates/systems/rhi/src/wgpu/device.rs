@@ -345,7 +345,7 @@ impl Device {
     ///
     /// # Errors
     ///
-    /// When the device is lost
+    /// When wgpu cannot wait for the GPU's work (a lost device is fatal, not an error here)
     pub fn poll(&self) -> Result<(), String> {
         self.device
             .poll(wgpu::PollType::Poll)
@@ -357,7 +357,7 @@ impl Device {
     ///
     /// # Errors
     ///
-    /// When the device is lost
+    /// When wgpu cannot wait for the GPU's work (a lost device is fatal, not an error here)
     pub fn finish(&self) -> Result<(), String> {
         self.device
             .poll(wgpu::PollType::wait_indefinitely())

@@ -82,19 +82,15 @@ impl<B: NativeBackend> NativeMap<B> {
         Err("labels: glyph ranges missing".to_owned())
     }
 
-    /// An empty layer of vector tiles, made as this backend draws it and loaded by the map's `vector_tiles`; its id
-    ///
-    /// # Errors
-    ///
-    /// When the backend refuses its buffers
-    pub fn add_vector_tiles(&mut self) -> Result<u32, String> {
+    /// An empty layer of vector tiles, loaded by the map's `vector_tiles`; its id
+    pub fn add_vector_tiles(&mut self) -> u32 {
         let layer = VectorLayer::new(self.backend.memory());
 
         let id = self.add_layer(layer);
 
         self.map_view.layered.vector_tiles.add(id);
 
-        Ok(id)
+        id
     }
 
     /// The loading of the map's vector tile layers (their tasks, style, source) and the map's layers it reaches them
@@ -131,7 +127,7 @@ impl<B: NativeBackend> NativeMap<B> {
     /// A glyph range of a font (its first code point `start`) for the symbol layers' texts, the bytes of its file
     /// (`MapLibre`'s glyph protobuf), none for a range not found: its characters stay blank
     pub fn add_glyph_range(&mut self, font: &str, start: u32, bytes: Option<&[u8]>) {
-        // A malformed file counts as an empty one, as on wgpu: its characters stay blank, it is not asked for again
+        // A malformed file counts as an empty one: its characters stay blank, it is not asked for again
         let read = bytes.map_or_else(Vec::new, |bytes| glyphs::read(bytes).unwrap_or_default());
 
         self.map_view.layered.fonts.add((font.to_owned(), start), read);
