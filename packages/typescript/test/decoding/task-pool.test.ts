@@ -157,8 +157,21 @@ describe('workers', () => {
     const key = 7n;
     const same = [1, 2, 3].map(() => tasks.start({ task: 'tiles3d', input: input() }, nobody, { affinity: key }));
 
-    expect(worker(1).started()).toEqual(same);
-    expect(worker(0).started()).toEqual([]);
+    expect(worker(0).started()).toEqual(same);
+    expect(worker(1).started()).toEqual([]);
+  });
+
+  test('the keys of a row of tiles are shared among the workers in turn, each key then staying with its own', () => {
+    const tasks = pool(4);
+    // Keys as the engine packs them: the row in the low bits, so the same remainder for the whole row
+    const row = Array.from({ length: 8 }, (_, x) => (14n << 58n) | (BigInt(8298 + x) << 29n) | 5634n);
+    const start = (affinity: bigint) => tasks.start({ task: 'tiles3d', input: input() }, nobody, { affinity });
+    const first = row.map(start);
+    const again = row.map(start);
+
+    [0, 1, 2, 3].forEach((w) => {
+      expect(worker(w).started()).toEqual([first[w], first[w + 4], again[w], again[w + 4]]);
+    });
   });
 
   test('a state broadcast goes to every worker, and to those that start later', () => {

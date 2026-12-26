@@ -78,11 +78,19 @@ const aborted = (request: number): DOMException => new DOMException(`task ${requ
 /** A worker's module loaded ahead of the first task that needs it (`TaskPool.startAhead`) */
 export type ModuleAhead = Extract<TaskRequest, { type: 'load' }>['module'];
 
+/** Affinity keys whose worker is remembered: past what the workers keep of their tiles, so a tile seen again after that
+ * is read again whichever worker gets it */
+const KEYS_REMEMBERED = 4096;
+
 export class TaskPool implements TileLoaderLike {
   private channels: Channel[] = [];
   private readonly pending = new Map<number, Pending>();
   /** The worker that keeps something for a task that ended (an IFC model's file, for its elements' properties) */
   private readonly kept = new Map<number, Channel>();
+  /** The worker given to each affinity key, the last keys seen */
+  private readonly workerOfKey = new Map<bigint, number>();
+  /** The number of the worker the next new key goes to (a remainder of it: the count grows) */
+  private nextWorker = 0;
   /** The state the tasks of each name share, as last broadcast: given to each worker as it starts */
   private readonly states = new Map<
     string,
@@ -324,6 +332,24 @@ export class TaskPool implements TileLoaderLike {
     });
   }
 
+  /** The number of the worker that runs the tasks of an affinity key: the one its first task was given, each new key
+   * to the next worker in turn (the keys of neighbouring tiles are close: a remainder of the key itself gives a whole
+   * row of tiles to one worker) */
+  private workerOf(affinity: bigint): number {
+    const given = this.workerOfKey.get(affinity);
+
+    if (given !== undefined) return given;
+
+    const next = this.nextWorker;
+    const [oldest] = this.workerOfKey.keys();
+
+    this.nextWorker += 1;
+    this.workerOfKey.set(affinity, next);
+    if (this.workerOfKey.size > KEYS_REMEMBERED && oldest !== undefined) this.workerOfKey.delete(oldest);
+
+    return next;
+  }
+
   /** The worker of a task; the workers start with the first one: a map without any costs nothing */
   private channelFor({ affinity, beside }: TaskPlace): Channel | undefined {
     this.startChannels();
@@ -331,7 +357,7 @@ export class TaskPool implements TileLoaderLike {
     const keeper = beside === undefined ? undefined : this.kept.get(beside);
 
     if (keeper) return keeper;
-    if (affinity !== undefined) return this.channels[Number(affinity % BigInt(this.channels.length))];
+    if (affinity !== undefined) return this.channels[this.workerOf(affinity) % this.channels.length];
 
     return this.channels.reduce((best, channel) => (channel.busy < best.busy ? channel : best));
   }
