@@ -3,7 +3,7 @@
 //! memory, its draw listed each frame. Drawn by any backend from its list; solid, it casts the sun's shadows; picked as
 //! its features. Where it stands is the caller's (`isard_layers::custom`): its frame's matrix given to `prepare`.
 
-use super::inputs::{Inputs, Texels, described_with};
+use super::inputs::{Inputs, Texels};
 use super::{CustomAttribute, CustomMaterial, CustomRef, intern};
 use crate::renderer::draw::{Bindings, Draw, DrawList, Mesh, Resources};
 use crate::renderer::frame::LayerFrame;
@@ -60,7 +60,7 @@ impl CustomDraws {
         let held = intern(material.clone())?;
 
         Ok(Self {
-            inputs: Inputs::new(&material.uniforms, material.textures.len())?,
+            inputs: Inputs::new(gpu, &material.uniforms, material.textures.len())?,
             arrays: material.attributes.iter().map(|_| Vec::new()).collect(),
             held,
             material,
@@ -181,23 +181,29 @@ impl CustomDraws {
     ) -> Result<(), String> {
         let texels = Texels::new(name, format, size, data)?;
 
-        if let Some(textures) = described_with(&self.material.textures, texels.described(name)) {
-            self.remake(CustomMaterial {
-                textures,
-                ..self.material.clone()
+        let made = self
+            .inputs
+            .set_texture(gpu, &self.material.textures, &texels, |textures| {
+                let material = CustomMaterial {
+                    textures,
+                    ..self.material.clone()
+                };
+
+                Ok((intern(material.clone())?, material))
             })?;
+
+        if let Some((held, material)) = made {
+            (self.held, self.material) = (held, material);
         }
 
-        let k = self.material.textures.iter().position(|t| t.name == name).unwrap_or(0);
-
-        self.inputs.set_texture(gpu, k, &texels)
+        Ok(())
     }
 
     /// A region of its texture `name`: `size` texels at `origin` of layer `layer`, `data` its texels row after row
     ///
     /// # Errors
     ///
-    /// No texture of that name, a region out of its bounds, or `data` shorter than its texels
+    /// No texture of that name, a region empty or out of its bounds, or `data` shorter than its texels
     pub fn update_texture(
         &self,
         gpu: &dyn Gpu,
@@ -205,15 +211,8 @@ impl CustomDraws {
         region: ((u32, u32), (u32, u32), u32),
         data: &[u8],
     ) -> Result<(), String> {
-        let k = self
-            .material
-            .textures
-            .iter()
-            .position(|t| t.name == name)
-            .ok_or_else(|| format!("no texture {name}"))?;
-
         self.inputs
-            .update_texture(gpu, (k, &self.material.textures[k]), region, data)
+            .update_texture(gpu, (&self.material.textures, name), region, data)
     }
 
     /// Its own uniforms whole, as its WGSL lays them out (group 1, binding 1)

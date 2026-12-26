@@ -229,7 +229,7 @@ pub(in crate::engine) struct OwnDraws<'a> {
 }
 
 impl HostParts<WgpuPass<'_, '_>> for OwnDraws<'_> {
-    fn draw(&self, pass: &mut WgpuPass<'_, '_>, part: u32, kind: Pass, (uniforms, _copy): (&Buffer, usize)) {
+    fn draw(&self, pass: &mut WgpuPass<'_, '_>, part: u32, kind: Pass, uniforms: &Buffer) {
         let engine = self.engine;
         let layer = engine
             .map_view

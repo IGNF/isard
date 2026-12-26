@@ -4,12 +4,11 @@
 use crate::engine::Engine;
 use glam::DVec2;
 use isard_layers::relief::ground_layer::GroundLayer;
-use isard_rhi::memory::ArrayFormat;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 impl Engine {
-    /// Ground layer running `code` (WGSL defining `fn ground(offset: vec2f) -> vec4f`) over the
+    /// Ground layer running `code` (WGSL defining `fn ground(offset: vec2f) -> vec4f`, see `isard_layers::relief::ground_layer`) over the
     /// ground; `names` and `types`: its uniforms (`f32`, `vec2f`, `vec4<u32>`, `mat4x4f`…), read as `u.<name>`;
     /// `anchor`: Mercator point the offsets are taken from; bounds: Mercator box it shows in. Compilation errors are
     /// reported in the console when the layer is first drawn
@@ -106,14 +105,7 @@ impl Engine {
         depth: u32,
         data: Option<Box<[u8]>>,
     ) -> Result<(), crate::host::Error> {
-        let texels = ArrayFormat::named(format).ok_or_else(|| {
-            let names: Vec<&str> = ArrayFormat::NAMED.iter().map(|(name, _)| *name).collect();
-
-            format!(
-                "ground layer: texture {name}: unknown format {format:?} ({})",
-                names.join(", ")
-            )
-        })?;
+        let texels = super::texel_format(name, format).map_err(|error| format!("ground layer: {error}"))?;
         let memory = self.shared.memory.clone();
 
         if let Some(layer) = self.layer_mut::<GroundLayer>(id) {

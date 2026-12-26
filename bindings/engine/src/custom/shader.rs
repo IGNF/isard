@@ -18,7 +18,7 @@ use crate::engine::Engine;
 use glam::DVec3;
 use isard_graphic_engine::renderer::custom::{CustomBlend, CustomMaterial, CustomTopology};
 use isard_layers::custom::CustomLayer;
-use isard_rhi::memory::{ArrayFormat, Gpu};
+use isard_rhi::memory::Gpu;
 use wasm_bindgen::prelude::*;
 
 /// The topology by its name
@@ -199,14 +199,7 @@ impl Engine {
         depth: u32,
         data: Option<Box<[u8]>>,
     ) -> Result<(), crate::host::Error> {
-        let texels = ArrayFormat::named(format).ok_or_else(|| {
-            let names: Vec<&str> = ArrayFormat::NAMED.iter().map(|(name, _)| *name).collect();
-
-            format!(
-                "shader layer: texture {name}: unknown format {format:?} ({})",
-                names.join(", ")
-            )
-        })?;
+        let texels = super::texel_format(name, format).map_err(|error| format!("shader layer: {error}"))?;
 
         if let Some((layer, gpu)) = self.wgsl_layer_mut(id) {
             layer

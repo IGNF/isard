@@ -49,15 +49,17 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
                 Step::Layer(index) => {
                     let (_, layer) = self.map.layers.get(index)?;
 
+                    if let Some(passes) = host_part(&**layer) {
+                        return Some(Listing::HostPart(Placeholder::new(index as u32, passes)));
+                    }
+
                     let on_ground = layer
                         .as_any()
                         .and_then(<dyn std::any::Any>::downcast_ref::<GroundLayer>);
 
-                    Some(match (host_part(&**layer), on_ground) {
-                        (Some(passes), _) => Listing::HostPart(Placeholder::new(index as u32, passes)),
-                        (None, Some(on_ground)) => Listing::OverGround(index, on_ground.draws.over(&self.map.ground)),
-                        (None, None) => Listing::Layer(index),
-                    })
+                    Some(on_ground.map_or(Listing::Layer(index), |on_ground| {
+                        Listing::OverGround(index, on_ground.draws.over(&self.map.ground))
+                    }))
                 }
             })
             .collect()

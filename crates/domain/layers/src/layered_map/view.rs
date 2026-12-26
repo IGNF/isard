@@ -864,7 +864,7 @@ impl<H: RasterHost, O: OwnLayers<H>> FrameHooks<dyn Layer, ReliefLayer<H>> for H
             on_ground.prepare(
                 &frame,
                 &map.ground,
-                &crate::relief::ground_layer::Over {
+                &crate::relief::ground_layer::GroundCamera {
                     center: camera.center,
                     zoom: camera.zoom,
                     fog: self.fog,

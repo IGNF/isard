@@ -3186,7 +3186,7 @@ fn ground_layer_flat() {
 
 /// A raster, over the hill when `lifted`, and the ground layer of `GROUND_LAYER` over it, compared with picture `name`
 fn ground_layer(lifted: bool, name: &str) {
-    use isard_layers::relief::ground_layer::{GroundLayer, Over};
+    use isard_layers::relief::ground_layer::{GroundCamera, GroundLayer};
 
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
@@ -3258,7 +3258,7 @@ fn ground_layer(lifted: bool, name: &str) {
     layer.prepare(
         &frame(gpu, (&camera, &view)),
         &ground,
-        &Over {
+        &GroundCamera {
             center: camera.center,
             zoom: camera.zoom,
             fog: None,

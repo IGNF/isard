@@ -444,12 +444,12 @@ pub struct NodeViews<'a> {
 /// draws everything from lists gives `()`
 pub trait HostParts<Into> {
     /// Draws the host's part numbered `part` into `pass`, a pass of the layers' `kind`, from the view whose uniforms
-    /// are `view`: the camera's (copy 0) or a copy of the world's (from 1, `Part::copies` in order)
-    fn draw(&self, pass: &mut Into, part: u32, kind: Pass, view: (&Buffer, usize));
+    /// are `view`: the camera's, or a copy of the world's
+    fn draw(&self, pass: &mut Into, part: u32, kind: Pass, view: &Buffer);
 }
 
 impl<Into> HostParts<Into> for () {
-    fn draw(&self, _: &mut Into, _: u32, _: Pass, _: (&Buffer, usize)) {}
+    fn draw(&self, _: &mut Into, _: u32, _: Pass, _: &Buffer) {}
 }
 
 /// `node`'s parts encoded into `pass`, each of its lists in turn: in its columns of the swipe on the frame, from its
@@ -511,7 +511,7 @@ pub fn encode_node<P: Pipelines, View, R: RenderPass<P>>(
                 };
 
                 if let Some(part_number) = host_part {
-                    host.draw(pass, part_number, part.pass, (view, copy));
+                    host.draw(pass, part_number, part.pass, view);
                     continue;
                 }
 
@@ -798,13 +798,13 @@ mod tests {
         assert_eq!(pass.0, Vec::<String>::new());
     }
 
-    /// A host that writes down what it is asked to draw: the part, the pass's kind, the view's uniforms, the copy
+    /// A host that writes down what it is asked to draw: the part, the pass's kind, the view's uniforms
     #[derive(Default)]
-    struct HostDrew(std::cell::RefCell<Vec<(u32, Pass, isard_rhi::memory::Object, usize)>>);
+    struct HostDrew(std::cell::RefCell<Vec<(u32, Pass, isard_rhi::memory::Object)>>);
 
     impl HostParts<Written> for HostDrew {
-        fn draw(&self, _: &mut Written, part: u32, kind: Pass, (view, copy): (&Buffer, usize)) {
-            self.0.borrow_mut().push((part, kind, view.object(), copy));
+        fn draw(&self, _: &mut Written, part: u32, kind: Pass, view: &Buffer) {
+            self.0.borrow_mut().push((part, kind, view.object()));
         }
     }
 
@@ -856,10 +856,7 @@ mod tests {
         // The second ordinal's view of the camera, then of the copy
         assert_eq!(
             host.0.into_inner(),
-            [
-                (7, Pass::Pick, picks[1].object(), 0),
-                (7, Pass::Pick, picks[3].object(), 1),
-            ]
+            [(7, Pass::Pick, picks[1].object()), (7, Pass::Pick, picks[3].object()),]
         );
     }
 }

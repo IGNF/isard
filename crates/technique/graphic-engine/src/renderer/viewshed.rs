@@ -310,7 +310,6 @@ impl Resources for Viewshed {
         // Cleared by the first observer, then the larger of each observer's and of those before kept
         Some(Target {
             load_colors: rank > 0,
-            viewport: None,
             ..Target::new(vec![accumulation], None)
         })
     }

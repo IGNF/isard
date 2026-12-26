@@ -1169,6 +1169,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A ground layer's errors are worded as a shader layer's: an unknown texture format lists the formats there are, a
   region out of a texture's bounds and too few bytes are told apart, each starts with "ground layer:". A ground
   shader that does not compile is reported by WebGPU itself, as a shader layer's.
+- A ground layer's and a shader layer's uniforms are 0 until they are set, where a shader layer was not drawn before one
+  was; an empty region given to update a shader layer's texture is refused, as a ground layer's was. A ground layer's
+  WGSL is kept as long as the page, as a shader layer's: write what changes in its uniforms, not in new code.
 - `isard-native` is one application on wgpu and on Metal: `--model`, `--nitf` and `--pixel-ratio` in the window work on
   Metal too, `--fly` and touch gestures through wgpu. A layer that cannot be opened stops the application on both.
 
@@ -1930,6 +1933,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   running fail, and the next task sent there starts another in its place, given the layers' styles again. The engine
   asks the failed tiles again. The elements of an IFC model whose file that worker kept are picked without their
   properties until the model is loaded again.
+- A shader layer's texture of which a region is updated from a negative position is refused, where the region could be
+  taken for one inside the texture.
 - 3D Tiles over a raster basemap with a small memory budget (a phone's 256 MB) settle: the tiles were unloaded and asked
   again without end, some 80 requests a second, the layer being told a larger budget than the one the map enforces.
 

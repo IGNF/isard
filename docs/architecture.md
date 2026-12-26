@@ -475,10 +475,8 @@ it is today, where it goes, and why.
   groups binding them made and kept by the backend (`isard_rhi::wgpu::memory`). The frame's passes, what each reads and
   writes, are described in `isard_graphic_engine::renderer::graph` (`FRAME`) and walked by the scene (`isard_graphic_engine::renderer::frame::walk`)
   into the nodes one renderer draws in order on every backend (`isard_graphic_engine::renderer::frame::nodes`). What the
-  scene does not describe stays wgpu's, at its place in the graph: the page's custom layers and the ground layers'
-  WGSL.
-  _Target_: the ground layers described by the scene too; the
-  specialised materials kept. _Why_: what a frame draws tested without a GPU, the renderer one backend of it, at no
+  scene does not describe stays wgpu's, at its place in the graph: the page's custom layers.
+  _Target_: the specialised materials kept. _Why_: what a frame draws tested without a GPU, the renderer one backend of it, at no
   cost per frame (`bun run perf` unchanged against `main`).
 - **A second renderer** ([#529](https://github.com/IGNF/isard/issues/529)), on #501. _Today_: `renderer::frame::nodes` on `isard-rhi`'s Metal backend (Metal
   without wgpu, the same WGSL translated to MSL by naga) draws the scene's lists and walks the same graph; the native

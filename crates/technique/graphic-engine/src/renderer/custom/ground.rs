@@ -3,7 +3,7 @@
 //! frame. The mesh and the first group of its draws are the ground's (`renderer::ground::Ground`): the pair of both
 //! is what a backend draws its list from (`OverGround`). Where it shows is the caller's (`isard_layers::relief`).
 
-use super::inputs::{Inputs, Texels, described_with};
+use super::inputs::{Inputs, Texels};
 use super::{CustomRef, GROUND_ISARD_UNIFORMS, GroundMaterial, intern_ground};
 use crate::renderer::draw::{Bindings, Draw, DrawList, Mesh, Passes, Resources};
 use crate::renderer::ground::Ground;
@@ -71,7 +71,7 @@ impl GroundLayerDraws {
 
         Ok(Self {
             held: intern_ground(material.clone())?,
-            inputs: Inputs::new(&material.uniforms, 0)?,
+            inputs: Inputs::new(gpu, &material.uniforms, 0)?,
             material,
             isard: gpu.uniforms(GROUND_ISARD_UNIFORMS),
             visible: true,
@@ -106,23 +106,29 @@ impl GroundLayerDraws {
     ) -> Result<(), String> {
         let texels = Texels::new(name, format, size, data)?;
 
-        if let Some(textures) = described_with(&self.material.textures, texels.described(name)) {
-            self.remake(GroundMaterial {
-                textures,
-                ..self.material.clone()
+        let made = self
+            .inputs
+            .set_texture(gpu, &self.material.textures, &texels, |textures| {
+                let material = GroundMaterial {
+                    textures,
+                    ..self.material.clone()
+                };
+
+                Ok((intern_ground(material.clone())?, material))
             })?;
+
+        if let Some((held, material)) = made {
+            (self.held, self.material) = (held, material);
         }
 
-        let k = self.material.textures.iter().position(|t| t.name == name).unwrap_or(0);
-
-        self.inputs.set_texture(gpu, k, &texels)
+        Ok(())
     }
 
     /// A region of its texture `name`: `size` texels at `origin` of layer `layer`, `data` its texels row after row
     ///
     /// # Errors
     ///
-    /// No texture of that name, a region out of its bounds, or `data` shorter than its texels
+    /// No texture of that name, a region empty or out of its bounds, or `data` shorter than its texels
     pub fn update_texture(
         &self,
         gpu: &dyn Gpu,
@@ -130,15 +136,8 @@ impl GroundLayerDraws {
         region: ((u32, u32), (u32, u32), u32),
         data: &[u8],
     ) -> Result<(), String> {
-        let k = self
-            .material
-            .textures
-            .iter()
-            .position(|t| t.name == name)
-            .ok_or_else(|| format!("no texture {name}"))?;
-
         self.inputs
-            .update_texture(gpu, (k, &self.material.textures[k]), region, data)
+            .update_texture(gpu, (&self.material.textures, name), region, data)
     }
 
     /// Its material made again from `material`, held in place of the one before (freed once no layer holds it)
@@ -234,5 +233,82 @@ impl Resources for OverGround<'_> {
             ground,
             layer: Group::new(&self.draws.isard, &self.draws.inputs.objects()),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use isard_rhi::memory::Numbers;
+
+    /// A layer of one uniform and no texture yet
+    fn layer(gpu: &Numbers) -> GroundLayerDraws {
+        let uniforms = [("level".to_owned(), "f32".to_owned())];
+
+        GroundLayerDraws::new(
+            gpu,
+            "fn ground(offset: vec2f) -> vec4f { return vec4f(u.level); }",
+            &uniforms,
+            40_075_016.0,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_texture_the_gpu_refuses_leaves_the_layer_as_it_was() {
+        let gpu = Numbers::default();
+        let mut draws = layer(&gpu);
+
+        assert!(
+            draws
+                .set_texture(&gpu, "wide", ArrayFormat::R8, (1 << 20, 1, 0), None)
+                .is_err()
+        );
+        draws
+            .set_texture(&gpu, "depth", ArrayFormat::R8, (4, 4, 0), None)
+            .unwrap();
+
+        let names: Vec<&str> = draws.material.textures.iter().map(|t| t.name.as_str()).collect();
+
+        assert_eq!(names, ["depth"]);
+        draws
+            .update_texture(&gpu, "depth", ((0, 0), (4, 4), 0), &[0; 16])
+            .unwrap();
+        assert!(draws.update_texture(&gpu, "wide", ((0, 0), (1, 1), 0), &[0]).is_err());
+    }
+
+    #[test]
+    fn a_region_empty_or_out_of_the_texture_is_refused() {
+        let gpu = Numbers::default();
+        let mut draws = layer(&gpu);
+
+        draws
+            .set_texture(&gpu, "depth", ArrayFormat::R8, (4, 4, 0), None)
+            .unwrap();
+
+        let updated = |region| draws.update_texture(&gpu, "depth", region, &[0; 64]);
+
+        assert!(updated(((3, 3), (1, 1), 0)).is_ok());
+        // -1 as the page gives it: the end of the region is past the largest number, not back inside
+        for origin in [(u32::MAX, 0), (0, u32::MAX)] {
+            assert_eq!(
+                updated((origin, (4, 4), 0)),
+                Err("texture depth: a region out of its bounds".to_owned())
+            );
+        }
+        for size in [(0, 4), (4, 0)] {
+            assert_eq!(
+                updated(((0, 0), size, 0)),
+                Err("texture depth: an empty region".to_owned())
+            );
+        }
+        assert!(updated(((0, 0), (1, 1), 1)).is_err());
+    }
+
+    #[test]
+    fn the_uniforms_are_bound_before_any_is_set() {
+        let gpu = Numbers::default();
+
+        assert!(layer(&gpu).inputs.objects()[0].is_some());
     }
 }

@@ -4,6 +4,9 @@
 use super::{ArrayFormat, Buffer, BufferUse, Gpu, Image, Released, Table, TableFormat, TargetFormat};
 use std::cell::Cell;
 
+/// The largest side of an atlas (texels), as devices have one: what refuses a texture in the tests
+const MAX_SIDE: u32 = 16_384;
+
 /// A memory without a GPU: each object a new number
 #[derive(Default)]
 pub struct Numbers {
@@ -41,7 +44,11 @@ impl Gpu for Numbers {
 
     fn write_rows(&self, _table: &Table, _row: u32, _bytes: &[u8]) {}
 
-    fn atlas(&self, _format: ArrayFormat, _size: (u32, u32), _layers: Option<u32>) -> Result<Image, String> {
+    fn atlas(&self, _format: ArrayFormat, (width, height): (u32, u32), _layers: Option<u32>) -> Result<Image, String> {
+        if width.max(height) > MAX_SIDE {
+            return Err(format!("a texture of {width} by {height} texels"));
+        }
+
         Ok(Image::new(self.next(), self.released.clone()))
     }
 

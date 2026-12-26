@@ -47,12 +47,11 @@ flowchart TB
     `grids`), `networks`, `analysis` (the clipping volume, the viewshed, the lines of sight). `scripts/lint/trades.ts`
     checks these names. `xr` is an immersive session's eyes.
   - `custom/`: what the page draws itself: `page_layers` (its own WebGPU drawing), `shader` (its geometry and WGSL
-    through the engine's pipelines), `ground` (its WGSL over the ground's tiles, bound by
-    `cartography/raster/pass.rs`), `inputs` (the uniforms and textures of its WGSL, laid out by
-    `isard_graphic_engine::shaders::inputs`).
+    through the engine's pipelines), `ground` (its WGSL over the ground's tiles: the exports of
+    `isard_layers::relief::ground_layer`).
   - `layer.rs`: the map holds the layers of `isard-layers` themselves (`isard_map::map::layer::Layer`: `update`, then
     `lists`, `dispatches`), drawn by the renderer; `OwnLayer` is what the engine still draws through wgpu
-    itself (the page's own WebGPU layers, a ground layer's WGSL), found by its type (`own`, `own_mut`) and drawn at
+    itself (the page's own WebGPU layers), found by its type (`own`, `own_mut`) and drawn at
     its place in the frame's pass (`engine/frame.rs OwnDraws`). The frame is one pass, multisampled (4 samples,
     `antialias`), its samples and depth not kept past it; the stencil is kept between its layers as the renderer
     prepares it (`isard_graphic_engine::renderer::encode::StencilUse`).

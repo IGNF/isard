@@ -1,7 +1,7 @@
 //! An immersive session's eye laid into the session's layer (`renderer::immersive`) by each backend through the one
 //! renderer (`renderer::frame::nodes`): the eye's image over the layer, a controller's ray and its mark on the ground
 //! over it, compared with `data/pictures/immersive-eye.png`. Without a GPU of the backend's, a test says so and passes.
-//! `ISARD_UPDATE_PICTURES=1` writes the picture again.
+//! `ISARD_UPDATE_PICTURES=1` writes the picture again, from wgpu's.
 
 #[path = "scenes/comparison.rs"]
 #[expect(dead_code, reason = "the picture here has a place of its own")]
@@ -80,20 +80,100 @@ fn laid<B: Backend>(backend: &B, wait: impl Fn(&B)) -> Vec<u8> {
         )
         .unwrap();
 
+    taken(backend, &read, wait)
+}
+
+/// The bytes of `read`, once the GPU has made its copy
+fn taken<B: Backend>(backend: &B, read: &isard_rhi::memory::Read, wait: impl Fn(&B)) -> Vec<u8> {
     (0..1000)
         .find_map(|_| {
             wait(backend);
-            gpu.take(&read)
+            backend.memory().take(read)
         })
         .expect("the layer read back")
         .unwrap()
+}
+
+/// A session's two eyes in one layer, each in a half of it but its last rows: the first clears the layer, the second
+/// keeps what is there. Each eye stays in its viewport, with its own image, and what is outside of both is transparent
+fn assert_two_eyes<B: Backend>(backend: &B, wait: impl Fn(&B)) {
+    const OUTSIDE: u32 = 32;
+
+    let gpu = backend.memory();
+    let half = WIDTH / 2;
+    let layer = gpu.target(TargetFormat::Packed, (WIDTH, HEIGHT)).unwrap();
+    let view = Camera::new(0.0, 0.0, 0.0).view();
+    let colors = [[255, 0, 0, 255], [0, 0, 255, 255]];
+    let read = gpu.read(&layer, (0, 0, WIDTH, HEIGHT));
+
+    for (k, color) in colors.iter().enumerate() {
+        let image = gpu.image(&color.repeat(4), (2, 2), false).unwrap();
+        let mut eye = LaidEye::default();
+
+        eye.prepare(gpu, &image, EyeLayer::Rgba8, &[]);
+        Renderer::default()
+            .draw_off_frame(
+                backend,
+                &[Drawn {
+                    view: &view,
+                    off_camera: false,
+                    clip: NO_CLIP,
+                    target: Some(Target {
+                        load_colors: k > 0,
+                        viewport: Some([k as f32 * half as f32, 0.0, half as f32, (HEIGHT - OUTSIDE) as f32]),
+                        ..Target::new(vec![&layer], None)
+                    }),
+                    parts: vec![Part {
+                        node: "eye",
+                        pass: Pass::Offscreen,
+                        lists: vec![eye.listed()],
+                        copies: &[],
+                    }],
+                }],
+            )
+            .unwrap();
+    }
+
+    let last = gpu.read(&layer, (0, 0, WIDTH, HEIGHT));
+
+    // The read asked for before the first eye was copied with it: the second eye's half was still empty
+    let first = taken(backend, &read, &wait);
+
+    // A frame of nothing sends the read asked for after both
+    Renderer::default()
+        .draw_off_frame::<isard_map::camera::View>(backend, &[])
+        .unwrap();
+
+    let both = taken(backend, &last, &wait);
+    let at = |pixels: &[u8], x: u32, y: u32| {
+        let at = ((y * WIDTH + x) * 4) as usize;
+
+        [pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]]
+    };
+    let (middle, below) = ((HEIGHT - OUTSIDE) / 2, HEIGHT - OUTSIDE / 2);
+
+    assert_eq!(at(&first, half / 2, middle), colors[0]);
+    assert_eq!(
+        at(&first, half + half / 2, middle),
+        [0; 4],
+        "the first eye out of its viewport"
+    );
+    assert_eq!(
+        at(&both, half / 2, middle),
+        colors[0],
+        "the first eye lost to the second"
+    );
+    assert_eq!(at(&both, half - 1, middle), colors[0]);
+    assert_eq!(at(&both, half, middle), colors[1]);
+    assert_eq!(at(&both, half / 2, below), [0; 4]);
+    assert_eq!(at(&both, half + half / 2, below), [0; 4]);
 }
 
 /// `drawn` on `backend` is the picture kept
 fn assert_picture(backend: &str, drawn: &[u8]) {
     let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/pictures/immersive-eye.png");
 
-    if std::env::var_os("ISARD_UPDATE_PICTURES").is_some() {
+    if std::env::var_os("ISARD_UPDATE_PICTURES").is_some() && backend == "wgpu" {
         write_png(&kept, drawn);
     }
     write_png(
@@ -148,8 +228,19 @@ fn an_eye_is_laid_the_ray_over_it_on_metal() {
     );
 }
 
+#[cfg(target_vendor = "apple")]
 #[test]
-fn an_eye_is_laid_the_ray_over_it_on_wgpu() {
+fn two_eyes_stay_in_their_viewports_of_one_layer_on_metal() {
+    let Some(backend) = isard_rhi::metal::frame::Metal::headless((WIDTH, HEIGHT)) else {
+        eprintln!("skipped: no Metal device");
+        return;
+    };
+
+    assert_two_eyes(&backend, |_| std::thread::sleep(std::time::Duration::from_millis(10)));
+}
+
+/// wgpu without a window; None, said, without an adapter
+fn wgpu_backend() -> Option<isard_rhi::wgpu::frame::Wgpu> {
     use isard_rhi::wgpu::device::Device;
     use isard_rhi::wgpu::frame::Wgpu;
 
@@ -167,13 +258,29 @@ fn an_eye_is_laid_the_ray_over_it_on_wgpu() {
     ));
     let backend = match device {
         Ok(device) => Wgpu::new(device).unwrap(),
-        Err(error) => return eprintln!("skipped: no wgpu adapter ({error})"),
+        Err(error) => {
+            eprintln!("skipped: no wgpu adapter ({error})");
+            return None;
+        }
     };
 
-    assert_picture(
-        "wgpu",
-        &laid(&backend, |wgpu| {
-            wgpu.device.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-        }),
-    );
+    Some(backend)
+}
+
+fn wait_wgpu(backend: &isard_rhi::wgpu::frame::Wgpu) {
+    backend.device.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+}
+
+#[test]
+fn an_eye_is_laid_the_ray_over_it_on_wgpu() {
+    if let Some(backend) = wgpu_backend() {
+        assert_picture("wgpu", &laid(&backend, wait_wgpu));
+    }
+}
+
+#[test]
+fn two_eyes_stay_in_their_viewports_of_one_layer_on_wgpu() {
+    if let Some(backend) = wgpu_backend() {
+        assert_two_eyes(&backend, wait_wgpu);
+    }
 }

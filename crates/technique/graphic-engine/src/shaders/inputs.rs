@@ -3,12 +3,10 @@
 //! out (std140's rules: a vec3 aligned as a vec4, a matrix's columns so), written by name. One layout for every
 //! backend, so that the page's numbers land where the WGSL reads them whatever draws it.
 //!
-//! Their declarations, two layouts of the layer's group, the uniforms at binding 1 in both:
-//! - `declarations`, the ground layers' (`isard-bindings-engine`'s `custom::inputs`): the samplers at 2 and 3, the
-//!   textures from 4;
-//! - a custom material's (the shader layers, native or the page's: `crates/technique/graphic-engine/src/renderer/custom.rs`): the
-//!   textures from 2, the samplers past them, so that a group's objects are the uniforms then the textures, the object
-//!   of binding `i + 1` at `i` as every group binds them (the samplers are the backend's, not objects).
+//! They are declared in the layer's group by its material (`crate::renderer::custom`), the same for both kinds of
+//! layers: the uniforms at binding 1, the textures from 2, the samplers past them. A group's objects are then the
+//! uniforms and the textures, the object of binding `i + 1` at `i` as every group binds them (the samplers are the
+//! backend's, not objects).
 //!
 //! Technique level: the WGSL of what an application declares, without knowing the application nor the backend.
 

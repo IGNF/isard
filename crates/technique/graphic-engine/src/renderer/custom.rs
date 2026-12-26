@@ -9,7 +9,9 @@
 //!
 //! What a description costs is the backends' (its module, its pipelines): the layers drawing it hold it
 //! (`CustomRef`, counted), and once none does (`in_use`) the backends let theirs go, made again if it comes back. The
-//! description itself (some kilobytes of text) stays interned, bounded by the shaders an application writes.
+//! description itself (some kilobytes of text) stays interned as long as the program runs, for the shader layers and the
+//! ground layers alike: bounded by the shaders an application writes, not for one that generates a new text again and
+//! again, which should write what changes in its uniforms.
 
 pub mod draws;
 pub mod ground;

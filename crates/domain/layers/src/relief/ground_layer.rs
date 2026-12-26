@@ -32,7 +32,7 @@ pub struct GroundLayer {
 }
 
 /// Where the camera is over the ground, as a ground layer's shader reads it
-pub struct Over {
+pub struct GroundCamera {
     /// The camera's center (Mercator)
     pub center: DVec2,
     /// Its zoom
@@ -65,14 +65,14 @@ impl GroundLayer {
     /// Writes its uniforms and lists its draws for the frame: the tiles of `ground` recorded so far (the map's, the
     /// layers under it prepared) that meet its bounds. Called by the map's view in place of `Layer::update`, which
     /// knows no ground
-    pub fn prepare(&mut self, frame: &Frame<'_>, ground: &Ground, over: &Over) {
+    pub fn prepare(&mut self, frame: &Frame<'_>, ground: &Ground, camera: &GroundCamera) {
         let (min, max) = self.bounds;
         let view = GroundLayerView {
-            center: over.center - self.anchor,
+            center: camera.center - self.anchor,
             bounds: (min - self.anchor, max - self.anchor),
-            zoom: over.zoom,
+            zoom: camera.zoom,
             pixel_ratio: frame.pixel_ratio,
-            fog: over.fog,
+            fog: camera.fog,
             curved: ground_view(frame.view).curved,
         };
 
