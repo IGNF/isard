@@ -133,7 +133,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - Natively on Metal, a map's frame runs the steps of the page's (`isard_layers::layered_map::view::MapView`, which
   both hosts hold), which closes these gaps: the layers bind the camera's depth (`FrameImages::scene_depth`, none
-  before); the copies of the world and the polar caps are in the scene and in the pick; the pick draws over the map's
+  before); the copies of the world are in the scene and in the pick; the pick draws over the map's
   whole relief (`Ground::relief_list`) within the map's clipping volume; a probe draws the layers' lists and the
   relief's, and for a floor only the layers carrying their ground; the sight lines count in the relief loaded off the
   view, with the viewshed's observers; a point cloud is prepared by the map's update, its nodes received and uploaded
@@ -1088,6 +1088,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   tile that fails is reported by the page (once), whatever the failure; a download in flight when the vector tiles
   module traps is left to end, its answer dropped, instead of being aborted. `decoder.worker.js` 19 → 25 KB gzip (the
   modules' glue moved from `basemap.worker.js`), `isard_vector_tiles_bg.wasm` 247 → 263 KB gzip.
+- Past 255 layers with features' ids, the page says once in the console that the effects are drawn without these ids
+  (they were already, unsaid).
 - The map's loop of a frame lives in the map's crate (`isard_map::map::Map::update`, with its picking and its masks
   of data): the relief, the raster layers composed on the ground and the other layers in their order. The map finds
   its raster layers by `Layer::ground_source`, and the ground asks each raster layer once a draw for all its tiles.
