@@ -9,49 +9,10 @@ use isard_analysis::visibility::clip::ClipVolume;
 use isard_analysis::visibility::clip::PlacedVolume;
 #[cfg(target_arch = "wasm32")]
 use isard_analysis::visibility::sight::{self, LineOfSightEnds};
-use isard_map::camera::View;
-use isard_rhi::memory::Object;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
 impl Engine {
-    /// Whether a viewshed is set: the camera's depth of the solid scene is then drawn
-    pub(in crate::engine) fn wants_viewshed(&self) -> bool {
-        self.map_view.layered.viewshed.wanted()
-    }
-
-    /// The viewshed's frame seen from `view` on a canvas of `size` device pixels (`Map::viewshed`), reading
-    /// `camera_depth` (the camera's depth of the solid scene), and the views of its cubes' faces written in their
-    /// groups; nothing without a viewshed
-    pub(in crate::engine) fn prepare_viewshed(&mut self, view: &View, size: (u32, u32), camera_depth: Option<Object>) {
-        if !self.wants_viewshed() {
-            return;
-        }
-
-        // The relief under each observer as drawn there, measured first: the probes need the whole engine
-        let observers: Vec<_> = self
-            .map_view
-            .layered
-            .viewshed
-            .reaches()
-            .map(|reach| reach.from)
-            .collect();
-        let grounds: Vec<f64> = observers
-            .iter()
-            .map(|position| self.relief_drawn(position.x, position.y))
-            .collect();
-        // Asked for the observers in their order
-        let mut grounds = grounds.into_iter();
-        let exaggeration = self.map_view.layered.map.terrain.as_ref().map(|(_, e)| f64::from(*e));
-
-        self.map_view.layered.viewshed.prepare(
-            &*self.shared.memory,
-            (view, size, self.pixel_ratio as f32),
-            camera_depth,
-            (|_, _| grounds.next().unwrap_or(0.0), exaggeration),
-        );
-    }
-
     /// Shows what can be seen from points from now on (`Map::set_viewshed`: one observer or a list of them, as JSON),
     /// None taking the viewshed off; the page's `setViewshed`, an application's, a test's
     ///

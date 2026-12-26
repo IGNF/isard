@@ -142,6 +142,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- One frame for both hosts: `isard_layers::layered_map::frame::ViewFrame` is the only implementation of the renderer's
+  `FrameSource`; the page's engine and the native application each implement the port `ViewHost` (where the frame
+  goes, the clock and the wake-ups, their own layers, effects and images in the scene) and no longer write the
+  frame's steps. `MapView` gains the steps that were each host's: `prepare_targets`, `upload_ground`,
+  `relief_arrived`, `prepare_viewshed`, `prepare_sights`. Natively this follows the page: the camera's depth is drawn
+  for its readers only (always while the sun casts shadows, as the application's does), the relief's ground alone is
+  drawn for the layers reading it, a frame is asked when relief arrives during a frame and when a viewshed's observer
+  waits for the relief under it, what the raster layers draw into their pages goes with the frame's commands, and the
+  ground's draws are uploaded only when there are some.
+
 - One view of a map for both hosts: `isard_layers::layered_map::view::MapView<B, H>` holds the map, the renderer, the
   backdrop, the frame graph's targets, the depth copy, the labels' placement, the probes, the sun's shadows and the
   swipe, and runs the frame's steps the page's engine and the native application each wrote (`take_results`,

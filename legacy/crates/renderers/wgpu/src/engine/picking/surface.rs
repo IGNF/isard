@@ -10,7 +10,6 @@
 use crate::engine::Engine;
 #[cfg(target_arch = "wasm32")]
 use isard_analysis::visibility::sight::SightMeasure;
-use isard_map::camera::View;
 use wasm_bindgen::prelude::*;
 
 #[cfg(target_arch = "wasm32")]
@@ -102,45 +101,6 @@ impl Engine {
         }
 
         measure
-    }
-
-    /// The frame's outlines of the lines of sight drawn, seen from `view` (`size`: the canvas, device pixels), each
-    /// line from the probes' last measure of it (`SightLines::prepare`)
-    pub(in crate::engine) fn prepare_sights(&mut self, view: &View, size: (u32, u32)) {
-        if self.map_view.layered.sights.lines().is_empty() {
-            return;
-        }
-        self.poll_probe();
-
-        let terrain = self.map_view.layered.map.terrain.is_some();
-        let ground = crate::engine::ground!(self);
-        let probe = self.map_view.probe.get_or_insert_with(Default::default);
-
-        self.map_view.layered.sights.prepare(
-            &*self.shared.memory,
-            (view, size, self.pixel_ratio as f32),
-            probe,
-            (&ground, terrain, isard_system::platform::now()),
-        );
-    }
-
-    /// The relief's altitude at a position (degrees) as drawn there (`Probe::relief_drawn`), measured when due (a
-    /// frame asked for)
-    pub(in crate::engine) fn relief_drawn(&mut self, lon: f64, lat: f64) -> f64 {
-        self.probes();
-
-        let terrain = self.map_view.layered.map.terrain.is_some();
-        let ground = crate::engine::ground!(self);
-        let Some(probe) = self.map_view.probe.as_mut() else {
-            return 0.0;
-        };
-        let (drawn, wants) = probe.relief_drawn((lon, lat), (&ground, terrain), isard_system::platform::now());
-
-        if wants {
-            (self.redraw)();
-        }
-
-        drawn
     }
 }
 

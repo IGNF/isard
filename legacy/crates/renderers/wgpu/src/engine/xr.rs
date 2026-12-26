@@ -1,4 +1,4 @@
-//! Immersive sessions (`WebXR`, #185). Each eye's view is the frame's drawn as the camera's is (`Engine::render_view`),
+//! Immersive sessions (`WebXR`, #185). Each eye's view is the frame's drawn as the camera's is (`ViewFrame::draw_view`),
 //! into a texture of the eye's size, then laid at the eye's place in the session's target (`renderXrTexture`): the
 //! texture of the session's projection layer (`XRGPUBinding`), a layer of its array an eye, wrapped as a wgpu texture.
 //!
@@ -7,13 +7,15 @@
 //! turned by `heading`, `scale` map metres a metre of the room (1: the city round you; 1000: a kilometre on a table).
 
 use crate::engine::Engine;
-use crate::engine::frame::Placing;
 use crate::render::Shared;
 use glam::DMat4;
 use isard_graphic_engine::renderer::draw::Pass;
 use isard_graphic_engine::renderer::encode::{Encoding, MaterialPipelines, StencilUse, encode_list};
 use isard_graphic_engine::renderer::immersive::LaidEye;
 use isard_graphic_engine::renderer::material::EyeLayer;
+use isard_layers::labels::placing::Placing;
+use isard_layers::layered_map::frame::ViewFrame;
+use isard_layers::layered_map::host::LayersHost;
 use isard_map::camera::eyes::{eye_view, ray_vertices};
 use isard_rhi::memory::{Buffer, Gpu, Image};
 use isard_rhi::wgpu::encode::WgpuPass;
@@ -154,7 +156,9 @@ impl Engine {
         (eyes, placement, rays): (&[f64], [f64; 6], &[f64]),
         target: impl Fn(usize, [f64; 4]) -> Option<(Target, [f64; 4])>,
     ) -> bool {
-        self.release_freed();
+        // The objects the layers gave back freed since the page's last frame, before the eyes are drawn: no list
+        // names them once the layers make their lists again
+        isard_rhi::memory::Gpu::release(&*self.shared.memory);
 
         let device = self.wgpu.device.device.clone();
         self.map_view.layered.map.nav.update_views();
@@ -166,7 +170,7 @@ impl Engine {
         let mut loading = false;
 
         // The vector tiles the native threads finished, uploaded by each eye's frame within its own budget
-        let host = self.layer_host();
+        let host = LayersHost::<crate::host::Platform>::new(self.redraw.clone());
 
         self.map_view.layered.vector_tiles.take_results(
             &mut self.map_view.layered.map.layers,
@@ -188,13 +192,18 @@ impl Engine {
                 self.map_view.layered.map.nav.camera.width,
                 self.map_view.layered.map.nav.camera.height,
             ) = (w / self.pixel_ratio, h / self.pixel_ratio);
-            isard_graphic_engine::renderer::frame::upload(self);
-            loading |= self.render_view(
-                &view,
-                size,
-                Some(&eye_texture),
-                if k == 0 { Placing::Eye } else { Placing::Kept },
-            );
+            let mut frame = ViewFrame(&mut *self);
+
+            isard_graphic_engine::renderer::frame::upload(&mut frame);
+            // A target or a pipeline wgpu does not make is the engine's own fault: wgpu reports its errors itself
+            loading |= frame
+                .draw_view(
+                    &view,
+                    size,
+                    Some(&eye_texture),
+                    if k == 0 { Placing::Eye } else { Placing::Kept },
+                )
+                .unwrap_or_else(|e| unreachable!("wgpu reports its errors itself: {e}"));
 
             let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
 

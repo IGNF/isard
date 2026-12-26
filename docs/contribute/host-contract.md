@@ -107,13 +107,17 @@ does not describe yet stays the backend's at its place (`Resources::backend`).
 4. After the frame: the probes and the depth copy read back (`Gpu::read`), the handles released.
 
 `apps/native`'s Metal mode is this loop end to end in some 2,000 lines (`apps/native/src/app/metal.rs`): the
-reference for a new host. Read it from `run` (the window and its loop), then the map's `frame` (its host's ports, the
-map updated in `update_map`, what the frame reads drawn in `draw_before_frame`, the scene assembled and drawn in
-`draw_scene`) and the renderer's `frame` (the graph walked and encoded). What a host holds of a map it shows, and the
-frame's steps every host runs, are written once (`isard_layers::layered_map::view::MapView`: the results taken, the
-uploads, the labels, the map's update, the shadows, the scene's assembly, the pick, the probes); the scene's lists are
-assembled beside it (`isard_layers::layered_map::frame_scene`: `listings`, `write_lists`). A host drawing layers
-outside the draw lists prepares them through `view::OwnLayers`.
+reference for a new host. Read it from `run` (the window and its loop), then `Drawing::frame` and its
+`impl ViewHost for Drawing`: what the application alone knows of a frame (its clock and wake-ups, what it feeds the
+map with, its images in the scene, the window it draws into, its picking passes). The frame itself is written once
+for every host, in `isard_layers::layered_map::frame`: `ViewFrame` is the one implementation of the renderer's
+`FrameSource` (the steps in the renderer's order, then `draw_view`: the targets, the map's update, the shadows and
+the analyses, the scene assembled, walked and handed to the host's `draw`), asking the host through the port
+`ViewHost`. What a host holds of a map it shows, and each of those steps, is
+`isard_layers::layered_map::view::MapView` (the results taken, the uploads, the labels, the targets, the map's
+update, the shadows, the viewshed and the sight lines, the scene's assembly, the pick, the probes); the scene's lists
+are assembled beside it (`isard_layers::layered_map::frame_scene`: `listings`, `write_lists`). A host drawing layers
+outside the draw lists prepares them through `view::OwnLayers` (`ViewHost::Own`) and draws them in `ViewHost::draw`.
 
 ## Conventions, implicit today
 

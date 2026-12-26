@@ -3,9 +3,9 @@
 //! frame keeps beside the layers from one frame to the next (the sky and the globe, the frame graph's targets, the
 //! copy of the camera's depth, the labels' placement, the probes).
 //!
-//! The frame's steps written here are the ones both hosts run; a host keeps what is its own (the page's effects and
-//! its own WebGPU layers, the application's window) and calls them in the renderer's order
-//! (`isard_graphic_engine::renderer::frame::FrameSource`).
+//! The frame's steps written here are the ones every host runs; `super::frame::ViewFrame` calls them in the
+//! renderer's order (`isard_graphic_engine::renderer::frame::FrameSource`), a host adding what is its own (the
+//! page's effects and its own WebGPU layers, the application's window) through `super::frame::ViewHost`.
 
 use super::frame_scene::{Listing, place_labels};
 use super::host::LayersHost;
@@ -17,7 +17,7 @@ use crate::relief::layer::ReliefLayer;
 use crate::vector_tiles::loading::labels::{LabelImages, LabelsAt};
 use crate::xyz::host::RasterHost;
 use crate::xyz::layer::{UNCLIPPED, as_raster, as_raster_mut};
-use isard_analysis::visibility::probe::{Look, Probe, SIDE, Solid};
+use isard_analysis::visibility::probe::{CameraProbes, Look, Probe, SIDE, Solid};
 use isard_analysis::visibility::viewshed::{Reach, relief_tiles};
 use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due};
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Passes, Placeholder, Resources};
@@ -218,6 +218,28 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
             .is_some_and(|probe| probe.poll(gpu, now) || probe.pending())
     }
 
+    /// Moves the camera before a frame, at `now` (ms): the controls that go on by themselves (the wheel's eased zoom,
+    /// the inertia, the street-level flight), `redraw` asking for a frame while one goes on; then the camera follows
+    /// what was drawn (`isard_map::map::follow_camera`: the relief's tops made again as the relief changes, its center
+    /// down to the ground, its eye kept clear), asking the probes read at `pixel_ratio` device pixels per CSS pixel
+    pub fn step_camera(&mut self, gpu: &dyn Gpu, pixel_ratio: f64, now: f64, redraw: &dyn Fn()) {
+        let map = &mut self.layered.map;
+        let relief = isard_map::ground::relief_ground(&map.terrain);
+        let mut probes = CameraProbes {
+            depth: (&self.depth_copy, gpu, pixel_ratio),
+            probe: Some(&mut self.probe),
+            now,
+            redraw,
+            carries_ground: map.layers.iter().any(|(_, layer)| layer.carries_ground()),
+            tiles_loading: map.tiles_loading,
+        };
+
+        if map.nav.step_controls((&relief, &probes), now) {
+            redraw();
+        }
+        isard_map::map::follow_camera(&mut map.nav, &map.terrain, &mut probes);
+    }
+
     /// Uploads the next thing waiting for the GPU within the frame's budget of time: a vector tile, else a point
     /// cloud's node. False once nothing waits
     pub fn upload_next(&mut self, gpu: &dyn Gpu, host: &LayersHost<H>) -> bool {
@@ -392,6 +414,129 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         let flat = self.layered.map.terrain.is_none() && view.globe.factor <= 0.0;
 
         shadows.prepare(gpu, &sunlight::shadow_frame(view, sun, canvas, flat), (depth, sun_map));
+    }
+
+    /// Prepares the frame graph's targets for a canvas of `size` device pixels: the sun's map with a sun; the camera's
+    /// depth of the solid scene for its readers (the shadows, a viewshed, the layers hidden behind the buildings, what
+    /// is under a screen point once something solid stands on the ground, and the host when `host_depth`); the
+    /// features' ids when the host reads them (`ids`); the relief's ground alone for the fills' patterns over it
+    ///
+    /// # Errors
+    ///
+    /// A target the backend does not make
+    pub fn prepare_targets(
+        &mut self,
+        gpu: &dyn Gpu,
+        size: (u32, u32),
+        (host_depth, ids): (bool, bool),
+    ) -> Result<(), String> {
+        let map = &self.layered.map;
+        let sun = self.shadows.is_some();
+        let depth = sun
+            || host_depth
+            || self.layered.viewshed.wanted()
+            || map
+                .layers
+                .iter()
+                .any(|(_, layer)| layer.wants_scene_depth() || layer.solid());
+        let ground = map.terrain.is_some()
+            && map
+                .layers
+                .iter()
+                .any(|(_, layer)| layer.wants_ground_depth(map.nav.camera.zoom));
+
+        self.targets.prepare(gpu, size, (sun, depth, ids))?;
+        self.targets.prepare_ground(gpu, size, ground)
+    }
+
+    /// Uploads the instances and the uniforms of the ground's draws of the frame; nothing without a draw
+    pub fn upload_ground(&mut self, gpu: &dyn Gpu) {
+        let ground = &mut self.layered.map.ground;
+
+        if !ground.draws().is_empty() {
+            ground.upload(gpu);
+        }
+    }
+
+    /// Whether relief came in during this frame's update: one more frame is then wanted, as the camera followed the
+    /// relief before this frame's uploads and the frame would stay drawn from the former altitude. By the relief's
+    /// generation, not by the altitude under the center: a settle moves the center (`Camera::settle_elevation`), the
+    /// ground there differs on a slope, and a frame asked on that difference asked the next forever
+    #[must_use]
+    pub fn relief_arrived(&self) -> bool {
+        let map = &self.layered.map;
+
+        map.terrain
+            .as_ref()
+            .is_some_and(|(source, _)| map.nav.relief_changed(source.generation()))
+    }
+
+    /// The viewshed's frame seen from `view` on a canvas of `size` device pixels at `pixel_ratio`, reading the
+    /// camera's depth of the solid scene: each observer's eye stands on the relief as drawn under it, which the
+    /// probes measure at `now` (ms), `redraw` asking for a frame when a measure is due. Nothing without a viewshed
+    pub fn prepare_viewshed(
+        &mut self,
+        gpu: &dyn Gpu,
+        (view, size, pixel_ratio): (&View, (u32, u32), f64),
+        now: f64,
+        redraw: &dyn Fn(),
+    ) {
+        let map = &mut self.layered;
+
+        if !map.viewshed.wanted() {
+            return;
+        }
+
+        let relief = isard_map::ground::relief_ground(&map.map.terrain);
+        let terrain = map.map.terrain.is_some();
+        let probe = self.probe.get_or_insert_with(Default::default);
+        let mut measure_due = false;
+        let ground = |lon, lat| {
+            let (drawn, due) = probe.relief_drawn((lon, lat), (&relief, terrain), now);
+
+            measure_due |= due;
+            drawn
+        };
+        let exaggeration = map.map.terrain.as_ref().map(|(_, e)| f64::from(*e));
+
+        map.viewshed.prepare(
+            gpu,
+            (view, size, pixel_ratio as f32),
+            self.targets.camera_depth(),
+            (ground, exaggeration),
+        );
+        if measure_due {
+            redraw();
+        }
+    }
+
+    /// The frame's outlines of the lines of sight drawn, seen from `view` on a canvas of `size` device pixels at
+    /// `pixel_ratio`, each line from the probes' last measure of it at `now` (ms); `redraw` asks for a frame when
+    /// the probe's answer changed. Nothing without a line
+    pub fn prepare_sights(
+        &mut self,
+        gpu: &dyn Gpu,
+        (view, size, pixel_ratio): (&View, (u32, u32), f64),
+        now: f64,
+        redraw: &dyn Fn(),
+    ) {
+        if self.layered.sights.lines().is_empty() {
+            return;
+        }
+        if self.poll_probe(gpu, now) {
+            redraw();
+        }
+
+        let map = &mut self.layered;
+        let relief = isard_map::ground::relief_ground(&map.map.terrain);
+        let probe = self.probe.get_or_insert_with(Default::default);
+
+        map.sights.prepare(
+            gpu,
+            (view, size, pixel_ratio as f32),
+            probe,
+            (&relief, map.map.terrain.is_some(), now),
+        );
     }
 
     /// What the scene of the frame drawn from `view` borrows, from the update's `steps`: what each step lists

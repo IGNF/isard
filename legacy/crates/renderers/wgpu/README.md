@@ -57,10 +57,11 @@ flowchart TB
     its place in the frame's pass (`engine/frame.rs OwnDraws`). The frame is one pass, multisampled (4 samples,
     `antialias`), its samples and depth not kept past it; the stencil is kept between its layers as the renderer
     prepares it (`isard_graphic_engine::renderer::encode::StencilUse`).
-  - `engine/frame.rs`: the frame. The map's own steps are `isard_layers::layered_map::view::MapView`'s, the same as on
-    Metal: the scene of the frame (the backdrop, the ground, the layers' draw lists), walked from the graph's order
-    (`isard_graphic_engine::renderer::frame::walk`) into nodes. The engine adds what is the page's (its effects, its own
-    layers) and has the nodes drawn by the renderer every backend shares
+  - `engine/frame.rs`: the page's part of the frame (`impl ViewHost for Engine`). The frame is
+    `isard_layers::layered_map::frame::ViewFrame`'s, the same as on Metal: the scene of the frame (the backdrop, the
+    ground, the layers' draw lists), walked from the graph's order
+    (`isard_graphic_engine::renderer::frame::walk`) into nodes. The engine adds what is the page's (the canvas or an
+    eye's texture, its effects, its own layers) and has the nodes drawn by the renderer every backend shares
     (`isard_graphic_engine::renderer::frame::nodes::Renderer`) on `isard_rhi::wgpu`: each material's pipelines are made
     the first time it is drawn in a pass (`isard_rhi::wgpu::encode::WgpuPipelines`), each group from its description
     (`isard_rhi::memory::Group`) and the layouts read from the WGSL. A layer holds no wgpu group or pipeline.

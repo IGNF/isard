@@ -4,6 +4,7 @@
 //! hosts, the clipping volume, the sight lines, the viewshed). What a renderer's engine holds: wgpu's for the page,
 //! the native application's. The engine's layer type is `L` (trait objects of `Layer`), its raster layers' host `H`.
 
+pub mod frame;
 pub mod frame_scene;
 pub mod host;
 pub mod view;

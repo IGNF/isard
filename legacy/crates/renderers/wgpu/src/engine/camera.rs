@@ -306,25 +306,6 @@ impl Engine {
         self.map_view.layered.map.nav.camera.view_bounds()
     }
 
-    /// The time of this frame (ms) and whether the camera changed less than `MOVING_MS` ago, for the foveated loading
-    pub(super) fn camera_motion(&mut self) -> (f64, bool) {
-        let now = isard_system::platform::now();
-
-        (now, self.map_view.layered.map.nav.moving(now))
-    }
-
-    /// The camera before a frame (`Navigation::follow`): the application's pitch and zoom given back, the relief's
-    /// tops made again as the relief changes, the center down to the ground, the eye kept clear
-    pub(super) fn follow_camera(&mut self) {
-        let mut probes = probes!(self, Some(&mut self.map_view.probe));
-
-        isard_map::map::follow_camera(
-            &mut self.map_view.layered.map.nav,
-            &self.map_view.layered.map.terrain,
-            &mut probes,
-        );
-    }
-
     /// The Mercator position on the ground (the relief) under a screen point (CSS pixels), None above the horizon
     pub fn ground_mercator(&self, x: f64, y: f64) -> Option<glam::DVec2> {
         self.map_view
@@ -575,16 +556,6 @@ impl Engine {
 }
 
 impl Engine {
-    /// The controls' moves at the frame's time `now` (ms): the wheel's eased zoom, the inertia, the street-level
-    /// flight; a frame asked for while one goes on
-    pub(super) fn step_controls(&mut self, now: f64) {
-        let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.map_view.probe)));
-
-        if self.map_view.layered.map.nav.step_controls((&ground, &probes), now) {
-            (self.redraw)();
-        }
-    }
-
     /// Moves the camera to `pose` as `movement` says, from now: at once, or a flight advanced at each frame
     pub fn move_to(&mut self, pose: Pose, movement: Movement) {
         self.map_view

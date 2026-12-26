@@ -41,15 +41,14 @@ impl RasterPass {
         &self.layout
     }
 
-    /// Uploads the instances and the uniforms of the frame's draws into the GPU's memory, and makes their groups from
-    /// their description (`Ground::group`, made by `ground_group`: kept by the memory while what they bind lives)
-    pub fn upload(&mut self, ground: &mut Ground, shared: &Shared) {
+    /// Makes the groups of the frame's draws from their description (`Ground::group`, made by `ground_group`: kept
+    /// by the memory while what they bind lives), once their instances and uniforms are uploaded
+    /// (`MapView::upload_ground`)
+    pub fn make_groups(&mut self, ground: &Ground, shared: &Shared) {
         self.groups.clear();
         if ground.draws().is_empty() {
             return;
         }
-
-        ground.upload(&*shared.memory);
 
         let Some((instances, uniforms)) = ground.buffers() else {
             return;

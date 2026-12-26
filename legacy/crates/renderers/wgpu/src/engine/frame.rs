@@ -1,271 +1,218 @@
-//! The frame loop: the backdrop, the ground (consecutive raster layers composited over the relief) and the layers
-//! over it, bottom to top.
-//! Prepared first (the tiles loaded and uploaded, the draws recorded), then the buffers written, then encoded in one
-//! pass.
+//! The page's part of the frame. The frame itself is the map's view's (`isard_layers::layered_map::frame::ViewFrame`),
+//! the same on every host: here what the page alone knows (`ViewHost for Engine`): the canvas or an eye's texture
+//! it is drawn into, the page's effects over it, and the layers the engine still draws through wgpu itself (the
+//! page's own WebGPU layers laid over the frame, a ground layer's WGSL over the ground's tiles).
 
 use super::{Engine, scene};
 use crate::layer::{Encode, Frame, OwnLayer, own, own_mut};
 use isard_analysis::visibility::viewshed::Reach;
-use isard_graphic_engine::renderer::draw::Pass;
+use isard_graphic_engine::renderer::draw::{DrawList, Pass, Passes};
 use isard_graphic_engine::renderer::effects::EffectFrame;
 use isard_graphic_engine::renderer::encode::HostParts;
-use isard_graphic_engine::renderer::frame::numbered_in_ids;
-use isard_graphic_engine::renderer::graph::{Counted, Drawn, Id, Listed};
+use isard_graphic_engine::renderer::frame::{SceneImages, numbered_in_ids};
+use isard_graphic_engine::renderer::graph::{Counted, Listed};
 use isard_graphic_engine::renderer::picking::LAYERS_PICKED;
-use isard_layers::layered_map::frame_scene::page_nodes;
-use isard_layers::layered_map::view::{HostFrame, OwnLayers, OwnUpdate, Updated};
-use isard_layers::vector_tiles::loading::StreamAt;
+use isard_layers::layered_map::frame::{FrameNodes, HostReads, ViewFrame, ViewHost};
+use isard_layers::layered_map::view::{MapView, OwnLayers, OwnUpdate};
 use isard_layers::xyz::host::DecodedImage;
+use isard_map::camera::View;
 use isard_map::map::layer::Layer;
 use isard_rhi::memory::Buffer;
 use isard_rhi::wgpu::encode::WgpuPass;
-use isard_rhi::wgpu::frame::Output;
-
-use isard_map::camera::View;
+use isard_rhi::wgpu::frame::{Output, Wgpu};
+use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
-pub(in crate::engine) use isard_layers::labels::placing::Placing;
+/// What the page adds to its map's frame
+impl ViewHost for Engine {
+    type Backend = Wgpu;
+    type Raster = crate::host::Platform;
+    /// A texture's view (an eye of an immersive session), or the canvas, presented
+    type Into<'a> = Option<&'a wgpu::TextureView>;
+    type Own<'a> = OwnPreparation<'a>;
 
-use isard_map::map::update::Step;
-
-/// The page's frame in the renderer's order (`isard_graphic_engine::renderer::frame`), the camera's view drawn into the
-/// canvas
-impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
-    type Into<'a> = ();
-
-    fn take_results(&mut self) {
-        // The vector tiles the native threads finished (the page hands its workers' over itself)
-        let host = self.layer_host();
-
-        if self
-            .map_view
-            .take_results(&*self.shared.memory, isard_system::platform::now(), &host)
-        {
-            (self.redraw)();
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        self.take_model_files();
+    fn map_view(&self) -> &MapView<Wgpu, crate::host::Platform> {
+        &self.map_view
     }
 
-    fn apply_changes(&mut self) {
-        self.map_view.layered.map.frame += 1;
-        // The flight under way at the frame's time: a frame asked for while it goes on
-        if self
-            .map_view
-            .layered
-            .map
-            .nav
-            .advance_flight(isard_system::platform::now())
-        {
-            (self.redraw)();
-        }
-        // The user's controls that go on by themselves: the wheel's eased zoom, the inertia, the street-level flight
-        self.step_controls(isard_system::platform::now());
-        // After the probes' answers: the top round the eye as fresh as it is
-        self.follow_camera();
-        self.map_view.layered.map.nav.update_views();
+    fn backend(&self) -> &Wgpu {
+        &self.wgpu
     }
 
-    fn stream(&mut self) -> Option<f64> {
-        let view = self.map_view.layered.map.nav.view.clone();
-        let (now, moving) = self.camera_motion();
+    fn parts(&mut self) -> (&mut MapView<Wgpu, crate::host::Platform>, &Wgpu, OwnPreparation<'_>) {
+        let own = OwnPreparation {
+            wgpu: &self.wgpu,
+            view_layout: &self.view_binding.layout,
+            raster_pass: &self.raster_pass,
+            shared: &self.shared,
+            #[cfg(target_arch = "wasm32")]
+            scene_depth: self.scene_depth.as_ref(),
+        };
 
-        self.place_things();
+        (&mut self.map_view, &self.wgpu, own)
+    }
 
-        self.stream_vector_tiles(&view, moving, now)
+    fn redraw(&self) -> &Rc<dyn Fn()> {
+        &self.redraw
+    }
+
+    fn pixel_ratio(&self) -> f64 {
+        self.pixel_ratio
     }
 
     fn now(&self) -> f64 {
         isard_system::platform::now()
     }
 
-    fn start_uploads(&mut self) -> f64 {
-        self.map_view.layered.map.start_uploads(isard_system::platform::now());
-        self.map_view.layered.map.uploads_until
-    }
+    fn size(&self) -> (u32, u32) {
+        let camera = &self.map_view.layered.map.nav.camera;
 
-    fn upload_next(&mut self) -> bool {
-        let host = self.layer_host();
-
-        self.map_view.upload_next(&*self.shared.memory, &host)
-    }
-
-    fn draw(&mut self, (): ()) -> Result<bool, String> {
-        self.map_view
-            .show_labels(&*self.shared.memory, isard_system::platform::now())?;
-
-        let view = self.map_view.layered.map.nav.view.clone();
-        let size = (
-            (self.map_view.layered.map.nav.camera.width * self.pixel_ratio).round() as u32,
-            (self.map_view.layered.map.nav.camera.height * self.pixel_ratio).round() as u32,
-        );
-
-        self.map_view.layered.map.tiles_loading = self.render_view(&view, size, None, Placing::Camera);
-
-        // The floor under the center not settled (asked, on its way back, measured while tiles loaded): the map not
-        // idle until it is, the camera's height following it; a frame asked for once the tiles are all there (while
-        // they load, those that arrive ask for theirs, a probe on its way back for its own)
-        let floor_settled = self
-            .map_view
-            .probe
-            .as_ref()
-            .is_none_or(isard_analysis::visibility::probe::Probe::floor_settled);
-
-        if !floor_settled && !self.map_view.layered.map.tiles_loading {
-            (self.redraw)();
-        }
-
-        Ok(self.map_view.layered.map.tiles_loading || !floor_settled)
-    }
-
-    fn purge(&mut self) {
-        self.release_freed();
-    }
-}
-
-#[wasm_bindgen]
-impl Engine {
-    /// The clock and the console a frame's step reports a failure with (`VectorTileLoading`)
-    pub(crate) fn layer_host(&self) -> isard_layers::layered_map::host::LayersHost<crate::host::Platform> {
-        isard_layers::layered_map::host::LayersHost::<crate::host::Platform>::new(self.redraw.clone())
-    }
-
-    /// Brings its vector tile layers' tiles to `view` at `now` (ms), the camera `moving` or not
-    /// (`VectorTileLoading::stream`); the time of the next frame needed though nothing changes
-    fn stream_vector_tiles(&mut self, view: &View, moving: bool, now: f64) -> Option<f64> {
-        let map = &mut self.map_view.layered;
-
-        map.vector_tiles.stream(
-            &mut map.map.layers,
-            (view, &map.map.nav.relief_tops),
-            StreamAt {
-                frame: map.map.frame,
-                moving,
-                now,
-            },
+        (
+            (camera.width * self.pixel_ratio).round() as u32,
+            (camera.height * self.pixel_ratio).round() as u32,
         )
     }
 
-    /// Draws a frame: the backdrop, the ground; returns true while tiles are still loading (a new frame will be asked
-    /// through `redraw`)
-    pub fn render(&mut self) -> bool {
-        self.advance_flows(isard_system::platform::now());
-
-        let next = isard_graphic_engine::renderer::frame::frame(self, ())
-            .unwrap_or_else(|e| unreachable!("wgpu reports its errors itself: {e}"));
-
-        self.wake_at(next.wake_at);
-        next.again
+    fn begin_frame(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.take_model_files();
     }
 
-    /// Draws `view` at `size` (device pixels) into `into`, or into the canvas and presents it: the camera's view, or
-    /// another's of the same frame (an eye of an immersive session, `xr`), its labels placed as `placing` says. Whether
-    /// tiles are still loading
-    pub(in crate::engine) fn render_view(
-        &mut self,
-        view: &View,
-        (w, h): (u32, u32),
-        into: Option<&wgpu::TextureView>,
-        placing: Placing,
-    ) -> bool {
+    fn place_things(&mut self) {
+        Engine::place_things(self);
+    }
+
+    fn begin_view(&mut self, (w, h): (u32, u32), into: &Self::Into<'_>) -> (u32, u32) {
         // Into the canvas, at its size; into a texture, the canvas left as it is
         if into.is_some() {
             self.wgpu.device.resize_frame((w, h));
         } else {
             self.wgpu.device.resize(w, h);
         }
-
-        let (now, moving) = self.camera_motion();
-
         self.draw_compiled_effects();
 
-        // The vector tiles left past the frame's upload step (`FrameSource::upload_next`): a frame asked for them, as
-        // the page draws a frame only when asked
-        let tiles_waiting = self.map_view.layered.vector_tiles.waiting();
+        self.wgpu.device.size()
+    }
 
-        if tiles_waiting {
-            (self.redraw)();
+    fn reads(&self) -> HostReads {
+        HostReads {
+            depth: self.effects.wants_depth() || self.imagery_wants_scene_depth(),
+            ids: self.effects.wants_ids(),
+            float_targets: self.shared.float_targets,
         }
+    }
 
-        self.map_view.set_sun_view(view);
+    fn targets_prepared(&mut self) {
+        let (memory, targets) = (&self.shared.memory, &self.map_view.targets);
 
-        // With the shadows, for the labels hidden behind the buildings, and for what is under a screen point
-        // (`surface`) once something solid stands on the ground
-        let wants_depth = self.map_view.shadows.is_some()
-            || self.effects.wants_depth()
-            || self.wants_viewshed()
-            || self.imagery_wants_scene_depth()
-            || self
-                .map_view
-                .layered
-                .map
-                .layers
-                .iter()
-                .any(|(_, slot)| slot.wants_scene_depth() || slot.solid());
+        self.scene_depth = targets.camera().map(|images| scene::SceneDepth::of(memory, images));
+        self.ground_depth = targets.ground().map(|images| scene::SceneDepth::of(memory, images));
+    }
 
-        // The relief's ground alone, for the fills' patterns over it
-        let wants_ground = self.map_view.layered.map.terrain.is_some()
-            && self
-                .map_view
-                .layered
-                .map
-                .layers
-                .iter()
-                .any(|(_, slot)| slot.wants_ground_depth(self.map_view.layered.map.nav.camera.zoom));
+    fn wake_in(&mut self, ms: f64) {
+        let redraw = self.redraw.clone();
 
-        self.prepare_targets((w, h), (wants_depth, wants_ground));
-        // The camera's depth copied when due; the camera may stop before the next copy: a frame asked for then
-        let canvas = self.wgpu.device.size();
-        let later =
-            self.map_view
-                .prepare_depth_copy(&*self.shared.memory, canvas, (view, self.pixel_ratio), (now, moving));
+        isard_system::platform::spawn(async move {
+            isard_system::platform::sleep(ms).await;
+            redraw();
+        });
+    }
 
-        if let Some(ms) = later {
-            let redraw = self.redraw.clone();
+    fn wake_at(&mut self, at: Option<f64>) {
+        Engine::wake_at(self, at);
+    }
 
-            isard_system::platform::spawn(async move {
-                isard_system::platform::sleep(ms).await;
-                redraw();
-            });
-        }
+    fn receive(&mut self) -> bool {
+        self.receive_models()
+    }
 
-        // The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon
-        // at the horizon shows the halo beyond, not the base)
-        let depth = isard_layers::backdrop::depth(view, self.map_view.layered.map.terrain.as_ref().map(|(_, e)| *e));
+    fn projectors(&self) -> impl Iterator<Item = Reach> {
+        self.projector_observers().map(Reach::from)
+    }
 
-        self.map_view.backdrop.prepare(&*self.shared.memory, view, depth);
-
-        // An immersive session's first eye selects the vector tiles its view wants (its second draws what the first
-        // chose); the camera's view selected them in the frame's own step (`FrameSource::stream`)
-        if placing == Placing::Eye {
-            let wake = self.stream_vector_tiles(view, moving, now);
-
-            self.wake_at(wake);
-        }
-
-        let models_loading = self.receive_models();
-        let Updated { steps, loading, .. } = self.update_map(view, (now, moving), placing);
-
+    fn ground_uploaded(&mut self) {
         self.raster_pass
-            .upload(&mut self.map_view.layered.map.ground, &self.shared);
-        self.redraw_if_relief_arrived();
-        self.map_view.prepare_shadows(&*self.shared.memory, view, (w, h));
-        // What reads the camera's depth of the solid scene
-        self.prepare_viewshed(view, (w, h), self.scene_depth.as_ref().map(|d| d.image));
-        self.prepare_imagery(view, (w, h), self.scene_depth.as_ref().map(|d| d.image));
-        self.prepare_sights(view, (w, h));
-        self.draw_frame(view, &steps, now, into);
+            .make_groups(&self.map_view.layered.map.ground, &self.shared);
+    }
+
+    fn prepare_images(&mut self, view: &View, size: (u32, u32)) -> Result<(), String> {
+        self.prepare_imagery(view, size, self.scene_depth.as_ref().map(|depth| depth.image));
+
+        Ok(())
+    }
+
+    fn scene_images<'a>(&'a self, observed_relief: Option<&'a DrawList>) -> SceneImages<'a, View> {
+        Engine::scene_images(self, observed_relief)
+    }
+
+    /// A layer the engine draws itself through wgpu (`OwnLayer`) is a host's part in the frame's pass (`OwnDraws`),
+    /// nothing of it in the depths; one the page picks is also in the features' ids while an effect reads them
+    fn own_passes(&self, layer: &(dyn Layer + 'static)) -> Option<Passes> {
+        own(layer)?;
+
+        let over_frame = Passes::NONE.with(Pass::Color);
+
+        Some(if self.effects.wants_ids() && layer.has_ids() {
+            over_frame.with(Pass::Pick)
+        } else {
+            over_frame
+        })
+    }
+
+    fn draw_page_layers(&self, view: &View) {
+        for (_, layer) in &self.map_view.layered.map.layers {
+            if let Some(own) = own(&**layer) {
+                own.draw_page((&self.wgpu.device.device, &self.wgpu.device.queue), view);
+            }
+        }
+    }
+
+    /// The nodes then the page's effects over them, into the texture or the canvas; the pass's samples and depth are
+    /// not kept past it (`isard_rhi::wgpu::frame`). Nothing is drawn while the canvas is hidden
+    fn draw(&self, frame: &FrameNodes<'_, '_>, into: Option<&wgpu::TextureView>) -> Result<(), String> {
+        let effects = self.effect_draws(frame.layers, frame.view, frame.now);
+        let [r, g, b] = self.background.map(f64::from);
+        let own = OwnDraws {
+            engine: self,
+            view: frame.view,
+            worlds: frame.worlds,
+        };
+
+        self.map_view
+            .renderer
+            .borrow_mut()
+            .draw_with(
+                &self.wgpu,
+                (frame.nodes, &effects),
+                [r, g, b, 1.0],
+                into.map_or(Output::Target, Output::View),
+                &own,
+            )
+            .map(|_| ())
+    }
+
+    fn view_drawn(&mut self, _view: &View) {
+        // The images copied into textures while the frame was prepared: its commands read them, now sent
         for image in self.copied_images.drain(..) {
             DecodedImage::close(&image);
         }
-        // The next probe the camera or the page asked for, drawn after the frame. A pipeline wgpu does not make is the
-        // engine's own fault: its errors on the device are reported by wgpu
-        if let Err(error) = self.map_view.run_probe(&self.wgpu, now) {
-            panic!("a probe's depth: {error}");
-        }
-        self.map_view.frame_drawn();
+    }
+}
 
-        loading || tiles_waiting || models_loading
+#[wasm_bindgen]
+impl Engine {
+    /// Draws a frame: the backdrop, the ground; returns true while tiles are still loading (a new frame will be asked
+    /// through `redraw`)
+    pub fn render(&mut self) -> bool {
+        self.advance_flows(isard_system::platform::now());
+
+        // A target or a pipeline wgpu does not make is the engine's own fault: its errors on the device are reported
+        // by wgpu
+        let next = isard_graphic_engine::renderer::frame::frame(&mut ViewFrame(self), None)
+            .unwrap_or_else(|e| unreachable!("wgpu reports its errors itself: {e}"));
+
+        Engine::wake_at(self, next.wake_at);
+        next.again
     }
 }
 
@@ -291,102 +238,6 @@ impl Engine {
             }
             redraw();
         });
-    }
-
-    /// The objects the layers gave back freed, as no list names them once the layers make their lists again: after
-    /// the page's draw (the renderer's purge, `FrameSource::purge`), before an immersive session's eyes
-    pub(super) fn release_freed(&self) {
-        isard_rhi::memory::Gpu::release(&*self.shared.memory);
-    }
-
-    /// Updates the map for the frame seen from `view` at `now` (ms), the camera `moving` or not, its labels placed as
-    /// `placing` says (`MapView::update`); the layers the engine draws itself prepared with what wgpu gives them
-    /// (`OwnPreparation`)
-    fn update_map(&mut self, view: &View, (now, moving): (f64, bool), placing: Placing) -> Updated {
-        // The GPU's memory kept apart from the engine, which changes while its map updates
-        let shared = self.shared.clone();
-        let observed = self
-            .map_view
-            .observed_relief(view, self.projector_observers().map(Reach::from));
-        let frame = HostFrame {
-            view,
-            now,
-            moving,
-            pixel_ratio: self.pixel_ratio,
-            canvas: self.wgpu.device.size(),
-            effect_ids: self.effects.wants_ids(),
-            float_targets: shared.float_targets,
-            placing,
-            redraw: &self.redraw,
-        };
-        let mut own = OwnPreparation {
-            wgpu: &self.wgpu,
-            view_layout: &self.view_binding.layout,
-            raster_pass: &self.raster_pass,
-            shared: &shared,
-            #[cfg(target_arch = "wasm32")]
-            scene_depth: self.scene_depth.as_ref(),
-        };
-
-        self.map_view.update(&*shared.memory, &frame, observed, &mut own)
-    }
-
-    /// Asks one more frame when relief came in during this one: the camera followed the relief before this frame's
-    /// uploads, else that frame would stay, drawn from the former altitude. By the relief's generation, not by the
-    /// altitude under the center: a settle moves the center (`Camera::settle_elevation`), the ground there differs on
-    /// a slope, and a frame asked on that difference asked the next forever
-    fn redraw_if_relief_arrived(&self) {
-        if self
-            .map_view
-            .layered
-            .map
-            .terrain
-            .as_ref()
-            .is_some_and(|(source, _)| self.map_view.layered.map.nav.relief_changed(source.generation()))
-        {
-            (self.redraw)();
-        }
-    }
-
-    /// Draws the frame with the renderer (`Renderer::draw`): its scene walked from its graph
-    /// (`isard_graphic_engine::renderer::frame::walk`) after the raster layers' slots, which its passes read, into
-    /// `into` or the canvas, then the page's effects over it. The pass's samples and depth are not kept past it
-    /// (`isard_rhi::wgpu::frame`). The layers the page draws itself are drawn by it before the frame's pass, once what
-    /// they read is sent (the scene's depth), then laid over the frame at their places (`OwnDraws`).
-    /// `now`: the frame's time (ms), as the effects read it
-    fn draw_frame(&self, view: &View, steps: &[Step], now: f64, into: Option<&wgpu::TextureView>) {
-        use isard_graphic_engine::renderer::draw::Passes;
-
-        // A layer the engine draws itself through wgpu (`OwnLayer`) is a host's part in the frame's pass
-        // (`OwnDraws`), nothing of it in the depths; one the page picks is also in the features' ids while an effect
-        // reads them
-        let over_frame = Passes::NONE.with(Pass::Color);
-        let with_ids = self.effects.wants_ids();
-        let projecting = self.projector_observers().next().is_some();
-        let parts = self.map_view.frame_parts(steps, view, projecting, |layer| {
-            own(layer)?;
-
-            Some(if with_ids && layer.has_ids() {
-                over_frame.with(Pass::Pick)
-            } else {
-                over_frame
-            })
-        });
-        let images = self.scene_images(parts.observed_relief.as_ref());
-        let scene = self.map_view.scene(&parts, (view, self.pixel_ratio), images);
-        let effects = self.effect_draws(&scene.layers, view, now);
-        let maskings = self.map_view.layered.maskings();
-        let mut nodes = page_nodes(&maskings, view);
-
-        nodes.extend(isard_graphic_engine::renderer::frame::walk(
-            &scene,
-            &self.map_view.targets,
-        ));
-
-        // A pipeline wgpu does not make is the engine's own fault: its errors on the device are reported by wgpu
-        if let Err(error) = self.draw_nodes((&nodes, &effects), (view, &parts.worlds, &scene.clip), into) {
-            panic!("a node of the frame: {error}");
-        }
     }
 
     /// The page's effects drawn this frame, their uniforms written for `view` at `now` (ms); with one reading the
@@ -439,71 +290,6 @@ impl Engine {
         );
 
         self.effects.draws(read)
-    }
-
-    /// Draws `nodes` then `effects` with the renderer into `into` or the canvas, after the layers' dispatches (the
-    /// splats' sort and projection, which their drawing off the frame reads). With a layer the page draws itself, what
-    /// it reads (the scene's depth it tests against) is sent first, the nodes before the graph's `Id::PageLayers`;
-    /// the page then draws its layers and submits its own work, and the rest of the frame follows. Nothing is drawn
-    /// while the canvas is hidden
-    ///
-    /// # Errors
-    ///
-    /// A module, a pipeline or a kernel wgpu does not make
-    fn draw_nodes(
-        &self,
-        (nodes, effects): (
-            &[Drawn<'_, View>],
-            &[isard_graphic_engine::renderer::effects::EffectDraw<'_>],
-        ),
-        (view, worlds, clip): (&View, &[View], &isard_graphic_engine::renderer::view::Clip),
-        into: Option<&wgpu::TextureView>,
-    ) -> Result<(), String> {
-        let mut renderer = self.map_view.renderer.borrow_mut();
-        let dispatches = self.map_view.layered.dispatches();
-
-        renderer.dispatch(&self.wgpu, (view, clip), &dispatches)?;
-
-        let page_draws = self
-            .map_view
-            .layered
-            .map
-            .layers
-            .iter()
-            .any(|(_, slot)| slot.draws_page());
-        let sent = if page_draws {
-            let after_page = node_name(Id::DepthCopy);
-            let at = nodes
-                .iter()
-                .position(|node| node.target.is_none() || node.parts.iter().any(|part| Some(part.node) == after_page))
-                .unwrap_or(nodes.len());
-
-            renderer.draw_off_frame(&self.wgpu, &nodes[..at])?;
-            for (_, layer) in &self.map_view.layered.map.layers {
-                if let Some(own) = own(&**layer) {
-                    own.draw_page((&self.wgpu.device.device, &self.wgpu.device.queue), view);
-                }
-            }
-            at
-        } else {
-            0
-        };
-        let [r, g, b] = self.background.map(f64::from);
-        let own = OwnDraws {
-            engine: self,
-            view,
-            worlds,
-        };
-
-        renderer
-            .draw_with(
-                &self.wgpu,
-                (&nodes[sent..], effects),
-                [r, g, b, 1.0],
-                into.map_or(Output::Target, Output::View),
-                &own,
-            )
-            .map(|_| ())
     }
 
     /// The group of the view (0) whose uniforms are `uniforms`, for a layer the engine draws through wgpu itself
@@ -586,36 +372,11 @@ impl Engine {
             }
         }
     }
-
-    /// The frame graph's targets at the canvas's `size` (`isard_graphic_engine::renderer::frame::Targets`): the sun's map with a sun, the
-    /// camera's depth when `camera` (its readers: the shadows, the layers hidden behind the buildings, the analyses),
-    /// the features' ids while an effect reads them
-    fn prepare_targets(&mut self, size: (u32, u32), (camera, ground): (bool, bool)) {
-        self.map_view
-            .targets
-            .prepare(
-                &*self.shared.memory,
-                size,
-                (self.map_view.shadows.is_some(), camera, self.effects.wants_ids()),
-            )
-            .and_then(|()| self.map_view.targets.prepare_ground(&*self.shared.memory, size, ground))
-            .unwrap_or_else(|e| unreachable!("the frame's targets within the device's textures: {e}"));
-        self.scene_depth = self
-            .map_view
-            .targets
-            .camera()
-            .map(|images| scene::SceneDepth::of(&self.shared.memory, images));
-        self.ground_depth = self
-            .map_view
-            .targets
-            .ground()
-            .map(|images| scene::SceneDepth::of(&self.shared.memory, images));
-    }
 }
 
 /// What wgpu gives a layer the engine draws itself to prepare a frame (`OwnLayer::prepare`), beside what the map's
 /// update hands over: the engine's port to its map's update (`isard_layers::layered_map::view::OwnLayers`)
-struct OwnPreparation<'a> {
+pub struct OwnPreparation<'a> {
     wgpu: &'a isard_rhi::wgpu::frame::Wgpu,
     /// The layout of the view's group (0)
     view_layout: &'a wgpu::BindGroupLayout,
@@ -645,12 +406,4 @@ impl OwnLayers<crate::host::Platform> for OwnPreparation<'_> {
             scene_depth: self.scene_depth.map(|depth| &depth.color),
         }))
     }
-}
-
-/// The name of the frame graph's node `id` (`isard_graphic_engine::renderer::graph::FRAME`), as its parts carry it
-fn node_name(id: Id) -> Option<&'static str> {
-    isard_graphic_engine::renderer::graph::FRAME
-        .iter()
-        .find(|node| node.id == id)
-        .map(|node| node.name)
 }
