@@ -8,7 +8,6 @@ use isard_layers::labels::features::{Labelling, label_features};
 use isard_layers::labels::glyphs;
 use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::maplibre_style::json::Json;
-use isard_layers::maplibre_style::sprites::Sheet;
 use wasm_bindgen::prelude::*;
 
 /// The symbol layers' calls from the page (`isard_layers::labels::layer::SymbolLayer`)
@@ -119,34 +118,7 @@ impl Engine {
         place.map_or_else(Box::default, |(x, y)| Box::from([x, y]))
     }
 
-    /// A sprite of a vector basemap's style, as the page fetched it: its id in the style (`default` for a style's only
-    /// sprite), its JSON `index` as text, and its sheet decoded to `width` × `height` RGBA pixels (not premultiplied).
-    /// Its images join the map's under `prefix` then their names in the style, each cut into the icon atlas the first
-    /// time a label or a pattern shows it (`Sprites::add`)
-    ///
-    /// # Errors
-    ///
-    /// Throws (to JavaScript) when `index` is not JSON
-    #[wasm_bindgen(js_name = addSprite)]
-    pub fn add_sprite(
-        &mut self,
-        prefix: &str,
-        id: &str,
-        index: &str,
-        width: u32,
-        height: u32,
-        rgba: Vec<u8>,
-    ) -> Result<(), JsError> {
-        let index =
-            Json::parse(index).map_err(|e| JsError::new(&format!("sprite {id}: JSON malformed at {}", e.at)))?;
-        let sheet = Sheet { width, height, rgba };
-
-        self.map_view.layered.sprites.add(prefix, id, &index, sheet);
-
-        Ok(())
-    }
-
-    /// Forgets the sprites' images added under `prefix` (their basemap removed)
+    /// Forgets the sprites' images added under `prefix` (`addSprites`; their basemap removed)
     #[wasm_bindgen(js_name = removeSprites)]
     pub fn remove_sprites(&mut self, prefix: &str) {
         self.map_view.layered.sprites.remove(prefix);

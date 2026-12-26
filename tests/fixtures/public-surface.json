@@ -2878,7 +2878,7 @@
         "lamps": "(options?: LampsOptions) => ModelLayer",
         "readonly ready": "Promise<LoadedStyle>",
         "remove": "() => void",
-        "static new": "new (map: GeoMap, options?: VectorTilesOptions, loadStyle?: (style: string | Style) => Promise<LoadedStyle>): VectorTiles",
+        "static new": "new (map: GeoMap, options?: VectorTilesOptions): VectorTiles",
         "trees": "(options?: TreesOptions) => ModelLayer",
         "vectorCompanions": "(layer: VectorLayerBase, options: VectorsOptions) => VectorLayerCompanions",
         "vectors": "(options?: VectorsOptions) => VectorLayer"

@@ -384,7 +384,7 @@ impl Engine {
 
     /// The labels of a vector tile layer (its style's, `setVectorTileLayer`'s `labels`) shown in symbol layer
     /// `symbols`: those of its tiles drawn, joined by the frame each time they change, their icons the images of the
-    /// sprites added under prefix `sprites` (`addSprite`)
+    /// sprites added under prefix `sprites` (`addSprites`)
     #[wasm_bindgen(js_name = setVectorTileLabels)]
     pub fn set_vector_tile_labels(&mut self, id: u32, symbols: u32, sprites: &str) {
         self.map_view.layered.vector_tiles.set_labels(id, symbols, sprites);

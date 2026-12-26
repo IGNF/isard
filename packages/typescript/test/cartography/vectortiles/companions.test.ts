@@ -10,10 +10,15 @@ test("an operator isard does not know in a raster layer's opacity is warned abou
   const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
   const { map } = await create();
   const added = spyOn(map, 'addRaster');
-  const style = { version: 8, sources: {}, layers: [{ id: 'relief', type: 'raster', source: 'shade' }] };
-  const rasters = { shade: { tiles: 'https://t/{z}/{x}/{y}.png', maxzoom: 6, tileSize: 256 } };
-  const tiles = () =>
-    new VectorTiles(map, { style }, async () => ({ style, tiles: 'https://t/{z}/{x}/{y}.pbf', maxzoom: 14, rasters }));
+  const style = {
+    version: 8,
+    sources: {
+      planet: { type: 'vector', tiles: ['https://t/{z}/{x}/{y}.pbf'] },
+      shade: { type: 'raster', tiles: ['https://t/{z}/{x}/{y}.png'], maxzoom: 6, tileSize: 256 },
+    },
+    layers: [{ id: 'relief', type: 'raster', source: 'shade' }],
+  };
+  const tiles = () => new VectorTiles(map, { style });
 
   FakeStyleRasters.unsupportedOperators = ['raster-only-operator'];
   tiles().vectors();
@@ -24,6 +29,11 @@ test("an operator isard does not know in a raster layer's opacity is warned abou
 
   FakeStyleRasters.unsupportedOperators = [];
   warn.mockRestore();
-  expect(added.mock.calls[0]?.[0]).toMatchObject({ url: rasters.shade.tiles, size: 256, maxZoom: 6, opacity: 1 });
+  expect(added.mock.calls[0]?.[0]).toMatchObject({
+    url: 'https://t/{z}/{x}/{y}.png',
+    size: 256,
+    maxZoom: 6,
+    opacity: 1,
+  });
   expect(reports).toHaveLength(1);
 });

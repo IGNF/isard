@@ -2,7 +2,6 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import type { VectorLayer } from '../../src/cartography/vectors.api.ts';
 import { patternPlaces } from '../../src/cartography/vectortiles/companions.ts';
-import type { LoadedStyle } from '../../src/cartography/vectortiles/style.ts';
 import { VectorTiles } from '../../src/cartography/vectortiles.ts';
 import type { TaskPlace } from '../../src/decoding/task-pool.ts';
 import type { TaskAsked, TaskName, TaskResult, TileVectors } from '../../src/decoding/tasks.ts';
@@ -10,6 +9,7 @@ import type { GeoMap } from '../../src/map.ts';
 import type { Style } from '../../src/style/style.ts';
 import type { Engine, TaskHost } from '../../src/wasm/isard_webgpu.js';
 import { setGlobals } from '../shared/fakes.ts';
+import '../shared/loaded-engine.ts';
 import { inputTile, taskInput } from '../shared/vector-tile-task.ts';
 
 /** What the tests' pool was asked, as the messages of its one worker */
@@ -190,14 +190,7 @@ describe('vectors', () => {
         },
       ],
     };
-    // The style as the engine loads it (the SDK's tests have no engine): its source's tiles and deepest level
-    const loaded = async (): Promise<LoadedStyle> => ({
-      style,
-      tiles: 'https://t/{z}/{x}/{y}.pbf',
-      maxzoom: 14,
-      rasters: {},
-    });
-    const tiles = new VectorTiles(map as unknown as GeoMap, { style }, loaded);
+    const tiles = new VectorTiles(map as unknown as GeoMap, { style });
     const vector = tiles.vectors();
     // A task later, then the frame that uploads the tiles come in
     const flush = () => new Promise((r) => setTimeout(r, 0)).then(() => new Promise((r) => setTimeout(r, 0)));

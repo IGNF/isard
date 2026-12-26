@@ -13793,26 +13793,6 @@
       "api": {
         "function": true,
         "internal": true,
-        "module": "map"
-      },
-      "async": false,
-      "doc": "Whether a style layer of type `kind` is drawn as vectors (`vectors()`): a fill, a background, a line, a circle, a\nbuilding; not a symbol nor a raster",
-      "export": "isDrawnAsVectors",
-      "flags": [],
-      "kind": "function",
-      "name": "is_drawn_as_vectors",
-      "params": [
-        {
-          "name": "kind",
-          "type": "&str"
-        }
-      ],
-      "returns": "bool"
-    },
-    {
-      "api": {
-        "function": true,
-        "internal": true,
         "module": "geodesy"
       },
       "async": false,
@@ -15360,34 +15340,6 @@
         }
       ],
       "returns": "Vec<f64>"
-    },
-    {
-      "api": {
-        "function": true,
-        "internal": true,
-        "module": "map"
-      },
-      "async": false,
-      "doc": "The URL of a sprite's index or sheet: `json` or `png` after `url`, `@2x` before it for a high-density screen, before\nthe query of the URL if it has one",
-      "export": "spriteFile",
-      "flags": [],
-      "kind": "function",
-      "name": "sprite_file",
-      "params": [
-        {
-          "name": "url",
-          "type": "&str"
-        },
-        {
-          "name": "extension",
-          "type": "&str"
-        },
-        {
-          "name": "high_density",
-          "type": "bool"
-        }
-      ],
-      "returns": "String"
     },
     {
       "api": {
