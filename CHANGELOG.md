@@ -133,15 +133,39 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The vector tiles module is downloaded and compiled once, by the page, then given to its workers, instead of once by
+  each of them: the first tiles of a map come sooner on a slow network.
+- The map keeps a copy of what `setClipVolume` and `setViewshed` were given, as it does for `setSwipe`: an object or
+  a list the caller changes afterwards no longer changes what a new engine is given after a GPU loss.
+  `getClipVolume()` returns that copy, not the caller's object.
+
+- A uniform whose type cannot be told from its numbers is refused with the layer it was given to: "a ground layer's
+  uniform of 5 numbers needs its type", "a shader layer's uniform…" (a shader layer's said "a ground uniform").
 - MapLibre expressions in the styles the page evaluates itself (labels, volumes, roofs, military symbols) are evaluated
   in Rust (`isard_layers::feature_layers::values`), by the evaluator of the feature layers and of the vector tiles: they
   gain its operators (`slice`, `index-of`, `let`, the trigonometry…). An operator of MapLibre isard does not know, at
   the top of an expression too (`["distance", …]`), is warned about once and gives no value; a list headed by any other
   text is still a list. A label whose expression gives a number shows it, one whose expression gives nothing shows no
-  text (both threw). A property that is an object or a number that is not finite has no value; a label's runs
+  text (both threw). A property that is an object, a BigInt or a number that is not finite has no value; a label's runs
   (`[{ text, scale }]`) come from a property alone (`["get", "runs"]`) or a `literal`, no longer from inside another
   expression. The properties read cross to Rust a column each: as fast as the TypeScript evaluator or up to twice
   faster from a hundred features on, 0.1 to 1.6 µs more a call for a single feature.
+  What these styles give changes where the TypeScript evaluator was not MapLibre's:
+  - `<`, `<=`, `>` and `>=` between two types give no value, so a filter leaves the feature out:
+    `[">", ["get", "pop"], 1000]` no longer keeps `pop: "5000"`. Write `[">", ["to-number", ["get", "pop"]], 1000]`.
+  - `to-number` reads an empty text, null and a missing property as 0; it went on to its next argument. For a fallback
+    there, write `["match", ["to-string", ["get", "pop"]], "", 7, ["to-number", ["get", "pop"]]]`. A text that is no
+    number, without a fallback, gives no value; it gave 0.
+  - A missing property equals null: `["==", ["get", "pop"], null]` keeps the features without `pop`, as those where it
+    is null. Add `["has", "pop"]` to keep the latter only.
+  - `number`, `string` and `boolean` give no value when none of their arguments is of their type; they gave the last
+    one.
+  - `interpolate-hcl` and `interpolate-lab` interpolate in their color space, no longer in RGB, and `cubic-bezier`
+    follows its curve, no longer a straight line. Write `interpolate` and `["linear"]` for the values of before.
+  - Arithmetic counts a missing property as 0; it gave not a number. For no volume where its floor or ceiling is
+    missing, as before, write `["case", ["has", "top"], ["*", ["get", "top"], 0.3048], null]`.
+  - A volume whose floor or ceiling an expression reads from a property that is null is not made, as from one that is
+    missing; the null was 0. Write `["coalesce", ["get", "floor"], 0]` for one on the ground.
 
 - Natively, a camera flight's destination is loaded in advance as on the web: the raster layers and the relief keep
   its tiles, the 3D Tiles layers load its tiles while the camera flies there. The native app gave its layers no
@@ -1058,17 +1082,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   tile that fails is reported by the page (once), whatever the failure; a download in flight when the vector tiles
   module traps is left to end, its answer dropped, instead of being aborted. `decoder.worker.js` 19 → 25 KB gzip (the
   modules' glue moved from `basemap.worker.js`), `isard_vector_tiles_bg.wasm` 247 → 263 KB gzip.
-- The map keeps a copy of what `setClipVolume` and `setViewshed` were given, as it does for `setSwipe`: an object or
-  a list the caller changes afterwards no longer changes what a new engine is given after a GPU loss.
-  `getClipVolume()` returns that copy, not the caller's object.
-- A uniform whose type cannot be told from its numbers is refused with the layer it was given to: "a ground layer's
-  uniform of 5 numbers needs its type", "a shader layer's uniform…" (a shader layer's said "a ground uniform").
 - The other layers `isard-engine` held are their domain's: `isard_engine::models` is `isard_layers::city::models::layer`,
   `imagery` is `isard_layers::imagery::layer`, `symbols` is `isard_layers::labels::placing` (the map's symbol layers given
   as a list), `flows` is `isard_layers::fields::step`, `viewshed` is `isard_analysis::visibility::viewshed::drawn`,
   `sights` is `isard_analysis::visibility::sight::drawn` and `probe` is `isard_analysis::visibility::probe`.
-- The vector tiles module is downloaded and compiled once, by the page, then given to its workers, instead of once by
-  each of them: the first tiles of a map come sooner on a slow network.
 
 ### Added
 
@@ -1672,6 +1689,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- An error nobody caught in a decoding worker (a trap of one of its wasm modules after a download, while a tile is cut)
+  no longer leaves the worker running with that module in no known state: the worker is stopped, the tasks it was
+  running fail, and the next task sent there starts another in its place, given the layers' styles again. The engine
+  asks the failed tiles again. The elements of an IFC model whose file that worker kept are picked without their
+  properties until the model is loaded again.
+
 - The camera a map starts with is no longer a move: the first frame counted as one, so the vector tiles' requests
   waited the camera still (`MOVING_MS`, 100 ms) at the map's start, and for ever under a clock that does not go on (the visual
   tests' frozen cases: `models` drew no ground under its vector basemap).
@@ -1816,11 +1839,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - Two 3D Tiles layers on the same map draw again (the `swipe-mesh` example): the second one's tiles in the scene's depth
   needed the stencil the first had marked cleared, in a pass that could not clear it, and the engine stopped at the
   first frame showing both (`RuntimeError: unreachable`, then a black page).
-- An error nobody caught in a decoding worker (a trap of one of its wasm modules after a download, while a tile is cut)
-  no longer leaves the worker running with that module in no known state: the worker is stopped, the tasks it was
-  running fail, and the next task sent there starts another in its place, given the layers' styles again. The engine
-  asks the failed tiles again. The elements of an IFC model whose file that worker kept are picked without their
-  properties until the model is loaded again.
 - A 3D Tiles layer whose root tileset is not at its URL (404, 410, 204) says so in the console and asks for it again
   after a growing pause, as for any other failure; it stayed empty without a message. Gaussian splats of a tile that
   the GPU cannot hold are said in the console too.
