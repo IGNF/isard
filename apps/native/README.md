@@ -158,7 +158,9 @@ What the application downloads is kept in the platform's cache folder: `~/Librar
 follows the servers' HTTP headers, as a browser's cache does: past the lifetime its server gives it (an hour when the
 server gives none and no date), a tile is asked again, answered in a few bytes when it did not change. Offline, a map
 seen before is drawn from it. It holds 1 GB, past which the files used the longest ago are deleted; it may be deleted
-at any time, and holds no URL in clear. `--no-cache` asks the network for everything. The rules and their numbers:
+at any time, even while the application runs. The files are named by a hash of their URL, in a
+folder created for its user alone (on a Mac and Linux), but they hold what the servers sent: a style or a TileJSON may
+contain URLs with their key. `--no-cache` asks the network for everything. The rules and their numbers:
 `crates/systems/system/src/native/cache_rules.rs`.
 
 ## What it shows

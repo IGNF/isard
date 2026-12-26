@@ -19,6 +19,9 @@ type Asked = HashMap<String, String>;
 /// What the server answers: its status, its headers (a line each), its body
 type Said = (u16, &'static str, &'static str);
 
+/// In the place of an answer: the server takes the request and says nothing, its connection left open
+const SILENCE: Said = (0, "", "");
+
 /// A server on a free local port, which stops answering once its last answer is given
 struct Server {
     url: String,
@@ -34,6 +37,8 @@ impl Server {
         let received = asked.clone();
 
         std::thread::spawn(move || {
+            let mut silent = Vec::new();
+
             for ((status, headers, body), stream) in answers.iter().zip(listener.incoming()) {
                 let mut stream = stream.expect("a connection");
                 let request = BufReader::new(&stream)
@@ -47,6 +52,12 @@ impl Server {
                     .collect();
 
                 received.lock().expect("the requests").push(request);
+
+                if *status == SILENCE.0 {
+                    silent.push(stream);
+                    continue;
+                }
+
                 write!(
                     stream,
                     "HTTP/1.1 {status} Status\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -227,11 +238,112 @@ fn a_server_that_does_not_answer_or_fails_leaves_the_answer_kept_unless_it_forbi
     assert_eq!(body(&network, &strict.url), None);
 }
 
+/// A server that does not answer does not hold up a map whose tiles are kept: they are given after a second, then at
+/// once, and asked again meanwhile for a server that was only slow
+#[test]
+fn a_silent_server_does_not_hold_up_what_is_kept() {
+    let server = Server::new(&[
+        (200, "Cache-Control: max-age=0\r\n", "first"),
+        SILENCE,
+        (200, "Cache-Control: max-age=60\r\n", "second"),
+    ]);
+    let network = in_memory();
+
+    assert_eq!(body(&network, &server.url).as_deref(), Some("first"));
+
+    let start = Instant::now();
+
+    assert_eq!(body(&network, &server.url).as_deref(), Some("first"));
+    assert!(start.elapsed() < Duration::from_secs(10), "not the 30 s of a request");
+    wait_until(|| body(&network, &server.url).as_deref() == Some("second"));
+    assert_eq!(server.requests(), 3);
+}
+
+/// RFC 9110, 10.2.3 for `Retry-After`
+#[test]
+fn a_server_that_failed_is_left_alone_for_a_while() {
+    let cases: [&[Said]; 3] = [
+        // Asked before the answer is given, then while it is
+        &[
+            (200, "Cache-Control: max-age=0\r\n", "first"),
+            (500, "", ""),
+            (200, "", "second"),
+        ],
+        &[
+            (200, "Cache-Control: max-age=60\r\nAge: 90\r\n", "first"),
+            (503, "Retry-After: 60\r\n", ""),
+            (200, "", "second"),
+        ],
+        &[
+            (200, "Cache-Control: max-age=60\r\nAge: 90\r\n", "first"),
+            (429, "Retry-After: 60\r\n", ""),
+            (200, "", "second"),
+        ],
+    ];
+
+    for answers in cases {
+        let server = Server::new(answers);
+        let network = in_memory();
+
+        for _ in 0..2 {
+            assert_eq!(body(&network, &server.url).as_deref(), Some("first"));
+        }
+        wait_until(|| server.requests() == 2);
+
+        for _ in 0..50 {
+            assert_eq!(body(&network, &server.url).as_deref(), Some("first"), "{answers:?}");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(server.requests(), 2);
+    }
+}
+
+/// RFC 9111, 3 and 4.2.2: an answer reached through a redirect is given again for as long as both allow; a permanent
+/// redirect without a lifetime has one by the heuristic, a temporary one none
+#[test]
+fn an_answer_is_kept_no_longer_than_the_redirect_that_led_to_it() {
+    const FILE: Said = (
+        200,
+        "Cache-Control: max-age=31536000, immutable\r\nETag: \"1\"\r\n",
+        "file",
+    );
+    const SAME: Said = (304, "", "");
+    const UNDATED: Said = (302, "Location: /file\r\n", "elsewhere");
+    const NO_STORE: Said = (302, "Location: /file\r\nCache-Control: no-store\r\n", "");
+    const DATED: Said = (307, "Location: /file\r\nCache-Control: max-age=60\r\n", "");
+    const PERMANENT: Said = (301, "Location: /file\r\n", "");
+
+    let cases: [(&[Said], usize); 4] = [
+        (&[UNDATED, FILE, UNDATED, SAME], 4),
+        (&[NO_STORE, FILE, NO_STORE, SAME], 4),
+        (&[DATED, FILE], 2),
+        (&[PERMANENT, FILE], 2),
+    ];
+
+    for (answers, requests) in cases {
+        let server = Server::new(answers);
+        let network = in_memory();
+
+        for _ in 0..2 {
+            assert_eq!(body(&network, &server.url).as_deref(), Some("file"), "{answers:?}");
+        }
+        assert_eq!(server.requests(), requests, "{answers:?}");
+    }
+}
+
+#[test]
+fn redirects_without_end_are_no_answer() {
+    let server = Server::new(&[(302, "Location: /tile\r\n", ""); 20]);
+
+    assert_eq!(body(&in_memory(), &server.url), None);
+}
+
 /// A file no longer there, or no longer to be stored, is not given from the cache afterwards
 #[test]
 fn what_the_server_withdraws_leaves_the_cache() {
     for withdrawn in [
         &[(200, "Cache-Control: max-age=0\r\n", "first"), (404, "", "")][..],
+        &[(200, "Cache-Control: max-age=0\r\n", "first"), (204, "", "")],
         &[
             (200, "Cache-Control: max-age=0\r\n", "first"),
             (200, "Cache-Control: no-store\r\n", "second"),
@@ -308,6 +420,51 @@ fn a_range_of_a_file_that_changed_is_not_given() {
     assert_eq!(server.last_asked("if-none-match").as_deref(), Some("\"1\""));
     assert_eq!(range(0..6).as_deref(), Some("head 2"), "kept");
     assert_eq!(range(6..12), None, "of the earlier version, and the server is gone");
+}
+
+/// The body of a range of a file, when the server or the cache has it
+fn range_body(network: &Network, url: &str, range: std::ops::Range<u64>) -> Option<String> {
+    String::from_utf8(network.answer(url, Some(&range), false)?.body).ok()
+}
+
+#[test]
+fn a_range_of_a_file_that_changed_in_an_earlier_run_is_not_given() {
+    let folder = TestFolder::new("versions");
+    let server = Server::new(&[
+        (206, "Cache-Control: max-age=60\r\nETag: \"1\"\r\n", "head 1"),
+        (206, "Cache-Control: max-age=60\r\nETag: \"2\"\r\n", "node 2"),
+        (206, "Cache-Control: max-age=60\r\nETag: \"2\"\r\n", "head 2"),
+    ]);
+    let run = || Network::new("isard-test", Some(folder.0.clone()));
+    let first = run();
+
+    assert_eq!(range_body(&first, &server.url, 0..6).as_deref(), Some("head 1"));
+    assert_eq!(range_body(&first, &server.url, 6..12).as_deref(), Some("node 2"));
+
+    let second = run();
+
+    assert_eq!(range_body(&second, &server.url, 0..6).as_deref(), Some("head 2"));
+    assert_eq!(range_body(&second, &server.url, 6..12).as_deref(), Some("node 2"));
+    assert_eq!(server.requests(), 3);
+}
+
+/// The server went back to a file's earlier version: its range is confirmed, with the lifetime it had
+#[test]
+fn a_range_asked_again_for_its_version_keeps_its_lifetime() {
+    let server = Server::new(&[
+        (206, "Cache-Control: max-age=60\r\nETag: \"1\"\r\n", "head 1"),
+        (206, "Cache-Control: max-age=60\r\nETag: \"2\"\r\n", "node 2"),
+        (304, "", ""),
+    ]);
+    let network = in_memory();
+
+    assert_eq!(range_body(&network, &server.url, 0..6).as_deref(), Some("head 1"));
+    assert_eq!(range_body(&network, &server.url, 6..12).as_deref(), Some("node 2"));
+
+    for _ in 0..2 {
+        assert_eq!(range_body(&network, &server.url, 0..6).as_deref(), Some("head 1"));
+    }
+    assert_eq!(server.requests(), 3);
 }
 
 #[test]

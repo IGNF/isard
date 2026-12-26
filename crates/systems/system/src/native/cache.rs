@@ -4,12 +4,14 @@
 use super::{console, locked};
 use crate::fnv1a;
 use crate::ports::cache::Cache;
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::fs::{self, File};
+use std::fs::{self, DirBuilder, File};
+use std::hash::{BuildHasher, RandomState};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, SystemTime};
 
 /// How the name of an entry's file ends
@@ -18,13 +20,21 @@ const ENTRY_SUFFIX: &str = ".isard-entry";
 const PARTIAL_SUFFIX: &str = ".isard-partial";
 /// A partial file older than this was left by a process that stopped while writing it
 const ABANDONED: Duration = Duration::from_hours(1);
+/// A file dated further ahead than this was written before the clock was set back; closer, it was written since the
+/// time was read, or by another machine whose clock is a little ahead
+const CLOCK_GAP: Duration = Duration::from_mins(1);
 /// How long the uses of the entries are gathered before a thread notes them on their files: noted by the read itself,
 /// they make a hit twice as long (25 µs rather than 12)
 const NOTING_DELAY: Duration = Duration::from_secs(1);
 
 /// A cache in a folder, one file per entry, shared by several processes if need be. A file's name is a hash of its
-/// key, so no URL is written on disk. Its modification time stands for its last use, so that there is no index to keep
-/// in step with the files. Only files named as this cache names them are ever deleted
+/// key, so the URLs asked are not written on disk (an answer may hold others, as a style or a TileJSON does). Its
+/// modification time stands for its last use, so that there is no index to keep in step with the files. Only files
+/// named as this cache names them are ever deleted.
+///
+/// The key itself is not checked: two URLs of one hash, one chance in 10¹⁰ among 40,000 entries, would give each
+/// other's answers. Processes sharing the folder each count what they write alone, so that together they may pass the
+/// budget until one of them trims it
 pub struct DiskCache(Arc<Folder>);
 
 impl DiskCache {
@@ -34,7 +44,7 @@ impl DiskCache {
     pub fn new(folder: PathBuf, budget: u64) -> Self {
         let folder = Arc::new(Folder::new(folder, budget));
 
-        if let Err(error) = fs::create_dir_all(&folder.path) {
+        if let Err(error) = folder.create() {
             folder.report(&folder.path, &error);
         }
 
@@ -115,6 +125,16 @@ impl Folder {
         }
     }
 
+    /// Creates the folder, which its user alone can read: the answers may be of private services
+    fn create(&self) -> io::Result<()> {
+        let mut builder = DirBuilder::new();
+
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+
+        builder.recursive(true).create(&self.path)
+    }
+
     /// The file of the entry whose key hashes to `hash`
     fn entry(&self, hash: u64) -> PathBuf {
         self.path.join(format!("{hash:016x}{ENTRY_SUFFIX}"))
@@ -167,22 +187,33 @@ impl Folder {
     }
 
     /// Writes an entry whole or not at all: into a partial file, then renamed, so that no thread or process reads half
-    /// of it. Whether the folder is past its budget
+    /// of it. One larger than the budget is not kept, nor what it replaces. Whether the folder is past its budget
     fn write_entry(&self, hash: u64, entry: &[u8]) -> io::Result<bool> {
+        /// Tells this process's partial files from those of any other, whose id may be the same (in a container, or
+        /// on another machine sharing the folder)
+        static PROCESS: LazyLock<u64> = LazyLock::new(|| RandomState::new().hash_one(std::process::id()));
         /// Numbers the partial files of this process, whose caches may share a folder
         static NEXT_PARTIAL: AtomicU64 = AtomicU64::new(0);
 
         let size = entry.len() as u64;
 
         if size > self.budget {
+            self.delete(&self.entry(hash));
+
             return Ok(false);
         }
 
         let number = NEXT_PARTIAL.fetch_add(1, Ordering::Relaxed);
-        let partial = self
-            .path
-            .join(format!("{}-{number}{PARTIAL_SUFFIX}", std::process::id()));
-        let written = fs::write(&partial, entry).and_then(|()| fs::rename(&partial, self.entry(hash)));
+        let partial = self.path.join(format!("{:016x}-{number}{PARTIAL_SUFFIX}", *PROCESS));
+        let write = || fs::write(&partial, entry).and_then(|()| fs::rename(&partial, self.entry(hash)));
+        let written = write().or_else(|error| {
+            // The folder was deleted since: a cache may be, at any time
+            if error.kind() == ErrorKind::NotFound {
+                self.create().and_then(|()| write())
+            } else {
+                Err(error)
+            }
+        });
 
         if written.is_err() {
             self.delete(&partial);
@@ -233,7 +264,13 @@ impl Folder {
         let mut entries = Vec::new();
         let mut held = 0;
 
-        for file in fs::read_dir(&self.path)? {
+        let files = match fs::read_dir(&self.path) {
+            // Deleted while running: the next entry written makes it again
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+            files => files?,
+        };
+
+        for file in files {
             let file = file?;
             let name = file.file_name();
             let Some(name) = name.to_str() else { continue };
@@ -249,12 +286,12 @@ impl Folder {
                 continue;
             }
 
-            let last_use = metadata.modified()?;
+            let age = age(metadata.modified()?, now);
 
             if is_entry(name) {
                 held += metadata.len();
-                entries.push((last_use, metadata.len(), file.path()));
-            } else if now.duration_since(last_use).is_ok_and(|age| age > ABANDONED) {
+                entries.push((Reverse(age), metadata.len(), file.path()));
+            } else if age > ABANDONED {
                 self.delete(&file.path());
             }
         }
@@ -297,17 +334,31 @@ impl Folder {
     }
 }
 
-/// Whether a file's name is one this cache gives an entry: 16 hexadecimal digits, then its suffix
-fn is_entry(name: &str) -> bool {
-    name.strip_suffix(ENTRY_SUFFIX)
-        .is_some_and(|hash| hash.len() == 16 && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+/// The time since `last_use`. A date ahead of `now` says nothing of it: the longest, so that the file does not stay for
+/// ever
+fn age(last_use: SystemTime, now: SystemTime) -> Duration {
+    match now.duration_since(last_use) {
+        Ok(age) => age,
+        Err(ahead) if ahead.duration() > CLOCK_GAP => Duration::MAX,
+        Err(_) => Duration::ZERO,
+    }
 }
 
-/// Whether a file's name is one this cache gives a partial file: the process, a number, then its suffix
+/// Whether a file's name is one this cache gives an entry: a hash, then its suffix
+fn is_entry(name: &str) -> bool {
+    name.strip_suffix(ENTRY_SUFFIX).is_some_and(is_hash)
+}
+
+/// Whether a file's name is one this cache gives a partial file: its process's hash, a number, then its suffix
 fn is_partial(name: &str) -> bool {
     name.strip_suffix(PARTIAL_SUFFIX)
         .and_then(|stem| stem.split_once('-'))
-        .is_some_and(|(process, number)| process.parse::<u32>().is_ok() && number.parse::<u64>().is_ok())
+        .is_some_and(|(process, number)| is_hash(process) && number.parse::<u64>().is_ok())
+}
+
+/// Whether `text` is 64 bits as this cache writes them: 16 hexadecimal digits
+fn is_hash(text: &str) -> bool {
+    text.len() == 16 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// A cache in memory, gone with the process
@@ -378,6 +429,8 @@ impl Cache for MemoryCache {
 
     fn write(&self, key: &str, entry: &[u8]) {
         if entry.len() > self.budget {
+            self.remove(key);
+
             return;
         }
 
@@ -478,6 +531,7 @@ mod tests {
             "00F3A1B2C4D5E6F7.isard-entry",
             "notes.isard-entry",
             "notes-1.isard-partial",
+            "12-3.isard-partial",
             "photo.jpg",
         ];
 
@@ -487,8 +541,8 @@ mod tests {
         }
         fs::create_dir(test.0.join("0000000000000000.isard-entry")).expect("a foreign folder");
 
-        let abandoned = test.0.join("12-3.isard-partial");
-        let in_progress = test.0.join("12-4.isard-partial");
+        let abandoned = test.0.join("00000000000000ab-3.isard-partial");
+        let in_progress = test.0.join("00000000000000ab-4.isard-partial");
 
         fs::write(&abandoned, [0; 50]).expect("an abandoned file");
         age(&abandoned, 2);
@@ -499,9 +553,84 @@ mod tests {
         let mut left = foreign.map(str::to_owned).to_vec();
 
         left.push("0000000000000000.isard-entry".to_owned());
-        left.push("12-4.isard-partial".to_owned());
+        left.push("00000000000000ab-4.isard-partial".to_owned());
         left.sort();
         assert_eq!(test.names(), left);
+    }
+
+    #[test]
+    fn files_dated_in_the_future_go_first() {
+        let test = TestFolder::new("future");
+        let folder = Folder::new(test.0.clone(), 100);
+
+        // The clock was a thousand hours ahead, then corrected
+        for (hash, last_use) in [
+            (0, SystemTime::now() - Duration::from_hours(5)),
+            (1, SystemTime::now() + Duration::from_hours(1000)),
+            (2, SystemTime::now()),
+        ] {
+            folder.write_entry(hash, &[0; 40]).expect("written");
+            File::options()
+                .write(true)
+                .open(folder.entry(hash))
+                .and_then(|file| file.set_modified(last_use))
+                .expect("its last use set");
+        }
+
+        let partial = test.0.join(format!("{:016x}-0{PARTIAL_SUFFIX}", 12));
+
+        fs::write(&partial, [0; 50])
+            .and_then(|()| File::options().write(true).open(&partial))
+            .and_then(|file| file.set_modified(SystemTime::now() + Duration::from_hours(1000)))
+            .expect("an abandoned file");
+        folder.trim().expect("trimmed");
+
+        assert_eq!([0, 1, 2].map(|hash| folder.entry(hash).exists()), [true, false, true]);
+        assert!(!partial.exists());
+    }
+
+    #[test]
+    fn a_folder_deleted_while_running_is_made_again() {
+        let test = TestFolder::new("deleted");
+        let cache = DiskCache::new(test.0.clone(), 100);
+
+        cache.write("before", b"before");
+        fs::remove_dir_all(&test.0).expect("deleted");
+        assert_eq!(cache.read("before"), None);
+        cache.write("after", b"after");
+
+        assert_eq!(cache.read("after").as_deref(), Some(&b"after"[..]));
+        assert!(!cache.0.reported.load(Ordering::Relaxed));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_is_for_its_user_alone() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let test = TestFolder::new("mode");
+        let folder = test.0.join("cache");
+        let _cache = DiskCache::new(folder.clone(), 100);
+
+        assert_eq!(
+            fs::metadata(folder).expect("the folder").permissions().mode() & 0o777,
+            0o700
+        );
+    }
+
+    #[test]
+    fn an_entry_larger_than_the_budget_leaves_nothing_of_the_one_before() {
+        let test = TestFolder::new("larger");
+        let caches: [Box<dyn Cache>; 2] = [
+            Box::new(DiskCache::new(test.0.clone(), 10)),
+            Box::new(MemoryCache::new(10)),
+        ];
+
+        for cache in caches {
+            cache.write("tile", &[1; 4]);
+            cache.write("tile", &[2; 11]);
+            assert_eq!(cache.read("tile"), None);
+        }
     }
 
     #[test]

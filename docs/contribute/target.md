@@ -442,7 +442,8 @@ Whether it stores into SQLite or into files with an index is measured when it is
 
 **Exists** (`isard_system::native`, December 2026), in files, without an index: a file per entry, its body then what
 is known of it, so that a hit is one file read as before (0.3 µs more in 11 µs, for the time and the last use); a file's
-modification time stands for its last use, and the folder is listed only when what was written passes the budget.
+modification time stands for its last use, and the folder is listed only at the start and when what was written passes
+the budget, by a thread of its own.
 SQLite was not tried: it could only make that read longer, for one dependency more. `Cache` stores bytes by key; the
 rules of HTTP stay in the network (`native::cache_rules`), so that an application's own cache does not write them
 again. What the decision left open:
@@ -451,10 +452,14 @@ again. What the decision left open:
   an hour when there is no date either, as many tile servers answer.
 - A stale answer is given while it is asked again for as long again as it was fresh, a day at most, or for the server's
   `stale-while-revalidate`; never with `no-cache` or `must-revalidate`. Past that the server is asked first.
-- When the server does not answer or fails (5xx), the answer kept is given however old, unless `no-cache` or
-  `must-revalidate` forbids it: a map seen before is drawn offline.
+- When the server does not answer or fails (429, 5xx), the answer kept is given however old, unless `no-cache` or
+  `must-revalidate` forbids it: a map seen before is drawn offline. The server then has a second to begin its answer,
+  not 30; one that takes longer is asked again by a thread of its own. After a failure, what is kept of that server is
+  given without asking it for 10 s, or for its `Retry-After`.
+- An answer reached through redirects is kept no longer than they allow; a temporary one (302, 303, 307) without a
+  lifetime allows nothing, so that the server is asked each time, and answers 304.
 - A range kept from another version of its file than the one the server last named (`ETag`, else `Last-Modified`) is
-  asked again.
+  asked again, in a later run too: the version is noted in the cache.
 
 ## Decided 30 November 2026
 

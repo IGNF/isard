@@ -21,9 +21,9 @@ const STALE_MAX_SECS: u64 = 86400;
 /// The number of seconds that stands for one too large to be read (RFC 9111, 1.2.2)
 const LARGEST_SECS: u64 = 1 << 31;
 /// Ends the bytes of an entry: what does not end so was not written by this version, and is not read
-const MARK: &[u8; 8] = b"isard/1\n";
-/// The numbers of a record in an entry: its four values, then the lengths of its three texts, 8 bytes each
-const NUMBERS_BYTES: usize = 7 * 8;
+const MARK: &[u8; 8] = b"isard/2\n";
+/// The numbers of a record in an entry: its four values, then the lengths of its four texts, 8 bytes each
+const NUMBERS_BYTES: usize = 8 * 8;
 
 /// What may be done with an answer that was kept
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,6 +47,8 @@ pub struct Record {
     pub stale_secs: u64,
     /// Never given past its lifetime without its server's word, even when the server does not answer
     pub must_revalidate: bool,
+    /// Its `Cache-Control`, which stands when the server confirms it without repeating it
+    pub cache_control: Option<String>,
     /// The version of the file, as its server names it
     pub etag: Option<String>,
     /// When the file last changed, as its server dates it
@@ -66,7 +68,8 @@ impl Record {
         now: u64,
         confirmed: Option<&Self>,
     ) -> Option<Self> {
-        let directives = Directives::read(headers);
+        let cache_control = whole_list(headers, &CACHE_CONTROL).or_else(|| confirmed?.cache_control.clone());
+        let directives = Directives::read(cache_control.as_deref().unwrap_or_default());
         let varies_with = |name: &str| list(headers, &VARY).any(|header| header.eq_ignore_ascii_case(name));
 
         if directives.has("no-store") || varies_with("*") {
@@ -78,28 +81,15 @@ impl Record {
         let user_agent = if varies_with("user-agent") {
             Some(user_agent.to_owned())
         } else {
-            confirmed.and_then(|record| record.user_agent.clone())
+            confirmed
+                .filter(|_| !headers.contains_key(VARY))
+                .and_then(|record| record.user_agent.clone())
         };
 
         // The answer's age (RFC 9111, 4.2.3): what the caches on its way say, or the time since its server dated it
         let date = text(headers, &DATE).and_then(|date| seconds_of_date(&date));
         let age_header = text(headers, &AGE).map_or(0, |age| seconds(&age));
         let age = (age_header + now.saturating_sub(asked_at)).max(now.saturating_sub(date.unwrap_or(now)));
-        let confirmed_at = now.saturating_sub(age);
-
-        let says_a_lifetime = headers.contains_key(CACHE_CONTROL) || headers.contains_key(EXPIRES);
-
-        if let Some(confirmed) = confirmed
-            && !says_a_lifetime
-        {
-            return Some(Self {
-                confirmed_at,
-                etag,
-                last_modified,
-                user_agent,
-                ..*confirmed
-            });
-        }
 
         let must_revalidate = directives.has("no-cache") || directives.has("must-revalidate");
         let lifetime_secs = if directives.has("no-cache") {
@@ -109,6 +99,10 @@ impl Record {
         } else if let Some(expires) = text(headers, &EXPIRES) {
             // A date that cannot be read, as the `0` many servers send, is in the past
             seconds_of_date(&expires).map_or(0, |expires| expires.saturating_sub(date.unwrap_or(now)))
+        } else if let Some(confirmed) = confirmed
+            && !headers.contains_key(CACHE_CONTROL)
+        {
+            confirmed.lifetime_secs
         } else {
             guessed_lifetime(last_modified.as_deref(), date.unwrap_or(now))
         };
@@ -121,14 +115,31 @@ impl Record {
         };
 
         Some(Self {
-            confirmed_at,
+            confirmed_at: now.saturating_sub(age),
             lifetime_secs,
             stale_secs,
             must_revalidate,
+            cache_control,
             etag,
             last_modified,
             user_agent,
         })
+    }
+
+    /// Shortens the record of an answer reached through `redirects` to what they allow
+    pub fn limited_to(mut self, redirects: Redirects) -> Self {
+        let left = redirects.fresh_until.saturating_sub(self.confirmed_at);
+
+        if left < self.lifetime_secs {
+            self.lifetime_secs = left;
+            self.stale_secs = self.stale_secs.min(left);
+        }
+        if redirects.must_revalidate {
+            self.stale_secs = 0;
+            self.must_revalidate = true;
+        }
+
+        self
     }
 
     /// What may be done with the answer at `now` (seconds since 1970). One dated after `now`, by a clock since set
@@ -149,8 +160,8 @@ impl Record {
     /// Makes the bytes of an entry from its answer's body: the body, the record's texts, its numbers, the mark. The
     /// record is last so that taking it off a body does not move the body
     pub fn append_to(&self, entry: &mut Vec<u8>) {
-        let texts = [&self.etag, &self.last_modified, &self.user_agent].map(|text| text.as_deref().unwrap_or_default());
-        let [etag, last_modified, user_agent] = texts.map(|text| text.len() as u64);
+        let texts = [&self.cache_control, &self.etag, &self.last_modified, &self.user_agent]
+            .map(|text| text.as_deref().unwrap_or_default());
 
         for text in texts {
             entry.extend_from_slice(text.as_bytes());
@@ -160,10 +171,10 @@ impl Record {
             self.lifetime_secs,
             self.stale_secs,
             u64::from(self.must_revalidate),
-            etag,
-            last_modified,
-            user_agent,
-        ] {
+        ]
+        .into_iter()
+        .chain(texts.map(|text| text.len() as u64))
+        {
             entry.extend_from_slice(&number.to_le_bytes());
         }
         entry.extend_from_slice(MARK);
@@ -173,14 +184,16 @@ impl Record {
     pub fn take_from(entry: &mut Vec<u8>) -> Option<Self> {
         let (rest, numbers) = entry.strip_suffix(MARK)?.split_last_chunk::<NUMBERS_BYTES>()?;
         let number = |n: usize| numbers.as_chunks::<8>().0.get(n).copied().map(u64::from_le_bytes);
-        let (rest, user_agent) = take_text(rest, number(6)?)?;
-        let (rest, last_modified) = take_text(rest, number(5)?)?;
-        let (body, etag) = take_text(rest, number(4)?)?;
+        let (rest, user_agent) = take_text(rest, number(7)?)?;
+        let (rest, last_modified) = take_text(rest, number(6)?)?;
+        let (rest, etag) = take_text(rest, number(5)?)?;
+        let (body, cache_control) = take_text(rest, number(4)?)?;
         let record = Self {
             confirmed_at: number(0)?,
             lifetime_secs: number(1)?,
             stale_secs: number(2)?,
             must_revalidate: number(3)? != 0,
+            cache_control,
             etag,
             last_modified,
             user_agent,
@@ -190,6 +203,47 @@ impl Record {
         entry.truncate(body_bytes);
 
         Some(record)
+    }
+}
+
+/// What the redirects followed to an answer allow: it is kept under the URL first asked, which may lead elsewhere since
+#[derive(Clone, Copy, Debug)]
+pub struct Redirects {
+    /// When the first of them must be asked again, in seconds since 1970
+    fresh_until: u64,
+    /// One of them is never followed again without its server's word
+    must_revalidate: bool,
+}
+
+impl Redirects {
+    /// None followed
+    pub const NONE: Self = Self {
+        fresh_until: u64::MAX,
+        must_revalidate: false,
+    };
+
+    /// With one more, of status `status`. A temporary one (302, 303, 307) without a lifetime gets none by the
+    /// heuristic (RFC 9110, 15.1)
+    pub fn with(self, status: u16, headers: &HeaderMap, asked_at: u64, now: u64) -> Self {
+        let Some(record) = Record::new(headers, "", asked_at, now, None) else {
+            return Self {
+                fresh_until: 0,
+                must_revalidate: true,
+            };
+        };
+        let has_lifetime = matches!(status, 301 | 308)
+            || headers.contains_key(EXPIRES)
+            || Directives::read(record.cache_control.as_deref().unwrap_or_default()).has("max-age");
+        let fresh_until = if has_lifetime {
+            record.confirmed_at + record.lifetime_secs
+        } else {
+            0
+        };
+
+        Self {
+            fresh_until: self.fresh_until.min(fresh_until),
+            must_revalidate: self.must_revalidate || record.must_revalidate,
+        }
     }
 }
 
@@ -215,9 +269,11 @@ fn guessed_lifetime(last_modified: Option<&str>, date: u64) -> u64 {
 struct Directives<'a>(Vec<(&'a str, &'a str)>);
 
 impl<'a> Directives<'a> {
-    fn read(headers: &'a HeaderMap) -> Self {
+    fn read(cache_control: &'a str) -> Self {
         Self(
-            list(headers, &CACHE_CONTROL)
+            cache_control
+                .split(',')
+                .map(str::trim)
                 .map(|directive| directive.split_once('=').unwrap_or((directive, "")))
                 .collect(),
         )
@@ -249,6 +305,13 @@ fn list<'a>(headers: &'a HeaderMap, name: &HeaderName) -> impl Iterator<Item = &
         .map(str::trim)
 }
 
+/// A header that is a list, its repetitions joined; None when it is not there
+fn whole_list(headers: &HeaderMap, name: &HeaderName) -> Option<String> {
+    headers
+        .contains_key(name)
+        .then(|| list(headers, name).collect::<Vec<_>>().join(", "))
+}
+
 /// A header's value, when it is text
 fn text(headers: &HeaderMap, name: &HeaderName) -> Option<String> {
     headers.get(name)?.to_str().ok().map(str::to_owned)
@@ -266,7 +329,8 @@ fn seconds(value: &str) -> u64 {
 }
 
 /// The seconds since 1970 of an HTTP date in any of its three formats (RFC 9110, 5.6.7): `Sun, 06 Nov 1994 08:49:37
-/// GMT`, and the obsolete `Sunday, 06-Nov-94 08:49:37 GMT` and `Sun Nov  6 08:49:37 1994`. None before 1970
+/// GMT`, and the obsolete `Sunday, 06-Nov-94 08:49:37 GMT` and `Sun Nov  6 08:49:37 1994`. None before 1970.
+/// The count of the days is also in `isard_map::time::dates`, which this crate, below it, cannot depend on
 fn seconds_of_date(date: &str) -> Option<u64> {
     /// Days from 1 March of the year 0 to 1 January 1970
     const DAYS_TO_1970: u64 = 719_468;
@@ -449,6 +513,53 @@ mod tests {
         assert_eq!((longer.lifetime_secs, longer.etag.as_deref()), (90, Some("\"2\"")));
         assert!(!longer.must_revalidate);
         assert_eq!(renewed(&[("cache-control", "no-store")]), None);
+    }
+
+    #[test]
+    fn a_304_updates_each_header_apart() {
+        // RFC 9111, 3.2: a new `Expires` leaves `Cache-Control` as it was
+        let renewed = |cache_control| {
+            let kept = record(&[
+                ("cache-control", cache_control),
+                ("expires", "Sun, 06 Nov 1994 08:50:37 GMT"),
+            ])
+            .expect("kept");
+            let expires = headers(&[("expires", "Sun, 06 Nov 1994 08:51:17 GMT")]);
+            let renewed = Record::new(&expires, "", NOW, NOW, Some(&kept)).expect("kept");
+
+            (renewed.lifetime_secs, renewed.stale_secs, renewed.must_revalidate)
+        };
+
+        assert_eq!(renewed("must-revalidate"), (100, 0, true));
+        assert_eq!(renewed("no-cache"), (0, 0, true));
+        assert_eq!(renewed("max-age=10, stale-while-revalidate=5"), (10, 5, false));
+        assert_eq!(renewed("public"), (100, 100, false));
+    }
+
+    #[test]
+    fn an_answer_lives_no_longer_than_the_shortest_of_its_redirects() {
+        let limited = |redirects: &[(u16, &[(&'static str, &'static str)])]| {
+            let redirects = redirects.iter().fold(Redirects::NONE, |redirects, (status, lines)| {
+                redirects.with(*status, &headers(lines), NOW, NOW)
+            });
+            let record = record(&[("cache-control", "max-age=600")])
+                .expect("kept")
+                .limited_to(redirects);
+
+            (record.lifetime_secs, record.stale_secs, record.must_revalidate)
+        };
+
+        assert_eq!(limited(&[]), (600, 600, false));
+        assert_eq!(limited(&[(301, &[])]), (600, 600, false));
+        assert_eq!(limited(&[(302, &[])]), (0, 0, false));
+        assert_eq!(
+            limited(&[(301, &[]), (302, &[("cache-control", "max-age=60")])]),
+            (60, 60, false)
+        );
+        assert_eq!(
+            limited(&[(302, &[("cache-control", "no-store")]), (301, &[])]),
+            (0, 0, true)
+        );
     }
 
     #[test]

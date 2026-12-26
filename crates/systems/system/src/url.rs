@@ -3,26 +3,43 @@
 //! browser writes it (`component`, `form_value`), so that the requests are the SDK's byte for byte
 
 /// `uri` resolved against `base`, the URL of the document holding it: as it is when absolute (a scheme, or `data:`),
-/// against `base`'s origin when it starts with `/`, else against its directory; `base`'s query left out
+/// against `base`'s scheme when it starts with `//`, its origin when it starts with `/`, else against its directory; `base`'s query left out
 #[must_use]
 pub fn resolve(base: &str, uri: &str) -> String {
-    if uri.contains("://") || uri.starts_with("data:") {
+    if !uri.starts_with('/') && (uri.contains("://") || uri.starts_with("data:")) {
         return uri.to_owned();
     }
 
-    let path = base.split_once(['?', '#']).map_or(base, |(path, _)| path);
+    if uri.starts_with("//") {
+        let scheme = base.split_once("//").map_or("", |(scheme, _)| scheme);
 
-    if let Some(rest) = uri.strip_prefix('/') {
-        let origin_end = path
-            .find("://")
-            .map_or(0, |i| path[i + 3..].find('/').map_or(path.len(), |j| i + 3 + j));
-
-        return format!("{}/{rest}", &path[..origin_end]);
+        return format!("{scheme}{uri}");
     }
 
+    if uri.starts_with('/') {
+        return format!("{}{uri}", origin(base));
+    }
+
+    let path = without_query(base);
     let dir = &path[..path.rfind('/').map_or(0, |i| i + 1)];
 
     format!("{dir}{}", uri.replace('\\', "/"))
+}
+
+/// The scheme and the server of `url` (`https://host:8080`), empty when it names none
+#[must_use]
+pub fn origin(url: &str) -> &str {
+    let path = without_query(url);
+    let end = path
+        .find("://")
+        .map_or(0, |i| path[i + 3..].find('/').map_or(path.len(), |j| i + 3 + j));
+
+    &path[..end]
+}
+
+/// `url` without its query nor its fragment
+fn without_query(url: &str) -> &str {
+    url.split_once(['?', '#']).map_or(url, |(path, _)| path)
 }
 
 /// `resolve`, `base`'s query kept on a reference without its own: a signed document's (a tileset's key) signs what it
@@ -106,6 +123,11 @@ mod tests {
         assert_eq!(
             resolve("https://h.org/a/t.vpc?k=1", "x.copc.laz"),
             "https://h.org/a/x.copc.laz"
+        );
+        assert_eq!(resolve("https://h.org/a/t", "//o.org/x"), "https://o.org/x");
+        assert_eq!(
+            resolve("https://h.org/a/t", "/login?next=https://o.org"),
+            "https://h.org/login?next=https://o.org"
         );
     }
 

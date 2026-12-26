@@ -1,16 +1,17 @@
 //! The native ports: HTTPS on the calling thread (`ureq`: rustls, gzip, the proxy of `https_proxy`) with an HTTP cache
-//! as a browser has (`Network`; `cache_rules`: what is kept and for how long; `cache`: where, on disk or in memory),
-//! the thread's own sleep (`Thread`), and `block_on` to wait
-//! for a future on a thread; `local`: the tasks, the clock and the network of a thread that never waits (the
-//! application's); `console`: the standard error; `threads`: the `Tasks` port on native threads; `images`: the `ImageDecode` port on native
-//! threads; `video`: the `VideoDecode` port on the operating system's decoder. A request is made when its future is first polled, to its end: call it from a thread of its own, never the
-//! window's.
+//! as a browser has (`Network`; `cache_rules`: what is kept and for how long; `cache`: where, on disk or in memory;
+//! `revalidations`: the stale answers asked again), the thread's own sleep (`Thread`), and `block_on` to wait for a
+//! future on a thread; `local`: the tasks, the clock and the network of a thread that never waits (the application's);
+//! `console`: the standard error; `threads`: the `Tasks` port on native threads; `images`: the `ImageDecode` port on
+//! native threads; `video`: the `VideoDecode` port on the operating system's decoder. A request is made when its future
+//! is first polled, to its end: call it from a thread of its own, never the window's.
 
 pub mod cache;
 mod cache_rules;
 pub mod console;
 pub mod images;
 pub mod local;
+mod revalidations;
 pub mod threads;
 pub mod video;
 
@@ -18,10 +19,12 @@ use crate::fnv1a;
 use crate::ports::cache::Cache;
 use crate::ports::clock::Clock;
 use crate::ports::fetch::{Answer, Fetch, FetchError, Request, Timeout, has_body};
+use crate::url::{origin, resolve};
 use cache::{DiskCache, MemoryCache};
-use cache_rules::{Freshness, Record};
+use cache_rules::{Freshness, Record, Redirects};
+use revalidations::Revalidations;
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::HashMap;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
@@ -32,7 +35,23 @@ use ureq::http::HeaderMap;
 /// The largest body read (a tile is some kilobytes, a style or a TileJSON less)
 const BODY_LIMIT: u64 = 32 << 20;
 /// A request with no answer by then is a network error (a request's own `Timeout` set aside)
-const TIMEOUT: Duration = Duration::from_secs(30);
+const TIMEOUT: Timeout = Timeout {
+    answer: Duration::from_secs(30),
+    body: Duration::from_secs(30),
+};
+/// The same while an expired answer is held that may be given instead: short, the map waits for it; a server that is only
+/// slower is asked again by a thread that has the time
+const HELD_TIMEOUT: Timeout = Timeout {
+    answer: Duration::from_secs(1),
+    body: Duration::from_secs(5),
+};
+/// How long the answers held for a server that failed are given without asking it, unless its `Retry-After` says: a map
+/// of a hundred expired tiles waits `HELD_TIMEOUT` for the first ones, not for each
+const PAUSE: Duration = Duration::from_secs(10);
+/// The longest `Retry-After` followed
+const PAUSE_MAX: Duration = Duration::from_hours(1);
+/// Redirects followed for one request, as many as `ureq` follows by itself
+const REDIRECTS_MAX: usize = 10;
 /// Connections kept open per server: as many as the application's threads asking at once
 const IDLE_CONNECTIONS: usize = 24;
 /// The disk cache's budget unless the application chooses another: about 40,000 raster tiles of 25 kB, which its own
@@ -40,31 +59,29 @@ const IDLE_CONNECTIONS: usize = 24;
 const DISK_CACHE_MB: u64 = 1024;
 /// The memory cache's budget, for an application that gives no folder: about 2,500 raster tiles of 25 kB
 const MEMORY_CACHE_MB: usize = 64;
-/// Threads asking again for the stale answers already given: few, so that they leave the connections to the tiles
-/// the map waits for
-const REVALIDATION_THREADS: usize = 4;
+/// Bytes reserved after a body for its record, so that adding it does not move the body: its numbers (64) and its
+/// texts (a `Cache-Control`, an `ETag`, a date, some tens each)
+const RECORD_BYTES: usize = 256;
 
-/// The client: its connections and its cache
+/// The client: its connections and its cache, which its clones share
 #[derive(Clone)]
 pub struct Network {
+    client: Arc<Client>,
+    revalidations: Arc<Revalidations>,
+}
+
+/// What asks the servers and keeps their answers, for the calling threads and for those of `Revalidations`
+struct Client {
     agent: ureq::Agent,
     /// Says which application asks: the servers' answers may vary with it
-    user_agent: Arc<str>,
+    user_agent: Box<str>,
     /// None: every request goes to the network
     cache: Option<Arc<dyn Cache>>,
     /// The version (`Record::version`) of the files read by ranges, as their servers last named it, by the hash of
-    /// their URL: a range kept from another version is not mixed with the new ones
-    file_versions: Arc<Mutex<HashMap<u64, String>>>,
-    revalidations: Arc<Mutex<Revalidations>>,
-}
-
-/// The stale answers given that are to be asked again, and the threads asking
-#[derive(Default)]
-struct Revalidations {
-    waiting: VecDeque<(String, Option<Range<u64>>)>,
-    /// The keys of those waiting or being asked: an answer given many times is asked again once
-    keys: HashSet<String>,
-    threads: usize,
+    /// their URL: a range kept from another version is not mixed with the new ones. None for a file without versions
+    file_versions: Mutex<HashMap<u64, Option<String>>>,
+    /// The servers that failed (`url::origin`), and until when the answers held for them are given without asking
+    paused: Mutex<HashMap<String, Instant>>,
 }
 
 /// What is asked: a URL, or a range of its bytes
@@ -74,9 +91,13 @@ struct Get<'a> {
     range: Option<&'a Range<u64>>,
 }
 
-impl Get<'_> {
+impl<'a> Get<'a> {
+    fn new(url: &'a str, range: Option<&'a Range<u64>>) -> Self {
+        Self { url, range }
+    }
+
     /// Its key in the cache: a range is kept apart from the file and from the file's other ranges
-    fn key(&self) -> Cow<'_, str> {
+    fn key(&self) -> Cow<'a, str> {
         match self.range {
             Some(range) => Cow::Owned(format!("{}#bytes={}-{}", self.url, range.start, range.end)),
             None => Cow::Borrowed(self.url),
@@ -94,6 +115,34 @@ impl Get<'_> {
 struct Kept {
     body: Vec<u8>,
     record: Record,
+    /// A range of another version of its file than the one its server last named: never given without its server's word
+    of_another_version: bool,
+}
+
+impl Kept {
+    fn freshness(&self) -> Freshness {
+        if self.of_another_version {
+            Freshness::Expired
+        } else {
+            self.record.freshness(unix_seconds())
+        }
+    }
+
+    /// Whether it is given, once expired, for a server that does not answer or fails (RFC 9111, 4.2.4 and 4.3.3): a
+    /// map seen before is drawn offline
+    fn stands_for_a_failure(&self) -> bool {
+        !self.record.must_revalidate && !self.of_another_version
+    }
+}
+
+/// What a server answered, past its redirects
+struct Received {
+    status: u16,
+    headers: HeaderMap,
+    body: Vec<u8>,
+    /// When it was asked, in seconds since 1970
+    asked_at: u64,
+    redirects: Redirects,
 }
 
 impl Network {
@@ -113,19 +162,8 @@ impl Network {
     /// every request goes to the network
     #[must_use]
     pub fn with_cache(user_agent: &str, cache: Option<Arc<dyn Cache>>) -> Self {
-        let agent = ureq::Agent::config_builder()
-            .timeout_global(Some(TIMEOUT))
-            .http_status_as_error(false)
-            .max_idle_connections_per_host(IDLE_CONNECTIONS)
-            .user_agent(user_agent)
-            .build()
-            .new_agent();
-
         Self {
-            agent,
-            user_agent: user_agent.into(),
-            cache,
-            file_versions: Arc::default(),
+            client: Arc::new(Client::new(user_agent, cache)),
             revalidations: Arc::default(),
         }
     }
@@ -134,230 +172,45 @@ impl Network {
     /// takes it); `reload`: past the cache. None for no answer
     #[must_use]
     pub fn answer(&self, url: &str, range: Option<&Range<u64>>, reload: bool) -> Option<Answer> {
-        self.get(url, range, reload, None).ok()
+        self.get(Get::new(url, range), reload, TIMEOUT).ok()
     }
 
     /// The answer from the cache when it may be given, else from the server
-    fn get(
-        &self,
-        url: &str,
-        range: Option<&Range<u64>>,
-        reload: bool,
-        timeout: Option<Timeout>,
-    ) -> Result<Answer, ureq::Error> {
-        let get = Get { url, range };
-        let kept = if reload { None } else { self.kept(get) };
-
-        if let Some(kept) = kept {
-            match kept.record.freshness(unix_seconds()) {
-                Freshness::Fresh => Ok(Answer::new(get.kept_status(), kept.body)),
-                Freshness::StaleWhileRevalidate => {
-                    self.revalidate_later(get);
-
-                    Ok(Answer::new(get.kept_status(), kept.body))
-                }
-                Freshness::Expired => self.revalidate(get, kept, timeout),
-            }
-        } else {
-            self.ask(get, None, timeout)
-        }
-    }
-
-    /// The answer the cache holds, whether or not it may still be given
-    fn kept(&self, get: Get<'_>) -> Option<Kept> {
-        let mut body = self.cache.as_ref()?.read(&get.key())?;
-        let mut record = Record::take_from(&mut body)?;
-
-        // Given to another version of the application, and the server says it may differ
-        if record
-            .user_agent
-            .as_deref()
-            .is_some_and(|given_to| given_to != &*self.user_agent)
-        {
-            return None;
-        }
-
-        if get.range.is_some() && self.is_of_another_version(get.url, &record) {
-            record.lifetime_secs = 0;
-            record.stale_secs = 0;
-            record.must_revalidate = true;
-        }
-
-        Some(Kept { body, record })
-    }
-
-    /// Whether the server has since named another version of the file at `url` than the one of `record`
-    fn is_of_another_version(&self, url: &str, record: &Record) -> bool {
-        locked(&self.file_versions)
-            .get(&fnv1a(url.as_bytes()))
-            .is_some_and(|version| record.version() != Some(version))
-    }
-
-    /// Asks the server whether `kept` still stands. When the server does not answer, or fails (5xx), `kept` is given
-    /// even so, unless its server forbids it (RFC 9111, 4.2.4 and 4.3.3): a map seen before is drawn offline
-    fn revalidate(&self, get: Get<'_>, kept: Kept, timeout: Option<Timeout>) -> Result<Answer, ureq::Error> {
-        let answer = self.ask(get, Some(&kept), timeout);
-        let failed = answer.as_ref().map_or(true, |answer| answer.status >= 500);
-
-        if failed && !kept.record.must_revalidate {
-            return Ok(Answer::new(get.kept_status(), kept.body));
-        }
-
-        answer
-    }
-
-    /// Has a thread ask again for an answer given stale, unless one already does. The thread ends when none is left
-    fn revalidate_later(&self, get: Get<'_>) {
-        let mut revalidations = locked(&self.revalidations);
-
-        if !revalidations.keys.insert(get.key().into_owned()) {
-            return;
-        }
-
-        revalidations
-            .waiting
-            .push_back((get.url.to_owned(), get.range.cloned()));
-
-        if revalidations.threads == REVALIDATION_THREADS {
-            return;
-        }
-
-        revalidations.threads += 1;
-        drop(revalidations);
-
-        let network = self.clone();
-        let started = std::thread::Builder::new()
-            .name("isard revalidation".to_owned())
-            .spawn(move || network.revalidate_waiting());
-
-        if let Err(error) = started {
-            locked(&self.revalidations).threads -= 1;
-            console::warn(&format!("isard: no thread to ask again for stale answers: {error}"));
-        }
-    }
-
-    /// Asks again for the stale answers given, until none waits
-    fn revalidate_waiting(&self) {
-        loop {
-            let mut revalidations = locked(&self.revalidations);
-            let Some((url, range)) = revalidations.waiting.pop_front() else {
-                revalidations.threads -= 1;
-
-                return;
-            };
-
-            drop(revalidations);
-
-            let get = Get {
-                url: &url,
-                range: range.as_ref(),
-            };
-
-            if let Some(kept) = self.kept(get) {
-                // A failure leaves the entry as it is; once expired, it is asked again by whoever wants it, who gets
-                // the error
-                drop(self.ask(get, Some(&kept), None));
-            }
-
-            locked(&self.revalidations).keys.remove(&*get.key());
-        }
-    }
-
-    /// Asks the server, and keeps its answer when it may be; `kept`: what the cache holds, which the server may
-    /// confirm (304) rather than send again
-    fn ask(&self, get: Get<'_>, kept: Option<&Kept>, timeout: Option<Timeout>) -> Result<Answer, ureq::Error> {
-        let asked_at = unix_seconds();
-        let mut response = self.request(get, kept, timeout).call()?;
-        let status = response.status().as_u16();
-        let body = response.body_mut().with_config().limit(BODY_LIMIT).read_to_vec()?;
-        let headers = response.headers();
-
-        if status == 304
-            && let Some(kept) = kept
-        {
-            self.keep(get, headers, asked_at, &kept.body, Some(&kept.record));
-
-            return Ok(Answer::new(get.kept_status(), kept.body.clone()));
-        }
-
-        if status == get.kept_status() {
-            self.keep(get, headers, asked_at, &body, None);
-        } else if matches!(status, 404 | 410)
-            && let Some(cache) = &self.cache
-        {
-            // No longer there: neither is what was kept of it
-            cache.remove(&get.key());
-        }
-
-        let retry_after = headers
-            .get("retry-after")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.trim().parse().ok());
-
-        Ok(Answer {
-            status,
-            body,
-            retry_after,
-        })
-    }
-
-    /// The request of `get`, which the server may answer with 304 when it is about `kept`
-    fn request(
-        &self,
-        get: Get<'_>,
-        kept: Option<&Kept>,
-        timeout: Option<Timeout>,
-    ) -> ureq::RequestBuilder<ureq::typestate::WithoutBody> {
-        let mut request = self.agent.get(get.url);
-
-        if let Some(range) = get.range {
-            let last = range.end.saturating_sub(1);
-
-            request = request.header("Range", format!("bytes={}-{last}", range.start));
-        }
-        if let Some(etag) = kept.and_then(|kept| kept.record.etag.as_ref()) {
-            request = request.header("If-None-Match", etag);
-        }
-        if let Some(last_modified) = kept.and_then(|kept| kept.record.last_modified.as_ref()) {
-            request = request.header("If-Modified-Since", last_modified);
-        }
-
-        // Each step until the answer's head within `answer`, as a hung server is given up in the browser; the whole
-        // body within `body`
-        match timeout {
-            Some(Timeout { answer, body }) => request
-                .config()
-                .timeout_resolve(Some(answer))
-                .timeout_connect(Some(answer))
-                .timeout_send_request(Some(answer))
-                .timeout_recv_response(Some(answer))
-                .timeout_global(Some(body))
-                .build(),
-            None => request,
-        }
-    }
-
-    /// Keeps an answer just received, or renews the one it confirms, when its headers allow it; else lets go of what
-    /// the cache held in its place
-    fn keep(&self, get: Get<'_>, headers: &HeaderMap, asked_at: u64, body: &[u8], confirmed: Option<&Record>) {
-        let Some(cache) = &self.cache else { return };
-        let Some(record) = Record::new(headers, &self.user_agent, asked_at, unix_seconds(), confirmed) else {
-            cache.remove(&get.key());
-
-            return;
+    fn get(&self, get: Get<'_>, reload: bool, timeout: Timeout) -> Result<Answer, ureq::Error> {
+        let kept = if reload { None } else { self.client.kept(get) };
+        let Some(kept) = kept else {
+            return self.client.ask(get, None, timeout);
         };
 
-        if get.range.is_some()
-            && let Some(version) = record.version()
-        {
-            locked(&self.file_versions).insert(fnv1a(get.url.as_bytes()), version.to_owned());
+        match kept.freshness() {
+            Freshness::Fresh => {}
+            Freshness::StaleWhileRevalidate => {
+                if !self.client.is_paused(get.url) {
+                    self.revalidations.add(&self.client, get);
+                }
+            }
+            Freshness::Expired if !kept.stands_for_a_failure() => {
+                return self.client.ask(get, Some(&kept), timeout);
+            }
+            Freshness::Expired => {
+                if !self.client.is_paused(get.url) {
+                    let timeout = Timeout {
+                        answer: timeout.answer.min(HELD_TIMEOUT.answer),
+                        body: timeout.body.min(HELD_TIMEOUT.body),
+                    };
+                    let answer = self.client.ask(get, Some(&kept), timeout);
+
+                    if !has_failed(&answer) {
+                        return answer;
+                    }
+                    if matches!(answer, Err(ureq::Error::Timeout(_))) {
+                        self.revalidations.add(&self.client, get);
+                    }
+                }
+            }
         }
 
-        let mut entry = Vec::with_capacity(body.len() + 256);
-
-        entry.extend_from_slice(body);
-        record.append_to(&mut entry);
-        cache.write(&get.key(), &entry);
+        Ok(Answer::new(get.kept_status(), kept.body))
     }
 
     /// The body of a GET of `request.url` on this thread, as `Fetch` gives it
@@ -366,8 +219,9 @@ impl Network {
     ///
     /// An error status, no answer, past `request.timeout`
     pub fn get_blocking(&self, request: &Request) -> Result<Option<Vec<u8>>, FetchError> {
+        let get = Get::new(&request.url, request.range.as_ref());
         let answer = self
-            .get(&request.url, request.range.as_ref(), request.reload, request.timeout)
+            .get(get, request.reload, request.timeout.unwrap_or(TIMEOUT))
             .map_err(|error| match error {
                 ureq::Error::Timeout(_) => FetchError::TimedOut,
                 error => FetchError::Network(error.to_string()),
@@ -389,8 +243,250 @@ impl Fetch for Network {
     }
 }
 
-/// What `mutex` holds, never locked while a file is read or a server asked. A thread that panicked with it left it
-/// whole: each change under a lock is one insertion or removal
+impl Client {
+    fn new(user_agent: &str, cache: Option<Arc<dyn Cache>>) -> Self {
+        let agent = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            // Followed here (`receive`), which reads how long each stands
+            .max_redirects(0)
+            .max_idle_connections_per_host(IDLE_CONNECTIONS)
+            .user_agent(user_agent)
+            .build()
+            .new_agent();
+
+        Self {
+            agent,
+            user_agent: user_agent.into(),
+            cache,
+            file_versions: Mutex::default(),
+            paused: Mutex::default(),
+        }
+    }
+
+    /// The answer the cache holds, whether or not it may still be given
+    fn kept(&self, get: Get<'_>) -> Option<Kept> {
+        let cache = self.cache.as_deref()?;
+        let mut body = cache.read(&get.key())?;
+        let record = Record::take_from(&mut body)?;
+
+        // Given to another version of the application, and the server says it may differ
+        if record
+            .user_agent
+            .as_deref()
+            .is_some_and(|given_to| given_to != &*self.user_agent)
+        {
+            return None;
+        }
+
+        let of_another_version = get.range.is_some() && self.is_of_another_version(cache, get.url, &record);
+
+        Some(Kept {
+            body,
+            record,
+            of_another_version,
+        })
+    }
+
+    /// Whether the server last named another version of the file at `url` than the one of `record`, in this run or in an
+    /// earlier one, whose note is read from the cache once. Without a note, the first range read says the version
+    fn is_of_another_version(&self, cache: &dyn Cache, url: &str, record: &Record) -> bool {
+        let differs = |named: &Option<String>| named.is_some() && record.version() != named.as_deref();
+        let hash = fnv1a(url.as_bytes());
+
+        if let Some(named) = locked(&self.file_versions).get(&hash) {
+            return differs(named);
+        }
+
+        let noted = cache
+            .read(&version_key(url))
+            .and_then(|version| String::from_utf8(version).ok())
+            .or_else(|| record.version().map(str::to_owned));
+
+        differs(locked(&self.file_versions).entry(hash).or_insert(noted))
+    }
+
+    /// Whether the server of `url` failed a short time ago
+    fn is_paused(&self, url: &str) -> bool {
+        locked(&self.paused)
+            .get(origin(url))
+            .is_some_and(|until| Instant::now() < *until)
+    }
+
+    /// Asks the server, and keeps its answer when it may be; `kept`: what the cache holds, which the server may
+    /// confirm (304) rather than send again. A failure pauses the server
+    fn ask(&self, get: Get<'_>, kept: Option<&Kept>, timeout: Timeout) -> Result<Answer, ureq::Error> {
+        let answer = self
+            .receive(get, kept, timeout)
+            .map(|received| self.accept(get, kept, received));
+
+        if has_failed(&answer) {
+            let pause = answer
+                .as_ref()
+                .ok()
+                .and_then(|answer| Duration::try_from_secs_f64(answer.retry_after?).ok())
+                .map_or(PAUSE, |retry_after| retry_after.min(PAUSE_MAX));
+
+            locked(&self.paused).insert(origin(get.url).to_owned(), Instant::now() + pause);
+        }
+
+        answer
+    }
+
+    /// What the server answers, its redirects followed
+    fn receive(&self, get: Get<'_>, kept: Option<&Kept>, timeout: Timeout) -> Result<Received, ureq::Error> {
+        let start = Instant::now();
+        let mut url = Cow::Borrowed(get.url);
+        let mut redirects = Redirects::NONE;
+
+        for _ in 0..=REDIRECTS_MAX {
+            let asked_at = unix_seconds();
+            let timeout = Timeout {
+                body: timeout.body.saturating_sub(start.elapsed()),
+                ..timeout
+            };
+            let mut response = self.request(&url, get.range, kept, timeout).call()?;
+            let status = response.status().as_u16();
+            // A redirect's too, so that its connection serves again
+            let body = response.body_mut().with_config().limit(BODY_LIMIT).read_to_vec()?;
+            let headers = std::mem::take(response.headers_mut());
+            let location = headers.get("location").and_then(|location| location.to_str().ok());
+
+            if matches!(status, 301..=303 | 307 | 308)
+                && let Some(location) = location
+            {
+                redirects = redirects.with(status, &headers, asked_at, unix_seconds());
+                url = Cow::Owned(resolve(&url, location));
+                continue;
+            }
+
+            return Ok(Received {
+                status,
+                headers,
+                body,
+                asked_at,
+                redirects,
+            });
+        }
+
+        Err(ureq::Error::TooManyRedirects)
+    }
+
+    /// The answer to give for what was received, kept when it may be
+    fn accept(&self, get: Get<'_>, kept: Option<&Kept>, received: Received) -> Answer {
+        if received.status == 304
+            && let Some(kept) = kept
+        {
+            self.keep(get, &received, &kept.body, Some(&kept.record));
+
+            return Answer::new(get.kept_status(), kept.body.clone());
+        }
+
+        if received.status == get.kept_status() {
+            self.keep(get, &received, &received.body, None);
+        } else if matches!(received.status, 204 | 404 | 410)
+            && let Some(cache) = &self.cache
+        {
+            // Nothing there any more: neither is what was kept of it
+            cache.remove(&get.key());
+        }
+
+        let retry_after = received
+            .headers
+            .get("retry-after")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.trim().parse().ok());
+
+        Answer {
+            status: received.status,
+            body: received.body,
+            retry_after,
+        }
+    }
+
+    /// The request of `range` of `url`, which the server may answer with 304 when it is about `kept`
+    fn request(
+        &self,
+        url: &str,
+        range: Option<&Range<u64>>,
+        kept: Option<&Kept>,
+        timeout: Timeout,
+    ) -> ureq::RequestBuilder<ureq::typestate::WithoutBody> {
+        let mut request = self.agent.get(url);
+
+        if let Some(range) = range {
+            let last = range.end.saturating_sub(1);
+
+            request = request.header("Range", format!("bytes={}-{last}", range.start));
+        }
+        if let Some(etag) = kept.and_then(|kept| kept.record.etag.as_ref()) {
+            request = request.header("If-None-Match", etag);
+        }
+        if let Some(last_modified) = kept.and_then(|kept| kept.record.last_modified.as_ref()) {
+            request = request.header("If-Modified-Since", last_modified);
+        }
+
+        // Each step until the answer's head within `answer`, as a hung server is given up in the browser; the whole
+        // body within `body`
+        request
+            .config()
+            .timeout_resolve(Some(timeout.answer))
+            .timeout_connect(Some(timeout.answer))
+            .timeout_send_request(Some(timeout.answer))
+            .timeout_recv_response(Some(timeout.answer))
+            .timeout_global(Some(timeout.body))
+            .build()
+    }
+
+    /// Keeps an answer just received, or renews the one it confirms, when its headers allow it; else lets go of what
+    /// the cache held in its place
+    fn keep(&self, get: Get<'_>, received: &Received, body: &[u8], confirmed: Option<&Record>) {
+        let Some(cache) = &self.cache else { return };
+        let record = Record::new(
+            &received.headers,
+            &self.user_agent,
+            received.asked_at,
+            unix_seconds(),
+            confirmed,
+        );
+        let Some(record) = record.map(|record| record.limited_to(received.redirects)) else {
+            cache.remove(&get.key());
+
+            return;
+        };
+
+        if get.range.is_some()
+            && let Some(version) = record.version()
+        {
+            let named = Some(version.to_owned());
+            let before = locked(&self.file_versions).insert(fnv1a(get.url.as_bytes()), named.clone());
+
+            if before != Some(named) {
+                cache.write(&version_key(get.url), version.as_bytes());
+            }
+        }
+
+        let mut entry = Vec::with_capacity(body.len() + RECORD_BYTES);
+
+        entry.extend_from_slice(body);
+        record.append_to(&mut entry);
+        cache.write(&get.key(), &entry);
+    }
+}
+
+/// The key of the note, in the cache, of the version of the file at `url`
+fn version_key(url: &str) -> String {
+    format!("{url}#version")
+}
+
+/// Whether the server did not answer, or answered that it cannot for now (429, 5xx)
+fn has_failed(answer: &Result<Answer, ureq::Error>) -> bool {
+    answer
+        .as_ref()
+        .map_or(true, |answer| answer.status == 429 || answer.status >= 500)
+}
+
+/// What `mutex` holds, even after a thread panicked with it: these locks guard caches and queues, where the worst is an
+/// answer asked again. None is held while a file is read or a server asked
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
