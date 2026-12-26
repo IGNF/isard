@@ -1662,10 +1662,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
-- A trap of the vector tiles module after a tile's download (while the tile is cut) is recovered from in its worker:
-  its instance is made again and only the tasks it was running fail, asked again by the engine. Such a trap is an
-  exception nobody catches in the worker (`error`, not `unhandledrejection`, the one event the worker listened to), so
-  it reached the page as a failure of the worker, whose tiles in flight all failed.
+- An error nobody caught in a decoding worker (a trap of one of its wasm modules after a download, while a tile is cut)
+  no longer leaves the worker running with that module in no known state: the worker is stopped, the tasks it was
+  running fail, and the next task sent there starts another in its place, given the layers' styles again. The engine
+  asks the failed tiles again. The elements of an IFC model whose file that worker kept are picked without their
+  properties until the model is loaded again.
 
 - The camera a map starts with is no longer a move: the first frame counted as one, so the vector tiles' requests
   waited the camera still (`MOVING_MS`, 100 ms) at the map's start, and for ever under a clock that does not go on (the visual

@@ -109,7 +109,7 @@ export const handleMessage = (message: TaskRequest, reply: Reply): void => {
       if (message.task === 'vectors') setVectorStyle(message.key, message.version, message.state);
       if (message.task === 'place') setPlacingStyle(message.key, message.state);
       break;
-    case 'load':
+    case 'loadVectorTiles':
       // A failure is said by the module's loading itself, once, and fails the tasks that need it
       loadVectorTilesModule().catch(() => undefined);
       break;

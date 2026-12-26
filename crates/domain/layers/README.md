@@ -88,9 +88,6 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 | `fields::step` (feature `fields`) | the flow layers stepped each frame, whatever draws them: a street wind's square following the view, then the particles of every flow layer that plays |
 | `custom` | a layer an application draws with its own WGSL (`addShaderLayer`): placed at an anchor, its vertices in metres east, north and up there, drawn by `isard_graphic_engine::renderer::custom`; its public API in `custom::api` |
 
-The other modules of the target (`labels`, the rest of `lidar` (its tasks, slice 21.4, and its layer, slice 21.5), `fields`, the rest of `imagery` (its drawing, slice 24.2, and its layers, slice 24.3), `backdrop`, the rest of `feature_layers` (their drawing), the rest of `relief` (its source and loading, the ground's API),
-the rest of `xyz` (the raster layer), the rest of `city`) come here as they are ported: see [the target architecture](../../../docs/contribute/target.md).
-
 ## Features
 
 | Feature | What it adds, and why it is a feature |
