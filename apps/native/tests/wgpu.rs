@@ -4279,6 +4279,80 @@ fn custom_layer_inputs() {
     compare("custom-layer-inputs", &frame);
 }
 
+/// A ground layer (the application's WGSL `ground(offset)` run over the ground's tiles) over a raster on the relief:
+/// its uniforms and a texture read, inside its bounds only, lying on the hill as the raster does
+#[test]
+fn ground_layer_over_relief() {
+    ground_layer(true, "ground-layer-over-relief");
+}
+
+/// The same on flat ground: drawn over everything there, no depth to test
+#[test]
+fn ground_layer_flat() {
+    ground_layer(false, "ground-layer-flat");
+}
+
+/// A raster, over the hill when `relief`, and the ground layer of `GROUND_LAYER` over it, compared with picture `name`
+fn ground_layer(relief: bool, name: &str) {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    serve(Rc::new(Server));
+    if relief {
+        set_hill(&mut engine);
+    }
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
+
+    let (center, half) = (mercator_center(), GROUND_LAYER_SPAN / 2.0);
+    let id = engine
+        .add_ground(
+            GROUND_LAYER,
+            vec!["tint".to_owned(), "span".to_owned()],
+            vec!["vec4f".to_owned(), "f32".to_owned()],
+            center.x,
+            center.y,
+            center.x - half,
+            center.y - half,
+            center.x + half,
+            center.y + half,
+        )
+        .expect("a ground layer well described");
+
+    engine
+        .set_ground_uniform(id, "tint", &GROUND_LAYER_TINT)
+        .expect("its tint declared");
+    engine
+        .set_ground_uniform(id, "span", &[GROUND_LAYER_SPAN])
+        .expect("its span declared");
+    engine
+        .set_ground_texture(id, "checker", "rgba8", 2, 2, 0, Some(Box::new(CUSTOM_CHECKER)))
+        .expect("its checker made");
+    set_camera(&mut engine, CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare(name, &frame);
+}
+
 /// The `Tasks` of a vector tile layer, faked: the tasks started kept for the test, which hands their results back
 #[derive(Clone, Default)]
 struct HeldTasks {

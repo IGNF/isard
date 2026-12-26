@@ -216,7 +216,7 @@ impl Engine {
             self.map_view.redraw.clone(),
         );
 
-        layer.set_caps(&*self.shared.memory, self.grid.scene());
+        layer.set_caps(&*self.shared.memory, self.grid.clone());
         // The orthophotos' edges read by the decoding workers (`raster::blank`)
         #[cfg(target_arch = "wasm32")]
         layer.set_decoders(self.loader.clone());
@@ -227,7 +227,7 @@ impl Engine {
     /// caps, its tiles and caps kept until replaced
     #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = setRasterSource))]
     pub fn set_raster_source(&mut self, id: u32, url: String, time: Option<String>) {
-        let (shared, tiles) = (self.shared.clone(), self.grid.scene());
+        let (shared, tiles) = (self.shared.clone(), self.grid.clone());
 
         if let Some(layer) = self.raster_mut(id) {
             layer.set_source(url_at_time(url, time));

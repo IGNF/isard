@@ -706,6 +706,7 @@ fn depth_target<'a>((color, depth): (&'a Image, &'a Image)) -> Target<'a> {
         depth: Some(depth),
         layer: 0,
         load_colors: false,
+        viewport: None,
         clear_when_empty: false,
         keep_colors: true,
         depth_ops: isard_rhi::encode::DepthOps {
@@ -833,6 +834,7 @@ fn ground_node<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets, name: &'
             depth: Some(depth),
             layer: 0,
             load_colors: false,
+            viewport: None,
             clear_when_empty: false,
             keep_colors: true,
             depth_ops: isard_rhi::encode::DepthOps {
@@ -1032,6 +1034,7 @@ mod tests {
                 depth: Some(depth),
                 layer: 0,
                 load_colors: false,
+                viewport: None,
                 clear_when_empty: false,
                 keep_colors: true,
                 depth_ops: isard_rhi::encode::DepthOps::default(),

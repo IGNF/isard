@@ -55,10 +55,10 @@ impl Wgpu {
         })
     }
 
-    /// Its memory and its pipelines, for what draws on the same device beside the renderer
+    /// Its memory, for what a host makes on the same device beside the renderer
     #[must_use]
-    pub fn shared(&self) -> (Rc<Memory>, Rc<WgpuPipelines>) {
-        (self.memory.clone(), self.pipelines.clone())
+    pub fn shared(&self) -> Rc<Memory> {
+        self.memory.clone()
     }
 
     /// A view of `image` (a target of the memory) as a frame is drawn into it; None once it is freed

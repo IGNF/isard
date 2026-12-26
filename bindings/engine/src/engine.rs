@@ -1,11 +1,10 @@
 //! The engine exported to JavaScript: made asynchronously (the device), then drawn frame after frame. Here the engine
 //! itself and what every trade's exports share: the frame loop in `frame`, the sun's shadows and the night in `scene`,
-//! what is under the pointer in `picking`, what the pipelines share in `shared`, `grid` and `view`, the page's task
+//! what is under the pointer in `picking`, what the pipelines share in `shared` and `view`, the page's task
 //! host in `tasks`. The exports of each trade are in the crate's module of its name (`crate::cartography`,
 //! `crate::city`…), the camera's in `crate::camera`, the settings' in `crate::settings`.
 
 mod frame;
-pub(crate) mod grid;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 pub(crate) mod picking;
@@ -18,10 +17,10 @@ pub(crate) mod view;
 
 pub use picking::pick::PickAnswer;
 
-use crate::cartography::raster::{RasterLayer, RasterPass, as_raster};
-use crate::engine::grid::Grid;
+use crate::cartography::raster::{RasterLayer, as_raster};
 use crate::engine::shared::Shared;
 use crate::engine::view::ViewBinding;
+use isard_graphic_engine::renderer::ground::Grid;
 use isard_map::map::layer::Layer;
 use isard_map::map::layers::Rank;
 use isard_rhi::wgpu::device::Device;
@@ -88,8 +87,8 @@ pub struct Engine {
     pub(crate) feature_styles:
         std::collections::HashMap<(u32, Option<u32>), isard_layers::feature_layers::style::StyledFeatures>,
     pub(crate) background: [f32; 3],
-    /// The tile mesh shared by the ground and the globe base
-    pub(crate) grid: Grid,
+    /// The mesh every tile of the ground is drawn as, shared by the ground, the globe's base and the polar caps
+    pub(crate) grid: Rc<Grid>,
     /// The frame's view as the ground and the layers read it
     view_binding: ViewBinding,
     /// The page's effects over the frame (`addEffect`), and whether the WGSL of each compiled, by its id
@@ -99,7 +98,6 @@ pub struct Engine {
     told_effects_without_ids: Cell<bool>,
     /// What the layers over the ground share: their groups' layouts, their pipelines
     pub(crate) shared: Rc<Shared>,
-    raster_pass: RasterPass,
     /// What an immersive session draws with, once one has drawn (`xr`)
     #[cfg(target_arch = "wasm32")]
     pub(crate) xr: Option<crate::xr::Xr>,
@@ -153,34 +151,31 @@ impl Engine {
 impl Engine {
     /// The engine of a device, `redraw` called when it needs a new frame: its pipelines made, nothing on the map
     pub(crate) fn with_gpu(gpu: Device, redraw: Rc<dyn Fn()>) -> Self {
-        let target = (gpu.config.format, gpu.samples);
         let float_targets = gpu.float_targets;
         let wgpu = Wgpu::new(gpu).unwrap_or_else(|e| unreachable!("wgpu reports its errors itself: {e}"));
         let device = &wgpu.device.device;
         let shared = Rc::new(Shared::new(
-            device,
             wgpu.shared(),
-            (target, float_targets),
+            float_targets,
             &crate::engine::view::view_layout(device),
         ));
         let view_binding = ViewBinding::new(&shared.memory);
 
-        let grid = Grid::new(&shared.memory);
+        let grid = Rc::new(Grid::new(&*shared.memory));
 
         Self {
             model_sources: Vec::new(),
             map_view: isard_layers::layered_map::view::MapView::new(
                 isard_layers::layered_map::LayeredMap {
                     map: isard_map::map::Map {
-                        ground: isard_graphic_engine::renderer::ground::Ground::new(grid.scene()),
+                        ground: isard_graphic_engine::renderer::ground::Ground::new(grid.clone()),
                         ..Default::default()
                     },
                     ..isard_layers::layered_map::LayeredMap::default()
                 },
-                isard_layers::backdrop::Backdrop::new(&*shared.memory, grid.scene()),
+                isard_layers::backdrop::Backdrop::new(&*shared.memory, grid.clone()),
                 redraw,
             ),
-            raster_pass: RasterPass::new(&shared),
             grid,
             effects: isard_graphic_engine::renderer::effects::Effects::new(&*shared.memory),
             effects_compiled: Vec::new(),

@@ -493,8 +493,8 @@ it is today, where it goes, and why.
   least recently used first (`cartography/raster.rs`), page tables (`crates/technique/graphic-engine/src/renderer/pages.rs`,
   `renderer/overlay.rs`), consecutive sources shown in the same columns composed into a page a tile off the frame, recomposed only when what
   they show changes (`crates/technique/graphic-engine/src/renderer/draping.rs`), then one instanced call reading a page
-  a tile (`crates/technique/graphic-engine/src/renderer/ground.rs`, uploaded and
-  drawn again under the ground layers by `cartography/raster/pass.rs`); the
+  a tile (`crates/technique/graphic-engine/src/renderer/ground.rs`, its tiles drawn
+  again with an application's fragment by the ground layers, `renderer/custom/ground.rs`); the
   3D Tiles drawn with their own textures, a draw per tile. _Target_: one cache of pages shared by the rasters and the
   3D Tiles' textures, its loads driven by a low-resolution feedback pass read back as picking is, the 3D Tiles sharing
   a pipeline drawn together. _Why_: fewer draws, and loads that follow what the screen samples, within WebGPU's limits

@@ -149,9 +149,6 @@ pub trait ViewHost {
         false
     }
 
-    /// The ground's draws are uploaded: what the host makes of them for its own layers
-    fn ground_uploaded(&mut self) {}
-
     /// The passes the host draws `layer` in itself; None for a layer writing its lists
     fn own_passes(&self, _layer: &(dyn Layer + 'static)) -> Option<Passes> {
         None
@@ -377,7 +374,6 @@ impl<T: ViewHost> ViewFrame<'_, T> {
 
         drop(own);
         map_view.upload_ground(backend.memory());
-        self.0.ground_uploaded();
 
         let (map_view, backend, _) = self.0.parts();
         let gpu = backend.memory();

@@ -213,6 +213,7 @@ impl Viewshed {
                 depth: Some(depth),
                 layer: face,
                 load_colors: false,
+                viewport: None,
                 clear_when_empty: false,
                 keep_colors: true,
                 depth_ops: isard_rhi::encode::DepthOps {
@@ -309,6 +310,7 @@ impl Resources for Viewshed {
         // Cleared by the first observer, then the larger of each observer's and of those before kept
         Some(Target {
             load_colors: rank > 0,
+            viewport: None,
             ..Target::new(vec![accumulation], None)
         })
     }

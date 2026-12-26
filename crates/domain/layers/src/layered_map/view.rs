@@ -13,6 +13,7 @@ use super::{LayeredMap, Layers};
 use crate::backdrop::Backdrop;
 use crate::labels::placing::{Placement, Placing};
 use crate::lidar::layer::{PointCloudLayer, upload_next_node};
+use crate::relief::ground_layer::GroundLayer;
 use crate::relief::layer::ReliefLayer;
 use crate::vector_tiles::loading::labels::{LabelImages, LabelsAt};
 use crate::xyz::host::RasterHost;
@@ -122,14 +123,12 @@ pub struct HostFrame<'a> {
 }
 
 /// A layer the host draws itself, as the map's update hands it over to prepare: the map as it stands (its layers set
-/// aside), the frame the other layers update in, the atmosphere's fog over the ground
+/// aside), the frame the other layers update in
 pub struct OwnUpdate<'a, H: RasterHost> {
     /// The map as it stands, its layers set aside
     pub map: &'a Map<dyn Layer, ReliefLayer<H>>,
     /// The frame the other layers update in
     pub frame: &'a crate::Frame<'a>,
-    /// The atmosphere's fog over the ground (its color, its range), None without an atmosphere
-    pub fog: Option<([f32; 3], [f32; 2])>,
 }
 
 /// The port of a host drawing layers itself, outside the draw lists (the page's own WebGPU layers): the map's update
@@ -160,7 +159,7 @@ pub struct Updated {
 /// What the scene of a frame borrows while it is assembled and drawn, kept by the host meanwhile
 /// (`MapView::frame_parts`, then `MapView::scene`)
 pub struct FrameParts<'a> {
-    listings: Vec<Listing>,
+    listings: Vec<Listing<'a>>,
     /// The copies of the world the view reaches besides itself (`View::copies`): the ground and the layers drawn
     /// again a world over
     pub worlds: Vec<View>,
@@ -852,14 +851,27 @@ impl<H: RasterHost, O: OwnLayers<H>> FrameHooks<dyn Layer, ReliefLayer<H>> for H
                 scene_depth: self.depths.1,
             },
         };
-        let own = OwnUpdate {
-            map,
-            frame: &frame,
-            fog: self.fog,
-        };
+        let own = OwnUpdate { map, frame: &frame };
 
         if let Some(loads) = self.own.update(layer, &own) {
             return loads;
+        }
+
+        // A ground layer draws the ground's tiles again: those of the map's ground recorded so far
+        if let Some(on_ground) = layer.as_any_mut().and_then(|layer| layer.downcast_mut::<GroundLayer>()) {
+            let camera = &map.nav.camera;
+
+            on_ground.prepare(
+                &frame,
+                &map.ground,
+                &crate::relief::ground_layer::Over {
+                    center: camera.center,
+                    zoom: camera.zoom,
+                    fog: self.fog,
+                },
+            );
+
+            return false;
         }
 
         // A point cloud's nodes are received and uploaded by the frame's own steps (`MapView::take_results`,

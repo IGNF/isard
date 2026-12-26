@@ -40,16 +40,17 @@ flowchart TB
     methods natively.
   - `engine.rs` and `engine/`: the engine itself and what every trade's exports share: the frame loop (`frame`), the
     sun's shadows (`scene`), the GPU timings (`timing`), what is under the pointer (`picking`: `pick`, `surface`), the
-    page's task host (`tasks`), and what is drawn through wgpu itself binds: `shared` (`Shared`, `engine.shared`: the
-    groups' layouts of the passes written by hand, the empty textures, the draw lists' pipelines), `view` (the view's
-    uniforms, `isard_graphic_engine::renderer::view`, as group 0), `grid` (the tiles' mesh).
+    page's task host (`tasks`), and what the page's own WebGPU layers are bound with: `shared` (`Shared`,
+    `engine.shared`: the GPU's memory, the layout of the view's group), `view` (the view's uniforms,
+    `isard_graphic_engine::renderer::view`, as group 0).
   - `camera.rs` and `settings.rs`: the camera's exports (set, moved, cast on the ground) and the settings'.
   - One module a trade, the page's API of its layers (`addFills`, `setPointCloudStyle`…: its exports to JavaScript, the
     page's values read) over the layers of `isard-layers`, which hold their state and write their draw lists:
     `cartography` (`raster` and the page as its host, `page`; `vectors`, `symbols`), `data` (`features`: lines,
     circles, fills; `follow`: a WFS followed), `relief` (the relief, its altitudes), `geodesy` (the geoid), `city`
-    (`extrusions`, `tiles3d`, `models`, `placed`, `volumes`), `lidar`, `imagery`, `weather` (`flow`, `street_wind`, `grids`), `networks`, `analysis` (the clipping volume, the
-    viewshed, the lines of sight). `scripts/lint/trades.ts` checks these names. `xr` is an immersive session's eyes.
+    (`extrusions`, `tiles3d`, `models`, `placed`, `volumes`), `lidar`, `imagery`, `weather` (`flow`, `street_wind`,
+    `grids`), `networks`, `analysis` (the clipping volume, the viewshed, the lines of sight). `scripts/lint/trades.ts`
+    checks these names. `xr` is an immersive session's eyes.
   - `custom/`: what the page draws itself: `page_layers` (its own WebGPU drawing), `shader` (its geometry and WGSL
     through the engine's pipelines), `ground` (its WGSL over the ground's tiles, bound by
     `cartography/raster/pass.rs`), `inputs` (the uniforms and textures of its WGSL, laid out by

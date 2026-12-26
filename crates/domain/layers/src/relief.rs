@@ -13,6 +13,7 @@ pub mod downloads;
 pub mod dted;
 pub mod encodings;
 pub mod grid;
+pub mod ground_layer;
 pub mod layer;
 pub mod presets;
 pub mod source;

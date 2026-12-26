@@ -139,6 +139,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   view, with the viewshed's observers; a point cloud is prepared by the map's update, its nodes received and uploaded
   by the frame's steps; the raster layers' masks are prepared before the budgets are kept; a frame is asked while a
   probe is on its way back, and while labels fade.
+- Natively, ground layers are drawn as on the web, on wgpu and on Metal: `isard_layers::relief::ground_layer::GroundLayer`
+  runs an application's WGSL `ground(offset)` over the ground's tiles, drawn again by the common renderer (a custom
+  material of the ground, `isard_graphic_engine::renderer::custom::GroundMaterial`) where the page's engine drew them
+  with a pipeline of its own.
 
 ### Changed
 
@@ -1159,6 +1163,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
     missing, as before, write `["case", ["has", "top"], ["*", ["get", "top"], 0.3048], null]`.
   - A volume whose floor or ceiling an expression reads from a property that is null is not made, as from one that is
     missing; the null was 0. Write `["coalesce", ["get", "floor"], 0]` for one on the ground.
+- An immersive session's eyes are laid into the session's layer by the renderer (a pass off the frame with a
+  viewport), no longer by a pass of the page's engine: the layer's texels outside the eyes' viewports are cleared
+  transparent, where they were opaque black.
+- A ground layer's errors are worded as a shader layer's: an unknown texture format lists the formats there are, a
+  region out of a texture's bounds and too few bytes are told apart, each starts with "ground layer:". A ground
+  shader that does not compile is reported by WebGPU itself, as a shader layer's.
 
 ### Added
 

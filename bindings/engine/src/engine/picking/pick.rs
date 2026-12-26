@@ -343,11 +343,7 @@ impl Engine {
         radius: f64,
         only: Option<&[u32]>,
     ) -> Option<Drawn> {
-        let host = crate::engine::frame::OwnDraws {
-            engine: self,
-            view,
-            worlds: copies,
-        };
+        let host = crate::engine::frame::OwnDraws { engine: self };
 
         // A pass not drawn is told, the request then answered from the ground alone
         self.map_view

@@ -476,6 +476,27 @@ impl Ground {
             .map_or_else(Vec::new, |ground| runs(&ground.tiles, |&(min, max)| keep(min, max)))
     }
 
+    /// Lists into `list` the ground of the frame drawn again as `material` (a ground layer's: the ground's vertices,
+    /// a fragment of its own): one draw a run of `runs` (`ground_runs`), the ground's own mesh and group by its
+    /// handles (`Resources for Ground`), the grid's indices as the ground draws them (`curved`: `GroundView::curved`)
+    pub fn draw_again(&self, list: &mut DrawList, material: Material, curved: bool, runs: &[Range<u32>]) {
+        let Some(k) = self.draws.iter().position(|draw| draw.count > 0) else {
+            return;
+        };
+        let ground = &self.draws[k];
+        let indices = indices(ground.lifted, curved);
+        let handle = Handle(k as u32);
+
+        for run in runs {
+            list.push_instanced(
+                material,
+                (handle, handle),
+                (indices.start, indices.end),
+                (ground.first + run.start, ground.first + run.end),
+            );
+        }
+    }
+
     /// Whether the ground of this frame is lifted by the relief (the ground layers then test its depth)
     #[must_use]
     pub fn ground_lifted(&self) -> bool {
