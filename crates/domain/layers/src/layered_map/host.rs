@@ -1,12 +1,12 @@
-//! The host a map's layers report to (`isard_map::map::host::LayerHost`), on what the engine's raster host already
-//! gives (`RasterHost`: the clock, the console, the tasks; a browser's or the native application's). A frame is asked
-//! for by the engine's own callback.
+//! The host a map's layers report to (`isard_map::map::host::LayerHost`), on the platform's clock, console and
+//! tasks (`isard_system::platform`). A frame is asked for by the engine's own callback.
 
-use crate::xyz::host::RasterHost;
+use isard_system::platform;
 use std::marker::PhantomData;
 use std::rc::Rc;
 
-/// The clock, the console and the tasks of the raster host `H`, and the engine's way to ask for a frame
+/// The clock, the console and the tasks of the platform, and the way to ask for a frame of the engine whose raster
+/// layers' host is `H`
 pub struct LayersHost<H> {
     /// Asks the engine for a frame
     pub redraw: Rc<dyn Fn()>,
@@ -24,9 +24,9 @@ impl<H> LayersHost<H> {
     }
 }
 
-impl<H: RasterHost> isard_map::map::host::LayerHost for LayersHost<H> {
+impl<H> isard_map::map::host::LayerHost for LayersHost<H> {
     fn now(&self) -> f64 {
-        H::now()
+        platform::now()
     }
 
     fn redraw(&self) {
@@ -35,21 +35,21 @@ impl<H: RasterHost> isard_map::map::host::LayerHost for LayersHost<H> {
 
     fn redraw_at(&self, at: f64) {
         let redraw = self.redraw.clone();
-        let delay = at - H::now();
+        let delay = at - platform::now();
 
-        H::spawn(async move {
+        platform::spawn(async move {
             if delay > 0.0 {
-                H::sleep(delay).await;
+                platform::sleep(delay).await;
             }
             redraw();
         });
     }
 
     fn error(&self, message: &str) {
-        H::error(message);
+        platform::error(message);
     }
 
     fn warn(&self, message: &str) {
-        H::warn(message);
+        platform::warn(message);
     }
 }

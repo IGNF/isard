@@ -12,6 +12,7 @@ use isard_graphic_engine::renderer::ground;
 use isard_graphic_engine::renderer::pages::slots::{Job, MaskJobs, Masking};
 use isard_graphic_engine::renderer::polar_caps::PolarCaps;
 use isard_rhi::memory::{Gpu, TargetFormat};
+use isard_system::platform;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -132,7 +133,7 @@ impl<H: RasterHost> Caps<H> {
                 redraw.clone(),
             );
 
-            H::spawn(async move {
+            platform::spawn(async move {
                 if let Ok(mosaic) = grid.cap(&url, pole == 0, CAP_PX, &abort).await
                     && !abort.aborted()
                 {

@@ -163,7 +163,7 @@ fn frame(map: &mut TestMap, swipe: &mut Swipe) -> (Vec<Step>, bool) {
     let memory = Numbers::default();
 
     map.frame += 1;
-    map.start_uploads(<Native as isard_layers::xyz::host::RasterHost>::now());
+    map.start_uploads(isard_system::platform::now());
 
     let view = map.nav.camera.view();
     let loading = map.frame_loading(false, None, ReliefTops::flat());

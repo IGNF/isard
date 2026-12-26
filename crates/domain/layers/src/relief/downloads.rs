@@ -11,6 +11,7 @@ use crate::xyz::host::{Aborts, DrawsTiles, Fetch, RasterHost, TileRequest};
 use isard_geodesy::body::Body;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::kept::SIDE;
+use isard_system::platform;
 use std::rc::Rc;
 
 /// A relief: its source (`super::source`) and the application's loaders it reads some sources with (a COG)
@@ -142,7 +143,7 @@ impl<H: RasterHost> Downloads for HostDownloads<'_, H> {
     }
 
     fn unreadable(&self, why: String) -> Fetch {
-        H::warn(&format!("isard: the relief: {why}"));
+        platform::warn(&format!("isard: the relief: {why}"));
         Fetch::Transient
     }
 }

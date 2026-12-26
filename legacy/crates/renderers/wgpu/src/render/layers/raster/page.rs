@@ -1,7 +1,6 @@
 //! The browser as a raster source's host (`Browser`, an `isard_layers::xyz::host::RasterHost`): `fetch` with the page's rules (`setRequestHeaders`, `setAllowedOrigins`:
 //! `isard_system::web::rules`), images decoded by `createImageBitmap` off the main thread
-//! (`isard_system::web::images`), the page's loaders (functions returning promises). The clock, the timers and the
-//! console are `isard_system::web`'s.
+//! (`isard_system::web::images`), the page's loaders (functions returning promises).
 
 use isard_layers::xyz::archive::ArchivedTile;
 use isard_layers::xyz::blank::{is_blank, may_be_blank};
@@ -13,7 +12,7 @@ use isard_map::camera::tiles::TileId;
 use isard_map::ground::kept::SIDE;
 use isard_system::web::images::{Images, bitmap_options};
 use isard_system::web::rules::{self, allowed_url, fetch_priority};
-use isard_system::{Clock, DecodeSize, Decoded, ImageDecode, Priority};
+use isard_system::{DecodeSize, Decoded, ImageDecode, Priority};
 use std::cell::RefCell;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -223,28 +222,6 @@ impl RasterHost for Browser {
     type TileLoader = PageTiles;
     type SourceGrid = PageGrid;
     type Decoders = Option<JsValue>;
-
-    fn now() -> f64 {
-        isard_system::web::Browser::new(None).now()
-    }
-
-    async fn sleep(ms: f64) {
-        let duration = std::time::Duration::try_from_secs_f64(ms / 1000.0).unwrap_or_default();
-
-        isard_system::web::Browser::new(None).sleep(duration).await;
-    }
-
-    fn spawn(task: impl Future<Output = ()> + 'static) {
-        wasm_bindgen_futures::spawn_local(task);
-    }
-
-    fn warn(message: &str) {
-        isard_system::web::console::warn(message);
-    }
-
-    fn error(message: &str) {
-        isard_system::web::console::error(message);
-    }
 
     async fn fetch_encoded_image(request: &TileRequest<'_>, blank: &[(u32, u64)]) -> Result<web_sys::Blob, Fetch> {
         // A tile of a file the page reads (`setArchiveReader`): a PMTiles or MBTiles archive, a GeoPackage's tile table,
