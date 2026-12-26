@@ -1,13 +1,69 @@
 //! What the page asks of a style (`isard_layers`): the MapLibre expressions of the layers whose features it lists
-//! itself (labels, volumes, roofs, military symbols) evaluated for a list of features, their properties a column each, and the raster
-//! layers of a vector style, their opacity following the zoom. Read by the SDK's `style/values.ts` and
+//! itself (labels, volumes, roofs, military symbols) evaluated for a list of features, their properties a column each,
+//! and the raster layers of a vector style, their opacity following the zoom. Read by the SDK's `style/values.ts` and
 //! `cartography/vectortiles/companions.ts`.
 
 use isard_layers::feature_layers::values::{self, Column, Values};
+use isard_layers::maplibre_style::expression::{NumberFormat, plain_number};
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::rasters;
-use js_sys::Float64Array;
+use js_sys::{Float64Array, Object};
+use std::cell::RefCell;
 use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+extern "C" {
+    /// The browser's `Intl.NumberFormat`, which knows how each language groups a number's digits
+    #[wasm_bindgen(js_namespace = Intl, js_name = NumberFormat)]
+    type PageNumberFormat;
+
+    #[wasm_bindgen(constructor, js_namespace = Intl, js_class = NumberFormat, catch)]
+    fn new(locale: Option<&str>, options: &Object) -> Result<PageNumberFormat, JsValue>;
+
+    #[wasm_bindgen(method, js_class = NumberFormat)]
+    fn format(this: &PageNumberFormat, number: f64) -> String;
+
+    /// Its options
+    #[wasm_bindgen(extends = Object)]
+    type Digits;
+
+    #[wasm_bindgen(method, setter, js_name = minimumFractionDigits)]
+    fn set_least(this: &Digits, digits: Option<u32>);
+
+    #[wasm_bindgen(method, setter, js_name = maximumFractionDigits)]
+    fn set_most(this: &Digits, digits: Option<u32>);
+}
+
+thread_local! {
+    /// The browser's formatter of each format met (a style has a few), None for a language or digits it refuses: making
+    /// one takes ten times longer than writing a number with it
+    static FORMATTERS: RefCell<Vec<(NumberFormat, Option<PageNumberFormat>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The browser's formatter of a format, in the page's language if it names none
+fn formatter(format: &NumberFormat) -> Option<PageNumberFormat> {
+    let digits: Digits = Object::new().unchecked_into();
+
+    digits.set_least(format.least_digits.map(|n| n as u32));
+    digits.set_most(format.most_digits.map(|n| n as u32));
+
+    PageNumberFormat::new(format.locale.as_deref(), &digits).ok()
+}
+
+/// A number as the browser writes it in a format, plainly where it refuses the format
+fn page_number(number: f64, format: &NumberFormat) -> String {
+    FORMATTERS.with_borrow_mut(|formatters| {
+        let known = formatters.iter().position(|(f, _)| f == format).unwrap_or_else(|| {
+            formatters.push((format.clone(), formatter(format)));
+            formatters.len() - 1
+        });
+
+        formatters[known]
+            .1
+            .as_ref()
+            .map_or_else(|| plain_number(number, format), |page| page.format(number))
+    })
+}
 
 /// A JSON value from the page
 fn json(text: &str) -> Result<Json, JsError> {
@@ -45,6 +101,7 @@ impl FeatureExpressions {
         Ok(Self(values::FeatureExpressions::compile(
             &list(expressions)?,
             filter.as_ref(),
+            page_number,
         )))
     }
 

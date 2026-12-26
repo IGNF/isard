@@ -1,14 +1,15 @@
 /**
  * The values of a style for the features the page lists itself (the labels, the volumes, the buildings' roofs, the
  * military symbols): a constant as it is, a function called for each feature, a MapLibre expression evaluated in Rust
- * for all of them at once (`isard_layers::feature_layers::values`, through the features module), the properties it reads
- * given a column each.
+ * for all of them at once (`isard_layers::feature_layers::values`, through the features module), the properties it
+ * reads given a column each.
  */
 
 import { type Filter, isExpression, type Size, type Styled } from '../data/features.ts';
 import { featuresModule } from '../data/files.ts';
 import { valueAtZoom, zoomStops } from '../map/module.api.ts';
 import { isRecord } from '../util/guards.ts';
+import { Lru } from '../util/lru.ts';
 import { FeatureExpressions } from '../wasm/isard_features.js';
 
 /** The values of a style for a list of features */
@@ -42,12 +43,12 @@ interface Compiled {
   readonly computesNames: boolean;
 }
 
+/** How many sets of expressions are kept compiled */
+const COMPILED = 16;
+
 /** The last expressions compiled, by their JSON: a layer's are asked again for each slice of its features, each time
  * its data changes */
-const compiled = new Map<string, Compiled>();
-
-/** How many are kept */
-const COMPILED = 16;
+const compiled = new Lru<string, Compiled>(COMPILED, ({ module }) => module.free());
 
 const compile = (written: readonly unknown[], filter: unknown): Compiled => {
   const key = JSON.stringify([written, filter]);
@@ -62,13 +63,8 @@ const compile = (written: readonly unknown[], filter: unknown): Compiled => {
     filter === undefined ? undefined : JSON.stringify(filter),
   );
   const made = { module, names: module.names(), computesNames: module.computesNames() };
-  const oldest = compiled.size < COMPILED ? undefined : compiled.entries().next().value;
 
   warnOf(module.unsupported());
-  if (oldest) {
-    compiled.delete(oldest[0]);
-    oldest[1].module.free();
-  }
   compiled.set(key, made);
 
   return made;
@@ -78,31 +74,37 @@ const compile = (written: readonly unknown[], filter: unknown): Compiled => {
 const columnOf = (properties: readonly unknown[], name: string): unknown[] =>
   properties.map((p) => (isRecord(p) ? p[name] : undefined));
 
-/** The property an expression gives as it is, if it is only that (`["get", name]`): its values are on the page
- * already, sending them to Rust and back would only cost time */
-const propertyGiven = (expression: readonly unknown[]): string | undefined => {
-  const [operator, name] = expression;
-
-  return expression.length === 2 && operator === 'get' && typeof name === 'string' ? name : undefined;
-};
-
-/** A property's value as Rust gives it: a date as its text, null for none, an object, or a number that is not finite */
+/** A property's value as Rust gives it: a date as its text, null for none, an object, or a number that is not finite. A
+ * list is the page's own: the runs of a label's text are objects, which no value of an expression is */
 const valueGiven = (value: unknown): unknown => {
   if (value instanceof Date) return value.toJSON();
-  if (Array.isArray(value)) return value.map(valueGiven);
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
 
-  return typeof value === 'string' || typeof value === 'boolean' ? value : null;
+  return typeof value === 'string' || typeof value === 'boolean' || Array.isArray(value) ? value : null;
+};
+
+/** The values of an expression that is only a property (`["get", name]`) or a literal, one a feature or a single one:
+ * they are on the page already, sending them to Rust and back would only cost time. Undefined for any other */
+const valuesOnPage = (expression: readonly unknown[], properties: readonly unknown[]): unknown[] | undefined => {
+  const [operator, argument] = expression;
+
+  if (expression.length !== 2) return undefined;
+  if (operator === 'literal') return [argument];
+
+  return operator === 'get' && typeof argument === 'string'
+    ? columnOf(properties, argument).map(valueGiven)
+    : undefined;
 };
 
 /** A place no value has: the feature does not have the property (`isard_layers::feature_layers::values::ABSENT`) */
 const ABSENT = 0xffffffff;
 
-/** The property `name` of the features given to the expressions: numbers as they are, else each distinct value once as
- * JSON, and the place of each feature's among them (many features share a few texts). Typed arrays filled in a loop:
- * `from` goes through an iterator, twice slower on thousands of features */
+/** The property `name` of the features given to the expressions: finite numbers as they are, else each distinct value
+ * once as JSON (a number that is not finite is null there), and the place of each feature's among them (many features
+ * share a few texts). Typed arrays filled in a loop: `from` goes through an iterator, twice slower on thousands of
+ * features */
 const giveColumn = (module: FeatureExpressions, name: string, column: readonly unknown[]): void => {
-  if (column.every((value) => typeof value === 'number' || value === undefined)) {
+  if (column.every((value) => value === undefined || Number.isFinite(value))) {
     const numbers = new Float64Array(column.length);
     const absent: number[] = [];
 
@@ -140,15 +142,15 @@ const withFeatures = <T>(
   const { module, names, computesNames } = compile(written, filter);
   const read = computesNames ? new Set([...names, ...properties.flatMap((p) => Object.keys(p ?? {}))]) : names;
 
-  read.forEach((name) => {
-    giveColumn(module, name, columnOf(properties, name));
-  });
+  try {
+    read.forEach((name) => {
+      giveColumn(module, name, columnOf(properties, name));
+    });
 
-  const answer = ask(module);
-
-  module.clear();
-
-  return answer;
+    return ask(module);
+  } finally {
+    module.clear();
+  }
 };
 
 /** The values of each expression: one a feature, or a single one for them all */
@@ -160,10 +162,10 @@ const valuesOf = (
   const written: unknown[] = [];
 
   expressions.forEach((expression) => {
-    const name = propertyGiven(expression);
+    const given = valuesOnPage(expression, properties);
 
-    if (name === undefined) written.push(expression);
-    else values.set(expression, columnOf(properties, name).map(valueGiven));
+    if (given) values.set(expression, given);
+    else written.push(expression);
   });
 
   if (written.length > 0 && properties.length > 0)

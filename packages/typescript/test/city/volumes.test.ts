@@ -90,6 +90,18 @@ describe('volume layers', () => {
     expect(Array.from(engine.last('volumesAt')?.[3] as Uint8Array)).toEqual([0, 1]);
   });
 
+  test('a filter function is asked again at each point tested: what it reads may have changed', async () => {
+    const { map, engine } = await create();
+    let shown = 'CTR';
+    const layer = map.addVolumes({ data: [AREA, ZONE], ceiling: 1000, filter: (p) => p.name === shown });
+
+    layer.at([7, 45, 100]);
+    expect(Array.from(engine.last('volumesAt')?.[3] as Uint8Array)).toEqual([1, 0]);
+    shown = 'R';
+    layer.at([7, 45, 100]);
+    expect(Array.from(engine.last('volumesAt')?.[3] as Uint8Array)).toEqual([0, 1]);
+  });
+
   test("the buildings' roofs and their heights, by function and by expression", async () => {
     const { map, engine } = await create();
     const layer = map.addExtrusions({

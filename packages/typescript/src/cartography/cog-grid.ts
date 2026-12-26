@@ -8,7 +8,8 @@ import { type Ramp, rampTexels } from '../util/color.ts';
 import { cogValueRange, describeCog } from '../wasm/isard_archives.js';
 import { withArchives } from './archives.ts';
 
-/** The colors of a COG of one sample without a ramp: grey between the least and greatest values of its coarsest level */
+/** The colors of a COG of one sample without a ramp: grey between the least and greatest values of its coarsest
+ * level */
 const greyOverValues = async (url: string) => {
   const range = await withArchives(url, () => cogValueRange(url));
 

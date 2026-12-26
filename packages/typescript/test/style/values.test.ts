@@ -26,7 +26,8 @@ describe.each(PATHS)('a property read %s', (_, read) => {
     ['booleans', [true, false], [true, false]],
     ['several types', [1, 'a', true, null, undefined], [1, 'a', true, null, null]],
     ['an object, which no value is', [{ b: 1 }, 1], [null, 1]],
-    ['lists, an object within', [[1, ['b', null]], [{ b: 1 }]], [[1, ['b', null]], [null]]],
+    ['numbers that are not finite among texts', [Number.NaN, 'a', Number.NEGATIVE_INFINITY], [null, 'a', null]],
+    ['lists', [[1, ['b', null]], []], [[1, ['b', null]], []]],
     ['a date', [new Date(0)], ['1970-01-01T00:00:00.000Z']],
   ])('%s', (_, given, expected) => {
     expect(
@@ -40,6 +41,59 @@ describe.each(PATHS)('a property read %s', (_, read) => {
   test('of features without properties', () => {
     expect(valuesOf(read, [null, undefined, {}, 3])).toEqual([null, null, null, null]);
   });
+});
+
+test('the lists of a property alone and a literal are given as they are on the page, their objects kept', () => {
+  const runs = [{ text: 'A6', scale: 1 }, null, { text: 'north', scale: 0.5 }];
+
+  expect(valuesOf(['get', 'runs'], [{ runs }, {}])).toEqual([runs, null]);
+  expect(valuesOf(['literal', runs], [{}, {}])).toEqual([runs, runs]);
+});
+
+test.each([['numbers only', 2] as const, ['a text among them', 'a'] as const])(
+  'a number that is not finite is null to an expression, whatever the other values: %s',
+  (_, other) => {
+    const features = [{ a: Number.NaN }, { a: Number.POSITIVE_INFINITY }, { a: other }];
+    const read = ['case', ['==', ['typeof', ['get', 'a']], 'number'], 'a number', 'none'];
+
+    expect(valuesOf(read, features).slice(0, 2)).toEqual(['none', 'none']);
+    expect(valuesOf(['coalesce', ['get', 'a'], 7], features)).toEqual([7, 7, other]);
+  },
+);
+
+test('nothing is left of features one of whose values could not be sent', () => {
+  const expression = ['get', ['concat', 'height_', ['get', 'unit']]];
+
+  // A BigInt has no JSON
+  expect(() => valuesOf(expression, [{ unit: 'm', height_m: 3, id: [1n] }])).toThrow();
+  expect(valuesOf(expression, [{ unit: 'm' }])).toEqual([null]);
+});
+
+test.each<[string, number, Record<string, number>]>([
+  ['fr', 1_234_567, {}],
+  ['de', 1234.5678, { 'min-fraction-digits': 1, 'max-fraction-digits': 2 }],
+  ['en', 3, { 'min-fraction-digits': 2 }],
+])('a number is written in the locale of its expression: %s', (locale, number, digits) => {
+  const written = Intl.NumberFormat(locale, {
+    minimumFractionDigits: digits['min-fraction-digits'],
+    maximumFractionDigits: digits['max-fraction-digits'],
+  }).format(number);
+
+  expect(
+    valuesOf(
+      ['concat', ['number-format', ['get', 'pop'], { locale, ...digits }], ' inhabitants'],
+      [{ pop: number }, { pop: 'many' }],
+    ),
+  ).toEqual([`${written} inhabitants`, ' inhabitants']);
+});
+
+test("a number without a locale is written in the page's, one of an unknown locale plainly", () => {
+  expect(valuesOf(['number-format', ['get', 'pop'], {}], [{ pop: 1_234_567 }])).toEqual([
+    (1_234_567).toLocaleString(),
+  ]);
+  expect(valuesOf(['number-format', ['get', 'pop'], { locale: 'not a locale' }], [{ pop: 1_234_567 }])).toEqual([
+    '1234567',
+  ]);
 });
 
 test('a property absent is not one that is null', () => {

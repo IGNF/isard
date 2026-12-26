@@ -134,11 +134,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 ### Changed
 
 - MapLibre expressions in the styles the page evaluates itself (labels, volumes, roofs, military symbols) are evaluated
-  in Rust (`isard_layers::feature_layers::values`), as those of the feature layers and of the vector tiles: MapLibre's
-  own semantics and all of the operators isard knows. An unknown operator is warned about once and gives no value
-  (its list was the value before); a label whose expression gives no text shows none (it threw). The properties they
-  read cross to Rust a column each: as fast as the TypeScript evaluator or up to twice faster, from a hundred features
-  on.
+  in Rust (`isard_layers::feature_layers::values`), by the evaluator of the feature layers and of the vector tiles: they
+  gain its operators (`slice`, `index-of`, `let`, the trigonometry…). An operator of MapLibre isard does not know, at
+  the top of an expression too (`["distance", …]`), is warned about once and gives no value; a list headed by any other
+  text is still a list. A label whose expression gives a number shows it, one whose expression gives nothing shows no
+  text (both threw). A property that is an object or a number that is not finite has no value; a label's runs
+  (`[{ text, scale }]`) come from a property alone (`["get", "runs"]`) or a `literal`, no longer from inside another
+  expression. The properties read cross to Rust a column each: as fast as the TypeScript evaluator or up to twice
+  faster from a hundred features on, 0.1 to 1.6 µs more a call for a single feature.
 
 - Natively, a camera flight's destination is loaded in advance as on the web: the raster layers and the relief keep
   its tiles, the 3D Tiles layers load its tiles while the camera flies there. The native app gave its layers no

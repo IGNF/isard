@@ -7,7 +7,8 @@
 //! - `basemaps`: the sea's color under each basemap and the basemaps' former names (`isard_layers::xyz::basemaps`)
 //! - `geoplateforme`: the Géoplateforme's WMTS and WMS layers as tile templates, its raster basemaps
 //!   (`isard_layers::xyz::geoplateforme`)
-//! - `style`: a style's values read one at a time (`cssColor`, `valueAtZoom`, `rampColors`, `featureSpans`)
+//! - `style`: a style's values read one at a time (`cssColor`, `valueAtZoom`, `zoomStops`, `rampColors`, `spriteFile`,
+//!   `isDrawnAsVectors`)
 //! - `template`: a raster's tile template at one of its times (`isard_layers::xyz::template`)
 //! - `time`: a series of steps (`stepsAround`), the sun's position (`sunPosition`, the SDK's own) and the night under it
 //! - `widgets`: what the SDK's controls show (`scaleBar`, `lengthLabel`; `isard_widgets`)

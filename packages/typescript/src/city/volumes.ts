@@ -147,7 +147,7 @@ export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
   /** The circles' radius and the corridors' width the engine's shapes were made with */
   #shaped: Pick<VolumeStyle<P>, 'radius' | 'width'>;
 
-  /** The filter's answer for each feature, and the style and features it was made of */
+  /** A filter expression's answer for each feature, and the style and features it was made of */
   #kept: { style: VolumeStyle<P>; rows: GeoJsonRows<P>; mask: Uint8Array } | undefined;
 
   /** @internal */
@@ -205,13 +205,15 @@ export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
     engine.setVolumeHeights(id, this.heights());
   }
 
-  /** The features the filter keeps, 1 or 0 each, empty without one: evaluated again once the style or the features have
-   * changed, not at each point tested (`at` follows the pointer) */
+  /** The features the filter keeps, 1 or 0 each, empty without one. A function is asked each time, what it reads may
+   * have changed; an expression once until the style or the features change (`at` follows the pointer) */
   private kept(): Uint8Array {
     const { style, rows } = this;
     const { filter } = style;
 
     if (!filter) return new Uint8Array();
+    if (typeof filter === 'function')
+      return Uint8Array.from(rows.features, (feature, i) => (filter(feature.properties, i) ? 1 : 0));
     if (this.#kept?.style !== style || this.#kept.rows !== rows) {
       const values = styleValues({}, propertiesOf(rows.features), filter);
 

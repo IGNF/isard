@@ -1,12 +1,12 @@
 /** Symbol layers on the page: each feature's style evaluated for the engine, which shapes the labels
  * (`labelFeatures`, tested in `isard_layers::labels::features`); made again when their style changes */
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { Icons } from '../../src/cartography/icons.ts';
 import { SymbolLayer, type SymbolOptions } from '../../src/cartography/symbols.api.ts';
 import { type Feature, parseColor } from '../../src/data/features.ts';
 import { fakeAtlases } from './fake-atlases.ts';
 
-type P = { text: string; icon?: string };
+type P = { text: string; icon?: string; runs?: unknown };
 
 /** What the engine was asked to label: the features' labels and the images' index, parsed */
 type Asked = { features: Record<string, unknown>[]; images: Record<string, Record<string, unknown>> };
@@ -244,6 +244,38 @@ describe('labels asked of the engine', () => {
     ]);
     expect(labels.map((l) => (l.icon as { image: string } | undefined)?.image)).toEqual(['pin', undefined]);
     expect(Object.keys(asked[0]?.images ?? {})).toEqual(['pin']);
+  });
+
+  test("a label's runs in a property or in a literal, a run that is not one left out", async () => {
+    const runs = [{ text: 'A6' }, null, { text: 'north', scale: 0.5 }];
+    const parts = [
+      { text: 'A6', font: 'Noto Sans Regular' },
+      { text: 'north', scale: 0.5, font: 'Noto Sans Regular' },
+    ];
+    const road = { ...point('road', 1), properties: { text: 'road', runs } };
+
+    for (const text of [
+      ['get', 'runs'],
+      ['literal', runs],
+    ]) {
+      const { symbols, asked, labelled } = await layer({ text });
+
+      await after(labelled(), () => symbols.setData([road]));
+      expect(asked[0]?.features.map((l) => l.parts)).toEqual([parts]);
+    }
+  });
+
+  test('a filter in the former form is not read as one of the values: no operator is warned about', async () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    const { symbols, asked, labelled } = await layer({
+      text: ['upcase', ['get', 'text']],
+      filter: ['all', ['!in', 'text', 'hidden']],
+    });
+
+    await after(labelled(), () => symbols.setData([point('hidden', 1), point('shown', 2)]));
+    expect(asked[0]?.features.map((l) => l.points)).toEqual([[[2, 0]]]);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   test('features past the first slice keep their index and their properties', async () => {

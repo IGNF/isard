@@ -68,7 +68,8 @@ let compiled: WebAssembly.Module | undefined;
 /** Whether the features module is instantiated in this thread */
 const instance = { ready: false };
 
-/** The features module compiled, on the page, with the first table or file a layer is given */
+/** The features module compiled, on the page: with the first table or file a layer is given, the first expression the
+ * page evaluates (`style/values.ts`) or the first vector style's raster layers */
 export const compiledFeaturesModule = (): WebAssembly.Module => {
   if (compiled) return compiled;
   if (embedded === undefined) throw new Error("isard: the features module is the page's, not a worker's");

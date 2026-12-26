@@ -6,7 +6,7 @@
 //! as text.
 
 use crate::feature_layers::style::value_of;
-use crate::maplibre_style::expression::{Compiler, Context, Expression, Name, Properties};
+use crate::maplibre_style::expression::{Compiler, Context, Expression, Name, Properties, WriteNumber};
 use crate::maplibre_style::filter::Filter;
 use crate::maplibre_style::json::{self, Json};
 use crate::maplibre_style::value::Value;
@@ -75,10 +75,10 @@ pub struct FeatureExpressions {
 }
 
 impl FeatureExpressions {
-    /// The expressions and the filter compiled
+    /// The expressions and the filter compiled, the numbers of `number-format` written by `write_number`
     #[must_use]
-    pub fn compile(expressions: &[Json], filter: Option<&Json>) -> Self {
-        let mut compiler = Compiler::default();
+    pub fn compile(expressions: &[Json], filter: Option<&Json>, write_number: WriteNumber) -> Self {
+        let mut compiler = Compiler::writing_numbers(write_number);
         let expressions = expressions.iter().map(|e| compiler.value(e)).collect();
         let filter = filter.map(|f| Filter::compile(Some(f), &mut compiler));
         let names = compiler.names().to_vec();
@@ -232,6 +232,7 @@ fn write_json(out: &mut String, value: &Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::maplibre_style::expression::plain_number;
 
     fn list(text: &str) -> Vec<Json> {
         match Json::parse(text) {
@@ -243,7 +244,7 @@ mod tests {
     /// The features' properties as columns: an object each, a property missing from one absent there
     fn with_features(expressions: &str, filter: Option<&str>, features: &str) -> FeatureExpressions {
         let filter = filter.map(|f| Json::parse(f).expect("a filter"));
-        let mut compiled = FeatureExpressions::compile(&list(expressions), filter.as_ref());
+        let mut compiled = FeatureExpressions::compile(&list(expressions), filter.as_ref(), plain_number);
         let features = list(features);
 
         for name in compiled.names().to_vec() {

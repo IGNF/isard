@@ -5,7 +5,8 @@
  * tile URL `pmtiles://<archive>/{z}/{x}/{y}` names a tile of it, as MapLibre's protocol does; a GeoPackage's tile
  * tables (`gpkg://<file>/<table>/{z}/{x}/{y}`) and a Cloud-Optimized GeoTIFF's tiles
  * (`cog://<file>/<level>/<column>/<row>`) are read by the same module. A COG's grid is read with its first tile, for
- * the engine to plan its tiles (`cog-grid.ts`). A NITF image's tiles (`nitf://`) are read by the NITF module (`nitf.ts`).
+ * the engine to plan its tiles (`cog-grid.ts`). A NITF image's tiles (`nitf://`) are read by the NITF module
+ * (`nitf.ts`).
  */
 
 import type { Priority } from '../decoding/tasks.ts';

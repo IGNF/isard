@@ -1,9 +1,9 @@
 /**
  * Text labels and icons from GeoJSON: at points, at the middle of lines, at the center of polygons. Their style read
- * for each feature (`style/values.ts`), shaped by the engine (`isard_layers::labels::features`), placed by it every frame with
- * collisions shared by all symbol layers (the top layer first, each layer in data order), drawn with a halo, standing
- * on the relief. The icons are the map's images (`map.addImage`, a vector
- * basemap's sprite), beside their text or stretched around it.
+ * for each feature (`style/values.ts`), shaped by the engine (`isard_layers::labels::features`), placed by it every
+ * frame with collisions shared by all symbol layers (the top layer first, each layer in data order), drawn with a
+ * halo, standing on the relief. The icons are the map's images (`map.addImage`, a vector basemap's sprite), beside
+ * their text or stretched around it.
  */
 
 import {
@@ -20,6 +20,7 @@ import { Layer } from '../layers/layers.ts';
 import { stops, styleValues } from '../style/values.ts';
 import type { Overlap } from '../types.api.ts';
 import type { LayerHost } from '../types.ts';
+import { isRecord } from '../util/guards.ts';
 import type { Engine, FeatureLabels } from '../wasm/isard_webgpu.js';
 import type { Glyphs } from './glyphs.ts';
 import type { Icon, Icons } from './icons.ts';
@@ -317,7 +318,7 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
     from: number,
     to: number,
   ): { labels: FeatureLabel[]; images: Record<string, Icon> } {
-    const st = this.style;
+    const { filter, ...st } = this.style;
     const labels: FeatureLabel[] = [];
     const images: Record<string, Icon> = {};
 
@@ -325,7 +326,7 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
     const values = styleValues(
       st,
       slice.map((f) => f.properties),
-      st.filter,
+      filter,
       from,
     );
 
@@ -335,11 +336,9 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
       const read = <T>(value: Styled<T, P>): T => values.of(value, i);
       const text = read(st.text);
       const font = read(st.font);
+      const runs = Array.isArray(text) ? text.filter(isRecord) : [{ text: String(text ?? '') }];
       // Each run in its font, the feature's by default
-      const parts = (Array.isArray(text) ? text : [{ text: String(text ?? '') }]).map((t) => ({
-        ...t,
-        font: t.font ?? font,
-      }));
+      const parts = runs.map((run) => ({ ...run, font: run.font ?? font }));
       const iconName = read(st.icon);
       const icon = iconName ? this.host.icons.get(iconName) : undefined;
 

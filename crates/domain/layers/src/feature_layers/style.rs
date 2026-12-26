@@ -105,8 +105,8 @@ pub fn value_at(stops: &[[f64; 2]], zoom: f64) -> f64 {
     }
 }
 
-/// A ramp's texels (`RAMP_TEXELS`, RGBA bytes over its range of values) from its values, in any order, and the CSS color
-/// at each: black for what is not a color
+/// A ramp's texels (`RAMP_TEXELS`, RGBA bytes over its range of values) from its values, in any order, and the CSS
+/// color at each: black for what is not a color
 pub fn ramp_of<'a>(stops: impl Iterator<Item = (f64, &'a str)>) -> Vec<u8> {
     let stops: Vec<(f64, [f64; 4])> = stops
         .map(|(value, css)| {

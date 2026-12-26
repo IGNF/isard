@@ -291,7 +291,7 @@ export abstract class VectorLayerBase extends Layer {
   }
 
   /** @internal Its first `under` style layers are drawn under the raster layers of the ground it is over, not over
-   * them: the backgrounds of a style before its `raster` layers (`styleRasters`), these being raster layers of the map
+   * them: the backgrounds of a style before its `raster` layers (`StyleRasters`), these being raster layers of the map
    * placed under it */
   setUnder(under: number): void {
     this.under = under;

@@ -269,36 +269,15 @@ fn fraction(p: &str, whole: f64) -> f64 {
     }
 }
 
-/// The number a text starts with, as JavaScript's `parseFloat` reads it (`12%` is 12); NaN without one. Its digits
-/// gathered in a whole number then divided by their power of ten: exact up to 15 digits, without the 10 KB of tables
-/// of the standard library's reading, which the module of every map would carry for this
+/// The number a text starts with, as JavaScript's `parseFloat` reads it (`12%` is 12); NaN without one
 fn leading_number(p: &str) -> f64 {
-    let (sign, unsigned) = match p.strip_prefix('-') {
-        Some(rest) => (-1.0, rest),
-        None => (1.0, p.strip_prefix('+').unwrap_or(p)),
-    };
-    let (mantissa, exponent) = unsigned.split_once('e').unwrap_or((unsigned, ""));
-    // The exponent of a small opacity written by JavaScript (`1e-7`)
-    let exponent: i32 = exponent.trim_end_matches('%').parse().unwrap_or(0);
-    let (mut digits, mut power, mut read, mut decimals) = (0.0, 1.0, false, false);
+    let end = p
+        .bytes()
+        .take_while(|b| b.is_ascii_digit() || matches!(b, b'.' | b'e' | b'E' | b'+' | b'-'))
+        .count();
 
-    for ch in mantissa.chars() {
-        match ch.to_digit(10) {
-            Some(digit) => {
-                digits = digits * 10.0 + f64::from(digit);
-                power *= if decimals { 10.0 } else { 1.0 };
-                read = true;
-            }
-            None if ch == '.' && !decimals => decimals = true,
-            None => break,
-        }
-    }
-
-    if read {
-        sign * digits / power * 10f64.powi(exponent)
-    } else {
-        f64::NAN
-    }
+    // The longest start that reads: an exponent without its digits is left out
+    (1..=end).rev().find_map(|n| p[..n].parse().ok()).unwrap_or(f64::NAN)
 }
 
 fn hsl(h: f64, s: f64, l: f64) -> [f64; 3] {
@@ -363,6 +342,9 @@ mod tests {
             ("1.2.3", 1.2),
             ("2e1%", 20.0),
             ("2em", 2.0),
+            ("1e2deg", 100.0),
+            ("1d2e3", 1.0),
+            ("1e-7", 1e-7),
         ] {
             assert_eq!(leading_number(text), number, "{text}");
         }

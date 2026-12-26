@@ -1,6 +1,7 @@
 //! Values of a style the page reads one at a time, or once a layer (`isard_layers::maplibre_style`,
-//! `isard_layers::feature_layers`): a CSS color, zoom stops at a zoom, a ramp's texels, whether a style layer is drawn as vectors. The functions declared for `bun run api`, which writes the
-//! SDK's (`map/module.api.ts`).
+//! `isard_layers::feature_layers`): a CSS color, zoom stops at a zoom, a ramp's texels, a sprite's URL, whether a style
+//! layer is drawn as vectors. The functions are declared for `bun run api`, which writes the SDK's
+//! (`map/module.api.ts`).
 
 use isard_layers::feature_layers::style::{self, Stops};
 use isard_layers::maplibre_style::Drawn;
@@ -25,8 +26,8 @@ pub fn value_at_zoom(stops: &[f64], zoom: f64) -> f64 {
     style::value_at(stops.as_chunks::<2>().0, zoom)
 }
 
-/// Zoom stops (a zoom then its value, in increasing zooms) as the shaders read them: four zooms, then the value at each,
-/// the last stop repeated; more than four resampled over their range. A value that is not a number is 0
+/// Zoom stops (a zoom then its value, in increasing zooms) as the shaders read them: four zooms, then the value at
+/// each, the last stop repeated; more than four resampled over their range. A value that is not a number is 0
 #[cfg_attr(isard_api, api(function, module = "map", internal))]
 #[wasm_bindgen(js_name = zoomStops)]
 #[must_use]
