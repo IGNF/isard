@@ -35,7 +35,8 @@ const BODY_LIMIT: u64 = 32 << 20;
 const TIMEOUT: Duration = Duration::from_secs(30);
 /// Connections kept open per server: as many as the application's threads asking at once
 const IDLE_CONNECTIONS: usize = 24;
-/// The disk cache's budget unless the application chooses another: about 40,000 raster tiles of 25 kB
+/// The disk cache's budget unless the application chooses another: about 40,000 raster tiles of 25 kB, which its own
+/// thread lists in 80 ms, at the start and each time a tenth of the budget was written
 const DISK_CACHE_MB: u64 = 1024;
 /// The memory cache's budget, for an application that gives no folder: about 2,500 raster tiles of 25 kB
 const MEMORY_CACHE_MB: usize = 64;

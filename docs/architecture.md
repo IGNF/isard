@@ -197,7 +197,7 @@ video or a canvas) ([#516](https://github.com/IGNF/isard/issues/516)). `apps/nat
 frames headless and compares them as the visual tests compare theirs (lavapipe's software Vulkan in the checks;
 skipped without an adapter), and `apps/native/tests/metal.rs` draws the same scenes on Metal against
 wgpu's pictures. `apps/native` opens a map in a window (through wgpu, or on Metal with `--backend metal`): its
-`Network` a pool of threads making HTTPS requests with a cache on disk, its `Images` (`isard_system::native::images`) another decoding JPEG and PNG,
+`Network` a pool of threads making HTTPS requests with an HTTP cache on disk (`isard_system::native::cache`), its `Images` (`isard_system::native::images`) another decoding JPEG and PNG,
 each answer waking the event loop, which runs the engine's tasks and asks for a frame; one frame at most per display
 refresh, as a page's.
 

@@ -146,6 +146,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- Natively, the network's cache follows HTTP (RFC 9111) instead of giving back any answer it holds, whatever its age:
+  `Cache-Control` (`max-age`, `no-store`, `no-cache`, `must-revalidate`, `stale-while-revalidate`), `Expires`, `Age` and
+  `Vary` are read, an expired answer is asked again with its `ETag` and `Last-Modified`, a stale one is given while it
+  is asked again, and offline the answer kept is given unless its server forbids it. An answer without a lifetime is
+  fresh for a tenth of the time since its last change, or for an hour. A range of a file that changed since is asked
+  again. The disk cache holds 1 GB and deletes its least recently used entries; a write that fails is reported once.
+  `Network::new` without a folder keeps its answers in memory (64 MB); `Network::with_cache` takes the application's
+  own `Cache` (a new port of `isard-system`), a `native::cache::DiskCache` of another budget, or none
+  (`isard-native --no-cache`). `Request::reload` goes past the cache natively too. The files of the cache before are
+  neither read nor deleted: delete the folder once (`~/Library/Caches/isard-native`, `~/.cache/isard-native`,
+  `%LOCALAPPDATA%\isard-native`) to get their space back.
 - The page's engine is a binding: the crate `isard-wgpu` of `legacy/crates/renderers/wgpu` is `isard-bindings-engine` in
   `bindings/engine`, its exports to JavaScript each in the module of its trade (`cartography`, `data`, `relief`,
   `geodesy`, `city`, `lidar`, `imagery`, `weather`, `networks`, `analysis`, their names checked by

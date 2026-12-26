@@ -137,7 +137,7 @@ bun run app:macos --host-only   # this Mac's architecture alone: quicker, not un
 (`Contents/MacOS/isard-native`, `Contents/Info.plist` at the workspace's version, identifier `fr.ign.isard`, macOS
 11 and later, `Contents/Resources/isard.icns` drawn from `docs/public/logo.svg`), signs it ad hoc, and puts it in a
 disk image beside a link to Applications. The app needs nothing else: its tiles, glyphs and styles come over the
-network, its cache is in `~/Library/Caches/isard-native`. It is made on demand, on a Mac, not by the CI: after a
+network, its cache is in `~/Library/Caches/isard-native` ([The cache](#the-cache)). It is made on demand, on a Mac, not by the CI: after a
 release, `bun run app:macos --upload` attaches the dmg to the version's GitHub release.
 
 It is not signed with a Developer ID nor notarized yet ([#540](https://github.com/IGNF/isard/issues/540)), so
@@ -150,6 +150,16 @@ macOS 14 and 15 refuse a copy downloaded at its first opening ("cannot be opened
 
 macOS asks once; the app then opens as any other. A bundle built on this Mac carries no quarantine and opens
 directly (`open target/dist/isard.app`).
+
+### The cache
+
+What the application downloads is kept in the platform's cache folder: `~/Library/Caches/isard-native` on a Mac,
+`$XDG_CACHE_HOME/isard-native` or `~/.cache/isard-native` on Linux, `%LOCALAPPDATA%\isard-native` on Windows. It
+follows the servers' HTTP headers, as a browser's cache does: past the lifetime its server gives it (an hour when the
+server gives none and no date), a tile is asked again, answered in a few bytes when it did not change. Offline, a map
+seen before is drawn from it. It holds 1 GB, past which the files used the longest ago are deleted; it may be deleted
+at any time, and holds no URL in clear. `--no-cache` asks the network for everything. The rules and their numbers:
+`crates/systems/system/src/native/cache_rules.rs`.
 
 ## What it shows
 
@@ -179,7 +189,7 @@ Public data, no key:
 | what each backend does its own way: device, surface, GPU times | `src/app/backend.rs` |
 | the map: its frame, its layers, the camera's gestures, picking | `src/app/native_map.rs` and its folder |
 | the layers asked for in the command line | `src/app/open.rs`, `src/app/models.rs` (`--model`), `src/app/map.rs` (the sources) |
-| requests: isard's native network (`isard_system::native::Network`: ureq, rustls, gzip, `https_proxy`, a cache on disk in `~/Library/Caches/isard-native`, `~/.cache`, `%LOCALAPPDATA%`; `--no-cache`); the layers' on a pool of threads through the host's `Network` port, the vector tiles through the `Fetch` port (`isard_layers::vector_tiles::download`, as the workers) | `src/app/network.rs` |
+| requests: isard's native network (`isard_system::native::Network`: ureq, rustls, gzip, `https_proxy`, a [cache](#the-cache) on disk); the layers' on a pool of threads through the host's `Network` port, the vector tiles through the `Fetch` port (`isard_layers::vector_tiles::download`, as the workers) | `src/app/network.rs` |
 | images: JPEG and PNG decoded on threads, the `ImageDecode` port | `isard_system::native::images` (`set_images`) |
 | vector layer: a basemap known by name (`vector_tiles::known_styles`, Liberty) and the style layers its options keep (`VectorsOptions`, as the SDK's `vectors({ layers, roofs })`: the buildings), drawn by the page's layer (`vector_tiles::layer::VectorTileLayer::of_style`, its first and deepest levels as there); the engine streams its tiles (reached on wgpu and Metal alike through `isard_layers::vector_tiles::loading::VectorTileLoading`) and its tasks (`vector_tiles::layer::VectorTileTasks`) hand them to threads (`isard_system::native::threads::Threads`) running the steps the page's workers run (`vector_tiles::task::download_and_run`), under the style the engine broadcast; the frame uploads what they give back within its budget | `src/app/vectors.rs` |
 | labels: a second vector layer drawing none of the style's layers (`vectors.rs`'s `LABELS`, as the SDK's `labels()`), whose tiles bring the labels of all the style's symbol layers (`VectorTileLayer::with_style_labels`), joined by the engine into a symbol layer of their own (`isard_layers::labels::layer::join`) | `src/app/vectors.rs` |
