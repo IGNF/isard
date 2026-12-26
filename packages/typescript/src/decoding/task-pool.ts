@@ -1,8 +1,12 @@
 /**
- * The page's pool of task workers: it creates them with the first task (or ahead of it, `startAhead`), routes each
- * task (the least busy worker, or the one of its affinity key, or the one that keeps what another task left), follows
- * the replies by the task's number, cancels. It computes nothing. Without workers (`workers: false`) the same tasks run in the page, from a
- * file loaded by URL with the first task (`decoder.page.js`): what the page runs this way holds its thread.
+ * The page's pool of task workers: it creates them with the first task (or ahead of it, `loadVectorTilesAhead`),
+ * routes each task (the least busy worker, or the one of its affinity key, or the one that keeps what another task
+ * left), follows the replies by the task's number, cancels. It computes nothing. Without workers (`workers: false`)
+ * the same tasks run in the page, from a file loaded by URL with the first task (`decoder.page.js`): what the page
+ * runs this way holds its thread.
+ *
+ * An error nobody caught in a worker (a wasm module's trap) leaves its modules in no known state: the worker is
+ * stopped, the tasks it was running fail, and the next task sent to its place starts another there.
  *
  * The engine's tasks come through its `TaskHost` (`map/engines.ts`); the engine also calls `decodeImage`,
  * `decodePixels` and `abort` (`TileLoaderLike`) for its raster tiles.
@@ -11,6 +15,7 @@
 import type { CogRead, CogTile } from '../cartography/archives.ts';
 import type { GeometryKind } from '../data/columns.ts';
 import type { FeatureFileRead, FeatureFileSource } from '../data/files.ts';
+import { compileModule } from '../util/compile.ts';
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
 import type { TextureFormats } from '../wasm/isard_tiles3d.js';
 import type { TileLoaderLike } from '../wasm/isard_webgpu.js';
@@ -19,12 +24,14 @@ import {
   type DecodedImage,
   keptShare,
   type Priority,
+  type SharedModule,
   type TaskAsked,
   type TaskModules,
   type TaskName,
   type TaskReply,
   type TaskRequest,
   type TaskResult,
+  type WorkerMessage,
 } from './tasks.ts';
 
 /** A reply that is a result: `more` when its task goes on, `kept` when its worker keeps something for it */
@@ -50,8 +57,10 @@ interface Channel {
   stop: () => void;
   /** Tasks in flight */
   busy: number;
-  /** It answered a task at least once: its script loaded and ran */
-  answered: boolean;
+  /** Its script loaded and ran */
+  started: boolean;
+  /** It failed and was stopped: the next task sent to it starts another in its place */
+  lost: boolean;
 }
 
 interface Pending {
@@ -75,19 +84,26 @@ const hashOf = (text: string): bigint =>
 
 const aborted = (request: number): DOMException => new DOMException(`task ${request} aborted`, 'AbortError');
 
-/** A worker's module loaded ahead of the first task that needs it (`TaskPool.startAhead`) */
-export type ModuleAhead = Extract<TaskRequest, { type: 'load' }>['module'];
+/** Affinity keys whose worker is remembered: past what the workers keep of their tiles, so a tile seen again after that
+ * is read again whichever worker gets it */
+const KEYS_REMEMBERED = 4096;
 
 export class TaskPool implements TileLoaderLike {
   private channels: Channel[] = [];
   private readonly pending = new Map<number, Pending>();
   /** The worker that keeps something for a task that ended (an IFC model's file, for its elements' properties) */
   private readonly kept = new Map<number, Channel>();
+  /** The worker given to each affinity key, the last keys seen */
+  private readonly workerOfKey = new Map<bigint, number>();
+  /** The number of the worker the next new key goes to (a remainder of it: the count grows) */
+  private nextWorker = 0;
   /** The state the tasks of each name share, as last broadcast: given to each worker as it starts */
   private readonly states = new Map<
     string,
     { task: TaskName; key: number | undefined; version: number; state: Uint8Array<ArrayBuffer> }
   >();
+  /** The vector tiles module the page compiles for its workers, once asked for: given to each worker as it starts */
+  private vectorTiles: SharedModule | undefined;
   /** Every worker failed: why */
   private failed: Error | undefined;
   /** The failure was said for the raster tiles, decoded in the page since */
@@ -135,15 +151,25 @@ export class TaskPool implements TileLoaderLike {
   }
 
   /**
-   * Starts the workers now, not with the first task, and has them load module `module` meanwhile: a map with vector
-   * tiles asks for it as soon as it knows, so that the workers are ready while its style downloads. Nothing in the
-   * page (`workers: false`): loading there would hold its thread before any task needs it
+   * Starts the workers now, not with the first task, and compiles the vector tiles module for them meanwhile: a map
+   * with vector tiles asks for it as soon as it knows, so that the workers are ready while its style downloads. One
+   * download and one compilation (off the page's thread) for every worker, those started later too. Nothing when the
+   * tasks run in the page (`workers: false`): it loads the module with the first task
    */
-  startAhead(module: ModuleAhead): void {
-    if (this.failed || this.inPage) return;
+  loadVectorTilesAhead(): void {
+    if (this.failed || this.inPage || this.vectorTiles) return;
+    this.shareVectorTiles('coming');
     this.startChannels();
+    compileModule(this.modules.vectorTiles, 'the vector tiles module').then(
+      (module) => this.shareVectorTiles(module),
+      () => this.shareVectorTiles('failed'),
+    );
+  }
+
+  private shareVectorTiles(module: SharedModule): void {
+    this.vectorTiles = module;
     this.channels.forEach((channel) => {
-      channel.post({ type: 'load', module });
+      channel.post({ type: 'vectorTilesModule', module });
     });
   }
 
@@ -318,35 +344,65 @@ export class TaskPool implements TileLoaderLike {
   /** The workers (or the page in their place) started, unless they are already */
   private startChannels(): void {
     if (this.channels.length > 0) return;
-    this.channels = this.inPage ? [this.page()] : Array.from({ length: this.size }).map(() => this.worker());
-    this.channels.forEach((channel) => {
-      this.greet(channel);
-    });
+    this.channels = Array.from({ length: Math.max(1, this.size) }, () => this.newChannel());
   }
 
-  /** The worker of a task; the workers start with the first one: a map without any costs nothing */
+  /** The number of the worker that runs the tasks of an affinity key: the one its first task was given, each new key
+   * to the next worker in turn (the keys of neighbouring tiles are close: a remainder of the key itself gives a whole
+   * row of tiles to one worker) */
+  private workerOf(affinity: bigint): number {
+    const given = this.workerOfKey.get(affinity);
+
+    if (given !== undefined) return given;
+
+    const next = this.nextWorker;
+    const [oldest] = this.workerOfKey.keys();
+
+    this.nextWorker += 1;
+    this.workerOfKey.set(affinity, next);
+    if (this.workerOfKey.size > KEYS_REMEMBERED && oldest !== undefined) this.workerOfKey.delete(oldest);
+
+    return next;
+  }
+
+  /** The worker of a task; the workers start with the first one: a map without any costs nothing. A lost worker is
+   * replaced here, not as it fails: one that always fails is started again no faster than tasks are asked for */
   private channelFor({ affinity, beside }: TaskPlace): Channel | undefined {
     this.startChannels();
 
     const keeper = beside === undefined ? undefined : this.kept.get(beside);
 
     if (keeper) return keeper;
-    if (affinity !== undefined) return this.channels[Number(affinity % BigInt(this.channels.length))];
 
-    return this.channels.reduce((best, channel) => (channel.busy < best.busy ? channel : best));
+    const chosen =
+      affinity === undefined
+        ? this.channels.reduce((best, channel) => (channel.busy < best.busy ? channel : best))
+        : this.channels[this.workerOf(affinity) % this.channels.length];
+
+    if (!chosen?.lost) return chosen;
+
+    const replacement = this.newChannel();
+
+    this.channels[this.channels.indexOf(chosen)] = replacement;
+
+    return replacement;
   }
 
-  /** What a worker is told before its first task: where the modules are, the request rules, the shared states */
-  private greet(channel: Channel): void {
+  /** A worker (or the page in its place) started, told before its first task where the modules are, the request
+   * rules, the shared states */
+  private newChannel(): Channel {
+    const channel = this.inPage ? this.page() : this.worker();
     const rules = requestRules();
-
     const keptBytes = keptShare(Math.max(1, this.size), this.keptMegabytes);
 
     channel.post({ type: 'modules', modules: this.modules, formats: this.formats, keptBytes });
     if (hasRules(rules)) channel.post({ type: 'requests', rules });
+    if (this.vectorTiles) channel.post({ type: 'vectorTilesModule', module: this.vectorTiles });
     this.states.forEach(({ task, key, version, state }) => {
       channel.post({ type: 'broadcast', task, version, state, ...(key === undefined ? {} : { key }) });
     });
+
+    return channel;
   }
 
   private worker(): Channel {
@@ -355,23 +411,17 @@ export class TaskPool implements TileLoaderLike {
       post: (message, transfer = []) => worker.postMessage(message, transfer),
       stop: () => worker.terminate(),
       busy: 0,
-      answered: false,
+      started: false,
+      lost: false,
     };
 
-    worker.onmessage = (event: MessageEvent<TaskReply>) => {
-      channel.answered = true;
-      this.receive(channel, event.data);
+    worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
+      if (data.type === 'started') channel.started = true;
+      else this.receive(channel, data);
     };
-    // A worker that fails to load (a bundler serving it from elsewhere) never answered: out of the pool. One that
-    // answered already and then errs (an exception outside any task's own handling) loaded and still runs: kept, the
-    // tasks it was running failed, for they may never be answered
     worker.onerror = (event) => {
       event.preventDefault();
-
-      const message = `the decoding worker ${this.workerUrl} failed${event.message ? `: ${event.message}` : ''}`;
-
-      if (channel.answered) this.failTasksOf(channel, new Error(`isard: ${message}`));
-      else this.fail(channel, message);
+      this.fail(channel, `the decoding worker ${this.workerUrl} failed${event.message ? `: ${event.message}` : ''}`);
     };
     worker.onmessageerror = () =>
       this.fail(channel, `the decoding worker ${this.workerUrl} sent an unreadable message`);
@@ -387,12 +437,13 @@ export class TaskPool implements TileLoaderLike {
       post: (message) => {
         runner.then(
           ({ handleMessage }) => handleMessage(message, (reply) => this.receive(channel, reply)),
-          (error: unknown) => this.drop(channel, error instanceof Error ? error : new Error(String(error))),
+          (error: unknown) => this.lose(channel, error instanceof Error ? error : new Error(String(error))),
         );
       },
       stop: () => undefined,
       busy: 0,
-      answered: false,
+      started: false,
+      lost: false,
     };
 
     return channel;
@@ -407,8 +458,8 @@ export class TaskPool implements TileLoaderLike {
 
       return;
     }
-    channel.busy = Math.max(0, channel.busy - 1);
     if (!pending) return;
+    channel.busy -= 1;
     this.pending.delete(reply.id);
     if (reply.type === 'error') {
       pending.taker.failed(reply.aborted ? aborted(reply.id) : new Error(reply.error));
@@ -422,10 +473,15 @@ export class TaskPool implements TileLoaderLike {
     }
   }
 
-  /** The tasks `channel` was running failed with `error`; it counts as idle again (a reply still to come of one of
-   * them is ignored) */
-  private failTasksOf(channel: Channel, error: Error): void {
+  /** A channel stopped: the tasks it was running fail with `error`, what it kept for others is forgotten */
+  private lose(channel: Channel, error: Error): void {
+    if (channel.lost) return;
+    channel.lost = true;
     channel.busy = 0;
+    channel.stop();
+    this.kept.forEach((keeper, request) => {
+      if (keeper === channel) this.kept.delete(request);
+    });
     this.pending.forEach((pending, request) => {
       if (pending.channel !== channel) return;
       this.pending.delete(request);
@@ -433,21 +489,18 @@ export class TaskPool implements TileLoaderLike {
     });
   }
 
-  /** A channel out of the pool, its tasks failed with `error` */
-  private drop(channel: Channel, error: Error): void {
-    if (!this.channels.includes(channel)) return;
-    channel.stop();
-    this.channels = this.channels.filter((c) => c !== channel);
-    this.failTasksOf(channel, error);
-  }
-
-  /** A worker failed: out of the pool; when none is left, the next tasks fail at once */
+  /** A worker failed. One whose script never ran (a bundler serving it from elsewhere) is not started again: out of
+   * the pool, and when none is left the next tasks fail at once */
   private fail(channel: Channel, message: string): void {
-    const error = new Error(
-      `isard: ${message}. If a bundler moves the worker, give its URL in the \`workerUrl\` option (see "With a bundler" in the guide)`,
-    );
+    const hint = channel.started
+      ? ''
+      : '. If a bundler moves the worker, give its URL in the `workerUrl` option (see "With a bundler" in the guide)';
+    const error = new Error(`isard: ${message}${hint}`);
 
-    this.drop(channel, error);
-    if (this.channels.length === 0) this.failed = error;
+    if (!channel.started) {
+      this.channels = this.channels.filter((c) => c !== channel);
+      if (this.channels.length === 0) this.failed = error;
+    }
+    this.lose(channel, error);
   }
 }

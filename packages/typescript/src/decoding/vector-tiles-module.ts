@@ -12,7 +12,7 @@ import initVectorTiles, {
   setUrlCheck,
 } from '../wasm/isard_vector_tiles.js';
 import { keptBytes, moduleReady } from './task-modules.ts';
-import type { Priority } from './tasks.ts';
+import type { Priority, SharedModule } from './tasks.ts';
 
 /** Reads a tile the module does not download itself: of a file, or of a source in another grid (undefined: none there) */
 export type ReadTile = (url: string, priority: Priority, signal: AbortSignal) => Promise<Uint8Array | undefined>;
@@ -30,17 +30,27 @@ const rulesTaker = { setRequestHeaders, setUrlCheck };
 /** The module loaded, told its share of source tiles; a failure is reported once here and fails each task */
 let ready: Promise<void> | undefined;
 let failureSaid = false;
-/** The module has an instance: only then can an error nobody caught be its own (the page without workers carries
- * this file and never loads the module) */
-let loaded = false;
+
+/** The module the page compiles for its workers, from when it said it is coming; undefined in it: this worker loads
+ * its own */
+let fromPage: Promise<WebAssembly.Module | undefined> | undefined;
+let giveFromPage: (module: WebAssembly.Module | undefined) => void = () => undefined;
+
+/** What the page says of the module it compiles (the `vectorTilesModule` message): started as soon as it is there, ahead
+ * of the first task */
+export const takeVectorTilesModule = (module: SharedModule): void => {
+  fromPage ??= new Promise((resolve) => {
+    giveFromPage = resolve;
+  });
+  if (module !== 'coming') giveFromPage(module === 'failed' ? undefined : module);
+  // A failure is said by the module's loading itself, once, and fails the tasks that need it
+  loadVectorTilesModule().catch(() => undefined);
+};
 
 /** The module loaded, once (a failure is tried again by the next task) */
 export const loadVectorTilesModule = (): Promise<void> => {
-  ready ??= moduleReady('vectorTiles', initVectorTiles, rulesTaker).then(
-    () => {
-      loaded = true;
-      setKeptBytes(keptBytes());
-    },
+  ready ??= moduleReady('vectorTiles', initVectorTiles, rulesTaker, fromPage).then(
+    () => setKeptBytes(keptBytes()),
     (error: unknown) => {
       ready = undefined;
       if (!failureSaid)
@@ -92,23 +102,15 @@ export const recoverFromTrap = (error: unknown): boolean => {
 /** wasm-bindgen's refusal to call back the instance a trap replaced */
 const FORMER_INSTANCE = 'Cannot invoke closure from previous WASM instance';
 
-/** Whether an error nobody caught is the module's and dealt with here: a trap, recovered from, or the refusal to call
- * back the instance a trap replaced, dropped */
-const isOfTheModule = (error: unknown): boolean =>
-  loaded && (recoverFromTrap(error) || (error instanceof Error && error.message === FORMER_INSTANCE));
-
 // The promises the module awaited when it trapped (its downloads' answers, its pauses) settle later and call back its
 // former instance, which wasm-bindgen refuses: dropped here, their calls already failed (`withModule`). A trap after
-// the call returned (in a download's continuation: cutting the tile) is recovered from here. Such an error reaches
-// the worker as an uncaught exception (`error`: wasm-bindgen resumes a Rust future in a microtask of its own) or as an
-// unhandled rejection, by how the future was resumed; left alone, the first would reach the page as a failure of the
-// whole worker (`TaskPool`'s `onerror`)
+// the call returned (in a download's continuation: cutting the tile) is not recovered from here: an exception nobody
+// catches (wasm-bindgen resumes a Rust future in a microtask of its own), the page stops this worker (`TaskPool`)
 if (typeof addEventListener === 'function') {
   addEventListener('unhandledrejection', (event) => {
-    if (isOfTheModule(Reflect.get(event, 'reason'))) event.preventDefault();
-  });
-  addEventListener('error', (event) => {
-    if (isOfTheModule(Reflect.get(event, 'error'))) event.preventDefault();
+    const reason: unknown = Reflect.get(event, 'reason');
+
+    if (reason instanceof Error && reason.message === FORMER_INSTANCE) event.preventDefault();
   });
 }
 

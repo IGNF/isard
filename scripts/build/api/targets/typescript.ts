@@ -1466,7 +1466,8 @@ const keptType = (m: MapMethod): string => {
 const keptArgs = (m: MapMethod, value: string): string => (m.args ? `...${m.args}(${value})` : value);
 
 /** A map method whose value the map keeps (`kept`): given to the engine, which may refuse it (nothing kept then),
- * kept for a new engine (`sendKept`) as a copy (what the caller does with its object later is not the map's), then told to the map's own method (`companion`); its getter (`getter`) */
+ * kept for a new engine (`sendKept`) as a copy (what the caller does with its object later is not the map's), then
+ * told to the map's own method (`companion`); its getter (`getter`) */
 const keptMethod = (m: MapMethod, kept: string): string[] => {
   const [value] = m.params;
 

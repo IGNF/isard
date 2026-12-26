@@ -50,11 +50,11 @@ class FakePool {
     else task?.resolve({ task: 'vectors', words: data.vectors.packed, attached: data.vectors.patterns });
   }
 
-  /** The modules it was asked to load ahead of its first task */
-  readonly ahead: string[] = [];
+  /** How many times it was asked to load the vector tiles module ahead of its first task */
+  ahead = 0;
 
-  startAhead(module: string): void {
-    this.ahead.push(module);
+  loadVectorTilesAhead(): void {
+    this.ahead += 1;
   }
 
   forgetLayerState(): void {}
@@ -306,7 +306,7 @@ describe('vectors', () => {
     const { pool } = harness();
 
     // Before the style is there: nothing else was asked of the workers yet
-    expect(pool.ahead).toEqual(['vectorTiles']);
+    expect(pool.ahead).toBe(1);
     expect(pool.messages).toEqual([]);
   });
 
