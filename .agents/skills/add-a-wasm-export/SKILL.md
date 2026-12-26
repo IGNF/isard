@@ -12,14 +12,13 @@ The shape of the values (typed arrays, class, object, error) is in `wasm-boundar
 The paths below are those of `main`. In the target (workshop of 26/11), the logic goes in the module of its trade or of
 its engine (`isard-map`, `isard-layers::<module>`, `isard-graphic-engine::<module>`), and the exports in
 `isard-bindings`: one crate per separately loaded module in `bindings/` (`bindings/geodesy` today), never a `module`
-feature of a crate of `crates/` (`bindings/README.md`). The former base keeps its pattern (the `module` feature of
-`legacy/crates/*`, the engine's exports in `isard-bindings-engine`) until its notion is ported. The rest of the steps does not
+feature of a crate of `crates/` (`bindings/README.md`). The page's engine is one of them: its exports are in `bindings/engine` (`isard-bindings-engine`), a module a trade. The rest of the steps does not
 change.
 
 1. **The logic first, outside the export**: in the target's crates (`crates/`: a method of the map, `crates/domain/map`, or of a layer,
    `crates/domain/layers`). It is tested in Rust without a browser.
 2. **The export, thin**, in the trade's `bindings.rs` under `bindings/engine/src/` (for example
-   `render/layers/vectors/bindings.rs`), in a `#[wasm_bindgen] impl Engine` block:
+   `cartography/vectors/bindings.rs`), in a `#[wasm_bindgen] impl Engine` block:
    ```rust
    /// Follow `id`'s tiles the view shows, loaded (their nodes) … (the doc says what, units, order)
    #[wasm_bindgen(js_name = followShown)]

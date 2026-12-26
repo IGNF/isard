@@ -1,0 +1,388 @@
+//! The images in the scene the page sets through the engine, each a layer of the map (removed by `removeLayer`): a set of
+//! panoramas, one shown at a time (`addPanoramas`, `setPanorama`), and the videos and photos in the scene
+//! (`addSceneImage`): thrown from a camera (a projector, its camera given as JSON or taken from a drone video's metadata
+//! at its time) or laid on a quad. Their state and their frame are `isard_layers::imagery::layer`'s (the same on Metal); what
+//! the frame draws of them comes from the frame's walk (`frame::SceneImages`). Here only the page's calls read.
+
+#[cfg(target_arch = "wasm32")]
+pub mod prepared_image;
+
+use crate::engine::Engine;
+use isard_graphic_engine::renderer::draw::{DrawList, Resources};
+use isard_graphic_engine::renderer::frame::SceneImages;
+use isard_graphic_engine::renderer::projections::projectors::SIDE;
+use isard_layers::imagery::klv;
+use isard_layers::imagery::layer::{ImageryFrame, NewPlace, PanoramaSet, SceneImage};
+use isard_layers::imagery::read::CameraCalibration;
+use isard_layers::xyz::host::DecodedImage;
+use isard_map::camera::View;
+use isard_map::camera::observer::Observer;
+use isard_rhi::memory::{Gpu as _, Image, Object, TargetFormat};
+use wasm_bindgen::prelude::*;
+
+/// The depth the projectors' depths of the scene are drawn with in turn
+#[derive(Default)]
+pub(crate) struct Imagery {
+    projector_depth: Option<Image>,
+}
+
+/// The page's place of an image in the scene, as JSON: `{"camera": ProjectorCamera | null}` (null: none yet, a drone
+/// video's taken from its metadata) or `{"corners": QuadCorners}`
+fn page_place(place: &str) -> Result<NewPlace, crate::host::Error> {
+    let error = |e: serde_json::Error| crate::host::Error::from(format!("image in the scene: {e}").as_str());
+    let mut place: serde_json::Value = serde_json::from_str(place).map_err(error)?;
+
+    if let Some(page) = place.get_mut("corners") {
+        let page: Vec<Vec<f64>> = serde_json::from_value(page.take()).map_err(error)?;
+
+        return Ok(NewPlace::quad(&page));
+    }
+
+    let camera = place.get_mut("camera").map(serde_json::Value::take).unwrap_or_default();
+
+    Ok(NewPlace::Camera(serde_json::from_value(camera).map_err(error)?))
+}
+
+impl Engine {
+    /// The layers of the map that are a `T`
+    fn layers_of<T: 'static>(&self) -> impl Iterator<Item = &T> {
+        self.map_view
+            .layered
+            .map
+            .layers
+            .iter()
+            .filter_map(|(_, layer)| layer.as_any()?.downcast_ref::<T>())
+    }
+
+    /// Whether the camera's depth of the solid scene is read: a panorama with an image, a projector with one
+    pub(crate) fn imagery_wants_scene_depth(&self) -> bool {
+        self.layers_of::<PanoramaSet>().any(PanoramaSet::shows)
+            || self.layers_of::<SceneImage>().any(SceneImage::throws)
+    }
+
+    /// Where the projectors throwing an image stand, and how far
+    pub(crate) fn projector_observers(&self) -> impl Iterator<Item = &Observer> {
+        self.layers_of::<SceneImage>().filter_map(SceneImage::observer)
+    }
+
+    /// What the frame's walk draws of the images in the scene: the projectors' depths, the relief round them
+    /// (`Map::observed_relief`'s), the images over the frame
+    pub(crate) fn scene_images<'a>(&'a self, observed_relief: Option<&'a DrawList>) -> SceneImages<'a, View> {
+        let images: Vec<&SceneImage> = self.layers_of().collect();
+        let panoramas: Vec<&PanoramaSet> = self.layers_of().collect();
+        let observed_relief =
+            observed_relief.map(|list| (list, &self.map_view.layered.map.ground as &dyn Resources).into());
+
+        isard_layers::imagery::layer::scene_images(
+            &images,
+            &panoramas,
+            (self.imagery.projector_depth.as_ref(), observed_relief),
+        )
+    }
+
+    /// Where the projector of image `id` stands and looks after `change` (`SceneImage::camera`, on the relief the map
+    /// has loaded); drawn again
+    fn place_projector(&mut self, id: u32, change: impl FnOnce(&mut SceneImage)) {
+        let Some(image) = self.layer_mut::<SceneImage>(id) else {
+            return;
+        };
+
+        change(image);
+
+        let ground = |[lon, lat]: [f64; 2]| self.map_view.layered.map.elevation_at(lon, lat);
+        let camera = self.layer::<SceneImage>(id).and_then(|image| image.camera(&ground));
+
+        if let (Some(camera), Some(image)) = (camera, self.layer_mut::<SceneImage>(id)) {
+            image.aim(&camera);
+        }
+        (self.map_view.redraw)();
+    }
+
+    /// The images' frame seen from `view` on a canvas of `size` (device pixels), with the camera's depth of the solid
+    /// scene (`camera_depth`): `isard_layers::imagery::layer`'s, each image on the ground under it; the projectors' views
+    /// written for their depths
+    pub(crate) fn prepare_imagery(&mut self, view: &View, size: (u32, u32), camera_depth: Option<Object>) {
+        // The ground under each image, read before the images are changed
+        let grounds: Vec<Option<f64>> = self
+            .layers_of::<SceneImage>()
+            .map(|image| {
+                let at = image.position();
+
+                self.relief_at(isard_geodesy::crs::mercator(at.x, at.y))
+            })
+            .collect();
+        let frame = ImageryFrame {
+            view,
+            canvas: size,
+            flat: self.map_view.layered.map.terrain.is_none() && view.globe.factor <= 0.0,
+            street: self.map_view.layered.map.nav.camera.first_person.is_some(),
+            camera_depth,
+        };
+        let memory = &*self.shared.memory;
+        let mut grounds = grounds.into_iter();
+
+        for (_, layer) in self.map_view.layered.map.layers.iter_mut() {
+            let Some(layer) = layer.as_any_mut() else {
+                continue;
+            };
+
+            if let Some(set) = layer.downcast_mut::<PanoramaSet>() {
+                set.prepare(memory, &frame);
+            } else if let Some(image) = layer.downcast_mut::<SceneImage>() {
+                image.prepare(memory, &frame, grounds.next().flatten());
+            }
+        }
+
+        // The projectors' shared depth, made once one throws an image
+        let throws = self
+            .layers_of::<SceneImage>()
+            .any(|image| image.projector_view().is_some());
+
+        if throws && self.imagery.projector_depth.is_none() {
+            self.imagery.projector_depth = memory.target(TargetFormat::Depth, (SIDE, SIDE)).ok();
+        }
+    }
+}
+#[wasm_bindgen]
+impl Engine {
+    /// A set of panoramas, a layer of the map: none shown until `setPanorama`, opaque; its id, removed by `removeLayer`
+    #[wasm_bindgen(js_name = addPanoramas)]
+    pub fn add_panoramas(&mut self) -> u32 {
+        self.add_layer(Box::new(PanoramaSet::default()))
+    }
+
+    /// Shows a panorama of set `id`, the one it showed before let go of: at `lon`, `lat` (degrees) and `height`
+    /// (metres above the ellipsoid), turned by `rotation` (9 numbers, row-major: its frame to east, north, up), its
+    /// `cameras` (JSON: the `CameraCalibration`s, as `readPanoramaCalibrations` reads them), a backdrop sphere of
+    /// `radius` metres. Its images come after (`setPanoramaImage`)
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when `rotation` holds fewer than 9 numbers or `cameras` are not calibrations
+    #[wasm_bindgen(js_name = setPanorama)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a wasm-bindgen export: its arguments are the JavaScript API"
+    )]
+    pub fn set_panorama(
+        &mut self,
+        id: u32,
+        lon: f64,
+        lat: f64,
+        height: f64,
+        rotation: &[f64],
+        cameras: &str,
+        radius: f64,
+    ) -> Result<(), crate::host::Error> {
+        let cameras: Vec<CameraCalibration> = serde_json::from_str(cameras)
+            .map_err(|e| crate::host::Error::from(format!("panorama cameras: {e}").as_str()))?;
+        let memory = &*self.shared.memory;
+        let Some((_, layer)) = self.map_view.layered.map.layers.iter_mut().find(|(i, _)| *i == id) else {
+            return Ok(());
+        };
+        let Some(set) = layer.as_any_mut().and_then(|layer| layer.downcast_mut::<PanoramaSet>()) else {
+            return Ok(());
+        };
+
+        set.show(memory, (lon, lat, height), rotation, &cameras, radius)?;
+        (self.map_view.redraw)();
+
+        Ok(())
+    }
+
+    /// The opacity of the panoramas of set `id` (0 to 1)
+    #[wasm_bindgen(js_name = setPanoramaOpacity)]
+    pub fn set_panorama_opacity(&mut self, id: u32, opacity: f32) {
+        if let Some(set) = self.layer_mut::<PanoramaSet>(id) {
+            set.set_opacity(opacity);
+            (self.map_view.redraw)();
+        }
+    }
+
+    /// Hides the panorama set `id` shows
+    #[wasm_bindgen(js_name = clearPanorama)]
+    pub fn clear_panorama(&mut self, id: u32) {
+        if self.layer_mut::<PanoramaSet>(id).is_some_and(PanoramaSet::clear) {
+            (self.map_view.redraw)();
+        }
+    }
+
+    /// An image in the scene, a layer of the map: thrown from no camera yet (nothing drawn) until its place is set
+    /// (`setSceneImagePlace`), opaque, its image copied after (`setSceneImageFrame`); its id, removed by `removeLayer`
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when a projector's depth passes the GPU's largest texture
+    #[wasm_bindgen(js_name = addSceneImage)]
+    pub fn add_scene_image(&mut self) -> Result<u32, crate::host::Error> {
+        let image = SceneImage::new(&*self.shared.memory).map_err(|e| crate::host::Error::from(e.as_str()))?;
+
+        Ok(self.add_layer(Box::new(image)))
+    }
+
+    /// Moves an image in the scene: to `place` (`PagePlace` as JSON: `{"camera": …}`, thrown from a camera, its
+    /// metadata's cameras let go of, or `{"corners": …}`, laid on a quad); from a camera to a quad or back, its image
+    /// copied again after (`setSceneImageFrame`)
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when `place` is not a place
+    #[wasm_bindgen(js_name = setSceneImagePlace)]
+    pub fn set_scene_image_place(&mut self, id: u32, place: &str) -> Result<(), crate::host::Error> {
+        let place = page_place(place)?;
+        let memory = &*self.shared.memory;
+        let Some((_, layer)) = self.map_view.layered.map.layers.iter_mut().find(|(i, _)| *i == id) else {
+            return Ok(());
+        };
+        let Some(image) = layer.as_any_mut().and_then(|layer| layer.downcast_mut::<SceneImage>()) else {
+            return Ok(());
+        };
+
+        image
+            .set_place(memory, place)
+            .map_err(|e| crate::host::Error::from(e.as_str()))?;
+        self.place_projector(id, |_| {});
+
+        Ok(())
+    }
+
+    /// The opacity of an image in the scene, 0 to 1
+    #[wasm_bindgen(js_name = setSceneImageOpacity)]
+    pub fn set_scene_image_opacity(&mut self, id: u32, opacity: f32) {
+        if let Some(image) = self.layer_mut::<SceneImage>(id) {
+            image.set_opacity(opacity);
+            (self.map_view.redraw)();
+        }
+    }
+
+    /// A drone video's metadata (MISB ST 0601: the video's own MPEG-TS file or a stream of KLV packets alone), read
+    /// here once, an image thrown from a camera taking its camera from it at each time of the video
+    /// (`setSceneImageTime`); no packet read: its own camera again
+    #[wasm_bindgen(js_name = setSceneImageKlv)]
+    pub fn set_scene_image_klv(&mut self, id: u32, bytes: &[u8]) {
+        let frames = klv::parse(bytes);
+
+        self.place_projector(id, |image| image.set_klv(frames));
+    }
+
+    /// The packets read from an image's metadata (`setSceneImageKlv`) as JSON, in the order of their times; none
+    /// without a packet
+    #[wasm_bindgen(js_name = sceneImagePackets)]
+    #[must_use]
+    pub fn scene_image_packets(&self, id: u32) -> Option<String> {
+        let frames = self.layer::<SceneImage>(id)?.klv();
+
+        if frames.is_empty() {
+            return None;
+        }
+
+        // Numbers and texts only: their JSON is always written
+        serde_json::to_string(frames).ok()
+    }
+
+    /// The time of a video thrown from a camera shown (seconds), its camera then taken from its metadata
+    /// (`setSceneImageKlv`)
+    #[wasm_bindgen(js_name = setSceneImageTime)]
+    pub fn set_scene_image_time(&mut self, id: u32, time: f64) {
+        self.place_projector(id, |image| image.set_time(time));
+    }
+}
+
+/// The export taking the application's image (`host::GivenImage`): an `ImageBitmap` in a browser, decoded pixels natively
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+impl Engine {
+    /// The image of camera `index` of the panorama set `id` shows (the images sharing the size of the first), which
+    /// the engine takes (closes once copied)
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = setPanoramaImage))]
+    pub fn set_panorama_image(&mut self, id: u32, index: usize, image: crate::host::GivenImage) {
+        let image = crate::host::Image::from(image);
+        // The set found in the layers directly, the GPU's memory borrowed beside it
+        let set = self
+            .map_view
+            .layered
+            .map
+            .layers
+            .iter_mut()
+            .filter(|(i, _)| *i == id)
+            .find_map(|(_, layer)| layer.as_any_mut()?.downcast_mut::<PanoramaSet>());
+        let Some(set) = set else {
+            image.close();
+            return;
+        };
+
+        match set.set_image(&*self.shared.memory, index, image.source(), image.size()) {
+            Ok(true) => {
+                self.copied_images.push(image);
+                (self.map_view.redraw)();
+            }
+            Ok(false) => image.close(),
+            Err(message) => {
+                image.close();
+                isard_system::platform::warn(&format!("panorama image {index}: {message}"));
+            }
+        }
+    }
+}
+
+impl Engine {
+    /// Copies `source`, `size` texels, as the image an image in the scene `id` shows: a projector's angle of view up,
+    /// where its camera does not give it, then from the image's width and height
+    fn copy_scene_image(&mut self, id: u32, source: isard_rhi::memory::ImageSource<'_>, size: (u32, u32)) {
+        let memory = &*self.shared.memory;
+        let Some((_, layer)) = self.map_view.layered.map.layers.iter_mut().find(|(i, _)| *i == id) else {
+            return;
+        };
+        let Some(image) = layer.as_any_mut().and_then(|layer| layer.downcast_mut::<SceneImage>()) else {
+            return;
+        };
+
+        match image.copy(memory, source, size) {
+            // A projector's angle of view up follows its image's width and height
+            Ok(true) => self.place_projector(id, |_| {}),
+            Ok(false) => (self.map_view.redraw)(),
+            Err(message) => isard_system::platform::warn(&format!("projected image: {message}")),
+        }
+    }
+}
+
+/// The native export: decoded pixels (a photo, a video's current frame)
+#[cfg(not(target_arch = "wasm32"))]
+impl Engine {
+    /// The image an image in the scene shows, copied now from `rgba` (RGBA8, `size` pixels, rows from the top): a
+    /// photo, or a video's current frame (called again at each new one, its decoder keeping the pixels)
+    pub fn set_scene_image_frame(&mut self, id: u32, rgba: &[u8], size: (u32, u32)) {
+        self.copy_scene_image(id, isard_rhi::memory::ImageSource::Rgba(rgba), size);
+    }
+}
+
+/// The web adapter's export: a video's frames, or an image, of the page
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+impl Engine {
+    /// The image an image in the scene shows, copied now: a video, or a canvas holding its frame (its current frame:
+    /// called again at each new one), or an image bitmap
+    #[wasm_bindgen(js_name = setSceneImageFrame)]
+    pub fn set_scene_image_frame(
+        &mut self,
+        id: u32,
+        #[wasm_bindgen(unchecked_param_type = "HTMLVideoElement | HTMLCanvasElement | ImageBitmap")] image: &JsValue,
+    ) {
+        use isard_rhi::memory::ImageSource;
+        use wasm_bindgen::JsCast;
+
+        let source = if let Some(video) = image.dyn_ref::<web_sys::HtmlVideoElement>() {
+            ImageSource::Video(video)
+        } else if let Some(canvas) = image.dyn_ref::<web_sys::HtmlCanvasElement>() {
+            ImageSource::Canvas(canvas)
+        } else if let Some(bitmap) = image.dyn_ref::<web_sys::ImageBitmap>() {
+            ImageSource::Bitmap(bitmap)
+        } else {
+            return;
+        };
+
+        // Nothing before a video's first frame
+        if let Some(size) = source.size().filter(|&(w, h)| w > 0 && h > 0) {
+            self.copy_scene_image(id, source, size);
+        }
+    }
+}

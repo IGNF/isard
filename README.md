@@ -165,8 +165,8 @@ bun run docs:dev   # the documentation, with the examples live
 ```
 
 The root holds two workspaces side by side: Rust (`Cargo.toml`) and TypeScript (`package.json`), and `bun run build`
-drives both. Each crate has its README; [crates/README.md](crates/README.md) guides through them: `crates/` the target
-architecture, `legacy/crates/` the former base, frozen (fixes only) while its notions are ported.
+drives both. Each crate has its README; [crates/README.md](crates/README.md) guides through them: `crates/` the libraries by
+level, `bindings/` their WebAssembly modules and the page's engine, `apps/` the applications.
 
 ```
 crates/domain/geodesy/                 ellipsoids, the French geoid, the projections, the meridians' convergence             tested natively

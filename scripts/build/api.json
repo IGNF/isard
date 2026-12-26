@@ -19,7 +19,7 @@
       ]
     },
     "addEffect": {
-      "doc": "An effect over the frame (`render::effects`): WGSL defining `fn effect(p: vec2<f32>, uv: vec2<f32>) ->\nvec4<f32>`, at `order` among the others (the lower first), reading the scene's depth if `depth`, the features'\nids if `ids` (the picking pass drawn over the canvas each frame); its id. One that\ndoes not compile is reported in the console and left out, one that does drawn once it has",
+      "doc": "An effect over the frame (`isard_graphic_engine::renderer::effects`): WGSL defining `fn effect(p: vec2<f32>, uv: vec2<f32>) ->\nvec4<f32>`, at `order` among the others (the lower first), reading the scene's depth if `depth`, the features'\nids if `ids` (the picking pass drawn over the canvas each frame); its id. One that\ndoes not compile is reported in the console and left out, one that does drawn once it has",
       "params": [
         {
           "name": "wgsl",
@@ -78,7 +78,7 @@
       ]
     },
     "addGround": {
-      "doc": "Ground layer running `code` (WGSL defining `fn ground(offset: vec2f) -> vec4f`, see `render::ground`) over the\nground; `names` and `types`: its uniforms (`f32`, `vec2f`, `vec4<u32>`, `mat4x4f`…), read as `u.<name>`;\n`anchor`: Mercator point the offsets are taken from; bounds: Mercator box it shows in. Compilation errors are\nreported in the console when the layer is first drawn\n\n# Errors\n\nThrows (to JavaScript) on a uniform's name or type WGSL does not take",
+      "doc": "Ground layer running `code` (WGSL defining `fn ground(offset: vec2f) -> vec4f`, see `relief`) over the\nground; `names` and `types`: its uniforms (`f32`, `vec2f`, `vec4<u32>`, `mat4x4f`…), read as `u.<name>`;\n`anchor`: Mercator point the offsets are taken from; bounds: Mercator box it shows in. Compilation errors are\nreported in the console when the layer is first drawn\n\n# Errors\n\nThrows (to JavaScript) on a uniform's name or type WGSL does not take",
       "params": [
         {
           "name": "code",
@@ -292,7 +292,7 @@
       "params": []
     },
     "addShaderLayer": {
-      "doc": "Shader layer drawing the page's geometry with `code` (WGSL defining `vertex` and `fragment`, see\n`render::layers::shader`); `names` and `types`: its uniforms, read as `u.<name>`; anchored at `lon`, `lat`,\n`altitude`; `topology`: triangles, triangle-strip, lines, line-strip, points; `blend`: alpha, additive,\nopaque; `solid`: drawn into the frame's depth and the scene's. Compilation errors are reported in the console\nwhen the layer is first drawn\n\n# Errors\n\nThrows (to JavaScript) on a uniform's name or type WGSL does not take, an unknown topology or blend",
+      "doc": "Shader layer drawing the page's geometry with `code` (WGSL defining `vertex` and `fragment`, see\n`custom::shader`); `names` and `types`: its uniforms, read as `u.<name>`; anchored at `lon`, `lat`,\n`altitude`; `topology`: triangles, triangle-strip, lines, line-strip, points; `blend`: alpha, additive,\nopaque; `solid`: drawn into the frame's depth and the scene's. Compilation errors are reported in the console\nwhen the layer is first drawn\n\n# Errors\n\nThrows (to JavaScript) on a uniform's name or type WGSL does not take, an unknown topology or blend",
       "params": [
         {
           "name": "code",

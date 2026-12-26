@@ -10,7 +10,7 @@ use isard_rhi::memory::{Image, Object};
 use isard_rhi::wgpu::memory::Memory;
 use wasm_bindgen::prelude::*;
 
-/// A scene's depth as its readers bind it: its depth in a color (`render::SCENE_DEPTH_FORMAT`), which the camera's is
+/// A scene's depth as its readers bind it: its depth in a color (`isard_rhi::wgpu::memory::SCENE_DEPTH_FORMAT`), which the camera's is
 /// read from (by the darkening pass, and by the labels hidden behind the buildings: `Layer::wants_scene_depth`); a
 /// target of the GPU's memory (`Gpu::target`), drawn by the renderer
 pub(super) struct SceneDepth {
@@ -53,6 +53,6 @@ impl Engine {
             (Some(sun), Some(shadows)) => shadows.sun = sun,
             (Some(sun), None) => self.map_view.shadows = Some(Shadows::new(&*self.shared.memory, sun)),
         }
-        (self.redraw)();
+        (self.map_view.redraw)();
     }
 }

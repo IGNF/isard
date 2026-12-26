@@ -142,6 +142,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The page's engine is a binding: the crate `isard-wgpu` of `legacy/crates/renderers/wgpu` is `isard-bindings-engine`
+  in `bindings/engine`, its exports to JavaScript grouped a module a trade (`cartography`, `relief`, `city`, `lidar`,
+  `imagery`, `weather`, `networks`, `analysis`, `custom`, `xr`, with `camera`, `settings` and `engine`). The module
+  `isard_webgpu` and every exported name are unchanged (`tests/fixtures/engine-exports.txt`). `legacy/` is deleted,
+  with the lint's rule that kept `crates/` from depending on it.
+
+- A map's view holds what every host gave the same way: the callback asking for a frame (`MapView::redraw`) and the
+  pixel ratio (`MapView::pixel_ratio`); a host asks for a later frame through one method (`ViewHost::wake_at`).
+  Natively on Metal, the frame asked for once the camera stopped no longer postpones an earlier one already asked.
+
 - One frame for both hosts: `isard_layers::layered_map::frame::ViewFrame` is the only implementation of the renderer's
   `FrameSource`; the page's engine and the native application each implement the port `ViewHost` (where the frame
   goes, the clock and the wake-ups, their own layers, effects and images in the scene) and no longer write the

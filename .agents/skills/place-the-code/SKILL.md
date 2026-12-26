@@ -6,7 +6,7 @@ description: Where a notion, a module or a file goes in isard's crates — syste
 # Placing the code
 
 The structure **in force** is in `docs/contribute/domain.md` and `scripts/lint/trades.json` (authoritative for the
-current code, in `legacy/crates/` and the TypeScript package). The **target** structure is in
+current code, in `crates/`, `bindings/` and the TypeScript package). The **target** structure is in
 `docs/contribute/target.md`: its crates and modules, the shared notions, the rules that go with them, each point
 Decided or Proposed (to confirm). That page is the source; reread it before placing a notion, and when this skill and
 it differ, it wins. The questions below apply to both. Where a change goes while both exist (a fix, a new feature)

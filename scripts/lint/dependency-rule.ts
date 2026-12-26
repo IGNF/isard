@@ -6,10 +6,7 @@
  * line's crates. Each pure crate's tree is read by `cargo tree` with every feature but those, for every target. The
  * backend besides wgpu (`isard-rhi`'s `metal` feature) never reaches wgpu: what it draws proves
  * the scene stands without it (#529); `isard-rhi` without a backend's feature is the interface alone, no GPU API in its
- * tree. And no crate of `crates/` (the target architecture) nor of `bindings/` (its WebAssembly modules) depends on
- * one of `legacy/` (the former base, frozen): the target is rebuilt from the decisions, not on the code it replaces,
- * so that `legacy/` can be deleted once ported (the reverse, `legacy/` on `crates/`, is allowed; `apps/` and
- * `packages/` may use both).
+ * tree.
  *
  *   bun scripts/lint/dependency-rule.ts
  */
@@ -123,23 +120,6 @@ const rhiProblems = async (): Promise<string[]> => {
 const fromRoot = (path: string) => relative(root, path).split('\\').join('/');
 
 /**
- * The target's crates leaning on the former base: a dependency of any kind (dev and build ones too) by path. The
- * WebAssembly modules' crates of `bindings/` are the target's entry points: they too wrap only `crates/`
- */
-const legacyProblems = metadata.packages
-  .filter((pkg) => ['crates/', 'bindings/'].some((top) => fromRoot(pkg.manifest_path).startsWith(top)))
-  .flatMap((pkg) =>
-    pkg.dependencies
-      .filter((d) => d.path !== undefined && fromRoot(d.path).startsWith('legacy/'))
-      .map(
-        (d) =>
-          `${pkg.name} (${fromRoot(pkg.manifest_path)}) depends on ${d.name} (${fromRoot(d.path ?? '')}): ` +
-          'a crate of crates/ or bindings/ never depends on legacy/, the former base it replaces (port the notion instead, ' +
-          'skill port-to-the-target)',
-      ),
-  );
-
-/**
  * The target's three levels, one folder each in `crates/` (docs/contribute/target.md): the domain says what to show,
  * the technique how to draw or compute without knowing what a map is, the systems touch the outside. A level depends
  * only on the levels below it, and on its own: the domain on everything, the technique on the systems, the systems on
@@ -226,7 +206,6 @@ const browserProblems = (
 ).flat();
 
 const found = [
-  ...legacyProblems,
   ...levelProblems,
   ...browserProblems,
   ...(await Promise.all(PURE.map(problemsOf))).flat(),
@@ -236,10 +215,10 @@ const found = [
 if (found.length > 0) {
   console.error(
     `The dependency rule (docs/architecture.md, "The pattern"): the pure crates depend on no GPU and no browser, ` +
-      `the target's crates on nothing of legacy/ and only on their level or those below\n  ${found.join('\n  ')}`,
+      `the crates only on their level or those below\n  ${found.join('\n  ')}`,
   );
   process.exit(1);
 }
 console.log(
-  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser (but their modules' features); ${RHI}'s \`metal\` free of wgpu, ${RHI} alone free of any GPU API; crates/ and bindings/ free of legacy/, each level on those below it; the browser in crates/ only behind isard-system's \`web\` and ${RHI}'s \`wgpu\` features`,
+  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser (but their modules' features); ${RHI}'s \`metal\` free of wgpu, ${RHI} alone free of any GPU API; each level on those below it; the browser in crates/ only behind isard-system's \`web\` and ${RHI}'s \`wgpu\` features`,
 );

@@ -20,7 +20,6 @@ use isard_map::map::layer::Layer;
 use isard_rhi::memory::Buffer;
 use isard_rhi::wgpu::encode::WgpuPass;
 use isard_rhi::wgpu::frame::{Output, Wgpu};
-use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 /// What the page adds to its map's frame
@@ -52,14 +51,6 @@ impl ViewHost for Engine {
         (&mut self.map_view, &self.wgpu, own)
     }
 
-    fn redraw(&self) -> &Rc<dyn Fn()> {
-        &self.redraw
-    }
-
-    fn pixel_ratio(&self) -> f64 {
-        self.pixel_ratio
-    }
-
     fn now(&self) -> f64 {
         isard_system::platform::now()
     }
@@ -68,8 +59,8 @@ impl ViewHost for Engine {
         let camera = &self.map_view.layered.map.nav.camera;
 
         (
-            (camera.width * self.pixel_ratio).round() as u32,
-            (camera.height * self.pixel_ratio).round() as u32,
+            (camera.width * self.map_view.pixel_ratio).round() as u32,
+            (camera.height * self.map_view.pixel_ratio).round() as u32,
         )
     }
 
@@ -109,17 +100,8 @@ impl ViewHost for Engine {
         self.ground_depth = targets.ground().map(|images| scene::SceneDepth::of(memory, images));
     }
 
-    fn wake_in(&mut self, ms: f64) {
-        let redraw = self.redraw.clone();
-
-        isard_system::platform::spawn(async move {
-            isard_system::platform::sleep(ms).await;
-            redraw();
-        });
-    }
-
-    fn wake_at(&mut self, at: Option<f64>) {
-        Engine::wake_at(self, at);
+    fn wake_at(&mut self, at: f64) {
+        Engine::wake_at(self, Some(at));
     }
 
     fn receive(&mut self) -> bool {
@@ -228,7 +210,7 @@ impl Engine {
             return;
         }
 
-        let (cell, redraw) = (self.vector_wake.clone(), self.redraw.clone());
+        let (cell, redraw) = (self.vector_wake.clone(), self.map_view.redraw.clone());
 
         cell.set(at);
         isard_system::platform::spawn(async move {
@@ -284,7 +266,7 @@ impl Engine {
                 vertical: view.vertical,
                 size: self.wgpu.device.size(),
                 time: now / 1000.0,
-                pixel_ratio: self.pixel_ratio,
+                pixel_ratio: self.map_view.pixel_ratio,
             },
             read,
         );
@@ -380,8 +362,8 @@ pub struct OwnPreparation<'a> {
     wgpu: &'a isard_rhi::wgpu::frame::Wgpu,
     /// The layout of the view's group (0)
     view_layout: &'a wgpu::BindGroupLayout,
-    raster_pass: &'a crate::render::layers::raster::RasterPass,
-    shared: &'a crate::render::Shared,
+    raster_pass: &'a crate::cartography::raster::RasterPass,
+    shared: &'a crate::engine::shared::Shared,
     /// The solid scene's depth from the camera, as a layer of the page binds it
     #[cfg(target_arch = "wasm32")]
     scene_depth: Option<&'a scene::SceneDepth>,

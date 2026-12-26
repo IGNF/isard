@@ -44,7 +44,7 @@ impl Engine {
             .map_view
             .poll_probe(&*self.shared.memory, isard_system::platform::now())
         {
-            (self.redraw)();
+            (self.map_view.redraw)();
         }
     }
 
@@ -70,7 +70,7 @@ impl Engine {
         let (top, wants) = probe.surface_at((lon, lat), &ground, isard_system::platform::now());
 
         if wants {
-            (self.redraw)();
+            (self.map_view.redraw)();
         }
 
         top
@@ -83,7 +83,7 @@ impl Engine {
     /// the first point looking at the second, read back a frame or two later, a frame asked for meanwhile: the page
     /// waits for it)
     #[cfg(target_arch = "wasm32")]
-    pub(in crate::engine) fn measure_sight(&mut self, ends: [f64; 6]) -> Option<SightMeasure> {
+    pub(crate) fn measure_sight(&mut self, ends: [f64; 6]) -> Option<SightMeasure> {
         self.poll_probe();
         self.probes();
 
@@ -97,7 +97,7 @@ impl Engine {
         );
 
         if wants {
-            (self.redraw)();
+            (self.map_view.redraw)();
         }
 
         measure
@@ -113,11 +113,11 @@ macro_rules! probes {
             depth: (
                 &$engine.map_view.depth_copy,
                 &*$engine.shared.memory,
-                $engine.pixel_ratio,
+                $engine.map_view.pixel_ratio,
             ),
             probe: $probe,
             now: isard_system::platform::now(),
-            redraw: &*$engine.redraw,
+            redraw: &*$engine.map_view.redraw,
             carries_ground: $engine
                 .map_view
                 .layered
@@ -129,4 +129,4 @@ macro_rules! probes {
         }
     };
 }
-pub(in crate::engine) use probes;
+pub(crate) use probes;

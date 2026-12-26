@@ -4,7 +4,7 @@
 //! backend, so that the page's numbers land where the WGSL reads them whatever draws it.
 //!
 //! Their declarations, two layouts of the layer's group, the uniforms at binding 1 in both:
-//! - `declarations`, the ground layers' (`isard-bindings-engine`'s `render::shared::inputs`): the samplers at 2 and 3, the
+//! - `declarations`, the ground layers' (`isard-bindings-engine`'s `custom::inputs`): the samplers at 2 and 3, the
 //!   textures from 4;
 //! - a custom material's (the shader layers, native or the page's: `crates/technique/graphic-engine/src/renderer/custom.rs`): the
 //!   textures from 2, the samplers past them, so that a group's objects are the uniforms then the textures, the object

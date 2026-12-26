@@ -1,9 +1,9 @@
 //! What the layers share: how tiles load and show, what they get to prepare and encode a frame, what they do
 
-use crate::render::Shared;
-use crate::render::layers::ground::GroundLayer;
-use crate::render::layers::raster::RasterPass;
-use crate::render::shared::grid::Grid;
+use crate::cartography::raster::RasterPass;
+use crate::engine::grid::Grid;
+use crate::engine::shared::Shared;
+use crate::relief::GroundLayer;
 use isard_map::camera::{Camera, View};
 use isard_map::map::layer::Layer as MapLayer;
 
@@ -75,7 +75,7 @@ pub trait OwnLayer {
 
     /// Records into a picking pass what it draws (a layer of the page it picks): each feature in `pick_color` of its
     /// number (`view.wgsl`; the view's group of `encode` carries the layer's ordinal). The pass's target is
-    /// `render::PICK_FORMAT`, single sampled, its depth the frame's format
+    /// `engine::shared::PICK_FORMAT`, single sampled, its depth the frame's format
     fn encode_pick(&self, _pass: &mut wgpu::RenderPass<'_>, _encode: &Encode) {}
 }
 
@@ -86,7 +86,7 @@ pub fn own(layer: &dyn MapLayer) -> Option<&dyn OwnLayer> {
 
     #[cfg(target_arch = "wasm32")]
     {
-        use crate::render::layers::custom::{CanvasLayer, CustomLayer};
+        use crate::custom::page_layers::{CanvasLayer, CustomLayer};
 
         if let Some(custom) = layer.downcast_ref::<CustomLayer>() {
             return Some(custom);
@@ -107,7 +107,7 @@ pub fn own_mut(layer: &mut dyn MapLayer) -> Option<&mut dyn OwnLayer> {
 
     #[cfg(target_arch = "wasm32")]
     {
-        use crate::render::layers::custom::{CanvasLayer, CustomLayer};
+        use crate::custom::page_layers::{CanvasLayer, CustomLayer};
 
         if layer.is::<CustomLayer>() {
             return layer

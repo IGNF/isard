@@ -7,7 +7,7 @@ description: The procedure for taking code from isard's old codebase into the ta
 
 ## The frame (decided on 26/11/2026)
 
-- The target crates are in `crates/`; the old ones in `legacy/crates/`, frozen (fixes only). `isard-geodesy` stays
+- The target crates are in `crates/`; the old ones were in `legacy/crates/`, deleted on 26 December 2026: what is left to port is in the TypeScript package and in `bindings/engine`. `isard-geodesy` stays
   in `crates/`.
 - **The new never imports the legacy** (lint). The legacy may call the new: a ported notion immediately replaces its
   old version, and the product keeps working. The entry points (`apps/`, `packages/`) use both during the

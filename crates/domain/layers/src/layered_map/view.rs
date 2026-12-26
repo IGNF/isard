@@ -66,6 +66,10 @@ pub struct MapView<B: Backend, H: RasterHost> {
     pub sun_view: Option<View>,
     /// Layers shown on one side of a vertical line only, None for a map shown whole
     pub swipe: Option<Swipe>,
+    /// Asks the host for another frame: the host's own, given when the view is made
+    pub redraw: Rc<dyn Fn()>,
+    /// Device pixels per CSS pixel: 1 until the host sets it, with its output's size
+    pub pixel_ratio: f64,
 }
 
 /// A swipe: `layers` shown left of `x` (CSS pixels from the left of the canvas), or right of it when `right`, and
@@ -173,7 +177,7 @@ pub struct FrameParts<'a> {
 impl<B: Backend, H: RasterHost> MapView<B, H> {
     /// `layered` shown with `backdrop` behind it, nothing drawn yet
     #[must_use]
-    pub fn new(layered: LayeredMap<dyn Layer, H>, backdrop: Backdrop) -> Self {
+    pub fn new(layered: LayeredMap<dyn Layer, H>, backdrop: Backdrop, redraw: Rc<dyn Fn()>) -> Self {
         Self {
             layered,
             renderer: RefCell::default(),
@@ -186,6 +190,8 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
             shadows: None,
             sun_view: None,
             swipe: None,
+            redraw,
+            pixel_ratio: 1.0,
         }
     }
 }

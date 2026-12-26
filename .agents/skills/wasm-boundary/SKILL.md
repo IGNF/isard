@@ -9,9 +9,9 @@ description: "How a value crosses isard's Rust ↔ JavaScript boundary (wasm-bin
 
 | What crosses | Shape | Example in main |
 |---|---|---|
-| many numbers (points, styles, tiles, ids) | `&[T]` in, `Vec<T>` out: typed arrays, **flat** (`[z, x, y, z, x, y…]`) | `vectorTileKeys` (`bindings/engine/src/render/layers/vectors/bindings.rs`) |
+| many numbers (points, styles, tiles, ids) | `&[T]` in, `Vec<T>` out: typed arrays, **flat** (`[z, x, y, z, x, y…]`) | `vectorTileKeys` (`bindings/engine/src/cartography/vectors/bindings.rs`) |
 | several arrays computed together | a `#[wasm_bindgen]` struct whose arrays stay in the module's memory, one method saying where (`layout`: a pointer and a length each), JavaScript copying them out at once; on the JS side, **`free()` required**, otherwise the wasm memory leaks | `PreparedVectorTile` (`bindings/vector-tiles/src/vector_tiles.rs`), copied out into one buffer and freed in `cartography/worker/vectors.ts` |
-| a small, rare result (a picked feature, stats) | `crate::js::object(&[…])` with `unchecked_return_type = "…"`, and its TypeScript type declared next to it | `networkStats` (`bindings/engine/src/render/layers/network/bindings.rs:120`) |
+| a small, rare result (a picked feature, stats) | `crate::js::object(&[…])` with `unchecked_return_type = "…"`, and its TypeScript type declared next to it | `networkStats` (`bindings/engine/src/networks/bindings.rs:120`) |
 | a failure | `Result<T, host::Error>`, which becomes a JS exception | `vectorTileArrived` (`…/vectors/bindings.rs:84`) |
 
 ## Rules

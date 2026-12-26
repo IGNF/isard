@@ -12,7 +12,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setGpuTiming)]
     pub fn set_gpu_timing(&mut self, on: bool) -> bool {
         self.wgpu.set_timed(on);
-        (self.redraw)();
+        (self.map_view.redraw)();
 
         isard_rhi::encode::Backend::timed(&self.wgpu)
     }

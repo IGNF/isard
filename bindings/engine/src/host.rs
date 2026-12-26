@@ -1,4 +1,4 @@
-//! The host the engine is built for: the browser's in WebAssembly (`render::layers::raster::page::Browser`), isard's
+//! The host the engine is built for: the browser's in WebAssembly (`cartography::page::Browser`), isard's
 //! own natively (`isard_layers::xyz::native::Native`), and what its exports take and return of it. The clock, the
 //! tasks and the console are `isard_system::platform`'s.
 
@@ -9,7 +9,7 @@ use isard_layers::xyz::host::RasterHost;
 pub type Platform = isard_layers::xyz::native::Native;
 /// The host the crate is built for
 #[cfg(target_arch = "wasm32")]
-pub type Platform = crate::render::layers::raster::page::Browser;
+pub type Platform = crate::cartography::page::Browser;
 
 /// A decoded image of the host
 pub type Image = <Platform as RasterHost>::Image;

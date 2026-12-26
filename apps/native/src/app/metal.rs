@@ -182,10 +182,14 @@ macro_rules! relief {
 macro_rules! probes {
     ($drawing:expr, $probe:expr) => {
         isard_analysis::visibility::probe::CameraProbes {
-            depth: (&$drawing.map_view.depth_copy, $drawing.metal.memory(), $drawing.ratio),
+            depth: (
+                &$drawing.map_view.depth_copy,
+                $drawing.metal.memory(),
+                $drawing.map_view.pixel_ratio,
+            ),
             probe: $probe,
             now: $drawing.now,
-            redraw: &*$drawing.redraw,
+            redraw: &*$drawing.map_view.redraw,
             carries_ground: $drawing
                 .map_view
                 .layered
@@ -224,8 +228,6 @@ pub struct Drawing {
     /// The map as the renderer shows it: the map and what its layers share, the renderer, the backdrop, the frame
     /// graph's targets, the copy of the camera's depth, the labels' placement, the probes
     map_view: MapView<Metal, Native>,
-    /// Asks for a frame (what the rasters call once their tiles are in)
-    redraw: Rc<dyn Fn()>,
     /// The buildings raised from OpenFreeMap's tiles, fed once a frame (the application's, as on wgpu)
     buildings: Option<VectorLayer>,
     /// It is night (N toggles it)
@@ -234,8 +236,7 @@ pub struct Drawing {
     labels: Option<VectorLayer>,
     /// The trees, lamps and furniture asked for, given to the map once its style is loaded (as on wgpu)
     placed: Option<PlacedThings>,
-    /// Device pixels per CSS pixel, and the frame's size (device pixels), the last frame's
-    ratio: f64,
+    /// The frame's size (device pixels), the last frame's
     size: (u32, u32),
     /// The frame's time (ms, the host's clock: `isard_system::platform::now`) and whether the buildings wait for tiles, from its results to its draw
     now: f64,
@@ -584,14 +585,6 @@ impl ViewHost for Drawing {
         (&mut self.map_view, &self.metal, ())
     }
 
-    fn redraw(&self) -> &Rc<dyn Fn()> {
-        &self.redraw
-    }
-
-    fn pixel_ratio(&self) -> f64 {
-        self.ratio
-    }
-
     fn now(&self) -> f64 {
         self.now
     }
@@ -623,11 +616,11 @@ impl ViewHost for Drawing {
     fn play(&mut self, _now: f64) {
         // The flow layers' particles stepped at the frame's time, another frame asked for while one plays
         if self.advance_flows() {
-            (self.redraw)();
+            (self.map_view.redraw)();
         }
         // A video playing shows its next frame at the map's next one
         if self.videos.iter().any(|(_, video)| video.plays()) {
-            (self.redraw)();
+            (self.map_view.redraw)();
         }
     }
 
@@ -659,14 +652,8 @@ impl ViewHost for Drawing {
         }
     }
 
-    fn wake_in(&mut self, ms: f64) {
-        self.wake_at = Some(Instant::now() + std::time::Duration::from_secs_f64(ms / 1000.0));
-    }
-
-    fn wake_at(&mut self, at: Option<f64>) {
-        if let Some(due) = at {
-            self.wake_later(due);
-        }
+    fn wake_at(&mut self, at: f64) {
+        self.wake_later(at);
     }
 
     /// Whether the buildings and the labels fed this frame still wait for tiles
@@ -710,7 +697,7 @@ impl ViewHost for Drawing {
 
     /// Into the window's next drawable, presented, or into the frame's target, read back
     fn draw(&self, frame: &FrameNodes<'_, '_>, output: Output<'_>) -> Result<(), String> {
-        let (size, ratio) = (self.size, self.ratio);
+        let (size, ratio) = (self.size, self.map_view.pixel_ratio);
         let mut renderer = self.map_view.renderer.borrow_mut();
 
         match output {
@@ -766,14 +753,14 @@ impl Gestures for Drawing {
             .release(isard_system::platform::now(), glam::DVec2::new(x, y));
 
         if going {
-            (self.redraw)();
+            (self.map_view.redraw)();
         }
         going
     }
 
     fn wheel(&mut self, scroll: Scroll, x: f64, y: f64, speed: f64) {
         self.navigate(|nav, surfaces| nav.wheel(surfaces, scroll, glam::DVec2::new(x, y), speed));
-        (self.redraw)();
+        (self.map_view.redraw)();
     }
 
     fn turn(&mut self, dx: f64, dy: f64, speed: f64) {
@@ -803,7 +790,7 @@ impl Gestures for Drawing {
         let now = isard_system::platform::now();
 
         self.navigate(|nav, surfaces| nav.key(surfaces, key, (shift, reduced), now));
-        (self.redraw)();
+        (self.map_view.redraw)();
         true
     }
 
@@ -811,7 +798,7 @@ impl Gestures for Drawing {
         if !self.map_view.layered.map.nav.fly_key(code, down, shift, speed) {
             return false;
         }
-        (self.redraw)();
+        (self.map_view.redraw)();
         true
     }
 
@@ -853,18 +840,16 @@ impl Drawing {
         // The sun of a summer evening and its shadows, or the night (the application's, as on wgpu)
         let map_view = MapView {
             shadows: Some(Shadows::new(gpu, sun(night))),
-            ..MapView::new(map, backdrop)
+            ..MapView::new(map, backdrop, redraw)
         };
 
         Self {
             metal,
             map_view,
-            redraw,
             buildings: None,
             night,
             labels: None,
             placed: None,
-            ratio: 1.0,
             size: (1, 1),
             now: 0.0,
             waiting: false,
@@ -948,7 +933,7 @@ impl Drawing {
     /// function (`isard_graphic_engine::renderer::frame`) into `output`; whether tiles still load
     fn frame(&mut self, (size, ratio): ((u32, u32), f64), output: Output<'_>) -> Result<bool, String> {
         // The window's size: a change the host signals before the frame
-        (self.size, self.ratio) = (size, ratio);
+        (self.size, self.map_view.pixel_ratio) = (size, ratio);
         self.metal.resize_frame(size);
         (
             self.map_view.layered.map.nav.camera.width,
@@ -1199,7 +1184,7 @@ impl Drawing {
                     &self.metal,
                     (view, &worlds),
                     (at, radius, None),
-                    (self.size, self.ratio),
+                    (self.size, self.map_view.pixel_ratio),
                     &(),
                 )
                 .inspect_err(|e| isard_system::platform::warn(&format!("isard: the picking pass: {e}")))
@@ -1284,7 +1269,7 @@ impl MapTarget for Drawing {
     }
 
     fn pixel_ratio(&self) -> f64 {
-        self.ratio
+        self.map_view.pixel_ratio
     }
 
     fn add_symbols(&mut self) -> Result<u32, String> {
@@ -1402,7 +1387,7 @@ impl MapTarget for Drawing {
 
     fn move_to(&mut self, pose: Pose, movement: Movement) {
         self.map_view.layered.map.nav.move_to(pose, movement, self.now);
-        (self.redraw)();
+        (self.map_view.redraw)();
     }
 
     fn ground_mercator(&self, x: f64, y: f64) -> Option<glam::DVec2> {
@@ -1455,7 +1440,7 @@ impl MapTarget for Drawing {
         }
         let id = self.map_view.layered.map.layers.add(Box::new(models));
 
-        (self.redraw)();
+        (self.map_view.redraw)();
         id
     }
 
@@ -1466,7 +1451,7 @@ impl MapTarget for Drawing {
         host: Box<dyn isard_system::Tasks>,
     ) -> Result<(), String> {
         self.map_view.layered.add_placed(models, options, host)?;
-        (self.redraw)();
+        (self.map_view.redraw)();
         Ok(())
     }
 
@@ -1475,7 +1460,7 @@ impl MapTarget for Drawing {
         let id = self.picks.push(Pick::Asked { at: (x, y), radius });
 
         self.unpicked.push(id);
-        (self.redraw)();
+        (self.map_view.redraw)();
 
         id
     }
@@ -1605,7 +1590,7 @@ fn add_tiles3d(drawing: &mut Drawing, urls: &[String], http: Network, wake: &Wak
             Tiles3dHost {
                 tasks: drawing.map_view.layered.tiles3d_tasks.clone(),
                 decode_images: Some(Rc::new(decode_images)),
-                host: Rc::new(LayersHost::<Native>::new(drawing.redraw.clone())),
+                host: Rc::new(LayersHost::<Native>::new(drawing.map_view.redraw.clone())),
             },
         );
 
@@ -1635,7 +1620,7 @@ fn add_point_clouds(drawing: &mut Drawing, urls: &[String], http: isard_system::
         );
         let gpu = drawing.metal.memory();
 
-        let host = Rc::new(LayersHost::<Native>::new(drawing.redraw.clone()));
+        let host = Rc::new(LayersHost::<Native>::new(drawing.map_view.redraw.clone()));
         let tasks = drawing.map_view.layered.point_cloud_tasks.clone();
 
         match PointCloudLayer::new(gpu, Some(url.clone()), crs, tasks, host) {

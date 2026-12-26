@@ -1,27 +1,27 @@
-//! The engine exported to JavaScript: made asynchronously (the device), then the camera and its interactions, the
-//! settings and the frame loop. Grouped by concern: the camera in `camera`, the settings in `settings`, the frame loop
-//! in `frame`, the sun's shadows and the night in `scene`, what is under the pointer in `picking`, the analyses in
-//! `analysis`, the images and videos in the scene in `imagery`; here the engine itself.
+//! The engine exported to JavaScript: made asynchronously (the device), then drawn frame after frame. Here the engine
+//! itself and what every trade's exports share: the frame loop in `frame`, the sun's shadows and the night in `scene`,
+//! what is under the pointer in `picking`, what the pipelines share in `shared`, `grid` and `view`, the page's task
+//! host in `tasks`. The exports of each trade are in the crate's module of its name (`crate::cartography`,
+//! `crate::city`…), the camera's in `crate::camera`, the settings' in `crate::settings`.
 
-mod camera;
 mod frame;
-mod imagery;
+pub(crate) mod grid;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
-mod picking;
+pub(crate) mod picking;
 pub(crate) mod scene;
-mod settings;
-mod timing;
-mod visibility;
+pub(crate) mod shared;
 #[cfg(target_arch = "wasm32")]
-mod xr;
+pub(crate) mod tasks;
+mod timing;
+pub(crate) mod view;
 
 pub use picking::pick::PickAnswer;
 
-use crate::render::Shared;
-use crate::render::layers::raster::{RasterLayer, RasterPass};
-use crate::render::shared::grid::Grid;
-use crate::render::shared::view::ViewBinding;
+use crate::cartography::raster::{RasterLayer, RasterPass};
+use crate::engine::grid::Grid;
+use crate::engine::shared::Shared;
+use crate::engine::view::ViewBinding;
 use glam::DVec2;
 use isard_graphic_engine::renderer::draping::{AltitudeRange, Cut};
 use isard_layers::relief::encodings::Encoding;
@@ -76,7 +76,7 @@ macro_rules! ground {
         isard_map::ground::relief_ground(&$engine.map_view.layered.map.terrain)
     };
 }
-pub(in crate::engine) use ground;
+pub(crate) use ground;
 
 /// A map on one canvas: its device, its camera, what it draws. Draws only when `render` is called (the JavaScript
 /// side calls it after `redraw` asks for a frame)
@@ -86,26 +86,23 @@ pub struct Engine {
     /// share, the renderer, the backdrop, the frame graph's targets, the copy of the camera's depth, the labels'
     /// placement, the probes
     pub(crate) map_view: isard_layers::layered_map::view::MapView<Wgpu, crate::host::Platform>,
-    /// What the engine keeps of each model layer's file, by the layer's id (`render::layers::models::ModelSource`)
-    pub(crate) model_sources: Vec<(u32, crate::render::layers::models::ModelSource)>,
+    /// What the engine keeps of each model layer's file, by the layer's id (`city::models::ModelSource`)
+    pub(crate) model_sources: Vec<(u32, crate::city::models::ModelSource)>,
     /// wgpu as the renderer draws on it: the device, its memory, its pipelines
     pub(crate) wgpu: Wgpu,
     /// The groups of the views the engine's own layers draw with (`frame::own_view_group`), by their uniforms
     own_view_groups: RefCell<Vec<(isard_rhi::memory::Object, wgpu::BindGroup)>>,
-    pixel_ratio: f64,
-    /// Asks the page for a new frame (the `redraw` callback of `create`)
-    pub(crate) redraw: Rc<dyn Fn()>,
     /// Pool of decoding workers for 3D Tiles (`load`, `abort`), set by the JavaScript side
     #[cfg(target_arch = "wasm32")]
     pub(crate) loader: Option<JsValue>,
     /// The files being read into grids for the page (`readGrids`), shared with their signals' abort
     #[cfg(target_arch = "wasm32")]
-    pub(crate) grid_reads: Rc<RefCell<crate::render::layers::grids::GridReads>>,
+    pub(crate) grid_reads: Rc<RefCell<crate::weather::grids::GridReads>>,
     /// When the frame asked for later is due (ms, the host's clock; infinite: none asked): the vector tiles'
     /// streaming's, a street wind square's retry (`wake_at`)
     pub(crate) vector_wake: Rc<std::cell::Cell<f64>>,
     /// The picking pass's target, its requests (`pick`)
-    picking: picking::pick::Picking,
+    pub(crate) picking: picking::pick::Picking,
     /// The solid scene's depth from the camera (the views on `targets`'), drawn before the frame's pass for the shadows
     /// and for the layers asking for it (`Layer::wants_scene_depth`)
     scene_depth: Option<scene::SceneDepth>,
@@ -113,13 +110,13 @@ pub struct Engine {
     ground_depth: Option<scene::SceneDepth>,
     /// The panorama the page set and the projectors' depth (`setPanorama`); the videos and photos in the scene are
     /// layers (`addSceneImage`)
-    imagery: imagery::Imagery,
+    pub(crate) imagery: crate::imagery::Imagery,
     /// Images copied into textures since the last frame, closed once it is submitted (the copies read them then)
-    copied_images: Vec<crate::host::Image>,
+    pub(crate) copied_images: Vec<crate::host::Image>,
     /// The feature layers' styles evaluated feature by feature, by layer and batch (`styleFeatures`)
     pub(crate) feature_styles:
         std::collections::HashMap<(u32, Option<u32>), isard_layers::feature_layers::style::StyledFeatures>,
-    background: [f32; 3],
+    pub(crate) background: [f32; 3],
     /// The tile mesh shared by the ground and the globe base
     grid: Grid,
     /// The frame's view as the ground and the layers read it
@@ -134,7 +131,7 @@ pub struct Engine {
     raster_pass: RasterPass,
     /// What an immersive session draws with, once one has drawn (`xr`)
     #[cfg(target_arch = "wasm32")]
-    xr: Option<xr::Xr>,
+    pub(crate) xr: Option<crate::xr::Xr>,
 }
 
 /// The web adapter's constructor: the engine of a canvas
@@ -193,7 +190,7 @@ impl Engine {
             device,
             wgpu.shared(),
             (target, float_targets),
-            &crate::render::shared::view::view_layout(device),
+            &crate::engine::view::view_layout(device),
         ));
         let view_binding = ViewBinding::new(&shared.memory);
 
@@ -210,6 +207,7 @@ impl Engine {
                     ..isard_layers::layered_map::LayeredMap::default()
                 },
                 isard_layers::backdrop::Backdrop::new(&*shared.memory, grid.scene()),
+                redraw,
             ),
             raster_pass: RasterPass::new(&shared),
             grid,
@@ -222,8 +220,6 @@ impl Engine {
             xr: None,
             wgpu,
             own_view_groups: RefCell::default(),
-            pixel_ratio: 1.0,
-            redraw,
             #[cfg(target_arch = "wasm32")]
             loader: None,
             #[cfg(target_arch = "wasm32")]
@@ -233,7 +229,7 @@ impl Engine {
             scene_depth: None,
             ground_depth: None,
             feature_styles: std::collections::HashMap::new(),
-            imagery: imagery::Imagery::default(),
+            imagery: crate::imagery::Imagery::default(),
             copied_images: Vec::new(),
             background: [0.95, 0.95, 0.94],
         }
@@ -256,7 +252,7 @@ impl Engine {
             self.map_view.layered.map.nav.camera.height = height.max(1.0);
         }
         if pixel_ratio.is_finite() && pixel_ratio > 0.0 {
-            self.pixel_ratio = pixel_ratio;
+            self.map_view.pixel_ratio = pixel_ratio;
         }
     }
 
@@ -267,7 +263,7 @@ impl Engine {
     pub fn set_memory_budget(&mut self, bytes: f64) {
         if bytes.is_finite() && bytes > 0.0 {
             self.map_view.layered.map.memory_budget = bytes as usize;
-            (self.redraw)();
+            (self.map_view.redraw)();
         }
     }
 
@@ -420,7 +416,7 @@ impl Engine {
         self.map_view.layered.map.elevation_at(lon, lat)
     }
 
-    /// An effect over the frame (`render::effects`): WGSL defining `fn effect(p: vec2<f32>, uv: vec2<f32>) ->
+    /// An effect over the frame (`isard_graphic_engine::renderer::effects`): WGSL defining `fn effect(p: vec2<f32>, uv: vec2<f32>) ->
     /// vec4<f32>`, at `order` among the others (the lower first), reading the scene's depth if `depth`, the features'
     /// ids if `ids` (the picking pass drawn over the canvas each frame); its id. One that
     /// does not compile is reported in the console and left out, one that does drawn once it has
@@ -433,7 +429,7 @@ impl Engine {
         let errors = memory.device().push_error_scope(wgpu::ErrorFilter::Validation);
         let made = self.map_view.renderer.get_mut().make_effect(&self.wgpu, id, wgsl);
         let compiled = Rc::new(Cell::new(false));
-        let (done, redraw) = (compiled.clone(), self.redraw.clone());
+        let (done, redraw) = (compiled.clone(), self.map_view.redraw.clone());
         // Popped now, its answer awaited: the scopes are a stack, another pushed before the task ran would be on top
         let popped = errors.pop();
 
@@ -592,12 +588,12 @@ impl Engine {
 
     /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
     /// the CPU: what the camera orbits; None without relief or before its tiles
-    fn relief_at(&self, m: DVec2) -> Option<f64> {
+    pub(crate) fn relief_at(&self, m: DVec2) -> Option<f64> {
         self.map_view.layered.map.relief_at(m)
     }
 
     /// The relief's altitude the camera asks of the engine (`isard_map::ground::Ground`)
-    fn ground_view(&self) -> isard_map::ground::Exaggerated<'_> {
+    pub(crate) fn ground_view(&self) -> isard_map::ground::Exaggerated<'_> {
         ground!(self)
     }
 }
@@ -709,7 +705,7 @@ impl Engine {
                 saturation,
                 clip: isard_layers::xyz::layer::UNCLIPPED,
             },
-            self.redraw.clone(),
+            self.map_view.redraw.clone(),
         );
 
         layer.set_caps(&*self.shared.memory, self.grid.scene());
@@ -766,6 +762,6 @@ impl Engine {
     /// Device pixels per CSS pixel, as last given to `resize`
     #[must_use]
     pub fn pixel_ratio(&self) -> f64 {
-        self.pixel_ratio
+        self.map_view.pixel_ratio
     }
 }

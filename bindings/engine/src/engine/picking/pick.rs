@@ -12,7 +12,7 @@
 
 use crate::engine::Engine;
 use crate::layer::PickDetail;
-use crate::render::layers::points::{Cloud, point_detail};
+use crate::lidar::{Cloud, point_detail};
 use isard_graphic_engine::renderer::picking::{self, Drawn, Hit, Requests};
 use isard_map::camera;
 use isard_rhi::wgpu::memory::map_to_read;
@@ -65,7 +65,7 @@ const DETAILS: usize = 64;
 /// The picking requests in flight and what was read back of the features picked (the pass's target and views are the
 /// renderer's)
 #[derive(Default)]
-pub(in crate::engine) struct Picking {
+pub(crate) struct Picking {
     requests: Requests<Pending>,
     /// What the data read back says of the features picked, by hit (`points::point_detail`)
     details: Vec<(Hit, PickDetail)>,
@@ -114,8 +114,8 @@ impl Engine {
         };
         let size = self.wgpu.device.size();
         let (width, height) = (
-            f64::from(size.0) / self.pixel_ratio,
-            f64::from(size.1) / self.pixel_ratio,
+            f64::from(size.0) / self.map_view.pixel_ratio,
+            f64::from(size.1) / self.map_view.pixel_ratio,
         );
         let Some(view) = isard_map::camera::eyes::ray_view(
             &self.map_view.layered.map.nav.camera.view(),
@@ -355,7 +355,7 @@ impl Engine {
                 &self.wgpu,
                 (view, copies),
                 ((x, y), radius, only),
-                (self.wgpu.device.size(), self.pixel_ratio),
+                (self.wgpu.device.size(), self.map_view.pixel_ratio),
                 &host,
             )
             .inspect_err(|e| isard_system::platform::warn(&format!("isard: the picking pass: {e}")))

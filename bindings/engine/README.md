@@ -2,7 +2,7 @@
 
 isard's engine on WebGPU, compiled to WebAssembly (`isard_webgpu_bg.wasm`). Built natively too, through Vulkan, Metal
 or DirectX 12 (`libisard_bindings_engine`; `Engine::headless`: a frame drawn into a texture and read back, `apps/native/tests/wgpu.rs`; `Engine::windowed`: a window's
-surface, the native application [`apps/native`](../../../../apps/native/)): what it asks of its host is behind ports
+surface, the native application [`apps/native`](../../apps/native/)): what it asks of its host is behind ports
 (`host`, the browser's in `host::web`, the native one in `host::native`, its `Images` (`isard_system::native::images`) answering later from the
 host's threads), and a native host moves the camera through the same methods as the page (`pan`, `zoom_at`, `rotate`,
 `camera_as_moved`, `ground_mercator`). What needs no GPU is in `crates/domain/layers`
@@ -38,19 +38,21 @@ flowchart TB
     the native one (`native`, with `Engine::headless`); `js.rs` the JavaScript values the web adapter returns. The
     exports taking or returning JavaScript values are in `#[cfg(target_arch = "wasm32")]` blocks, the others plain
     methods natively.
-  - `engine.rs` and `engine/`: the engine, the camera, the settings, the frame loop, the sun's shadows (`scene`), the
-    GPU timings; grouped by role: `picking` (`pick`, `surface`), `analysis` (`viewshed`, `sights`, `clip`), `media`
-    (`images`, `projectors`, `quads`, `panorama`).
-  - `render/`, two groups:
-    - `layers/`, the page's API of each kind of layer (`addFills`, `setPointCloudStyle`…: its exports to JavaScript, the
-      page's values read) over the layers of `isard-layers`, which hold their state and write their draw lists. What is
-      drawn through wgpu itself is there too: `ground` (a ground layer's WGSL over the ground's tiles, bound by
-      `raster/pass.rs`) and `custom` (the page's own drawing).
-    - `shared/`, what those drawn through wgpu bind: `view` (the view's uniforms,
-      `isard_graphic_engine::renderer::view`, as group 0), `grid` (the tiles' mesh), `inputs` (the ground layers'
-      textures; their uniforms laid out by `isard_graphic_engine::shaders::inputs`).
-  - `render::Shared` (`engine.shared`): the groups' layouts of the passes written by hand, the empty textures, the
-    draw lists' pipelines (`backend`, `pipelines`).
+  - `engine.rs` and `engine/`: the engine itself and what every trade's exports share: the frame loop (`frame`), the
+    sun's shadows (`scene`), the GPU timings (`timing`), what is under the pointer (`picking`: `pick`, `surface`), the
+    page's task host (`tasks`), and what is drawn through wgpu itself binds: `shared` (`Shared`, `engine.shared`: the
+    groups' layouts of the passes written by hand, the empty textures, the draw lists' pipelines), `view` (the view's
+    uniforms, `isard_graphic_engine::renderer::view`, as group 0), `grid` (the tiles' mesh).
+  - `camera.rs` and `settings.rs`: the camera's exports (set, moved, cast on the ground) and the settings'.
+  - One module a trade, the page's API of its layers (`addFills`, `setPointCloudStyle`…: its exports to JavaScript, the
+    page's values read) over the layers of `isard-layers`, which hold their state and write their draw lists:
+    `cartography` (`raster` and its `page`, `features`, `vectors`, `symbols`), `relief` (a ground layer's WGSL over the
+    ground's tiles, bound by `cartography/raster/pass.rs`), `city` (`extrusions`, `tiles3d`, `models`, `placed`),
+    `lidar`, `imagery`, `weather` (`flow`, `street_wind`, `grids`), `networks`, `analysis` (the clipping volume, the
+    viewshed, the lines of sight), `xr` (an immersive session's eyes).
+  - `custom/`: what the page draws itself: `page_layers` (its own WebGPU drawing), `shader` (its geometry and WGSL
+    through the engine's pipelines), `inputs` (the uniforms and textures of its WGSL, laid out by
+    `isard_graphic_engine::shaders::inputs`).
   - `layer.rs`: the map holds the layers of `isard-layers` themselves (`isard_map::map::layer::Layer`: `update`, then
     `lists`, `dispatches`), drawn by the renderer; `OwnLayer` is what the engine still draws through wgpu
     itself (the page's own WebGPU layers, a ground layer's WGSL), found by its type (`own`, `own_mut`) and drawn at
@@ -94,9 +96,9 @@ flowchart TB
   `isard_graphic_engine`'s (`scene::flow`, `renderer::flow`), their layer `isard_layers::fields::layer`.
 - What is under a point (`engine/picking/surface.rs`): the camera's depth of the solid scene copied every frame and read back
   a frame or two later (`surface`, the camera's pivot and grab), a probe looking down for `surfaceAt` and the floor a
-  camera without relief settles on. The viewshed (`engine/visibility.rs`, its state and passes `isard_analysis::visibility::viewshed::drawn`), the panoramas, projectors and quads the page sets (`engine/imagery.rs`,
+  camera without relief settles on. The viewshed (`analysis.rs`, its state and passes `isard_analysis::visibility::viewshed::drawn`), the panoramas, projectors and quads the page sets (`imagery.rs`,
   drawn by `isard_graphic_engine::renderer::projections`), the
-  custom layers (`render/layers/custom.rs`: the page draws with the engine's `GPUDevice` into the layer's targets), the GPU
+  custom layers (`custom/page_layers.rs`: the page draws with the engine's `GPUDevice` into the layer's targets), the GPU
   timings of the frames' parts (`engine/timing.rs`, read by `map.report()` and `bun run profile`).
 - TypeScript: `engine-loader.ts` (the module loaded once), `map/engines.ts` (the engine made asynchronously).
 
@@ -132,12 +134,11 @@ flowchart TB
 
 - **The renderer's layer, one crate.** The only crate that knows the GPU: replacing the renderer one day means
   rewriting this crate alone. One frame encodes every layer together on one device (shared shadows, picking, the
-  order of the passes), so it is not cut into crates by trade; its `render/layers/*` already follow the trades, and
-  will be grouped under their names once the draw lists cover them (#501).
+  order of the passes), so it is not cut into crates by trade; its exports are grouped a module a trade.
 - **What it uses.** The pure crates: `isard-geodesy`, `isard-map`, `isard-graphic-engine`, `isard-analysis` and
   `isard-layers` (natively with their decoders: Draco, KTX2, LAZ, Brotli). No pure crate depends on it (`scripts/lint/dependency-rule.ts`).
 - **Cargo's layout.** `src/`: the code, its WGSL beside it, each module's unit tests inline at its end.
   Its frames drawn natively, headless, are compared with their pictures by the native application's tests
   (`apps/native/tests/wgpu.rs`).
 
-The trades and the rules for the whole repository: [where the domain code lives](../../../../docs/contribute/domain.md).
+The trades and the rules for the whole repository: [where the domain code lives](../../docs/contribute/domain.md).

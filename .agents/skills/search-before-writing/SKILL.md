@@ -16,7 +16,7 @@ Each new copy makes the problem worse.
 
 1. **The code, in both languages, by the notion and not only by the name**:
    ```sh
-   grep -rniE "tiles.?around|in.?view|select" crates legacy/crates packages/typescript/src apps --include='*.rs' --include='*.ts'
+   grep -rniE "tiles.?around|in.?view|select" crates bindings packages/typescript/src apps --include='*.rs' --include='*.ts'
    ```
    Also search for the domain words (Mercator, overzoom, clip, extent) and the constants (the value `18`, `4096`).
 2. **The pure crates first** (`crates/domain/layers`, `crates/domain/geodesy`): what is there does not have to be rewritten in TS.

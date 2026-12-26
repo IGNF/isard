@@ -1,6 +1,6 @@
 /**
  * Each crate in Cargo's layout (docs/contribute/domain.md, rule 6), checked in `bun run lint`: those of `crates/` (the
- * target architecture), of `legacy/crates/` (the former base, frozen), the Rust applications of `apps/` (a folder with a
+ * target architecture), the Rust applications of `apps/` (a folder with a
  * `Cargo.toml`, `apps/native`) and the WebAssembly modules' crates of `bindings/` (`bindings/geodesy`):
  *
  * - at its root only `Cargo.toml`, `README.md`, `build.rs` and the folders `src/` (the code, each module's unit tests
@@ -20,7 +20,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 
 const root = join(import.meta.dir, '../..');
 /** The folders gathering crates: the target's and the former base's */
-const crateRoots = [join(root, 'crates'), join(root, 'legacy/crates')];
+const crateRoots = [join(root, 'crates')];
 /** The folders of entry points, a crate in some of their folders: the applications and the WebAssembly modules */
 const entryPoints = [join(root, 'apps'), join(root, 'bindings')];
 
@@ -93,7 +93,7 @@ const folders = (dir: string) =>
   readdirSync(dir)
     .map((name) => join(dir, name))
     .filter((path) => statSync(path).isDirectory());
-// A folder of `crates/` without a manifest gathers crates of one kind (`legacy/crates/renderers/`): theirs are checked
+// A folder of `crates/` without a manifest gathers crates of one level (`crates/domain/`): theirs are checked
 const crateFolders = crateRoots
   .flatMap(folders)
   .flatMap((folder) =>

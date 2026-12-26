@@ -3,12 +3,24 @@
 //! the decoded images) goes through `isard_layers::xyz::host` and `isard_system::platform`: the browser's in WebAssembly, the native one
 //! elsewhere (`host`).
 
+mod analysis;
+mod camera;
+mod cartography;
+mod city;
+mod custom;
 pub(crate) mod engine;
 pub mod host;
+mod imagery;
 #[cfg(target_arch = "wasm32")]
 mod js;
 mod layer;
-mod render;
+mod lidar;
+mod networks;
+mod relief;
+mod settings;
+mod weather;
+#[cfg(target_arch = "wasm32")]
+mod xr;
 
 pub use engine::{Engine, PickAnswer};
 /// The point clouds' natively: the CRS the application resolves (`own_or_built_in`), its style, what a cloud says of
