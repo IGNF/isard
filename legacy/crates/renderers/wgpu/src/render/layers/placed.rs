@@ -64,14 +64,14 @@ impl Engine {
         options: &str,
         host: Box<dyn isard_system::Tasks>,
     ) -> Result<(), String> {
-        self.map_view.map.add_placed(models, options, host)?;
+        self.map_view.layered.add_placed(models, options, host)?;
         (self.redraw)();
         Ok(())
     }
 
     /// The frame's part of the placed things (`Map::choose_placed`): the instances chosen set on their model layers
     pub(crate) fn place_things(&mut self) {
-        for (id, instances) in self.map_view.map.choose_placed() {
+        for (id, instances) in self.map_view.layered.choose_placed() {
             self.set_placed_instances(id, instances);
         }
     }
@@ -81,7 +81,7 @@ impl Engine {
     fn placed_task_arrived(&mut self, request: u32, output: isard_system::Output) {
         let owner = self
             .map_view
-            .map
+            .layered
             .placed
             .values_mut()
             .find(|(_, layer)| layer.has_task(request));

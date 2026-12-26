@@ -48,20 +48,26 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
     }
 
     fn apply_changes(&mut self) {
-        self.map_view.map.map.frame += 1;
+        self.map_view.layered.map.frame += 1;
         // The flight under way at the frame's time: a frame asked for while it goes on
-        if self.map_view.map.map.nav.advance_flight(isard_system::platform::now()) {
+        if self
+            .map_view
+            .layered
+            .map
+            .nav
+            .advance_flight(isard_system::platform::now())
+        {
             (self.redraw)();
         }
         // The user's controls that go on by themselves: the wheel's eased zoom, the inertia, the street-level flight
         self.step_controls(isard_system::platform::now());
         // After the probes' answers: the top round the eye as fresh as it is
         self.follow_camera();
-        self.map_view.map.map.nav.update_views();
+        self.map_view.layered.map.nav.update_views();
     }
 
     fn stream(&mut self) -> Option<f64> {
-        let view = self.map_view.map.map.nav.view.clone();
+        let view = self.map_view.layered.map.nav.view.clone();
         let (now, moving) = self.camera_motion();
 
         self.place_things();
@@ -74,8 +80,8 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
     }
 
     fn start_uploads(&mut self) -> f64 {
-        self.map_view.map.map.start_uploads(isard_system::platform::now());
-        self.map_view.map.map.uploads_until
+        self.map_view.layered.map.start_uploads(isard_system::platform::now());
+        self.map_view.layered.map.uploads_until
     }
 
     fn upload_next(&mut self) -> bool {
@@ -88,13 +94,13 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
         self.map_view
             .show_labels(&*self.shared.memory, isard_system::platform::now())?;
 
-        let view = self.map_view.map.map.nav.view.clone();
+        let view = self.map_view.layered.map.nav.view.clone();
         let size = (
-            (self.map_view.map.map.nav.camera.width * self.pixel_ratio).round() as u32,
-            (self.map_view.map.map.nav.camera.height * self.pixel_ratio).round() as u32,
+            (self.map_view.layered.map.nav.camera.width * self.pixel_ratio).round() as u32,
+            (self.map_view.layered.map.nav.camera.height * self.pixel_ratio).round() as u32,
         );
 
-        self.map_view.map.map.tiles_loading = self.render_view(&view, size, None, Placing::Camera);
+        self.map_view.layered.map.tiles_loading = self.render_view(&view, size, None, Placing::Camera);
 
         // The floor under the center not settled (asked, on its way back, measured while tiles loaded): the map not
         // idle until it is, the camera's height following it; a frame asked for once the tiles are all there (while
@@ -105,11 +111,11 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
             .as_ref()
             .is_none_or(isard_analysis::visibility::probe::Probe::floor_settled);
 
-        if !floor_settled && !self.map_view.map.map.tiles_loading {
+        if !floor_settled && !self.map_view.layered.map.tiles_loading {
             (self.redraw)();
         }
 
-        Ok(self.map_view.map.map.tiles_loading || !floor_settled)
+        Ok(self.map_view.layered.map.tiles_loading || !floor_settled)
     }
 
     fn purge(&mut self) {
@@ -127,7 +133,7 @@ impl Engine {
     /// Brings its vector tile layers' tiles to `view` at `now` (ms), the camera `moving` or not
     /// (`VectorTileLoading::stream`); the time of the next frame needed though nothing changes
     fn stream_vector_tiles(&mut self, view: &View, moving: bool, now: f64) -> Option<f64> {
-        let map = &mut self.map_view.map;
+        let map = &mut self.map_view.layered;
 
         map.vector_tiles.stream(
             &mut map.map.layers,
@@ -175,7 +181,7 @@ impl Engine {
 
         // The vector tiles left past the frame's upload step (`FrameSource::upload_next`): a frame asked for them, as
         // the page draws a frame only when asked
-        let tiles_waiting = self.map_view.map.vector_tiles.waiting();
+        let tiles_waiting = self.map_view.layered.vector_tiles.waiting();
 
         if tiles_waiting {
             (self.redraw)();
@@ -191,21 +197,21 @@ impl Engine {
             || self.imagery_wants_scene_depth()
             || self
                 .map_view
-                .map
+                .layered
                 .map
                 .layers
                 .iter()
                 .any(|(_, slot)| slot.wants_scene_depth() || slot.solid());
 
         // The relief's ground alone, for the fills' patterns over it
-        let wants_ground = self.map_view.map.map.terrain.is_some()
+        let wants_ground = self.map_view.layered.map.terrain.is_some()
             && self
                 .map_view
-                .map
+                .layered
                 .map
                 .layers
                 .iter()
-                .any(|(_, slot)| slot.wants_ground_depth(self.map_view.map.map.nav.camera.zoom));
+                .any(|(_, slot)| slot.wants_ground_depth(self.map_view.layered.map.nav.camera.zoom));
 
         self.prepare_targets((w, h), (wants_depth, wants_ground));
         // The camera's depth copied when due; the camera may stop before the next copy: a frame asked for then
@@ -225,7 +231,7 @@ impl Engine {
 
         // The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon
         // at the horizon shows the halo beyond, not the base)
-        let depth = isard_layers::backdrop::depth(view, self.map_view.map.map.terrain.as_ref().map(|(_, e)| *e));
+        let depth = isard_layers::backdrop::depth(view, self.map_view.layered.map.terrain.as_ref().map(|(_, e)| *e));
 
         self.map_view.backdrop.prepare(&*self.shared.memory, view, depth);
 
@@ -240,7 +246,8 @@ impl Engine {
         let models_loading = self.receive_models();
         let Updated { steps, loading, .. } = self.update_map(view, (now, moving), placing);
 
-        self.raster_pass.upload(&mut self.map_view.map.map.ground, &self.shared);
+        self.raster_pass
+            .upload(&mut self.map_view.layered.map.ground, &self.shared);
         self.redraw_if_relief_arrived();
         self.map_view.prepare_shadows(&*self.shared.memory, view, (w, h));
         // What reads the camera's depth of the solid scene
@@ -331,11 +338,11 @@ impl Engine {
     fn redraw_if_relief_arrived(&self) {
         if self
             .map_view
-            .map
+            .layered
             .map
             .terrain
             .as_ref()
-            .is_some_and(|(source, _)| self.map_view.map.map.nav.relief_changed(source.generation()))
+            .is_some_and(|(source, _)| self.map_view.layered.map.nav.relief_changed(source.generation()))
         {
             (self.redraw)();
         }
@@ -368,7 +375,7 @@ impl Engine {
         let images = self.scene_images(parts.observed_relief.as_ref());
         let scene = self.map_view.scene(&parts, (view, self.pixel_ratio), images);
         let effects = self.effect_draws(&scene.layers, view, now);
-        let maskings = self.map_view.map.maskings();
+        let maskings = self.map_view.layered.maskings();
         let mut nodes = page_nodes(&maskings, view);
 
         nodes.extend(isard_graphic_engine::renderer::frame::walk(
@@ -453,11 +460,17 @@ impl Engine {
         into: Option<&wgpu::TextureView>,
     ) -> Result<(), String> {
         let mut renderer = self.map_view.renderer.borrow_mut();
-        let dispatches = self.map_view.map.dispatches();
+        let dispatches = self.map_view.layered.dispatches();
 
         renderer.dispatch(&self.wgpu, (view, clip), &dispatches)?;
 
-        let page_draws = self.map_view.map.map.layers.iter().any(|(_, slot)| slot.draws_page());
+        let page_draws = self
+            .map_view
+            .layered
+            .map
+            .layers
+            .iter()
+            .any(|(_, slot)| slot.draws_page());
         let sent = if page_draws {
             let after_page = node_name(Id::DepthCopy);
             let at = nodes
@@ -466,7 +479,7 @@ impl Engine {
                 .unwrap_or(nodes.len());
 
             renderer.draw_off_frame(&self.wgpu, &nodes[..at])?;
-            for (_, layer) in &self.map_view.map.map.layers {
+            for (_, layer) in &self.map_view.layered.map.layers {
                 if let Some(own) = own(&**layer) {
                     own.draw_page((&self.wgpu.device.device, &self.wgpu.device.queue), view);
                 }
@@ -535,7 +548,7 @@ impl HostParts<WgpuPass<'_, '_>> for OwnDraws<'_> {
         };
         let layer = engine
             .map_view
-            .map
+            .layered
             .map
             .layers
             .get(part as usize)
@@ -557,7 +570,7 @@ impl HostParts<WgpuPass<'_, '_>> for OwnDraws<'_> {
                 view,
                 view_group: &engine.own_view_group(uniforms),
                 ground: &engine.raster_pass,
-                ground_drawn: &engine.map_view.map.map.ground,
+                ground_drawn: &engine.map_view.layered.map.ground,
                 grid: &engine.grid,
             },
         );

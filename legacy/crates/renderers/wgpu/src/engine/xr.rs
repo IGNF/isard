@@ -157,19 +157,19 @@ impl Engine {
         self.release_freed();
 
         let device = self.wgpu.device.device.clone();
-        self.map_view.map.map.nav.update_views();
-        let base = self.map_view.map.map.nav.view.clone();
+        self.map_view.layered.map.nav.update_views();
+        let base = self.map_view.layered.map.nav.view.clone();
         let (css_width, css_height) = (
-            self.map_view.map.map.nav.camera.width,
-            self.map_view.map.map.nav.camera.height,
+            self.map_view.layered.map.nav.camera.width,
+            self.map_view.layered.map.nav.camera.height,
         );
         let mut loading = false;
 
         // The vector tiles the native threads finished, uploaded by each eye's frame within its own budget
         let host = self.layer_host();
 
-        self.map_view.map.vector_tiles.take_results(
-            &mut self.map_view.map.map.layers,
+        self.map_view.layered.vector_tiles.take_results(
+            &mut self.map_view.layered.map.layers,
             isard_system::platform::now(),
             &host,
         );
@@ -185,8 +185,8 @@ impl Engine {
 
             // The eye's size as the camera's while it is drawn (the labels placed, the tiles sized on it)
             (
-                self.map_view.map.map.nav.camera.width,
-                self.map_view.map.map.nav.camera.height,
+                self.map_view.layered.map.nav.camera.width,
+                self.map_view.layered.map.nav.camera.height,
             ) = (w / self.pixel_ratio, h / self.pixel_ratio);
             isard_graphic_engine::renderer::frame::upload(self);
             loading |= self.render_view(
@@ -211,8 +211,8 @@ impl Engine {
             self.wgpu.device.queue.submit([encoder.finish()]);
         }
         (
-            self.map_view.map.map.nav.camera.width,
-            self.map_view.map.map.nav.camera.height,
+            self.map_view.layered.map.nav.camera.width,
+            self.map_view.layered.map.nav.camera.height,
         ) = (css_width, css_height);
 
         loading

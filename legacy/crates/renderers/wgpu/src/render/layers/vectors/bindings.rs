@@ -27,9 +27,9 @@ impl Engine {
     pub fn add_vector_tiles(&mut self) -> Result<u32, crate::host::Error> {
         let layer = VectorLayer::new(&*self.shared.memory);
 
-        let id = self.map_view.map.map.layers.add(Box::new(layer));
+        let id = self.map_view.layered.map.layers.add(Box::new(layer));
 
-        self.map_view.map.vector_tiles.add(id);
+        self.map_view.layered.vector_tiles.add(id);
 
         Ok(id)
     }
@@ -83,9 +83,9 @@ impl Engine {
         };
 
         self.map_view
-            .map
+            .layered
             .vector_tiles
-            .set_layer(&mut self.map_view.map.map.layers, id, layer)
+            .set_layer(&mut self.map_view.layered.map.layers, id, layer)
             .map_err(error)?;
         (self.redraw)();
 
@@ -98,9 +98,9 @@ impl Engine {
     #[wasm_bindgen(js_name = setVectorTileLabelStyle)]
     pub fn set_vector_tile_label_style(&mut self, id: u32, labels: &str) {
         self.map_view
-            .map
+            .layered
             .vector_tiles
-            .set_label_style(&mut self.map_view.map.map.layers, id, labels);
+            .set_label_style(&mut self.map_view.layered.map.layers, id, labels);
         (self.redraw)();
     }
 
@@ -145,7 +145,7 @@ impl Engine {
     pub fn set_vector_layer_shown(&mut self, id: u32, shown: bool) {
         if let Some(layer) = self
             .map_view
-            .map
+            .layered
             .map
             .layers
             .layer_of_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
@@ -161,7 +161,7 @@ impl Engine {
     pub fn set_vector_layer_opacity(&mut self, id: u32, opacity: f32) {
         if let Some(layer) = self
             .map_view
-            .map
+            .layered
             .map
             .layers
             .layer_of_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
@@ -178,7 +178,7 @@ impl Engine {
     pub fn set_vector_layer_under(&mut self, id: u32, under: u32) {
         if let Some(layer) = self
             .map_view
-            .map
+            .layered
             .map
             .layers
             .layer_of_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
@@ -194,7 +194,7 @@ impl Engine {
     pub fn set_vector_layer_pickable(&mut self, id: u32, pickable: bool) {
         if let Some(layer) = self
             .map_view
-            .map
+            .layered
             .map
             .layers
             .layer_of_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
@@ -223,9 +223,9 @@ impl Engine {
     ) -> Result<bool, crate::host::Error> {
         let taken = self
             .map_view
-            .map
+            .layered
             .vector_tiles
-            .arrived(&self.map_view.map.map.layers, id, key, packed, places)
+            .arrived(&self.map_view.layered.map.layers, id, key, packed, places)
             .map_err(|e| format!("isard: vectorTileArrived: {e}"))?;
 
         (self.redraw)();
@@ -243,9 +243,9 @@ impl Engine {
         let source = isard_layers::vector_tiles::source::VectorTileSource::new(first_level, max_zoom);
 
         self.map_view
-            .map
+            .layered
             .vector_tiles
-            .set_source(&mut self.map_view.map.map.layers, id, source, reach);
+            .set_source(&mut self.map_view.layered.map.layers, id, source, reach);
         (self.redraw)();
     }
 
@@ -253,8 +253,8 @@ impl Engine {
     /// worker's module): asked again after a pause, its parent drawn meanwhile
     #[wasm_bindgen(js_name = vectorTileFailed)]
     pub fn vector_tile_failed(&mut self, id: u32, key: u32) {
-        self.map_view.map.vector_tiles.failed(
-            &mut self.map_view.map.map.layers,
+        self.map_view.layered.vector_tiles.failed(
+            &mut self.map_view.layered.map.layers,
             id,
             key,
             isard_system::platform::now(),
@@ -296,9 +296,9 @@ impl Engine {
         let value = Json::parse(value).map_err(|e| format!("the value is not JSON (byte {})", e.at))?;
 
         self.map_view
-            .map
+            .layered
             .vector_tiles
-            .set_property(&mut self.map_view.map.map.layers, id, property, value)?;
+            .set_property(&mut self.map_view.layered.map.layers, id, property, value)?;
         (self.redraw)();
 
         Ok(())
@@ -334,7 +334,7 @@ impl Engine {
 
         let layer = self
             .map_view
-            .map
+            .layered
             .map
             .layers
             .layer_of::<isard_layers::vector_tiles::drawn::VectorLayer>(id);
@@ -389,7 +389,7 @@ impl Engine {
     pub fn set_vector_tile_tasks(&mut self, id: u32, host: &isard_system::web::tasks::TaskHost) {
         let tasks = isard_system::web::tasks::WebTasks::new(host.clone(), "vectors");
 
-        self.map_view.map.vector_tiles.set_tasks(id, Box::new(tasks));
+        self.map_view.layered.vector_tiles.set_tasks(id, Box::new(tasks));
     }
 
     /// The labels of a vector tile layer (its style's, `setVectorTileLayer`'s `labels`) shown in symbol layer
@@ -397,7 +397,7 @@ impl Engine {
     /// sprites added under prefix `sprites` (`addSprite`)
     #[wasm_bindgen(js_name = setVectorTileLabels)]
     pub fn set_vector_tile_labels(&mut self, id: u32, symbols: u32, sprites: &str) {
-        self.map_view.map.vector_tiles.set_labels(id, symbols, sprites);
+        self.map_view.layered.vector_tiles.set_labels(id, symbols, sprites);
         (self.redraw)();
     }
 }
@@ -413,11 +413,14 @@ impl Engine {
         &mut isard_layers::vector_tiles::loading::VectorTileLoading,
         &mut isard_layers::layered_map::Layers<dyn isard_map::map::layer::Layer>,
     ) {
-        (&mut self.map_view.map.vector_tiles, &mut self.map_view.map.map.layers)
+        (
+            &mut self.map_view.layered.vector_tiles,
+            &mut self.map_view.layered.map.layers,
+        )
     }
 
     /// The images of the vector styles' sprites, for the native application to add a style's
     pub fn sprites(&mut self) -> &mut isard_layers::maplibre_style::sprites::Sprites {
-        &mut self.map_view.map.sprites
+        &mut self.map_view.layered.sprites
     }
 }

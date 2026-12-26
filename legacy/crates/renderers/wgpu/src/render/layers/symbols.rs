@@ -67,7 +67,7 @@ impl Engine {
         let read =
             |json: &str| Json::parse(json).map_err(|e| JsError::new(&format!("labels: JSON malformed at {}", e.at)));
         let (features, images) = (read(features)?, read(images)?);
-        let map = &mut self.map_view.map;
+        let map = &mut self.map_view.layered;
 
         Ok(FeatureLabels(label_features(
             &features,
@@ -84,7 +84,7 @@ impl Engine {
         // A malformed file counts as an empty one: its characters stay blank, it is not asked for again
         let read = bytes.map_or_else(Vec::new, |bytes| glyphs::read(&bytes).unwrap_or_default());
 
-        self.map_view.map.fonts.add((font, start), read);
+        self.map_view.layered.fonts.add((font, start), read);
     }
 
     /// Layer-wide style of a symbol layer: size scale and opacity as zoom stops (four zooms then four values each),
@@ -114,7 +114,7 @@ impl Engine {
     /// writes it to the GPU's memory
     #[wasm_bindgen(js_name = addIcon)]
     pub fn add_icon(&mut self, width: u32, height: u32, rgba: &[u8]) -> Box<[u32]> {
-        let place = self.map_view.map.map.atlases.icons.add((width, height), rgba);
+        let place = self.map_view.layered.map.atlases.icons.add((width, height), rgba);
 
         place.map_or_else(Box::default, |(x, y)| Box::from([x, y]))
     }
@@ -141,7 +141,7 @@ impl Engine {
             Json::parse(index).map_err(|e| JsError::new(&format!("sprite {id}: JSON malformed at {}", e.at)))?;
         let sheet = Sheet { width, height, rgba };
 
-        self.map_view.map.sprites.add(prefix, id, &index, sheet);
+        self.map_view.layered.sprites.add(prefix, id, &index, sheet);
 
         Ok(())
     }
@@ -149,7 +149,7 @@ impl Engine {
     /// Forgets the sprites' images added under `prefix` (their basemap removed)
     #[wasm_bindgen(js_name = removeSprites)]
     pub fn remove_sprites(&mut self, prefix: &str) {
-        self.map_view.map.sprites.remove(prefix);
+        self.map_view.layered.sprites.remove(prefix);
     }
 
     /// Where a vector tile's patterns (`names`, the sprites' images added under `prefix`) are in the icon atlas, as
@@ -162,9 +162,9 @@ impl Engine {
     )]
     pub fn pattern_places(&mut self, prefix: &str, names: Vec<String>) -> Box<[f32]> {
         self.map_view
-            .map
+            .layered
             .sprites
-            .pattern_places(prefix, &names, &mut self.map_view.map.map.atlases.icons)
+            .pattern_places(prefix, &names, &mut self.map_view.layered.map.atlases.icons)
             .into_boxed_slice()
     }
 
@@ -174,10 +174,10 @@ impl Engine {
     #[wasm_bindgen(js_name = takeAtlases)]
     pub fn take_atlases(&mut self) -> LabelAtlases {
         LabelAtlases(
-            std::mem::take(&mut self.map_view.map.map.atlases),
-            std::mem::take(&mut self.map_view.map.fonts),
-            self.map_view.map.vector_tiles.take_tile_labels(),
-            std::mem::take(&mut self.map_view.map.sprites),
+            std::mem::take(&mut self.map_view.layered.map.atlases),
+            std::mem::take(&mut self.map_view.layered.fonts),
+            self.map_view.layered.vector_tiles.take_tile_labels(),
+            std::mem::take(&mut self.map_view.layered.sprites),
         )
     }
 
@@ -185,10 +185,10 @@ impl Engine {
     /// frame
     #[wasm_bindgen(js_name = adoptAtlases)]
     pub fn adopt_atlases(&mut self, atlases: LabelAtlases) {
-        self.map_view.map.map.atlases = atlases.0.for_new_device();
-        self.map_view.map.fonts = atlases.1;
-        self.map_view.map.vector_tiles.moved_labels = atlases.2;
-        self.map_view.map.sprites = atlases.3;
+        self.map_view.layered.map.atlases = atlases.0.for_new_device();
+        self.map_view.layered.fonts = atlases.1;
+        self.map_view.layered.vector_tiles.moved_labels = atlases.2;
+        self.map_view.layered.sprites = atlases.3;
     }
 }
 
@@ -200,7 +200,7 @@ impl Engine {
     /// The next frame writes them to the GPU's memory. Not exported to the page, whose labels come shaped from the
     /// engine's glyph ranges: the native picture test `symbols` fills the atlas this way, without a glyph file
     pub fn add_glyphs(&mut self, fonts: &[String], glyphs: &[u32], bitmaps: &[u8]) -> Vec<i32> {
-        self.map_view.map.map.atlases.add_glyphs(fonts, glyphs, bitmaps)
+        self.map_view.layered.map.atlases.add_glyphs(fonts, glyphs, bitmaps)
     }
 }
 

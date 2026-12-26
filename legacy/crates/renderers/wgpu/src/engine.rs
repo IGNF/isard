@@ -73,7 +73,7 @@ pub(crate) fn as_raster(layer: &dyn Layer) -> Option<&RasterLayer> {
 /// (`nav`) stays free to move by it
 macro_rules! ground {
     ($engine:expr) => {
-        isard_map::ground::relief_ground(&$engine.map_view.map.map.terrain)
+        isard_map::ground::relief_ground(&$engine.map_view.layered.map.terrain)
     };
 }
 pub(in crate::engine) use ground;
@@ -252,8 +252,8 @@ impl Engine {
     pub fn resize(&mut self, width: f64, height: f64, pixel_ratio: f64) {
         // A size that is not a number keeps the last one
         if width.is_finite() && height.is_finite() {
-            self.map_view.map.map.nav.camera.width = width.max(1.0);
-            self.map_view.map.map.nav.camera.height = height.max(1.0);
+            self.map_view.layered.map.nav.camera.width = width.max(1.0);
+            self.map_view.layered.map.nav.camera.height = height.max(1.0);
         }
         if pixel_ratio.is_finite() && pixel_ratio > 0.0 {
             self.pixel_ratio = pixel_ratio;
@@ -266,7 +266,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setMemoryBudget)]
     pub fn set_memory_budget(&mut self, bytes: f64) {
         if bytes.is_finite() && bytes > 0.0 {
-            self.map_view.map.map.memory_budget = bytes as usize;
+            self.map_view.layered.map.memory_budget = bytes as usize;
             (self.redraw)();
         }
     }
@@ -277,14 +277,14 @@ impl Engine {
     pub fn memory(&self) -> Vec<f64> {
         let terrain = self
             .map_view
-            .map
+            .layered
             .map
             .terrain
             .as_ref()
             .map(|(source, _)| (0, source.pool_bytes()));
 
         self.map_view
-            .map
+            .layered
             .map
             .layers
             .iter()
@@ -335,7 +335,7 @@ impl Engine {
         let kept = kept.map_or(follow::KEPT, |kept| kept as usize);
 
         self.map_view
-            .map
+            .layered
             .follows
             .add(request, zoom.unwrap_or(follow::ZOOM), kept)
     }
@@ -345,10 +345,10 @@ impl Engine {
     #[wasm_bindgen(js_name = updateFollow)]
     pub fn update_follow(&mut self, id: u32) -> Option<FollowAsks> {
         // The view of the last frame, or the camera's
-        let nav = &self.map_view.map.map.nav;
+        let nav = &self.map_view.layered.map.nav;
         let view = nav.drawn.clone().unwrap_or_else(|| nav.camera.view());
         let now = isard_system::platform::now();
-        let work = self.map_view.map.follows.update(id, &view, &nav.relief_tops, now)?;
+        let work = self.map_view.layered.follows.update(id, &view, &nav.relief_tops, now)?;
         let (load, urls) = work.load.into_iter().unzip();
 
         Some(FollowAsks {
@@ -364,7 +364,7 @@ impl Engine {
     /// the layer has them already (no other tile shown, no tile's features arrived or dropped since the last call)
     #[wasm_bindgen(js_name = followShown)]
     pub fn follow_shown(&mut self, id: u32) -> Option<Vec<u32>> {
-        self.map_view.map.follows.take_shown(id)
+        self.map_view.layered.follows.take_shown(id)
     }
 
     /// Follow `id`'s tile `node` answered: arrived (`arrived`), or failed (asked again after a pause). True when it
@@ -372,7 +372,7 @@ impl Engine {
     #[wasm_bindgen(js_name = followAnswered)]
     pub fn follow_answered(&mut self, id: u32, node: u32, arrived: bool) -> bool {
         self.map_view
-            .map
+            .layered
             .follows
             .answered(id, node, arrived, isard_system::platform::now())
     }
@@ -380,7 +380,7 @@ impl Engine {
     /// Stops following `id`
     #[wasm_bindgen(js_name = removeFollow)]
     pub fn remove_follow(&mut self, id: u32) {
-        self.map_view.map.follows.remove(id);
+        self.map_view.layered.follows.remove(id);
     }
 
     /// Model-view-projection matrix (16 numbers, column-major, WebGL's clip depth) of the local frame at a longitude,
@@ -391,12 +391,12 @@ impl Engine {
     pub fn local_matrix(&self, lon: f64, lat: f64, altitude: f64) -> Vec<f32> {
         let view = self
             .map_view
-            .map
+            .layered
             .map
             .nav
             .drawn
             .clone()
-            .unwrap_or_else(|| self.map_view.map.map.nav.camera.view());
+            .unwrap_or_else(|| self.map_view.layered.map.nav.camera.view());
 
         (view.view_proj * view.enu_matrix(glam::DVec3::new(lon, lat, altitude)))
             .to_cols_array()
@@ -417,7 +417,7 @@ impl Engine {
     #[must_use]
     #[wasm_bindgen(js_name = elevationAt)]
     pub fn elevation_at(&self, lon: f64, lat: f64) -> Option<f64> {
-        self.map_view.map.map.elevation_at(lon, lat)
+        self.map_view.layered.map.elevation_at(lon, lat)
     }
 
     /// An effect over the frame (`render::effects`): WGSL defining `fn effect(p: vec2<f32>, uv: vec2<f32>) ->
@@ -536,7 +536,7 @@ impl Engine {
             opacity: opacity.clamp(0.0, 1.0),
         });
 
-        if let Some((_, layer)) = self.map_view.map.map.layers.iter_mut().find(|(i, _)| *i == id) {
+        if let Some((_, layer)) = self.map_view.layered.map.layers.iter_mut().find(|(i, _)| *i == id) {
             layer.set_drape(drape);
         }
     }
@@ -544,9 +544,9 @@ impl Engine {
     /// Removes a layer and frees its GPU objects (as it drops)
     #[wasm_bindgen(js_name = removeLayer)]
     pub fn remove_layer(&mut self, id: u32) {
-        self.map_view.map.model_files.cancel(id);
+        self.map_view.layered.model_files.cancel(id);
         self.model_sources.retain(|(layer, _)| *layer != id);
-        self.map_view.map.map.layers.remove(id);
+        self.map_view.layered.map.layers.remove(id);
         self.feature_styles.retain(|&(layer, _), _| layer != id);
     }
 
@@ -554,7 +554,7 @@ impl Engine {
     /// (`MapModel`, the map module's); the layers not in it go on top
     #[wasm_bindgen(js_name = setLayerOrder)]
     pub fn set_layer_order(&mut self, ids: &[u32]) {
-        self.map_view.map.map.layers.reorder(ids);
+        self.map_view.layered.map.layers.reorder(ids);
     }
 }
 
@@ -562,7 +562,7 @@ impl Engine {
     /// Keeps layer `id` over the layers added after it, under the application's labels (a basemap's labels): the
     /// native application's, whose engine is never made again (the page keeps its order in `MapModel`)
     pub fn keep_layer_on_top(&mut self, id: u32) {
-        self.map_view.map.map.layers.set_rank(id, Rank::KeptOnTop);
+        self.map_view.layered.map.layers.set_rank(id, Rank::KeptOnTop);
     }
 
     /// Adds a layer, under the layers kept on top (`keep_layer_on_top`); returns its id
@@ -572,28 +572,28 @@ impl Engine {
 
     /// The layer of this id if it is a `T`
     pub(crate) fn layer<T: 'static>(&self, id: u32) -> Option<&T> {
-        self.map_view.map.map.layers.layer_of(id)
+        self.map_view.layered.map.layers.layer_of(id)
     }
 
     /// The layer of this id if it is a `T`
     pub(crate) fn layer_mut<T: 'static>(&mut self, id: u32) -> Option<&mut T> {
-        self.map_view.map.map.layers.layer_of_mut(id)
+        self.map_view.layered.map.layers.layer_of_mut(id)
     }
 
     /// The raster layer of this id
     fn raster_mut(&mut self, id: u32) -> Option<&mut RasterLayer> {
-        isard_layers::xyz::layer::raster_mut(&mut self.map_view.map.map.layers, id)
+        isard_layers::xyz::layer::raster_mut(&mut self.map_view.layered.map.layers, id)
     }
 
     /// Adds a layer on top under a new id, returned
     fn push(&mut self, layer: Box<dyn Layer>) -> u32 {
-        self.map_view.map.map.layers.add(layer)
+        self.map_view.layered.map.layers.add(layer)
     }
 
     /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
     /// the CPU: what the camera orbits; None without relief or before its tiles
     fn relief_at(&self, m: DVec2) -> Option<f64> {
-        self.map_view.map.map.relief_at(m)
+        self.map_view.layered.map.relief_at(m)
     }
 
     /// The relief's altitude the camera asks of the engine (`isard_map::ground::Ground`)
@@ -613,14 +613,14 @@ impl Engine {
         // The relief comes last, with id 0
         let terrain = self
             .map_view
-            .map
+            .layered
             .map
             .terrain
             .as_ref()
             .map(|(source, _)| (0, source.stats()));
 
         self.map_view
-            .map
+            .layered
             .map
             .layers
             .iter()
@@ -690,7 +690,7 @@ impl Engine {
                 max_z: max_z.unwrap_or(grid_max),
                 ground: ground.unwrap_or(true),
                 relief: None,
-                body: self.map_view.map.map.nav.camera.body,
+                body: self.map_view.layered.map.nav.camera.body,
                 size: size.unwrap_or(256).clamp(16, 1024),
                 loader,
                 grid,

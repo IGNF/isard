@@ -24,7 +24,7 @@ impl Engine {
     pub fn surface(&self, x: f64, y: f64) -> JsValue {
         let Some((m, altitude, ground)) =
             self.map_view
-                .map
+                .layered
                 .map
                 .nav
                 .surface_point((&self.ground_view(), &probes!(self, None)), x, y)
@@ -89,12 +89,12 @@ impl Engine {
         self.poll_probe();
         self.probes();
 
-        let terrain = self.map_view.map.map.terrain.is_some();
+        let terrain = self.map_view.layered.map.terrain.is_some();
         let ground = crate::engine::ground!(self);
         let probe = self.map_view.probe.as_mut()?;
         let (measure, wants) = probe.measure_sight(
             ends,
-            (self.map_view.map.map.nav.drawn.as_ref(), &ground, terrain),
+            (self.map_view.layered.map.nav.drawn.as_ref(), &ground, terrain),
             isard_system::platform::now(),
         );
 
@@ -108,16 +108,16 @@ impl Engine {
     /// The frame's outlines of the lines of sight drawn, seen from `view` (`size`: the canvas, device pixels), each
     /// line from the probes' last measure of it (`SightLines::prepare`)
     pub(in crate::engine) fn prepare_sights(&mut self, view: &View, size: (u32, u32)) {
-        if self.map_view.map.sights.lines().is_empty() {
+        if self.map_view.layered.sights.lines().is_empty() {
             return;
         }
         self.poll_probe();
 
-        let terrain = self.map_view.map.map.terrain.is_some();
+        let terrain = self.map_view.layered.map.terrain.is_some();
         let ground = crate::engine::ground!(self);
         let probe = self.map_view.probe.get_or_insert_with(Default::default);
 
-        self.map_view.map.sights.prepare(
+        self.map_view.layered.sights.prepare(
             &*self.shared.memory,
             (view, size, self.pixel_ratio as f32),
             probe,
@@ -130,7 +130,7 @@ impl Engine {
     pub(in crate::engine) fn relief_drawn(&mut self, lon: f64, lat: f64) -> f64 {
         self.probes();
 
-        let terrain = self.map_view.map.map.terrain.is_some();
+        let terrain = self.map_view.layered.map.terrain.is_some();
         let ground = crate::engine::ground!(self);
         let Some(probe) = self.map_view.probe.as_mut() else {
             return 0.0;
@@ -161,12 +161,12 @@ macro_rules! probes {
             redraw: &*$engine.redraw,
             carries_ground: $engine
                 .map_view
-                .map
+                .layered
                 .map
                 .layers
                 .iter()
                 .any(|(_, slot)| slot.carries_ground()),
-            tiles_loading: $engine.map_view.map.map.tiles_loading,
+            tiles_loading: $engine.map_view.layered.map.tiles_loading,
         }
     };
 }

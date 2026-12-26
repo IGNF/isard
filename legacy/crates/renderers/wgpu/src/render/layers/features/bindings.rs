@@ -44,7 +44,7 @@ impl Engine {
         let styles = &mut self.feature_styles;
 
         with_features(
-            &mut self.map_view.map.map.layers,
+            &mut self.map_view.layered.map.layers,
             id,
             key,
             |features: &mut FeatureTables| {
@@ -80,7 +80,7 @@ impl Engine {
         let mut count = None;
 
         with_features(
-            &mut self.map_view.map.map.layers,
+            &mut self.map_view.layered.map.layers,
             id,
             key,
             |features: &mut FeatureTables| {
@@ -107,7 +107,7 @@ impl Engine {
         for (&(layer, key), styled) in self.feature_styles.iter_mut().filter(|((layer, _), _)| *layer == id) {
             if let Some(mask) = styled.set_time(now) {
                 with_features(
-                    &mut self.map_view.map.map.layers,
+                    &mut self.map_view.layered.map.layers,
                     layer,
                     key,
                     |features: &mut FeatureTables| {

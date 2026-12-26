@@ -49,15 +49,22 @@ impl Engine {
     pub fn set_tasks(&mut self, host: &TaskHost) {
         let named = |task| Box::new(WebTasks::new(host.clone(), task));
 
-        self.map_view.map.model_files.set_host(Box::new(ModelTasks::new(host)));
-        self.map_view.map.tiles3d_tasks.borrow_mut().set_host(named(TILES3D));
         self.map_view
-            .map
+            .layered
+            .model_files
+            .set_host(Box::new(ModelTasks::new(host)));
+        self.map_view
+            .layered
+            .tiles3d_tasks
+            .borrow_mut()
+            .set_host(named(TILES3D));
+        self.map_view
+            .layered
             .point_cloud_tasks
             .borrow_mut()
             .set_host(named(POINT_CLOUD));
         self.grid_reads.borrow_mut().tasks.set_host(named(GRIDS));
-        self.map_view.map.street_wind_tasks.set_host(named(STREET_WIND));
+        self.map_view.layered.street_wind_tasks.set_host(named(STREET_WIND));
     }
 
     /// Task `id` of those named `task` gave a result (`TaskHost.start`): its words, taken in by the next frame.
@@ -79,9 +86,14 @@ impl Engine {
     ) {
         match task {
             TILES3D => self.tiles3d_arrived(id, words, attached.unchecked_ref()),
-            POINT_CLOUD => self.map_view.map.point_cloud_tasks.borrow_mut().arrived(id, Ok(words)),
+            POINT_CLOUD => self
+                .map_view
+                .layered
+                .point_cloud_tasks
+                .borrow_mut()
+                .arrived(id, Ok(words)),
             GRIDS => self.grid_reads.borrow_mut().settle(id, Ok(words)),
-            STREET_WIND => self.map_view.map.street_wind_tasks.arrived(id, Ok(words)),
+            STREET_WIND => self.map_view.layered.street_wind_tasks.arrived(id, Ok(words)),
             GLB | COLLADA | IFC => self.model_task_arrived(id, &words, attached, last),
             _ => isard_system::platform::error(&format!("a result of a task the engine did not start: {task}")),
         }
@@ -96,10 +108,15 @@ impl Engine {
     #[wasm_bindgen(js_name = taskFailed)]
     pub fn task_failed(&mut self, task: &str, id: u32, error: String) {
         match task {
-            TILES3D => self.map_view.map.tiles3d_tasks.borrow_mut().arrived(id, Err(error)),
-            POINT_CLOUD => self.map_view.map.point_cloud_tasks.borrow_mut().arrived(id, Err(error)),
+            TILES3D => self.map_view.layered.tiles3d_tasks.borrow_mut().arrived(id, Err(error)),
+            POINT_CLOUD => self
+                .map_view
+                .layered
+                .point_cloud_tasks
+                .borrow_mut()
+                .arrived(id, Err(error)),
             GRIDS => self.grid_reads.borrow_mut().settle(id, Err(error)),
-            STREET_WIND => self.map_view.map.street_wind_tasks.arrived(id, Err(error)),
+            STREET_WIND => self.map_view.layered.street_wind_tasks.arrived(id, Err(error)),
             GLB | COLLADA | IFC => self.model_failed(id, &error),
             _ => isard_system::platform::error(&format!("a failure of a task the engine did not start: {task}")),
         }

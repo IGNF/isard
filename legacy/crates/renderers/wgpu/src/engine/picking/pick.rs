@@ -118,7 +118,7 @@ impl Engine {
             f64::from(size.1) / self.pixel_ratio,
         );
         let Some(view) = isard_map::camera::eyes::ray_view(
-            &self.map_view.map.map.nav.camera.view(),
+            &self.map_view.layered.map.nav.camera.view(),
             ray,
             placement,
             (width, height),
@@ -212,7 +212,7 @@ impl Engine {
             }
         }
         if !pending.read {
-            pending.hit = self.map_view.map.map.picked(
+            pending.hit = self.map_view.layered.map.picked(
                 pending.drawn.as_ref().zip(pending.pixels.as_deref()),
                 pending.ground,
                 pending.only.as_deref(),
@@ -242,7 +242,7 @@ impl Engine {
             return true;
         };
         // A point cloud alone keeps what it says of its point on the GPU: the point's vertex in its node's buffer
-        let Some(cloud) = self.map_view.map.map.layers.layer_of::<Cloud>(hit.layer) else {
+        let Some(cloud) = self.map_view.layered.map.layers.layer_of::<Cloud>(hit.layer) else {
             return true;
         };
 
@@ -321,12 +321,12 @@ impl Engine {
         // (`View::copies`), as the frame is
         let drawn = self
             .map_view
-            .map
+            .layered
             .map
             .nav
             .drawn
             .clone()
-            .unwrap_or_else(|| self.map_view.map.map.nav.camera.view());
+            .unwrap_or_else(|| self.map_view.layered.map.nav.camera.view());
         let copies: Vec<camera::View> = drawn.copies().into_iter().map(|copy| drawn.copy(copy)).collect();
 
         self.draw_pick_in((&drawn, &copies), (x, y), radius, only)

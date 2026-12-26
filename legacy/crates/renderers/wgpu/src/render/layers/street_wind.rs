@@ -82,14 +82,14 @@ impl Engine {
     /// Where the street wind layers' squares are solved from now on: threads running
     /// `isard_layers::fields::street_wind::download_and_solve` (the application's network)
     pub fn set_street_wind_tasks(&mut self, host: Box<dyn isard_system::Tasks>) {
-        self.map_view.map.street_wind_tasks.set_host(host);
+        self.map_view.layered.street_wind_tasks.set_host(host);
     }
 }
 
 impl Engine {
     /// Street wind layer `id`'s streets, its square solved again at the next frame
     fn street_wind_streets(&mut self, id: u32, streets: Streets) {
-        let Some((_, layer)) = self.map_view.map.map.layers.iter_mut().find(|(i, _)| *i == id) else {
+        let Some((_, layer)) = self.map_view.layered.map.layers.iter_mut().find(|(i, _)| *i == id) else {
             return;
         };
         let Some(layer) = layer.as_any_mut() else {
@@ -97,7 +97,7 @@ impl Engine {
         };
 
         if let Some(layer) = layer.downcast_mut::<StreetWindLayer>() {
-            layer.set_streets(streets, &mut self.map_view.map.street_wind_tasks);
+            layer.set_streets(streets, &mut self.map_view.layered.street_wind_tasks);
             (self.redraw)();
         }
     }

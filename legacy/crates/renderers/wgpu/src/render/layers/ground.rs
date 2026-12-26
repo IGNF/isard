@@ -315,7 +315,7 @@ impl Engine {
             &self.wgpu.device.device,
             code,
             &uniforms,
-            self.map_view.map.map.nav.camera.body.circumference(),
+            self.map_view.layered.map.nav.camera.body.circumference(),
             DVec2::new(anchor_x, anchor_y),
             (DVec2::new(min_x, min_y), DVec2::new(max_x, max_y)),
         )?;

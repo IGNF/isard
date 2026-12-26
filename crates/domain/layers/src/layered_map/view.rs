@@ -42,7 +42,7 @@ use std::rc::Rc;
 /// The map shown by a renderer on the backend `B`, its raster layers loaded through the host `H`
 pub struct MapView<B: Backend, H: RasterHost> {
     /// The map and what its layers share: its camera, its layers, its relief, its budgets
-    pub map: LayeredMap<dyn Layer, H>,
+    pub layered: LayeredMap<dyn Layer, H>,
     /// Draws the frame's nodes on the backend, its pipelines kept from one frame to the next. Borrowed while a frame
     /// is drawn, when the host draws its own parts of the frame from the map (`HostParts`)
     pub renderer: RefCell<Renderer<B>>,
@@ -171,11 +171,11 @@ pub struct FrameParts<'a> {
 }
 
 impl<B: Backend, H: RasterHost> MapView<B, H> {
-    /// `map` shown with `backdrop` behind it, nothing drawn yet
+    /// `layered` shown with `backdrop` behind it, nothing drawn yet
     #[must_use]
-    pub fn new(map: LayeredMap<dyn Layer, H>, backdrop: Backdrop) -> Self {
+    pub fn new(layered: LayeredMap<dyn Layer, H>, backdrop: Backdrop) -> Self {
         Self {
-            map,
+            layered,
             renderer: RefCell::default(),
             backdrop,
             targets: Targets::default(),
@@ -205,8 +205,10 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
             .as_mut()
             .is_some_and(|probe| probe.poll(gpu, now) || probe.pending());
 
-        self.map.vector_tiles.take_results(&mut self.map.map.layers, now, host);
-        crate::lidar::layer::receive_all(&mut self.map.map.layers);
+        self.layered
+            .vector_tiles
+            .take_results(&mut self.layered.map.layers, now, host);
+        crate::lidar::layer::receive_all(&mut self.layered.map.layers);
 
         probed
     }
@@ -214,7 +216,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
     /// Uploads the next thing waiting for the GPU within the frame's budget of time: a vector tile, else a point
     /// cloud's node. False once nothing waits
     pub fn upload_next(&mut self, gpu: &dyn Gpu, host: &LayersHost<H>) -> bool {
-        let map = &mut self.map;
+        let map = &mut self.layered;
 
         if map.vector_tiles.waiting() {
             let mut images = LabelImages {
@@ -241,7 +243,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
     ///
     /// An atlas the GPU does not take
     pub fn show_labels(&mut self, gpu: &dyn Gpu, now: f64) -> Result<(), String> {
-        let map = &mut self.map;
+        let map = &mut self.layered;
 
         map.map.atlases.upload(gpu)?;
 
@@ -289,16 +291,16 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
     /// ground
     #[must_use]
     pub fn observed_relief(&self, view: &View, projectors: impl Iterator<Item = Reach>) -> (Vec<TileId>, Vec<TileId>) {
-        let Some((terrain, _)) = &self.map.map.terrain else {
+        let Some((terrain, _)) = &self.layered.map.terrain else {
             return (Vec::new(), Vec::new());
         };
 
         relief_tiles(
-            self.map
+            self.layered
                 .viewshed
                 .reaches()
                 .chain(projectors)
-                .chain(self.map.sights.reaches()),
+                .chain(self.layered.sights.reaches()),
             view.body.circumference(),
             terrain.options.max_z,
         )
@@ -315,7 +317,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         own: &mut impl OwnLayers<H>,
     ) -> Updated {
         let view = frame.view;
-        let map = &mut self.map;
+        let map = &mut self.layered;
         let (preload, relief_tops) = (map.map.nav.preload_view.clone(), map.map.nav.relief_tops.clone());
         let flight = preload
             .as_ref()
@@ -382,7 +384,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
             return;
         };
         // The ground is the plane z = 0 where nothing was drawn
-        let flat = self.map.map.terrain.is_none() && view.globe.factor <= 0.0;
+        let flat = self.layered.map.terrain.is_none() && view.globe.factor <= 0.0;
 
         shadows.prepare(gpu, &sunlight::shadow_frame(view, sun, canvas, flat), (depth, sun_map));
     }
@@ -398,7 +400,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         projecting: bool,
         host_part: impl Fn(usize, &(dyn Layer + 'static)) -> Option<Passes>,
     ) -> FrameParts<'_> {
-        let map = &self.map;
+        let map = &self.layered;
         // The raster layers' polar caps over the globe's sphere, in the layers' order; none while it is not drawn
         let caps = if self.backdrop.draws.draws_sphere() {
             map.map
@@ -431,7 +433,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         (view, pixel_ratio): (&'a View, f64),
         images: SceneImages<'a, View>,
     ) -> Scene<'a, View> {
-        let map = &self.map;
+        let map = &self.layered;
         let ground: &dyn Resources = &map.map.ground;
         // The polar caps are laid as the backdrop: once, counted to it
         let layers = parts
@@ -487,10 +489,10 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
     ///
     /// The probes' target, a module or a pipeline the backend does not make
     pub fn run_probe(&mut self, backend: &B, now: f64) -> Result<(), String> {
-        let Some(view) = self.map.map.nav.drawn.clone() else {
+        let Some(view) = self.layered.map.nav.drawn.clone() else {
             return Ok(());
         };
-        let map = &self.map.map;
+        let map = &self.layered.map;
         let look = {
             let ground = isard_map::ground::relief_ground(&map.terrain);
 
@@ -568,7 +570,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
     where
         P: for<'p> HostParts<<B::Commands<'f> as Commands<B::Pipelines>>::Pass<'p>>,
     {
-        let map = &self.map.map;
+        let map = &self.layered.map;
         let Some(pickable) = map.pick_layers(only) else {
             return Ok(None);
         };
@@ -611,7 +613,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
 
         let read = self.renderer.borrow_mut().pick_with(
             backend,
-            (view, copies, &self.map.clip_in(view)),
+            (view, copies, &self.layered.clip_in(view)),
             (ground, &picked.layers),
             (canvas, &block),
             host,
@@ -629,7 +631,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
     /// After the frame is drawn: the images the raster layers and the relief copied into their pools closed, then the
     /// vector tiles' tasks started (after the draw, as Cesium sends its requests)
     pub fn frame_drawn(&mut self) {
-        let map = &mut self.map;
+        let map = &mut self.layered;
 
         for (_, layer) in map.map.layers.iter_mut() {
             if let Some(source) = as_raster_mut::<dyn Layer, H>(&mut **layer) {

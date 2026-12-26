@@ -257,7 +257,7 @@ impl Engine {
         let style = isard_layers::lidar::style::PointCloudStyle::from_json(&json)?;
         let shared = self.shared.clone();
 
-        if let Some(layer) = self.map_view.map.map.layers.layer_of_mut::<PointCloudLayer>(id) {
+        if let Some(layer) = self.map_view.layered.map.layers.layer_of_mut::<PointCloudLayer>(id) {
             layer.set_style(&*shared.memory, &style);
         }
 
@@ -312,7 +312,7 @@ impl Engine {
         };
         let id = self.hold_point_cloud(file, (page_resolve(crs), altitudes))?;
 
-        if let Some(layer) = self.map_view.map.map.layers.layer_of_mut::<PointCloudLayer>(id) {
+        if let Some(layer) = self.map_view.layered.map.layers.layer_of_mut::<PointCloudLayer>(id) {
             if let Opened::Files(source) = opened {
                 layer.set_files(source, zoom);
             }
@@ -327,7 +327,7 @@ impl Engine {
     #[must_use]
     pub fn point_cloud_stats(&self, id: u32) -> JsValue {
         self.map_view
-            .map
+            .layered
             .map
             .layers
             .layer_of::<PointCloudLayer>(id)
@@ -352,7 +352,7 @@ impl Engine {
     pub fn point_cloud_info(&self, id: u32) -> JsValue {
         let Some(info) = self
             .map_view
-            .map
+            .layered
             .map
             .layers
             .layer_of::<PointCloudLayer>(id)
@@ -399,14 +399,14 @@ impl Engine {
     /// `isard_layers::lidar::task::download_and_decode` (the application's network). Without them a point cloud stays
     /// empty, said once
     pub fn set_point_cloud_tasks(&mut self, host: Box<dyn isard_system::Tasks>) {
-        self.map_view.map.point_cloud_tasks.borrow_mut().set_host(host);
+        self.map_view.layered.point_cloud_tasks.borrow_mut().set_host(host);
     }
 
     /// Counters of a point cloud layer, none if there is none with this id (`pointCloudStats`)
     #[must_use]
     pub fn point_cloud_stats(&self, id: u32) -> Option<PointCloudStats> {
         self.map_view
-            .map
+            .layered
             .map
             .layers
             .layer_of::<PointCloudLayer>(id)
@@ -417,7 +417,7 @@ impl Engine {
     #[must_use]
     pub fn point_cloud_info(&self, id: u32) -> Option<PointCloudInfo> {
         self.map_view
-            .map
+            .layered
             .map
             .layers
             .layer_of::<PointCloudLayer>(id)
@@ -427,7 +427,7 @@ impl Engine {
     /// A point cloud cut in files, its files from now on (`setPointCloudFiles`): from `source`, the application's own
     /// asked for each cell of zoom `min_zoom` the view reaches; each file opened once its footprint counts on screen
     pub fn set_point_cloud_files(&mut self, id: u32, source: FilesSource, min_zoom: u32) {
-        if let Some(layer) = self.map_view.map.map.layers.layer_of_mut::<PointCloudLayer>(id) {
+        if let Some(layer) = self.map_view.layered.map.layers.layer_of_mut::<PointCloudLayer>(id) {
             layer.set_files(source, min_zoom);
         }
     }
@@ -436,7 +436,7 @@ impl Engine {
     #[must_use]
     pub fn point_cloud_files(&self, id: u32) -> Vec<String> {
         self.map_view
-            .map
+            .layered
             .map
             .layers
             .layer_of::<PointCloudLayer>(id)
@@ -449,7 +449,7 @@ impl Engine {
     pub fn set_point_cloud_style(&mut self, id: u32, style: &isard_layers::lidar::style::PointCloudStyle) {
         let shared = self.shared.clone();
 
-        if let Some(layer) = self.map_view.map.map.layers.layer_of_mut::<PointCloudLayer>(id) {
+        if let Some(layer) = self.map_view.layered.map.layers.layer_of_mut::<PointCloudLayer>(id) {
             layer.set_style(&*shared.memory, style);
         }
     }
@@ -467,9 +467,9 @@ impl Engine {
         let host = std::rc::Rc::new(
             isard_layers::layered_map::host::LayersHost::<crate::host::Platform>::new(self.redraw.clone()),
         );
-        let tasks = self.map_view.map.point_cloud_tasks.clone();
+        let tasks = self.map_view.layered.point_cloud_tasks.clone();
         let layer = PointCloudLayer::new(&*self.shared.memory, url, crs, tasks, host)?;
 
-        Ok(self.map_view.map.map.layers.add(Box::from(layer)))
+        Ok(self.map_view.layered.map.layers.add(Box::from(layer)))
     }
 }
