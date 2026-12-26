@@ -3,26 +3,19 @@
 //! Prepared first (the tiles loaded and uploaded, the draws recorded), then the buffers written, then encoded in one
 //! pass.
 
-use super::{Engine, as_raster, as_raster_mut, scene};
+use super::{Engine, scene};
 use crate::layer::{Encode, Frame, OwnLayer, own, own_mut};
-use crate::render::layers::raster::{RasterLayer, ReliefLayer};
 use isard_analysis::visibility::viewshed::Reach;
 use isard_graphic_engine::renderer::draw::Pass;
 use isard_graphic_engine::renderer::effects::EffectFrame;
 use isard_graphic_engine::renderer::encode::{HostParts, takes_ordinal};
-use isard_graphic_engine::renderer::frame::{LayerFrame, takes_part_in};
+use isard_graphic_engine::renderer::frame::takes_part_in;
 use isard_graphic_engine::renderer::graph::{Counted, Drawn, Id, Listed};
-use isard_graphic_engine::renderer::pages::SourcePages;
-use isard_graphic_engine::streaming::budgets::Memory;
 use isard_layers::layered_map::frame_scene::page_nodes;
 use isard_layers::layered_map::view::{HostFrame, OwnLayers, OwnUpdate, Updated};
-use isard_layers::lidar::layer::{PointCloudLayer as Cloud, upload_next_node};
 use isard_layers::vector_tiles::loading::StreamAt;
-use isard_layers::vector_tiles::loading::labels::{LabelImages, LabelsAt};
 use isard_layers::xyz::host::DecodedImage;
-use isard_layers::xyz::layer::UNCLIPPED;
 use isard_map::map::layer::Layer;
-use isard_map::map::update::FrameInputs;
 use isard_rhi::memory::Buffer;
 use isard_rhi::wgpu::encode::WgpuPass;
 use isard_rhi::wgpu::frame::Output;
@@ -612,7 +605,7 @@ struct OwnPreparation<'a> {
 impl OwnLayers<crate::host::Platform> for OwnPreparation<'_> {
     fn update(&mut self, layer: &mut dyn Layer, own: &OwnUpdate<'_, crate::host::Platform>) -> Option<bool> {
         let layer = own_mut(layer)?;
-        let (map, frame, loading) = (own.map, own.frame, own.loading);
+        let (map, frame) = (own.map, own.frame);
 
         Some(layer.prepare(&Frame {
             device: &self.wgpu.device.device,
@@ -622,27 +615,10 @@ impl OwnLayers<crate::host::Platform> for OwnPreparation<'_> {
             pixel_ratio: frame.pixel_ratio,
             ground: self.raster_pass,
             ground_drawn: &map.ground,
-            view: frame.view,
-            sun: frame.sun,
-            relief: map.terrain.as_ref().map(|(source, e)| (source, *e)),
             shared: self.shared,
-            atlases: &map.atlases,
             fog: own.fog,
-            number: loading.number,
-            moving: loading.moving,
-            flight: loading.flight,
-            relief_tops: loading.relief_tops,
-            loading: loading.loading,
-            memory: loading.memory,
-            uploads_until: loading.uploads_until,
-            drape: frame.drape,
-            night: frame.night,
             #[cfg(target_arch = "wasm32")]
             scene_depth: self.scene_depth.map(|depth| &depth.color),
-            ground_image: frame.images.ground_depth,
-            scene_image: frame.images.scene_depth,
-            canvas: frame.canvas,
-            effect_ids: frame.effect_ids,
         }))
     }
 }

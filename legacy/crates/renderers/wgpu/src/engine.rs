@@ -28,7 +28,6 @@ use isard_layers::relief::encodings::Encoding;
 use isard_layers::xyz::layer::RasterOptions;
 use isard_layers::xyz::mask::DataMask;
 use isard_layers::xyz::mask::Mask;
-use isard_map::camera::View;
 use isard_map::map::layer::Layer;
 use isard_map::map::layers::Rank;
 use isard_rhi::wgpu::device::Device;
@@ -68,11 +67,6 @@ export interface RasterLayerStats {
 /// The raster layer `layer` is, when it is one (`isard_layers::xyz::layer::as_raster`)
 pub(crate) fn as_raster(layer: &dyn Layer) -> Option<&RasterLayer> {
     isard_layers::xyz::layer::as_raster(layer)
-}
-
-/// The raster layer `layer` is, when it is one, to change
-pub(crate) fn as_raster_mut(layer: &mut dyn Layer) -> Option<&mut RasterLayer> {
-    isard_layers::xyz::layer::as_raster_mut(layer)
 }
 
 /// The engine's ground (`isard_map::ground::relief_ground`), borrowing only the field it reads: the camera's state

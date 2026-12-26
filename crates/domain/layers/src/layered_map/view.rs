@@ -33,7 +33,7 @@ use isard_map::camera::tiles::TileId;
 use isard_map::camera::{View, sunlight};
 use isard_map::map::Map;
 use isard_map::map::layer::{Layer, write_frame_list};
-use isard_map::map::update::{FrameHooks, FrameInputs, FrameLoading, Step};
+use isard_map::map::update::{FrameHooks, FrameInputs, Step};
 use isard_rhi::encode::{Backend, Commands};
 use isard_rhi::memory::{Gpu, Image, Object, TargetFormat};
 use std::cell::{Ref, RefCell};
@@ -122,14 +122,12 @@ pub struct HostFrame<'a> {
 }
 
 /// A layer the host draws itself, as the map's update hands it over to prepare: the map as it stands (its layers set
-/// aside), the frame the other layers update in, the map's budgets, the atmosphere's fog over the ground
+/// aside), the frame the other layers update in, the atmosphere's fog over the ground
 pub struct OwnUpdate<'a, H: RasterHost> {
     /// The map as it stands, its layers set aside
     pub map: &'a Map<dyn Layer, ReliefLayer<H>>,
     /// The frame the other layers update in
     pub frame: &'a crate::Frame<'a>,
-    /// The map's budgets of this frame
-    pub loading: &'a FrameLoading<'a>,
     /// The atmosphere's fog over the ground (its color, its range), None without an atmosphere
     pub fog: Option<([f32; 3], [f32; 2])>,
 }
@@ -709,7 +707,6 @@ impl<H: RasterHost, O: OwnLayers<H>> FrameHooks<dyn Layer, ReliefLayer<H>> for H
         let own = OwnUpdate {
             map,
             frame: &frame,
-            loading,
             fog: self.fog,
         };
 

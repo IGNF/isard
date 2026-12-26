@@ -9,9 +9,7 @@ use isard_analysis::visibility::clip::ClipVolume;
 use isard_analysis::visibility::clip::PlacedVolume;
 #[cfg(target_arch = "wasm32")]
 use isard_analysis::visibility::sight::{self, LineOfSightEnds};
-use isard_analysis::visibility::viewshed::{Reach, relief_tiles};
 use isard_map::camera::View;
-use isard_map::camera::tiles::TileId;
 use isard_rhi::memory::Object;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;

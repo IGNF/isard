@@ -2,13 +2,10 @@
 
 use crate::render::Shared;
 use crate::render::layers::ground::GroundLayer;
-use crate::render::layers::raster::{RasterPass, ReliefLayer};
+use crate::render::layers::raster::RasterPass;
 use crate::render::shared::grid::Grid;
-use isard_graphic_engine::renderer::pages::SourcePages;
-use isard_graphic_engine::streaming::budgets::Memory;
 use isard_map::camera::{Camera, View};
 use isard_map::map::layer::Layer as MapLayer;
-use isard_map::map::update::FrameLoading;
 
 /// What a point cloud says of its point picked: a JavaScript value for the page
 #[cfg(target_arch = "wasm32")]
@@ -38,49 +35,14 @@ pub struct Frame<'a> {
     pub ground: &'a RasterPass,
     /// The map's ground recorded so far this frame (`isard_map::map::Map::ground`)
     pub ground_drawn: &'a isard_graphic_engine::renderer::ground::Ground,
-    /// The frame's view
-    pub view: &'a View,
-    /// The sun's view (its shadow map's), with a sun or a night (`setSun`): what casts a shadow seen
-    pub sun: Option<&'a View>,
-    /// The relief: its elevation source and vertical exaggeration; None on flat ground
-    pub relief: Option<(&'a ReliefLayer, f32)>,
     /// What the layers over the ground share
     pub shared: &'a Shared,
-    /// The glyph and icon atlases of the symbol layers and patterns
-    pub atlases: &'a isard_graphic_engine::renderer::glyph_atlas::Atlases,
     /// Fog of the atmosphere: color and range (see `Atmosphere::fog`)
     pub fog: Option<([f32; 3], [f32; 2])>,
-    /// The frame's number
-    pub number: u64,
-    /// The camera moved during the last frames
-    pub moving: bool,
-    /// The destination of a camera flight with its generation (`Navigation::preload_view`): the 3D Tiles load its
-    /// tiles in advance while the camera flies there, those of the views on the way only to cover
-    pub flight: Option<(u64, &'a View)>,
-    /// The highest ground of the relief under each tile (`Navigation::relief_tops`)
-    pub relief_tops: &'a isard_map::camera::tiles::ReliefTops,
-    /// How tiles load and show
-    pub loading: Loading,
-    /// What the layers' tiles hold on the GPU, and their budget (`isard_map::map::update::keep_to_budget`)
-    pub memory: Memory,
-    /// When the frame's uploads to the GPU stop (ms, `host::now`'s clock; `Map::uploads_until`)
-    pub uploads_until: f64,
-    /// The pages of the raster layer draped on this layer (`Layer::drape`), when it is on the map
-    pub drape: Option<SourcePages<'a>>,
-    /// How dark the night is (0 to 1: the layers' lights)
-    pub night: f32,
     /// The solid scene's depth from the camera in a color (`engine::scene`), when a layer asks for it or the sun's
     /// shadows draw it: the page's custom layers' (the others bind the scene's `images.scene_depth`)
     #[cfg(target_arch = "wasm32")]
     pub scene_depth: Option<&'a wgpu::TextureView>,
-    /// The same, as a described group binds it (`gpu::Image`)
-    pub ground_image: Option<isard_rhi::memory::Object>,
-    /// The solid scene's depth, as a described group binds it
-    pub scene_image: Option<isard_rhi::memory::Object>,
-    /// The canvas (device pixels)
-    pub canvas: (u32, u32),
-    /// An effect reads the features' ids this frame
-    pub effect_ids: bool,
 }
 
 /// What a layer gets to encode its draws into the frame's pass

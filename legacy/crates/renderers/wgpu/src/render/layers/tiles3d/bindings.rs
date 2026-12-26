@@ -70,7 +70,7 @@ impl Engine {
 
         // The raster layers already added: their orthophotos' edges read by these workers
         for (_, slot) in self.map_view.map.map.layers.iter_mut() {
-            if let Some(layer) = crate::engine::as_raster_mut(&mut **slot) {
+            if let Some(layer) = isard_layers::xyz::layer::as_raster_mut::<_, crate::host::Platform>(&mut **slot) {
                 layer.set_decoders(self.loader.clone());
             }
         }

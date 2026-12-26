@@ -4,8 +4,7 @@
 //! through the renderer's `encode`.
 
 use super::Engine;
-use isard_graphic_engine::renderer::shadows::{Shadows, Sun};
-use isard_map::camera::View;
+use isard_graphic_engine::renderer::shadows::Shadows;
 use isard_map::camera::sunlight;
 use isard_rhi::memory::{Image, Object};
 use isard_rhi::wgpu::memory::Memory;

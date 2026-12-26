@@ -8,15 +8,9 @@
 //! read back through the GPU's memory
 
 use crate::engine::Engine;
-use isard_analysis::visibility::probe::{Look, SIDE, Solid};
 #[cfg(target_arch = "wasm32")]
 use isard_analysis::visibility::sight::SightMeasure;
-use isard_graphic_engine::renderer::draw::Resources;
-use isard_graphic_engine::renderer::frame::depth_node;
-use isard_graphic_engine::renderer::graph::{Layering, Listed};
 use isard_map::camera::View;
-use isard_map::map::layer::write_frame_list;
-use isard_rhi::memory::TargetFormat;
 use wasm_bindgen::prelude::*;
 
 #[cfg(target_arch = "wasm32")]

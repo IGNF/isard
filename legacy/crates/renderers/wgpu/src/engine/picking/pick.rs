@@ -13,11 +13,8 @@
 use crate::engine::Engine;
 use crate::layer::PickDetail;
 use crate::render::layers::points::{Cloud, point_detail};
-use isard_graphic_engine::renderer::draw::{Pass, Passes, Placeholder, Resources};
-use isard_graphic_engine::renderer::graph::{Layering, Listed};
-use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Hit, Requests};
+use isard_graphic_engine::renderer::picking::{self, Drawn, Hit, Requests};
 use isard_map::camera;
-use isard_map::map::layer::write_frame_list;
 use isard_rhi::wgpu::memory::map_to_read;
 use wasm_bindgen::prelude::*;
 
