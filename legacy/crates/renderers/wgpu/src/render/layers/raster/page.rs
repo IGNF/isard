@@ -6,7 +6,7 @@ use isard_layers::xyz::archive::ArchivedTile;
 use isard_layers::xyz::blank::{is_blank, may_be_blank};
 use isard_layers::xyz::file_grid::FileGrid;
 use isard_layers::xyz::grid::{Grid, GridSource};
-use isard_layers::xyz::host::{Aborts, DecodedImage, DrawsTiles, Fetch, GivesGrid, RasterHost, status};
+use isard_layers::xyz::host::{Aborts, DecodedImage, DrawsTiles, FetchFailure, GivesGrid, RasterHost, status};
 use isard_layers::xyz::nitf::NitfTile;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::kept::SIDE;
@@ -142,10 +142,10 @@ impl GivesGrid<Browser> for PageGrid {
 
 /// The grid of the file at `url` as the page's `open` reads it; a file that could not be read is said on the console,
 /// and worth a retry
-async fn opened(open: &js_sys::Function, url: &str) -> Result<std::rc::Rc<Grid<Browser>>, Fetch> {
+async fn opened(open: &js_sys::Function, url: &str) -> Result<std::rc::Rc<Grid<Browser>>, FetchFailure> {
     let failed = |thrown: JsValue| {
         web_sys::console::error_2(&JsValue::from_str(&format!("isard: {url} could not be read:")), &thrown);
-        Fetch::Transient
+        FetchFailure::Transient
     };
     let promise = open
         .call1(&JsValue::NULL, &JsValue::from_str(url))
@@ -153,7 +153,7 @@ async fn opened(open: &js_sys::Function, url: &str) -> Result<std::rc::Rc<Grid<B
         .map_err(failed)?;
     let grid: PageGrid = JsFuture::from(promise).await.map_err(failed)?.unchecked_into();
 
-    grid.known().ok_or(Fetch::Transient)
+    grid.known().ok_or(FetchFailure::Transient)
 }
 
 impl PageGrid {
@@ -223,24 +223,30 @@ impl RasterHost for Browser {
     type SourceGrid = PageGrid;
     type Decoders = Option<JsValue>;
 
-    async fn fetch_encoded_image(request: &TileRequest<'_>, blank: &[(u32, u64)]) -> Result<web_sys::Blob, Fetch> {
+    async fn fetch_encoded_image(
+        request: &TileRequest<'_>,
+        blank: &[(u32, u64)],
+    ) -> Result<web_sys::Blob, FetchFailure> {
         // A tile of a file the page reads (`setArchiveReader`): a PMTiles or MBTiles archive, a GeoPackage's tile table,
         // a NITF file's image
         let blob = if ArchivedTile::of_url(request.url).is_some() || NitfTile::of_url(request.url).is_some() {
             let bytes = archived(request, &JsValue::UNDEFINED).await?;
 
-            web_sys::Blob::new_with_u8_array_sequence(&js_sys::Array::of1(&bytes)).map_err(|_| Fetch::Transient)?
+            web_sys::Blob::new_with_u8_array_sequence(&js_sys::Array::of1(&bytes))
+                .map_err(|_| FetchFailure::Transient)?
         } else {
-            body(&fetched(request).await?).await.map_err(|_| Fetch::Transient)?
+            body(&fetched(request).await?)
+                .await
+                .map_err(|_| FetchFailure::Transient)?
         };
 
         if may_be_blank(blob.size() as usize, blank) {
             let buffer = JsFuture::from(blob.array_buffer())
                 .await
-                .map_err(|_| Fetch::Transient)?;
+                .map_err(|_| FetchFailure::Transient)?;
 
             if is_blank(&js_sys::Uint8Array::new(&buffer).to_vec(), blank) {
-                return Err(Fetch::Missing);
+                return Err(FetchFailure::Missing);
             }
         }
 
@@ -252,7 +258,7 @@ impl RasterHost for Browser {
         size: u32,
         edges: Option<&Option<JsValue>>,
         abort: &PageAbort,
-    ) -> Result<(PageImage, Option<Vec<u8>>), Fetch> {
+    ) -> Result<(PageImage, Option<Vec<u8>>), FetchFailure> {
         // The decoding workers only when the edges are read: their signal asked for then only
         let workers = edges.and_then(Option::as_ref);
         let images = Images::new(workers, workers.map(|_| abort.signal()));
@@ -261,7 +267,7 @@ impl RasterHost for Browser {
         } else {
             DecodeSize::Square(size)
         };
-        let Decoded { image, edges } = images.decode(blob, size).await.map_err(|_| Fetch::Transient)?;
+        let Decoded { image, edges } = images.decode(blob, size).await.map_err(|_| FetchFailure::Transient)?;
 
         Ok((PageImage(image), edges))
     }
@@ -270,11 +276,11 @@ impl RasterHost for Browser {
         blob: web_sys::Blob,
         (width, height): (u32, u32),
         _abort: &PageAbort,
-    ) -> Result<PageImage, Fetch> {
+    ) -> Result<PageImage, FetchFailure> {
         let Decoded { image, .. } = Images::new(None, None)
             .decode(blob, DecodeSize::Sized(width, height))
             .await
-            .map_err(|_| Fetch::Transient)?;
+            .map_err(|_| FetchFailure::Transient)?;
 
         Ok(PageImage(image))
     }
@@ -284,17 +290,20 @@ impl RasterHost for Browser {
         side: u32,
         decoders: &Option<JsValue>,
         abort: &PageAbort,
-    ) -> Result<Vec<u8>, Fetch> {
+    ) -> Result<Vec<u8>, FetchFailure> {
         let images = Images::new(decoders.as_ref(), decoders.as_ref().map(|_| abort.signal()));
 
-        images.decode_pixels(blob, side).await.map_err(|_| Fetch::Transient)
+        images
+            .decode_pixels(blob, side)
+            .await
+            .map_err(|_| FetchFailure::Transient)
     }
 
-    async fn fetch_bytes(request: &TileRequest<'_>) -> Result<Vec<u8>, Fetch> {
+    async fn fetch_bytes(request: &TileRequest<'_>) -> Result<Vec<u8>, FetchFailure> {
         let response = fetched(request).await?;
-        let buffer = JsFuture::from(response.array_buffer().map_err(|_| Fetch::Transient)?)
+        let buffer = JsFuture::from(response.array_buffer().map_err(|_| FetchFailure::Transient)?)
             .await
-            .map_err(|_| Fetch::Transient)?;
+            .map_err(|_| FetchFailure::Transient)?;
 
         Ok(js_sys::Uint8Array::new(&buffer).to_vec())
     }
@@ -302,9 +311,9 @@ impl RasterHost for Browser {
     async fn cog_image(
         request: &TileRequest<'_>,
         colors: Option<&isard_layers::xyz::cog::Colors>,
-    ) -> Result<PageImage, Fetch> {
+    ) -> Result<PageImage, FetchFailure> {
         let field = |object: &js_sys::Object, name: &str, value: JsValue| {
-            js_sys::Reflect::set(object, &JsValue::from_str(name), &value).map_err(|_| Fetch::Transient)
+            js_sys::Reflect::set(object, &JsValue::from_str(name), &value).map_err(|_| FetchFailure::Transient)
         };
         let what = js_sys::Object::new();
 
@@ -318,13 +327,14 @@ impl RasterHost for Browser {
             .await?
             .dyn_into()
             .map(PageImage)
-            .map_err(|_| Fetch::Transient)
+            .map_err(|_| FetchFailure::Transient)
     }
 
-    async fn cog_values(request: &TileRequest<'_>) -> Result<(Vec<f32>, (u32, u32)), Fetch> {
+    async fn cog_values(request: &TileRequest<'_>) -> Result<(Vec<f32>, (u32, u32)), FetchFailure> {
         let tile = archived(request, &JsValue::from_str("values")).await?;
-        let field = |name: &str| js_sys::Reflect::get(&tile, &JsValue::from_str(name)).map_err(|_| Fetch::Transient);
-        let values: js_sys::Float32Array = field("values")?.dyn_into().map_err(|_| Fetch::Transient)?;
+        let field =
+            |name: &str| js_sys::Reflect::get(&tile, &JsValue::from_str(name)).map_err(|_| FetchFailure::Transient);
+        let values: js_sys::Float32Array = field("values")?.dyn_into().map_err(|_| FetchFailure::Transient)?;
         let side = |name: &str| field(name).map(|v| v.as_f64().unwrap_or(0.0) as u32);
 
         Ok((values.to_vec(), (side("width")?, side("height")?)))
@@ -349,8 +359,10 @@ pub fn set_archive_reader(reader: Option<js_sys::Function>) {
 
 /// A tile of a file, read by the page (`set_archive_reader`); none there, or no reader, is no tile. A file that could
 /// not be read is an error, retried as a network's
-async fn archived(request: &TileRequest<'_>, cog: &JsValue) -> Result<JsValue, Fetch> {
-    let reader = ARCHIVE_READER.with(|r| r.borrow().clone()).ok_or(Fetch::Missing)?;
+async fn archived(request: &TileRequest<'_>, cog: &JsValue) -> Result<JsValue, FetchFailure> {
+    let reader = ARCHIVE_READER
+        .with(|r| r.borrow().clone())
+        .ok_or(FetchFailure::Missing)?;
     let priority = JsValue::from_str(if request.urgent { "high" } else { "low" });
     let read = reader
         .call4(
@@ -361,12 +373,12 @@ async fn archived(request: &TileRequest<'_>, cog: &JsValue) -> Result<JsValue, F
             cog,
         )
         .and_then(JsCast::dyn_into::<js_sys::Promise>)
-        .map_err(|_| Fetch::Transient)?;
-    let tile = JsFuture::from(read).await.map_err(|_| Fetch::Transient)?;
+        .map_err(|_| FetchFailure::Transient)?;
+    let tile = JsFuture::from(read).await.map_err(|_| FetchFailure::Transient)?;
 
     request.responded.set(true);
     if tile.is_undefined() {
-        return Err(Fetch::Missing);
+        return Err(FetchFailure::Missing);
     }
 
     Ok(tile)
@@ -402,20 +414,20 @@ impl Aborts for PageAbort {
 
 /// A page's raster tiles: `(z, x, y, signal) => Promise<ImageBitmap | Float32Array | null>`
 impl DrawsTiles<PageImage, PageAbort> for PageTiles {
-    async fn image(&self, tile: TileId, size: u32, abort: &PageAbort) -> Result<PageImage, Fetch> {
+    async fn image(&self, tile: TileId, size: u32, abort: &PageAbort) -> Result<PageImage, FetchFailure> {
         let value = answer(self.call(tile, abort)).await?;
 
-        sized(value.dyn_into().map_err(|_| Fetch::Transient)?, size)
+        sized(value.dyn_into().map_err(|_| FetchFailure::Transient)?, size)
             .await
             .map(PageImage)
     }
 
-    async fn heights(&self, tile: TileId, abort: &PageAbort) -> Result<Vec<f32>, Fetch> {
+    async fn heights(&self, tile: TileId, abort: &PageAbort) -> Result<Vec<f32>, FetchFailure> {
         let value = answer(self.call(tile, abort)).await?;
-        let grid: js_sys::Float32Array = value.dyn_into().map_err(|_| Fetch::Transient)?;
+        let grid: js_sys::Float32Array = value.dyn_into().map_err(|_| FetchFailure::Transient)?;
 
         if grid.length() as usize != SIDE * SIDE {
-            return Err(Fetch::Transient);
+            return Err(FetchFailure::Transient);
         }
 
         Ok(grid.to_vec())
@@ -438,14 +450,14 @@ impl PageTiles {
 }
 
 /// What a page's loader gives (`called`: a promise or a value): missing when null or undefined
-async fn answer(called: Result<JsValue, JsValue>) -> Result<JsValue, Fetch> {
-    let promise = called.map_err(|_| Fetch::Transient)?;
+async fn answer(called: Result<JsValue, JsValue>) -> Result<JsValue, FetchFailure> {
+    let promise = called.map_err(|_| FetchFailure::Transient)?;
     let value = JsFuture::from(js_sys::Promise::resolve(&promise))
         .await
-        .map_err(|_| Fetch::Transient)?;
+        .map_err(|_| FetchFailure::Transient)?;
 
     if value.is_null() || value.is_undefined() {
-        return Err(Fetch::Missing);
+        return Err(FetchFailure::Missing);
     }
 
     Ok(value)
@@ -453,7 +465,7 @@ async fn answer(called: Result<JsValue, JsValue>) -> Result<JsValue, Fetch> {
 
 /// An image of a page's loader at `size` × `size`: another size is resized (uploaded as it is, it would fail and
 /// leave the slot's old pixels)
-async fn sized(bitmap: web_sys::ImageBitmap, size: u32) -> Result<web_sys::ImageBitmap, Fetch> {
+async fn sized(bitmap: web_sys::ImageBitmap, size: u32) -> Result<web_sys::ImageBitmap, FetchFailure> {
     if bitmap.width() == size && bitmap.height() == size {
         return Ok(bitmap);
     }
@@ -462,7 +474,7 @@ async fn sized(bitmap: web_sys::ImageBitmap, size: u32) -> Result<web_sys::Image
 
     bitmap.close();
 
-    resized.map_err(|_| Fetch::Transient)
+    resized.map_err(|_| FetchFailure::Transient)
 }
 
 /// An image at the pool's size, decoded again off the main thread
@@ -475,13 +487,13 @@ async fn resize(bitmap: &web_sys::ImageBitmap, size: u32) -> Result<web_sys::Ima
 }
 
 /// The response of a tile's request, its status sorted (`isard_layers::xyz::host::status`); `responded` set once its server answered
-async fn fetched(request: &TileRequest<'_>) -> Result<web_sys::Response, Fetch> {
+async fn fetched(request: &TileRequest<'_>) -> Result<web_sys::Response, FetchFailure> {
     // Refused (`setAllowedOrigins`): never asked again
     if !allowed_url(request.url) {
-        return Err(Fetch::Missing);
+        return Err(FetchFailure::Missing);
     }
 
-    let response = fetch_response(request).await.map_err(|_| Fetch::Transient)?;
+    let response = fetch_response(request).await.map_err(|_| FetchFailure::Transient)?;
 
     request.responded.set(true);
     status(response.status())?;

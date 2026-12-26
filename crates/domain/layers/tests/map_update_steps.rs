@@ -7,7 +7,7 @@ use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::ground::{Look, UNIFORM_STRIDE};
 use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_layers::relief::layer::ReliefLayer;
-use isard_layers::xyz::host::Fetch;
+use isard_layers::xyz::host::FetchFailure;
 use isard_layers::xyz::layer::{RasterLayer, RasterOptions, UNCLIPPED};
 use isard_layers::xyz::native::{Abort, Image, Native, TileLoader, Tiles};
 use isard_map::camera::tiles::{ReliefTops, TileId};
@@ -51,14 +51,14 @@ impl Layer for TestLayer {
 struct WhiteTiles;
 
 impl Tiles for WhiteTiles {
-    fn image(&self, _tile: TileId, size: u32, _abort: &Abort) -> LocalFuture<Result<Image, Fetch>> {
-        let image = Image::new(size, size, vec![255; (size * size * 4) as usize]).ok_or(Fetch::Missing);
+    fn image(&self, _tile: TileId, size: u32, _abort: &Abort) -> LocalFuture<Result<Image, FetchFailure>> {
+        let image = Image::new(size, size, vec![255; (size * size * 4) as usize]).ok_or(FetchFailure::Missing);
 
         Box::pin(std::future::ready(image))
     }
 
-    fn heights(&self, _tile: TileId, _abort: &Abort) -> LocalFuture<Result<Vec<f32>, Fetch>> {
-        Box::pin(std::future::ready(Err(Fetch::Missing)))
+    fn heights(&self, _tile: TileId, _abort: &Abort) -> LocalFuture<Result<Vec<f32>, FetchFailure>> {
+        Box::pin(std::future::ready(Err(FetchFailure::Missing)))
     }
 }
 

@@ -7,7 +7,7 @@ use super::presets::TerrainOptions;
 use super::source::{Downloads, ReliefSource};
 use crate::xyz::attempt::AltitudeSource;
 use crate::xyz::file_grid::FileGrid;
-use crate::xyz::host::{Aborts, DrawsTiles, Fetch, RasterHost, TileRequest};
+use crate::xyz::host::{Aborts, DrawsTiles, FetchFailure, RasterHost, TileRequest};
 use isard_geodesy::body::Body;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::kept::SIDE;
@@ -39,7 +39,7 @@ impl<H: RasterHost> AltitudeSource<H> for Rc<Relief<H>> {
         tile: TileId,
         request: &TileRequest<'_, H::Abort>,
         decoders: &H::Decoders,
-    ) -> Result<Option<Vec<f32>>, Fetch> {
+    ) -> Result<Option<Vec<f32>>, FetchFailure> {
         let downloads = HostDownloads {
             relief: self,
             request,
@@ -81,19 +81,19 @@ impl<H: RasterHost> HostDownloads<'_, H> {
     }
 
     /// No tile there is none, the others are errors
-    fn found<T>(answer: Result<T, Fetch>) -> Result<Option<T>, Fetch> {
+    fn found<T>(answer: Result<T, FetchFailure>) -> Result<Option<T>, FetchFailure> {
         match answer {
             Ok(value) => Ok(Some(value)),
-            Err(Fetch::Missing) => Ok(None),
+            Err(FetchFailure::Missing) => Ok(None),
             Err(error) => Err(error),
         }
     }
 }
 
 impl<H: RasterHost> Downloads for HostDownloads<'_, H> {
-    type Error = Fetch;
+    type Error = FetchFailure;
 
-    async fn bytes(&self, url: &str, shared: bool) -> Result<Option<Vec<u8>>, Fetch> {
+    async fn bytes(&self, url: &str, shared: bool) -> Result<Option<Vec<u8>>, FetchFailure> {
         let abort = self.abort(shared);
         let request = TileRequest {
             url,
@@ -104,7 +104,7 @@ impl<H: RasterHost> Downloads for HostDownloads<'_, H> {
         Self::found(H::fetch_bytes(&request).await)
     }
 
-    async fn pixels(&self, url: &str, shared: bool) -> Result<Option<Vec<u8>>, Fetch> {
+    async fn pixels(&self, url: &str, shared: bool) -> Result<Option<Vec<u8>>, FetchFailure> {
         let abort = self.abort(shared);
         let request = TileRequest {
             url,
@@ -120,7 +120,7 @@ impl<H: RasterHost> Downloads for HostDownloads<'_, H> {
             .map(Some)
     }
 
-    async fn loader(&self, loader: usize, tile: TileId, shared: bool) -> Result<Option<Vec<f32>>, Fetch> {
+    async fn loader(&self, loader: usize, tile: TileId, shared: bool) -> Result<Option<Vec<f32>>, FetchFailure> {
         let Some(loader) = self.relief.loaders.get(loader) else {
             return Err(self.unreadable(format!("no loader {loader} given with the relief")));
         };
@@ -128,7 +128,7 @@ impl<H: RasterHost> Downloads for HostDownloads<'_, H> {
         Self::found(loader.heights(tile, &self.abort(shared)).await)
     }
 
-    async fn cog(&self, cog: usize, url: &str, tile: TileId, shared: bool) -> Result<Option<Vec<f32>>, Fetch> {
+    async fn cog(&self, cog: usize, url: &str, tile: TileId, shared: bool) -> Result<Option<Vec<f32>>, FetchFailure> {
         let Some(grid) = self.relief.cogs.get(cog) else {
             return Err(self.unreadable(format!("no COG {cog} given with the relief")));
         };
@@ -142,8 +142,8 @@ impl<H: RasterHost> Downloads for HostDownloads<'_, H> {
         Self::found(grid.heights(url, tile, &request).await)
     }
 
-    fn unreadable(&self, why: String) -> Fetch {
+    fn unreadable(&self, why: String) -> FetchFailure {
         platform::warn(&format!("isard: the relief: {why}"));
-        Fetch::Transient
+        FetchFailure::Transient
     }
 }

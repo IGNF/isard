@@ -25,7 +25,7 @@ use super::attempt::{self, AltitudeSource, ImagesOnly, Pixels};
 use super::blank::Blank;
 use super::file_grid::FileGrid;
 use super::grid::Grid;
-use super::host::{ANSWER_TIMEOUT_MS, Aborts, BODY_TIMEOUT_MS, DecodedImage, Fetch, RasterHost, give_up_after};
+use super::host::{ANSWER_TIMEOUT_MS, Aborts, BODY_TIMEOUT_MS, DecodedImage, FetchFailure, RasterHost, give_up_after};
 use super::mask::{Cover, DataMask, Mask};
 use super::tiles::{Kind, RasterTiles};
 use super::{download, template};
@@ -106,7 +106,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterOptions<H, A> {
 }
 
 /// The answers arrived: each its node, its request's number, its tile
-type Inbox<H> = Rc<RefCell<Vec<(u32, u64, TileId, Result<Pixels<H>, Fetch>)>>>;
+type Inbox<H> = Rc<RefCell<Vec<(u32, u64, TileId, Result<Pixels<H>, FetchFailure>)>>>;
 
 /// Counters of a raster layer, for diagnostics
 #[derive(Default, Clone, Copy)]
@@ -294,9 +294,9 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
             self.requests.remove(&node);
             match pixels {
                 Ok(pixels) => self.queue.push_back((node, tile, pixels)),
-                Err(Fetch::Missing) => self.tiles.missing(node),
-                Err(Fetch::Transient) => self.tiles.failed(node, now),
-                Err(Fetch::Throttled) => self.tiles.throttled(node, now),
+                Err(FetchFailure::Missing) => self.tiles.missing(node),
+                Err(FetchFailure::Transient) => self.tiles.failed(node, now),
+                Err(FetchFailure::Throttled) => self.tiles.throttled(node, now),
             }
         }
     }
@@ -437,7 +437,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
         give_up_after::<H>(BODY_TIMEOUT_MS, &abort, (None, &done, &timed_out));
         platform::spawn(async move {
             // Transient errors (network, server) are retried; "no tile here" and "fewer requests" are final
-            let mut pixels = Err(Fetch::Transient);
+            let mut pixels = Err(FetchFailure::Transient);
 
             for (attempt, pause) in RETRY_PAUSES_MS.iter().enumerate() {
                 let fetched = attempt::attempt(&attempt::Attempt::<H, A> {
@@ -461,7 +461,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
                 .await;
 
                 match fetched {
-                    Err(Fetch::Transient) if attempt + 1 < RETRY_PAUSES_MS.len() && !abort.aborted() => {
+                    Err(FetchFailure::Transient) if attempt + 1 < RETRY_PAUSES_MS.len() && !abort.aborted() => {
                         platform::sleep(*pause).await;
                     }
                     answer => {
@@ -479,7 +479,9 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
                 if let Ok(pixels) = &pixels {
                     pixels.close();
                 }
-                inbox.borrow_mut().push((node, number, tile, Err(Fetch::Transient)));
+                inbox
+                    .borrow_mut()
+                    .push((node, number, tile, Err(FetchFailure::Transient)));
                 redraw();
             } else if !abort.aborted() {
                 inbox.borrow_mut().push((node, number, tile, pixels));
@@ -859,13 +861,13 @@ mod tests {
         source
             .inbox
             .borrow_mut()
-            .push((load.node, 1, tile, Err(Fetch::Transient)));
+            .push((load.node, 1, tile, Err(FetchFailure::Transient)));
         source.take_arrivals(10.0);
         assert!(source.tiles.awaits(load.node));
         source
             .inbox
             .borrow_mut()
-            .push((load.node, 2, tile, Err(Fetch::Transient)));
+            .push((load.node, 2, tile, Err(FetchFailure::Transient)));
         source.take_arrivals(20.0);
         assert!(!source.tiles.awaits(load.node));
     }

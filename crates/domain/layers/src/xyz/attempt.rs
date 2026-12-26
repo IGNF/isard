@@ -6,7 +6,7 @@
 
 use super::blank::Blank;
 use super::file_grid::FileGrid;
-use super::host::{DecodedImage, DrawsTiles, Fetch, Mosaic, RasterHost, TileRequest};
+use super::host::{DecodedImage, DrawsTiles, FetchFailure, Mosaic, RasterHost, TileRequest};
 use super::reprojection::Plan;
 use super::source_images::SourceImages;
 use isard_map::camera::tiles::TileId;
@@ -26,7 +26,7 @@ pub trait AltitudeSource<H: RasterHost>: Clone + 'static {
         tile: TileId,
         request: &TileRequest<'_, H::Abort>,
         decoders: &H::Decoders,
-    ) -> impl Future<Output = Result<Option<Vec<f32>>, Fetch>>;
+    ) -> impl Future<Output = Result<Option<Vec<f32>>, FetchFailure>>;
 
     /// Fills the altitudes a tile has none for, as it enters the pool; `ancestor`: its nearest ancestor loaded and the
     /// coarse copy of its altitudes
@@ -44,7 +44,7 @@ impl<H: RasterHost> AltitudeSource<H> for ImagesOnly {
         _: TileId,
         _: &TileRequest<'_, H::Abort>,
         _: &H::Decoders,
-    ) -> Result<Option<Vec<f32>>, Fetch> {
+    ) -> Result<Option<Vec<f32>>, FetchFailure> {
         match *self {}
     }
 
@@ -118,8 +118,10 @@ pub enum GridTile<'a, H: RasterHost> {
 ///
 /// # Errors
 ///
-/// No tile there (`Fetch::Missing`), a failure worth a retry, or a server asking for fewer requests
-pub async fn attempt<H: RasterHost, A: AltitudeSource<H>>(attempt: &Attempt<'_, H, A>) -> Result<Pixels<H>, Fetch> {
+/// No tile there (`FetchFailure::Missing`), a failure worth a retry, or a server asking for fewer requests
+pub async fn attempt<H: RasterHost, A: AltitudeSource<H>>(
+    attempt: &Attempt<'_, H, A>,
+) -> Result<Pixels<H>, FetchFailure> {
     let (size, blank) = attempt.image;
     let request = || TileRequest {
         url: attempt.url,
@@ -134,7 +136,7 @@ pub async fn attempt<H: RasterHost, A: AltitudeSource<H>>(attempt: &Attempt<'_, 
             .altitudes(attempt.tile, &request(), attempt.decoders)
             .await?
             .map(Pixels::Heights)
-            .ok_or(Fetch::Missing);
+            .ok_or(FetchFailure::Missing);
     }
 
     match attempt.grid {
@@ -147,13 +149,13 @@ pub async fn attempt<H: RasterHost, A: AltitudeSource<H>>(attempt: &Attempt<'_, 
         GridTile::File(file, url) => {
             let grid = file.grid(url).await?;
             let template = super::cog::template(url);
-            let plan = grid.plan(&template, attempt.tile, size).ok_or(Fetch::Missing)?;
+            let plan = grid.plan(&template, attempt.tile, size).ok_or(FetchFailure::Missing)?;
 
             return mosaic(&plan, &grid.sources, &blank.tiles, &request())
                 .await
                 .map(Pixels::Mosaic);
         }
-        GridTile::Outside => return Err(Fetch::Missing),
+        GridTile::Outside => return Err(FetchFailure::Missing),
     }
 
     if let Some(loader) = attempt.loader {
@@ -168,7 +170,7 @@ pub async fn attempt<H: RasterHost, A: AltitudeSource<H>>(attempt: &Attempt<'_, 
     // Partly blank (an orthophoto's border crosses it): its ancestor stands in for all of it
     if edges.is_some_and(|edges| blank.padded(z, &edges, size as usize)) {
         image.close();
-        return Err(Fetch::Missing);
+        return Err(FetchFailure::Missing);
     }
 
     Ok(Pixels::Image(image))
@@ -181,13 +183,13 @@ pub async fn attempt<H: RasterHost, A: AltitudeSource<H>>(attempt: &Attempt<'_, 
 ///
 /// # Errors
 ///
-/// `Fetch::Missing` when none of its source tiles is found, else the failure of one of them
+/// `FetchFailure::Missing` when none of its source tiles is found, else the failure of one of them
 pub async fn mosaic<H: RasterHost>(
     plan: &Plan,
     sources: &SourceImages<H>,
     blank: &Rc<[(u32, u64)]>,
     request: &TileRequest<'_, H::Abort>,
-) -> Result<Mosaic<H::Image>, Fetch> {
+) -> Result<Mosaic<H::Image>, FetchFailure> {
     request.responded.set(true);
     let decoded = futures_util::future::join_all(plan.sources.iter().map(|source| {
         let size = (source.w.round() as u32, source.h.round() as u32);
@@ -205,12 +207,12 @@ pub async fn mosaic<H: RasterHost>(
         match image {
             // Whole pixels of the mosaic: the plan places its tiles there
             Ok(image) => mosaic.sources.push((image, (source.x as u32, source.y as u32))),
-            Err(Fetch::Missing) => {}
+            Err(FetchFailure::Missing) => {}
             Err(error) => return Err(error),
         }
     }
     if mosaic.sources.is_empty() {
-        return Err(Fetch::Missing);
+        return Err(FetchFailure::Missing);
     }
 
     Ok(mosaic)
