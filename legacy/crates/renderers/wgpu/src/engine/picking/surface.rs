@@ -41,11 +41,10 @@ impl Engine {
     /// Reads the probe back once mapped, a frame asked for if its answer changed, or while it is on its way back
     /// (the next frame reads it)
     pub(in crate::engine) fn poll_probe(&mut self) {
-        let Some(probe) = &mut self.map_view.probe else {
-            return;
-        };
-
-        if probe.poll(&*self.shared.memory, isard_system::platform::now()) || probe.pending() {
+        if self
+            .map_view
+            .poll_probe(&*self.shared.memory, isard_system::platform::now())
+        {
             (self.redraw)();
         }
     }

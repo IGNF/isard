@@ -200,10 +200,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
             copy.poll(gpu);
         }
 
-        let probed = self
-            .probe
-            .as_mut()
-            .is_some_and(|probe| probe.poll(gpu, now) || probe.pending());
+        let probed = self.poll_probe(gpu, now);
 
         self.layered
             .vector_tiles
@@ -211,6 +208,14 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         crate::lidar::layer::receive_all(&mut self.layered.map.layers);
 
         probed
+    }
+
+    /// Reads the probe back once its pixels came, at `now` (ms). Whether another frame is wanted: its answer changed, or
+    /// it is still on its way back (the next frame reads it)
+    pub fn poll_probe(&mut self, gpu: &dyn Gpu, now: f64) -> bool {
+        self.probe
+            .as_mut()
+            .is_some_and(|probe| probe.poll(gpu, now) || probe.pending())
     }
 
     /// Uploads the next thing waiting for the GPU within the frame's budget of time: a vector tile, else a point
@@ -390,7 +395,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
     }
 
     /// What the scene of the frame drawn from `view` borrows, from the update's `steps`: what each step lists
-    /// (`host_part` says of a layer, by its index, the passes its host draws it in itself; None for a layer writing
+    /// (`host_part` says of a layer the passes its host draws it in itself; None for a layer writing
     /// its lists), the copies of the world, the relief round the observers (a viewshed's, or the host's projectors
     /// when `projecting`), the raster layers' polar caps
     pub fn frame_parts(
@@ -398,7 +403,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         steps: &[Step],
         view: &View,
         projecting: bool,
-        host_part: impl Fn(usize, &(dyn Layer + 'static)) -> Option<Passes>,
+        host_part: impl Fn(&(dyn Layer + 'static)) -> Option<Passes>,
     ) -> FrameParts<'_> {
         let map = &self.layered;
         // The raster layers' polar caps over the globe's sphere, in the layers' order; none while it is not drawn
@@ -756,5 +761,32 @@ impl<H: RasterHost, O: OwnLayers<H>> FrameHooks<dyn Layer, ReliefLayer<H>> for H
 
     fn fog(&self, _view: &View) -> Option<([f32; 3], [f32; 2])> {
         self.fog
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_swipe_shows_its_layers_on_one_side_of_the_line_and_the_others_on_the_other() {
+        let swipe = |right| Swipe {
+            x: 100.0,
+            right,
+            layers: vec![1],
+            others: vec![2],
+        };
+        // Device pixels, two a CSS pixel
+        let (left, right) = (Some([-1e9, 200.0]), Some([200.0, 1e9]));
+
+        assert_eq!(
+            (swipe(false).columns(1, 2.0), swipe(false).columns(2, 2.0)),
+            (left, right)
+        );
+        assert_eq!(
+            (swipe(true).columns(1, 2.0), swipe(true).columns(2, 2.0)),
+            (right, left)
+        );
+        assert_eq!(swipe(true).columns(3, 2.0), None, "a layer the swipe does not name");
     }
 }

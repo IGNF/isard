@@ -75,11 +75,5 @@ wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "met
 # point clouds' nodes, LAZ and Potree's BROTLI
 isard-layers = { path = "../../../../crates/domain/layers", features = ["draco", "sog", "laz", "brotli", "native"] }
 
-[dev-dependencies]
-# Every WGSL module validated as WebGPU takes it (`render/shaders.rs`'s tests): the version wgpu uses
-naga = { version = "=30.0.2", features = ["wgsl-in"] }
-# wgpu's capabilities of a device, as naga validates its modules
-wgpu-naga-bridge = "=30.0.2"
-
 [lints]
 workspace = true

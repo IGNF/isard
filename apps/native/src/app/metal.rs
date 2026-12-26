@@ -671,6 +671,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
 }
 
 impl Drawing {
+    /// Runs `f` on the camera's navigation with the map's surfaces (the relief, what was drawn)
     fn navigate<R>(&mut self, f: impl FnOnce(&mut Navigation, Surfaces) -> R) -> R {
         let (relief, probes) = (relief!(self), probes!(self, Some(&mut self.map_view.probe)));
 
@@ -1064,7 +1065,7 @@ impl Drawing {
         let (size, ratio) = (self.size, self.ratio);
         let projecting = self.scene_images.iter().any(|image| image.observer().is_some());
         // No layer is the application's own part here: each writes its lists
-        let parts = self.map_view.frame_parts(steps, view, projecting, |_, _| None);
+        let parts = self.map_view.frame_parts(steps, view, projecting, |_| None);
         let images = images_of(
             (&self.scene_images, &self.panoramas, self.projector_depth.as_ref()),
             &self.map_view.layered,

@@ -363,7 +363,7 @@ impl Engine {
         let over_frame = Passes::NONE.with(Pass::Color);
         let with_ids = self.effects.wants_ids();
         let projecting = self.projector_observers().next().is_some();
-        let parts = self.map_view.frame_parts(steps, view, projecting, |_, layer| {
+        let parts = self.map_view.frame_parts(steps, view, projecting, |layer| {
             own(layer)?;
 
             Some(if with_ids && layer.has_ids() {

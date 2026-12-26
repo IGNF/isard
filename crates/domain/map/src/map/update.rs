@@ -118,9 +118,8 @@ pub enum Step {
     Layer(usize),
 }
 
-/// What a frame's update asks of the backend's engine: the labels placed, a layer prepared (the backend's layer
-/// type, with what the backend gives it), a raster layer's own part (wgpu: its polar caps), the canvas's columns of
-/// a layer of the swipe. Each is given the map as it stands (its layers set aside while they are prepared)
+/// What a frame's update asks while it goes: the labels placed, a layer prepared, a raster layer's part besides its
+/// tiles (its polar caps), the canvas's columns of a layer of the swipe, the fog. Each is given the map as it stands (its layers set aside while they are prepared)
 pub trait FrameHooks<L: ?Sized, R> {
     /// Asks the host for a frame: pages or masks left for the next one
     fn redraw(&self);
@@ -131,7 +130,7 @@ pub trait FrameHooks<L: ?Sized, R> {
     /// Prepares layer `layer` for the frame, the pages of the raster draped on it given; whether its content still loads
     fn prepare_layer(&mut self, map: &Map<L, R>, layer: &mut L, drape: Option<SourcePages<'_>>) -> bool;
 
-    /// What the backend prepares of raster layer `source` besides its tiles, before them
+    /// Prepares what raster layer `source` has besides its tiles (its polar caps), before them
     fn prepare_source(&mut self, _source: &mut L) {}
 
     /// The canvas's columns raster layer `id` shows in (a side of the swipe); `NO_COLUMNS` for the whole canvas
@@ -255,7 +254,7 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
             let under = columns_under(&layers[i..j], hooks);
             let run = overlaid_run(&layers, j, at, under, |id| hooks.columns(id));
             let overlaid = run.as_ref().map(|run| &run.overlaid);
-            let rasters = layers.iter_mut().skip(i).take(j - i);
+            let rasters = layers.iter_mut().skip(i).take(j - i).map(|(_, layer)| layer);
             let draws = self.draw_rasters(rasters, inputs, overlaid, hooks);
 
             paged = !draws.is_empty();
@@ -425,12 +424,12 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
         tiles_drawn(&sources, if g == last { own } else { &[] }).map_or_else(Vec::new, |(_, tiles)| tiles.to_vec())
     }
 
-    /// Records the draws of consecutive raster layers `rasters` (each with its id), prepared already, over the relief: one
+    /// Records the draws of consecutive raster layers `rasters`, prepared already, over the relief: one
     /// for each group shown in the same columns of the canvas (a swipe's sides). Those off the ground are drawn by no
     /// pass
     fn draw_rasters<'a>(
         &mut self,
-        rasters: impl Iterator<Item = (u32, &'a mut Box<L>)>,
+        rasters: impl Iterator<Item = &'a mut Box<L>>,
         inputs: &FrameInputs<'_>,
         overlaid: Option<&Overlaid>,
         hooks: &mut impl FrameHooks<L, R>,
@@ -439,7 +438,7 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
         L: 'a,
     {
         let (mut stack, off): (Vec<&mut dyn Raster>, Vec<_>) = rasters
-            .filter_map(|(_, layer)| layer.ground_source_mut())
+            .filter_map(|layer| layer.ground_source_mut())
             .partition(|source| source.on_ground());
 
         for source in &off {

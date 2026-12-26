@@ -1276,13 +1276,11 @@ dependencies = [
  "isard-rhi",
  "isard-system",
  "js-sys",
- "naga",
  "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
  "wgpu",
- "wgpu-naga-bridge",
 ]
 
 [[package]]

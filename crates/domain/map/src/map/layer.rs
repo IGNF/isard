@@ -34,10 +34,10 @@ pub fn write_frame_list<'a, L: Layer + ?Sized>(layer: &'a L, scene: &mut FrameSc
         return false;
     }
 
-    let own = scene.layers.swap_remove(scene.layers.len() - 1);
+    let own = scene.layers.pop();
 
     scene.layers.truncate(before);
-    scene.layers.push(own);
+    scene.layers.extend(own);
     true
 }
 

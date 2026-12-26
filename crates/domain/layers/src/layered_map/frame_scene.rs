@@ -35,14 +35,9 @@ pub enum Listing {
 }
 
 impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
-    /// What each of the frame's `steps` lists, in their order, seen from `view`. `host_part` says of a layer (its
-    /// index, the layer) the passes its host draws it in itself, None for a layer writing its lists
-    pub fn listings(
-        &self,
-        steps: &[Step],
-        view: &View,
-        host_part: impl Fn(usize, &L) -> Option<Passes>,
-    ) -> Vec<Listing> {
+    /// What each of the frame's `steps` lists, in their order, seen from `view`. `host_part` says of a layer
+    /// the passes its host draws it in itself, None for a layer writing its lists
+    pub fn listings(&self, steps: &[Step], view: &View, host_part: impl Fn(&L) -> Option<Passes>) -> Vec<Listing> {
         steps
             .iter()
             .filter_map(|step| match *step {
@@ -50,7 +45,7 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
                 Step::Layer(index) => {
                     let (_, layer) = self.map.layers.get(index)?;
 
-                    Some(match host_part(index, &**layer) {
+                    Some(match host_part(&**layer) {
                         Some(passes) => Listing::HostPart(Placeholder::new(index as u32, passes)),
                         None => Listing::Layer(index),
                     })
