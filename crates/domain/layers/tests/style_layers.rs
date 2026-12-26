@@ -196,8 +196,8 @@ fn the_labels_style_and_the_files_it_asks_are_the_page_s() {
     }
 }
 
-/// The ids of the sprites loaded on a high-density screen from a server answering `answer`, how many polls they took and
-/// the files asked
+/// The ids of the sprites loaded on a high-density screen from a server answering `answer`, how many polls they took
+/// and the files asked
 fn loaded_from(sprite: &str, answer: impl Fn(&str) -> Answer) -> (Vec<String>, usize, Vec<String>) {
     let server = Server::new(answer);
     let sprite = Json::parse(sprite).unwrap();

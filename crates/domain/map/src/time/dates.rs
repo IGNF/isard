@@ -61,9 +61,9 @@ pub fn units(text: &str) -> Option<(f64, f64)> {
     Some((scale, epoch?))
 }
 
-/// A date in text, its year first, milliseconds since 1970: `2026-10-22`, `2026/10/22`, `2026-10`, `2026`, a time of day
-/// after it (`T12:00`, ` 12:00:00`) and its zone (`Z`, `UTC`, `GMT`, `+02:00`, `+0200`; UTC without one); None for any
-/// other text, never a date guessed. A year has four digits at most, or a sign and the six of ISO 8601
+/// A date in text, its year first, milliseconds since 1970: `2026-10-22`, `2026/10/22`, `2026-10`, `2026`, a time of
+/// day after it (`T12:00`, ` 12:00:00`) and its zone (`Z`, `UTC`, `GMT`, `+02:00`, `+0200`; UTC without one); None for
+/// any other text, never a date guessed. A year has four digits at most, or a sign and the six of ISO 8601
 /// (`+012026-10-22`, `-000044-03-15`)
 fn date(text: &str) -> Option<f64> {
     let text = without_utc(text.trim());
@@ -105,8 +105,8 @@ fn date(text: &str) -> Option<f64> {
 }
 
 /// A date read from a feature's property, milliseconds since 1970: a year (up to 9999) or milliseconds for a number,
-/// a year or a date with its year in four digits or signed (`date`) for a text; None for anything else (the feature then
-/// stands from always, or for ever)
+/// a year or a date with its year in four digits or signed (`date`) for a text; None for anything else (the
+/// feature then stands from always, or for ever)
 #[must_use]
 pub fn of_property(number: Option<f64>, text: Option<&str>) -> Option<f64> {
     let year = |y: f64| millis(y as i64, 1, 1, 0.0);
@@ -142,8 +142,8 @@ fn without_utc(text: &str) -> &str {
         .unwrap_or(text)
 }
 
-/// The seconds into the day in UTC of a time of day and its zone's offset (`12:00:00`, `12:00 +02:00`, `06-0330`), negative
-/// or past the day's end where UTC's day is another; None if it is not one
+/// The seconds into the day in UTC of a time of day and its zone's offset (`12:00:00`, `12:00 +02:00`, `06-0330`),
+/// negative or past the day's end where UTC's day is another; None if it is not one
 fn seconds_in_utc(text: &str) -> Option<f64> {
     let (clock, zone) = text.split_at(text.find(['+', '-']).unwrap_or(text.len()));
     let mut fields = clock.trim().split(':');
