@@ -15921,7 +15921,7 @@
         "module": "map"
       },
       "async": false,
-      "doc": "Zoom stops (a zoom then its value, in increasing zooms) as the shaders read them: four zooms, then the value at each,\nthe last stop repeated; more than four resampled over their range. A value that is not a number is 0",
+      "doc": "Zoom stops (a zoom then its value, in increasing zooms) as the shaders read them: four zooms, then the value at\neach, the last stop repeated; more than four resampled over their range. A value that is not a number is 0",
       "export": "zoomStops",
       "flags": [],
       "kind": "function",

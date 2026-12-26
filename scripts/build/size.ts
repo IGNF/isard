@@ -437,10 +437,10 @@ export const BUDGETS = {
   //      functions and their records; the coordinates' text went to the geodesy texts module instead)        +2.5
   // 49.0 the map's quality there (slice 27.7f, `isard_graphic_engine::streaming::quality`: its levels and 'auto'
   //      kept by `MapModel`): 46.7 KB measured, +0.9 KB, budget measured + 5 %
-  // 60.5 the CSS colors, the ramps, the zoom stops, the sprites' URLs (slice 27.8, bindings/map/src/style.rs), their
-  //      TypeScript gone: 57.5 KB measured (85 with the standard library's reading of numbers and its sort, 27 KB for
-  //      a color's digits and a ramp's stops), budget measured + 5 %                                          +11.5
-  isard_map: 60.5,
+  // 84.3 the CSS colors, the ramps, the zoom stops, the sprites' URLs (slice 27.8, bindings/map/src/style.rs), their
+  //      TypeScript gone: 80.3 KB measured, 23 of them the standard library's reading of numbers (a color's digits)
+  //      and its sort (a ramp's stops), kept rather than written again; budget measured + 5 %                 +35.3
+  isard_map: 84.3,
   /** The imagery module (bindings/imagery on crates/domain/layers' imagery: a drone video's KLV metadata read and its
    * cameras, the panoramas' walk), embedded in base64 in a module of the package and compiled at its first call, with
    * its bindings */

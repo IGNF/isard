@@ -88,9 +88,7 @@ test.each<[string, number, Record<string, number>]>([
 });
 
 test("a number without a locale is written in the page's, one of an unknown locale plainly", () => {
-  expect(valuesOf(['number-format', ['get', 'pop'], {}], [{ pop: 1_234_567 }])).toEqual([
-    (1_234_567).toLocaleString(),
-  ]);
+  expect(valuesOf(['number-format', ['get', 'pop'], {}], [{ pop: 1_234_567 }])).toEqual([(1_234_567).toLocaleString()]);
   expect(valuesOf(['number-format', ['get', 'pop'], { locale: 'not a locale' }], [{ pop: 1_234_567 }])).toEqual([
     '1234567',
   ]);
