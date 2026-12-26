@@ -1,9 +1,6 @@
-//! The map's time given to the layers that follow it, whichever their trade.
+//! The map's time given to the layers that follow it, whichever their trade (`LayeredMap::set_time`).
 
 use crate::engine::Engine;
-use isard_layers::city::models::layer::HeldModels;
-use isard_layers::city::tiles3d::layer::Tiles3dLayer;
-use isard_layers::fields::layer::FlowLayer;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -14,23 +11,7 @@ impl Engine {
     /// change of the time for all of them
     #[wasm_bindgen(js_name = setMapTime)]
     pub fn set_map_time(&mut self, time: f64) {
-        let mut changed = false;
-
-        self.map_view.layered.map.time = time;
-        for (_, slot) in self.map_view.layered.map.layers.iter_mut() {
-            let Some(layer) = slot.as_any_mut() else {
-                continue;
-            };
-
-            if let Some(models) = layer.downcast_mut::<HeldModels>() {
-                changed |= models.models.place_at(time);
-            } else if let Some(tiles) = layer.downcast_mut::<Tiles3dLayer>() {
-                changed |= tiles.set_time(time);
-            } else if let Some(flow) = layer.downcast_mut::<FlowLayer>() {
-                flow.set_map_time(time);
-            }
-        }
-        if changed {
+        if self.map_view.layered.set_time(time) {
             (self.map_view.redraw)();
         }
     }

@@ -1,4 +1,5 @@
-/** The sprites of a vector basemap's style, loaded by the engine's module (the real one) and given to the map's engine */
+/** The sprites of a vector basemap's style, loaded by the engine's module (the real one) and given to the map's
+ * engine */
 import { afterAll, expect, spyOn, test } from 'bun:test';
 import { type FakeEngine, setGlobals } from '../../shared/fakes.ts';
 import { mapHarness } from '../../shared/map-harness.ts';

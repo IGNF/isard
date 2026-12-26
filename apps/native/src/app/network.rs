@@ -3,10 +3,9 @@
 //! takes it is never made; each answer wakes the event loop. And the vector tiles' answers shared by the threads that
 //! ask for the same tile at once (`Shared`, a `Fetch` port).
 
-use isard_layers::xyz::download::{ATTEMPTS, RETRY_PAUSE};
 use isard_system::native::Network;
 use isard_system::native::local::{Abort, LocalFuture, LocalNetwork};
-use isard_system::{Answer, Clock, Fetch, FetchError, Request};
+use isard_system::{Answer, Fetch, FetchError, Request};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -202,106 +201,5 @@ impl Fetch for Shared {
     )]
     async fn fetch(&self, request: &Request) -> Fetched {
         self.get_blocking(request)
-    }
-}
-
-/// The requests of `fetch` asked again when they fail for a passing reason, with the pauses and the number of attempts
-/// of the tiles' (`isard_layers::xyz::download`): for a file nothing asks for again later, as a style's sprites. The
-/// pause is `clock`'s
-pub struct Retried<'a, F, C> {
-    /// What the requests go through
-    pub fetch: &'a F,
-    /// What the pauses are waited on
-    pub clock: C,
-}
-
-impl<F: Fetch, C: Clock> Fetch for Retried<'_, F, C> {
-    type Body = F::Body;
-
-    async fn fetch(&self, request: &Request) -> Result<Option<F::Body>, FetchError> {
-        for attempt in 1..ATTEMPTS {
-            match self.fetch.fetch(request).await {
-                Err(error) if may_pass(&error) => self.clock.sleep(RETRY_PAUSE * attempt).await,
-                answer => return answer,
-            }
-        }
-
-        self.fetch.fetch(request).await
-    }
-}
-
-/// Whether the same request may succeed a moment later: no answer, too many requests, the server's own failure. Not a
-/// time-out, which has already waited long
-const fn may_pass(error: &FetchError) -> bool {
-    matches!(error, FetchError::Network(_) | FetchError::Status(429 | 500..))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use isard_system::native::block_on;
-    use std::cell::RefCell;
-    use std::time::Duration;
-
-    /// Answers in turn, and the pauses between them
-    #[derive(Default)]
-    struct Script {
-        answers: RefCell<VecDeque<Fetched>>,
-        pauses: RefCell<Vec<Duration>>,
-    }
-
-    impl Fetch for Script {
-        type Body = Vec<u8>;
-
-        #[expect(clippy::unused_async_trait_impl, reason = "answered at once")]
-        async fn fetch(&self, _: &Request) -> Fetched {
-            self.answers.borrow_mut().pop_front().expect("one request too many")
-        }
-    }
-
-    impl Clock for &Script {
-        fn now(&self) -> f64 {
-            0.0
-        }
-
-        async fn sleep(&self, duration: Duration) {
-            self.pauses.borrow_mut().push(duration);
-        }
-    }
-
-    /// What a request answered in turn by `answers` gets, how many answers are left and the pauses
-    fn retried(answers: Vec<Fetched>) -> (Fetched, usize, Vec<Duration>) {
-        let script = Script {
-            answers: RefCell::new(answers.into()),
-            ..Script::default()
-        };
-        let requests = Retried {
-            fetch: &script,
-            clock: &script,
-        };
-        let fetched = block_on(requests.fetch(&Request::new("https://s/sprite.json".to_owned())));
-
-        (fetched, script.answers.borrow().len(), script.pauses.take())
-    }
-
-    #[test]
-    fn a_request_without_an_answer_is_asked_again_after_a_pause_three_times_in_all() {
-        let reset = || Err(FetchError::Network("reset".to_owned()));
-
-        assert_eq!(
-            retried(vec![reset(), Err(FetchError::Status(503)), Ok(Some(vec![1]))]),
-            (Ok(Some(vec![1])), 0, vec![RETRY_PAUSE, RETRY_PAUSE * 2])
-        );
-        assert_eq!(
-            retried(vec![reset(), reset(), reset(), Ok(None)]),
-            (reset(), 1, vec![RETRY_PAUSE, RETRY_PAUSE * 2])
-        );
-    }
-
-    #[test]
-    fn a_file_the_server_does_not_have_or_refuses_is_asked_once() {
-        for answer in [Ok(None), Err(FetchError::Status(403)), Err(FetchError::TimedOut)] {
-            assert_eq!(retried(vec![answer.clone(), Ok(None)]), (answer, 1, Vec::new()));
-        }
     }
 }

@@ -108,6 +108,19 @@ pub async fn load_sprites<F: Fetch<Body: IntoBytes>>(
         .collect()
 }
 
+/// How many of the sprites a style names (its `sprite` value) are not among those `loaded` for it
+#[must_use]
+pub fn missing_sprites(sprite: &Json, loaded: &[Sprite]) -> usize {
+    sprite_sources(sprite).len().saturating_sub(loaded.len())
+}
+
+/// Replaces a style's sprites `loaded` before by those loaded again (`found`); one that failed this time but was
+/// loaded before stays
+pub fn update_sprites(loaded: &mut Vec<Sprite>, found: Vec<Sprite>) {
+    loaded.retain(|before| found.iter().all(|sprite| sprite.id != before.id));
+    loaded.extend(found);
+}
+
 /// Why a sprite could not be loaded at one density
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SpriteFailure {
@@ -447,6 +460,40 @@ mod tests {
             sprite_file("https://a/sprite?key=1", "png", true),
             "https://a/sprite@2x.png?key=1"
         );
+    }
+
+    #[test]
+    fn a_sprite_loaded_again_takes_the_place_of_the_one_before_and_one_that_fails_leaves_it() {
+        let named = |id: &str, index: &str| Sprite {
+            id: id.to_owned(),
+            ..sprite(index)
+        };
+        let of_style = json(
+            r#"[{"id":"default","url":"https://a"},{"id":"roads","url":"https://b"},{"id":"shops","url":"https://c"}]"#,
+        );
+        let mut loaded = vec![named("default", "{}"), named("roads", "{}")];
+
+        assert_eq!(missing_sprites(&of_style, &loaded), 1);
+
+        // `default` fails this time
+        update_sprites(
+            &mut loaded,
+            vec![named("roads", r#"{"shield":{}}"#), named("shops", "{}")],
+        );
+
+        let mut held: Vec<_> = loaded.iter().map(|s| (s.id.as_str(), s.index.to_string())).collect();
+
+        held.sort();
+        assert_eq!(
+            held,
+            [
+                ("default", "{}".to_owned()),
+                ("roads", r#"{"shield":{}}"#.to_owned()),
+                ("shops", "{}".to_owned())
+            ]
+        );
+        assert_eq!(missing_sprites(&of_style, &loaded), 0);
+        assert_eq!(missing_sprites(&Json::Null, &[]), 0, "a style without a sprite");
     }
 
     #[test]

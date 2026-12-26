@@ -86,3 +86,30 @@ describe("a vector layer's style given to the engine, then its tiles streamed", 
     expect(await applied(STYLE, {})).toEqual({ warnings: [], streamed: 2 });
   });
 });
+
+test("the labels' `layers` throws: said once, again no more when the camera stops, no label shown", async () => {
+  const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+  const { map, engine } = await create();
+  const style = {
+    version: 8,
+    sources: { planet: { type: 'vector', tiles: ['https://t/{z}/{x}/{y}.pbf'] } },
+    layers: [{ id: 'towns', type: 'symbol', source: 'planet', 'source-layer': 'place' }],
+  };
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  new VectorTiles(map, { style: style as never }).labels({
+    layers: () => {
+      throw new Error("the application's function");
+    },
+  });
+  await settled();
+  map.emit('moveend', map.getCamera());
+  await settled();
+
+  const warnings = warn.mock.calls.map((said) => said.map(String).join(' '));
+
+  warn.mockRestore();
+  expect(warnings).toEqual(["isard: a symbol layer's style Error: the application's function"]);
+  expect(engine.args('setVectorTileLabelStyle')).toEqual([]);
+  expect(engine.args('setVectorTileLayer')).toEqual([]);
+});

@@ -173,7 +173,7 @@ describe('layers following the time', () => {
     ]);
   });
 
-  test("3D Tiles: the properties of their dates sent, the map's time to the engine, their colors not asked again", async () => {
+  test("3D Tiles: the properties of their dates sent, the map's time to the engine, no color asked again", async () => {
     const { map, engine } = await create({ time: Date.UTC(1920, 0, 1) });
     const tiles = map.addTiles3d({ url: 't.json', featureColor: () => '#f00', time: { start: 'built' } });
     const asked = engine.args('setTiles3dFeatureColors').length;

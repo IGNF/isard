@@ -1,13 +1,12 @@
 /**
  * From a vector basemap's style to its layers: the style layers `vectors()` draws, the style of its labels and the
- * sprites loaded for them, against `tests/fixtures/style-layers.json`. The fixture was recorded when the page worked them
- * out in TypeScript; the engine does now (`isard_layers::vector_tiles::layer`: `drawn_layers`, `labels_of_style`), which
+ * sprites loaded for them, against `tests/fixtures/style-layers.json`. The fixture was recorded by commit
+ * 9fe0ae533, when the page worked them out in TypeScript, and is not recorded again: the engine works them out now
+ * (`isard_layers::vector_tiles::layer`: `drawn_layers`, `labels_of_style`), which
  * `crates/domain/layers/tests/style_layers.rs` holds to the same cases.
- *
- *   ISARD_RECORD_STYLE_LAYERS=1 bun test test/cartography/vectortiles/style-layers.test.ts    records it again
  */
 import { afterAll, describe, expect, test } from 'bun:test';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import type { Style, StyleLayer } from '../../../src/style/style.ts';
 import { setGlobals } from '../../shared/fakes.ts';
 import { mapHarness } from '../../shared/map-harness.ts';
@@ -77,8 +76,7 @@ describe("a vector basemap's style layers", () => {
 
   fixture.layers.forEach((expected) => {
     test(expected.name, async () => {
-      if (process.env.ISARD_RECORD_STYLE_LAYERS) expected.drawn = await drawn(expected);
-      else expect(await drawn(expected)).toEqual(expected.drawn);
+      expect(await drawn(expected)).toEqual(expected.drawn);
     });
   });
 });
@@ -115,14 +113,7 @@ describe("a vector basemap's labels", () => {
 
   fixture.labels.forEach((expected) => {
     test(expected.name, async () => {
-      const { asked, labels } = await labelled(expected);
-
-      if (process.env.ISARD_RECORD_STYLE_LAYERS) Object.assign(expected, { asked, labels });
-      else expect({ asked, labels }).toEqual({ asked: expected.asked, labels: expected.labels });
+      expect(await labelled(expected)).toEqual({ asked: expected.asked, labels: expected.labels });
     });
   });
-});
-
-afterAll(() => {
-  if (process.env.ISARD_RECORD_STYLE_LAYERS) writeFileSync(FIXTURE, `${JSON.stringify(fixture, null, 2)}\n`);
 });

@@ -433,7 +433,8 @@ const EXPRESSIONS: [string, string, Json, number?, Properties?][] = [
   ['all after arithmetic on a missing property', 'boolean', ['all', ['>', MISSING_SUM, 0], ['has', 'name']]],
   ['let in error, read', 'number', ['let', 's', MISSING_SUM, ['coalesce', ['var', 's'], 5]]],
   ['let in error, not read', 'number', ['let', 's', MISSING_SUM, ['case', ['has', 'nope'], ['var', 's'], 5]]],
-  // A value missing elsewhere than in arithmetic; `coalesce` around it tells an error, which it does not catch, from null
+  // A value missing elsewhere than in arithmetic; `coalesce` around it tells an error, which it does not catch, from
+  // null
   ['case tested by a missing property', 'number', ['coalesce', ['case', ['get', 'nope'], 1, 2], 5]],
   ['! of a missing property', 'boolean', ['coalesce', ['!', ['get', 'nope']], true]],
   ['all of a missing property', 'boolean', ['coalesce', ['all', ['get', 'nope'], ['has', 'name']], true]],

@@ -194,6 +194,15 @@ describe("the Rust modules of the layers' crate", () => {
     expect(cratePaths(source)).toEqual(['xyz', 'style']);
   });
 
+  test.each(['pub', 'pub(super)', 'pub(in crate::city)'])(
+    'unit tests other modules use (`%s`) left out',
+    (visibility) => {
+      const source = `use crate::xyz::grid;\n#[cfg(test)]\n${visibility} mod tests {\n    use crate::city::Roofs;\n}`;
+
+      expect(cratePaths(source)).toEqual(['xyz']);
+    },
+  );
+
   test('a module of no trade fails', () => {
     expect(moduleProblems(layers, 'layers/src', { xyz: [], tiles: ['xyz'], sky: [] })).toEqual([
       'layers/src: sky is of no trade of scripts/lint/trades.json nor of the base (`rust`)',

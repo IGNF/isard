@@ -12,19 +12,20 @@
 
 use super::backend::NativeBackend;
 use super::native_map::NativeMap;
-use super::network::{Retried, Shared, Wake};
+use super::network::{Shared, Wake};
 use isard_layers::city::RoofMode;
 use isard_layers::labels::placement::SymbolStyle;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::load::{LoadedStyle, NoArchives, StyleInput, load_style};
-use isard_layers::maplibre_style::sprites::{Sheet, Sprite, load_sprites, sprite_sources};
+use isard_layers::maplibre_style::sprites::{Sheet, Sprite, load_sprites, missing_sprites};
 use isard_layers::vector_tiles::known_styles::basemap_style;
 use isard_layers::vector_tiles::layer::{VectorTileLayer, shows_icons};
 use isard_layers::vector_tiles::source::VectorTileSource;
 use isard_layers::vector_tiles::task::{TaskStyle, download_and_run};
-use isard_system::Tasks;
+use isard_layers::xyz::download::{ATTEMPTS, RETRY_PAUSE};
 use isard_system::native::threads::Threads;
 use isard_system::native::{Thread, block_on};
+use isard_system::{Retried, Tasks};
 use std::sync::{Arc, OnceLock};
 
 /// The basemap the application draws: OpenFreeMap's Liberty
@@ -183,7 +184,7 @@ impl VectorLayer {
 
     /// Loads the sprites of `style` on a thread (none for a style that could not be loaded, or whose labels show no
     /// icon), the `@2x` ones on a `high_density` screen, then wakes the window's thread. They are loaded once for the
-    /// session: a request that fails is asked again (`Retried`), the sprites still missing are said
+    /// session: a request that fails is asked again (`Retried`, as often as a tile), the sprites still missing are said
     fn load_style_sprites(&self, style: Option<&LoadedStyle>, high_density: bool) {
         let sprite = style
             .filter(|loaded| shows_icons(loaded))
@@ -195,11 +196,13 @@ impl VectorLayer {
             let requests = Retried {
                 fetch: &*http,
                 clock: Thread,
+                attempts: ATTEMPTS,
+                pause: RETRY_PAUSE,
             };
             let sprite = sprite.unwrap_or(Json::Null);
             let decode = async |png: Vec<u8>| decode_sheet(&png);
             let found = block_on(load_sprites(&requests, &sprite, high_density, decode));
-            let missing = sprite_sources(&sprite).len() - found.len();
+            let missing = missing_sprites(&sprite, &found);
 
             if missing > 0 {
                 isard_system::platform::warn(&format!(

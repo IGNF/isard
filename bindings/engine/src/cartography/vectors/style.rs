@@ -9,7 +9,7 @@ use isard_layers::feature_layers::style::ramp_of;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::load::{Archives, LoadedStyle, SourceTiles, StyleInput, load_style};
 use isard_layers::maplibre_style::rasters;
-use isard_layers::maplibre_style::sprites::{Sheet, Sprite, load_sprites, sprite_sources};
+use isard_layers::maplibre_style::sprites::{Sheet, Sprite, load_sprites, missing_sprites, update_sprites};
 use isard_layers::vector_tiles::layer::{VectorTileLayer, drawn_layers, has_pattern, shows_icons};
 use isard_system::web::Browser;
 use js_sys::{Array, Function, Promise, Reflect, Uint32Array};
@@ -158,12 +158,9 @@ impl LoadedVectorStyle {
             let found = load_sprites(&Browser::new(None), &sprite, high_density, decode).await;
             let mut sprites = sprites.borrow_mut();
 
-            sprites.retain(|before| found.iter().all(|sprite| sprite.id != before.id));
-            sprites.extend(found);
+            update_sprites(&mut sprites, found);
 
-            let missing = sprite_sources(&sprite).len() - sprites.len();
-
-            Ok((missing as u32).into())
+            Ok((missing_sprites(&sprite, &sprites) as u32).into())
         })
     }
 }

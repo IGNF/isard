@@ -2006,6 +2006,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   became `NaN`, for every layer that follows it. A map created with one starts at the present time.
 - The times of a NetCDF file in units since a date of digits alone (`days since 19700101`) are read, as UDUNITS reads
   them: they were in the year 19,700,101.
+- A vector basemap's labels whose `layers` function throws (`VectorTiles.labels({ layers })`) say so once in the console,
+  as `vectors()` does; they were missing without a word.
 
 ### Removed
 

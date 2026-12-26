@@ -21,8 +21,8 @@ impl FeatureTime {
     }
 }
 
-/// When a feature stands (ms) by its two dates (`dates::of_property`, in the properties `FeatureTime::properties` names):
-/// from the first (always without one) until the second (excluded; for ever without one)
+/// When a feature stands (ms) by its two dates (`dates::of_property`, in the properties `FeatureTime::properties`
+/// names): from the first (always without one) until the second (excluded; for ever without one)
 #[must_use]
 pub fn span([start, end]: [Option<f64>; 2]) -> [f64; 2] {
     [start.unwrap_or(f64::NEG_INFINITY), end.unwrap_or(f64::INFINITY)]

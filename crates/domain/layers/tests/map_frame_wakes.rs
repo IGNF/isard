@@ -7,6 +7,8 @@ use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::renderer::frame::{LayerFrame, SceneImages, frame};
 use isard_graphic_engine::renderer::ground::{Grid, Ground, Look};
 use isard_layers::backdrop::Backdrop;
+use isard_layers::city::models::layer::HeldModels;
+use isard_layers::city::models::{Animation, ModelLayer};
 use isard_layers::layered_map::LayeredMap;
 use isard_layers::layered_map::frame::{FrameNodes, HostReads, ViewFrame, ViewHost};
 use isard_layers::layered_map::view::MapView;
@@ -497,4 +499,30 @@ fn a_frame_that_received_relief_asks_for_another_at_once_then_none() {
         "the camera follows the relief received at the next frame"
     );
     assert_eq!(asked.last(), Some(&false), "the relief all there, the map is still");
+}
+
+#[test]
+fn the_map_s_time_asks_for_a_frame_where_a_layer_that_follows_it_changed() {
+    let mut host = TestHost::new();
+    let mut models = HeldModels::new(host.backend.memory(), ModelLayer::default());
+
+    models.models.set_animation(Some(Animation {
+        clip: String::new(),
+        speed: 1.0,
+        clock: true,
+        since: 0.0,
+    }));
+
+    let layered = &mut host.map_view.layered;
+    let id = layered.map.layers.add(Box::new(models));
+
+    assert!(layered.set_time(10_000.0), "its clip moved to the new time");
+    assert!(!layered.set_time(10_000.0), "the same time again moves nothing");
+
+    let models: &HeldModels = layered.map.layers.layer_of(id).expect("the model layer");
+
+    assert_eq!(models.models.pose(), Some(("", 10.0)));
+    layered.map.layers.remove(id);
+    assert!(!layered.set_time(20_000.0), "no layer follows it");
+    assert_eq!(layered.map.time, 20_000.0, "kept for the layers added after");
 }

@@ -44,7 +44,7 @@ let failureReported = false;
 /**
  * What a vector layer's `VectorTiles` does for it (`VectorLayerCompanionsApi`, declared in Rust): its 3D buildings, its
  * patterns' places in the icon atlas, the page's side of its tiles' tasks (each run on the worker of its source tile,
- * its result handed to the engine). Each goes to its slice (3D Tiles, labels).
+ * its result handed to the engine).
  */
 export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   private readonly context: VectorTilesContext;

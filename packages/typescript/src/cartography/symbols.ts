@@ -79,40 +79,42 @@ const largestCenter = (polygons: Position[][][]): Position | undefined => {
   return best;
 };
 
-/** A feature's label as the engine reads it (`isard_layers::labels::features`): its style evaluated, its places */
+/** A feature's label as the engine reads it (`isard_layers::labels::features`): its style evaluated, null where an
+ * expression gives no value (the engine then takes its default), its places */
 interface FeatureLabel {
   points: Position[];
   lines: Position[][];
-  parts: { text: string; scale?: number | undefined; font: string }[];
-  font: string;
-  size: Size;
+  parts: { text: string; scale?: number | undefined; font: string | null }[];
+  font: string | null;
+  size: Size | null;
   alongLine: boolean;
-  /** CSS colors, black for null */
+  /** CSS colors; for null, the text's is black and the halo's white */
   color: string | null;
   haloColor: string | null;
-  haloWidth: number;
-  anchor: string;
-  offset: [number, number];
-  maxWidth: number;
-  lineHeight: number;
-  overlap: Overlap;
-  textOptional: boolean;
+  haloWidth: number | null;
+  anchor: string | null;
+  offset: [number, number] | null;
+  maxWidth: number | null;
+  lineHeight: number | null;
+  overlap: Overlap | null;
+  textOptional: boolean | null;
   height: number;
   /** Absent: no icon, or its image not in the map (yet) */
   icon?:
     | {
         image: string;
-        size: Size;
-        anchor: string;
-        offset: [number, number];
-        rotate: number;
+        size: Size | null;
+        anchor: string | null;
+        offset: [number, number] | null;
+        rotate: number | null;
         withMap: boolean;
-        overlap: Overlap;
-        optional: boolean;
-        fit: string;
-        padding: [number, number, number, number];
+        overlap: Overlap | null;
+        optional: boolean | null;
+        fit: string | null;
+        padding: [number, number, number, number] | null;
+        /** Black for null */
         color: string | null;
-        opacity: number;
+        opacity: number | null;
       }
     | undefined;
 }
@@ -334,13 +336,13 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
     slice.forEach((f, i) => {
       if (!values.keeps(i)) return;
 
-      const read = <T>(value: Styled<T, P>): T => values.of(value, i);
+      const read = <T>(value: Styled<T, P>): T | null => values.of(value, i);
       const text = read(st.text);
       const font = read(st.font);
       const runs = Array.isArray(text) ? text.filter(isRecord) : [{ text: String(text ?? '') }];
       // Each run in its font, the feature's by default
       const parts = runs.map((run) => ({ ...run, font: run.font ?? font }));
-      const iconName = read(st.icon);
+      const iconName = read(st.icon) ?? '';
       const icon = iconName ? this.host.icons.get(iconName) : undefined;
 
       if (!parts.some((t) => t.text) && !icon) return;

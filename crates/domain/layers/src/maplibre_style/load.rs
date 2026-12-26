@@ -2,7 +2,7 @@
 //! URL through the `Fetch` port (or given as text), its first vector source resolved to its tiles' URL template and
 //! deepest level (its TileJSON fetched when the source names one instead of its tiles), its raster sources of tiles,
 //! and only the layers of those sources and the background kept. A source in an archive (`pmtiles://`, `mbtiles://`)
-//! is read by the caller (`Archives`) until the archives' slice (`layers::xyz`).
+//! is read by the host (`Archives`).
 
 use super::json::Json;
 use isard_system::{Fetch, FetchError, IntoBytes, Request};
@@ -106,8 +106,8 @@ fn flatten_extrusion(layer: &mut Json) {
     layer.set("paint", Json::Object(flat));
 }
 
-/// Reads the sources the style keeps in an archive (`pmtiles://`, `mbtiles://`): the page's archive readers until the
-/// archives' slice
+/// Reads the sources the style keeps in an archive (`pmtiles://`, `mbtiles://`): the page's archive readers, whose
+/// module (`bindings/archives`) is loaded with the first archive
 pub trait Archives {
     /// The tiles of the source given as `url` (its `url`, or its first tile template) if it is in an archive, None
     /// if it is not

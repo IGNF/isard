@@ -5,8 +5,8 @@
  *
  * - `tests/fixtures/cf-dates.json`: each GRIB2 message's validity time of `crates/domain/layers/data/fields/` as ecCodes
  *   reads it (`validityDate`, `validityTime`), the NetCDF file's times and CF units as cftime reads them
- *   (`num2date`, the proleptic Gregorian calendar), those cftime does not read, or not whole, as UDUNITS does (the reference CF names
- *   for the units, through cf-units), and civil dates as Python's `datetime` counts them;
+ *   (`num2date`, the proleptic Gregorian calendar), those cftime does not read, or not whole, as UDUNITS does (the
+ *   reference CF names for the units, through cf-units), and civil dates as Python's `datetime` counts them;
  * - `tests/fixtures/sun.json`: the sun's azimuth and elevation (topocentric, without refraction) at 200 dates and places
  *   from 1950 to 2050, poles included, by pvlib's `spa`, NREL's Solar Position Algorithm (Reda & Andreas 2004);
  * - `tests/fixtures/dates.json`: the dates a feature's property is read as, by the JavaScript engine's `Date.parse`
@@ -43,7 +43,8 @@ const UNITS = [
   'hours since 1970-01-01 06:00:00 GMT',
 ];
 
-/** CF units read by UDUNITS alone: a date of digits, which cftime refuses, an hour without minutes, which it leaves out */
+/** CF units read by UDUNITS alone: a date of digits, which cftime refuses, an hour without minutes, which it leaves
+ * out */
 const UDUNITS_UNITS = ['days since 19700101', 'hours since 20261022 06:00:00', 'hours since 1970-01-01 06'];
 
 /** Texts that are not a time's units: isard reads none of them */

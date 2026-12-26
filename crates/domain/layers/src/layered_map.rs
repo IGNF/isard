@@ -132,6 +132,33 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
         chosen
     }
 
+    /// The map's time (ms since 1970) given to the layers that follow it, whichever their trade, and kept for those
+    /// added after: the instances of the model layers placed where their paths are then, a clip following the clock
+    /// moved there; the features of 3D Tiles shown by their dates; the flow layers that follow the clock shown at it.
+    /// Whether the models or the tiles shown changed: the map is then to be drawn again
+    pub fn set_time(&mut self, time: f64) -> bool {
+        let mut changed = false;
+
+        self.map.time = time;
+        for (_, layer) in self.map.layers.layers_as_any_mut() {
+            if let Some(models) = layer.downcast_mut::<crate::city::models::layer::HeldModels>() {
+                changed |= models.models.place_at(time);
+                continue;
+            }
+            #[cfg(feature = "tiles3d")]
+            if let Some(tiles) = layer.downcast_mut::<crate::city::tiles3d::layer::Tiles3dLayer>() {
+                changed |= tiles.set_time(time);
+                continue;
+            }
+            #[cfg(feature = "fields")]
+            if let Some(flow) = layer.downcast_mut::<crate::fields::layer::FlowLayer>() {
+                flow.set_map_time(time);
+            }
+        }
+
+        changed
+    }
+
     /// Cuts the 3D layers by `volume` (`map.setClipVolume`'s object, for the page and the native app alike), placed
     /// on the camera's body; None: the layers whole again
     pub fn set_clip_volume(&mut self, volume: Option<&isard_analysis::visibility::clip::ClipVolume>) {

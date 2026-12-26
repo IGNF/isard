@@ -51,9 +51,12 @@ const propertiesOf = <P>(features: readonly Feature<P>[]): P[] => features.map((
 /** Metres of feature `i`; not a number where an expression gives none (a property the feature does not have): the
  * engine makes no volume of it, where 0 would be one on the ground */
 const metres = <P>(values: StyleValues<P>, value: Styled<number, P>, i: number): number => {
-  const given: number | null = values.of(value, i);
+  const given = values.of(value, i);
 
-  return given === null && isExpression(value) ? Number.NaN : given;
+  if (given !== null) return given;
+
+  // A null the application gives itself, or its function: 0
+  return isExpression(value) ? Number.NaN : 0;
 };
 
 /** The features' geometry as the engine takes it (`addVolumes`), in longitudes and latitudes: their polygons, their

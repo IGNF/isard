@@ -40,6 +40,17 @@ import { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS } fr
 /** Milliseconds between two updates of the tiles of a layer while the camera moves */
 const VECTOR_MOVE_REFRESH_MS = 250;
 
+/** Which of the style's symbol layers `layers`, the application's function, keeps (`keptLayers`). Its failure is
+ * reported here */
+const labelsKept = (all: readonly StyleLayer[], layers: (layer: StyleLayer) => boolean): Uint8Array => {
+  try {
+    return keptLayers(all, (l) => l.type === 'symbol' && layers(l));
+  } catch (error) {
+    console.warn("isard: a symbol layer's style", error);
+    throw error;
+  }
+};
+
 // The names the package and its tests import from here, now made in `vectortiles/`
 export { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS };
 
@@ -289,14 +300,14 @@ export class VectorTiles {
     // Its icons from its sprites, given to the engine before its labels; with the buildings: a label in one
     // stands on its roof
     const ready = context.ready.then(async ({ style, engineStyle }) => {
-      const kept = keptLayers(style.layers, (l) => l.type === 'symbol' && layers(l));
+      const kept = labelsKept(style.layers, layers);
 
       if (!context.destroyed() && engineStyle.showsIcons()) await context.addSprites();
 
       return { kept, engineStyle };
     });
 
-    // Reported by the style's `ready`
+    // Reported by the style's `ready`, or by `labelsKept`
     ready.catch(() => undefined);
 
     /** A vector layer of these tiles already on the map, drawing their fills and lines: its tiles bring the labels too,
