@@ -1,15 +1,11 @@
 /**
  * The dependency rule (docs/architecture.md, "The pattern"), checked in `bun run lint`: the pure crates (the domain's,
  * the graphic engine) depend on no GPU and no browser. Neither wgpu, naga, web-sys, js-sys nor wasm-bindgen in their
- * dependencies, but optional ones behind the features that build the former base's WebAssembly modules (`module`,
- * `js`; the target's crates have none, their module is a crate of `bindings/`); none of the engine's or the command
- * line's crates. Each pure crate's tree is read by `cargo tree` with every feature but those, for every target. The
+ * dependencies (a WebAssembly module is a crate of `bindings/`); none of the engine's or the command line's crates.
+ * Each pure crate's tree is read by `cargo tree` with every feature, for every target. The
  * backend besides wgpu (`isard-rhi`'s `metal` feature) never reaches wgpu: what it draws proves
  * the scene stands without it (#529); `isard-rhi` without a backend's feature is the interface alone, no GPU API in its
- * tree. And no crate of `crates/` (the target architecture) nor of `bindings/` (its WebAssembly modules) depends on
- * one of `legacy/` (the former base, frozen): the target is rebuilt from the decisions, not on the code it replaces,
- * so that `legacy/` can be deleted once ported (the reverse, `legacy/` on `crates/`, is allowed; `apps/` and
- * `packages/` may use both).
+ * tree. The native application (`isard-native`) reaches none of the page's crates (`bindings/`).
  *
  *   bun scripts/lint/dependency-rule.ts
  */
@@ -29,15 +25,13 @@ const PURE = [
   'isard-analysis',
   'isard-graphic-engine',
 ];
-/** What they never depend on, but through the features below */
-const FORBIDDEN = /^(wgpu(-.*)?|naga|web-sys|js-sys|wasm-bindgen(-.*)?|isard-wgpu|isard-tools|isard-native)$/;
+/** What they never depend on */
+const FORBIDDEN =
+  /^(wgpu(-.*)?|naga|web-sys|js-sys|wasm-bindgen(-.*)?|isard-bindings-engine|isard-tools|isard-native)$/;
 /** The GPU interface: without a feature, no GPU API in its tree; with `metal` alone, no wgpu (`OTHER_BACKENDS`) */
 const RHI = 'isard-rhi';
 const GPU_API = /^(wgpu(-.*)?|naga|objc2(-.*)?|web-sys|js-sys|wasm-bindgen(-.*)?)$/;
-const OTHER_BACKENDS = /^(wgpu(-.*)?|isard-wgpu)$/;
-/** The features that build a crate's module for the browser: they may bring wasm-bindgen and js-sys */
-const MODULE_FEATURES = new Set(['module', 'js']);
-
+const OTHER_BACKENDS = /^(wgpu(-.*)?|isard-bindings-engine)$/;
 interface Package {
   name: string;
   manifest_path: string;
@@ -49,43 +43,18 @@ const metadata = (await $`cargo metadata --format-version 1 --no-deps`.cwd(root)
   packages: Package[];
 };
 
-/** The features of a package that enable, directly or through others, one of `MODULE_FEATURES` */
-const leadingToModule = (pkg: Package): Set<string> => {
-  const leads = (feature: string, seen: Set<string>): boolean =>
-    MODULE_FEATURES.has(feature) ||
-    (pkg.features[feature] ?? []).some(
-      (f) => !seen.has(f) && pkg.features[f] !== undefined && leads(f, new Set([...seen, f])),
-    );
-
-  return new Set(Object.keys(pkg.features).filter((f) => leads(f, new Set([f]))));
-};
-
 /** What is wrong with a pure crate */
 const problemsOf = async (name: string): Promise<string[]> => {
   const pkg = metadata.packages.find((p) => p.name === name);
 
   if (!pkg) return [`${name}: not in the workspace`];
 
-  const moduleOnly = leadingToModule(pkg);
-  // Its own dependencies: a forbidden one optional, enabled by a module's features only; its tests' may be any (the
-  // WGSL validated as WebGPU and Metal take it), as its tree below
+  // Its own dependencies; its tests' may be any (the WGSL validated as WebGPU and Metal take it), as its tree below
   const declared = pkg.dependencies
     .filter((d) => d.kind !== 'dev' && FORBIDDEN.test(d.name))
-    .flatMap((d) => {
-      const key = d.rename ?? d.name;
-      const outside = Object.entries(pkg.features)
-        .filter(([, list]) => list.some((f) => f === `dep:${key}` || f === key || f.startsWith(`${key}/`)))
-        .map(([feature]) => feature)
-        .filter((f) => !moduleOnly.has(f));
-
-      if (!d.optional) return [`${name} depends on ${d.name}, not optional`];
-
-      return outside.length > 0
-        ? [`${name}: ${d.name} enabled by the feature(s) ${outside.join(', ')}, not a module's`]
-        : [];
-    });
-  // Its whole tree, every other feature on, every target
-  const features = Object.keys(pkg.features).filter((f) => !moduleOnly.has(f));
+    .map((d) => `${name} depends on ${d.name}`);
+  // Its whole tree, every feature on, every target
+  const features = Object.keys(pkg.features);
   const featureArgs = features.length > 0 ? ['--features', features.join(',')] : [];
   const tree = await $`cargo tree -q -p ${name} -e normal,build --target all --prefix none ${featureArgs}`
     .cwd(root)
@@ -119,25 +88,24 @@ const rhiProblems = async (): Promise<string[]> => {
   return [...bare, ...metal];
 };
 
+/** The native application: the target's crates alone, its picture tests too, none of the page's crates (`bindings/`) */
+const NATIVE_APPLICATION = 'isard-native';
+const nativeApplicationProblems = async (): Promise<string[]> => {
+  const bindings = new Set(
+    metadata.packages.filter((p) => fromRoot(p.manifest_path).startsWith('bindings/')).map((p) => p.name),
+  );
+  const tree = await $`cargo tree -q -p ${NATIVE_APPLICATION} -e normal,build,dev --target all --prefix none`
+    .cwd(root)
+    .quiet()
+    .text();
+
+  return [...new Set(tree.split('\n').map((line) => line.split(' ')[0] ?? ''))]
+    .filter((dep) => bindings.has(dep))
+    .map((dep) => `${NATIVE_APPLICATION} reaches ${dep}: the native application stands without the page's crates`);
+};
+
 /** Where a path lies from the root, `/`-separated */
 const fromRoot = (path: string) => relative(root, path).split('\\').join('/');
-
-/**
- * The target's crates leaning on the former base: a dependency of any kind (dev and build ones too) by path. The
- * WebAssembly modules' crates of `bindings/` are the target's entry points: they too wrap only `crates/`
- */
-const legacyProblems = metadata.packages
-  .filter((pkg) => ['crates/', 'bindings/'].some((top) => fromRoot(pkg.manifest_path).startsWith(top)))
-  .flatMap((pkg) =>
-    pkg.dependencies
-      .filter((d) => d.path !== undefined && fromRoot(d.path).startsWith('legacy/'))
-      .map(
-        (d) =>
-          `${pkg.name} (${fromRoot(pkg.manifest_path)}) depends on ${d.name} (${fromRoot(d.path ?? '')}): ` +
-          'a crate of crates/ or bindings/ never depends on legacy/, the former base it replaces (port the notion instead, ' +
-          'skill port-to-the-target)',
-      ),
-  );
 
 /**
  * The target's three levels, one folder each in `crates/` (docs/contribute/target.md): the domain says what to show,
@@ -177,6 +145,28 @@ const levelProblems = metadata.packages
           'below it, domain → technique → systems (pass a value down instead, skill place-the-code)',
       );
   });
+
+/**
+ * What builds on the crates stays above them, whatever the kind of the dependency (a test's or a build's too): no crate
+ * of `crates/` depends on one of `bindings/` or `apps/`, and no other binding on the page's engine, whose GPU code would
+ * come into a worker's or an embedded module. A binding may take another's exports (`ktx2` and `sog` those of `tiles3d`)
+ */
+const ENGINE = 'bindings/engine';
+
+const builtOnProblems = metadata.packages.flatMap((pkg) => {
+  const place = fromRoot(pkg.manifest_path);
+
+  return pkg.dependencies
+    .map((d) => ({ name: d.name, place: d.path === undefined ? '' : fromRoot(d.path) }))
+    .flatMap((d) => {
+      if (place.startsWith('crates/') && /^(bindings|apps)\//.test(d.place))
+        return [`${pkg.name} (${place}) depends on ${d.name} (${d.place}): crates/ knows neither bindings/ nor apps/`];
+      if (place.startsWith('bindings/') && d.place === ENGINE)
+        return [`${pkg.name} (${place}) depends on ${d.name}: a module of its own stays without the page's engine`];
+
+      return [];
+    });
+});
 
 /**
  * The browser in the target's crates: the crates of `crates/` are pure libraries, but `isard-system`, whose `web`
@@ -226,20 +216,21 @@ const browserProblems = (
 ).flat();
 
 const found = [
-  ...legacyProblems,
   ...levelProblems,
+  ...builtOnProblems,
   ...browserProblems,
   ...(await Promise.all(PURE.map(problemsOf))).flat(),
   ...(await rhiProblems()),
+  ...(await nativeApplicationProblems()),
 ];
 
 if (found.length > 0) {
   console.error(
     `The dependency rule (docs/architecture.md, "The pattern"): the pure crates depend on no GPU and no browser, ` +
-      `the target's crates on nothing of legacy/ and only on their level or those below\n  ${found.join('\n  ')}`,
+      `the crates only on their level or those below, never on the bindings or the applications\n  ${found.join('\n  ')}`,
   );
   process.exit(1);
 }
 console.log(
-  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser (but their modules' features); ${RHI}'s \`metal\` free of wgpu, ${RHI} alone free of any GPU API; crates/ and bindings/ free of legacy/, each level on those below it; the browser in crates/ only behind isard-system's \`web\` and ${RHI}'s \`wgpu\` features`,
+  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser; ${RHI}'s \`metal\` free of wgpu, ${RHI} alone free of any GPU API; ${NATIVE_APPLICATION} without the page's crates; each level on those below it, never on bindings/ or apps/; no other binding on ${ENGINE}; the browser in crates/ only behind isard-system's \`web\` and ${RHI}'s \`wgpu\` features`,
 );

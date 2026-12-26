@@ -3,9 +3,9 @@
 //! frame keeps beside the layers from one frame to the next (the sky and the globe, the frame graph's targets, the
 //! copy of the camera's depth, the labels' placement, the probes).
 //!
-//! The frame's steps written here are the ones both hosts run; a host keeps what is its own (the page's effects and
-//! its own WebGPU layers, the application's window) and calls them in the renderer's order
-//! (`isard_graphic_engine::renderer::frame::FrameSource`).
+//! The frame's steps written here are the ones every host runs; `super::frame::ViewFrame` calls them in the
+//! renderer's order (`isard_graphic_engine::renderer::frame::FrameSource`), a host adding what is its own (the
+//! page's effects and its own WebGPU layers, the application's window) through `super::frame::ViewHost`.
 
 use super::frame_scene::{Listing, place_labels};
 use super::host::LayersHost;
@@ -13,11 +13,12 @@ use super::{LayeredMap, Layers};
 use crate::backdrop::Backdrop;
 use crate::labels::placing::{Placement, Placing};
 use crate::lidar::layer::{PointCloudLayer, upload_next_node};
+use crate::relief::ground_layer::GroundLayer;
 use crate::relief::layer::ReliefLayer;
 use crate::vector_tiles::loading::labels::{LabelImages, LabelsAt};
 use crate::xyz::host::RasterHost;
 use crate::xyz::layer::{UNCLIPPED, as_raster, as_raster_mut};
-use isard_analysis::visibility::probe::{Look, Probe, SIDE, Solid};
+use isard_analysis::visibility::probe::{CameraProbes, Look, Probe, SIDE, Solid};
 use isard_analysis::visibility::viewshed::{Reach, relief_tiles};
 use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due};
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Passes, Placeholder, Resources};
@@ -66,6 +67,10 @@ pub struct MapView<B: Backend, H: RasterHost> {
     pub sun_view: Option<View>,
     /// Layers shown on one side of a vertical line only, None for a map shown whole
     pub swipe: Option<Swipe>,
+    /// Asks the host for another frame: the host's own, given when the view is made
+    pub redraw: Rc<dyn Fn()>,
+    /// Device pixels per CSS pixel: 1 until the host sets it, with its output's size
+    pub pixel_ratio: f64,
 }
 
 /// A swipe: `layers` shown left of `x` (CSS pixels from the left of the canvas), or right of it when `right`, and
@@ -107,8 +112,6 @@ pub struct HostFrame<'a> {
     pub now: f64,
     /// The camera moved during the last frames
     pub moving: bool,
-    /// Device pixels per CSS pixel
-    pub pixel_ratio: f64,
     /// The canvas's size, in device pixels
     pub canvas: (u32, u32),
     /// An effect of the host reads the features' ids this frame
@@ -117,19 +120,15 @@ pub struct HostFrame<'a> {
     pub float_targets: bool,
     /// Whose view the labels are placed for: the camera's, or an eye's of an immersive session
     pub placing: Placing,
-    /// Asks the host for another frame
-    pub redraw: &'a Rc<dyn Fn()>,
 }
 
 /// A layer the host draws itself, as the map's update hands it over to prepare: the map as it stands (its layers set
-/// aside), the frame the other layers update in, the atmosphere's fog over the ground
+/// aside), the frame the other layers update in
 pub struct OwnUpdate<'a, H: RasterHost> {
     /// The map as it stands, its layers set aside
     pub map: &'a Map<dyn Layer, ReliefLayer<H>>,
     /// The frame the other layers update in
     pub frame: &'a crate::Frame<'a>,
-    /// The atmosphere's fog over the ground (its color, its range), None without an atmosphere
-    pub fog: Option<([f32; 3], [f32; 2])>,
 }
 
 /// The port of a host drawing layers itself, outside the draw lists (the page's own WebGPU layers): the map's update
@@ -160,7 +159,7 @@ pub struct Updated {
 /// What the scene of a frame borrows while it is assembled and drawn, kept by the host meanwhile
 /// (`MapView::frame_parts`, then `MapView::scene`)
 pub struct FrameParts<'a> {
-    listings: Vec<Listing>,
+    listings: Vec<Listing<'a>>,
     /// The copies of the world the view reaches besides itself (`View::copies`): the ground and the layers drawn
     /// again a world over
     pub worlds: Vec<View>,
@@ -173,7 +172,7 @@ pub struct FrameParts<'a> {
 impl<B: Backend, H: RasterHost> MapView<B, H> {
     /// `layered` shown with `backdrop` behind it, nothing drawn yet
     #[must_use]
-    pub fn new(layered: LayeredMap<dyn Layer, H>, backdrop: Backdrop) -> Self {
+    pub fn new(layered: LayeredMap<dyn Layer, H>, backdrop: Backdrop, redraw: Rc<dyn Fn()>) -> Self {
         Self {
             layered,
             renderer: RefCell::default(),
@@ -186,6 +185,8 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
             shadows: None,
             sun_view: None,
             swipe: None,
+            redraw,
+            pixel_ratio: 1.0,
         }
     }
 }
@@ -216,6 +217,28 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         self.probe
             .as_mut()
             .is_some_and(|probe| probe.poll(gpu, now) || probe.pending())
+    }
+
+    /// Moves the camera before a frame, at `now` (ms): the controls that go on by themselves (the wheel's eased zoom,
+    /// the inertia, the street-level flight), a frame asked for while one goes on; then the camera follows
+    /// what was drawn (`isard_map::map::follow_camera`: the relief's tops made again as the relief changes, its center
+    /// down to the ground, its eye kept clear), asking the probes
+    pub fn step_camera(&mut self, gpu: &dyn Gpu, now: f64) {
+        let map = &mut self.layered.map;
+        let relief = isard_map::ground::relief_ground(&map.terrain);
+        let mut probes = CameraProbes {
+            depth: (&self.depth_copy, gpu, self.pixel_ratio),
+            probe: Some(&mut self.probe),
+            now,
+            redraw: &*self.redraw,
+            carries_ground: map.layers.iter().any(|(_, layer)| layer.carries_ground()),
+            tiles_loading: map.tiles_loading,
+        };
+
+        if map.nav.step_controls((&relief, &probes), now) {
+            (self.redraw)();
+        }
+        isard_map::map::follow_camera(&mut map.nav, &map.terrain, &mut probes);
     }
 
     /// Uploads the next thing waiting for the GPU within the frame's budget of time: a vector tile, else a point
@@ -266,14 +289,14 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
     }
 
     /// Copies the camera's depth this frame when a copy is due (the frame's targets prepared first): `canvas` in
-    /// device pixels, `pixel_ratio` device pixels per CSS pixel, the camera `moving` or not at `now` (ms). The time
-    /// after which the host is to ask for a frame (ms), when the camera may stop meanwhile; without the camera's
-    /// depth, the last copy is forgotten
+    /// device pixels, the camera `moving` or not at `now` (ms). While it
+    /// moves, when the host is to draw a frame though nothing changes by then (ms, `now`'s clock), as the camera may
+    /// stop meanwhile; without the camera's depth, the last copy is forgotten
     pub fn prepare_depth_copy(
         &mut self,
         gpu: &dyn Gpu,
         canvas: (u32, u32),
-        (view, pixel_ratio): (&View, f64),
+        view: &View,
         (now, moving): (f64, bool),
     ) -> Option<f64> {
         let Some(depth) = self.targets.camera_depth() else {
@@ -284,8 +307,8 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         };
         let copy = self.depth_copy.get_mut().get_or_insert_with(|| DepthCopy::new(gpu));
 
-        match copy.prepare(gpu, (depth, canvas), (view, pixel_ratio), (now, moving)) {
-            Ok(Due::Later(ms)) => Some(ms),
+        match copy.prepare(gpu, (depth, canvas), (view, self.pixel_ratio), (now, moving)) {
+            Ok(Due::Later(at)) => Some(at),
             // A copy's pipelines are made as it is first drawn, by the renderer, which reports what it cannot make
             Ok(Due::Copy | Due::No) | Err(_) => None,
         }
@@ -337,6 +360,8 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
 
         let mut hooks = Hooks {
             host: frame,
+            redraw: &self.redraw,
+            pixel_ratio: self.pixel_ratio,
             inputs: &inputs,
             own,
             placement: &mut self.placement,
@@ -394,6 +419,117 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         shadows.prepare(gpu, &sunlight::shadow_frame(view, sun, canvas, flat), (depth, sun_map));
     }
 
+    /// Prepares the frame graph's targets for a canvas of `size` device pixels: the sun's map with a sun; the camera's
+    /// depth of the solid scene for its readers (the shadows, a viewshed, the layers hidden behind the buildings, what
+    /// is under a screen point once something solid stands on the ground, and the host when `host_depth`); the
+    /// features' ids when the host reads them (`ids`); the relief's ground alone for the fills' patterns over it
+    ///
+    /// # Errors
+    ///
+    /// A target the backend does not make
+    pub fn prepare_targets(
+        &mut self,
+        gpu: &dyn Gpu,
+        size: (u32, u32),
+        (host_depth, ids): (bool, bool),
+    ) -> Result<(), String> {
+        let map = &self.layered.map;
+        let sun = self.shadows.is_some();
+        let depth = sun
+            || host_depth
+            || self.layered.viewshed.wanted()
+            || map
+                .layers
+                .iter()
+                .any(|(_, layer)| layer.wants_scene_depth() || layer.solid());
+        let ground = map.terrain.is_some()
+            && map
+                .layers
+                .iter()
+                .any(|(_, layer)| layer.wants_ground_depth(map.nav.camera.zoom));
+
+        self.targets.prepare(gpu, size, (sun, depth, ids))?;
+        self.targets.prepare_ground(gpu, size, ground)
+    }
+
+    /// Uploads the instances and the uniforms of the ground's draws of the frame; nothing without a draw
+    pub fn upload_ground(&mut self, gpu: &dyn Gpu) {
+        let ground = &mut self.layered.map.ground;
+
+        if !ground.draws().is_empty() {
+            ground.upload(gpu);
+        }
+    }
+
+    /// Whether relief came in during this frame's update: one more frame is then wanted, as the camera followed the
+    /// relief before this frame's uploads and the frame would stay drawn from the former altitude. By the relief's
+    /// generation, not by the altitude under the center: a settle moves the center (`Camera::settle_elevation`), the
+    /// ground there differs on a slope, and a frame asked on that difference asked the next forever
+    #[must_use]
+    pub fn relief_arrived(&self) -> bool {
+        let map = &self.layered.map;
+
+        map.terrain
+            .as_ref()
+            .is_some_and(|(source, _)| map.nav.relief_changed(source.generation()))
+    }
+
+    /// The viewshed's frame seen from `view` on a canvas of `size` device pixels, reading the
+    /// camera's depth of the solid scene: each observer's eye stands on the relief as drawn under it, which the
+    /// probes measure at `now` (ms), a frame asked for when a measure is due. Nothing without a viewshed
+    pub fn prepare_viewshed(&mut self, gpu: &dyn Gpu, (view, size): (&View, (u32, u32)), now: f64) {
+        let map = &mut self.layered;
+
+        if !map.viewshed.wanted() {
+            return;
+        }
+
+        let relief = isard_map::ground::relief_ground(&map.map.terrain);
+        let terrain = map.map.terrain.is_some();
+        let probe = self.probe.get_or_insert_with(Default::default);
+        let mut measure_due = false;
+        let ground = |lon, lat| {
+            let (drawn, due) = probe.relief_drawn((lon, lat), (&relief, terrain), now);
+
+            measure_due |= due;
+            drawn
+        };
+        let exaggeration = map.map.terrain.as_ref().map(|(_, e)| f64::from(*e));
+
+        map.viewshed.prepare(
+            gpu,
+            (view, size, self.pixel_ratio as f32),
+            self.targets.camera_depth(),
+            (ground, exaggeration),
+        );
+        if measure_due {
+            (self.redraw)();
+        }
+    }
+
+    /// The frame's outlines of the lines of sight drawn, seen from `view` on a canvas of `size` device pixels,
+    /// each line from the probes' last measure of it at `now` (ms); a frame is asked for when the probe's answer
+    /// changed or is on its way back. Nothing without a line
+    pub fn prepare_sights(&mut self, gpu: &dyn Gpu, (view, size): (&View, (u32, u32)), now: f64) {
+        if self.layered.sights.lines().is_empty() {
+            return;
+        }
+        if self.poll_probe(gpu, now) {
+            (self.redraw)();
+        }
+
+        let map = &mut self.layered;
+        let relief = isard_map::ground::relief_ground(&map.map.terrain);
+        let probe = self.probe.get_or_insert_with(Default::default);
+
+        map.sights.prepare(
+            gpu,
+            (view, size, self.pixel_ratio as f32),
+            probe,
+            (&relief, map.map.terrain.is_some(), now),
+        );
+    }
+
     /// What the scene of the frame drawn from `view` borrows, from the update's `steps`: what each step lists
     /// (`host_part` says of a layer the passes its host draws it in itself; None for a layer writing
     /// its lists), the copies of the world, the relief round the observers (a viewshed's, or the host's projectors
@@ -435,7 +571,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
     pub fn scene<'a>(
         &'a self,
         parts: &'a FrameParts<'_>,
-        (view, pixel_ratio): (&'a View, f64),
+        view: &'a View,
         images: SceneImages<'a, View>,
     ) -> Scene<'a, View> {
         let map = &self.layered;
@@ -477,7 +613,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
 
         map.write_lists(
             &parts.listings,
-            |id| self.swipe.as_ref()?.columns(id, pixel_ratio),
+            |id| self.swipe.as_ref()?.columns(id, self.pixel_ratio),
             &mut scene,
         );
 
@@ -655,6 +791,10 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
 /// columns of the swipe, the atmosphere's fog
 struct Hooks<'a, O> {
     host: &'a HostFrame<'a>,
+    /// Asks the host for another frame
+    redraw: &'a Rc<dyn Fn()>,
+    /// Device pixels per CSS pixel
+    pixel_ratio: f64,
     inputs: &'a FrameInputs<'a>,
     own: &'a mut O,
     placement: &'a mut Placement,
@@ -670,12 +810,12 @@ struct Hooks<'a, O> {
 
 impl<H: RasterHost, O: OwnLayers<H>> FrameHooks<dyn Layer, ReliefLayer<H>> for Hooks<'_, O> {
     fn redraw(&self) {
-        (self.host.redraw)();
+        (self.redraw)();
     }
 
     fn place_labels(&mut self, map: &Map<dyn Layer, ReliefLayer<H>>, layers: &mut Layers<dyn Layer>) {
         if place_labels(self.placement, map, layers, self.inputs, self.host.placing) {
-            (self.host.redraw)();
+            (self.redraw)();
             self.labels_settling = true;
         }
     }
@@ -693,7 +833,7 @@ impl<H: RasterHost, O: OwnLayers<H>> FrameHooks<dyn Layer, ReliefLayer<H>> for H
             camera: isard_map::camera::visible::layer_camera(&map.nav.camera, view),
             view,
             sun: self.sun,
-            pixel_ratio: self.host.pixel_ratio,
+            pixel_ratio: self.pixel_ratio,
             relief: map
                 .terrain
                 .as_ref()
@@ -711,14 +851,27 @@ impl<H: RasterHost, O: OwnLayers<H>> FrameHooks<dyn Layer, ReliefLayer<H>> for H
                 scene_depth: self.depths.1,
             },
         };
-        let own = OwnUpdate {
-            map,
-            frame: &frame,
-            fog: self.fog,
-        };
+        let own = OwnUpdate { map, frame: &frame };
 
         if let Some(loads) = self.own.update(layer, &own) {
             return loads;
+        }
+
+        // A ground layer draws the ground's tiles again: those of the map's ground recorded so far
+        if let Some(on_ground) = layer.as_any_mut().and_then(|layer| layer.downcast_mut::<GroundLayer>()) {
+            let camera = &map.nav.camera;
+
+            on_ground.prepare(
+                &frame,
+                &map.ground,
+                &crate::relief::ground_layer::GroundCamera {
+                    center: camera.center,
+                    zoom: camera.zoom,
+                    fog: self.fog,
+                },
+            );
+
+            return false;
         }
 
         // A point cloud's nodes are received and uploaded by the frame's own steps (`MapView::take_results`,
@@ -738,7 +891,7 @@ impl<H: RasterHost, O: OwnLayers<H>> FrameHooks<dyn Layer, ReliefLayer<H>> for H
                 .as_any()
                 .is_some_and(<dyn std::any::Any>::is::<crate::labels::layer::SymbolLayer>)
         {
-            (self.host.redraw)();
+            (self.redraw)();
             self.labels_settling = true;
 
             return false;
@@ -749,13 +902,13 @@ impl<H: RasterHost, O: OwnLayers<H>> FrameHooks<dyn Layer, ReliefLayer<H>> for H
 
     fn prepare_source(&mut self, source: &mut (dyn Layer + 'static)) {
         if let Some(source) = as_raster_mut::<dyn Layer, H>(source) {
-            source.prepare_caps(self.inputs.frame.gpu, self.inputs.frame.view, self.host.redraw);
+            source.prepare_caps(self.inputs.frame.gpu, self.inputs.frame.view, self.redraw);
         }
     }
 
     fn columns(&self, id: u32) -> [f32; 2] {
         self.swipe
-            .and_then(|swipe| swipe.columns(id, self.host.pixel_ratio))
+            .and_then(|swipe| swipe.columns(id, self.pixel_ratio))
             .unwrap_or(UNCLIPPED)
     }
 

@@ -482,6 +482,10 @@ pub struct Streaming<C> {
     asked: Vec<u32>,
     /// The tree or a content changed since the last traversal
     changed: bool,
+    /// The last update stopped asking at the most requests in flight
+    capped: bool,
+    /// A node failed or has nothing there since the last update, which gives its retry's time or asks for its ancestor
+    unanswered: bool,
     /// Traversals and updates done
     traversals: u64,
     updates: u64,
@@ -520,6 +524,8 @@ impl<C> Streaming<C> {
             in_flight: 0,
             asked: Vec::new(),
             changed: true,
+            capped: false,
+            unanswered: false,
             traversals: 0,
             updates: 0,
             work: Work::default(),
@@ -657,6 +663,8 @@ impl<C> Streaming<C> {
         now: f64,
     ) -> Option<f64> {
         self.plant(source);
+        self.capped = false;
+        self.unanswered = false;
         // The nodes wanted and drawn change only with the view or the tree: a still view only plans its requests
         if view_changed || self.changed {
             self.changed = false;
@@ -673,6 +681,14 @@ impl<C> Streaming<C> {
         let wake = self.cancel_unwanted(now);
 
         earliest(wake, self.plan_requests(moving, now))
+    }
+
+    /// Whether the answers come since the last update call for another one: requests it held back at the most in flight
+    /// may be asked now, or a node failed. A host that takes its answers after the update asks for a frame then, as no
+    /// other answer may come to bring one
+    #[must_use]
+    pub fn needs_update(&self) -> bool {
+        self.unanswered || (self.capped && self.in_flight < self.max_requests.min(self.throttle.0))
     }
 
     /// The content of `node` arrived, holding `bytes`: kept in the tree if it is still wanted (asked for and not
@@ -726,6 +742,7 @@ impl<C> Streaming<C> {
         self.some_absent = true;
         self.in_flight -= 1;
         self.changed = true;
+        self.unanswered = true;
         if self.nodes[node as usize].stale {
             self.nodes[node as usize].stale = false;
             if let Some(content) = self.take(node) {
@@ -987,6 +1004,7 @@ impl<C> Streaming<C> {
         state.retry_at = now + pause.min(RETRY_MAX_MS);
         self.in_flight -= 1;
         self.changed = true;
+        self.unanswered = true;
     }
 
     /// Lets go of the content of `node` for the engine's own memory budget: asked again when wanted
@@ -1603,6 +1621,7 @@ impl<C> Streaming<C> {
     /// asked by this plan (the requests or the contents at their most)
     fn ask(&mut self, node: u32, (urgent, delayed): (bool, bool), now: f64, plan: &mut Plan) -> bool {
         if self.in_flight >= plan.limit {
+            self.capped = true;
             return false;
         }
         if !self.wants_content(node) {
@@ -2016,6 +2035,40 @@ pub struct Counts {
     pub absent: usize,
 }
 
+/// The next update a layer's streaming needs though nothing changes (`Streaming::update`), and whether a frame was asked
+/// for it
+#[derive(Default)]
+pub struct NextUpdate {
+    due: Option<f64>,
+    asked: Option<f64>,
+}
+
+impl NextUpdate {
+    /// Keeps the `due` time (ms) of the next update, none if none is needed. The time to ask a frame for, once for
+    /// each: none while the camera is `moving`, whose frames come anyway; the first one it is still asks for what was
+    /// due meanwhile (a retry after a failure)
+    pub fn set(&mut self, due: Option<f64>, moving: bool) -> Option<f64> {
+        self.due = due;
+        if moving {
+            self.asked = None;
+
+            return None;
+        }
+        if self.asked == due {
+            return None;
+        }
+        self.asked = due;
+
+        due
+    }
+
+    /// Whether another update is needed
+    #[must_use]
+    pub const fn is_needed(&self) -> bool {
+        self.due.is_some()
+    }
+}
+
 /// The earlier of two times, either of them missing
 fn earliest(a: Option<f64>, b: Option<f64>) -> Option<f64> {
     match (a, b) {
@@ -2109,6 +2162,19 @@ mod tests {
 
     fn streaming() -> Streaming<()> {
         Streaming::new(DVec3::ZERO, 1.0, usize::MAX)
+    }
+
+    #[test]
+    fn a_retry_due_since_a_move_is_asked_for_once_the_camera_is_still() {
+        let mut next = NextUpdate::default();
+
+        assert_eq!(next.set(Some(1000.0), true), None, "the move's frames come anyway");
+        assert!(next.is_needed());
+        assert_eq!(next.set(Some(1000.0), false), Some(1000.0));
+        assert_eq!(next.set(Some(1000.0), false), None, "asked for once");
+        assert_eq!(next.set(Some(2000.0), false), Some(2000.0));
+        assert_eq!(next.set(None, false), None);
+        assert!(!next.is_needed());
     }
 
     #[test]
@@ -2231,6 +2297,34 @@ mod tests {
         s.update(&source, &there, (false, true), left + CANCEL_AFTER_MS);
         assert_eq!(s.take_work().cancel.len(), 1);
         assert_eq!(s.in_flight(), 1);
+    }
+
+    #[test]
+    fn answers_all_come_after_an_update_call_for_the_one_that_asks_the_rest() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 2 };
+        let view = Wants(vec![(1, 0, 0), (1, 1, 0), (1, 1, 1)]);
+
+        s.max_requests = 2;
+        s.update(&source, &view, (true, false), 0.0);
+
+        let asked = s.take_work().load;
+
+        assert_eq!(asked.len(), 2);
+        assert!(!s.needs_update(), "both still in flight");
+        for load in asked {
+            s.loaded(load.node, (), 1).expect("asked for");
+        }
+        assert!(s.needs_update(), "the third held back, nothing in flight");
+        s.update(&source, &view, (false, false), 16.0);
+
+        let last = s.take_work().load[0].node;
+
+        assert!(!s.needs_update());
+        s.failed(last, 20.0);
+        assert!(s.needs_update(), "its retry's time not given yet");
+        s.update(&source, &view, (false, false), 32.0);
+        assert!(!s.needs_update());
     }
 
     #[test]

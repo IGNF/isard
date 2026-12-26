@@ -1,4 +1,4 @@
-// An effect over the frame (`render::effects`), after `view.wgsl`: its uniforms and inputs, the helpers its `effect`
+// An effect over the frame (`renderer::effects`), after `view.wgsl`: its uniforms and inputs, the helpers its `effect`
 // function calls, the fullscreen triangle and the fragment calling it. The page's WGSL follows.
 
 struct Effect {

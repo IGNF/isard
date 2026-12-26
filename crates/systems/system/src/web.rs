@@ -216,9 +216,9 @@ fn message(error: &JsValue) -> String {
         .map_or_else(|| error.as_string().unwrap_or_default(), |e| String::from(e.message()))
 }
 
-/// A duration in the whole milliseconds the timers take
+/// A duration in the whole milliseconds the timers take, rounded up: a timer is never over before `duration`
 fn millis(duration: Duration) -> u32 {
-    u32::try_from(duration.as_millis())
+    u32::try_from(duration.as_nanos().div_ceil(1_000_000))
         .unwrap_or(i32::MAX as u32)
         .min(i32::MAX as u32)
 }

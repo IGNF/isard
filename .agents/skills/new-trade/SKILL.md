@@ -10,12 +10,11 @@ in `scripts/lint/trades.json`. In short: crates follow layers, folders follow tr
 English names in Rust, in the engine, in the SDK's `src/` and `test/`; the base keeps only what every trade
 uses; **performance above everything**.
 
-## 0. Target or legacy?
+## 0. Rust or TypeScript?
 
 The code is moving to a target architecture (`docs/contribute/target.md`), and the transition rule there decides
-where new work goes (decided 26 November 2026): a fix goes to the legacy code (or the TypeScript package) where the bug
-is; a new feature goes to the target when its crate and module exist in `crates/`, otherwise to the legacy code or
-the TypeScript package, by the steps below, with one line in its pull request saying which slice will port it (for
+where new work goes (decided 26 November 2026): a fix goes where the bug is; a new feature goes
+to the target when its crate and module exist in `crates/`, otherwise to the TypeScript package, by the steps below, with one line in its pull request saying which slice will port it (for
 example: "a new raster format: ported with the `isard-layers::xyz` slice"). The target's place for each data type is
 in `docs/contribute/target.md` (`isard-layers`, one module per type); the steps below are those of today's code.
 
@@ -32,7 +31,7 @@ and TS sides, without a cycle. Going through the base to avoid declaring an edge
 ## 2. A crate or a folder?
 
 A folder of the trade in its layer's crate, by default (`crates/domain/layers/src/<trade>/` for pure computation,
-`legacy/crates/renderers/wgpu/src/render/<trade>/` for drawing). A separate crate only if the trade is **loaded
+`bindings/engine/src/<trade>` for its exports to the page). A separate crate only if the trade is **loaded
 separately** (a wasm module downloaded only when the map uses it, like `lidar`, `weather`, `tiles3d`) or
 **owned separately** (like `geodesy`). Decoding a heavy format goes in a worker, never on the main thread.
 

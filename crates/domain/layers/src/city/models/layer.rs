@@ -10,8 +10,9 @@
 
 use crate::Frame;
 use crate::city::models::blocks::InstanceBlocks;
-use crate::city::models::{ModelLayer, instance_data};
+use crate::city::models::{ModelLayer, instance_data, reach};
 use glam::{DMat4, DVec2};
+use isard_graphic_engine::formats::gltf::Mesh;
 use isard_graphic_engine::formats::gltf::animation::Rig;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Mesh as DrawMesh, Pass, Resources};
 use isard_graphic_engine::renderer::frame::Relief;
@@ -23,8 +24,22 @@ use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay}
 use isard_map::camera::View;
 use isard_map::ground::kept::KeptAltitudes;
 use isard_map::map::layer::FrameScene;
-use isard_rhi::memory::Gpu;
+use isard_rhi::memory::{Gpu, Image};
 use std::collections::{HashMap, HashSet};
+
+/// A decoded model put in the GPU's memory with its images (one per `Mesh::images`, `upload_images`'), and how far its
+/// vertices reach from its foot: what `HeldModels::set_mesh` and `add_mesh` take
+#[must_use]
+pub fn upload(gpu: &dyn Gpu, mesh: &Mesh, images: Vec<Option<(Image, usize)>>) -> (UploadedMesh, f64) {
+    let positions = mesh
+        .primitives
+        .iter()
+        .flat_map(|p| p.positions.as_chunks::<3>().0.iter().copied());
+    let reach = reach(mesh.anchor, positions);
+    let uploaded = UploadedMesh::of_primitives(gpu, (mesh.anchor, &mesh.primitives), images, mesh.listed_features);
+
+    (uploaded, reach)
+}
 
 /// What the instances' floats were written for: the instances (their version), the relief under them (its altitudes'
 /// generation and exaggeration) and the mesh's anchor

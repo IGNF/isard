@@ -163,16 +163,15 @@ const inline = (file: string, declaration: Declaration, target: string) => {
   return [...outer, ...docs, ...attributes, `${declaration.visibility}mod ${declaration.name} {`, ...body, '}'];
 };
 
-/** Where the crates are: the target's, the former base's and the WebAssembly modules' */
-const RUST_SOURCES = ['crates/*.rs', 'legacy/crates/*.rs', 'bindings/*.rs'];
+/** Where the crates are: the architecture's and the WebAssembly modules' */
+const RUST_SOURCES = ['crates/*.rs', 'bindings/*.rs'];
 
 const rustFiles = () =>
   new TextDecoder()
     .decode(Bun.spawnSync(['git', 'ls-files', '-co', '--exclude-standard', ...RUST_SOURCES]).stdout)
     .split('\n')
-    // A crate of `crates/` or `legacy/crates/`, or of a folder gathering crates of one kind (`legacy/crates/renderers/`),
-    // or a WebAssembly module's crate of `bindings/`
-    .filter((file) => /^((legacy\/)?crates\/([^/]+\/)?|bindings\/)[^/]+\/src\//.test(file) && existsSync(file))
+    // A crate of a level of `crates/` (`crates/domain/map`), or a WebAssembly module's crate of `bindings/`
+    .filter((file) => /^(crates\/([^/]+\/)?|bindings\/)[^/]+\/src\//.test(file) && existsSync(file))
     .sort();
 
 const files = rustFiles();

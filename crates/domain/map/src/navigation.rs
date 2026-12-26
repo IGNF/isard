@@ -662,6 +662,13 @@ impl Navigation {
         now - self.moved_at < MOVING_MS
     }
 
+    /// When (ms) a frame finds the camera no longer `moving` if it does not change again: a millisecond past the limit,
+    /// so that no rounding of the clock finds it still moving
+    #[must_use]
+    pub const fn moving_until(&self) -> f64 {
+        self.moved_at + MOVING_MS + 1.0
+    }
+
     /// The camera before a frame, once the probes' answers are in: the pitch and zoom the application set given back
     /// (`release_held`), the relief's tops made again if the relief changed (`relief`: its generation and its tops
     /// per tile; None without relief), the center down to the ground (`follow_relief`), the eye kept clear
@@ -917,5 +924,6 @@ mod tests {
         assert!(nav.moving(6.0));
         assert!(nav.moving(6.0 + MOVING_MS - 1.0));
         assert!(!nav.moving(6.0 + MOVING_MS));
+        assert!(!nav.moving(nav.moving_until().floor()));
     }
 }

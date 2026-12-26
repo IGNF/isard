@@ -384,8 +384,10 @@ impl Memory {
         Image::new(id, self.released.clone())
     }
 
-    /// An image of the backend's own format kept by handle: drawn into by a pass, bound by a group
-    pub(super) fn keep_image(&self, texture: wgpu::Texture) -> Image {
+    /// An image of the backend's own format kept by handle: drawn into by a pass, bound by a group. Also a texture a
+    /// host was given (an immersive session's layer), drawn into as a target of the memory's: let go with its handle,
+    /// never destroyed
+    pub fn keep_image(&self, texture: wgpu::Texture) -> Image {
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));
 

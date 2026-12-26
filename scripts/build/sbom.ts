@@ -20,7 +20,7 @@ $.cwd(root);
 
 /** The WebAssembly modules and the crate each is built from, with its features (`scripts/build/build.ts`) */
 const MODULES: [module: string, crate: string, features: string][] = [
-  ['isard_webgpu_bg.wasm', 'isard-wgpu', ''],
+  ['isard_webgpu_bg.wasm', 'isard-bindings-engine', ''],
   ['isard_points_bg.wasm', 'isard-bindings-points', ''],
   ['isard_potree_bg.wasm', 'isard-bindings-potree', ''],
   ['isard_tiles3d_bg.wasm', 'isard-bindings-tiles3d', ''],
@@ -37,6 +37,14 @@ const MODULES: [module: string, crate: string, features: string][] = [
   ['isard_grid_bg.wasm', 'isard-bindings-fields', ''],
   ['isard_coordinate_grids_bg.wasm', 'isard-bindings-coordinate-grids', ''],
   ['isard_services_bg.wasm', 'isard-bindings-services', ''],
+  // Embedded in the package's JavaScript (`EMBEDDED` in scripts/build/build.ts)
+  ['isard_geodesy_bg.wasm', 'isard-bindings-geodesy', ''],
+  ['isard_geodesy_texts_bg.wasm', 'isard-bindings-geodesy-texts', ''],
+  ['isard_features_bg.wasm', 'isard-bindings-features', ''],
+  ['isard_map_bg.wasm', 'isard-bindings-map', ''],
+  ['isard_imagery_bg.wasm', 'isard-bindings-imagery', ''],
+  ['isard_panoramax_bg.wasm', 'isard-bindings-panoramax', ''],
+  ['isard_defense_bg.wasm', 'isard-bindings-defense', ''],
 ];
 
 interface Component {

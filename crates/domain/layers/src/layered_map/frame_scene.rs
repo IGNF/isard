@@ -8,10 +8,12 @@
 
 use super::{LayeredMap, Layers};
 use crate::labels::placing::{Placement, Placing};
+use crate::relief::ground_layer::GroundLayer;
 use crate::relief::layer::ReliefLayer;
 use crate::xyz::host::RasterHost;
 use crate::xyz::layer::as_raster;
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
+use isard_graphic_engine::renderer::custom::ground::OverGround;
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Passes, Placeholder, Resources};
 use isard_graphic_engine::renderer::frame::SceneAnalyses;
 use isard_graphic_engine::renderer::graph::{Counted, Drawn, Layering, Listed, Part};
@@ -24,7 +26,7 @@ use isard_map::map::layer::{FrameScene, Layer};
 use isard_map::map::update::{FrameInputs, Step};
 
 /// What a step of the frame (`isard_map::map::update::Step`) lists in the scene
-pub enum Listing {
+pub enum Listing<'a> {
     /// A layer its host draws itself, in its place among the layers: the host's part, numbered by the layer's index
     HostPart(Placeholder),
     /// A layer writing its own lists (`Layer::lists`), by its index
@@ -32,12 +34,14 @@ pub enum Listing {
     /// A draw of the ground (consecutive raster layers, or the relief alone), by its index, and its list seen from
     /// the frame's view
     Ground(usize, DrawList),
+    /// A ground layer, by its index: the ground's tiles drawn again, from the map's ground and the layer's inputs
+    OverGround(usize, OverGround<'a>),
 }
 
 impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
     /// What each of the frame's `steps` lists, in their order, seen from `view`. `host_part` says of a layer
     /// the passes its host draws it in itself, None for a layer writing its lists
-    pub fn listings(&self, steps: &[Step], view: &View, host_part: impl Fn(&L) -> Option<Passes>) -> Vec<Listing> {
+    pub fn listings(&self, steps: &[Step], view: &View, host_part: impl Fn(&L) -> Option<Passes>) -> Vec<Listing<'_>> {
         steps
             .iter()
             .filter_map(|step| match *step {
@@ -45,10 +49,17 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
                 Step::Layer(index) => {
                     let (_, layer) = self.map.layers.get(index)?;
 
-                    Some(match host_part(&**layer) {
-                        Some(passes) => Listing::HostPart(Placeholder::new(index as u32, passes)),
-                        None => Listing::Layer(index),
-                    })
+                    if let Some(passes) = host_part(&**layer) {
+                        return Some(Listing::HostPart(Placeholder::new(index as u32, passes)));
+                    }
+
+                    let on_ground = layer
+                        .as_any()
+                        .and_then(<dyn std::any::Any>::downcast_ref::<GroundLayer>);
+
+                    Some(on_ground.map_or(Listing::Layer(index), |on_ground| {
+                        Listing::OverGround(index, on_ground.draws.over(&self.map.ground))
+                    }))
                 }
             })
             .collect()
@@ -60,7 +71,7 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
     /// swipe; None: the whole canvas)
     pub fn write_lists<'a>(
         &'a self,
-        listings: &'a [Listing],
+        listings: &'a [Listing<'a>],
         columns: impl Fn(u32) -> Option<[f32; 2]>,
         scene: &mut FrameScene<'a>,
     ) {
@@ -95,6 +106,15 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
                 Listing::Layer(index) => {
                     if let Some((id, layer)) = layers.get(*index) {
                         layer.lists(scene, layering(*id, layer));
+                    }
+                }
+                Listing::OverGround(index, over) => {
+                    if let (Some((id, layer)), Some(on_ground)) = (layers.get(*index), over.list()) {
+                        scene.layers.push(Listed {
+                            list: on_ground,
+                            resources: over,
+                            layering: layering(*id, layer),
+                        });
                     }
                 }
             }

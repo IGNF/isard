@@ -8,6 +8,7 @@ import {
   cratePaths,
   cycles,
   type Edge,
+  engineTree,
   isTable,
   loneSharedFiles,
   markdownTable,
@@ -22,7 +23,7 @@ import {
 
 const trade = (ts: string, uses: string[] = []) => ({ about: ts, ts, rust: [], uses });
 const table: Table = {
-  base: { about: 'the shell', src: ['map', 'util'], test: ['shared'], rust: [] },
+  base: { about: 'the shell', src: ['map', 'util'], test: ['shared'], rust: [], engine: ['camera'] },
   trades: { geodesy: trade('geodesy'), data: trade('data', ['geodesy']), cartography: trade('cartography', ['data']) },
   cyclesLeft: [],
 };
@@ -69,6 +70,16 @@ describe('the names', () => {
     expect(problems(table, [tree([], ['basemap', 'data', 'geodesy', 'map'])], exists)).toEqual([
       'src: basemap/ is neither a trade of scripts/lint/trades.json nor a folder of the base',
       'src: the trade cartography has no folder cartography/',
+    ]);
+  });
+
+  test("the engine's modules: a trade's by its name, or the base's, their imports as the trades'", () => {
+    const found = (modules: Record<string, string[]>) => problems(table, [engineTree(table, modules)], exists);
+
+    expect(found({ camera: ['data'], cartography: ['data', 'camera'], data: [] })).toEqual([]);
+    expect(found({ basemap: [], data: ['cartography'] })).toEqual([
+      'bindings/engine/src: basemap/ is neither a trade of scripts/lint/trades.json nor a folder of the base',
+      'bindings/engine/src: bindings/engine/src/data imports crate::cartography: data → cartography is not declared',
     ]);
   });
 
@@ -133,7 +144,7 @@ test("a crate's dependencies on the others, its tests' and benchmarks' left out"
 
 test('a malformed table names its faulty field', () => {
   const malformed = {
-    base: { about: 'b', src: [], test: 'x', rust: [] },
+    base: { about: 'b', src: [], test: 'x', rust: [], engine: [] },
     trades: { city: { about: 'c', ts: 'city', rust: [] } },
     cyclesLeft: [{ from: 'xyz' }],
   };

@@ -98,6 +98,13 @@ struct Copies {
     encoder: Retained<ProtocolObject<dyn MTLBlitCommandEncoder>>,
 }
 
+/// Metal aborts the program when an encoder is let go while still open: a panic (a test's) would lose its message
+impl Drop for Copies {
+    fn drop(&mut self) {
+        self.encoder.endEncoding();
+    }
+}
+
 /// The memory of a Metal device
 pub struct Memory {
     device: Retained<ProtocolObject<dyn MTLDevice>>,
@@ -231,8 +238,11 @@ impl Memory {
 
     /// Sends the copies written since the last time: before a frame's commands are committed
     pub fn flush(&self) {
-        if let Some(Copies { commands, encoder }) = self.copies.borrow_mut().take() {
-            encoder.endEncoding();
+        if let Some(copies) = self.copies.borrow_mut().take() {
+            let commands = copies.commands.clone();
+
+            // Ends its encoder, which the commands wait for
+            drop(copies);
             commands.commit();
         }
     }

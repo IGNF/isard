@@ -12,7 +12,7 @@ flowchart LR
   camera["isard-map::camera<br/>state · Pose · view · globe · flat views · fit · tiles"]
   navigation["isard-map::navigation<br/>controls · flight · requests · api"]
   navigation --> camera
-  camera --> engine["isard-layers, isard-wgpu, the native app<br/>the view of each frame, its uniforms"]
+  camera --> engine["isard-layers, isard-bindings-engine, the native app<br/>the view of each frame, its uniforms"]
   navigation --> sdk2["the SDKs and the apps<br/>the camera methods, generated from api"]
   time["isard-map::time<br/>dates · steps · clock · sun"]
   time --> weather["the weather crate<br/>a GRIB2 or NetCDF file's times"]

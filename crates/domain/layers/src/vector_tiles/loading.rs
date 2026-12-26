@@ -601,6 +601,17 @@ impl VectorTileLoading {
         !self.arrived.is_empty()
     }
 
+    /// Whether tiles are left to ask, their layers' last answers taken in after `stream` (`Streaming::needs_update`): a
+    /// frame asked for them
+    #[must_use]
+    pub fn needs_update<T: Layer>(&self, layers: &Layers<T>) -> bool {
+        self.streams.keys().any(|&id| {
+            layers
+                .layer_of::<VectorLayer>(id)
+                .is_some_and(|layer| layer.streaming.needs_update())
+        })
+    }
+
     /// Every tile of vector tile layer `id` is out of date: cut again, those drawn staying until their new cut is there
     fn cut_again<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32) {
         let (Some(stream), Some(layer)) = (self.streams.get_mut(&id), layers.layer_of_mut::<VectorLayer>(id)) else {

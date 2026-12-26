@@ -23,8 +23,8 @@ its tests in `packages/typescript/test/<trade>/`, the Rust layers' `crates/domai
 `util/`…) takes only what every trade uses. A trade imports another only as `scripts/lint/trades.json` declares, without
 cycles: a new dependency is added there and said in the pull request. `bun run lint` checks it (`scripts/lint/trades.ts`),
 as it checks that the pure crates depend on no GPU and no browser (`scripts/lint/dependency-rule.ts`). The Rust crates
-are in two places while the code moves to its target architecture: `crates/` the target, `legacy/crates/` the former
-base, frozen (fixes only), on which no crate of `crates/` depends ([crates/README.md](crates/README.md)). Why each rule, and the
+are in `crates/`, by level (domain, technique, systems), and their entry points in `bindings/` and `apps/`
+([crates/README.md](crates/README.md)). Why each rule, and the
 table of the trades: [Trades, and where their code lives](https://ideal-adventure-zqn6y6p.pages.github.io/contribute/domain).
 
 ## A change

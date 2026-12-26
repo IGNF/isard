@@ -98,6 +98,10 @@ image = { version = "0.25", default-features = false, features = ["jpeg"] }
 png = "0.18"
 
 [[test]]
+name = "map_frame_wakes"
+required-features = ["native", "layered_map"]
+
+[[test]]
 name = "map_update_steps"
 required-features = ["native"]
 

@@ -10,7 +10,7 @@
 //! lists laid over the frame once the layers are drawn (the graph's overlays).
 //!
 //! Technique level: `View` is the caller's camera view, never read here; the lists are the layers' (`Listed`). What
-//! the walk has no part in yet is left to the backend that encodes the frame (`isard-wgpu`'s `engine::frame`): the
+//! the walk has no part in yet is left to the backend that encodes the frame (`isard-bindings-engine`'s `engine::frame`): the
 //! page's layers, the viewsheds' depths. It does not know the camera, the layers nor a GPU API.
 //! What a layer receives to prepare its draws is `LayerFrame`.
 //!
@@ -706,6 +706,7 @@ fn depth_target<'a>((color, depth): (&'a Image, &'a Image)) -> Target<'a> {
         depth: Some(depth),
         layer: 0,
         load_colors: false,
+        viewport: None,
         clear_when_empty: false,
         keep_colors: true,
         depth_ops: isard_rhi::encode::DepthOps {
@@ -833,6 +834,7 @@ fn ground_node<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets, name: &'
             depth: Some(depth),
             layer: 0,
             load_colors: false,
+            viewport: None,
             clear_when_empty: false,
             keep_colors: true,
             depth_ops: isard_rhi::encode::DepthOps {
@@ -1032,6 +1034,7 @@ mod tests {
                 depth: Some(depth),
                 layer: 0,
                 load_colors: false,
+                viewport: None,
                 clear_when_empty: false,
                 keep_colors: true,
                 depth_ops: isard_rhi::encode::DepthOps::default(),

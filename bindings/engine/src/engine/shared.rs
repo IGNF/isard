@@ -1,0 +1,129 @@
+//! What the page's engine shares on wgpu beside the renderer (`Shared`), and the states of the pipelines the page's
+//! own layers are laid with, past the renderer
+
+use std::rc::Rc;
+
+/// What the engine's modules share, made once per engine: the GPU's memory and what the page's own layers are bound
+/// with
+pub struct Shared {
+    /// Half floats can be drawn into, blended and filtered
+    pub float_targets: bool,
+    /// The view's group (0)
+    #[cfg_attr(
+        not(target_arch = "wasm32"),
+        expect(dead_code, reason = "read on the web only: by the layers the page draws itself")
+    )]
+    pub view_layout: wgpu::BindGroupLayout,
+    /// The buffers and tables the layers hold by handle (`isard_rhi::memory`), the renderer's own (`Wgpu::shared`)
+    pub memory: Rc<isard_rhi::wgpu::memory::Memory>,
+}
+
+impl Shared {
+    /// Half floats drawn into or not (`float_targets`)
+    pub fn new(
+        memory: Rc<isard_rhi::wgpu::memory::Memory>,
+        float_targets: bool,
+        view_layout: &wgpu::BindGroupLayout,
+    ) -> Self {
+        Self {
+            float_targets,
+            view_layout: view_layout.clone(),
+            memory,
+        }
+    }
+}
+
+/// The format of the picking pass's target (`engine::pick`): a feature's number and the layer's ordinal
+#[cfg(target_arch = "wasm32")]
+pub const PICK_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+/// Drawn with `samples` a pixel (the frame's, or 1 off it)
+#[cfg(target_arch = "wasm32")]
+pub fn multisample(samples: u32) -> wgpu::MultisampleState {
+    wgpu::MultisampleState {
+        count: samples,
+        ..Default::default()
+    }
+}
+
+/// The stages reading the groups of uniforms: the vertex and fragment shaders, and the compute ones (the projection
+/// of the 3D Tiles' splats)
+pub const UNIFORM_STAGES: wgpu::ShaderStages = wgpu::ShaderStages::VERTEX_FRAGMENT.union(wgpu::ShaderStages::COMPUTE);
+
+/// The layout of a group of one uniform buffer (binding 0, `UNIFORM_STAGES`), of `size` bytes when given: then checked
+/// against the shader once, when a pipeline is made, rather than by the browser at each draw
+pub fn uniform_layout(device: &wgpu::Device, label: &str, size: Option<u64>) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some(label),
+        entries: &[wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: UNIFORM_STAGES,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: size.and_then(wgpu::BufferSize::new),
+            },
+            count: None,
+        }],
+    })
+}
+
+/// The depth of a pipeline drawn in the frame's pass that neither tests nor writes it
+#[cfg(target_arch = "wasm32")]
+pub fn no_depth() -> wgpu::DepthStencilState {
+    wgpu::DepthStencilState {
+        format: isard_rhi::wgpu::device::DEPTH,
+        depth_write_enabled: Some(false),
+        depth_compare: Some(wgpu::CompareFunction::Always),
+        stencil: wgpu::StencilState::default(),
+        bias: wgpu::DepthBiasState::default(),
+    }
+}
+
+/// The module of a shader the page's own drawing is laid with (a raw WebGPU layer's blit):
+/// made on wgpu directly, past the renderer, which draws everything else from its materials
+#[cfg(target_arch = "wasm32")]
+pub fn page_module(device: &wgpu::Device, shader: &isard_graphic_engine::shaders::Shader) -> wgpu::ShaderModule {
+    device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some(shader.label()),
+        source: wgpu::ShaderSource::Wgsl(shader.source().into()),
+    })
+}
+
+/// The modules of this crate all made by `page_module`: every WGSL module is a `Shader`, validated as WebGPU takes it
+/// and translated to Metal (`crates/technique/graphic-engine/tests/shaders.rs`)
+#[cfg(test)]
+mod tests {
+    /// The sources of the crate (`src/`) making a module of their own, past `page_module`
+    fn modules_made_elsewhere(dir: &std::path::Path) -> Vec<String> {
+        std::fs::read_dir(dir)
+            .expect("the crate's sources")
+            .filter_map(Result::ok)
+            .flat_map(|entry| {
+                let path = entry.path();
+
+                if path.is_dir() {
+                    modules_made_elsewhere(&path)
+                } else if path.extension().is_some_and(|e| e == "rs")
+                    && !path.ends_with("src/engine/shared.rs")
+                    && std::fs::read_to_string(&path).is_ok_and(|s| s.contains(concat!("create_shader", "_module")))
+                {
+                    vec![path.display().to_string()]
+                } else {
+                    Vec::new()
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_module_is_made_here() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+
+        assert_eq!(
+            modules_made_elsewhere(&src),
+            Vec::<String>::new(),
+            "a module made past `page_module`"
+        );
+    }
+}

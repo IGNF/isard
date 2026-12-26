@@ -19,7 +19,7 @@
       ]
     },
     "addEffect": {
-      "doc": "An effect over the frame (`render::effects`): WGSL defining `fn effect(p: vec2<f32>, uv: vec2<f32>) ->\nvec4<f32>`, at `order` among the others (the lower first), reading the scene's depth if `depth`, the features'\nids if `ids` (the picking pass drawn over the canvas each frame); its id. One that\ndoes not compile is reported in the console and left out, one that does drawn once it has",
+      "doc": "An effect over the frame (`isard_graphic_engine::renderer::effects`): WGSL defining `fn effect(p: vec2<f32>, uv: vec2<f32>) ->\nvec4<f32>`, at `order` among the others (the lower first), reading the scene's depth if `depth`, the features'\nids if `ids` (the picking pass drawn over the canvas each frame); its id. One that\ndoes not compile is reported in the console and left out, one that does drawn once it has",
       "params": [
         {
           "name": "wgsl",
@@ -78,7 +78,7 @@
       ]
     },
     "addGround": {
-      "doc": "Ground layer running `code` (WGSL defining `fn ground(offset: vec2f) -> vec4f`, see `render::ground`) over the\nground; `names` and `types`: its uniforms (`f32`, `vec2f`, `vec4<u32>`, `mat4x4f`…), read as `u.<name>`;\n`anchor`: Mercator point the offsets are taken from; bounds: Mercator box it shows in. Compilation errors are\nreported in the console when the layer is first drawn\n\n# Errors\n\nThrows (to JavaScript) on a uniform's name or type WGSL does not take",
+      "doc": "Ground layer running `code` (WGSL defining `fn ground(offset: vec2f) -> vec4f`, see `isard_layers::relief::ground_layer`) over the\nground; `names` and `types`: its uniforms (`f32`, `vec2f`, `vec4<u32>`, `mat4x4f`…), read as `u.<name>`;\n`anchor`: Mercator point the offsets are taken from; bounds: Mercator box it shows in. Compilation errors are\nreported in the console when the layer is first drawn\n\n# Errors\n\nThrows (to JavaScript) on a uniform's name or type WGSL does not take",
       "params": [
         {
           "name": "code",
@@ -148,7 +148,7 @@
       ]
     },
     "addModels": {
-      "doc": "A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF\nbinary, or a COLLADA document (`format` `\"collada\"`, its textures next to it), loaded by the map's model tasks\n(`setTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);\n`altitude_reference` `\"sea\"`: their altitudes above the ellipsoid, else above the relief. `built_in`: a model\nisard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a\ntree's `colors` its trunk's then its crown's (linear RGBA; not numbers: its own). A model that fails to load or decode, or a format or\na built-in model not known, leaves the layer empty. This export and `TaskHost.start`, with their\n`format` as a string, leave the legacy engine with slice 8 (the engine and the map, `docs/contribute/target.md`)",
+      "doc": "A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF\nbinary, or a COLLADA document (`format` `\"collada\"`, its textures next to it), loaded by the map's model tasks\n(`setTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);\n`altitude_reference` `\"sea\"`: their altitudes above the ellipsoid, else above the relief. `built_in`: a model\nisard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a\ntree's `colors` its trunk's then its crown's (linear RGBA; not numbers: its own). A model that fails to load or decode, or a format or\na built-in model not known, leaves the layer empty. This export and `TaskHost.start`, with their\n`format` as a string, leave this binding with slice 8 (the engine and the map, `docs/contribute/target.md`)",
       "params": [
         {
           "name": "url",
@@ -292,7 +292,7 @@
       "params": []
     },
     "addShaderLayer": {
-      "doc": "Shader layer drawing the page's geometry with `code` (WGSL defining `vertex` and `fragment`, see\n`render::layers::shader`); `names` and `types`: its uniforms, read as `u.<name>`; anchored at `lon`, `lat`,\n`altitude`; `topology`: triangles, triangle-strip, lines, line-strip, points; `blend`: alpha, additive,\nopaque; `solid`: drawn into the frame's depth and the scene's. Compilation errors are reported in the console\nwhen the layer is first drawn\n\n# Errors\n\nThrows (to JavaScript) on a uniform's name or type WGSL does not take, an unknown topology or blend",
+      "doc": "Shader layer drawing the page's geometry with `code` (WGSL defining `vertex` and `fragment`, see\n`custom::shader`); `names` and `types`: its uniforms, read as `u.<name>`; anchored at `lon`, `lat`,\n`altitude`; `topology`: triangles, triangle-strip, lines, line-strip, points; `blend`: alpha, additive,\nopaque; `solid`: drawn into the frame's depth and the scene's. Compilation errors are reported in the console\nwhen the layer is first drawn\n\n# Errors\n\nThrows (to JavaScript) on a uniform's name or type WGSL does not take, an unknown topology or blend",
       "params": [
         {
           "name": "code",

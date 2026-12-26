@@ -476,6 +476,26 @@ impl Ground {
             .map_or_else(Vec::new, |ground| runs(&ground.tiles, |&(min, max)| keep(min, max)))
     }
 
+    /// Lists into `list` the ground of the frame drawn again as `material` (a ground layer's: the ground's vertices,
+    /// a fragment of its own): one draw a run of `runs` (`ground_runs`), the ground's own mesh and group by its
+    /// handles (`Resources for Ground`), the grid's indices as the ground draws them (`curved`: `GroundView::curved`)
+    pub fn draw_again(&self, list: &mut DrawList, material: Material, curved: bool, runs: &[Range<u32>]) {
+        let Some((k, ground)) = self.first_drawn() else {
+            return;
+        };
+        let indices = indices(ground.lifted, curved);
+        let handle = Handle(k as u32);
+
+        for run in runs {
+            list.push_instanced(
+                material,
+                (handle, handle),
+                (indices.start, indices.end),
+                (ground.first + run.start, ground.first + run.end),
+            );
+        }
+    }
+
     /// Whether the ground of this frame is lifted by the relief (the ground layers then test its depth)
     #[must_use]
     pub fn ground_lifted(&self) -> bool {
@@ -485,7 +505,12 @@ impl Ground {
     /// The ground of the frame: its first draw of tiles, under all the others; none before it is drawn
     #[must_use]
     pub fn ground_drawn(&self) -> Option<&GroundDraw> {
-        self.draws.iter().find(|draw| draw.count > 0)
+        self.first_drawn().map(|(_, ground)| ground)
+    }
+
+    /// `ground_drawn` and its index among the frame's draws
+    fn first_drawn(&self) -> Option<(usize, &GroundDraw)> {
+        self.draws.iter().enumerate().find(|(_, draw)| draw.count > 0)
     }
 
     /// Records the pages of a mask made of a layer's polygons over `tiles`, `side` texels a side, for the layer to draw
@@ -951,6 +976,7 @@ fn finest(levels: impl Iterator<Item = Option<u8>>) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::renderer::custom::ground::{GroundLayerDraws, GroundLayerView};
     use isard_rhi::memory::{ArrayFormat, Numbers, Released};
 
     const VIEW: GroundView = GroundView {
@@ -1227,5 +1253,102 @@ mod tests {
     fn the_finest_source_is_the_deepest_the_lowest_first() {
         assert_eq!(finest([Some(10), None, Some(14), Some(14)].into_iter()), Some(2));
         assert_eq!(finest([None, None].into_iter()), None);
+    }
+
+    /// A ground layer over `ground`, prepared where `keep` accepts the tiles
+    fn prepare(layer: &mut GroundLayerDraws, ground: &Ground, keep: impl Fn(DVec2, DVec2) -> bool) {
+        layer.prepare(
+            &Numbers::default(),
+            ground,
+            &GroundLayerView {
+                center: DVec2::ZERO,
+                bounds: (DVec2::ZERO, DVec2::ONE),
+                zoom: 14.0,
+                pixel_ratio: 1.0,
+                fog: None,
+                curved: false,
+            },
+            keep,
+        );
+    }
+
+    fn ground_layer() -> GroundLayerDraws {
+        let code = "fn ground(offset: vec2f) -> vec4f { return vec4f(0.5); }";
+
+        GroundLayerDraws::new(&Numbers::default(), code, &[], 40_075_016.0).unwrap()
+    }
+
+    #[test]
+    fn a_ground_layer_draws_again_the_tiles_it_meets_of_the_first_ground_drawn() {
+        let (gpu, view) = (Numbers::default(), VIEW);
+        let mut photos = Source::new(256, 14, vec![(14, 8297, 5634), (14, 8298, 5634), (14, 8299, 5634)], 1.0);
+        let mut ground = Ground::default();
+        let mut layer = ground_layer();
+
+        // The pages of a mask, a draw of no tile recorded before: not the ground
+        ground.draw_mask(
+            &gpu,
+            OVERLAID_SIDE,
+            &[(14, 8297, 5634)],
+            &Overlaid::default(),
+            CLOCK.frame,
+        );
+        prepare(&mut layer, &ground, |_, _| true);
+        assert_eq!(layer.list().count(), 0, "no ground yet");
+
+        let drawn = ground
+            .draw(&gpu, &view, &mut [&mut photos], None, CLOCK, None, None)
+            .unwrap();
+        let first = ground.draws()[drawn].first;
+        let instances = |layer: &GroundLayerDraws| -> Vec<_> {
+            layer
+                .list()
+                .runs()
+                .flat_map(|(_, draws)| draws)
+                .map(|draw| (draw.bindings, draw.instances))
+                .collect()
+        };
+
+        prepare(&mut layer, &ground, |_, _| true);
+        assert_eq!(instances(&layer), [(Handle(drawn as u32), (first, first + 3))]);
+        // The tile in the middle out of its bounds: a draw each side
+        let middle = 8298.5 / 16_384.0;
+
+        prepare(&mut layer, &ground, |min, max| !(min.x < middle && middle < max.x));
+        assert_eq!(
+            instances(&layer),
+            [
+                (Handle(drawn as u32), (first, first + 1)),
+                (Handle(drawn as u32), (first + 2, first + 3)),
+            ]
+        );
+
+        layer.visible = false;
+        prepare(&mut layer, &ground, |_, _| true);
+        assert_eq!(layer.list().count(), 0, "hidden");
+    }
+
+    #[test]
+    fn a_ground_layer_s_material_is_made_again_when_the_relief_comes_or_goes() {
+        let (gpu, view) = (Numbers::default(), VIEW);
+        let tiles = vec![(14, 8297, 5634)];
+        let mut photos = Source::new(256, 14, tiles.clone(), 1.0);
+        let mut relief = Source::new(256, 14, tiles, 1.0);
+        let mut ground = Ground::default();
+        let mut layer = ground_layer();
+        let mut material = |terrain: Option<(&mut Source, f32)>| {
+            ground.begin_frame();
+            ground.draw(&gpu, &view, &mut [&mut photos], terrain, CLOCK, None, None);
+            prepare(&mut layer, &ground, |_, _| true);
+
+            layer.list().runs().map(|(material, _)| material).next()
+        };
+        let flat = material(None);
+        let lifted = material(Some((&mut relief, 1.0)));
+
+        assert!(flat.is_some() && lifted.is_some());
+        assert_ne!(flat, lifted);
+        // Its description is the first's: the same material again
+        assert_eq!(material(None), flat);
     }
 }

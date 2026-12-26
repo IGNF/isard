@@ -38,7 +38,7 @@ const LANES = [
   { label: 'Your application', y: 10, h: 84 },
   { label: 'The page (main thread) · packages/typescript', y: 106, h: 132 },
   { label: 'Workers', y: 250, h: 104 },
-  { label: 'Engine (Rust → WebAssembly, or native) · legacy/crates/', y: 366, h: 210 },
+  { label: 'Engine (Rust → WebAssembly, or native) · crates/, bindings/engine', y: 366, h: 210 },
   { label: 'GPU', y: 588, h: 92 },
 ];
 
@@ -143,7 +143,7 @@ const PARTS: Part[] = [
   {
     id: 'engine',
     label: 'Engine',
-    sub: 'crates/domain/map, layers; legacy renderers',
+    sub: 'crates/domain/map, layers; bindings/engine',
     x: 40,
     y: 396,
     w: 170,
@@ -152,7 +152,7 @@ const PARTS: Part[] = [
     files: [
       'crates/domain/map/src/map/update.rs',
       'crates/technique/graphic-engine/src/renderer/frame.rs',
-      'legacy/crates/renderers/wgpu/src/engine.rs',
+      'bindings/engine/src/engine.rs',
       'crates/technique/graphic-engine/src/renderer/frame/nodes.rs',
     ],
   },
@@ -179,7 +179,7 @@ const PARTS: Part[] = [
     files: [
       'crates/domain/layers/src/xyz/layer.rs',
       'crates/technique/graphic-engine/src/renderer/ground.rs',
-      'legacy/crates/renderers/wgpu/src/render/layers/raster.rs',
+      'bindings/engine/src/cartography/raster.rs',
     ],
   },
   {
@@ -194,7 +194,7 @@ const PARTS: Part[] = [
     files: [
       'crates/domain/layers/src/',
       'crates/technique/graphic-engine/src/renderer/material.rs',
-      'legacy/crates/renderers/wgpu/src/render/layers/',
+      'bindings/engine/src/',
     ],
   },
   {
@@ -235,7 +235,7 @@ const PARTS: Part[] = [
     files: [
       'crates/systems/rhi/src/wgpu/device.rs',
       'crates/systems/rhi/src/metal/frame.rs',
-      'apps/native/src/app/metal.rs',
+      'apps/native/src/app/native_map.rs',
     ],
   },
   {

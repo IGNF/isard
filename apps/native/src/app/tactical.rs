@@ -4,7 +4,9 @@
 //! the four layers of the page's group (`defense::api::TacticalGraphics`) with their presets' styles: the arrows
 //! filled, the current lines solid, the planned lines dashed, the labels in their colors on a white halo.
 
-use super::target::{GlyphSource, MapTarget, label_features};
+use super::backend::NativeBackend;
+use super::native_map::NativeMap;
+use super::native_map::layers::GlyphSource;
 use isard_data::features::{Features, Kind};
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_layers::defense::tactical::{self, FeatureCollection, TacticalGraphic, TacticalOptions};
@@ -60,13 +62,13 @@ const fn default_text_size() -> f64 {
 }
 
 /// The tactical graphics of `options` (`{"graphics": [{"sidc", "points", "options": {"name", "width"}}] or a file's
-/// path, "width", "fillOpacity", "textSize"}`) in four new layers of `engine`, the labels' glyphs read from `glyphs`
+/// path, "width", "fillOpacity", "textSize"}`) in four new layers of `map`, the labels' glyphs read from `glyphs`
 ///
 /// # Errors
 ///
 /// When the options are not JSON of that shape, or a layer not made
 pub fn add_tactical_graphics(
-    engine: &mut impl MapTarget,
+    map: &mut NativeMap<impl NativeBackend>,
     options: &str,
     glyphs: GlyphSource<'_>,
 ) -> Result<(), String> {
@@ -86,9 +88,9 @@ pub fn add_tactical_graphics(
             .filter_map(|g| tactical::graphic(&g.sidc, &g.points, &g.options)),
     );
 
-    add_areas(engine, &graphic, options.fill_opacity)?;
-    add_lines(engine, &graphic, options.width)?;
-    add_labels(engine, &graphic, options.text_size, glyphs)
+    add_areas(map, &graphic, options.fill_opacity)?;
+    add_lines(map, &graphic, options.width)?;
+    add_labels(map, &graphic, options.text_size, glyphs)
 }
 
 /// The glyph ranges read through `http` from `OpenFreeMap`'s fonts, as the page's `Glyphs` fetches them: none for a
@@ -104,13 +106,13 @@ pub fn glyphs_from(http: &Network) -> impl FnMut(&str, u32) -> Option<Vec<u8>> {
 }
 
 /// The filled arrows (`TacticalAreas`): in their graphic's color, at the fills' opacity
-fn add_areas(engine: &mut impl MapTarget, graphic: &TacticalGraphic, opacity: f64) -> Result<(), String> {
+fn add_areas(map: &mut NativeMap<impl NativeBackend>, graphic: &TacticalGraphic, opacity: f64) -> Result<(), String> {
     let features = features(&graphic.areas, Kind::Polygons)?;
     let count = features.geometry.features();
     let [outer, polygon_start, ring_start] = features.geometry.offsets.as_slice() else {
         return Ok(());
     };
-    let id = engine.add_fills(
+    let id = map.add_fills(
         &features.geometry.positions,
         (ring_start, polygon_start),
         &feature_of_parts(outer),
@@ -118,12 +120,12 @@ fn add_areas(engine: &mut impl MapTarget, graphic: &TacticalGraphic, opacity: f6
     )?;
     let style = json!({ "color": { "values": colors(&graphic.areas) }, "opacity": opacity });
 
-    engine.style_features(id, "fills", &style.to_string())
+    map.style_features(id, "fills", &style.to_string())
 }
 
 /// The lines (`TacticalLines`, `TacticalPlannedLines`): two layers of the same lines in their graphic's color, the
 /// current ones solid, the planned ones dashed
-fn add_lines(engine: &mut impl MapTarget, graphic: &TacticalGraphic, width: f64) -> Result<(), String> {
+fn add_lines(map: &mut NativeMap<impl NativeBackend>, graphic: &TacticalGraphic, width: f64) -> Result<(), String> {
     let features = features(&graphic.lines, Kind::Lines)?;
     let count = features.geometry.features();
     let [outer, start] = features.geometry.offsets.as_slice() else {
@@ -138,7 +140,7 @@ fn add_lines(engine: &mut impl MapTarget, graphic: &TacticalGraphic, width: f64)
     let planned: Vec<bool> = graphic.lines.features.iter().map(|f| f.properties.planned).collect();
 
     for dashed in [false, true] {
-        let id = engine.add_lines(&lines, count)?;
+        let id = map.add_lines(&lines, count)?;
         let style = json!({
             "color": { "values": colors(&graphic.lines) },
             "width": width,
@@ -146,9 +148,9 @@ fn add_lines(engine: &mut impl MapTarget, graphic: &TacticalGraphic, width: f64)
         });
 
         if dashed {
-            engine.set_line_dash(id, 3.0, 2.0);
+            map.set_line_dash(id, 3.0, 2.0);
         }
-        engine.style_features(id, "lines", &style.to_string())?;
+        map.style_features(id, "lines", &style.to_string())?;
     }
 
     Ok(())
@@ -157,7 +159,7 @@ fn add_lines(engine: &mut impl MapTarget, graphic: &TacticalGraphic, width: f64)
 /// The labels (`TacticalLabels`): their text in their graphic's color on a white halo two pixels wide, never hidden
 /// by another label, as the page's symbol layer evaluates them for each feature
 fn add_labels(
-    engine: &mut impl MapTarget,
+    map: &mut NativeMap<impl NativeBackend>,
     graphic: &TacticalGraphic,
     size: f64,
     glyphs: GlyphSource<'_>,
@@ -182,11 +184,11 @@ fn add_labels(
             _ => None,
         })
         .collect();
-    let id = engine.add_symbols()?;
-    let made = label_features(engine, (&JsonValue::Array(labels).to_string(), "{}"), glyphs)?;
+    let id = map.add_symbols()?;
+    let made = map.label_features((&JsonValue::Array(labels).to_string(), "{}"), glyphs)?;
 
-    engine.set_symbol_style(id, &SymbolStyle::default());
-    engine.set_symbols(id, &made)
+    map.set_symbol_style(id, &SymbolStyle::default());
+    map.set_symbols(id, &made)
 }
 
 /// A collection's features in columns, in Mercator, as a feature layer reads its GeoJSON
@@ -214,24 +216,22 @@ fn feature_of_parts(offsets: &[u32]) -> Vec<u32> {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
-    use crate::app::military::tests::{compare_with, draw_loaded};
+    use crate::app::military::tests::check_picture;
 
     /// The share of pixels apart past which the tactical picture differs: its labels' glyph edges and its dashes are
     /// drawn a little differently by the Linux runners' Vulkan than by the Mac that recorded it (0.51 % apart there,
     /// #785), above the scenes' 0.5 %; a missing graphic or label leaves several percent
-    pub(crate) const TACTICAL_MAX_DIFF: f64 = 0.01;
-    use crate::app::comparison::{CENTER, HEIGHT, WIDTH};
+    const TACTICAL_MAX_DIFF: f64 = 0.01;
+    use crate::app::comparison::CENTER;
     use isard_map::camera::Pose;
-    use isard_map::navigation::Movement;
-    use isard_wgpu::Engine;
+    use isard_rhi::wgpu::frame::Wgpu;
     use std::path::PathBuf;
-    use std::rc::Rc;
 
     /// The web example's plan (`examples/shared/military.ts`, round 4.35° E, 49.11° N) moved to the scenes' center: a
     /// brigade boundary, phase line BLUE, the main and supporting attacks, objective EAGLE, the planned assembly area OAK
-    pub(crate) fn options() -> String {
+    fn options() -> String {
         let (lon, lat) = CENTER;
         let at = |points: &[[f64; 2]]| -> Vec<[f64; 2]> {
             points.iter().map(|[x, y]| [x - 4.35 + lon, y - 49.11 + lat]).collect()
@@ -271,14 +271,14 @@ pub(crate) mod tests {
     }
 
     /// The glyphs of the labels' font recorded in `data/` (`OpenFreeMap`'s Noto Sans Regular, 0-255): no network
-    pub(crate) fn recorded_glyphs(font: &str, start: u32) -> Option<Vec<u8>> {
+    fn recorded_glyphs(font: &str, start: u32) -> Option<Vec<u8>> {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/noto-sans-regular-0-255.pbf");
 
         (font == DEFAULT_FONT && start == 0).then(|| std::fs::read(path).expect("data/noto-sans-regular-0-255.pbf"))
     }
 
     /// Where the tests look: straight down on the plan, as wide as the example's view
-    pub(crate) const VIEW: Pose = Pose {
+    const VIEW: Pose = Pose {
         lon: CENTER.0,
         lat: CENTER.1,
         zoom: 9.8,
@@ -305,29 +305,23 @@ pub(crate) mod tests {
         assert_eq!(feature_of_parts(&[0, 2, 2, 3]), [0, 0, 2]);
     }
 
-    /// The plan drawn headless through wgpu as the application draws it (`--tactical`), compared with
-    /// `data/tactical.png`; `ISARD_NATIVE_UPDATE=1` writes it. Without an adapter the test says so and passes
     #[test]
-    fn tactical_graphics_drawn_by_isard() {
-        let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
-            Ok(engine) => engine,
-            Err(error) => return eprintln!("skipped: no adapter to draw natively ({error})"),
-        };
+    fn tactical_graphics_on_wgpu() {
+        tactical_graphics::<Wgpu>();
+    }
 
-        add_tactical_graphics(&mut engine, &options(), &mut recorded_glyphs).expect("the graphics");
-        engine.move_to(VIEW, Movement::Jump);
+    #[cfg(target_vendor = "apple")]
+    #[test]
+    fn tactical_graphics_on_metal() {
+        tactical_graphics::<isard_rhi::metal::frame::Metal>();
+    }
 
-        draw_loaded(&mut engine);
-
-        let frame = engine.read_frame().expect("a headless frame read back");
-
-        if std::env::var_os("ISARD_NATIVE_UPDATE").is_some() {
-            let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/tactical.png");
-
-            image::save_buffer(&path, frame.pixels(), WIDTH, HEIGHT, image::ColorType::Rgba8).expect("written");
-
-            return;
-        }
-        compare_with(frame.pixels(), "tactical.png", "wgpu", TACTICAL_MAX_DIFF);
+    /// The plan drawn as the application draws it (`--tactical`), compared with `data/tactical.png`
+    fn tactical_graphics<B: NativeBackend>() {
+        check_picture::<B>(
+            |map| add_tactical_graphics(map, &options(), &mut recorded_glyphs).expect("the graphics"),
+            VIEW,
+            ("tactical.png", TACTICAL_MAX_DIFF),
+        );
     }
 }

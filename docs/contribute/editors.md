@@ -1,16 +1,16 @@
 # Editors
 
-Open the repository's root folder (`isard/`) in the editor, not one of its subfolders such as `legacy/crates/renderers/wgpu` or
+Open the repository's root folder (`isard/`) in the editor, not one of its subfolders such as `bindings/engine` or
 `packages/typescript`. The Rust and the TypeScript are each one workspace declared at the root (`Cargo.toml`,
 `package.json`), with their settings beside them (`rust-toolchain.toml`, `biome.json`, `tsconfig.base.json`,
 `.vscode/`, `.idea/`): opened from a subfolder, the editor finds none of them and reports errors that are not there.
 
 ## The engine is built two ways
 
-`legacy/crates/renderers/wgpu` compiles for `wasm32` (the page's engine) and natively (Vulkan, Metal or DirectX 12), and
+`bindings/engine` compiles for `wasm32` (the page's engine) and natively (its tests, the lints), and
 parts of it exist for one only: the browser's adapter (`js.rs`, the immersive sessions, the page's custom layers)
-under `#[cfg(target_arch = "wasm32")]`, the native host (`engine/native.rs`, `isard_layers::xyz::native`) for the
-others. `isard-rhi`'s Metal backend and `apps/native`'s Metal mode build on Apple's systems only. An editor analyses the code for
+under `#[cfg(target_arch = "wasm32")]`, the native host (`isard_layers::xyz::native`) for the
+others. `isard-rhi`'s Metal backend, and what `apps/native` does on it, build on Apple's systems only. An editor analyses the code for
 one target: what is `cfg`'d out for it shows no completion and no go-to-definition. The repository's settings point
 the Rust analysis at `wasm32-unknown-unknown`, the page's engine; to work on `apps/native`, `isard-rhi`'s Metal backend
 or the native host, set it back to your machine's target. The other crates read the same either way.

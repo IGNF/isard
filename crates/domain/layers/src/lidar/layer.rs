@@ -36,7 +36,7 @@ use isard_graphic_engine::renderer::meshes::vertices::points::STRIDE;
 use isard_graphic_engine::renderer::picking::{Hit, Nodes};
 use isard_graphic_engine::renderer::points::PointDraws;
 use isard_graphic_engine::spatial::HAS_CONTENT;
-use isard_graphic_engine::streaming::Streaming;
+use isard_graphic_engine::streaming::{NextUpdate, Streaming};
 use isard_map::camera::volumes::StreamedVolumes;
 use isard_map::map::host::LayerHost;
 use isard_map::map::layer::FrameScene;
@@ -285,8 +285,8 @@ pub struct PointCloudLayer {
     seen: Option<(DMat4, DVec2, f64, f64, u64)>,
     /// Contents let go, freed at the next frame (the last one may still list them)
     released: Vec<NodePoints>,
-    /// When a frame is due though nothing moves (a request waiting for its turn or for the rate, a retry), ms
-    wake: Option<f64>,
+    /// The next update the streaming needs, and the frame asked for it
+    next_update: NextUpdate,
     /// Counters of the last frame
     stats: PointCloudStats,
     host: Rc<dyn LayerHost>,
@@ -332,7 +332,7 @@ impl PointCloudLayer {
             drawn: Vec::new(),
             seen: None,
             released: Vec::new(),
-            wake: None,
+            next_update: NextUpdate::default(),
             stats: PointCloudStats::default(),
             host,
         };
@@ -470,7 +470,13 @@ impl PointCloudLayer {
         let changed = self.seen != Some(seen);
         let volumes = StreamedVolumes::new(view, None, |key| source.volume(key)).foveal();
 
-        self.wake = streaming.update(source, &volumes, (changed, loading.moving), self.host.now());
+        let due = streaming.update(source, &volumes, (changed, loading.moving), self.host.now());
+
+        // A frame when the streaming needs one though nothing moves (a request waiting for its turn, a retry after a
+        // failure)
+        if let Some(at) = self.next_update.set(due, loading.moving) {
+            self.host.redraw_at(at);
+        }
         self.seen = Some(seen);
 
         let work = self.streaming.take_work();
@@ -542,15 +548,7 @@ impl PointCloudLayer {
         // The last frame's draws are done with them
         self.released.clear();
 
-        let wake = self.wake;
-
         self.stream(frame, loading);
-        // While the camera moves, the next frames come anyway
-        if !loading.moving
-            && let Some(at) = self.wake.filter(|_| self.wake != wake)
-        {
-            self.host.redraw_at(at);
-        }
 
         let streaming = &self.streaming;
 
@@ -566,7 +564,8 @@ impl PointCloudLayer {
 
         self.streaming.in_flight() > 0
             || !self.queue.is_empty()
-            || ((loading.moving || self.wake.is_some()) && self.waiting())
+            || (loading.moving && self.next_update.is_needed())
+            || ((loading.moving || self.next_update.is_needed()) && self.waiting())
     }
 
     /// Its list of the frame (`prepare`'s)

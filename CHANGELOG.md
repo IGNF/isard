@@ -139,9 +139,38 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   view, with the viewshed's observers; a point cloud is prepared by the map's update, its nodes received and uploaded
   by the frame's steps; the raster layers' masks are prepared before the budgets are kept; a frame is asked while a
   probe is on its way back, and while labels fade.
+- Natively, ground layers are drawn as on the web, on wgpu and on Metal: `isard_layers::relief::ground_layer::GroundLayer`
+  runs an application's WGSL `ground(offset)` over the ground's tiles, drawn again by the common renderer (a custom
+  material of the ground, `isard_graphic_engine::renderer::custom::GroundMaterial`) where the page's engine drew them
+  with a pipeline of its own.
 
 ### Changed
 
+- The page's engine is a binding: the crate `isard-wgpu` of `legacy/crates/renderers/wgpu` is `isard-bindings-engine` in
+  `bindings/engine`, its exports to JavaScript each in the module of its trade (`cartography`, `data`, `relief`,
+  `geodesy`, `city`, `lidar`, `imagery`, `weather`, `networks`, `analysis`, their names checked by
+  `scripts/lint/trades.ts`; `camera`, `settings`, `custom`, `xr` and `engine` beside them). The module `isard_webgpu`
+  and every export are unchanged: `tests/fixtures/engine-exports.txt` lists its types, functions, methods and fields.
+  `legacy/` is deleted; the lint now keeps the crates of `crates/` from depending on `bindings/` and `apps/`, and the
+  other bindings from the page's engine. The software bill of materials lists the seven modules embedded in the
+  package's JavaScript too.
+- A map's view holds what every host gave the same way: the callback asking for a frame (`MapView::redraw`) and the
+  pixel ratio (`MapView::pixel_ratio`); a host asks for a later frame through one method (`ViewHost::wake_at`) and keeps
+  the earliest only. On the page, the frame that copies the depth of the view the camera stopped on shares that one
+  timer instead of a timer of its own; natively on Metal, it no longer postpones an earlier one already asked. So every
+  frame of a move asks for it until it is due, and a street wind square that failed for its retry: a frame asked for
+  sooner by something else no longer makes them lost.
+- One frame for both hosts: `isard_layers::layered_map::frame::ViewFrame` is the only implementation of the renderer's
+  `FrameSource`; the page's engine and the native application each implement the port `ViewHost` (where the frame goes,
+  the clock and the wake-ups, their own layers, effects and images in the scene) and no longer write the frame's steps.
+  `MapView` gains the steps that were each host's: `prepare_targets`, `upload_ground`, `relief_arrived`,
+  `prepare_viewshed`, `prepare_sights`. Natively this follows the page: the camera's depth is drawn for its readers only
+  (always while the sun casts shadows, as the application's does), the relief's ground alone is drawn for the layers
+  reading it, a frame is asked when relief arrives during a frame, when a viewshed's observer waits for the relief under
+  it, and with lines of sight when the probe's answer changed or is on its way back, what the raster layers draw into
+  their pages goes with the frame's commands, and the ground's draws are uploaded only when there are some. The images
+  in the scene are prepared by one function (`isard_layers::imagery::layer::prepare_images`): the projectors' shared
+  depth is made when an image is thrown in the frame, and a depth the GPU does not make is an error on every host.
 - One view of a map for both hosts: `isard_layers::layered_map::view::MapView<B, H>` holds the map, the renderer, the
   backdrop, the frame graph's targets, the depth copy, the labels' placement, the probes, the sun's shadows and the
   swipe, and runs the frame's steps the page's engine and the native application each wrote (`take_results`,
@@ -1131,6 +1160,19 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
     missing, as before, write `["case", ["has", "top"], ["*", ["get", "top"], 0.3048], null]`.
   - A volume whose floor or ceiling an expression reads from a property that is null is not made, as from one that is
     missing; the null was 0. Write `["coalesce", ["get", "floor"], 0]` for one on the ground.
+- An immersive session's eyes are laid into the session's layer by the renderer (a pass off the frame with a
+  viewport), no longer by a pass of the page's engine: the layer's texels outside the eyes' viewports are cleared
+  transparent, where they were opaque black.
+- A ground layer's errors are worded as a shader layer's: an unknown texture format lists the formats there are, a
+  region out of a texture's bounds and too few bytes are told apart, each starts with "ground layer:". A ground
+  shader that does not compile is reported by WebGPU itself, as a shader layer's.
+- A ground layer's and a shader layer's uniforms are 0 until they are set, where a shader layer was not drawn before one
+  was; an empty region given to update a shader layer's texture is refused, as a ground layer's was. A ground layer's
+  WGSL is kept as long as the page, as a shader layer's: write what changes in its uniforms, not in new code.
+- `isard-native` is one application on wgpu and on Metal: `--model`, `--nitf` and `--pixel-ratio` in the window work on
+  Metal too, `--fly` and touch gestures through wgpu. A layer that cannot be opened stops the application on both.
+  Escape quits on Metal too, and its window is named "isard". On both a frame is drawn only when something asks for it
+  (a tile arrived, a gesture, a delay over), where Metal drew at every refresh while the map loaded.
 
 ### Added
 
@@ -1734,8 +1776,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
-- 3D Tiles over a raster basemap with a small memory budget (a phone's 256 MB) settle: the tiles were unloaded and asked
-  again without end, some 80 requests a second, the layer being told a larger budget than the one the map enforces.
+- Raster and vector tiles left unasked: when the answers to the last requests allowed at once all came between two
+  frames (from a cache), or all failed, the map said it was loaded and the rest was asked at the next gesture only. The
+  streaming now says that it is to be updated again (`Streaming::needs_update`) and a frame is asked for.
+- A retry due after a tile of 3D Tiles or a chunk of a point cloud failed during a move is asked for once the camera is
+  still (`streaming::NextUpdate`); it waited for another gesture.
+- Natively, what a thread finishes (a 3D Tiles tile, a point cloud's chunk, a vector tile, a model's file) asks for the
+  frame that shows it, and what still loads when the camera moves asks for the frame that finds it at rest: the window
+  draws only when asked, and a point cloud or a tileset stopped half loaded until a gesture.
 - Picking with two 3D Tiles layers on the map (`pick`, the hover): a coarse tile one layer draws while its finer
   tiles load was not picked where another 3D Tiles layer drew, the layer behind answering instead. The picking pass
   is now drawn by the renderer every backend shares, which clears the tiles' levels between two layers.
@@ -1892,6 +1940,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   running fail, and the next task sent there starts another in its place, given the layers' styles again. The engine
   asks the failed tiles again. The elements of an IFC model whose file that worker kept are picked without their
   properties until the model is loaded again.
+- A shader layer's texture of which a region is updated from a negative position is refused, where the region could be
+  taken for one inside the texture.
+- 3D Tiles over a raster basemap with a small memory budget (a phone's 256 MB) settle: the tiles were unloaded and asked
+  again without end, some 80 requests a second, the layer being told a larger budget than the one the map enforces.
 
 ### Removed
 

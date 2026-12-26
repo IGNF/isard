@@ -41,13 +41,13 @@ size budget).
 - A computation. A projection, a decoder, a traversal is written in its crate of `crates/` and tested there, natively;
   the binding only calls it. A function that does more than convert its arguments, call the crate and convert the
   result is in the wrong place.
-- A dependency on `legacy/`: a binding wraps the target's crates only (`scripts/lint/dependency-rule.ts`).
 - `wasm-bindgen` in a crate of `crates/`: the target's crates stay pure libraries, without a `module` feature or a
   `cdylib` crate type. The one exception is `isard-system`'s `web` feature, the browser's side of the ports, which a
   binding turns on.
 
-The former base's modules (`legacy/crates/*`, their `module` feature) keep their own bindings until their notion is
-ported to `crates/`; its binding then moves here.
+The page's engine is a binding too: [`engine`](engine/) (`isard-bindings-engine`, the module `isard_webgpu`), the
+exports of the map, its camera and its layers, one module a trade, over `crates/`; it holds the frame's host and what
+the page draws through WebGPU itself.
 
 The rules for a crate's folder are those of every crate: Cargo's layout (`scripts/lint/crate-layout.ts`) and the unit
 tests inline (`scripts/lint/inline-tests.ts`).

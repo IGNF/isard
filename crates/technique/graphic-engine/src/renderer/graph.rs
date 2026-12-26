@@ -1,4 +1,4 @@
-//! The frame's passes as a graph: each pass in the order the engine encodes them (`isard-wgpu`'s `engine::frame`),
+//! The frame's passes as a graph: each pass in the order the engine encodes them (`isard-bindings-engine`'s `engine::frame`),
 //! what it reads and writes, and which of the layers' passes (`Pass`) is drawn in it. A layer's draw list says the
 //! passes it takes part in (`DrawList::passes`); the backend encodes it in each node drawing that pass. A pass reads
 //! only what a pass before it wrote (`unwritten`), so that its order can be checked, and a pass whose writes nothing
@@ -387,6 +387,8 @@ pub struct Target<'a> {
     pub clear_when_empty: bool,
     /// Its colors kept after the pass, for a pass after to read; else let go (the sun's map: only its depth is read)
     pub keep_colors: bool,
+    /// The part of its colors drawn into (`PassInto::viewport`: an eye in an immersive session's layer); None: all
+    pub viewport: Option<[f32; 4]>,
     /// What its pass does with its depth
     pub depth_ops: isard_rhi::encode::DepthOps,
     /// The layers of its colors whose mipmaps are made after its pass (the pages composed this frame: `PassInto::mips`)
@@ -402,6 +404,7 @@ impl<'a> Target<'a> {
             layer: self.layer,
             load: self.load_colors,
             keep_colors: self.keep_colors,
+            viewport: self.viewport,
             depth: self.depth.map(|depth| (depth, self.depth_ops)),
             mips: self.mips,
         }
@@ -417,6 +420,7 @@ impl<'a> Target<'a> {
             load_colors: false,
             clear_when_empty: false,
             keep_colors: true,
+            viewport: None,
             depth_ops: isard_rhi::encode::DepthOps::default(),
             mips: &[],
         }

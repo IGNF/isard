@@ -1,15 +1,15 @@
 # isard-native
 
-isard's map in a native window, without a browser, WebGPU or JavaScript: the engine drawn through wgpu (Metal on
+isard's map in a native window, without a browser, WebGPU or JavaScript: the map drawn through wgpu (Metal on
 macOS, Vulkan on Linux, DirectX 12 on Windows), or on Metal without wgpu (`--backend metal`, macOS and iOS).
 
 ## Why it exists
 
-Since [#500](https://github.com/IGNF/isard/issues/500) the engine's host is behind ports
-(`crates/domain/layers/src/xyz/host.rs`) and `isard-wgpu` builds natively, but only a headless test showed it. This
-application shows a real map drawn natively ([#528](https://github.com/IGNF/isard/issues/528)): the proof that the
-renderer stands without the browser, a base for a desktop or embedded host, and a way to compare the engine's frames
-natively with the same map in Chrome. It depends on the crates only; the SDK is not involved.
+The map's layers reach their host through ports (`crates/domain/layers/src/xyz/host.rs`) and the renderer draws on any
+backend of `isard-rhi`. This application shows a real map drawn natively
+([#528](https://github.com/IGNF/isard/issues/528)): the proof that the renderer stands without the browser, a base for a
+desktop or embedded host, and a way to compare frames natively with the same map in Chrome. It depends on the crates of
+`crates/` only, never on the page's (`bindings/`, checked by the lint); the SDK is not involved.
 
 ## Build and run
 
@@ -113,11 +113,9 @@ cargo run --release -p isard-native -- --basemap plan --center 4.35,49.11 --zoom
   {"sidc": "GFGAGAA--------", "points": [[4.4, 49.015], [4.47, 49.015], [4.47, 49.045], [4.4, 49.045]], "options": {"name": "OAK"}}]}'
 ```
 
-On macOS, `--backend metal` draws the map on Metal without wgpu (#528): the map without a GPU (`isard-map`'s
-`Map`, its frame prepared there) drawn by the graphic engine's renderer
-(`renderer::frame::nodes`, on `isard-rhi`'s Metal backend) from the frame's graph into the window's `CAMetalLayer`: the
-same map as through wgpu (the basemap over the relief, the sky and the globe, the buildings, the sun and its shadows,
-the night, the labels, 3D Tiles), the same gestures; `--screenshot`, `--profile` and `--fly` work there too.
+On macOS, `--backend metal` draws the map on Metal without wgpu (#528). The application is the same on both backends: one
+map (`src/app/native_map.rs`, over `isard_layers::layered_map`'s `MapView`), with every option, the same layers and the
+same gestures; only its device, its window's surface and its GPU times are each backend's own (`src/app/backend.rs`).
 
 ```sh
 cargo run -p isard-native --release -- --backend metal --center 6.865,45.832 --zoom 12.5 --pitch 60 --bearing 30
@@ -176,16 +174,19 @@ Public data, no key:
 
 | | Where |
 |---|---|
-| window, event loop, gestures | `src/app.rs` (winit), `src/app/controls.rs` |
-| the map's layers | `src/app/map.rs` |
-| requests: isard's native network (`isard_system::native::Network`: ureq, rustls, gzip, `https_proxy`, a cache on disk in `~/Library/Caches/isard-native`, `~/.cache`, `%LOCALAPPDATA%`; `--no-cache`); the engine's on a pool of threads through the host's `Network` port, the vector tiles through the `Fetch` port (`isard_layers::vector_tiles::download`, as the workers) | `src/app/network.rs` |
+| options, `--screenshot` | `src/app.rs` |
+| window, event loop, gestures | `src/app/event_loop.rs` (winit), `src/app/controls.rs` |
+| what each backend does its own way: device, surface, GPU times | `src/app/backend.rs` |
+| the map: its frame, its layers, the camera's gestures, picking | `src/app/native_map.rs` and its folder |
+| the layers asked for in the command line | `src/app/open.rs`, `src/app/models.rs` (`--model`), `src/app/map.rs` (the sources) |
+| requests: isard's native network (`isard_system::native::Network`: ureq, rustls, gzip, `https_proxy`, a cache on disk in `~/Library/Caches/isard-native`, `~/.cache`, `%LOCALAPPDATA%`; `--no-cache`); the layers' on a pool of threads through the host's `Network` port, the vector tiles through the `Fetch` port (`isard_layers::vector_tiles::download`, as the workers) | `src/app/network.rs` |
 | images: JPEG and PNG decoded on threads, the `ImageDecode` port | `isard_system::native::images` (`set_images`) |
 | vector layer: a basemap known by name (`vector_tiles::known_styles`, Liberty) and the style layers its options keep (`VectorsOptions`, as the SDK's `vectors({ layers, roofs })`: the buildings), drawn by the page's layer (`vector_tiles::layer::VectorTileLayer::of_style`, its first and deepest levels as there); the engine streams its tiles (reached on wgpu and Metal alike through `isard_layers::vector_tiles::loading::VectorTileLoading`) and its tasks (`vector_tiles::layer::VectorTileTasks`) hand them to threads (`isard_system::native::threads::Threads`) running the steps the page's workers run (`vector_tiles::task::download_and_run`), under the style the engine broadcast; the frame uploads what they give back within its budget | `src/app/vectors.rs` |
 | labels: a second vector layer drawing none of the style's layers (`vectors.rs`'s `LABELS`, as the SDK's `labels()`), whose tiles bring the labels of all the style's symbol layers (`VectorTileLayer::with_style_labels`), joined by the engine into a symbol layer of their own (`isard_layers::labels::layer::join`) | `src/app/vectors.rs` |
 | the profile | `src/app/profile.rs` |
 
 It is a host, not a layer ([rule 2](../../docs/contribute/domain.md#2-the-crates-follow-the-layers)): it depends on
-`isard-map` and `isard-wgpu` (never on `isard-tools`), nothing depends on it, and what it would compute (a tile's
+the crates of `crates/` (never on `bindings/` nor `isard-tools`), nothing depends on it, and what it would compute (a tile's
 polygons cut, a name shaped, the tiles in view, where a style's floats lie) is in the crates of `crates/`, tested there. It keeps its
 window, its requests, its sources and Liberty's layers written by hand. Its layout is a crate's (`src/`, the unit
 tests at the end of their module): `cargo test -p isard-native`.
@@ -225,14 +226,14 @@ The engine's layers that are not built natively ([#516](https://github.com/IGNF/
 - **the page's raw WebGPU custom layers** (its own `GPUDevice`; its WGSL layers are native, `add_wgsl_layer`) and
   **the page's images** fed from a canvas (projectors, quads, panoramas);
 - **immersive sessions** (WebXR);
-- **picking's details** (`describePick`'s JavaScript value): the hit itself is native (`take_pick`), not used here.
+- **picking's details** (`describePick`'s JavaScript value): the application tells the hit itself (`take_pick`).
 
 What the application does not do that the SDK does (the SDK's code, in TypeScript, is not run natively):
 
 - only the buildings of Liberty's style are drawn as geometry (`vectors.rs`'s `BUILDINGS`), with the labels of its
   symbol layers (`LABELS`); the other style layers (roads, water, land use as geometry) and the labels' icons (no
   sprite natively) are not drawn;
-- the trees, street lamps and furniture of `vectorTiles()`, generated roofs, Bâtiments 3D, the streets' wind;
+- the generated roofs of `vectorTiles()` and Bâtiments 3D;
 
 The MVT reader is the browser's workers' too (`isard-layers::mvt`, through the vector tiles module), and
 so is the cut of the polygons. The glyph reader and the shaping of a text are the page's too
@@ -240,7 +241,7 @@ so is the cut of the polygons. The glyph reader and the shaping of a text are th
 
 ## Its tests
 
-`tests/wgpu.rs` draws the native scenes headless through `isard-wgpu` and compares them with `data/pictures/`
+`tests/wgpu.rs` draws the native scenes headless through the application's map (`NativeMap`) on wgpu and compares them with `data/pictures/`
 (`ISARD_NATIVE_UPDATE=1` writes them); `tests/metal.rs` draws the same scenes on Metal without wgpu, held to the same
 pictures; `tests/polar_caps.rs` the poles' images. The scenes are written once, in `tests/scenes/`. Without a GPU, they
 say so and pass.

@@ -220,7 +220,7 @@ impl<B: Backend> Renderer<B> {
                     let view = views.get(copy * ordinals + place).ok_or("a picking pass's views")?;
 
                     if let Some(part) = listed.resources.backend() {
-                        host.draw(pass, part, Pass::Pick, (view, copy));
+                        host.draw(pass, part, Pass::Pick, view);
                         continue;
                     }
 

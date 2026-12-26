@@ -3,8 +3,9 @@
 //! then compiled by the system's Metal device where it has one. The modules taking a page's WGSL (effects, ground and
 //! shader layers) with a page's code of the examples' kind. No GPU needed but for the last.
 
+use isard_graphic_engine::renderer::custom::SAMPLERS;
 use isard_graphic_engine::shaders::Shader;
-use isard_graphic_engine::shaders::inputs::{UniformLayout, declarations};
+use isard_graphic_engine::shaders::inputs::UniformLayout;
 use isard_rhi::metal::shaders::{Slot, translate, vertex_buffer};
 use naga::valid::{ValidationFlags, Validator};
 
@@ -123,7 +124,12 @@ fn inputs() -> String {
     ])
     .expect("a uniform layout");
 
-    declarations(&layout, "@group(2) @binding(4) var rings: texture_2d<f32>;\n", 2)
+    format!(
+        "{}@group(2) @binding(2) var rings: texture_2d<f32>;\n@group(2) @binding({}) var isard_linear: sampler;\n@group(2) @binding({}) var isard_nearest: sampler;\n",
+        layout.wgsl(2),
+        SAMPLERS.0,
+        SAMPLERS.1
+    )
 }
 
 /// Every module, those taking a page's WGSL with the page's code above
@@ -466,7 +472,36 @@ fn a_custom_material_declares_what_naga_reads_of_its_module() {
         pickable: true,
     })
     .expect("the shader layer's material");
-    let material = custom.material();
+
+    declares_what_naga_reads(custom.material());
+}
+
+/// The same of a ground layer's material, flat and in relief: the ground's own group and the layer's after it
+#[test]
+fn a_ground_material_declares_what_naga_reads_of_its_module() {
+    use isard_graphic_engine::renderer::custom::{CustomTexture, GroundMaterial, intern_ground};
+
+    for lifted in [false, true] {
+        let ground = intern_ground(GroundMaterial {
+            code: GROUND.to_owned(),
+            uniforms: vec![("cursor".to_owned(), "vec2f".to_owned())],
+            textures: vec![CustomTexture {
+                name: "rings".to_owned(),
+                format: isard_rhi::memory::ArrayFormat::Rgba8,
+                array: false,
+            }],
+            circumference: 40_075_016.686,
+            lifted,
+        })
+        .expect("the ground layer's material");
+
+        declares_what_naga_reads(ground.material());
+    }
+}
+
+/// `material`, a custom one, declares the resources naga reads of its module, each entry point reading no more than
+/// declared
+fn declares_what_naga_reads(material: isard_graphic_engine::renderer::draw::Material) {
     let declared = material.reflected();
     let read = isard_rhi::reflect::reflect(&material.shader().source()).expect("its module read");
     // Filterable as its format says, naga only where a linear sampler samples it: the same but for that
