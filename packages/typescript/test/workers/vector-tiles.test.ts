@@ -988,6 +988,31 @@ describe('downloads', () => {
     expect(requestsOf('https://t/3/3/3.pbf')).toHaveLength(0);
     expect(reported).toBe(1);
   });
+
+  test('a tile asked again as its download is aborted: the new download shared, then aborted with its last job', async () => {
+    tiles.set('https://t/9/1/3.pbf', 'hang');
+
+    const key = vectorLayer(fill);
+    const first = start(vectorWork(key, [9, 1, 3]));
+
+    await settle();
+    // Asked again before the aborted download has ended
+    send({ type: 'cancel', id: first.id });
+
+    const second = start(vectorWork(key, [9, 1, 3]));
+
+    await first.run;
+    await settle();
+
+    const third = start(vectorWork(key, [9, 1, 3]));
+
+    await settle();
+    expect(requestsOf('https://t/9/1/3.pbf').map((init) => init?.signal?.aborted)).toEqual([true, false]);
+    send({ type: 'cancel', id: second.id });
+    send({ type: 'cancel', id: third.id });
+    await Promise.all([second.run, third.run]);
+    expect(requestsOf('https://t/9/1/3.pbf').map((init) => init?.signal?.aborted)).toEqual([true, true]);
+  });
 });
 
 describe('cache', () => {
