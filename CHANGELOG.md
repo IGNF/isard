@@ -131,8 +131,28 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `getAttribute`, `getTexture`, `getUniform`, `getVisible` (shader), `Effect.values`; and the option `enabled` of
   `addEffect`. Python: `add_ground` and `add_shader_layer` are `Map`'s methods, each option a typed keyword.
 
+- Natively on Metal, a map's frame runs the steps of the page's (`isard_layers::layered_map::view::MapView`, which
+  both hosts hold), which closes these gaps: the layers bind the camera's depth (`FrameImages::scene_depth`, none
+  before); the copies of the world and the polar caps are in the scene and in the pick; the pick draws over the map's
+  whole relief (`Ground::relief_list`) within the map's clipping volume; a probe draws the layers' lists and the
+  relief's, and for a floor only the layers carrying their ground; the sight lines count in the relief loaded off the
+  view, with the viewshed's observers; a point cloud is prepared by the map's update, its nodes received and uploaded
+  by the frame's steps; the raster layers' masks are prepared before the budgets are kept; a frame is asked while a
+  probe is on its way back, and while labels fade.
+
 ### Changed
 
+- One view of a map for both hosts: `isard_layers::layered_map::view::MapView<B, H>` holds the map, the renderer, the
+  backdrop, the frame graph's targets, the depth copy, the labels' placement, the probes, the sun's shadows and the
+  swipe, and runs the frame's steps the page's engine and the native application each wrote (`take_results`,
+  `upload_next`, `show_labels`, `prepare_depth_copy`, `observed_relief`, `update`, `prepare_shadows`, `scene`,
+  `draw_pick`, `run_probe`, `frame_drawn`). A host drawing layers outside the draw lists prepares them through the
+  port `OwnLayers` (the page's own WebGPU layers; `()` natively). The page's `layer::Frame` keeps what these layers
+  read.
+- On the page, a 3D Tiles layer and a point cloud are told the memory budget the map unloads their tiles by
+  (`Map::tiles_budget`: the map's budget less the pools of its raster layers and of its relief), as natively. They
+  were told the budget less the relief's pool alone, so on a map with raster layers they asked for tiles up to a size
+  the map did not keep.
 - A layer writes its lists into the frame's scene itself: `Layer::lists(scene, layering)` (`isard_map::map::layer`)
   replaces `list` and `stages`, so no list of lists is made for each layer at each frame. The scene's lists are
   assembled once for the page's engine and the native application (`isard_layers::layered_map::frame_scene`).

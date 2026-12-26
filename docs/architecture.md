@@ -41,7 +41,7 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
   natively (`cargo test`).
 - **The engine without a GPU**: `crates/domain/layers` and `crates/domain/map`. The layers' draw lists
   (`crates/domain/layers`, on the renderer's draw lists, materials and graph:
-  `isard_graphic_engine::renderer`); the map itself (`crates/domain/map`; with what its layers share, `isard_layers::layered_map`): its camera and how it moves, its layers and their loading
+  `isard_graphic_engine::renderer`); the map itself (`crates/domain/map`; with what its layers share, `isard_layers::layered_map`, and as a renderer shows it for every host, `layered_map::view`): its camera and how it moves, its layers and their loading
   within its budgets, the frame prepared in its order, the API a host feeds it with (vector tiles, styles, labels).
   What it asks of a GPU goes through a port (`isard_rhi::memory`: buffers, images, read back) any renderer
   implements.

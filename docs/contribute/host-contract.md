@@ -106,11 +106,14 @@ does not describe yet stays the backend's at its place (`Resources::backend`).
 3. The backend runs the dispatches, walks the graph (`isard_graphic_engine::renderer::frame::walk`) and encodes each node.
 4. After the frame: the probes and the depth copy read back (`Gpu::read`), the handles released.
 
-`apps/native`'s Metal mode is this loop end to end in some 1,300 lines (`apps/native/src/app/metal.rs`): the
+`apps/native`'s Metal mode is this loop end to end in some 2,000 lines (`apps/native/src/app/metal.rs`): the
 reference for a new host. Read it from `run` (the window and its loop), then the map's `frame` (its host's ports, the
 map updated in `update_map`, what the frame reads drawn in `draw_before_frame`, the scene assembled and drawn in
-`draw_scene`) and the renderer's `frame` (the graph walked and encoded). The scene's lists are assembled once for every
-host, beside the map (`isard_layers::layered_map::frame_scene`: `listings`, `write_lists`).
+`draw_scene`) and the renderer's `frame` (the graph walked and encoded). What a host holds of a map it shows, and the
+frame's steps every host runs, are written once (`isard_layers::layered_map::view::MapView`: the results taken, the
+uploads, the labels, the map's update, the shadows, the scene's assembly, the pick, the probes); the scene's lists are
+assembled beside it (`isard_layers::layered_map::frame_scene`: `listings`, `write_lists`). A host drawing layers
+outside the draw lists prepares them through `view::OwnLayers`.
 
 ## Conventions, implicit today
 
