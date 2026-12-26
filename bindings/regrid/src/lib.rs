@@ -1,5 +1,5 @@
 //! The regrid module (`isard_regrid_bg.wasm`): a Web Mercator vector tile made from the tiles of a source in another
-//! grid (`isard_layers::vector_tiles::regrid`, the one the native threads run in the tile's task). Loaded by a basemap
+//! grid (`isard_layers::vector_tiles::regrid`, the one the native threads run in the tile's task). Loaded by a task
 //! worker beside the vector tiles module with the first such tile (`packages/typescript/src/cartography/regrid.ts`),
 //! so that a map without one never downloads or compiles the projections; the source tiles are read by the worker,
 //! through its cache of tiles. A source is read from its URL once (its grid's JSON, its levels made ready) and kept

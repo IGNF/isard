@@ -425,14 +425,14 @@ export class VectorTiles {
   /** Calls `stop` when destroyed or once `layer` is removed, whichever comes first */
   private stopWith(layer: Layer, stop: () => void): void {
     const once = { done: false };
-    const run = () => {
+    const stopOnce = () => {
       if (once.done) return;
       once.done = true;
       stop();
     };
 
-    this.cleanup.push(run);
-    layer.whenRemoved.push(run);
+    this.cleanup.push(stopOnce);
+    layer.whenRemoved.push(stopOnce);
   }
 
   /** Removes its layers from the map (those still there) and stops its workers' work */
