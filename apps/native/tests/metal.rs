@@ -3518,17 +3518,11 @@ fn depth_copy() {
             .expect("the copy's target")
     };
 
-    // A move: a frame asked for, asked again at every move once past (a glide outlasting the first); the first still
-    // frame copies the view the camera stopped on
-    assert_eq!(
-        frame_at(0.0, true),
-        Due::Later(isard_graphic_engine::renderer::depth_copy::STOPPED_MS)
-    );
-    assert_eq!(frame_at(16.0, true), Due::No);
-    assert_eq!(
-        frame_at(160.0, true),
-        Due::Later(isard_graphic_engine::renderer::depth_copy::STOPPED_MS)
-    );
+    // A move: a frame asked for, at the same time by every move until it is past, then at a later one (a glide
+    // outlasting the first); the first still frame copies the view the camera stopped on
+    assert_eq!(frame_at(0.0, true), Due::Later(150.0));
+    assert_eq!(frame_at(16.0, true), Due::Later(150.0));
+    assert_eq!(frame_at(160.0, true), Due::Later(310.0));
     assert_eq!(frame_at(320.0, false), Due::Copy);
 
     let scene = Scene {
