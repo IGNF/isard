@@ -152,8 +152,7 @@ impl Engine {
     /// `altitude_reference` `"sea"`: their altitudes above the ellipsoid, else above the relief. `built_in`: a model
     /// isard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a
     /// tree's `colors` its trunk's then its crown's (linear RGBA; not numbers: its own). A model that fails to load or decode, or a format or
-    /// a built-in model not known, leaves the layer empty. This export and `TaskHost.start`, with their
-    /// `format` as a string, leave this binding with slice 8 (the engine and the map, `docs/contribute/target.md`)
+    /// a built-in model not known, leaves the layer empty. The `format` is a string, as in `TaskHost.start`
     #[wasm_bindgen(js_name = addModels)]
     #[expect(
         clippy::needless_pass_by_value,

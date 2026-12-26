@@ -9,8 +9,7 @@ The structure **in force** is in `docs/contribute/domain.md` and `scripts/lint/t
 current code, in `crates/`, `bindings/` and the TypeScript package). The **target** structure is in
 `docs/contribute/target.md`: its crates and modules, the shared notions, the rules that go with them, each point
 Decided or Proposed (to confirm). That page is the source; reread it before placing a notion, and when this skill and
-it differ, it wins. The questions below apply to both. Where a change goes while both exist (a fix, a new feature)
-is the transition rule of `docs/contribute/target.md`.
+it differ, it wins. The questions below apply to both.
 
 ## The questions, in order
 

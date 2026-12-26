@@ -177,7 +177,7 @@ async fn pixels_by_workers(
 
 /// The options of `createImageBitmap` for an image the shaders read: straight alpha (they blend it), colors as they
 /// are, `side` × `side` (any other size resized, never half-copied into a texture's slot) or the image's own size
-/// without. Also the legacy host's, resizing a page's image to a raster's pool
+/// without. Also the engine's page images (`bindings/engine/src/cartography/page.rs`), resized to a raster's pool
 #[must_use]
 pub fn bitmap_options(dimensions: Option<(u32, u32)>) -> web_sys::ImageBitmapOptions {
     let options = web_sys::ImageBitmapOptions::new();

@@ -1,7 +1,7 @@
 //! The IFC module (`isard_ifc_bg.wasm`): IFC files (`addModels({ format: 'ifc' })`) read by
 //! `isard-layers::city::ifc` for the decoding workers, fetched with the first IFC model, so that no module every page
 //! loads carries the STEP reader. The worker opens the file (`IfcFile`), meshes it with web-ifc storey by storey (its
-//! geometry has no reader in Rust: decision D1 of slice 19), hands each storey's parts over as plain arrays and gets
+//! geometry has no reader in Rust), hands each storey's parts over as plain arrays and gets
 //! back its primitives in words (`Mesh::to_words`, as the threads hand a model over natively), so that the first
 //! storey is drawn before the others are meshed; with the first, what the layer keeps of the file in JSON (where it
 //! stands, its storeys, its elements). The file stays open in the worker until the layer goes: an element's

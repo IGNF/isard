@@ -73,18 +73,6 @@ impl Engine {
             .pan((&ground, &probes), DVec2::new(x0, y0), DVec2::new(x1, y1));
     }
 
-    /// Zooms by `delta` levels around a screen point (CSS pixels), which keeps the same ground point under it
-    #[wasm_bindgen(js_name = zoomAt)]
-    pub fn zoom_at(&mut self, delta: f64, x: f64, y: f64) {
-        let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.map_view.probe)));
-
-        self.map_view
-            .layered
-            .map
-            .nav
-            .zoom_at((&ground, &probes), delta, DVec2::new(x, y));
-    }
-
     /// Turns and tilts, in degrees: around the pivot if one is set (`setPivot`), else around the screen center
     pub fn rotate(&mut self, bearing: f64, pitch: f64) {
         self.map_view.layered.map.nav.rotate(bearing, pitch);

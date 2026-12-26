@@ -60,8 +60,8 @@ between main and the branch (after `bun run build`).
   a single implementation between Rust and TS; a widget (`ui/`) keeps only its drawing and its gestures, its logic
   (heading, scale, attributions) goes to the Rust side; a service (geocoding, routing: one request, one response) separate
   from a source displayed continuously (the Géoplateforme's WMTS tiles are a source, its geocoding a service);
-  a data format in its type's trade; a name that says its content. Until the target structure is
-  confirmed, the rules of #526 above remain the code's rules; these criteria already apply to judgment.
+  a data format in its type's trade; a name that says its content. The rules of #526 above
+  are the code's rules; these criteria apply to judgment too.
 - **Style**: the repo's (const, arrow functions, array methods, type guards rather than
   `as`).
 

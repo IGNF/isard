@@ -45,7 +45,7 @@ struct Entry {
     center: DVec3,
     /// REPLACE refinement (its children replace it), else ADD
     replace: bool,
-    /// Its contents (the first one loaded: several are one task's, slice 20.5)
+    /// Its contents (the first one loaded: several are one task's)
     contents: Vec<Content>,
     /// The world transform of its contents, and the up axis of their glTF
     transform: DMat4,

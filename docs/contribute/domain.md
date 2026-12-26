@@ -259,9 +259,8 @@ A new raster format, today: its reader in Rust, bounds-checked, in `crates/techn
 `cog.rs`, `nitf.rs`, `archive/`), exported by a module of `bindings/`; in TypeScript only what loads that module and
 asks a worker for a tile (`archives.ts`, skill `add-a-worker-message`). A raster on its own grid gives the engine
 that grid (`raster.ts`, `engineGrid`), which plans and draws its tiles as any other grid's. Its contract test and a small
-fixture in the crate's `tests/`; its section in [rasters](../layers/rasters). In the target, rasters and
-terrain in tiles go to `isard-layers::xyz` (**Decided**, [the target architecture](./target)); a new
-format added now follows [the transition rule](./target#the-transition-rule).
+fixture in the crate's `tests/`; its section in [rasters](../layers/rasters). Rasters and
+terrain in tiles are in `isard-layers::xyz` (**Decided**, [the target architecture](./target)).
 
 ### Geometry
 

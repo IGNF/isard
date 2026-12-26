@@ -1,7 +1,7 @@
 //! A 3D tile's content loaded away from the frame's thread, through the `Tasks` port. A task's input is the content's
 //! URL and how to place it (`Tiles3dTask`); its function downloads the content through the `Fetch` port, tells what it
-//! is by its bytes, and gives either the tile's children to read (a tileset or an implicit subtree: the D1 decision of
-//! slice 20, the loading of a node gives a content or its children) or the tile decoded (`content::decode`: its SPZ
+//! is by its bytes, and gives either the tile's children to read (a tileset or an implicit subtree: the loading of a node
+//! gives a content or its children) or the tile decoded (`content::decode`: its SPZ
 //! streams inflated here by `flate2`, its Draco geometry given by the host), in one buffer of words (`Loaded`).
 //!
 //! Natively, threads run `download_and_decode` (its Draco geometry decoded by `graphic-engine::formats::draco`). On the

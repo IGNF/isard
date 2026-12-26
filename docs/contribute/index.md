@@ -17,7 +17,7 @@ points are decided and which are proposed, and where a fix or a new feature goes
    the camera, labels and the rest, the files that compute, draw and expose each. **[Changing the geodesy](./geodesy)**:
    the projections and the geoid for a geodesist, their acceptance test against PROJ. **[The host contract
    (draft)](./host-contract)**: what a renderer or a host's own 3D engine implements to draw isard's scene.
-   **[The target architecture](./target)**: the crates the code is moving to, the shared notions, the transition rule.
+   **[The target architecture](./target)**: the crates, the shared notions, the rules that go with them.
 5. **[Visual tests](./visual-tests)**: how the examples are drawn and compared, reading a failure, updating a picture.
 6. **[A pull request](./pull-request)**: from a branch to `main`, the checks, the review.
 

@@ -11,8 +11,7 @@ description: The procedure for taking code from isard's old codebase into the ta
   in `crates/`.
 - **A ported notion replaces its old version at once**, in the same pull request: the TypeScript calls the module of
   `bindings/`, and the product keeps working. No crate of `crates/` depends on `bindings/` or `apps/` (lint).
-- The frame and the target's crates are in `docs/contribute/target.md`; where a fix or a new feature goes in the
-  meantime is its transition rule.
+- The frame and the target's crates are in `docs/contribute/target.md`; its transition rule is finished.
 
 The risk of a port is copying the old codebase's mixes into the new one. So a file is not ported: **notions** are
 ported, each in its place.

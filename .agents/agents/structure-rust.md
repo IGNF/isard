@@ -70,8 +70,8 @@ git diff main...HEAD --stat -- crates/ bindings/
   particles) nor anything trade-specific in the technical part (dates, lon/lat, data formats, MapLibre style); a data format
   in its type's module, not in the engine; a service (request, response) separate from a source (displayed
   continuously); the data separate from its processing; the technical part receives values and never imports the trades; a
-  name that says its content (no `utils`, `common`). Until the target structure is confirmed, the rules of #526
-  above remain the code's rules; these criteria already apply to judgment.
+  name that says its content (no `utils`, `common`). The rules of #526
+  above are the code's rules; these criteria apply to judgment too.
 
 ## Report
 

@@ -26,7 +26,7 @@ pub use slots::Slots;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// Width of the tables: 4096 is supported everywhere WebGL2 is. WGSL: `table_texel(i)` (`TABLE_WGSL`)
+/// Width of the tables: 4096 is the least width every WebGPU device must support (`maxTextureDimension2D`). WGSL: `table_texel(i)` (`TABLE_WGSL`)
 pub const TABLE_WIDTH: u32 = 4096;
 const _: () = assert!(TABLE_WIDTH == 1 << 12, "TABLE_WGSL's mask and shift");
 

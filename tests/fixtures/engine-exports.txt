@@ -55,7 +55,6 @@ Engine.labelFeatures
 Engine.lineOfSight
 Engine.linkExtrusionNetwork
 Engine.localMatrix
-Engine.maxTextureSize
 Engine.memory
 Engine.modelFeature
 Engine.modelIfc
@@ -222,7 +221,6 @@ Engine.volumesAt
 Engine.wheel
 Engine.windAt
 Engine.windFields
-Engine.zoomAt
 Engine.zoomBy
 FeatureExpressions
 FeatureExpressions.clear

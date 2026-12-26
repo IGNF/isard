@@ -3,8 +3,8 @@
 //! measures it by, `map::camera::volumes`), its file, its place in the file's octree, its chunk. Does not know how a
 //! node's bytes are fetched or decoded, nor how its points are drawn.
 //!
-//! A cloud of one file has its head for root. A cloud cut in files has them as nodes of the tree (decision D1 of slice
-//! 21), as a tileset has its external tilesets:
+//! A cloud of one file has its head for root. A cloud cut in files has them as nodes of the tree (the loading of a node gives
+//! a content or its children), as a tileset has its external tilesets:
 //! - `LiDAR HD`'s: a quadtree of Web Mercator tiles down to the cells of its index (`lidar_hd::INDEX_ZOOM`), each cell's
 //!   content the vector tile listing its files;
 //! - the page's own (`Files::Asked`): the same quadtree down to the cells of the zoom it names, each cell's content
