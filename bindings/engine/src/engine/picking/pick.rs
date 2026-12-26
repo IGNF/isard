@@ -181,19 +181,6 @@ impl Engine {
 }
 
 impl Engine {
-    /// The point of a point cloud picked (`hit`, `take_pick`'s answer): read back with the answer; none for another
-    /// (`pointCloudFeature`)
-    #[cfg(not(target_arch = "wasm32"))]
-    #[must_use]
-    pub fn point_cloud_point(&self, hit: &Hit) -> Option<isard_layers::lidar::pick::PointCloudPoint> {
-        self.picking
-            .details
-            .iter()
-            .rev()
-            .find(|(key, _)| key == hit)
-            .map(|(_, crate::layer::PickDetail::Point(point))| point.clone())
-    }
-
     /// The answer to request `id` once the GPU has delivered it (then forgotten), None while it is not there yet (or
     /// for a request given up)
     pub fn take_pick(&mut self, id: u32) -> Option<PickAnswer> {

@@ -345,16 +345,6 @@ impl Engine {
     }
 }
 
-/// The native export: decoded pixels (a photo, a video's current frame)
-#[cfg(not(target_arch = "wasm32"))]
-impl Engine {
-    /// The image an image in the scene shows, copied now from `rgba` (RGBA8, `size` pixels, rows from the top): a
-    /// photo, or a video's current frame (called again at each new one, its decoder keeping the pixels)
-    pub fn set_scene_image_frame(&mut self, id: u32, rgba: &[u8], size: (u32, u32)) {
-        self.copy_scene_image(id, isard_rhi::memory::ImageSource::Rgba(rgba), size);
-    }
-}
-
 /// The web adapter's export: a video's frames, or an image, of the page
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]

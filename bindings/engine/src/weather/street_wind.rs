@@ -62,30 +62,6 @@ impl Engine {
     }
 }
 
-/// The street wind natively: its streets, its wind far away and the threads solving its squares, given by the
-/// application
-#[cfg(not(target_arch = "wasm32"))]
-impl Engine {
-    /// A street wind layer's streets (`Streets`): its square solved again
-    pub fn set_street_wind_streets(&mut self, id: u32, streets: Streets) {
-        self.street_wind_streets(id, streets);
-    }
-
-    /// A street wind layer's wind far away, `u` m/s towards the east and `v` towards the north: its flows mixed at once
-    pub fn set_street_wind(&mut self, id: u32, [u, v]: [f64; 2]) {
-        if let Some(layer) = self.layer_mut::<StreetWindLayer>(id) {
-            layer.set_wind(u, v);
-            (self.map_view.redraw)();
-        }
-    }
-
-    /// Where the street wind layers' squares are solved from now on: threads running
-    /// `isard_layers::fields::street_wind::download_and_solve` (the application's network)
-    pub fn set_street_wind_tasks(&mut self, host: Box<dyn isard_system::Tasks>) {
-        self.map_view.layered.street_wind_tasks.set_host(host);
-    }
-}
-
 impl Engine {
     /// Street wind layer `id`'s streets, its square solved again at the next frame
     fn street_wind_streets(&mut self, id: u32, streets: Streets) {

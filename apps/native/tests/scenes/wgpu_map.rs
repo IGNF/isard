@@ -578,7 +578,7 @@ impl WgpuMap {
         let value = Json::parse(value).map_err(|e| format!("the value is not JSON (byte {})", e.at))?;
         let (vector_tiles, layers) = self.vector_tiles();
 
-        vector_tiles.set_property(layers, id, property, value).map(|()| ())
+        vector_tiles.set_property(layers, id, property, value)
     }
 }
 

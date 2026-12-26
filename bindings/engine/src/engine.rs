@@ -6,8 +6,6 @@
 
 mod frame;
 pub(crate) mod grid;
-#[cfg(not(target_arch = "wasm32"))]
-mod native;
 pub(crate) mod picking;
 pub(crate) mod scene;
 pub(crate) mod shared;
@@ -754,14 +752,4 @@ pub struct FollowAsks {
     /// When to update again though the view does not move (ms, `performance.now()`'s clock): a request waiting its
     /// turn, a retry
     pub wake: Option<f64>,
-}
-
-/// Natively, the application loads a basemap's sprite at the screen's density
-#[cfg(not(target_arch = "wasm32"))]
-impl Engine {
-    /// Device pixels per CSS pixel, as last given to `resize`
-    #[must_use]
-    pub fn pixel_ratio(&self) -> f64 {
-        self.map_view.pixel_ratio
-    }
 }

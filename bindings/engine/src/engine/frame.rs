@@ -61,10 +61,7 @@ impl ViewHost for Engine {
         )
     }
 
-    fn begin_frame(&mut self) {
-        #[cfg(not(target_arch = "wasm32"))]
-        self.take_model_files();
-    }
+    fn begin_frame(&mut self) {}
 
     fn place_things(&mut self) {
         Engine::place_things(self);

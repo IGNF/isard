@@ -417,47 +417,6 @@ impl Engine {
     }
 }
 
-/// Natively, the application gives the threads that load the model files (`isard_layers::city::models::file`)
-#[cfg(not(target_arch = "wasm32"))]
-impl Engine {
-    /// Where the model layers' files are loaded from now on: threads running `file::download_and_decode` (the
-    /// application's network), whose results each frame takes (`take_model_files`)
-    pub fn set_model_tasks(&mut self, host: Box<dyn isard_system::Tasks>) {
-        self.map_view.layered.model_files.set_host(host);
-    }
-
-    /// The model files the threads finished, each layer's images then decoded by the application's decoder (as it
-    /// answers later) and put in the GPU's memory by the frame after
-    pub(crate) fn take_model_files(&mut self) {
-        for (id, decoded) in self.map_view.layered.model_files.finished() {
-            let mut mesh = match decoded {
-                Ok(mesh) => mesh,
-                Err(e) => {
-                    self.model_failed(id, &e);
-                    continue;
-                }
-            };
-            let Some(source) = self.model_source(id) else {
-                continue;
-            };
-            let (inbox, redraw) = (source.inbox.clone(), self.map_view.redraw.clone());
-
-            let encoded = std::mem::take(&mut mesh.images);
-            let given = Box::new(move |images| {
-                inbox.borrow_mut().push(Arriving {
-                    mesh: Box::new(mesh),
-                    images,
-                    storey: None,
-                    last: true,
-                });
-                redraw();
-            });
-
-            isard_layers::city::native::decode_images(encoded, given);
-        }
-    }
-}
-
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl Engine {

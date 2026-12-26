@@ -55,8 +55,8 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
 - **A machine's side**: `apps/tools`, the native command line `isard`. Files read and written around
   `crates/domain/geodesy`: data prepared before the map by the computations the map runs
   ([data prepared before the map](./guide/prepare)).
-- **A native window's side**: `apps/native`, the application `isard-native`. The engine driven without a browser
-  through its native host's ports (below): a window and its gestures (winit), the requests and the image decoding on
+- **A native window's side**: `apps/native`, the application `isard-native`. The map drawn without a browser
+  through its native host's ports (below), one application over `MapView` on every backend: a window and its gestures (winit), the requests and the image decoding on
   threads of its own, OpenFreeMap's tiles read there by the one MVT reader (`isard_layers::mvt`) and cut by
   the same task as the page's workers run (`isard_layers::vector_tiles::task`). Drawn through wgpu or on Metal without it
   (`--backend metal`), and on iOS on Metal (`bun run native:ios`) ([its README](https://github.com/IGNF/isard/tree/main/apps/native)).

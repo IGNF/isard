@@ -142,6 +142,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- `isard-native` is one application on wgpu and on Metal: `--model`, `--nitf` and `--pixel-ratio` in the window work on
+  Metal too, `--fly` and touch gestures through wgpu. A layer that cannot be opened stops the application on both.
 - The page's engine is a binding: the crate `isard-wgpu` of `legacy/crates/renderers/wgpu` is `isard-bindings-engine`
   in `bindings/engine`, its exports to JavaScript grouped a module a trade (`cartography`, `relief`, `city`, `lidar`,
   `imagery`, `weather`, `networks`, `analysis`, `custom`, `xr`, with `camera`, `settings` and `engine`). The module
