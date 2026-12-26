@@ -41,6 +41,7 @@ import {
   type LayerEntries,
   type LayerGroup,
   type LayerKeyed,
+  type LayerQuery,
   type LayerSetting,
   type LayerWait,
   type MapLayer,
@@ -763,6 +764,14 @@ const told = (companion: string | undefined, args: string, on = 'this.host'): st
 /** What a setting keeps: its value, and those its setter takes after it */
 const keptOf = (s: LayerSetting): { name: string; type: string }[] => [{ name: s.name, type: s.type }, ...s.more];
 
+/** The doc of what a setting keeps under `name`: the setting's own for its value; for a value its setter takes after
+ * it, which value of which setter it is (a Rust parameter has no doc of its own) */
+const keptDoc = (s: LayerSetting, name: string): string => {
+  const extra = s.more.find((m) => m.name === name);
+
+  return extra ? `The \`${name}\` \`${s.setter}\` was last given (${extra.default} when left out)` : s.doc;
+};
+
 /** What a setting keeps, as given to what sends it */
 const settingValues = (s: LayerSetting): string =>
   keptOf(s)
@@ -839,7 +848,7 @@ const plainSettingMembers = (s: LayerSetting, on: string): string[] => [
   '  }',
   '',
   ...keptOf(s).flatMap(({ name, type }) => [
-    tsDoc(s.doc, '  '),
+    tsDoc(keptDoc(s, name), '  '),
     `  get${upperFirst(name)}(): ${type} {`,
     `    return this.${name};`,
     '  }',
@@ -1042,15 +1051,10 @@ const queryParams = (params: { name: string; type: string }[]): string => {
 /** The fields of a map layer's options that flatten a struct into them (a point cloud's style) */
 const flattened = (options: Declared): Field[] => (options.fields ?? []).filter((f) => f.api.flatten);
 
-/** A map layer's file: its options, its class over the map's `Layer`, its settings sent by its converters */
-const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<string, string>): string => {
-  const path = `${T}/${layer.file}`;
-  const fromHere = (module: string): string => {
-    const relativePath = relative(dirname(path), `${T}/${module}`);
-
-    return relativePath.startsWith('.') ? relativePath : `./${relativePath}`;
-  };
-  const converters = [
+/** The converters a map layer's file imports from its converters' module, each once. `sendDrape` is not one of them:
+ * it is the map's layers' own (`layers/layers.ts`) */
+const mapLayerConverters = (layer: MapLayer): string[] =>
+  [
     ...new Set([
       layer.prepare,
       ...layer.settings.flatMap((s) => [s.convert, s.args, s.wait?.ready]),
@@ -1062,39 +1066,42 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
       ...namedCreation(layer).map((c) => c.convert),
     ]),
   ].filter((c): c is string => c !== undefined && c !== 'sendDrape');
-  const fromConverters = [...(layer.base ? [layer.base] : []), ...converters];
-  const optionsInterfaces = [layer.options, ...layer.adds.map((a) => a.options)];
-  const typesUsed = [
-    ...optionsInterfaces.flatMap((o) => o.fields ?? []).map((f) => fieldType(api, f)),
+
+/** The interfaces of a map layer's options: its own, and those of its other ways to be added */
+const mapLayerOptions = (layer: MapLayer): Declared[] => [layer.options, ...layer.adds.map((a) => a.options)];
+
+/** The types a map layer's file names, as one text to search for those to import */
+const mapLayerTypesUsed = (api: Api, layer: MapLayer): string =>
+  [
+    ...mapLayerOptions(layer)
+      .flatMap((o) => o.fields ?? [])
+      .map((f) => fieldType(api, f)),
     ...layer.settings.flatMap((s) => keptOf(s).map(({ type }) => type)),
     ...layer.entries.map((e) => `${e.param.type} ${e.value}`),
     ...layer.queries.map((q) => q.returns),
     ...layer.waits.map((w) => w.returns),
     ...layer.presets.flatMap((p) => p.params.map((param) => param.type)),
   ].join(' ');
-  const creation = namedCreation(layer);
-  // `sendDrape` is the map's layers' own converter (`layers/layers.ts`), not one of the converters' module
-  const drapes = layer.settings.some((s) => s.convert === 'sendDrape');
-  const first = layer.deps[0];
 
-  if (!first) throw new Error(`api: ${layer.name} takes the map first (\`deps\`)`);
+/** A map layer's file's imports (the file at `path`) */
+const mapLayerImports = (
+  api: Api,
+  model: Model,
+  layer: MapLayer,
+  imports: Record<string, string>,
+  path: string,
+): string[] => {
+  const fromHere = (module: string): string => {
+    const relativePath = relative(dirname(path), `${T}/${module}`);
 
-  const params = [...layer.deps.map((d) => `${camel(d.name)}: ${d.type}`), `options: ${layer.options.name}`];
-  const optionNames = new Set(optionFields(api, layer.options).map((f) => camel(f.name)));
-  // A setting's value before any change: its option, else its default; a default alone where no option has its name
-  const initial = (s: LayerSetting): string => {
-    if (!optionNames.has(s.name)) return s.default ?? 'undefined';
-
-    return `options.${s.name}${s.default ? ` ?? ${s.default}` : ''}`;
+    return relativePath.startsWith('.') ? relativePath : `./${relativePath}`;
   };
+  const typesUsed = mapLayerTypesUsed(api, layer);
+  const fromConverters = [...(layer.base ? [layer.base] : []), ...mapLayerConverters(layer)];
+  const drapes = layer.settings.some((s) => s.convert === 'sendDrape');
   const fromLayers = [...(layer.base ? [] : ['Layer']), ...(drapes ? ['sendDrape'] : [])];
-  // The values of its creation: made by its base each time (`values`), or kept from its options
-  const creationOf = layer.values ? 'values' : 'this.creation';
 
-  return joined([
-    `// ${HEADER}`,
-    '/** A layer the map adds, declared in Rust: its options and its class, its settings kept and sent to the engine */',
-    '',
+  return [
     ...dependencyImports(imports, path, [layer]),
     ...(fromLayers.length ? [`import { ${fromLayers.join(', ')} } from '${fromHere('layers/layers.ts')}';`] : []),
     `import type { Placement } from '${fromHere('types.ts')}';`,
@@ -1104,26 +1111,38 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
     `import type { Engine } from '${fromHere('wasm/isard_webgpu.js')}';`,
     // The converters' module, when the layer has a base or a converter
     ...(fromConverters.length ? [`import { ${fromConverters.join(', ')} } from '${layer.converters}';`] : []),
-    '',
-    ...optionsInterfaces.flatMap((options) => [
-      tsDoc(options.doc),
-      // A flattened struct's fields are options too, each optional (a point cloud's style)
-      `export interface ${options.name} extends ${[...flattened(options).map((f) => `Partial<${f.type}>`), 'Placement'].join(', ')} {`,
-      ...(options.fields ?? [])
-        .filter((f) => !f.api.flatten)
-        .flatMap((f) => [tsDoc(f.doc, '  '), `  ${camel(f.name)}${f.api.required ? '' : '?'}: ${fieldType(api, f)};`]),
-      '}',
-      '',
-    ]),
-    ...layer.presets.flatMap((preset) => presetOf(preset, layer.options.name)),
-    tsDoc(layer.doc),
-    `export class ${layer.name} extends ${layer.base ?? 'Layer'} {`,
-    ...creationField(layer),
-    ...layer.entries.map((e) => `  private readonly ${e.name}: Map<string, ${e.value}>;`),
-    ...layer.settings.flatMap((s) =>
-      keptOf(s).flatMap(({ name, type }) => [tsDoc(s.doc, '  '), `  private ${name}: ${type};`]),
-    ),
-    '',
+  ];
+};
+
+/** An interface of a map layer's options; a flattened struct's fields are options too, each optional (a point cloud's
+ * style) */
+const mapLayerOptionsInterface = (api: Api, options: Declared): string[] => [
+  tsDoc(options.doc),
+  `export interface ${options.name} extends ${[...flattened(options).map((f) => `Partial<${f.type}>`), 'Placement'].join(', ')} {`,
+  ...(options.fields ?? [])
+    .filter((f) => !f.api.flatten)
+    .flatMap((f) => [tsDoc(f.doc, '  '), `  ${camel(f.name)}${f.api.required ? '' : '?'}: ${fieldType(api, f)};`]),
+  '}',
+  '',
+];
+
+/** A map layer's constructor: the values of its creation kept, its entries, each setting at its option or default */
+const mapLayerConstructor = (api: Api, layer: MapLayer): string[] => {
+  const first = layer.deps[0];
+
+  if (!first) throw new Error(`api: ${layer.name} takes the map first (\`deps\`)`);
+
+  const creation = namedCreation(layer);
+  const params = [...layer.deps.map((d) => `${camel(d.name)}: ${d.type}`), `options: ${layer.options.name}`];
+  const optionNames = new Set(optionFields(api, layer.options).map((f) => camel(f.name)));
+  // A setting's value before any change: its option, else its default; a default alone where no option has its name
+  const initial = (s: LayerSetting): string => {
+    if (!optionNames.has(s.name)) return s.default ?? 'undefined';
+
+    return `options.${s.name}${s.default ? ` ?? ${s.default}` : ''}`;
+  };
+
+  return [
     `  /** @internal Made and placed by \`map.${layer.method}\` */`,
     `  constructor(${params.join(', ')}) {`,
     `    super(${layer.base ? `${camel(first.name)}, options` : camel(first.name)});`,
@@ -1144,28 +1163,28 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
     ...(layer.releases ? ['    this.whenRemoved.push(this.creation.release);'] : []),
     '  }',
     '',
-    ...layer.entries.flatMap((e) =>
-      entriesMembers(
-        e,
-        `${kebab(layer.name)
-          .replace(/-layer$/, '')
-          .replaceAll('-', ' ')} layer`,
-      ),
-    ),
-    ...layer.settings.flatMap((setting) => settingMembers(setting, 'this')),
-    ...layer.calls.flatMap(callMembers),
-    ...layer.waits.flatMap(waitMembers),
-    ...layer.queries.flatMap((q) => {
-      const answer = `this.map.engine.${q.engine}(${['this.id', ...q.params.map((p) => p.name)].join(', ')})`;
+  ];
+};
 
-      return [
-        tsDoc(q.doc, '  '),
-        `  ${q.name}(${queryParams(q.params)}): ${q.returns} {`,
-        `    return this.id < 0 ? undefined : ${q.convert ? `${q.convert}(${answer})` : answer};`,
-        '  }',
-        '',
-      ];
-    }),
+/** A map layer's query: what the engine answers for the layer, undefined while the engine does not have it */
+const queryMembers = (q: LayerQuery): string[] => {
+  const answer = `this.map.engine.${q.engine}(${['this.id', ...q.params.map((p) => p.name)].join(', ')})`;
+
+  return [
+    tsDoc(q.doc, '  '),
+    `  ${q.name}(${queryParams(q.params)}): ${q.returns} {`,
+    `    return this.id < 0 ? undefined : ${q.convert ? `${q.convert}(${answer})` : answer};`,
+    '  }',
+    '',
+  ];
+};
+
+/** A map layer added to an engine (`create`), and what it sends again once every layer is there (`relink`) */
+const mapLayerCreation = (layer: MapLayer): string[] => {
+  // The values of its creation: made by its base each time (`values`), or kept from its options
+  const creationOf = layer.values ? 'values' : 'this.creation';
+
+  return [
     '  /** @internal Added to the engine with the values of its creation, then its settings */',
     '  protected create(engine: Engine): number {',
     ...(layer.values ? [`    const values = this.${layer.values}();`] : []),
@@ -1189,9 +1208,43 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
           '  }',
         ]
       : []),
+  ];
+};
+
+/** A map layer's file: its options, its class over the map's `Layer`, its settings sent by its converters */
+const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<string, string>): string =>
+  joined([
+    `// ${HEADER}`,
+    '/** A layer the map adds, declared in Rust: its options and its class, its settings kept and sent to the engine */',
+    '',
+    ...mapLayerImports(api, model, layer, imports, `${T}/${layer.file}`),
+    '',
+    ...mapLayerOptions(layer).flatMap((options) => mapLayerOptionsInterface(api, options)),
+    ...layer.presets.flatMap((preset) => presetOf(preset, layer.options.name)),
+    tsDoc(layer.doc),
+    `export class ${layer.name} extends ${layer.base ?? 'Layer'} {`,
+    ...creationField(layer),
+    ...layer.entries.map((e) => `  private readonly ${e.name}: Map<string, ${e.value}>;`),
+    ...layer.settings.flatMap((s) =>
+      keptOf(s).flatMap(({ name, type }) => [tsDoc(keptDoc(s, name), '  '), `  private ${name}: ${type};`]),
+    ),
+    '',
+    ...mapLayerConstructor(api, layer),
+    ...layer.entries.flatMap((e) =>
+      entriesMembers(
+        e,
+        `${kebab(layer.name)
+          .replace(/-layer$/, '')
+          .replaceAll('-', ' ')} layer`,
+      ),
+    ),
+    ...layer.settings.flatMap((setting) => settingMembers(setting, 'this')),
+    ...layer.calls.flatMap(callMembers),
+    ...layer.waits.flatMap(waitMembers),
+    ...layer.queries.flatMap(queryMembers),
+    ...mapLayerCreation(layer),
     '}',
   ]);
-};
 
 /** GeoMap's methods adding the map layers, their credits (`credits`) shown while they are on the map */
 const addMapLayers = (layers: MapLayer[]): string[] =>
@@ -1307,7 +1360,7 @@ const addSceneObjects = (objects: SceneObject[]): string[] =>
   objects.flatMap(({ name, doc, method, options }) => [
     tsDoc(doc, '  '),
     `  ${method}(options: ${options.name}): ${name} {`,
-    `    return this.enter(new ${name}(this.scene, options));`,
+    `    return this.addToScene(new ${name}(this.scene, options));`,
     '  }',
     '',
   ]);
@@ -1413,7 +1466,8 @@ const keptType = (m: MapMethod): string => {
 const keptArgs = (m: MapMethod, value: string): string => (m.args ? `...${m.args}(${value})` : value);
 
 /** A map method whose value the map keeps (`kept`): given to the engine, which may refuse it (nothing kept then),
- * kept for a new engine (`sendKept`), then told to the map's own method (`companion`); its getter (`getter`) */
+ * kept for a new engine (`sendKept`) as a copy (what the caller does with its object later is not the map's), then
+ * told to the map's own method (`companion`); its getter (`getter`) */
 const keptMethod = (m: MapMethod, kept: string): string[] => {
   const [value] = m.params;
 
@@ -1423,7 +1477,7 @@ const keptMethod = (m: MapMethod, kept: string): string[] => {
     tsDoc(m.doc, '  '),
     `  ${m.name}(${value.name}: ${value.type}): void {`,
     `    this.engine.${m.call}(${keptArgs(m, value.name)});`,
-    `    this.kept.${kept} = ${value.name};`,
+    `    this.kept.${kept} = keptCopy(${value.name});`,
     ...(m.companion ? [`    this.${m.companion}(${value.name});`] : []),
     '  }',
     '',
@@ -1545,6 +1599,7 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
       model.mapMethods.filter((m) => m.on === 'function').map((m) => `import { ${m.call} } from './${m.from}';`),
     ),
     ...new Set(model.mapMethods.filter((m) => m.kept && m.args).map((m) => `import { ${m.args} } from './${m.from}';`)),
+    ...(model.mapMethods.some((m) => m.kept) ? ["import { keptCopy } from './map/kept.ts';"] : []),
     // The classes the functions' results name, from wasm-facade.toml's [imports]
     ...returnedImports(model, imports),
     ...dependencyImports(imports, MAP, layers),
@@ -1579,7 +1634,7 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
           '  /** @internal What the scene objects it makes ask of it */',
           '  protected abstract readonly scene: SceneHost;',
           '  /** @internal A scene object given to the engine, and to each new one */',
-          '  protected abstract enter<T extends InScene>(item: T): T;',
+          '  protected abstract addToScene<T extends InScene>(item: T): T;',
         ]
       : []),
     ...sent,

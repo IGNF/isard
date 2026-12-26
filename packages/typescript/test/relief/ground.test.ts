@@ -1,22 +1,23 @@
-/** A ground layer's uniforms: their WGSL type read from how many numbers they hold, or given with their value */
+/** A ground layer's place as the engine takes it: its box and its anchor in Mercator, from 0 to 1, y towards the south */
 import { describe, expect, test } from 'bun:test';
-import { numbersOf, typeOf } from '../../src/relief/ground.ts';
+import { groundCreation, mercatorBox } from '../../src/relief/ground.ts';
 
-describe("a uniform's type and numbers", () => {
-  test('a number is an f32, 2 to 4 numbers a vector, 9 and 16 a matrix', () => {
-    expect(typeOf(0.5)).toBe('f32');
-    expect(numbersOf(0.5)).toEqual(Float64Array.of(0.5));
-    expect(typeOf([1, 2, 3])).toBe('vec3f');
-    expect(numbersOf([1, 2, 3])).toEqual(Float64Array.of(1, 2, 3));
-    expect(typeOf(new Array(16).fill(0))).toBe('mat4x4f');
+describe("a ground layer's place", () => {
+  test('a box starts at its north-west corner: the north is the smallest y', () => {
+    const [minX, minY, maxX, maxY] = mercatorBox([-90, 0, 90, 66.51326044311186]);
+
+    expect(minX).toBeCloseTo(0.25, 12);
+    expect(minY).toBeCloseTo(0.25, 12);
+    expect(maxX).toBeCloseTo(0.75, 12);
+    expect(maxY).toBeCloseTo(0.5, 12);
   });
 
-  test('a type given is kept, with its value as numbers', () => {
-    expect(typeOf({ type: 'u32', value: 3 })).toBe('u32');
-    expect(numbersOf({ type: 'vec2i', value: [1, -1] })).toEqual(Float64Array.of(1, -1));
-  });
+  test('its anchor in Mercator, its uniforms by their types', () => {
+    const made = groundCreation({ code: 'wgsl', anchor: [0, 0], uniforms: { level: 2 } });
 
-  test('numbers whose type cannot be told are refused', () => {
-    expect(() => typeOf([1, 2, 3, 4, 5])).toThrow('a ground uniform of 5 numbers needs its type');
+    expect(made.code).toBe('wgsl');
+    expect(made.anchorX).toBeCloseTo(0.5, 12);
+    expect(made.anchorY).toBeCloseTo(0.5, 12);
+    expect(Object.values(made)).toContainEqual(['level']);
   });
 });

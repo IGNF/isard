@@ -1,6 +1,7 @@
 /**
- * The engine a map runs, made asynchronously (its device asked for), and the workers decoding its 3D Tiles, started
- * with the first one.
+ * The engine a map runs, made asynchronously (its device asked for), and the two pools of workers its tasks run on:
+ * the decoding tasks' (3D Tiles, point clouds, models), started with the first engine, and the tiles' tasks' (vector
+ * tiles, placed things, the tiles of files), started with the first of them.
  */
 
 import { cogTile } from '../cartography/archives.ts';
@@ -48,7 +49,8 @@ const ENGINE_TASKS = ['tiles3d', 'pointCloud', 'grids', 'streetWind', ...MODEL_T
  * arrives), its failure said (`taskFailed`). A task the engine cancelled or forgot (its layer removed, or the engine
  * freed: a device lost, the map destroyed) hands nothing back, and what a worker kept for it goes; the next engine
  * asks again. A model's file goes with what the page gave for it (`givenWith`); `modelRequests` follows each model
- * layer's task while its model is kept
+ * layer's task while its model is kept. The engine's `urgent` is not read: none of these tasks' downloads takes a
+ * priority
  */
 const taskHost = (pool: TaskPool, engine: Engine, modelRequests: Map<number, number>): TaskHost => {
   // The pool's request of each task the engine follows: running, or ended with something kept for it
@@ -72,7 +74,7 @@ const taskHost = (pool: TaskPool, engine: Engine, modelRequests: Map<number, num
       // The state is a view of the engine's memory: copied to be kept and posted
       if (task) pool.broadcast(task, version, state.slice());
     },
-    start: (name, id, view, affinity, _urgent) => {
+    start: (name, id, view, affinity) => {
       const task = named(name);
 
       if (!task) return console.error(`isard: the engine started a task the page does not know: ${name}`);
@@ -86,7 +88,8 @@ const taskHost = (pool: TaskPool, engine: Engine, modelRequests: Map<number, num
         model ? { task: model, input, ...(given ? { given } : {}) } : { task, input },
         {
           result: (answer) => {
-            // The vector tiles' and the placed things' tasks have hosts of their own (`VectorTiles`)
+            // A result without words is none of the engine's tasks'; a vector tile's has words but its own way to
+            // the engine (`VectorTiles`), named here for the type alone
             if (requests.get(key) !== request || !('words' in answer) || answer.task === 'vectors') return;
             if (!answer.more && !answer.kept) requests.delete(key);
             engine.taskArrived(
@@ -140,8 +143,8 @@ export class MapEngines {
   /**
    * The pool the tasks of the map's tiles run on: the vector layers' tiles, the placed things, the tiles of COGs and
    * of NITF images. A second pool of the one worker script, beside the decoding tasks' (3D Tiles, point clouds,
-   * models), so that a vector tile never waits behind a long decoding; the two become one only once measured no slower
-   * (decision D1 of slice 27). At least one worker: these tasks never run in the page. `workers`: another count than
+   * models), so that a vector tile never waits behind a long decoding: one pool for both would have to be measured no
+   * slower first. At least one worker: these tasks never run in the page. `workers`: another count than
    * the map's gives a pool of its own (`own`: stopped by who asked for it)
    */
   tileTasks(workers?: number): { pool: TaskPool; own: boolean } {

@@ -1,157 +1,39 @@
-# The former base's crates
+# What is left of the former base
 
-These are the crates isard ships today, moved here from `crates/` on 2026-11-26 while the target architecture is built
-in [`crates/`](../../crates/README.md). They are frozen: fixes only, no new notion; a notion moves to `crates/` when it
-is ported, and nothing in `crates/` depends on them (`scripts/lint/dependency-rule.ts`). What follows describes them as
-they are. `geodesy` already belongs to the target and stays in `crates/`.
+These two crates are the former base's last, moved here from `crates/` on 2026-11-26 while the target architecture is
+built in [`crates/`](../../crates/README.md). They are frozen: fixes only, no new notion; what they still hold moves to
+`crates/` when it is ported, and nothing in `crates/` depends on them (`scripts/lint/dependency-rule.ts`).
 
-isard's core is a Rust workspace (`Cargo.toml` at the root) compiled to WebAssembly. The TypeScript package
-(`packages/typescript`) loads the modules it builds and drives them; the [architecture](../../docs/architecture.md) shows how
-the two sides work together. The same domain computations also run natively, before the map, in a command line
-([`apps/tools`](../../apps/tools/), outside `legacy/`).
-
-**Crates follow the layers, folders follow the trades.** Cargo enforces dependencies only between crates, so the
-boundaries that must hold for years are crate boundaries: the pure computation (`core`), the layers without a GPU (the target's `crates/domain/layers`: their state and draw lists),
-the map without a GPU (`engine`: its camera's moves, its layers and their loading within budgets, its host behind ports),
-the renderer on wgpu (`renderers/wgpu`: the only one here that knows the GPU, drawing the scene's lists). Within a crate, each trade has a folder named as it
-is in the engine and in the SDK (`core/src/cartography/`, `core/src/city/`…). A trade gets a crate of its own only
-when it is loaded apart, for performance (`lidar`, `weather`, `tiles3d`: a WebAssembly module fetched only by the maps
-that use it), or owned by another team and kept self-contained (`geodesy`). The trades, the base and the rules:
-[where the domain code lives](../../docs/contribute/domain.md).
+| Crate | Package | What it does | Browser |
+| --- | --- | --- | --- |
+| [`renderers/wgpu`](renderers/wgpu/) | `isard-wgpu` | the engine exported to JavaScript, on wgpu (WebGPU): the frame encoded, the layers' page API, picking; built into `isard_webgpu_bg.wasm`, which every map loads | yes |
+| [`engine`](engine/) | `isard-engine` | the map without a GPU, which both renderers drive: its layers and the steps of its frame, the calls a host hands the layers' data through | through wgpu |
 
 ```mermaid
 flowchart TB
-  subgraph base["The map: every page loads it"]
-    engine["<b>renderers/wgpu</b><br/>the renderer: WebGPU"]
-    map["<b>engine</b><br/>the map without a GPU:<br/>camera moves, layers, budgets, host ports"]
-    core["<b>core</b><br/>the base: camera, views, tiles in view,<br/>raster pool, draw list, geometry, styles<br/>the trades: cartography, relief, city,<br/>analysis, imagery"]
-  end
-  geodesy["<b>geodesy</b><br/>ellipsoids, geoid, projections,<br/>convergence, ECEF and ENU"]
-  subgraph addons["Loaded apart: a module each, decoded in workers, with its first layer"]
-    tiles3d["<b>tiles3d</b><br/>3D Tiles: tree, traversal, decoding"]
-    lidar["<b>lidar</b><br/>COPC, EPT, Potree: octree, traversal, LAZ"]
-    weather["<b>weather</b><br/>GRIB2 and NetCDF → grids,<br/>the flow layers' particles"]
-  end
-  engine --> map
-  map --> core
-  engine --> core
-  engine --> weather
-  engine --> tiles3d
-  engine --> lidar
-  tiles3d --> core
-  tiles3d --> lidar
-  lidar --> core
-  weather --> core
-  core --> geodesy
+  wgpu["<b>renderers/wgpu</b><br/>the renderer: WebGPU, exported to JavaScript"]
+  engine["<b>engine</b><br/>the map without a GPU: its layers, its frame's steps"]
+  native["<b>apps/native</b><br/>the map in a window, on wgpu or Metal"]
+  target["<b>crates/</b><br/>domain: geodesy, map, layers, analysis, services, widgets<br/>technique: graphic-engine, data<br/>systems: rhi, system"]
+  native --> wgpu
+  native --> engine
+  wgpu --> engine
+  wgpu --> target
+  engine --> target
+  native --> target
 ```
 
-| Crate                                   | Package             | In one line                                                                                                                                                                                                                                                                           | Browser            |
-| --------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| [`geodesy`](../../crates/domain/geodesy/)                   | `isard-geodesy`     | the domain computations: the bodies' ellipsoids, ECEF and east-north-up frames, the French geoid, the built-in projections forward and inverse with their convergence and scale factor, attitudes turned to true north; the SDK's built-in CRSs through its module (`bindings/geodesy`) | no                 |
-| [`renderers/wgpu`](renderers/wgpu/)     | `isard-wgpu`        | the engine exported to JavaScript, on wgpu (WebGPU): the ground, the layers, the passes, picking                                                                                                                                                                                      | yes                |
-| [`engine`](engine/)                     | `isard-engine`      | the map without a GPU, which every renderer drives: its camera and how it moves, its layers and their loading within the GPU's and the cache's budgets, the frame prepared in its order; a raster source's requests through its host (`isard_layers::xyz::host`)                 | through wgpu       |
-
-`geodesy` depends on nothing of the others; the others on it for the domain; `weather`, `tiles3d` and `lidar` on
-`core`; `engine` on them; `renderers/wgpu` on `engine`. Nothing
-depends on a renderer but the native application (`apps/native`, outside `legacy/crates/`: an application, not
-a layer), which opens the map in a window. Three classes, checked by `bun run lint` (`scripts/lint/dependency-rule.ts`):
-
-- **pure**: `geodesy`, `core`, `tiles3d`, `lidar`, `weather`: no GPU, no browser, no I/O (but behind the
-  features building their WebAssembly module), tested natively;
-- **without a GPU**: `engine`, generic over the host of its raster sources (`isard_layers::xyz::host::RasterHost`: the
-  browser's in `renderers/wgpu`, the native one `isard_layers::xyz::native`);
-- **the renderer**: `renderers/wgpu`. Metal's is the graphic engine's (`renderer::frame::nodes`), without wgpu, so that
-  what it draws proves the scene needs nothing of it. Their GPU memory, pipelines and devices are the target's `isard-rhi` backends
-  (`crates/systems/rhi`), their materials, draw lists and WGSL `isard-graphic-engine`'s; what stays here walks a
-  frame's graph on wgpu.
-
-## The base and the crates loaded apart
-
-The map itself is `core` (where things are and what the GPU gets from them) and `engine` (the layers and the
-map, without a GPU), and `renderers/wgpu`, which draws them. Every page loads them, as `isard_webgpu_bg.wasm`.
-
-The three others each read a family of formats, and are loaded apart: their decoding runs in the workers, from a
-module of its own (the next section), loaded with the first layer that needs it. A map without 3D Tiles, point
-clouds or grids never downloads them.
-
-What the engine keeps of them, and what they would need to stand on their own:
-
-| Crate     | In the engine                                                                                                                                                                                                                                | On its own                                                                                                                                                                                                   |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `weather` | the flow layers' particles (`flow`); the workers read the grids, and the page hands them to the engine as any field                                                                                                                          | its readers depend on no other crate; a pure Rust GRIB2 (CCSDS packing included) and classic NetCDF reader, but for `street` (the wind through a city's streets, isard's own); `flow` on `core` (the camera) |
-| `tiles3d` | the tree and its traversal (on the main thread), the glTF decoder of the models layer (`addModel`) and of the tiles decoded without workers; the engine meets 3D Tiles in its 3D Tiles layer, the models layer and the draping over 3D tiles | depends on `core` (the camera, the tiles' loading state) and `lidar` (pnts)                                                                                                                                  |
-| `lidar`   | the octree traversal (on the main thread)                                                                                                                                                                                                    | depends on `core` (the camera, the tiles' loading state)                                                                                                                                                     |
-
-The loading state of the tiles of a tree and the GPU memory budget the layers share are in `core`'s base (`loading`),
-not in a crate loaded apart: the engine's frame and its vector layers use them too. `tiles3d` and `lidar` linked
-into the engine, with its 3D Tiles and point cloud layers and their shaders, weigh about a fifth of the WebGPU module
-(measured on 2026-11-18, some 530 KB of 2.65 MB of code and data before `wasm-opt`): a build of the engine without
-them is possible behind cargo features, but none is shipped, since the npm package carries one engine.
-
-All crates are `publish = false`: none is a library with a stable API yet. `weather`'s readers are the nearest to one.
-
-## The modules
-
-`bun run build` (`scripts/build/build.ts`) compiles the crates to ten WebAssembly modules. Each module is loaded only when
-it is needed, by the page or by its workers:
-
-```mermaid
-flowchart LR
-  subgraph page["The page (main thread)"]
-    webgpu["isard_webgpu_bg.wasm<br/><i>renderers/wgpu</i>"]
-  end
-  subgraph decoding["Decoding workers"]
-    t3d["isard_tiles3d_bg.wasm<br/><i>tiles3d + module</i>"]
-    sog["isard_sog_bg.wasm<br/><i>tiles3d + module + sog</i>"]
-    draco["isard_draco_bg.wasm<br/><i>bindings/draco</i>"]
-    ktx2["isard_ktx2_bg.wasm<br/><i>bindings/ktx2</i>"]
-    collada["isard_collada_bg.wasm<br/><i>bindings/collada</i>"]
-    pts["isard_points_bg.wasm<br/><i>lidar + module</i>"]
-  end
-  subgraph basemap["Basemap workers"]
-    tessm["isard_vector_tiles_bg.wasm<br/><i>core + module</i>"]
-    gridm["isard_grid_bg.wasm<br/><i>weather + module</i>"]
-  end
-  geo["isard_geodesy_bg.wasm<br/><i>geodesy + module, in the package</i>"]
-```
-
-| Module                  | Built from                         | Loaded                                                                                                           |
-| ----------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `isard_webgpu_bg.wasm`  | `renderers/wgpu`                   | by every map                                                                                                     |
-| `isard_points_bg.wasm`  | `lidar` with `module`              | by the decoding workers, with the first point cloud                                                              |
-| `isard_potree_bg.wasm`  | `lidar` with `module` and `brotli` | by the decoding workers, with the first BROTLI Potree node                                                       |
-| `isard_tiles3d_bg.wasm` | `tiles3d` with `module`            | by the decoding workers, with the first tile of a 3D Tiles layer or a model                                      |
-| `isard_sog_bg.wasm`     | `tiles3d` with `module` and `sog`  | by the decoding workers, with the first SOG file of splats (`addSplats`): the 3D Tiles module and a WebP decoder |
-| `isard_draco_bg.wasm`   | `bindings/draco` (target)          | by the decoding workers, with the first tile of Draco geometry                                                   |
-| `isard_ktx2_bg.wasm`    | `bindings/ktx2` (target)           | by the decoding workers, with the first KTX2 image                                                               |
-| `isard_collada_bg.wasm` | `bindings/collada` (target)        | by the decoding workers, with the first COLLADA model (`addModels({ format: 'collada' })`)                       |
-| `isard_geodesy_bg.wasm` | `geodesy` with `module`            | embedded in the package, compiled the first time a CRS needs it                                                  |
-| `isard_vector_tiles_bg.wasm`    | `core` + `module`                  | by the workers, with the first vector tile drawn as geometry                                             |
-| `isard_grid_bg.wasm`    | `weather` with `module`            | by the workers, with the first file `map.readGrids` reads or the first `streetWind`                      |
-
-Each module's gzipped size has a budget in `scripts/build/size.ts`, and the build fails when a module goes over its budget.
-The modules keep their names when their crate is renamed (`isard_points`, `isard_grid`): they name what the page
-loads, not where it is built from.
-
-## Where to start
-
-| I want to…                                        | Look in                                                                                                                                                                                                                                                                            |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| draw a new layer over the ground                  | its state and draw lists in the target's `crates/domain/layers/src/<trade>/`, as `feature_layers/circles.rs` or `city/volumes.rs`), its material described in `graphic-engine/src/renderer/material.rs` and its WGSL in `graphic-engine/src/shaders/`, both renderers drawing it from them; its page API in `renderers/wgpu/src/render/layers/` (the `#[wasm_bindgen]` methods); its pure geometry in `core` (as `isard_graphic_engine::scene::shapes` for fills, `isard_graphic_engine::scene::pieces` for lines) |
-| change a projection, the geoid, the convergence   | `../../crates/domain/geodesy/src/projection/`, `../../crates/domain/geodesy/src/geoid.rs`; checked against PROJ by `tests/fixtures/crs.json` (`cargo run -p isard-tools -- proj-check`)                                                                                                                                    |
-| change the camera, a flat view, the tiles in view | `../../crates/domain/map/src/camera.rs`, `camera/plane.rs`, `camera/tiles.rs`, `core/src/view/tiles.rs`                                                                                                                                                                                               |
-| work on one trade                                 | its folder in `core/src/<trade>/`, its layer in `renderers/wgpu/src/render/layers/`, its folder in the SDK: [the trades](../../docs/contribute/domain.md)                                                                                                                             |
-| read a new 3D Tiles format or extension           | `crates/domain/layers/src/city/tiles3d/` (the content, the tileset and its tree)                                                                                                                                                                                                             |
-| move work off the main thread                     | write it in `core` (or `lidar`), call it from the engine and from a module behind a `module` feature, as `core` does for the vector tiles                                                                                                                                          |
-| read a new file format from the network           | its crate, bounds-checked, and a [fuzz target](../../fuzz/README.md)                                                                                                                                                                                                                  |
+The rest is in `crates/`: what each layer holds and draws ([`isard-layers`](../../crates/domain/layers/)), the camera
+([`isard-map`](../../crates/domain/map/)), the materials and their WGSL
+([`isard-graphic-engine`](../../crates/technique/graphic-engine/)). The WebAssembly modules loaded apart, by the page or
+by its workers, are the crates of [`bindings/`](../../bindings/README.md). Where to start for a given change:
+[`crates/README.md`](../../crates/README.md); how the page and the engine work together:
+[the architecture](../../docs/architecture.md).
 
 ## Rules the crates follow
 
-- What needs neither the GPU nor the browser goes into `geodesy`, `core`, `tiles3d`, `lidar` or `weather`, without
-  I/O: tested natively, fast to iterate on (`scripts/lint/dependency-rule.ts`). A domain computation (geodesy,
-  projections, orientation) goes into `geodesy`, where the map and the command line share it. In `core`, what every
-  trade uses goes into the base, what one trade uses into its folder; a trade folder uses only the trades it declares,
-  never in a cycle (`scripts/lint/trades.ts`).
+- `engine` depends on no GPU, `renderers/wgpu` is the only crate here that does; nothing depends on it but the native
+  application (`apps/native`). What needs neither the GPU nor the browser goes into `crates/`.
 - Every crate in Cargo's layout (`scripts/lint/crate-layout.ts`): `src/` the code, each module's unit tests inline at the end
   of its file (`scripts/lint/inline-tests.ts`), so that a trade's folder holds its tests; `tests/` the tests through the
   public API, those reading the repository's shared fixtures among them; `benches/`; `data/` the crate's own data and
@@ -175,7 +57,7 @@ loads, not where it is built from.
 ```sh
 cargo test                                   # every crate, natively
 cargo test -p isard-layers                   # one crate
-cargo bench -p isard-layers --bench shapes    # benchmarks: a network's pieces, fills (see also its other benches)
+cargo bench -p isard-graphic-engine --bench shapes   # benchmarks: a network's pieces, fills (each crate has its own)
 cargo clippy --all-targets -- -D warnings    # as the CI runs it (bun run lint runs the wasm targets too)
 cargo clippy -p isard-wgpu --target wasm32-unknown-unknown -- -D warnings   # the engine
 bun run build                                # the modules, their bindings, the package

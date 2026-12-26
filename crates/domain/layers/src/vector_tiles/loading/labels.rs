@@ -2,7 +2,7 @@
 //! the symbol layer the application named; the labels of a tile not drawn at the map's zoom asked alone of a labels
 //! task. The steps `VectorTileLoading` runs for them.
 
-use super::{ArrivedTile, VectorTileLoading};
+use super::{ArrivedLabels, ArrivedTile, VectorTileLoading};
 use crate::labels::layer::{SymbolLayer, TiledLabels};
 use crate::labels::tile::{TileLabels, in_atlases};
 use crate::maplibre_style::sprites::Sprites;
@@ -136,7 +136,7 @@ impl VectorTileLoading {
 
         self.show_labels_of(id, labels);
         if replaced {
-            self.forget_tiles(layers, id, true);
+            self.cut_again(layers, id);
         }
     }
 
@@ -153,13 +153,13 @@ impl VectorTileLoading {
         entry.tiles.set_zooms(labels);
     }
 
-    /// The labels labels task `task` of vector tile layer `id` brought in `tile`, placed in the atlases of `images` and
-    /// kept as labels come alone; dropped when the task is no longer awaited
-    pub(super) fn labels_alone_arrived(
+    /// The labels labels task `task` of vector tile layer `id` brought, placed in the atlases of `images` and kept as
+    /// labels come alone; dropped when the task is no longer awaited
+    pub(super) fn place_labels_alone(
         &mut self,
         id: u32,
         task: u32,
-        tile: &ArrivedTile,
+        alone: &ArrivedLabels,
         images: &mut LabelImages<'_>,
     ) {
         let Some(kept) = self.labels.get_mut(&id) else {
@@ -169,29 +169,33 @@ impl VectorTileLoading {
             return;
         };
 
-        if let Some((source, labels)) = placed_labels(&kept.sprites, tile, images) {
-            kept.tiles.insert_alone(key, source, labels);
+        if let Ok(read) = Packed::read(&alone.packed) {
+            let labels = placed_labels(&kept.sprites, &read, images);
+
+            kept.tiles.insert_alone(key, source_key(alone.source_tile), labels);
         }
     }
 
     /// The labels of `tile`, tile `node` of vector tile layer `id`, if the layer has some, their glyphs and icons placed
-    /// in the atlases of `images`: the tile's key, then its source tile's and its labels, None come without them
-    /// (`Packed::labels_later`: a labels task of the tile brings them). None for a tile restyled (its labels kept)
-    pub(super) fn arrived_labels<T: Layer>(
+    /// in the atlases of `images`
+    pub(super) fn place_tile_labels<T: Layer>(
         &self,
         layers: &Layers<T>,
         (id, node): (u32, u32),
         tile: &ArrivedTile,
         images: &mut LabelImages<'_>,
-    ) -> Option<(u64, Option<(u64, TileLabels)>)> {
+    ) -> Option<PlacedLabels> {
         let kept = self.labels.get(&id)?;
         let key = layers.scene_layer::<VectorLayer>(id)?.streaming.tree().key(node);
 
-        if Packed::read(&tile.packed).ok()?.labels_later {
-            return Some((key, None));
-        }
+        let read = Packed::read(&tile.packed).ok()?;
+        let labels = (!read.labels_later).then(|| placed_labels(&kept.sprites, &read, images));
 
-        Some((key, Some(placed_labels(&kept.sprites, tile, images)?)))
+        Some(PlacedLabels {
+            tile: key,
+            source_tile: source_key(tile.source_tile),
+            labels,
+        })
     }
 
     /// The frame's step for the vector tiles' labels, before its draw: each vector tile layer with labels gives its
@@ -263,11 +267,34 @@ impl VectorTileLoading {
     }
 }
 
-/// The labels `tile` carries, their glyphs and icons placed in the atlases of `images` (its icons the sprite images
-/// named after `prefix`), with the key of its source tile; None for a tile restyled
-fn placed_labels(prefix: &str, tile: &ArrivedTile, images: &mut LabelImages<'_>) -> Option<(u64, TileLabels)> {
-    let read = Packed::read(&tile.packed).ok().filter(|read| !read.restyled)?;
-    let [sz, sx, sy] = tile.source.0;
+/// A tile's labels placed in the atlases, kept once the tile is on the GPU (`keep_in`)
+pub(super) struct PlacedLabels {
+    /// The tile's key
+    tile: u64,
+    /// The key of the source tile it was cut from
+    source_tile: u64,
+    /// None: the tile came without them, a labels task of it brings them (`Packed::labels_later`)
+    labels: Option<TileLabels>,
+}
+
+impl PlacedLabels {
+    /// Keeps them among a layer's `tiles`
+    pub(super) fn keep_in(self, tiles: &mut TiledLabels) {
+        match self.labels {
+            Some(labels) => tiles.insert(self.tile, self.source_tile, labels),
+            None => tiles.cut_without_labels(self.tile),
+        }
+    }
+}
+
+/// The key of a source tile (level, column, row)
+fn source_key([z, x, y]: [u32; 3]) -> u64 {
+    tile_key(u8::try_from(z).unwrap_or(u8::MAX), x, y)
+}
+
+/// The labels the packed tile `read` carries, their glyphs and icons placed in the atlases of `images` (its icons the
+/// sprite images named after `prefix`)
+fn placed_labels(prefix: &str, read: &Packed<'_>, images: &mut LabelImages<'_>) -> TileLabels {
     let mut labels = read.labels();
     // Its icons cut from their sprites' sheets into the icon atlas, those not there yet
     let icon_places = images
@@ -283,5 +310,5 @@ fn placed_labels(prefix: &str, tile: &ArrivedTile, images: &mut LabelImages<'_>)
     // Placed: their glyphs' bitmaps are the atlas's now
     labels.bitmaps = Vec::new();
 
-    Some((tile_key(u8::try_from(sz).unwrap_or(u8::MAX), sx, sy), labels))
+    labels
 }

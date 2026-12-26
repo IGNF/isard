@@ -1186,6 +1186,7 @@ name = "isard-map"
 version = "2.38.1"
 dependencies = [
  "bytemuck",
+ "criterion",
  "glam",
  "isard-geodesy",
  "isard-graphic-engine",

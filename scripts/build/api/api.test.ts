@@ -566,7 +566,7 @@ describe("a class of the page's own WGSL", () => {
 
     expect(veil).toContain('this.#id = engine.addVeil(this.options.code, this.options.order ?? 0);');
     expect(veil).toContain('this.#engine?.removeVeil(this.#id);');
-    expect(file('map.api.ts')).toContain('return this.enter(new Veil(this.scene, options));');
+    expect(file('map.api.ts')).toContain('return this.addToScene(new Veil(this.scene, options));');
     expect(file('react/components.api.tsx')).toContain('}, [map, code, order]);');
     expect(file('react/components.api.tsx')).toContain('added?.setShown(shown);');
   });

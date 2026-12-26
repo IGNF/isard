@@ -310,7 +310,7 @@ export const BUDGETS = {
   //       tiles, the placed things' task in one call; 263.2 KB measured)                                  +16.4
   'isard_vector_tiles_bg.wasm': 276.4,
   /** The archives module (bindings/archives: the tiles of PMTiles archives, MBTiles files and GeoPackages read in
-   * place by `isard-layers::xyz::archive`, a COG's head and tiles by `xyz::cog`), loaded by the page or a basemap
+   * place by `isard-layers::xyz::archive`, a COG's head and tiles by `xyz::cog`), loaded by the page or a task
    * worker with the first of them */
   // 97.3 set with the module: 92.6 KB measured (the PMTiles directories, `graphic-engine`'s SQLite reader, gzip
   //      through `flate2`, the `Fetch` port's range requests, wasm-bindgen's futures and the allocator, twiggy)

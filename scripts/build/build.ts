@@ -325,6 +325,10 @@ const bundle = async (entries: string[], outdir: string, options: { split?: bool
   });
 };
 
+/** The modules of the package only the workers' bundles import (under `dist`, without their extension): tsc emits
+ * them one by one with the rest, and nothing the page loads imports them */
+const WORKER_ONLY_MODULES = ['decoding/task-runner', 'decoding/vector-tiles-module', 'decoding/compiled-by-layer'];
+
 /** The package: its modules as they are (an application's bundler keeps what it uses), the engine's bindings, the
  * workers bundled (loaded by URL, they must stand alone) and the engine next to them */
 const buildPackage = async (): Promise<void> => {
@@ -346,7 +350,7 @@ const buildPackage = async (): Promise<void> => {
   await bundle([], `${pkg}/dist`, { empty: false });
 
   // The workers' tasks, each in its trade's `worker/` folder
-  ['cartography/worker', 'city/worker'].forEach((folder) => {
+  ['cartography/worker', 'city/worker', 'lidar/worker', 'weather/worker'].forEach((folder) => {
     const workerModules = join(dist, folder);
 
     if (!existsSync(workerModules)) return;
@@ -356,6 +360,10 @@ const buildPackage = async (): Promise<void> => {
       .forEach((name) => {
         rmSync(join(workerModules, name));
       });
+  });
+  // And what only they import: the bundles carry it, no module of the page does
+  WORKER_ONLY_MODULES.flatMap((module) => [`${module}.js`, `${module}.js.map`]).forEach((file) => {
+    rmSync(join(dist, file), { force: true });
   });
 };
 

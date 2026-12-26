@@ -1,7 +1,8 @@
 /** The vector tiles module of a task worker (`isard_vector_tiles_bg.wasm`, `bindings/vector-tiles`): its loading, once,
  * with the page's request rules and the worker's share of source tiles, and its instance made again after a trap. It
  * downloads the vector tiles, keeps them for the tasks of the same tile, and runs the vector layers' tasks
- * (`cartography/worker/vectors.ts`) and the placed things' (`city/worker/placed.ts`) */
+ * (`cartography/worker/vectors.ts`) and the placed things' (`city/worker/placed.ts`), whose compiled styles
+ * `compiled-by-layer.ts` keeps */
 
 import { requestRules, sendRules } from '../util/requests.ts';
 import initVectorTiles, {
@@ -20,21 +21,8 @@ export type ReadTile = (url: string, priority: Priority, signal: AbortSignal) =>
  * module was made by, gone after the trap) */
 export const vectorTilesModule: { trapped: boolean; instance: number } = { trapped: false, instance: 0 };
 
-/** A promise rejected at the module's next trap, for the calls that race it, and its rejection. Not reported itself:
- * each call that races it fails with it, and its task reports that */
-const watchTrap = () => {
-  let reject: (error: Error) => void = () => undefined;
-  const promise = new Promise<never>((_, rejected) => {
-    reject = rejected;
-  });
-
-  promise.catch(() => undefined);
-
-  return { promise, reject };
-};
-
-/** Rejected at the module's next trap: its former instance never ends the calls it was running */
-let nextTrap = watchTrap();
+/** How to fail each call of the module in flight (`withModule`): at a trap its former instance never ends them */
+const callsInFlight = new Set<(error: Error) => void>();
 
 /** Where the module takes the page's request rules, for its downloads */
 const rulesTaker = { setRequestHeaders, setUrlCheck };
@@ -84,8 +72,13 @@ export const recoverFromTrap = (error: unknown): boolean => {
   __wbg_reset_state();
   sendRules(rulesTaker, requestRules());
   setKeptBytes(keptBytes());
-  nextTrap.reject(new Error('isard: the vector tiles module trapped meanwhile'));
-  nextTrap = watchTrap();
+
+  const failed = [...callsInFlight];
+
+  callsInFlight.clear();
+  failed.forEach((fail) => {
+    fail(new Error('isard: the vector tiles module trapped meanwhile'));
+  });
 
   return true;
 };
@@ -94,15 +87,14 @@ export const recoverFromTrap = (error: unknown): boolean => {
 const FORMER_INSTANCE = 'Cannot invoke closure from previous WASM instance';
 
 // The promises the module awaited when it trapped (its downloads' answers, its pauses) settle later and call back its
-// former instance, which wasm-bindgen refuses: dropped here, their calls already failed (`withModule`). A trap inside
-// such a callback (in a download's continuation, after the call returned) is recovered from here
+// former instance, which wasm-bindgen refuses: dropped here, their calls already failed (`withModule`). A trap after
+// the call returned (in a download's continuation: cutting the tile) is not recovered from here: an exception nobody
+// catches (wasm-bindgen resumes a Rust future in a microtask of its own), the page stops this worker (`TaskPool`)
 if (typeof addEventListener === 'function') {
   addEventListener('unhandledrejection', (event) => {
     const reason: unknown = Reflect.get(event, 'reason');
 
-    if (recoverFromTrap(reason) || (reason instanceof Error && reason.message === FORMER_INSTANCE)) {
-      event.preventDefault();
-    }
+    if (reason instanceof Error && reason.message === FORMER_INSTANCE) event.preventDefault();
   });
 }
 
@@ -110,11 +102,21 @@ if (typeof addEventListener === 'function') {
  * meanwhile (its instance made again, its former one never ending what it was running) */
 export const withModule = async <T>(what: string, call: () => T | Promise<T>): Promise<T> => {
   await loadVectorTilesModule();
+
+  let fail: (error: Error) => void = () => undefined;
+
   try {
-    return await Promise.race([call(), nextTrap.promise]);
+    return await new Promise<T>((resolve, reject) => {
+      fail = reject;
+      callsInFlight.add(fail);
+      // A call that throws at once rejects the promise too (a promise's executor)
+      Promise.resolve(call()).then(resolve, reject);
+    });
   } catch (error) {
     if (recoverFromTrap(error)) throw new Error(`isard: the vector tiles module trapped ${what}`, { cause: error });
 
     throw error;
+  } finally {
+    callsInFlight.delete(fail);
   }
 };

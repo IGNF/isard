@@ -1,7 +1,7 @@
 //! isard's engine without a GPU: what `isard-wgpu` and the native app's Metal mode drive, being emptied step by step
-//! (#538). What is left: the map's layers and its frame's steps (`map`), how a host holds the map's layers (`layer`: the contract is
-//! `isard_map::map::layer::Layer`, the budgets `isard_graphic_engine::streaming::budgets`), the vector tiles streamed
-//! over the tree of their source (`vector_tiles`).
+//! (#538). What is left: the map's layers and its frame's steps (`map`), a renderer's layer as the map holds it
+//! (`layer`), the calls a host hands the layers' data through (`api`), and the areas where 3D Tiles hide the vector
+//! tiles' buildings (`vector_masks`).
 
 pub mod api;
 pub mod layer;

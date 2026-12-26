@@ -1,7 +1,7 @@
 //! The second renderer's proof (#529): the scenes of `isard-wgpu`'s native tests `blocks_alone` (a grid of blocks and
 //! a translucent tower), `vector_blocks_alone` (a vector style's tiles: a fill, solid blocks with their windows, a
 //! translucent tower), no ground, no sun, and `raster_alone` (the ground: a raster layer over Web Mercator's plane, its
-//! tiles in a pool written as the host's images are copied in), made by the scene (`isard-scene`) into Metal's memory,
+//! tiles in a pool written as the host's images are copied in), made by the layers (`isard-layers`) into Metal's memory,
 //! prepared from the same camera, drawn on Metal from their draw lists, and compared with the pictures wgpu drew
 //! of them (`data/pictures/`) as the visual tests compare theirs. Without Metal (not an Apple system,
 //! no device), a test says so and passes.
@@ -3446,7 +3446,7 @@ fn custom_layer() {
 }
 
 /// `isard-wgpu`'s `custom_layer_inputs`: a custom layer reading a uniform and a texture sampled nearest, Metal's slots
-/// for the core's declarations (`isard_nearest` its own sampler)
+/// for the graphic engine's declarations (`isard_nearest` its own sampler)
 #[test]
 fn custom_layer_inputs() {
     let Some(renderer) = Renderer::new() else {

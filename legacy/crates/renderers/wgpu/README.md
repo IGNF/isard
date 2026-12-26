@@ -36,7 +36,7 @@ flowchart TB
     the native one (`native`, with `Engine::headless`); `js.rs` the JavaScript values the web adapter returns. The
     exports taking or returning JavaScript values are in `#[cfg(target_arch = "wasm32")]` blocks, the others plain
     methods natively.
-  - `render/shaders.rs`: every WGSL module made there alone, from the core's sources (`isard_graphic_engine::shaders`,
+  - `render/shaders.rs`: every WGSL module made there alone, from the graphic engine's sources (`isard_graphic_engine::shaders`,
     one source for every renderer), validated by naga in its tests as WebGPU takes them.
   - `engine.rs` and `engine/`: the engine, the camera, the settings, the frame loop, the sun's shadows (`scene`), the
     GPU timings; grouped by role: `picking` (`pick`, `surface`), `analysis` (`viewshed`, `sights`, `clip`), `media`
@@ -160,7 +160,7 @@ flowchart TB
   rewriting this crate alone. One frame encodes every layer together on one device (shared shadows, picking, the
   order of the passes), so it is not cut into crates by trade; its `render/layers/*` already follow the trades, and
   will be grouped under their names once the draw lists cover them (#501).
-- **What it uses.** Every pure crate: `isard-core`, `isard-geodesy`, and
+- **What it uses.** The pure crates: `isard-geodesy`, `isard-map`, `isard-graphic-engine`, `isard-analysis` and
   `isard-layers` (natively with their decoders: Draco, KTX2, LAZ, Brotli). No pure crate depends on it (`scripts/lint/dependency-rule.ts`).
 - **Cargo's layout.** `src/`: the code, its WGSL beside it, each module's unit tests inline at its end.
   Its frames drawn natively, headless, are compared with their pictures by the native application's tests

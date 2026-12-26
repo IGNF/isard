@@ -70,7 +70,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   private readonly tasks: TaskHost = {
     broadcast: (_task, version, style) => {
       // `style` is a view of the engine's memory: posted as is, the whole memory would be copied to each worker
-      this.context.share('vectors', this.key, version, style.slice());
+      this.context.broadcastLayerState('vectors', this.key, version, style.slice());
     },
     start: (_task, id, input, source, urgent) => {
       // A task of the same id replaces the one in flight (a tile restyled again); the input is a view of the engine's
@@ -89,7 +89,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
 
     this.context = context;
     this.vector = vector;
-    this.key = context.shareKey('vectors');
+    this.key = context.newLayerKey('vectors');
     this.buildings =
       options.buildings3d &&
       context.map.addTiles3d({ ...options.buildings3d, ...(options.before && { before: options.before }) });
@@ -253,7 +253,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
       const covered = await this.coveredOver(source);
 
       const result = await this.context
-        .run(
+        .runTileTask(
           {
             task: 'vectors',
             key: this.key,

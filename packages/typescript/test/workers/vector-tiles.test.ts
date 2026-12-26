@@ -16,10 +16,10 @@ import { setServicesUrl } from '../../src/services/module.ts';
 import type { StyleLayer } from '../../src/style/style.ts';
 import type { RoofMode } from '../../src/types.api.ts';
 import initVectorTiles, { VectorTileTaskStyle } from '../../src/wasm/isard_vector_tiles.js';
-import { bytes, command, string, uint, varint, zigzag } from '../data/mvt-writer.ts';
 import { setGlobals } from '../shared/fakes.ts';
 import { unpacked } from '../shared/packed-tile.ts';
 import { type TaskFlags, taskInput } from '../shared/vector-tile-task.ts';
+import { bytes, command, string, uint, varint, zigzag } from './mvt-writer.ts';
 
 /** The prepared tile a task answered, read back into its arrays, with its patterns */
 const tileOf = (answer: TaskReply) => {
@@ -987,6 +987,43 @@ describe('downloads', () => {
     expect(answer).toMatchObject(PREPARED);
     expect(requestsOf('https://t/3/3/3.pbf')).toHaveLength(0);
     expect(reported).toBe(1);
+  });
+
+  test('a tile asked again as its download is aborted: the new download shared, then aborted with its last job', async () => {
+    tiles.set('https://t/9/1/3.pbf', 'hang');
+
+    const key = vectorLayer(fill);
+    const aborted = () => requestsOf('https://t/9/1/3.pbf').map((init) => init?.signal?.aborted);
+    // Whole turns of the event loop, which a task takes before it downloads
+    const turns = async () => {
+      for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    // The first download, once aborted, ends when the test says: a browser's ends a while after
+    const firstDownload = Promise.withResolvers<Response>();
+
+    server.mockImplementationOnce(() => firstDownload.promise);
+
+    const first = start(vectorWork(key, [9, 1, 3]));
+
+    await turns();
+    send({ type: 'cancel', id: first.id });
+    await turns();
+    expect(aborted()).toEqual([true]);
+
+    const second = start(vectorWork(key, [9, 1, 3]));
+
+    await turns();
+    firstDownload.reject(new DOMException('aborted', 'AbortError'));
+    await turns();
+
+    const third = start(vectorWork(key, [9, 1, 3]));
+
+    await turns();
+    expect(aborted()).toEqual([true, false]);
+    send({ type: 'cancel', id: second.id });
+    send({ type: 'cancel', id: third.id });
+    await Promise.all([first.run, second.run, third.run]);
+    expect(aborted()).toEqual([true, true]);
   });
 });
 

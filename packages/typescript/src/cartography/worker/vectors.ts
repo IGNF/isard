@@ -5,56 +5,41 @@
  * file keeps each layer's style, compiled by the module, and reads for the module the tiles it does not download
  * itself: those of a file and of a source in another grid, from the modules loaded for them */
 
+import { CompiledByLayer } from '../../decoding/compiled-by-layer.ts';
 import type { Answer, Running } from '../../decoding/task-modules.ts';
 import type { Priority, TaskAsked } from '../../decoding/tasks.ts';
-import { type ReadTile, vectorTilesModule, withModule } from '../../decoding/vector-tiles-module.ts';
+import { type ReadTile, withModule } from '../../decoding/vector-tiles-module.ts';
 import { Lru } from '../../util/lru.ts';
 import { downloadTile, runVectorTileTask, VectorTileTaskStyle } from '../../wasm/isard_vector_tiles.js';
 import { tileBytes as archivedTileBytes } from '../archives.ts';
 import { isRegriddedTile, regriddedTile } from '../regrid.ts';
 
-/** The style a vector layer's engine broadcast, by the layer's key: its bytes and version, and compiled by the module
- * for the instance it belongs to (made again after a trap) */
-const styles = new Map<
-  number,
-  { version: number; bytes: Uint8Array; compiled?: { value: VectorTileTaskStyle; instance: number } }
->();
-
 /** Operators of the styles' expressions the module does not know, already reported */
 const unsupported = new Set<string>();
+
+/** The style each vector layer's engine broadcast (its bytes and version), compiled by the module; an operator the
+ * module does not know reported once */
+const styles = new CompiledByLayer(
+  'vector tile style',
+  ({ version, bytes }: { version: number; bytes: Uint8Array }) => {
+    const style = new VectorTileTaskStyle(version, bytes);
+
+    style
+      .unsupported()
+      .filter((op) => !unsupported.has(op))
+      .forEach((op) => {
+        unsupported.add(op);
+        console.warn(`isard: the style expression "${op}" is not supported`);
+      });
+
+    return style;
+  },
+);
 
 /** The style of the layer of key `key`, version `version`, from now on (in place of the one before); null: the layer
  * is gone, its style freed */
 export const setVectorStyle = (key: number | undefined, version: number, bytes: Uint8Array | null): void => {
-  if (key === undefined) return;
-
-  const compiled = styles.get(key)?.compiled;
-
-  if (compiled?.instance === vectorTilesModule.instance) compiled.value.free();
-  if (bytes) styles.set(key, { version, bytes });
-  else styles.delete(key);
-};
-
-/** The style of key `key` compiled by the module: once, and again after a trap of the module; an operator it does not
- * know reported once */
-const compiledStyle = (key: number): VectorTileTaskStyle => {
-  const style = styles.get(key);
-
-  if (!style) throw new Error(`isard: no vector tile style ${key}`);
-  if (style.compiled?.instance === vectorTilesModule.instance) return style.compiled.value;
-
-  const value = new VectorTileTaskStyle(style.version, style.bytes);
-
-  value
-    .unsupported()
-    .filter((op) => !unsupported.has(op))
-    .forEach((op) => {
-      unsupported.add(op);
-      console.warn(`isard: the style expression "${op}" is not supported`);
-    });
-  style.compiled = { value, instance: vectorTilesModule.instance };
-
-  return value;
+  if (key !== undefined) styles.set(key, bytes ? { version, bytes } : undefined);
 };
 
 /** Source tiles kept for the tiles made of them: a Mercator tile is made of 16 at most (`isard-layers`'
@@ -96,7 +81,7 @@ export const runVectors = async (
 ): Promise<Answer> => {
   const { key, input, covered = new Float64Array(), priority } = asked;
   const tile = await withModule('on a vector tile', () =>
-    runVectorTileTask(compiledStyle(key), input, covered, priority, signal, otherTile),
+    runVectorTileTask(styles.get(key), input, covered, priority, signal, otherTile),
   );
   const words = tile.packed() as BigUint64Array<ArrayBuffer>;
   const attached = tile.patterns();

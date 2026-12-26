@@ -15,28 +15,46 @@
  *   `keyed = "<group>"` taking `(key, name, value)`: each key's values kept by group, its getter, the engine call
  *   sending the value as JSON text), the method of its companions each change calls (`companion`), and its companions:
  *   the host `companions` names, written by hand in TypeScript
- * - map layer: a class with `map_layer` (the models), a layer the map adds (`method`) that is not a feature layer: its
- *   file (`file`), what its constructor takes first (`deps`), its options, the engine call adding it from its options
- *   marked `option` (`engine_add`; one with `convert = "<converter>"` passed as that converter makes it: a point
- *   cloud's CRS as the page's function) or from what the converter `creation` makes of them once (a model's `blob:`
- *   URL, let go by its `release` once the layer is removed where the class says `release`), its options extending a flattened struct's (`flatten`: a
- *   point cloud's style, each of its fields an option, which its presets name too), its settings (as a layer's: `relink` sends one again once the
- *   layers of a new engine are all there; `merge`: the setter takes some of its fields, the others kept; `companion`: a
- *   method of the layer's base called with the new value; `check`: one called with it first, throwing on a value refused; `send`: the base's method sending it, with what the layer
- *   knows besides; `args`: the function making the engine call's values of the one kept; `created`: the parameters of
- *   `engine_add` it gives, so that its creation sends it no second time; `fields`: the options its value is the object
- *   of, `vertices` and `instances`; a value more after its first, kept beside it: `setAnchor(anchor, altitude)`), its
- *   entries (a method `entries = "<option>"` taking a name and a value: the option's dictionary, each entry kept by its
- *   name, sent by `convert`; `declared`: only the names the option gave), its changes nothing keeps (a method
- *   `call = "<converter>"`: a texture's region), its queries (a method `query = "<engine call>"` whose answer the function `convert` reads, or
- *   returned as it is), its waits (a method `wait = "<engine call>"`, asynchronous: the engine asked again until the
- *   converter `ready` reads its answer as a value, past a timeout rejected; with `setting`, once the value is sent: a
- *   3D Tiles layer's box refined), the map's other methods adding it from other options (a method `adds`, its
- *   `options` made the class's by the converter `convert`: `addSplats`) and the module of its converters; a
- *   hand-written class of that module it extends (`base`, the raster layer's), whose method `values` makes the values
- *   of its creation each time it is created, its option of credits (`credits`), the types its options name from the
- *   SDK's modules (`types`), and how Python adds it (`python = "description"`: by its description, as `map.add` would,
- *   its id returned; else by the map's method, its handle returned)
+ * - map layer: a class with `map_layer` (the models), a layer the map adds (`method`) that is not a feature layer.
+ *   On the class:
+ *   - `file`: its file
+ *   - `deps`: what its constructor takes first
+ *   - `engine_add`: the engine call adding it, from its options marked `option` (one with `convert = "<converter>"`
+ *     passed as that converter makes it: a point cloud's CRS as the page's function)
+ *   - `creation`: the converter making `engine_add`'s values of its options once, instead (a model's `blob:` URL)
+ *   - `release`: what `creation` made is let go by its `release` once the layer is removed
+ *   - `converters`: the module of its converters
+ *   - `base`: a hand-written class of that module it extends (the raster layer's)
+ *   - `values`: the base's method making the values of its creation each time it is created
+ *   - `credits`: its option of credits
+ *   - `types`: the types its options name from the SDK's modules
+ *   - `python = "description"`: Python adds it by its description, as `map.add` would, its id returned; else by the
+ *     map's method, its handle returned
+ *
+ *   On a field of its options:
+ *   - `flatten`: a struct's fields are options too, each optional, which its presets name too (a point cloud's style)
+ *
+ *   On a method:
+ *   - `setting = "<name>"`: a setting, as a layer's (the value kept, its getter, sent by `engine` or `convert`)
+ *   - `relink` (a setting): sent again once the layers of a new engine are all there
+ *   - `merge` (a setting): the setter takes some of its fields, the others kept
+ *   - `companion` (a setting): a method of the layer's base called with the new value
+ *   - `check` (a setting): a method of the base called with the value first, throwing on a value refused
+ *   - `send` (a setting): the base's method sending it, with what the layer knows besides
+ *   - `args` (a setting): the function making the engine call's values of the one kept
+ *   - `created` (a setting): the parameters of `engine_add` it gives, so that its creation sends it no second time
+ *   - `fields` (a setting): the options its value is the object of, `vertices` and `instances`
+ *   - `default` (a parameter after a setting's value): a value more, kept beside it: `setAnchor(anchor, altitude)`
+ *   - `entries = "<option>"`: a method taking a name and a value changes the option's dictionary, each entry kept by
+ *     its name, sent by `convert`
+ *   - `declared` (entries): only the names the option gave
+ *   - `call = "<converter>"`: a change nothing keeps (a texture's region)
+ *   - `query = "<engine call>"`: a query, its answer read by the function `convert`, or returned as it is
+ *   - `wait = "<engine call>"`: an asynchronous method, the engine asked again until the converter `ready` reads its
+ *     answer as a value, past a timeout rejected; with `setting`, once the value is sent (a 3D Tiles layer's box
+ *     refined)
+ *   - `adds`: another method of the map adding it from other options, its `options` made the class's by the
+ *     converter `convert` (`addSplats`)
  * - scene object: a class with `scene_object` (the effects), what the map draws that is not a layer: its engine calls
  *   (`engine_add` with its options in the call's order, at their `default` when left out; `engine_remove`), its settings
  *   (read as properties: `effect.enabled`), given again to a new engine, and its React component (`component`): made

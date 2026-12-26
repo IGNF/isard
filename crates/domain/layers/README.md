@@ -12,7 +12,7 @@ cargo test -p isard-layers      # the unit tests, the MVT reader against @mapbox
 cargo test -p isard-layers --features tiles3d   # without the features `instanced` and `draco`, as the web engine builds it;
                                                 # + tests/tiles3d_tileset.rs: real tilesets read against their
                                                 # characterization (tests/fixtures/tileset-read.json); tests/tiles3d_selection.rs:
-                                                # what the streaming selects against the former traversal
+                                                # what the streaming selects against the selection recorded
                                                 # (tests/fixtures/tiles3d-selection.json)
 cargo test -p isard-layers --all-features       # + tests/tiles3d_contents.rs: the 3D Tiles contents against their
                                                 # characterization (tests/fixtures/tiles3d-contents.json)
@@ -27,6 +27,7 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 | `vector_tiles::cut` | a tile's styled features cut to the tile in Mercator: polygons ring by ring with their roofs, lines simplified, circles, backgrounds; past the source's deepest level from its tile there (overzoom, `vector_tiles::source`) |
 | `vector_tiles::mesh` | a cut tile made ready for the GPU: fills triangulated sublayer by sublayer, lines in pieces, buildings extruded (`city::extrusion`) |
 | `vector_tiles::source` | the source's tiles as the quadtree `graphic-engine::streaming` traverses (`VectorTileSource`: four children a tile down to the deepest level, content from the source's first level, a level's error its size over 724 pixels; a tile's key, level, column and row, those of `isard_map::ground::pyramid`), `source_tile` (the source tile a tile is cut from), and a tile past the source's deepest level cut from its tile there (overzoom) |
+| `vector_tiles::source_tiles` | the source tiles a worker keeps for its tasks, by URL, and what several tasks read of them (`SourceTile`, `SourceTiles`: the least recently read let go past the worker's share) |
 | `vector_tiles::pick` | a picked feature of a vector tile read alone from its source tile's MVT bytes, kept once per source tile on the engine's side (as MapLibre does): its properties, its style layer and source layer; no copy of the properties kept per tile |
 | `vector_tiles::prepare` | the task that prepares a tile for the engine in one call (read, styled, cut, made ready for the GPU): the workers' and the native application's |
 | `vector_tiles::layer` | a layer's style as the application changed it, and what each change asks of its tiles (rules, styles, a new cut), and its tasks (`VectorTileTasks`: the `Tasks` host where its tiles are prepared, the style's versions, the tiles asked and restyled) |
@@ -83,9 +84,9 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 | `city::tiles3d::content` | a 3D tile's content read into the meshes, points and splats the engine uploads: b3dm, pnts and glb always, i3dm and cmpt with `instanced`, SOG files with `sog`, Draco geometry with `draco`; positions in ECEF as f32 around an anchor, every size and offset checked (a malformed tile is an error, never a panic); the glTF itself is read by `isard-graphic-engine::formats::gltf`, SOG by `formats::sog` |
 | `city::tiles3d::metadata` | the properties of a tile's features (`EXT_mesh_features`, `EXT_structural_metadata`, a b3dm's batch table), as `isard_data::features::PropertyValue` |
 | `coordinate_grids` | the MGRS grid (`mgrs`) and a projected CRS's grid (`crs`): a view's lines and labels, made with `isard-geodesy`'s projections and squares; the SDK's `addMgrsGrid` and `addCrsGrid` through the geodesy module (`bindings/geodesy`), checked against `tests/fixtures/coordinate-grids.json` |
-
-The other modules of the target (`labels`, the rest of `lidar` (its tasks, slice 21.4, and its layer, slice 21.5), `fields`, the rest of `imagery` (its drawing, slice 24.2, and its layers, slice 24.3), `backdrop`, the rest of `feature_layers` (their drawing), the rest of `relief` (its source and loading, the ground's API),
-the rest of `xyz` (the raster layer), the rest of `city`) come here as they are ported: see [the target architecture](../../../docs/contribute/target.md).
+| `labels::placing` | the symbol layers of a map placed together each frame, the top layer first: a label shows only where none placed before it is; over several frames while the camera moves, in full once it stops |
+| `fields::step` (feature `fields`) | the flow layers stepped each frame, whatever draws them: a street wind's square following the view, then the particles of every flow layer that plays |
+| `custom` | a layer an application draws with its own WGSL (`addShaderLayer`): placed at an anchor, its vertices in metres east, north and up there, drawn by `isard_graphic_engine::renderer::custom`; its public API in `custom::api` |
 
 ## Features
 
@@ -186,7 +187,7 @@ by `tests/maplibre_style.rs`. `tests/fixtures/vector-tile-styles.json` holds the
 TypeScript evaluation gave the features of recorded tiles: `tests/vector_tile_styles.rs` checks that the Rust one
 gives them again. `tests/fixtures/vector-tile-geometry.json` holds what the former TypeScript cut and the tessellation
 gave the engine for recorded tiles (each array's length, a hash of its bytes, its sum), at their level and past it:
-`tests/vector_tile_geometry.rs` and the SDK's `packages/typescript/test/decoding/vector-tile-geometry.test.ts` check
+`tests/vector_tile_geometry.rs` and the SDK's `packages/typescript/test/cartography/vector-tile-geometry.test.ts` check
 that the task gives them again, bit for bit but for one difference they state (the roofs' metres from
 `isard-geodesy`).
 

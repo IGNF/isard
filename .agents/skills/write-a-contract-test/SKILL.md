@@ -17,7 +17,7 @@ what allows changing implementation (TS to Rust, one algorithm for another) with
 
 A second one, for a format: MVT decoding against `@mapbox/vector-tile`. `tests/fixtures/mvt.json` is made by
 `scripts/test/mvt-fixture.ts` and read by `crates/domain/layers/tests/mvt.rs`; when the cases are too big to write
-out (a city's tile), it holds summaries and fingerprints (`packages/typescript/test/data/mvt-fingerprint.ts`). It was run on the former TypeScript
+out (a city's tile), it holds summaries and fingerprints (`scripts/test/mvt-fingerprint.ts`). It was run on the former TypeScript
 reader before the Rust one replaced it.
 
 ## The steps

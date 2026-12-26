@@ -1,7 +1,7 @@
 //! Materials an application describes at run time (a shader layer's: its own WGSL, its vertices' attributes, how it is
-//! drawn), drawn by any backend as the core's own (`Material::Custom`). A description is interned once (`intern`): the
-//! backends ask its shader, its vertices and its steps as they ask a core material's, through its id. Descriptions
-//! alike share one id, so that a layer made again with the same shader makes no new pipeline.
+//! drawn), drawn by any backend as isard's own (`Material::Custom`). A description is interned once (`intern`): the
+//! backends ask its shader, its vertices and its steps as they ask one of isard's materials, through its id.
+//! Descriptions alike share one id, so that a layer made again with the same shader makes no new pipeline.
 //!
 //! What a layer drawing one holds and lists is `draws`'.
 //!
@@ -261,7 +261,7 @@ pub(crate) fn get(id: CustomId) -> &'static Interned {
 }
 
 impl CustomTopology {
-    /// The core's topology of these primitives
+    /// The topology of these primitives
     const fn topology(self) -> Topology {
         match self {
             Self::Triangles => Topology::Triangles,

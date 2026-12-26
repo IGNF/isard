@@ -3,7 +3,7 @@
 //! drawn into the scene's depth too: it casts the sun's shadows and hides the labels behind it. A custom layer draws
 //! with the page's own `GPUDevice`; this one hands the engine the shader and the buffers instead.
 //!
-//! The layer is the scene's (`isard_layers::custom::CustomLayer`), its material the core's (`isard_graphic_engine::renderer::custom`),
+//! The layer is `isard_layers::custom::CustomLayer`, its material `isard_graphic_engine::renderer::custom`'s,
 //! as a native host's: the same WGSL drawn by any backend. This module is its page's API.
 //!
 //! The page's WGSL defines `@vertex fn vertex(v: Vertex) -> …` and `@fragment fn fragment(…) -> @location(0) vec4f`.

@@ -186,7 +186,7 @@ Public data, no key:
 
 It is a host, not a layer ([rule 2](../../docs/contribute/domain.md#2-the-crates-follow-the-layers)): it depends on
 `isard-map` and `isard-wgpu` (never on `isard-tools`), nothing depends on it, and what it would compute (a tile's
-polygons cut, a name shaped, the tiles in view, where a style's floats lie) is the core's, tested there. It keeps its
+polygons cut, a name shaped, the tiles in view, where a style's floats lie) is in the crates of `crates/`, tested there. It keeps its
 window, its requests, its sources and Liberty's layers written by hand. Its layout is a crate's (`src/`, the unit
 tests at the end of their module): `cargo test -p isard-native`.
 
@@ -235,9 +235,8 @@ What the application does not do that the SDK does (the SDK's code, in TypeScrip
 - the trees, street lamps and furniture of `vectorTiles()`, generated roofs, Bâtiments 3D, the streets' wind;
 
 The MVT reader is the browser's workers' too (`isard-layers::vector_tiles::mvt`, through the vector tiles module), and
-so is the cut of the polygons. The glyph reader and the shaping of a text are Rust versions of the SDK's
-(`cartography/glyphs.ts`), in the core: the browser's workers still run the TypeScript ones, until the labels' slice
-of the target ports them.
+so is the cut of the polygons. The glyph reader and the shaping of a text are the page's too
+(`isard-layers::labels`).
 
 ## Its tests
 

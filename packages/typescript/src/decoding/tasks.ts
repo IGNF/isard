@@ -1,5 +1,5 @@
 /**
- * The one protocol between the page and its task workers (`workers/tasks.worker.ts`), MapLibre's form: a task is
+ * The one protocol between the page and its task workers (`workers/decoder.worker.ts`), MapLibre's form: a task is
  * started by its name and its input bytes, cancelled, forgotten; a state the tasks of one name share is broadcast; a
  * task answers with its words (8-byte words, as the `Tasks` port of `isard-system` hands them natively) or an error.
  * The worker loads the wasm module of a task's name with the first task of that name. Nothing is posted outside these
@@ -21,10 +21,12 @@ export type Priority = 'high' | 'low' | 'auto';
 const KEPT_MB = 192;
 /** The least a worker keeps (megabytes): a few tiles of a city, those its tasks share as they come */
 const LEAST_KEPT_MB = 16;
+/** The same in bytes: what a worker keeps until its pool tells it its share */
+export const LEAST_KEPT_BYTES = LEAST_KEPT_MB << 20;
 
 /** The bytes of source tiles one worker of `workers` keeps, of the pool's `kept` megabytes */
 export const keptShare = (workers: number, kept = KEPT_MB): number =>
-  Math.max(LEAST_KEPT_MB, Math.ceil(kept / Math.max(1, workers))) << 20;
+  Math.max(LEAST_KEPT_BYTES, Math.ceil(kept / Math.max(1, workers)) << 20);
 
 /**
  * A vector tile prepared for the engine by the vector tiles module, packed into one buffer
@@ -155,6 +157,8 @@ export type TaskRequest =
    * layer whose tasks share it, when each layer has its own (a vector layer's style); a null state: that layer is
    * gone, its state forgotten */
   | { type: 'broadcast'; task: TaskName; key?: number; version: number; state: Uint8Array<ArrayBuffer> | null }
+  /** The vector tiles module loaded now, ahead of the first task that needs it (`TaskPool.loadVectorTilesAhead`) */
+  | { type: 'loadVectorTiles' }
   | TaskStart
   /** Task `id` is no longer wanted: aborted, answered as an error with `aborted` */
   | { type: 'cancel'; id: number }
@@ -189,6 +193,10 @@ export type TaskReply =
    * something for this task until `forget` (an IFC file open for its elements' properties) */
   | ({ type: 'result'; id: number; more?: true; kept?: true } & TaskResult)
   | { type: 'error'; id: number; error: string; aborted: boolean };
+
+/** What a worker posts: `started` once its script has run (one that never does cannot be served from its URL), then
+ * its tasks' replies */
+export type WorkerMessage = { type: 'started' } | TaskReply;
 
 /** The bitmaps a result carries closed: nothing takes them (its task was cancelled) */
 export const closeBitmaps = (result: TaskResult): void => {

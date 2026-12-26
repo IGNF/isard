@@ -5,11 +5,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   crateDependencies,
+  cratePaths,
   cycles,
   type Edge,
   isTable,
   loneSharedFiles,
   markdownTable,
+  moduleProblems,
   problems,
   specifiers,
   type Table,
@@ -20,8 +22,9 @@ import {
 
 const trade = (ts: string, uses: string[] = []) => ({ about: ts, ts, rust: [], uses });
 const table: Table = {
-  base: { about: 'the shell', src: ['map', 'util'], test: ['shared'] },
+  base: { about: 'the shell', src: ['map', 'util'], test: ['shared'], rust: [] },
   trades: { geodesy: trade('geodesy'), data: trade('data', ['geodesy']), cartography: trade('cartography', ['data']) },
+  cyclesLeft: [],
 };
 const edge = (from: string, to: string): Edge => ({ from, to, file: `src/${from}/a.ts`, imported: `src/${to}/b.ts` });
 const tree = (edges: Edge[], folders = ['cartography', 'data', 'geodesy', 'map']): Tree => ({
@@ -130,12 +133,17 @@ test("a crate's dependencies on the others, its tests' and benchmarks' left out"
 
 test('a malformed table names its faulty field', () => {
   const malformed = {
-    base: { about: 'b', src: [], test: 'x' },
+    base: { about: 'b', src: [], test: 'x', rust: [] },
     trades: { city: { about: 'c', ts: 'city', rust: [] } },
+    cyclesLeft: [{ from: 'xyz' }],
   };
 
   expect(isTable(table)).toBe(true);
-  expect(tableErrors(malformed)).toEqual(['base.test: not a list of names', 'trades.city.uses: not a list of names']);
+  expect(tableErrors(malformed)).toEqual([
+    'base.test: not a list of names',
+    'trades.city.uses: not a list of names',
+    'cyclesLeft: not a list of imports (`from`, `to`, `why`)',
+  ]);
   expect(tableErrors(42)).toEqual(['not an object']);
 });
 
@@ -151,4 +159,50 @@ test("a shared test helper used by one folder only belongs in that folder's test
     'packages/typescript/test/shared/fixtures/a.ntf: used by cartography only, its place is there',
     'packages/typescript/test/shared/fakes.ts: used by no test',
   ]);
+});
+
+describe("the Rust modules of the layers' crate", () => {
+  const left = (from: string, to: string) => ({ from, to, why: 'to break' });
+  const layers: Table = {
+    ...table,
+    base: { ...table.base, rust: ['layers/src/style'] },
+    trades: { ...table.trades, cartography: { ...trade('cartography'), rust: ['layers/src/xyz', 'layers/src/tiles'] } },
+  };
+
+  test("a source's imports read, its comments and its unit tests left out", () => {
+    const source = [
+      'use crate::xyz::grid;',
+      '// crate::relief is only named',
+      "fn size(frame: &crate::Frame<'_>) -> crate::style::Size {}",
+      '#[cfg(all(test, feature = "native"))]',
+      'mod tests {',
+      '    use crate::city::Roofs;',
+      '}',
+    ].join('\n');
+
+    expect(cratePaths(source)).toEqual(['xyz', 'style']);
+  });
+
+  test('a module of no trade fails', () => {
+    expect(moduleProblems(layers, 'layers/src', { xyz: [], tiles: ['xyz'], sky: [] })).toEqual([
+      'layers/src: sky is of no trade of scripts/lint/trades.json nor of the base (`rust`)',
+    ]);
+  });
+
+  test('a cycle fails unless it is listed', () => {
+    const modules = { tiles: ['style', 'xyz'], style: ['tiles'], xyz: [] };
+
+    expect(moduleProblems(layers, 'layers/src', modules)).toEqual([
+      'layers/src: the modules have a cycle between style, tiles',
+    ]);
+    expect(moduleProblems({ ...layers, cyclesLeft: [left('style', 'tiles')] }, 'layers/src', modules)).toEqual([]);
+  });
+
+  test('a cycle listed that is gone fails: the list only shrinks', () => {
+    const unneeded = 'layers/src: style → tiles closes no cycle any more: take it out of `cyclesLeft`';
+    const listed = { ...layers, cyclesLeft: [left('style', 'tiles')] };
+
+    expect(moduleProblems(listed, 'layers/src', { tiles: ['style'], style: [] })).toEqual([unneeded]);
+    expect(moduleProblems(listed, 'layers/src', { tiles: [], style: ['tiles'] })).toEqual([unneeded]);
+  });
 });

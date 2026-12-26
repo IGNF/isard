@@ -209,7 +209,7 @@ export const memoryBudget = (memory: number | 'auto' | undefined): number => {
   return (touchScreen() ? 256 : 1024) * 2 ** 20;
 };
 
-/** The picture of a NITF image's tile at a URL, as the map's workers make it (`MapWorkers.nitfTile`) */
+/** The picture of a NITF image's tile at a URL, as the map's workers make it (`MapEngines.nitfTile`) */
 export type NitfTiles = (
   url: string,
   priority: Priority,
