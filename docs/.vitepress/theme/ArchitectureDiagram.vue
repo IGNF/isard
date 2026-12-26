@@ -235,7 +235,7 @@ const PARTS: Part[] = [
     files: [
       'crates/systems/rhi/src/wgpu/device.rs',
       'crates/systems/rhi/src/metal/frame.rs',
-      'apps/native/src/app/metal.rs',
+      'apps/native/src/app/native_map.rs',
     ],
   },
   {

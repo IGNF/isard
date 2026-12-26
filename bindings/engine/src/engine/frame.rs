@@ -7,11 +7,8 @@ use super::{Engine, scene};
 use crate::layer::{Frame, OwnLayer, own, own_mut};
 use isard_analysis::visibility::viewshed::Reach;
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Passes};
-use isard_graphic_engine::renderer::effects::EffectFrame;
 use isard_graphic_engine::renderer::encode::HostParts;
-use isard_graphic_engine::renderer::frame::{SceneImages, numbered_in_ids};
-use isard_graphic_engine::renderer::graph::{Counted, Listed};
-use isard_graphic_engine::renderer::picking::LAYERS_PICKED;
+use isard_graphic_engine::renderer::frame::SceneImages;
 use isard_layers::layered_map::frame::{FrameNodes, HostReads, ViewFrame, ViewHost};
 use isard_layers::layered_map::view::{MapView, OwnLayers, OwnUpdate};
 use isard_layers::xyz::host::DecodedImage;
@@ -61,10 +58,7 @@ impl ViewHost for Engine {
         )
     }
 
-    fn begin_frame(&mut self) {
-        #[cfg(not(target_arch = "wasm32"))]
-        self.take_model_files();
-    }
+    fn begin_frame(&mut self) {}
 
     fn place_things(&mut self) {
         self.choose_placed();
@@ -157,7 +151,9 @@ impl ViewHost for Engine {
     /// The nodes then the page's effects over them, into the texture or the canvas; the pass's samples and depth are
     /// not kept past it (`isard_rhi::wgpu::frame`). Nothing is drawn while the canvas is hidden
     fn draw(&self, frame: &FrameNodes<'_, '_>, into: Option<&wgpu::TextureView>) -> Result<(), String> {
-        let effects = self.effect_draws(frame.layers, frame.view, frame.now);
+        let effects = self
+            .map_view
+            .effect_draws(&self.effects, &self.wgpu, frame, &self.told_effects_without_ids);
         let [r, g, b] = self.background.map(f64::from);
         let own = OwnDraws { engine: self };
 
@@ -202,58 +198,6 @@ impl Engine {
 }
 
 impl Engine {
-    /// The page's effects drawn this frame, their uniforms written for `view` at `now` (ms); with one reading the
-    /// features' ids, the layers' ids by their ordinal there: the lists of `layers` drawing colors in the picking pass,
-    /// in the walk's order
-    fn effect_draws(
-        &self,
-        layers: &[Listed<'_>],
-        view: &View,
-        now: f64,
-    ) -> Vec<isard_graphic_engine::renderer::effects::EffectDraw<'_>> {
-        let memory = &*self.shared.memory;
-
-        // Past the ordinals there are, the walk draws no ids: the effects are drawn without them, told once
-        let numbered = self.effects.wants_ids().then(|| numbered_in_ids(layers)).flatten();
-
-        if self.effects.wants_ids() && numbered.is_none() && !self.told_effects_without_ids.replace(true) {
-            isard_system::platform::warn(&format!(
-                "isard: more than {LAYERS_PICKED} layers have features' ids: the effects are drawn without them"
-            ));
-        }
-        if let Some(numbered) = &numbered {
-            let ids: Vec<u32> = numbered
-                .iter()
-                // A layer's list and the placeholder of one the engine draws itself are counted to their layer
-                .filter_map(|listed| match listed.layering.counted {
-                    Counted::Layer(id) => Some(id),
-                    Counted::Backdrop | Counted::Ground => None,
-                })
-                .collect();
-
-            self.effects.set_layers(memory, &ids);
-        }
-
-        let read = (
-            self.map_view.targets.camera_depth(),
-            self.map_view.targets.ids().filter(|_| numbered.is_some()),
-        );
-
-        self.effects.prepare(
-            memory,
-            &EffectFrame {
-                inverse: &view.inverse,
-                vertical: view.vertical,
-                size: self.wgpu.device.size(),
-                time: now / 1000.0,
-                pixel_ratio: self.map_view.pixel_ratio,
-            },
-            read,
-        );
-
-        self.effects.draws(read)
-    }
-
     /// The group of the view (0) whose uniforms are `uniforms`, for a layer the engine draws through wgpu itself
     /// (`OwnDraws`): made the first time, the renderer keeping its views' buffers from one frame to the next
     fn own_view_group(&self, uniforms: &Buffer) -> wgpu::BindGroup {

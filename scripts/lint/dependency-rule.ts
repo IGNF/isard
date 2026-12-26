@@ -5,7 +5,7 @@
  * Each pure crate's tree is read by `cargo tree` with every feature, for every target. The
  * backend besides wgpu (`isard-rhi`'s `metal` feature) never reaches wgpu: what it draws proves
  * the scene stands without it (#529); `isard-rhi` without a backend's feature is the interface alone, no GPU API in its
- * tree.
+ * tree. The native application (`isard-native`) reaches none of the page's crates (`bindings/`).
  *
  *   bun scripts/lint/dependency-rule.ts
  */
@@ -86,6 +86,22 @@ const rhiProblems = async (): Promise<string[]> => {
     .map((dep) => `${RHI} with \`metal\` reaches ${dep}: the Metal backend stands on its own API`);
 
   return [...bare, ...metal];
+};
+
+/** The native application: the target's crates alone, its picture tests too, none of the page's crates (`bindings/`) */
+const NATIVE_APPLICATION = 'isard-native';
+const nativeApplicationProblems = async (): Promise<string[]> => {
+  const bindings = new Set(
+    metadata.packages.filter((p) => fromRoot(p.manifest_path).startsWith('bindings/')).map((p) => p.name),
+  );
+  const tree = await $`cargo tree -q -p ${NATIVE_APPLICATION} -e normal,build,dev --target all --prefix none`
+    .cwd(root)
+    .quiet()
+    .text();
+
+  return [...new Set(tree.split('\n').map((line) => line.split(' ')[0] ?? ''))]
+    .filter((dep) => bindings.has(dep))
+    .map((dep) => `${NATIVE_APPLICATION} reaches ${dep}: the native application stands without the page's crates`);
 };
 
 /** Where a path lies from the root, `/`-separated */
@@ -205,6 +221,7 @@ const found = [
   ...browserProblems,
   ...(await Promise.all(PURE.map(problemsOf))).flat(),
   ...(await rhiProblems()),
+  ...(await nativeApplicationProblems()),
 ];
 
 if (found.length > 0) {
@@ -215,5 +232,5 @@ if (found.length > 0) {
   process.exit(1);
 }
 console.log(
-  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser; ${RHI}'s \`metal\` free of wgpu, ${RHI} alone free of any GPU API; each level on those below it, never on bindings/ or apps/; no other binding on ${ENGINE}; the browser in crates/ only behind isard-system's \`web\` and ${RHI}'s \`wgpu\` features`,
+  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser; ${RHI}'s \`metal\` free of wgpu, ${RHI} alone free of any GPU API; ${NATIVE_APPLICATION} without the page's crates; each level on those below it, never on bindings/ or apps/; no other binding on ${ENGINE}; the browser in crates/ only behind isard-system's \`web\` and ${RHI}'s \`wgpu\` features`,
 );

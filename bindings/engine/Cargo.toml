@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "isard's engine on wgpu: WebGPU in WebAssembly; Vulkan, Metal, DirectX 12 natively"
+description = "isard's engine for the page, on wgpu: WebGPU in WebAssembly"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -27,7 +27,7 @@ isard-graphic-engine = { path = "../../crates/technique/graphic-engine" }
 # The vector tiles' line pieces (`vector_tiles::mesh::TilePiece`) and the buildings' extrusion (`city::extrusion`)
 isard-layers = { path = "../../crates/domain/layers", features = ["tiles3d", "fields", "layered_map"] }
 isard-data = { path = "../../crates/technique/data" }
-# The `Tasks` port the vector tiles are prepared through (the page's workers, the native application's threads)
+# The `Tasks` port the vector tiles are prepared through (the page's workers)
 isard-system = { path = "../../crates/systems/system" }
 glam = { workspace = true, features = ["bytemuck"] }
 # A projector's camera and a drone video's packets, given by the page as JSON (`imagery`)

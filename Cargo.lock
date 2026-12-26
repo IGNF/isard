@@ -1204,7 +1204,6 @@ dependencies = [
  "glam",
  "image",
  "isard-analysis",
- "isard-bindings-engine",
  "isard-data",
  "isard-geodesy",
  "isard-graphic-engine",

@@ -401,26 +401,3 @@ impl Engine {
         (self.map_view.redraw)();
     }
 }
-
-/// Natively, the application reaches the map's vector tile layers itself (the same calls as on Metal)
-#[cfg(not(target_arch = "wasm32"))]
-impl Engine {
-    /// The loading of the map's vector tile layers (`isard_layers::vector_tiles::loading::VectorTileLoading`: their
-    /// tasks given, the native threads, their style, their source) and the layers it reaches them in
-    pub fn vector_tiles(
-        &mut self,
-    ) -> (
-        &mut isard_layers::vector_tiles::loading::VectorTileLoading,
-        &mut isard_layers::layered_map::Layers<dyn isard_map::map::layer::Layer>,
-    ) {
-        (
-            &mut self.map_view.layered.vector_tiles,
-            &mut self.map_view.layered.map.layers,
-        )
-    }
-
-    /// The images of the vector styles' sprites, for the native application to add a style's
-    pub fn sprites(&mut self) -> &mut isard_layers::maplibre_style::sprites::Sprites {
-        &mut self.map_view.layered.sprites
-    }
-}

@@ -8,9 +8,10 @@ use crate::city::prepared_image::prepared_images;
 use crate::engine::Engine;
 #[cfg(target_arch = "wasm32")]
 use crate::js;
-#[cfg(not(target_arch = "wasm32"))]
-use isard_layers::city::tiles3d::layer::Tiles3dStats;
-use isard_layers::city::tiles3d::layer::{FeatureColors, Tiles3dHost, Tiles3dLayer, Tiles3dOptions};
+#[cfg(target_arch = "wasm32")]
+use isard_layers::city::tiles3d::layer::FeatureColors;
+use isard_layers::city::tiles3d::layer::{Tiles3dHost, Tiles3dLayer, Tiles3dOptions};
+#[cfg(target_arch = "wasm32")]
 use isard_layers::city::tiles3d::metadata::Properties;
 use std::rc::Rc;
 #[cfg(target_arch = "wasm32")]
@@ -298,46 +299,6 @@ impl Engine {
                 ("splats", stats.splats.into()),
             ])
         })
-    }
-}
-
-/// The 3D Tiles' features natively: the application's colors, a picked feature, a search, the counters
-#[cfg(not(target_arch = "wasm32"))]
-impl Engine {
-    /// Where the 3D Tiles layers' contents are downloaded and decoded from now on: threads running
-    /// `isard_layers::city::tiles3d::task::download_and_decode` (the application's network). Without them a 3D Tiles
-    /// layer stays empty, said once
-    pub fn set_tiles3d_tasks(&mut self, host: Box<dyn isard_system::Tasks>) {
-        self.map_view.layered.tiles3d_tasks.borrow_mut().set_host(host);
-    }
-
-    /// The colors of a 3D Tiles layer's features (`setTiles3dFeatureColors`): from a tile's features' properties and
-    /// their count, RGBA for each feature (alpha 0: the layer's color, 1/255: hidden); asked again for every tile when
-    /// set again; None: the layer's color for all
-    pub fn set_tiles3d_feature_colors(&mut self, id: u32, colors: Option<FeatureColors>) {
-        if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
-            layer.set_feature_colors(colors);
-        }
-    }
-
-    /// The feature of a picked handle (`pick`'s index on a 3D Tiles layer, `tiles3dFeature`): its tile's properties
-    /// (none when its tile has none) and its index in its tile; None if the handle is not of the last picking pass
-    #[must_use]
-    pub fn tiles3d_feature(&self, id: u32, index: u32) -> Option<(Option<Rc<Properties>>, u32)> {
-        self.layer::<Tiles3dLayer>(id)?.picked_feature(index)
-    }
-
-    /// The first feature of a 3D Tiles layer's tiles drawn that `matches` takes (its tile's properties, its row), the
-    /// finest tiles first (`tiles3dFind`): its tile's properties and its index in its tile
-    #[must_use]
-    pub fn tiles3d_find(&self, id: u32, matches: &dyn Fn(&Properties, usize) -> bool) -> Option<(Rc<Properties>, u32)> {
-        self.layer::<Tiles3dLayer>(id)?.find(matches)
-    }
-
-    /// Counters of a 3D Tiles layer's last frame (`tiles3dStats`)
-    #[must_use]
-    pub fn tiles3d_stats(&self, id: u32) -> Option<Tiles3dStats> {
-        self.layer::<Tiles3dLayer>(id).map(|layer| layer.stats)
     }
 }
 

@@ -7,7 +7,7 @@ Open the repository's root folder (`isard/`) in the editor, not one of its subfo
 
 ## The engine is built two ways
 
-`bindings/engine` compiles for `wasm32` (the page's engine) and natively (Vulkan, Metal or DirectX 12), and
+`bindings/engine` compiles for `wasm32` (the page's engine) and natively (its tests, the lints), and
 parts of it exist for one only: the browser's adapter (`js.rs`, the immersive sessions, the page's custom layers)
 under `#[cfg(target_arch = "wasm32")]`, the native host (`engine/native.rs`, `isard_layers::xyz::native`) for the
 others. `isard-rhi`'s Metal backend and `apps/native`'s Metal mode build on Apple's systems only. An editor analyses the code for

@@ -1,0 +1,399 @@
+//! The application's window and its event loop (winit), the same on every backend: a frame asked for when the map or a
+//! gesture needs one (`redraw`), drawn at most once per display refresh, the tasks run as answers come in
+
+use super::Options;
+use super::backend::NativeBackend;
+use super::controls::Controls;
+use super::native_map::{NativeMap, light};
+use super::network::Wake;
+use super::open::open;
+use super::picking::{self, Picking};
+use super::profile::Profile;
+use isard_map::navigation::controls::Finger;
+use isard_system::native::local::run_tasks;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+use winit::application::ApplicationHandler;
+use winit::dpi::LogicalSize;
+use winit::event::{ElementState, KeyEvent, MouseButton, StartCause, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
+use winit::keyboard::{KeyCode, PhysicalKey};
+use winit::window::{Window, WindowId};
+
+/// The tasks still waiting (a retry's delay) are run again this often while nothing else wakes the loop
+const TASK_POLL: Duration = Duration::from_millis(50);
+
+/// What wakes the event loop from the threads: an answer, an image, a tile is in
+#[derive(Debug)]
+struct Arrived;
+
+/// Runs the map of `options` in a window on the backend `B` until it is closed
+///
+/// # Errors
+///
+/// When the window's event loop could not run
+pub fn run<B: NativeBackend>(options: Options) -> Result<(), String> {
+    // iOS 27 stops an app without a scene: its scene's delegate, which the Info.plist names, registered first
+    #[cfg(target_os = "ios")]
+    super::scene::register();
+
+    let event_loop = EventLoop::<Arrived>::with_user_event()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut app = App::<B> {
+        options,
+        proxy: event_loop.create_proxy(),
+        woken: Arc::default(),
+        running: None,
+    };
+
+    event_loop.run_app(&mut app).map_err(|e| e.to_string())
+}
+
+/// The application: its options, its window and map once the event loop runs
+struct App<B: NativeBackend> {
+    options: Options,
+    proxy: EventLoopProxy<Arrived>,
+    /// Set by the threads when they wake the loop, cleared when it handles it: one event for many answers
+    woken: Arc<AtomicBool>,
+    running: Option<Running<B>>,
+}
+
+/// The map in its window
+struct Running<B: NativeBackend> {
+    window: Arc<Window>,
+    /// What the window's frames go through
+    surface: B::Surface,
+    map: NativeMap<B>,
+    /// Device pixels per CSS pixel asked for (`--pixel-ratio`), else the screen's
+    pixel_ratio: Option<f64>,
+    night: bool,
+    /// The mouse, the trackpad and the keys moving the camera
+    controls: Controls,
+    /// The fingers on the screen: where each is and how far it moved since the gesture began (CSS pixels)
+    touches: Vec<Finger>,
+    /// Each finger's touch id, in `touches`' order
+    touch_ids: Vec<u64>,
+    /// What is under the pointer, hovered and clicked
+    picking: Picking,
+    /// The scripted moves profiled (`--profile`)
+    profile: Option<Profile>,
+}
+
+impl<B: NativeBackend> App<B> {
+    /// What the threads call once something is in
+    fn wake(&self) -> Wake {
+        let (proxy, woken) = (self.proxy.clone(), self.woken.clone());
+
+        Arc::new(move || {
+            if !woken.swap(true, Ordering::AcqRel) {
+                // A loop that has ended has nothing left to wake
+                let _ = proxy.send_event(Arrived);
+            }
+        })
+    }
+
+    fn start(&self, event_loop: &ActiveEventLoop) -> Result<Running<B>, String> {
+        let options = &self.options;
+        let attributes = Window::default_attributes()
+            .with_title("isard")
+            .with_inner_size(LogicalSize::new(options.size.0, options.size.1));
+        let window = Arc::new(event_loop.create_window(attributes).map_err(|e| e.to_string())?);
+        let (backend, surface) = B::windowed(&window, window.inner_size().into())?;
+        let ratio = options.pixel_ratio.unwrap_or_else(|| window.scale_factor());
+        let size = B::window_size(&window, &surface, ratio);
+        let asked = window.clone();
+        let mut map = NativeMap::new(backend, size, ratio, Rc::new(move || asked.request_redraw()));
+
+        open(&mut map, options, &self.wake())?;
+        eprintln!(
+            "isard-native: {} at {}×{} device pixels",
+            map.backend.name(),
+            size.0,
+            size.1
+        );
+        window.request_redraw();
+
+        Ok(Running {
+            window,
+            surface,
+            map,
+            pixel_ratio: options.pixel_ratio,
+            night: options.night,
+            controls: Controls::default(),
+            touches: Vec::new(),
+            touch_ids: Vec::new(),
+            picking: Picking::default(),
+            profile: options
+                .profile
+                .map(|wait| Profile::new(isard_system::platform::now(), wait)),
+        })
+    }
+}
+
+impl<B: NativeBackend> ApplicationHandler<Arrived> for App<B> {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.running.is_some() {
+            return;
+        }
+        match self.start(event_loop) {
+            Ok(running) => self.running = Some(running),
+            Err(error) => {
+                eprintln!("isard-native: {error}");
+                event_loop.exit();
+            }
+        }
+    }
+
+    fn user_event(&mut self, _: &ActiveEventLoop, _: Arrived) {
+        self.woken.store(false, Ordering::Release);
+        // The tasks whose answers came in go on: those done ask for a frame (`redraw`)
+        run_tasks();
+        // A tile the threads finished is uploaded at the next frame
+        if let Some(running) = &self.running {
+            running.window.request_redraw();
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // A task waiting for a delay (a retry) wakes nothing: the loop looks again a little later
+        let polled = (run_tasks() > 0).then(|| Instant::now() + TASK_POLL);
+        // The picking's answers are taken without drawing a frame, looked for again soon
+        let picked = self
+            .running
+            .as_mut()
+            .is_some_and(|running| running.picking.update(&mut running.map))
+            .then(|| Instant::now() + picking::POLL);
+        let due = self.running.as_ref().and_then(|running| running.map.due());
+
+        event_loop.set_control_flow(match polled.into_iter().chain(picked).chain(due).min() {
+            Some(at) => ControlFlow::WaitUntil(at),
+            None => ControlFlow::Wait,
+        });
+    }
+
+    fn new_events(&mut self, _: &ActiveEventLoop, cause: StartCause) {
+        if let (StartCause::ResumeTimeReached { .. }, Some(running)) = (cause, &mut self.running)
+            && running.map.due().is_some_and(|at| at <= Instant::now())
+        {
+            running.map.awake();
+            running.window.request_redraw();
+        }
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        let Some(running) = &mut self.running else {
+            return;
+        };
+
+        match event {
+            WindowEvent::CloseRequested
+            | WindowEvent::KeyboardInput {
+                event:
+                    KeyEvent {
+                        physical_key: PhysicalKey::Code(KeyCode::Escape),
+                        state: ElementState::Pressed,
+                        ..
+                    },
+                ..
+            } => event_loop.exit(),
+            WindowEvent::RedrawRequested => match running.profiled_frame() {
+                Ok(true) => {}
+                Ok(false) => event_loop.exit(),
+                Err(error) => {
+                    eprintln!("isard-native: {error}");
+                    event_loop.exit();
+                }
+            },
+            event => {
+                if running.moved(&event) {
+                    running.window.request_redraw();
+                }
+            }
+        }
+    }
+}
+
+impl<B: NativeBackend> Running<B> {
+    /// Device pixels per CSS pixel
+    fn ratio(&self) -> f64 {
+        self.pixel_ratio.unwrap_or_else(|| self.window.scale_factor())
+    }
+
+    /// An event of the window, the mouse, the trackpad, the fingers or the keys; whether a frame is needed
+    fn moved(&mut self, event: &WindowEvent) -> bool {
+        let map = &mut self.map;
+
+        match event {
+            WindowEvent::Resized(_) => true,
+            WindowEvent::ModifiersChanged(modifiers) => {
+                self.controls.modifiers(modifiers.state());
+                false
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                let ratio = map.pixel_ratio();
+                let at = (position.x / ratio, position.y / ratio);
+
+                self.picking.moved(map, at);
+                self.controls.cursor(map, at)
+            }
+            WindowEvent::MouseInput { state, button, .. } => {
+                if *button == MouseButton::Left {
+                    self.picking.button(map, *state == ElementState::Pressed);
+                }
+                self.controls.button(map, *button, *state);
+                true
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                self.controls.wheel(map, *delta, self.window.scale_factor());
+                true
+            }
+            WindowEvent::PinchGesture { delta, .. } => {
+                self.controls.pinch(map, *delta);
+                true
+            }
+            WindowEvent::RotationGesture { delta, .. } => {
+                Controls::rotation(map, *delta);
+                true
+            }
+            WindowEvent::Touch(touch) => {
+                self.touched(touch);
+                false
+            }
+            WindowEvent::KeyboardInput {
+                event:
+                    KeyEvent {
+                        physical_key: PhysicalKey::Code(KeyCode::KeyN),
+                        state,
+                        repeat,
+                        ..
+                    },
+                ..
+            } => {
+                if *state == ElementState::Pressed && !repeat {
+                    self.night = !self.night;
+                    map.set_sun(light(self.night));
+                }
+                false
+            }
+            WindowEvent::KeyboardInput {
+                event:
+                    KeyEvent {
+                        physical_key: PhysicalKey::Code(code),
+                        state,
+                        ..
+                    },
+                ..
+            } => self.controls.key(map, *code, *state),
+            WindowEvent::Focused(false) => {
+                Controls::unfocused(map);
+                false
+            }
+            _ => false,
+        }
+    }
+
+    /// Touches as on the page (`isard_map::navigation::controls`): a finger pans the map, kept going on release; two
+    /// tilt it moving up or down together, else zoom round their middle as they part and turn it as they turn
+    fn touched(&mut self, touch: &winit::event::Touch) {
+        use winit::event::TouchPhase;
+
+        let ratio = self.ratio();
+        let at = glam::DVec2::new(touch.location.x / ratio, touch.location.y / ratio);
+
+        match touch.phase {
+            TouchPhase::Started => {
+                // A new gesture: told again from here, what moved by itself stops
+                self.touches.push(Finger {
+                    at,
+                    moved: glam::DVec2::ZERO,
+                });
+                self.touches.iter_mut().for_each(|f| f.moved = glam::DVec2::ZERO);
+                self.touch_ids.push(touch.id);
+                self.map.grab();
+                return;
+            }
+            TouchPhase::Ended | TouchPhase::Cancelled => {
+                let lifted = self.touch_ids.iter().position(|id| *id == touch.id);
+
+                if let Some(i) = lifted {
+                    self.touch_ids.remove(i);
+                    self.touches.remove(i);
+                }
+                if lifted.is_some() && self.touches.is_empty() && self.map.release(at.x, at.y) {
+                    self.window.request_redraw();
+                }
+                return;
+            }
+            TouchPhase::Moved => {}
+        }
+
+        let Some(i) = self.touch_ids.iter().position(|id| *id == touch.id) else {
+            return;
+        };
+        let from = self.touches[i].at;
+
+        self.touches[i].moved += at - from;
+        match self.touches.as_slice() {
+            [_] => self.map.drag(from.x, from.y, at.x, at.y),
+            [a, b] => {
+                let (finger, other) = if i == 0 { (*a, *b) } else { (*b, *a) };
+
+                self.map.two_fingers(Finger { at: from, ..finger }, at, other);
+            }
+            _ => {}
+        }
+        self.touches[i].at = at;
+        self.window.request_redraw();
+    }
+
+    /// A frame, the scripted moves stepped before it and timed after it when profiled (`--profile`, the main thread's CPU
+    /// time: in the frame's own work, and in the whole of it); false once the profile is printed (the application quits)
+    fn profiled_frame(&mut self) -> Result<bool, String> {
+        let start = cpu_time::ThreadTime::now();
+
+        run_tasks();
+
+        let Some(mut profile) = self.profile.take() else {
+            return self.frame().map(|()| true);
+        };
+        let now = isard_system::platform::now();
+        let camera = self.map.camera_as_moved();
+
+        if !profile.step(&mut self.map, now, (camera.width, camera.height)) {
+            print!(
+                "{}",
+                profile.report(&format!("isard-native ({})", self.map.backend.name()))
+            );
+
+            return Ok(false);
+        }
+
+        let drawn = cpu_time::ThreadTime::now();
+
+        self.frame()?;
+
+        let render = drawn.elapsed().as_secs_f64() * 1000.0;
+
+        profile.frame(&self.map, now, render, start.elapsed().as_secs_f64() * 1000.0);
+        self.profile = Some(profile);
+        self.window.request_redraw();
+
+        Ok(true)
+    }
+
+    /// The map's frame drawn into the window at its size, another asked for while something loads
+    fn frame(&mut self) -> Result<(), String> {
+        let ratio = self.ratio();
+
+        self.map
+            .resize(B::window_size(&self.window, &self.surface, ratio), ratio);
+        if self.map.draw_frame(Some(&self.surface))? {
+            self.window.request_redraw();
+        }
+
+        Ok(())
+    }
+}

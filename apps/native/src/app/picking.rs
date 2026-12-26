@@ -1,9 +1,10 @@
 //! What is under the pointer, as the page's 'hoverfeature' and 'click' find it (`map/hover-pick.ts`): the map asked
-//! at once whatever draws it (`MapTarget::request_pick`), the answer taken on a later frame, once the GPU is done. The
+//! at once whatever draws it (`NativeMap::request_pick`), the answer taken on a later frame, once the GPU is done. The
 //! feature hovered is printed when it changes, the one clicked on each click, as the application prints what it
 //! reports: its layer, and for a vector tile's feature its style layer, source layer and properties.
 
-use super::target::{MapTarget, Picked};
+use super::backend::NativeBackend;
+use super::native_map::{NativeMap, PickAnswer};
 use isard_data::features::PropertyValue;
 use isard_graphic_engine::renderer::picking::Hit;
 use isard_layers::vector_tiles::drawn::VectorLayer;
@@ -37,7 +38,7 @@ pub struct Picking {
 
 impl Picking {
     /// The pointer moved to `at` (CSS pixels): what is under it asked, unless the map is dragged
-    pub fn moved(&mut self, map: &mut impl MapTarget, at: (f64, f64)) {
+    pub fn moved(&mut self, map: &mut NativeMap<impl NativeBackend>, at: (f64, f64)) {
         self.cursor = at;
         if self.pressed.is_none() {
             self.hover = Some(ask(map, at));
@@ -45,7 +46,7 @@ impl Picking {
     }
 
     /// The left button pressed or released: released where it was pressed, a click
-    pub fn button(&mut self, map: &mut impl MapTarget, pressed: bool) {
+    pub fn button(&mut self, map: &mut NativeMap<impl NativeBackend>, pressed: bool) {
         let at = self.cursor;
 
         if pressed {
@@ -58,8 +59,8 @@ impl Picking {
     }
 
     /// The answers come in taken and printed; whether one is still awaited (to be looked for again after `POLL`)
-    pub fn update(&mut self, map: &mut impl MapTarget) -> bool {
-        if let Picked::Answered(hit) = answer(map, &mut self.hover)
+    pub fn update(&mut self, map: &mut NativeMap<impl NativeBackend>) -> bool {
+        if let Some(PickAnswer { hit, .. }) = answer(map, &mut self.hover)
             && hit != self.hovered
         {
             self.hovered = hit;
@@ -67,7 +68,7 @@ impl Picking {
                 eprintln!("isard-native: hover: {}", describe(map, hit));
             }
         }
-        if let Picked::Answered(hit) = answer(map, &mut self.click) {
+        if let Some(PickAnswer { hit, .. }) = answer(map, &mut self.click) {
             eprintln!(
                 "isard-native: click: {}",
                 hit.map_or_else(|| "nothing".to_owned(), |hit| describe(map, hit))
@@ -89,16 +90,16 @@ fn is_click(from: (f64, f64), to: (f64, f64)) -> bool {
 /// # Errors
 ///
 /// `frame`'s
-pub fn pick_once<M: MapTarget>(
-    map: &mut M,
+pub fn pick_once<B: NativeBackend>(
+    map: &mut NativeMap<B>,
     at: (f64, f64),
-    mut frame: impl FnMut(&mut M) -> Result<(), String>,
+    mut frame: impl FnMut(&mut NativeMap<B>) -> Result<(), String>,
 ) -> Result<String, String> {
     let mut awaited = Some(ask(map, at));
 
     loop {
         frame(map)?;
-        if let Picked::Answered(hit) = answer(map, &mut awaited) {
+        if let Some(PickAnswer { hit, .. }) = answer(map, &mut awaited) {
             return Ok(hit.map_or_else(|| "nothing".to_owned(), |hit| describe(map, hit)));
         }
         std::thread::sleep(POLL);
@@ -106,35 +107,33 @@ pub fn pick_once<M: MapTarget>(
 }
 
 /// What is under `at` asked of `map`
-fn ask(map: &mut impl MapTarget, (x, y): (f64, f64)) -> Awaited {
+fn ask(map: &mut NativeMap<impl NativeBackend>, (x, y): (f64, f64)) -> Awaited {
     Awaited {
-        id: map.request_pick(x, y, 0.0),
+        id: map.request_pick((x, y), 0.0, None),
         polls: 0,
     }
 }
 
 /// The answer to `awaited` once there (then no longer awaited), or given up after `MAX_POLLS` polls (an answer that
-/// never comes: nothing); on its way while neither, or nothing awaited
-fn answer(map: &mut impl MapTarget, awaited: &mut Option<Awaited>) -> Picked {
-    let Some(request) = awaited.as_mut() else {
-        return Picked::OnItsWay;
-    };
+/// never comes: nothing); none while neither, or nothing awaited
+fn answer(map: &mut NativeMap<impl NativeBackend>, awaited: &mut Option<Awaited>) -> Option<PickAnswer> {
+    let request = awaited.as_mut()?;
     let answer = map.take_pick(request.id);
 
     request.polls += 1;
-    if answer == Picked::OnItsWay && request.polls < MAX_POLLS {
-        return Picked::OnItsWay;
+    if answer.is_none() && request.polls < MAX_POLLS {
+        return None;
     }
     *awaited = None;
 
-    match answer {
-        Picked::OnItsWay => Picked::Answered(None),
-        answered @ Picked::Answered(_) => answered,
-    }
+    Some(answer.unwrap_or(PickAnswer {
+        hit: None,
+        lon_lat: None,
+    }))
 }
 
 /// A feature picked, as printed: its layer, its index; a vector tile's, its style layer, source layer and properties
-fn describe(map: &mut impl MapTarget, hit: Hit) -> String {
+fn describe(map: &mut NativeMap<impl NativeBackend>, hit: Hit) -> String {
     let Hit { layer, node, index } = hit;
     let Some(node) = node else {
         return format!("layer {layer}, feature {index}");

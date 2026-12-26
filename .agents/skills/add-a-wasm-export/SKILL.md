@@ -38,6 +38,6 @@ change.
 - The computation written in the export: it is no longer testable without wasm, and native does not have it.
 - A new export with 18 positional arguments (`#[expect(clippy::too_many_arguments)]`): group by notion
   (`wasm-boundary`).
-- An export that only serves the TS while native (`apps/native/src/app/target.rs`, `MapTarget`) needs it too: the
+- An export that only serves the TS while native (`apps/native/src/app/native_map/layers.rs`, `NativeMap`) needs it too: the
   domain's type serves both (the vector tile layers': `isard_layers::vector_tiles::loading::VectorTileLoading`), the
   export is only a facade.

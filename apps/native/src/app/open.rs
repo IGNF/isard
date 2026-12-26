@@ -1,0 +1,458 @@
+//! The application's map opened from its options: the network and the image decoder, the relief and the basemap, then
+//! the layers asked for in the command line, the later over the earlier
+
+use super::Options;
+use super::backend::NativeBackend;
+use super::map::{Basemap, EARTH, HALO, RELIEF, SOURCE_TILES, TERRAIN};
+use super::native_map::{NativeMap, light};
+use super::network::{self, Shared, Wake};
+use super::placed::PlacedThings;
+use super::vectors::{BUILDINGS, LABELS, SharedStyle, VectorLayer};
+use super::{imagery, military, tactical};
+use isard_graphic_engine::renderer::ground::Look;
+use isard_layers::backdrop;
+use isard_layers::city::models::Instance;
+use isard_layers::city::models::file::ModelFormat;
+use isard_layers::city::native::decode_images;
+use isard_layers::city::tiles3d::layer::{Tiles3dHost, Tiles3dLayer, Tiles3dOptions};
+use isard_layers::fields::layer::FlowLayer;
+use isard_layers::fields::street_wind::StreetWindLayer;
+use isard_layers::layered_map::host::LayersHost;
+use isard_layers::lidar::layer::{PointCloudCrs, PointCloudLayer, own_or_built_in};
+use isard_layers::xyz::grid::Grid;
+use isard_layers::xyz::layer::{RasterOptions, UNCLIPPED};
+use isard_layers::xyz::native::{Images, Native, set_images, set_network};
+use isard_system::native::threads::Threads;
+use isard_system::native::{Network, block_on, cache_folder};
+use std::rc::Rc;
+use std::sync::Arc;
+
+/// The screen-space error (CSS pixels) above which a 3D tile is refined, as the page's default
+const TILES3D_ERROR: f64 = 16.0;
+/// The particles of a flow layer and the points of each one's trail, as the page's defaults
+const FLOW: (usize, usize) = (16384, 24);
+
+/// Opens the map of `options` on `map`; `wake` is what the threads call once something is in
+///
+/// # Errors
+///
+/// When a layer asked for cannot be made: its file not read, its options malformed
+pub fn open(map: &mut NativeMap<impl NativeBackend>, options: &Options, wake: &Wake) -> Result<(), String> {
+    let http = open_network(options.cache, wake)?;
+
+    look(map, options);
+    add_relief(map)?;
+    add_basemap(map, options.basemap);
+
+    let shared = Arc::new(Shared::new(http.clone(), SOURCE_TILES));
+    let style = SharedStyle::default();
+
+    map.buildings = Some(VectorLayer::new(map, BUILDINGS, (&shared, &style), wake)?);
+    map.labels = Some(VectorLayer::new(map, LABELS, (&shared, &style), wake)?);
+    map.placed = Some(PlacedThings::new(&options.placed, &shared, &style, wake));
+
+    add_tiles3d(map, &options.tiles3d, &http, wake)?;
+    for url in &options.nitf {
+        add_nitf(map, &DiskOrNetwork(http.clone()), url)?;
+    }
+    add_point_clouds(map, &options.point_clouds, &http, wake)?;
+    if let Some(path) = &options.wind {
+        add_wind(map, path)?;
+    }
+    if let Some(wind) = options.street_wind {
+        add_street_wind(map, wind, &http, wake)?;
+    }
+    add_models(map, options, &http, wake)?;
+    add_images(map, options, &http)?;
+    // The tactical graphics under the units, as on the page
+    for json in &options.tactical {
+        tactical::add_tactical_graphics(map, json, &mut tactical::glyphs_from(&http))?;
+    }
+    for json in &options.military {
+        military::add_military_symbols(map, json)?;
+    }
+
+    Ok(())
+}
+
+/// The camera where the options put it over the Earth, the sky, the light of the day or the night
+fn look(map: &mut NativeMap<impl NativeBackend>, options: &Options) {
+    let view = &options.view;
+    let camera = &mut map.map_view.layered.map.nav.camera;
+    let (radius, flattening) = EARTH;
+
+    camera.body = isard_geodesy::body::Body {
+        radius,
+        flattening,
+        relief: RELIEF,
+    };
+    camera.globe = true;
+    camera.set_zoom_range(0.0, 22.0);
+    camera.set_max_pitch(70.0);
+    camera.set_view(view.center[0], view.center[1], view.zoom, view.pitch, view.bearing);
+
+    let sky = &mut map.map_view.backdrop;
+
+    sky.enabled = true;
+    sky.halo = backdrop::halo(Some(&HALO));
+    sky.color = options.basemap.sea();
+    map.set_sun(light(options.night));
+}
+
+/// The IGN's relief under everything
+fn add_relief(map: &mut NativeMap<impl NativeBackend>) -> Result<(), String> {
+    isard_layers::relief::layer::set_terrain(
+        &mut map.map_view.layered.map,
+        map.backend.memory(),
+        Some(TERRAIN),
+        Vec::new(),
+        Vec::new(),
+        map.map_view.redraw.clone(),
+    )
+    .map(|_credits| ())
+}
+
+/// The Géoplateforme's basemap from its WMTS
+fn add_basemap(map: &mut NativeMap<impl NativeBackend>, basemap: Basemap) {
+    let (url, grid) = basemap.source();
+    let zooms = basemap.zooms(grid.as_deref());
+
+    map.add_raster(raster(url, zooms, grid), look_of(basemap.preset().saturation));
+}
+
+/// A raster layer on the ground from tiles of 256 pixels at `url`, in `grid` where it is not Web Mercator's
+fn raster(url: String, (min_z, max_z): (u8, u8), grid: Option<Rc<Grid<Native>>>) -> RasterOptions<Native> {
+    RasterOptions {
+        url,
+        min_z,
+        max_z,
+        ground: true,
+        relief: None,
+        body: isard_geodesy::body::Body::default(),
+        size: 256,
+        loader: None,
+        grid,
+        cog: None,
+        blank: Rc::from([]),
+    }
+}
+
+/// An opaque raster of this saturation, shown whole
+const fn look_of(saturation: f32) -> Look {
+    Look {
+        opacity: 1.0,
+        saturation,
+        clip: UNCLIPPED,
+    }
+}
+
+/// The 3D Tiles layers asked for, their contents loaded on threads as the page's decoding workers load them
+fn add_tiles3d(
+    map: &mut NativeMap<impl NativeBackend>,
+    urls: &[String],
+    http: &Network,
+    wake: &Wake,
+) -> Result<(), String> {
+    if urls.is_empty() {
+        return Ok(());
+    }
+
+    let tasks = map.map_view.layered.tiles3d_tasks.clone();
+
+    tasks
+        .borrow_mut()
+        .set_host(Box::new(tiles3d_threads(http.clone(), wake)?));
+    for url in urls {
+        let options = Tiles3dOptions {
+            url: url.clone(),
+            max_error: TILES3D_ERROR,
+            geoid: false,
+            compress_textures: true,
+            splats: None,
+        };
+        let host = Tiles3dHost {
+            tasks: tasks.clone(),
+            decode_images: Some(Rc::new(decode_images)),
+            host: Rc::new(LayersHost::<Native>::new(map.map_view.redraw.clone())),
+        };
+
+        map.add_layer(Tiles3dLayer::new(options, host));
+    }
+
+    Ok(())
+}
+
+/// A NITF file's images over the map (`--nitf`), each a raster layer whose grid is placed by the image's corners
+/// (`isard_layers::xyz::nitf`), as the SDK's `addNitf` adds them. The file is read whole here, once; its tiles are then
+/// made from it
+fn add_nitf(map: &mut NativeMap<impl NativeBackend>, files: &DiskOrNetwork, url: &str) -> Result<(), String> {
+    let layers =
+        block_on(isard_layers::xyz::nitf::layers(files, url)).map_err(|error| format!("--nitf {url}: {error}"))?;
+
+    for layer in layers.into_iter().flatten() {
+        let corners = isard_layers::xyz::nitf::Corners::from(layer.corners);
+        let grid = Grid::new(
+            layer.grid.matrices.iter().map(Into::into).collect(),
+            layer.grid.bounds,
+            Box::new(corners),
+        );
+
+        // Its zooms those of its grid, its colors as they are
+        map.add_raster(raster(layer.url, grid.zooms(), Some(Rc::new(grid))), look_of(1.0));
+    }
+
+    Ok(())
+}
+
+/// The point clouds asked for, their contents loaded on threads as the page's decoding workers load them
+fn add_point_clouds(
+    map: &mut NativeMap<impl NativeBackend>,
+    urls: &[String],
+    http: &Network,
+    wake: &Wake,
+) -> Result<(), String> {
+    if urls.is_empty() {
+        return Ok(());
+    }
+
+    let tasks = map.map_view.layered.point_cloud_tasks.clone();
+
+    tasks
+        .borrow_mut()
+        .set_host(Box::new(point_cloud_threads(http.clone(), wake)?));
+    for url in urls {
+        let crs = (own_or_built_in(None), PointCloudCrs::default());
+        let host = Rc::new(LayersHost::<Native>::new(map.map_view.redraw.clone()));
+        let layer = PointCloudLayer::new(map.gpu(), Some(url.clone()), crs, tasks.clone(), host)?;
+
+        map.map_view.layered.map.layers.add(Box::from(layer));
+    }
+
+    Ok(())
+}
+
+/// The wind of a model's file (`--wind`), its particles moving
+fn add_wind(map: &mut NativeMap<impl NativeBackend>, path: &str) -> Result<(), String> {
+    let mut layer = FlowLayer::new(map.gpu(), FLOW.0, FLOW.1)?;
+
+    layer.set_fields(wind_fields(path)?);
+    layer.set_playing(true);
+    map.add_layer(layer);
+
+    Ok(())
+}
+
+/// The wind through the streets around the view (`--street-wind`), its squares solved on threads as the page's decoding
+/// workers solve them
+fn add_street_wind(
+    map: &mut NativeMap<impl NativeBackend>,
+    [u, v]: [f64; 2],
+    http: &Network,
+    wake: &Wake,
+) -> Result<(), String> {
+    let threads = street_wind_threads(http.clone(), wake)?;
+    let mut layer = StreetWindLayer::new(FlowLayer::new(map.gpu(), FLOW.0, FLOW.1)?);
+    let tasks = &mut map.map_view.layered.street_wind_tasks;
+
+    tasks.set_host(Box::new(threads));
+    layer.set_streets(street_wind_streets(), tasks);
+    layer.set_wind(u, v);
+    layer.flow.set_style(&street_wind_style());
+    layer.flow.set_playing(true);
+    map.add_layer(layer);
+
+    Ok(())
+}
+
+/// The model layers asked for (`--model`), their files loaded on threads as the page's decoding workers load them, each
+/// model standing at the view's center on the relief; a `.dae` read as COLLADA
+fn add_models(
+    map: &mut NativeMap<impl NativeBackend>,
+    options: &Options,
+    http: &Network,
+    wake: &Wake,
+) -> Result<(), String> {
+    if options.models.is_empty() {
+        return Ok(());
+    }
+
+    let [lon, lat] = options.view.center;
+    let threads = model_threads(http.clone(), wake)?;
+
+    map.map_view.layered.model_files.set_host(Box::new(threads));
+    for url in &options.models {
+        let format = if url.to_ascii_lowercase().ends_with(".dae") {
+            ModelFormat::Collada
+        } else {
+            ModelFormat::Glb
+        };
+
+        map.add_model_file(
+            url,
+            format,
+            (Instance::parse(&[lon, lat, 0.0, 0.0, 0.0, 0.0, 1.0]), true),
+        );
+    }
+
+    Ok(())
+}
+
+/// The images in the scene asked for, their photos read now
+fn add_images(map: &mut NativeMap<impl NativeBackend>, options: &Options, http: &Network) -> Result<(), String> {
+    for json in &options.projected_images {
+        let (projected, photo) = imagery::projected_image(json, http)?;
+
+        map.add_projected_image(&projected, &photo)?;
+    }
+    if let Some(json) = &options.panoramas {
+        map.panorama = Some(imagery::panorama(json, http)?);
+    }
+    for json in &options.videos {
+        map.add_video(imagery::video(json, http, options.screenshot.is_some())?)?;
+    }
+
+    Ok(())
+}
+
+/// The application's network (its files kept with `cache`) given to the layers' host, and its image decoder's threads
+fn open_network(cache: bool, wake: &Wake) -> Result<Network, String> {
+    let folder = if cache { cache_folder("isard-native") } else { None };
+    let http = Network::new(network::USER_AGENT, folder);
+
+    set_network(Some(Rc::new(network::Requests::new(&http, wake))));
+    set_images(Images::new(available_threads() / 2, wake).map_err(|e| e.to_string())?);
+
+    Ok(http)
+}
+
+/// The threads the machine runs at once
+fn available_threads() -> usize {
+    std::thread::available_parallelism().map_or(4, std::num::NonZero::get)
+}
+
+/// The threads loading the model layers' files (`isard_layers::city::models::file`) through `http`, or from the disk
+/// for a `--model` path
+fn model_threads(http: Network, wake: &Wake) -> Result<Threads<()>, String> {
+    let files = DiskOrNetwork(http);
+
+    Threads::new(
+        2,
+        "isard models",
+        |_| Ok(()),
+        move |input, ()| block_on(isard_layers::city::models::file::download_and_decode(&files, input)),
+        wake,
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// The threads loading the 3D Tiles layers' contents (`isard_layers::city::tiles3d::task`) through `http`, or from the
+/// disk for a `file://` URL: a quarter of the machine's threads, at least two
+fn tiles3d_threads(http: Network, wake: &Wake) -> Result<Threads<()>, String> {
+    let files = DiskOrNetwork(http);
+
+    Threads::new(
+        (available_threads() / 4).max(2),
+        "isard 3d tiles",
+        |_| Ok(()),
+        move |input, ()| block_on(isard_layers::city::tiles3d::task::download_and_decode(&files, input)),
+        wake,
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// The threads loading the point clouds' contents (`isard_layers::lidar::task`: heads, hierarchy pages, nodes decoded
+/// into vertices) through `http`, or from the disk for a `file://` URL: a quarter of the machine's threads, at least two
+fn point_cloud_threads(http: Network, wake: &Wake) -> Result<Threads<()>, String> {
+    let files = DiskOrNetwork(http);
+
+    Threads::new(
+        (available_threads() / 4).max(2),
+        "isard point clouds",
+        |_| Ok(()),
+        move |input, ()| block_on(isard_layers::lidar::task::download_and_decode(&files, input)),
+        wake,
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// The threads solving the street wind layers' squares (`isard_layers::fields::street_wind`), their tiles downloaded
+/// through `http`
+fn street_wind_threads(http: Network, wake: &Wake) -> Result<Threads<()>, String> {
+    Threads::new(
+        2,
+        "isard street wind",
+        |_| Ok(()),
+        move |input, ()| block_on(isard_layers::fields::street_wind::download_and_solve(&http, input)),
+        wake,
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// The streets of `--street-wind`: the buildings of OpenFreeMap's Liberty style, as the web's example reads them
+fn street_wind_streets() -> isard_layers::fields::street_wind::Streets {
+    isard_layers::fields::street_wind::Streets {
+        style: "https://tiles.openfreemap.org/styles/liberty".to_owned(),
+        ..Default::default()
+    }
+}
+
+/// The look of `--street-wind`'s trails, the web example's (`examples/wind-streets`): colored from calm to a gale at
+/// street level, wide, many and fast enough to read the streets' flow at a glance, 3 m over the ground. The flow
+/// layers' default (speeds up to 40 m/s, thin, slow) leaves a city's few m/s as short dark dots
+fn street_wind_style() -> isard_layers::fields::layer::FlowStyle {
+    let colors = [
+        (0.0, "#1d4e89"),
+        (2.0, "#2a9d8f"),
+        (4.0, "#e9c46a"),
+        (7.0, "#e76f51"),
+        (10.0, "#9b2226"),
+    ];
+
+    isard_layers::fields::layer::FlowStyle {
+        colors: colors.iter().map(|&(speed, color)| (speed, color.to_owned())).collect(),
+        width: 2.5,
+        height: 3.0,
+        speed: 120.0,
+        density: 90.0,
+        ..Default::default()
+    }
+}
+
+/// The wind of a model's file (`--wind`): read into grids, its east and north components paired by time
+///
+/// # Errors
+///
+/// The file cannot be read, or is neither GRIB2 nor classic NetCDF
+fn wind_fields(path: &str) -> Result<Vec<isard_layers::fields::wind::TimedField>, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("--wind {path}: {e}"))?;
+    let grids = isard_layers::fields::read(&bytes)?;
+
+    Ok(isard_layers::fields::wind::wind_fields(
+        &grids,
+        &isard_layers::fields::wind::WindComponents::default(),
+    ))
+}
+
+/// The model files' and 3D Tiles contents' `Fetch`: a `file://` URL (a `--model` path) read from the disk by the
+/// application, the crates opening no files; any other URL through the network
+struct DiskOrNetwork(Network);
+
+impl isard_system::Fetch for DiskOrNetwork {
+    type Body = Vec<u8>;
+
+    fn fetch(
+        &self,
+        request: &isard_system::Request,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, isard_system::FetchError>> {
+        let answer = match request.url.strip_prefix("file://") {
+            Some(path) => match std::fs::read(path) {
+                Ok(bytes) => Ok(Some(bytes)),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(error) => Err(isard_system::FetchError::Network(format!("{path}: {error}"))),
+            },
+            None => self.0.get_blocking(request),
+        };
+
+        std::future::ready(answer)
+    }
+}

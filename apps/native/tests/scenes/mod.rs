@@ -1,4 +1,4 @@
-//! The scenes both backends' tests draw alike: `tests/wgpu.rs` through the page's API, `tests/metal.rs` from the scene's
+//! The scenes both backends' tests draw alike: `tests/wgpu.rs` through the application's map (`wgpu_map`), `tests/metal.rs` from the scene's
 //! layers, and `tests/feature_draws.rs` without a GPU. Their data alone (a scene's layers' points, polygons, styles,
 //! fields, labels, the points picked): each test makes its layers from them its own way, the same scene drawn twice.
 

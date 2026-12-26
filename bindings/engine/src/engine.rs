@@ -5,8 +5,6 @@
 //! `crate::city`…), the camera's in `crate::camera`, the settings' in `crate::settings`.
 
 mod frame;
-#[cfg(not(target_arch = "wasm32"))]
-mod native;
 pub(crate) mod picking;
 pub(crate) mod scene;
 pub(crate) mod shared;
@@ -376,15 +374,5 @@ impl Engine {
     /// The layer of this id if it is a `T`
     pub(crate) fn layer_mut<T: 'static>(&mut self, id: u32) -> Option<&mut T> {
         self.map_view.layered.map.layers.layer_of_mut(id)
-    }
-}
-
-/// Natively, the application loads a basemap's sprite at the screen's density
-#[cfg(not(target_arch = "wasm32"))]
-impl Engine {
-    /// Device pixels per CSS pixel, as last given to `resize`
-    #[must_use]
-    pub fn pixel_ratio(&self) -> f64 {
-        self.map_view.pixel_ratio
     }
 }

@@ -2,10 +2,9 @@
 //! (`isard_layers::lidar::layer`); to the page (JavaScript: its CRS, its own files and its tasks JavaScript functions),
 //! and the same natively to the application (its CRS a Rust function, its counters and description Rust values)
 
+#[cfg(target_arch = "wasm32")]
 use super::Cloud;
 use crate::engine::Engine;
-#[cfg(not(target_arch = "wasm32"))]
-use isard_layers::lidar::layer::{FilesSource, PointCloudInfo, PointCloudStats};
 use isard_layers::lidar::layer::{PointCloudCrs, PointCloudLayer, Resolve};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
@@ -364,82 +363,6 @@ impl Engine {
         }
 
         crate::js::object(&entries)
-    }
-}
-
-/// The application's, natively: as the page's
-#[cfg(not(target_arch = "wasm32"))]
-impl Engine {
-    /// A point cloud from its file's URL (HTTP range requests through the application's network; none: its files set by
-    /// `set_point_cloud_files`). A file's CRS as `resolve` gives it (`own_or_built_in`: the one its WKT names, built in,
-    /// unless the application gives its own), `crs` what it says of the altitudes over what the files say (the geoid,
-    /// the vertical scale and offset). The files are read later: a bad file, or a CRS neither built in nor the
-    /// application's, leaves it out
-    ///
-    /// # Errors
-    ///
-    /// The layer's palette and ramp could not be made on the GPU
-    pub fn add_point_cloud(&mut self, url: Option<String>, crs: (Resolve, PointCloudCrs)) -> Result<u32, String> {
-        self.hold_point_cloud(url, crs)
-    }
-
-    /// Where the point clouds' contents are downloaded and decoded from now on: threads running
-    /// `isard_layers::lidar::task::download_and_decode` (the application's network). Without them a point cloud stays
-    /// empty, said once
-    pub fn set_point_cloud_tasks(&mut self, host: Box<dyn isard_system::Tasks>) {
-        self.map_view.layered.point_cloud_tasks.borrow_mut().set_host(host);
-    }
-
-    /// Counters of a point cloud layer, none if there is none with this id (`pointCloudStats`)
-    #[must_use]
-    pub fn point_cloud_stats(&self, id: u32) -> Option<PointCloudStats> {
-        self.map_view
-            .layered
-            .map
-            .layers
-            .layer_of::<PointCloudLayer>(id)
-            .map(Cloud::stats)
-    }
-
-    /// What a point cloud says of itself (its first file open), none before a head is read (`pointCloudInfo`)
-    #[must_use]
-    pub fn point_cloud_info(&self, id: u32) -> Option<PointCloudInfo> {
-        self.map_view
-            .layered
-            .map
-            .layers
-            .layer_of::<PointCloudLayer>(id)
-            .and_then(Cloud::info)
-    }
-
-    /// A point cloud cut in files, its files from now on (`setPointCloudFiles`): from `source`, the application's own
-    /// asked for each cell of zoom `min_zoom` the view reaches; each file opened once its footprint counts on screen
-    pub fn set_point_cloud_files(&mut self, id: u32, source: FilesSource, min_zoom: u32) {
-        if let Some(layer) = self.map_view.layered.map.layers.layer_of_mut::<PointCloudLayer>(id) {
-            layer.set_files(source, min_zoom);
-        }
-    }
-
-    /// The URLs of a point cloud's files open, the first read first (`pointCloudFiles`)
-    #[must_use]
-    pub fn point_cloud_files(&self, id: u32) -> Vec<String> {
-        self.map_view
-            .layered
-            .map
-            .layers
-            .layer_of::<PointCloudLayer>(id)
-            .map(Cloud::files)
-            .unwrap_or_default()
-    }
-
-    /// The style of a point cloud (`setPointCloudStyle`): the page's `PointCloudStyle`, its classes over the defaults
-    /// (`isard_layers::lidar::style::CLASSIFICATIONS`), its ramp of the altitudes
-    pub fn set_point_cloud_style(&mut self, id: u32, style: &isard_layers::lidar::style::PointCloudStyle) {
-        let shared = self.shared.clone();
-
-        if let Some(layer) = self.map_view.layered.map.layers.layer_of_mut::<PointCloudLayer>(id) {
-            layer.set_style(&*shared.memory, style);
-        }
     }
 }
 

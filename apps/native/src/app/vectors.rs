@@ -3,15 +3,16 @@
 //! the style layers its options keep drawn by the layer the page draws them with (`vector_tiles::layer`, its first
 //! level and deepest level as there). The engine streams its tiles and hands them to its tasks: threads
 //! (`isard_system::native::threads`) running `vector_tiles::task::download_and_run`, the steps the page's workers run
-//! (the source tile downloaded, read, styled, cut, made ready for the GPU and packed), under the style the engine
+//! (the source tile downloaded, read, styled, cut, made ready for the GPU and packed), under the style the map
 //! broadcast to them; the frame's thread only uploads what comes out, within its budget. Its labels, as a page writes
 //! `labels()`: a layer drawing none of the style's layers whose tiles bring the labels of its symbol layers, joined and
-//! shown by the engine in a symbol layer of their own (`VectorTileLayer::with_style_labels`), their icons from the
+//! shown by the map in a symbol layer of their own (`VectorTileLayer::with_style_labels`), their icons from the
 //! style's sprites: fetched as the page fetches them, their sheets decoded here (PNG to pixels), read and cut by the
 //! engine (`isard_layers::maplibre_style::sprites`).
 
+use super::backend::NativeBackend;
+use super::native_map::NativeMap;
 use super::network::{Shared, Wake};
-use super::target::MapTarget;
 use isard_layers::city::RoofMode;
 use isard_layers::labels::placement::SymbolStyle;
 use isard_layers::maplibre_style::json::Json;
@@ -59,44 +60,42 @@ pub const LABELS: VectorsOptions = VectorsOptions {
 /// The style, loaded once by a thread as the page loads it (`maplibre_style::load`); None if it could not be
 pub type SharedStyle = Arc<OnceLock<Option<LoadedStyle>>>;
 
-/// The layer: its style given to the engine once loaded
+/// The layer: its style given to the map once loaded
 pub struct VectorLayer {
     id: u32,
     options: VectorsOptions,
     /// The symbol layer its labels show in, if it has some
     symbols: Option<u32>,
-    /// Its threads, given to the engine with its style (the engine keeps the tasks of a layer it streams)
+    /// Its threads, given to the map with its style (the map keeps the tasks of a layer it streams)
     tasks: Option<Box<dyn Tasks>>,
     style: SharedStyle,
     /// The style's sprites for its labels' icons, once a thread loaded them (`load_style_sprites`)
     sprites: Arc<OnceLock<Vec<Sprite>>>,
     /// What the sprites are fetched through, and how their thread wakes the window's
     network: (Arc<Shared>, Wake),
-    /// The style given to the engine (its tasks wait for it)
+    /// The style given to the map (its tasks wait for it)
     styled: bool,
-    /// Its labels given to the engine, after its style, once their sprites are loaded
+    /// Its labels given to the map, after its style, once their sprites are loaded
     labelled: bool,
-    /// Tiles on their way at the last update, or the style still loading
-    loading: bool,
 }
 
 impl VectorLayer {
-    /// The layer on `engine` drawing what `options` keep, its style and tiles fetched through `http`, `wake` called once
+    /// The layer on `map` drawing what `options` keep, its style and tiles fetched through `http`, `wake` called once
     /// the style or a tile is ready
     pub fn new(
-        engine: &mut impl MapTarget,
+        map: &mut NativeMap<impl NativeBackend>,
         options: VectorsOptions,
         (http, style): (&Arc<Shared>, &SharedStyle),
         wake: &Wake,
     ) -> Result<Self, String> {
-        let id = engine.add_vector_tiles()?;
+        let id = map.add_vector_tiles()?;
         let symbols = if options.labels {
-            let symbols = engine.add_symbols()?;
+            let symbols = map.add_symbols()?;
 
             // A basemap's labels: under the application's own, over the layers added after them; the sizes are per
             // label (the layer's own scale and opacity 1 at every zoom), hidden by the buildings raised
-            engine.keep_layer_on_top(symbols);
-            engine.set_symbol_style(
+            map.keep_layer_on_top(symbols);
+            map.set_symbol_style(
                 symbols,
                 &SymbolStyle {
                     occluded: true,
@@ -121,7 +120,7 @@ impl VectorLayer {
         .map_err(|e| e.to_string())?;
 
         let network = (http.clone(), wake.clone());
-        // The style loaded away from the window's thread, given to the engine at the first update after
+        // The style loaded away from the window's thread, given to the map at the first update after
         let (http, loaded, wake) = (http.clone(), style.clone(), wake.clone());
 
         std::thread::Builder::new()
@@ -142,14 +141,13 @@ impl VectorLayer {
             network,
             styled: false,
             labelled: false,
-            loading: true,
         })
     }
 
-    /// Once a frame, before it is drawn: the style given to the engine once loaded, its tiles streamed from then on, then
+    /// Once a frame, before it is drawn: the style given to the map once loaded, its tiles streamed from then on, then
     /// its labels once its sprites are loaded too (asked at the screen's density): its fills and lines do not wait for
     /// them. Whether tiles or labels are still on their way
-    pub fn update(&mut self, engine: &mut impl MapTarget) -> bool {
+    pub fn update(&mut self, map: &mut NativeMap<impl NativeBackend>) -> bool {
         let style = self.style.clone();
 
         if !self.styled
@@ -157,10 +155,10 @@ impl VectorLayer {
         {
             self.styled = true;
             if self.symbols.is_some() {
-                self.load_style_sprites(loaded.as_ref(), engine.pixel_ratio() > 1.0);
+                self.load_style_sprites(loaded.as_ref(), map.pixel_ratio() > 1.0);
             }
             if let Some(loaded) = loaded
-                && let Err(error) = self.set_style(engine, loaded)
+                && let Err(error) = self.set_style(map, loaded)
             {
                 eprintln!("isard: the vector layer's style: {error}");
             }
@@ -173,16 +171,14 @@ impl VectorLayer {
         {
             self.labelled = true;
             if let Some(loaded) = loaded {
-                self.set_labels(engine, symbols, (loaded, sprites));
+                self.set_labels(map, symbols, (loaded, sprites));
             }
         }
-        self.loading = style.get().is_none() || (self.symbols.is_some() && !self.labelled) || {
-            let (vector_tiles, layers) = engine.vector_tiles();
+        style.get().is_none() || (self.symbols.is_some() && !self.labelled) || {
+            let (vector_tiles, layers) = map.vector_tiles();
 
             vector_tiles.loading(layers)
-        };
-
-        self.loading
+        }
     }
 
     /// Loads the sprites of `style` on a thread (none for a style that could not be loaded), the `@2x` ones on a
@@ -208,12 +204,12 @@ impl VectorLayer {
         }
     }
 
-    /// The style layers its options keep given to the engine with its threads, its tiles streamed from their first
+    /// The style layers its options keep given to the map with its threads, its tiles streamed from their first
     /// level (as the page's layer: its tasks, its style, then its loading)
-    fn set_style(&mut self, engine: &mut impl MapTarget, loaded: &LoadedStyle) -> Result<(), String> {
+    fn set_style(&mut self, map: &mut NativeMap<impl NativeBackend>, loaded: &LoadedStyle) -> Result<(), String> {
         let layer = VectorTileLayer::of_style(loaded, self.options.layers, self.options.roofs)?;
         let source = VectorTileSource::new(layer.first_level(), loaded.max_zoom);
-        let (vector_tiles, layers) = engine.vector_tiles();
+        let (vector_tiles, layers) = map.vector_tiles();
 
         if let Some(tasks) = self.tasks.take() {
             vector_tiles.set_tasks(self.id, tasks);
@@ -224,27 +220,26 @@ impl VectorLayer {
         Ok(())
     }
 
-    /// The labels of the style `loaded` given to the engine, shown in the symbol layer `symbols`: its `sprites` first,
+    /// The labels of the style `loaded` given to the map, shown in the symbol layer `symbols`: its `sprites` first,
     /// their images named after this layer
-    fn set_labels(&self, engine: &mut impl MapTarget, symbols: u32, (loaded, sprites): (&LoadedStyle, &[Sprite])) {
+    fn set_labels(
+        &self,
+        map: &mut NativeMap<impl NativeBackend>,
+        symbols: u32,
+        (loaded, sprites): (&LoadedStyle, &[Sprite]),
+    ) {
         let sprite_prefix = format!("{}/", self.id);
 
         for sprite in sprites {
-            engine
-                .sprites()
+            map.sprites()
                 .add(&sprite_prefix, &sprite.id, &sprite.index, sprite.sheet.clone());
         }
 
-        let (vector_tiles, layers) = engine.vector_tiles();
+        let (vector_tiles, layers) = map.vector_tiles();
         let labels = VectorTileLayer::labels_of_style(loaded, |_| true, sprites, true);
 
         vector_tiles.set_label_style(layers, self.id, &labels);
         vector_tiles.set_labels(self.id, symbols, &sprite_prefix);
-    }
-
-    /// Whether tiles were on their way at the last update
-    pub fn waiting(&self) -> bool {
-        self.loading
     }
 }
 

@@ -1169,6 +1169,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A ground layer's errors are worded as a shader layer's: an unknown texture format lists the formats there are, a
   region out of a texture's bounds and too few bytes are told apart, each starts with "ground layer:". A ground
   shader that does not compile is reported by WebGPU itself, as a shader layer's.
+- `isard-native` is one application on wgpu and on Metal: `--model`, `--nitf` and `--pixel-ratio` in the window work on
+  Metal too, `--fly` and touch gestures through wgpu. A layer that cannot be opened stops the application on both.
 
 ### Added
 

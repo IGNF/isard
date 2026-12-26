@@ -106,9 +106,9 @@ does not describe yet stays the backend's at its place (`Resources::backend`).
 3. The backend runs the dispatches, walks the graph (`isard_graphic_engine::renderer::frame::walk`) and encodes each node.
 4. After the frame: the probes and the depth copy read back (`Gpu::read`), the handles released.
 
-`apps/native`'s Metal mode is this loop end to end in some 2,000 lines (`apps/native/src/app/metal.rs`): the
-reference for a new host. Read it from `run` (the window and its loop), then `Drawing::frame` and its
-`impl ViewHost for Drawing`: what the application alone knows of a frame (its clock and wake-ups, what it feeds the
+`apps/native` is this loop end to end, on wgpu and on Metal alike: the reference for a new host. Read it from
+`apps/native/src/app/event_loop.rs` (the window and its loop), then `apps/native/src/app/native_map.rs`,
+`NativeMap::render_into` and its `impl ViewHost`: what the application alone knows of a frame (its clock and wake-ups, what it feeds the
 map with, its images in the scene, the window it draws into, its picking passes). The frame itself is written once
 for every host, in `isard_layers::layered_map::frame`: `ViewFrame` is the one implementation of the renderer's
 `FrameSource` (the steps in the renderer's order, then `draw_view`: the targets, the map's update, the shadows and
