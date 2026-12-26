@@ -1734,7 +1734,7 @@ fn two_tiles3d_layers() {
         // Each draws its tile; the finer one never arrives, so the map never says it is loaded
         let drawn = |engine: &Engine| -> usize {
             ids.iter()
-                .map(|&id| engine.tiles3d_stats(id).expect("its counters").drawn as usize)
+                .map(|&id| engine.tiles3d_stats(id).expect("its counters").drawn)
                 .sum()
         };
         let start = std::time::Instant::now();
