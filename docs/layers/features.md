@@ -274,7 +274,9 @@ MapLibre expression of them, as a JSON description holds it: `["get", "color"]`,
 "#36c", "#999"]`, `["*", ["get", "lanes"], 2]`. `filter` takes a predicate or a MapLibre filter expression
 (`["==", ["get", "kind"], "river"]`). The expressions are evaluated once per feature, on its properties, by the
 evaluator of the vector basemaps' styles: a size that follows the zoom is given as stops (`[[10, 1], [16, 6]]`), not
-with `["zoom"]`.
+with `["zoom"]`. As in MapLibre, arithmetic on a property a feature does not have is an error: the feature takes the
+style's default value (a circle's radius of 5), and a filter leaves it out. `["*", ["coalesce", ["get", "lanes"], 1],
+2]` gives it a value of its own.
 
 ```ts
 map.addLines({

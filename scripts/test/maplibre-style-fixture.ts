@@ -122,6 +122,16 @@ const evaluate = (
 
 const CONTEXT = { name: 'Seine', class: 'river', width: 4, rank: 2, empty: '', flag: true, text: '12' };
 
+/** The operators of one number, or of any count */
+const ARITHMETIC = [
+  ...['+', '*', '-', 'min', 'max', 'abs', 'round', 'floor', 'ceil', 'sqrt'],
+  ...['ln', 'log10', 'log2', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan'],
+];
+/** The operators of two numbers */
+const ARITHMETIC_OF_TWO = ['+', '*', '-', '/', '%', '^', 'min', 'max'];
+/** A sum in error: no feature of the fixture has the property */
+const MISSING_SUM: Json = ['+', ['get', 'nope'], 1];
+
 /** Expressions for the edges: [name, value type, expression, zoom?, properties?] */
 const EXPRESSIONS: [string, string, Json, number?, Properties?][] = [
   ['a constant', 'number', 3],
@@ -378,6 +388,109 @@ const EXPRESSIONS: [string, string, Json, number?, Properties?][] = [
       ],
     },
   ],
+  // Arithmetic on a missing property: an evaluation error, whatever is around it
+  ...ARITHMETIC.map((operator): [string, string, Json] => [
+    `${operator} of a missing property`,
+    'number',
+    [operator, ['get', 'nope']],
+  ]),
+  ...ARITHMETIC_OF_TWO.flatMap((operator): [string, string, Json][] => [
+    [`${operator} of a missing property and a number`, 'number', [operator, ['get', 'nope'], 2]],
+    [`${operator} of a number and a missing property`, 'number', [operator, 2, ['get', 'nope']]],
+  ]),
+  ['arithmetic on a missing property, coalesced within', 'number', ['+', ['coalesce', ['get', 'nope'], 3], 1]],
+  ['arithmetic on a missing property, to-number within', 'number', ['+', ['to-number', ['get', 'nope']], 1]],
+  ['arithmetic on a number asserted, then its fallback', 'number', ['+', ['number', ['get', 'nope'], 3], 1]],
+  ['arithmetic on a number asserted, none', 'number', ['+', ['number', ['get', 'nope']], 1]],
+  ['coalesce does not catch arithmetic', 'number', ['coalesce', MISSING_SUM, 5]],
+  ['coalesce before arithmetic on a missing property', 'number', ['coalesce', ['get', 'width'], MISSING_SUM]],
+  ['number does not catch arithmetic', 'number', ['number', MISSING_SUM, 5]],
+  ['to-number does not catch arithmetic', 'number', ['to-number', MISSING_SUM, 5]],
+  ['to-string of arithmetic on a missing property', 'string', ['to-string', MISSING_SUM]],
+  ['to-color of arithmetic on a missing property', 'color', ['to-color', ['to-string', MISSING_SUM], 'red']],
+  ['to-boolean of arithmetic on a missing property', 'boolean', ['to-boolean', MISSING_SUM]],
+  ['concat of arithmetic on a missing property', 'string', ['concat', 'a', MISSING_SUM]],
+  ['typeof of arithmetic on a missing property', 'string', ['typeof', MISSING_SUM]],
+  ['rgb of arithmetic on a missing property', 'color', ['rgb', MISSING_SUM, 0, 0]],
+  ['interpolate of arithmetic on a missing property', 'number', ['interpolate', ['linear'], MISSING_SUM, 0, 1, 9, 5]],
+  ['interpolate of one stop: its input not evaluated', 'number', ['interpolate', ['linear'], MISSING_SUM, 0, 7]],
+  [
+    'interpolate to arithmetic on a missing property',
+    'number',
+    ['interpolate', ['linear'], ['zoom'], 10, 1, 14, MISSING_SUM],
+  ],
+  ['step of arithmetic on a missing property', 'number', ['step', MISSING_SUM, 1, 5, 2]],
+  ['match of arithmetic on a missing property', 'string', ['match', MISSING_SUM, 1, 'one', 'other']],
+  ['== of arithmetic on a missing property', 'boolean', ['==', MISSING_SUM, 1]],
+  ['!= of arithmetic on a missing property', 'boolean', ['!=', MISSING_SUM, 1]],
+  ['> of arithmetic on a missing property', 'boolean', ['>', MISSING_SUM, 0]],
+  ['! of arithmetic on a missing property', 'boolean', ['!', ['>', MISSING_SUM, 0]]],
+  ['case tested by arithmetic on a missing property', 'number', ['case', ['>', MISSING_SUM, 0], 1, 2]],
+  ['case whose branch not taken is in error', 'number', ['case', ['has', 'nope'], MISSING_SUM, 2]],
+  ['any settled before arithmetic on a missing property', 'boolean', ['any', ['has', 'name'], ['>', MISSING_SUM, 0]]],
+  ['any after arithmetic on a missing property', 'boolean', ['any', ['>', MISSING_SUM, 0], ['has', 'name']]],
+  ['all settled before arithmetic on a missing property', 'boolean', ['all', ['has', 'nope'], ['>', MISSING_SUM, 0]]],
+  ['all after arithmetic on a missing property', 'boolean', ['all', ['>', MISSING_SUM, 0], ['has', 'name']]],
+  ['let in error, read', 'number', ['let', 's', MISSING_SUM, ['coalesce', ['var', 's'], 5]]],
+  ['let in error, not read', 'number', ['let', 's', MISSING_SUM, ['case', ['has', 'nope'], ['var', 's'], 5]]],
+  // A value missing elsewhere than in arithmetic
+  ['* of a text', 'number', ['*', ['get', 'text'], 2]],
+  ['min of what is not a number', 'number', ['min', ['sqrt', -1], 3]],
+  ['number asserted, none, coalesced', 'number', ['coalesce', ['number', ['get', 'nope']], 5]],
+  ['case tested by < of a missing property', 'number', ['case', ['<', ['get', 'nope'], 5], 1, 2]],
+  ['! of < of a missing property', 'boolean', ['!', ['<', ['get', 'nope'], 5]]],
+  ['interpolate of a missing property', 'number', ['interpolate', ['linear'], ['get', 'nope'], 0, 1, 8, 5]],
+  ['interpolate of what is not a number', 'number', ['interpolate', ['linear'], ['sqrt', -1], 0, 1, 8, 5]],
+  [
+    'interpolate to a missing property',
+    'number',
+    ['interpolate', ['linear'], ['zoom'], 10, 1, 14, ['get', 'nope']],
+    11,
+  ],
+  ['step of a missing property', 'number', ['step', ['get', 'nope'], 1, 5, 2]],
+  ['rgb of a missing property', 'color', ['rgb', ['get', 'nope'], 0, 0]],
+  ['upcase of a missing property', 'string', ['upcase', ['get', 'nope']]],
+  [
+    'legacy exponential function of a missing property',
+    'number',
+    {
+      property: 'nope',
+      stops: [
+        [0, 1],
+        [8, 16],
+      ],
+    },
+  ],
+  [
+    'legacy interval function of a missing property',
+    'number',
+    {
+      property: 'nope',
+      type: 'interval',
+      stops: [
+        [0, 1],
+        [8, 16],
+      ],
+    },
+  ],
+  [
+    'legacy exponential function of a missing property, its default',
+    'number',
+    {
+      property: 'nope',
+      stops: [
+        [0, 1],
+        [8, 16],
+      ],
+      default: 3,
+    },
+  ],
+  ['legacy identity function of a missing property', 'number', { property: 'nope', type: 'identity' }],
+  [
+    'legacy identity function of a missing property, its default',
+    'number',
+    { property: 'nope', type: 'identity', default: 3 },
+  ],
 ];
 
 /** Filters for the edges: [name, filter, properties?, geometry type?] */
@@ -403,6 +516,11 @@ const FILTERS: [string, Json, Properties?, GeometryType?][] = [
   ['a boolean', true],
   ["legacy < of a number's text and a number", ['<', 'text', 5], { text: '3' }],
   ['expression < of a missing property', ['<', ['get', 'nope'], 5]],
+  ['arithmetic on a missing property', ['<', MISSING_SUM, 5]],
+  ['! of arithmetic on a missing property', ['!', ['>', MISSING_SUM, 5]]],
+  ['any: arithmetic on a missing property first', ['any', ['<', MISSING_SUM, 5], ['==', ['get', 'class'], 'river']]],
+  ['any: settled before arithmetic', ['any', ['==', ['get', 'class'], 'river'], ['<', MISSING_SUM, 5]]],
+  ['any in all: arithmetic first', ['all', ['any', ['<', MISSING_SUM, 5], ['has', 'name']], ['has', 'name']]],
 ];
 
 // ── The styles ──

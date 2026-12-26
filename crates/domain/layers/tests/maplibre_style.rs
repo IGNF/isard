@@ -115,7 +115,29 @@ fn matches(actual: &Value, expected: &Json, tolerance: f64) -> bool {
 }
 
 /// Where isard's evaluation differs from MapLibre's, known, with why
-const KNOWN: &[(&str, &str)] = &[];
+const KNOWN: &[(&str, &str)] = &[
+    ("* of a text", "isard reads a text as its number, MapLibre refuses it"),
+    (
+        "min of what is not a number",
+        "isard leaves NaN out, MapLibre gives it (the default, then)",
+    ),
+    ("number asserted, none, coalesced", ASSERTION),
+    ("case tested by < of a missing property", ASSERTION),
+    ("! of < of a missing property", ASSERTION),
+    ("interpolate of a missing property", MISSING_IS_0),
+    ("interpolate of what is not a number", "isard takes the last stop"),
+    (
+        "interpolate to a missing property",
+        "isard takes the nearer stop's output, here the other one",
+    ),
+    ("step of a missing property", MISSING_IS_0),
+    ("rgb of a missing property", MISSING_IS_0),
+    ("upcase of a missing property", "isard reads it as an empty text"),
+    ("legacy exponential function of a missing property", MISSING_IS_0),
+    ("legacy interval function of a missing property", MISSING_IS_0),
+];
+const ASSERTION: &str = "a failed assertion or comparison is null in isard, which the expressions around it read";
+const MISSING_IS_0: &str = "isard reads a missing property as 0 there, MapLibre raises an error";
 
 #[test]
 fn the_expressions_and_filters_evaluate_as_maplibre_s() {

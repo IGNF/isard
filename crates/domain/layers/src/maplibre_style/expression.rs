@@ -826,9 +826,17 @@ fn position(i: f64, length: usize) -> usize {
 }
 
 impl Expression {
-    /// Its value for a feature at a zoom
+    /// Its value for a feature at a zoom, null on an evaluation error (`try_evaluate`)
     #[must_use]
     pub fn evaluate<'a>(&'a self, ctx: &Context<'a>) -> Value<'a> {
+        self.try_evaluate(ctx).unwrap_or(Value::Null)
+    }
+
+    /// Its value for a feature at a zoom, None where MapLibre raises an evaluation error: arithmetic on a property the
+    /// feature does not have. The property styled then takes its default, whatever is around the arithmetic (a
+    /// `coalesce` does not catch it), and a filter drops the feature
+    #[must_use]
+    pub fn try_evaluate<'a>(&'a self, ctx: &Context<'a>) -> Option<Value<'a>> {
         self.0.evaluate(ctx, &mut Vec::new())
     }
 
@@ -889,33 +897,38 @@ impl Expression {
 }
 
 impl Node {
-    /// Its value for a feature at a zoom; `bound`: the values of the `let`s around (empty at the top)
+    /// Its value for a feature at a zoom, None on an evaluation error (`Expression::try_evaluate`), which stops the
+    /// expressions around it too; `bound`: the values of the `let`s around (empty at the top), None for one in error,
+    /// which counts only where it is read
     #[expect(clippy::too_many_lines, reason = "an arm an operator, a few lines each")]
-    fn evaluate<'a>(&'a self, ctx: &Context<'a>, bound: &mut Vec<Value<'a>>) -> Value<'a> {
+    fn evaluate<'a>(&'a self, ctx: &Context<'a>, bound: &mut Vec<Option<Value<'a>>>) -> Option<Value<'a>> {
         use Node as E;
 
-        match self {
+        Some(match self {
             E::Literal(c) => c.value(),
             E::Zoom => Value::Number(ctx.zoom),
             E::Get(name) => ctx.properties.get(name).unwrap_or(Value::Null),
-            E::GetComputed(key) => match key.evaluate(ctx, bound) {
+            E::GetComputed(key) => match key.evaluate(ctx, bound)? {
                 Value::String(k) if k == "$type" => Value::str(geometry_name(ctx.geometry_type)),
                 Value::String(k) => ctx.properties.get_text(&k).unwrap_or(Value::Null),
                 _ => Value::Null,
             },
             E::Has(name) => Value::Bool(ctx.properties.get(name).is_some()),
-            E::HasComputed(key) => Value::Bool(ctx.properties.get_text(&key.evaluate(ctx, bound).text()).is_some()),
+            E::HasComputed(key) => Value::Bool(ctx.properties.get_text(&key.evaluate(ctx, bound)?.text()).is_some()),
             E::NotHas(name) => Value::Bool(ctx.properties.get(name).is_none()),
             E::Id => ctx.id.map_or(Value::Null, |id| Value::Number(id as f64)),
             E::GeometryType => Value::str(geometry_name(ctx.geometry_type)),
-            E::Concat(parts) | E::Format(parts) => Value::String(Cow::Owned(
-                parts
-                    .iter()
-                    .map(|p| p.evaluate(ctx, bound).text().into_owned())
-                    .collect(),
-            )),
+            E::Concat(parts) | E::Format(parts) => {
+                let mut joined = String::new();
+
+                for part in parts {
+                    joined.push_str(&part.evaluate(ctx, bound)?.text());
+                }
+
+                Value::String(Cow::Owned(joined))
+            }
             E::NumberFormat(n, format, write) => {
-                let n = n.evaluate(ctx, bound).number();
+                let n = n.evaluate(ctx, bound)?.number();
 
                 if n.is_finite() {
                     Value::String(Cow::Owned(write(n, format)))
@@ -925,27 +938,32 @@ impl Node {
             }
             E::ToNumber(values) => {
                 for v in values {
-                    let v = v.evaluate(ctx, bound);
+                    let v = v.evaluate(ctx, bound)?;
                     let n = v.number();
 
                     // Null is 0, as JavaScript's `Number(null)`
                     if !n.is_nan() {
-                        return Value::Number(n);
+                        return Some(Value::Number(n));
                     }
                 }
 
                 Value::Null
             }
-            E::ToString(v) => Value::String(v.evaluate(ctx, bound).text()),
-            E::ToBoolean(v) => Value::Bool(v.evaluate(ctx, bound).truthy()),
-            E::ToColor(values) => values
-                .iter()
-                .find_map(|v| v.evaluate(ctx, bound).color())
-                .map_or(Value::Null, Value::Color),
-            // The first value of its type; none: no value (MapLibre's evaluation error)
+            E::ToString(v) => Value::String(v.evaluate(ctx, bound)?.text()),
+            E::ToBoolean(v) => Value::Bool(v.evaluate(ctx, bound)?.truthy()),
+            E::ToColor(values) => {
+                for v in values {
+                    if let Some(color) = v.evaluate(ctx, bound)?.color() {
+                        return Some(Value::Color(color));
+                    }
+                }
+
+                Value::Null
+            }
+            // The first value of its type; none: no value
             E::Assert(kind, values) => {
                 for v in values {
-                    let v = v.evaluate(ctx, bound);
+                    let v = v.evaluate(ctx, bound)?;
                     let typed = match kind {
                         Asserted::Number => matches!(v, Value::Number(_)),
                         Asserted::String => matches!(v, Value::String(_)),
@@ -953,13 +971,13 @@ impl Node {
                     };
 
                     if typed {
-                        return v;
+                        return Some(v);
                     }
                 }
 
                 Value::Null
             }
-            E::TypeOf(v) => Value::str(match v.evaluate(ctx, bound) {
+            E::TypeOf(v) => Value::str(match v.evaluate(ctx, bound)? {
                 Value::Null => "null",
                 Value::Bool(_) => "boolean",
                 Value::Number(_) => "number",
@@ -967,50 +985,72 @@ impl Node {
                 Value::Color(_) => "color",
                 Value::Array(_) => "array",
             }),
-            E::Length(v) => match v.evaluate(ctx, bound) {
+            E::Length(v) => match v.evaluate(ctx, bound)? {
                 Value::String(s) => Value::Number(s.chars().count() as f64),
                 Value::Array(a) => Value::Number(a.len() as f64),
                 _ => Value::Null,
             },
             E::At(i, list) => {
-                let i = i.evaluate(ctx, bound).number();
+                let i = i.evaluate(ctx, bound)?.number();
 
-                match list.evaluate(ctx, bound) {
+                match list.evaluate(ctx, bound)? {
                     Value::Array(a) if i >= 0.0 && i.fract() == 0.0 => {
                         a.into_iter().nth(i as usize).unwrap_or(Value::Null)
                     }
                     _ => Value::Null,
                 }
             }
-            E::Upcase(v) => Value::String(Cow::Owned(v.evaluate(ctx, bound).text().to_uppercase())),
-            E::Downcase(v) => Value::String(Cow::Owned(v.evaluate(ctx, bound).text().to_lowercase())),
-            E::Coalesce(values) => values
-                .iter()
-                .map(|v| v.evaluate(ctx, bound))
-                .find(|v| !v.is_null())
-                .unwrap_or(Value::Null),
-            E::Not(v) => Value::Bool(!v.evaluate(ctx, bound).truthy()),
-            E::All(values) => Value::Bool(values.iter().all(|v| v.evaluate(ctx, bound).truthy())),
-            E::Any(values) => Value::Bool(values.iter().any(|v| v.evaluate(ctx, bound).truthy())),
-            E::Equal(a, b) => {
-                let a = a.evaluate(ctx, bound);
+            E::Upcase(v) => Value::String(Cow::Owned(v.evaluate(ctx, bound)?.text().to_uppercase())),
+            E::Downcase(v) => Value::String(Cow::Owned(v.evaluate(ctx, bound)?.text().to_lowercase())),
+            E::Coalesce(values) => {
+                for v in values {
+                    let v = v.evaluate(ctx, bound)?;
 
-                Value::Bool(same(&a, &b.evaluate(ctx, bound)))
+                    if !v.is_null() {
+                        return Some(v);
+                    }
+                }
+
+                Value::Null
+            }
+            E::Not(v) => Value::Bool(!v.evaluate(ctx, bound)?.truthy()),
+            E::All(values) => {
+                for v in values {
+                    if !v.evaluate(ctx, bound)?.truthy() {
+                        return Some(Value::Bool(false));
+                    }
+                }
+
+                Value::Bool(true)
+            }
+            E::Any(values) => {
+                for v in values {
+                    if v.evaluate(ctx, bound)?.truthy() {
+                        return Some(Value::Bool(true));
+                    }
+                }
+
+                Value::Bool(false)
+            }
+            E::Equal(a, b) => {
+                let a = a.evaluate(ctx, bound)?;
+
+                Value::Bool(same(&a, &b.evaluate(ctx, bound)?))
             }
             E::NotEqual(a, b) => {
-                let a = a.evaluate(ctx, bound);
+                let a = a.evaluate(ctx, bound)?;
 
-                Value::Bool(!same(&a, &b.evaluate(ctx, bound)))
+                Value::Bool(!same(&a, &b.evaluate(ctx, bound)?))
             }
             E::Compare(op, a, b) => {
-                let a = a.evaluate(ctx, bound);
+                let a = a.evaluate(ctx, bound)?;
 
-                compare(*op, &a, &b.evaluate(ctx, bound)).map_or(Value::Null, Value::Bool)
+                compare(*op, &a, &b.evaluate(ctx, bound)?).map_or(Value::Null, Value::Bool)
             }
             E::In(needle, haystack) => {
-                let needle = needle.evaluate(ctx, bound);
+                let needle = needle.evaluate(ctx, bound)?;
 
-                Value::Bool(match haystack.evaluate(ctx, bound) {
+                Value::Bool(match haystack.evaluate(ctx, bound)? {
                     Value::String(s) => s.contains(needle.text().as_ref()),
                     Value::Array(a) => a.iter().any(|v| same(v, &needle)),
                     _ => false,
@@ -1018,55 +1058,59 @@ impl Node {
             }
             E::Case(branches, fallback) => {
                 for (test, value) in branches {
-                    if test.evaluate(ctx, bound).truthy() {
+                    if test.evaluate(ctx, bound)?.truthy() {
                         return value.evaluate(ctx, bound);
                     }
                 }
 
-                fallback.evaluate(ctx, bound)
+                fallback.evaluate(ctx, bound)?
             }
             E::Match(input, branches, fallback) => {
-                let input = input.evaluate(ctx, bound);
+                let input = input.evaluate(ctx, bound)?;
 
                 match branches
                     .iter()
                     .find(|(labels, _)| labels.iter().any(|l| constant_is(l, &input)))
                 {
-                    Some((_, value)) => value.evaluate(ctx, bound),
-                    None => fallback.evaluate(ctx, bound),
+                    Some((_, value)) => value.evaluate(ctx, bound)?,
+                    None => fallback.evaluate(ctx, bound)?,
                 }
             }
             E::Step(input, first, stops) => {
-                let x = input.evaluate(ctx, bound).number();
+                let x = input.evaluate(ctx, bound)?.number();
 
                 match stops.iter().take_while(|(at, _)| x >= *at).last() {
-                    Some((_, value)) => value.evaluate(ctx, bound),
-                    None => first.evaluate(ctx, bound),
+                    Some((_, value)) => value.evaluate(ctx, bound)?,
+                    None => first.evaluate(ctx, bound)?,
                 }
             }
             E::Interpolate(curve, space, input, stops) => {
-                let x = input.evaluate(ctx, bound).number();
-                let Some((x0, first)) = stops.first() else {
-                    return Value::Null;
-                };
+                let (x0, first) = stops.first()?;
+
+                // One value whatever the input, which MapLibre then does not evaluate: it may be in error
+                if stops.len() == 1 {
+                    return first.evaluate(ctx, bound);
+                }
+
+                let x = input.evaluate(ctx, bound)?.number();
 
                 if x <= *x0 {
                     return first.evaluate(ctx, bound);
                 }
 
                 let Some(at) = stops.iter().position(|(at, _)| x < *at) else {
-                    return stops.last().map_or(Value::Null, |(_, v)| v.evaluate(ctx, bound));
+                    return stops.last()?.1.evaluate(ctx, bound);
                 };
                 let ((xa, va), (xb, vb)) = (&stops[at - 1], &stops[at]);
-                let a = va.evaluate(ctx, bound);
+                let a = va.evaluate(ctx, bound)?;
 
-                mix(a, vb.evaluate(ctx, bound), factor(*curve, x, *xa, *xb), *space)
+                mix(a, vb.evaluate(ctx, bound)?, factor(*curve, x, *xa, *xb), *space)
             }
             E::Rgb(channels) => {
                 let mut c = [0.0, 0.0, 0.0, 1.0];
 
                 for (k, channel) in channels.iter().take(4).enumerate() {
-                    let v = channel.evaluate(ctx, bound).number();
+                    let v = channel.evaluate(ctx, bound)?.number();
 
                     c[k] = if k < 3 { v / 255.0 } else { v };
                 }
@@ -1074,31 +1118,25 @@ impl Node {
                 Value::Color(Color(c.map(|v| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 })))
             }
             E::Arithmetic(op, values) => {
-                let mut numbers = values.iter().map(|v| v.evaluate(ctx, bound).number());
-                let mut first = || numbers.next().unwrap_or(f64::NAN);
+                let mut numbers = values.iter().map(|v| v.operand(ctx, bound));
+                let mut next = || numbers.next().flatten();
 
                 Value::Number(match op {
-                    Arithmetic::Sum => values.iter().map(|v| v.evaluate(ctx, bound).number()).sum(),
-                    Arithmetic::Product => values.iter().map(|v| v.evaluate(ctx, bound).number()).product(),
-                    Arithmetic::Minus if values.len() == 1 => -first(),
-                    Arithmetic::Minus => first() - first(),
-                    Arithmetic::Divide => first() / first(),
+                    Arithmetic::Sum => numbers.sum::<Option<f64>>()?,
+                    Arithmetic::Product => numbers.product::<Option<f64>>()?,
+                    Arithmetic::Minus if values.len() == 1 => -next()?,
+                    Arithmetic::Minus => next()? - next()?,
+                    Arithmetic::Divide => next()? / next()?,
                     // As JavaScript's `%`: the sign of the dividend
-                    Arithmetic::Remainder => first() % first(),
-                    Arithmetic::Power => first().powf(first()),
-                    Arithmetic::Min => values
-                        .iter()
-                        .map(|v| v.evaluate(ctx, bound).number())
-                        .fold(f64::INFINITY, f64::min),
-                    Arithmetic::Max => values
-                        .iter()
-                        .map(|v| v.evaluate(ctx, bound).number())
-                        .fold(f64::NEG_INFINITY, f64::max),
+                    Arithmetic::Remainder => next()? % next()?,
+                    Arithmetic::Power => next()?.powf(next()?),
+                    Arithmetic::Min => numbers.try_fold(f64::INFINITY, |least, n| Some(least.min(n?)))?,
+                    Arithmetic::Max => numbers.try_fold(f64::NEG_INFINITY, |most, n| Some(most.max(n?)))?,
                 })
             }
-            E::Math(f, v) => Value::Number(f(v.evaluate(ctx, bound).number())),
+            E::Math(f, v) => Value::Number(f(v.operand(ctx, bound)?)),
             E::ToRgba(v) => v
-                .evaluate(ctx, bound)
+                .evaluate(ctx, bound)?
                 .color()
                 .map_or(Value::Null, |Color([r, g, b, a])| {
                     Value::Array(vec![
@@ -1109,9 +1147,12 @@ impl Node {
                     ])
                 }),
             E::Slice(input, start, end) => {
-                let input = input.evaluate(ctx, bound);
-                let start = start.evaluate(ctx, bound).number();
-                let end = end.as_ref().map(|e| e.evaluate(ctx, bound).number());
+                let input = input.evaluate(ctx, bound)?;
+                let start = start.evaluate(ctx, bound)?.number();
+                let end = match end {
+                    Some(end) => Some(end.evaluate(ctx, bound)?.number()),
+                    None => None,
+                };
 
                 match input {
                     Value::String(s) => {
@@ -1134,10 +1175,13 @@ impl Node {
                 }
             }
             E::IndexOf(needle, haystack, from) => {
-                let needle = needle.evaluate(ctx, bound);
-                let haystack = haystack.evaluate(ctx, bound);
+                let needle = needle.evaluate(ctx, bound)?;
+                let haystack = haystack.evaluate(ctx, bound)?;
                 // A negative start counts as 0, as JavaScript's `indexOf`
-                let from = from.as_ref().map_or(0.0, |f| f.evaluate(ctx, bound).number()).max(0.0) as usize;
+                let from = match from {
+                    Some(from) => from.evaluate(ctx, bound)?.number().max(0.0) as usize,
+                    None => 0,
+                };
 
                 match haystack {
                     Value::String(s) => {
@@ -1161,7 +1205,7 @@ impl Node {
             }
             E::Let(values, body) => {
                 let outer = bound.len();
-                let values: Vec<Value<'a>> = values.iter().map(|v| v.evaluate(ctx, bound)).collect();
+                let values: Vec<Option<Value<'a>>> = values.iter().map(|v| v.evaluate(ctx, bound)).collect();
 
                 bound.extend(values);
 
@@ -1169,10 +1213,19 @@ impl Node {
 
                 bound.truncate(outer);
 
-                out
+                return out;
             }
-            E::Var(at) => bound.get(*at).cloned().unwrap_or(Value::Null),
+            E::Var(at) => return bound.get(*at)?.clone(),
             E::Unsupported => Value::Null,
+        })
+    }
+
+    /// Its number as an operand of arithmetic; None on an evaluation error: its own, or no value to compute with (a
+    /// property the feature does not have)
+    fn operand<'a>(&'a self, ctx: &Context<'a>, bound: &mut Vec<Option<Value<'a>>>) -> Option<f64> {
+        match self.evaluate(ctx, bound)? {
+            Value::Null => None,
+            value => Some(value.number()),
         }
     }
 

@@ -125,8 +125,9 @@ pub fn ramp_of<'a>(stops: impl Iterator<Item = (f64, &'a str)>) -> Vec<u8> {
 pub enum Binding<T> {
     /// The same for every feature: a CSS color, a number, zoom stops
     Constant(T),
-    /// A MapLibre expression of the feature's properties (`["get", "color"]`), evaluated once per feature
-    Expression(Expression),
+    /// A MapLibre expression of the feature's properties (`["get", "color"]`), evaluated once per feature, and the
+    /// style's default, for a feature it is in error for (`Expression::try_evaluate`)
+    Expression(Expression, T),
     /// What the application's function gave for each feature, in their order
     PerFeature(Vec<T>),
 }
@@ -191,11 +192,11 @@ fn per_feature(json: &Json) -> Option<&Vec<Json>> {
 }
 
 impl<T: StyleValue> Binding<T> {
-    /// From the style's JSON; `default` where the style has none
+    /// From the style's JSON; `default` where the style has none, or where its expression is in error
     fn of(json: Option<&Json>, default: T, compiler: &mut Compiler) -> Self {
         match json {
             None | Some(Json::Null) => Self::Constant(default),
-            Some(json) if is_expression(json) => Self::Expression(compiler.value(json)),
+            Some(json) if is_expression(json) => Self::Expression(compiler.value(json), default),
             Some(json) => match per_feature(json) {
                 Some(values) => Self::PerFeature(values.iter().map(T::of_json).collect()),
                 None => Self::Constant(T::of_json(json)),
@@ -212,7 +213,9 @@ impl<T: StyleValue> Binding<T> {
     fn at(&self, index: usize, context: &Context) -> T {
         match self {
             Self::Constant(value) => *value,
-            Self::Expression(expression) => T::of_value(&expression.evaluate(context)),
+            Self::Expression(expression, default) => expression
+                .try_evaluate(context)
+                .map_or(*default, |value| T::of_value(&value)),
             Self::PerFeature(values) => values.get(index).copied().unwrap_or_else(|| T::of_json(&Json::Null)),
         }
     }
@@ -505,7 +508,7 @@ impl FeatureStyle {
     /// Whether its values read no property (constants and the application's values only)
     fn look_reads_nothing(&self) -> bool {
         fn plain<T>(b: &Binding<T>) -> bool {
-            !matches!(b, Binding::Expression(_))
+            !matches!(b, Binding::Expression(..))
         }
 
         match &self.look {

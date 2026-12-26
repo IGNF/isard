@@ -1776,6 +1776,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Style expressions, of the feature layers and of the vector tiles: arithmetic (`+`, `-`, `*`, `/`, `%`, `^`, `min`,
+  `max`, `abs`, `round`, `sqrt`, `ln`, `sin`…) on a property a feature does not have is an evaluation error, as in
+  MapLibre: the feature takes the default value of the property styled, whatever is around the arithmetic, and a filter
+  leaves it out. It counted as 0: `"line-width": ["+", ["get", "lanes"], 1]` drew a road without `lanes` 1 pixel wide,
+  `"fill-opacity": ["/", ["get", "height"], 24]` hid a building without `height`, now opaque.
+  `["coalesce", ["get", "lanes"], 0]` within the arithmetic gives the former value.
 - Raster and vector tiles left unasked: when the answers to the last requests allowed at once all came between two
   frames (from a cache), or all failed, the map said it was loaded and the rest was asked at the next gesture only. The
   streaming now says that it is to be updated again (`Streaming::needs_update`) and a frame is asked for.

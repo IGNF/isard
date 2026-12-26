@@ -70,10 +70,11 @@ impl Filter {
         Self(Part::compile(json, compiler))
     }
 
-    /// Whether it holds for a feature at a zoom
+    /// Whether it holds for a feature at a zoom: not where one of its expressions is in error
+    /// (`Expression::try_evaluate`), unless a part before it settles the filter
     #[must_use]
     pub fn holds<'a>(&'a self, ctx: &Context<'a>) -> bool {
-        self.0.holds(ctx)
+        self.0.holds(ctx).unwrap_or(false)
     }
 
     /// Whether it reads the zoom (it then holds at some zooms only)
@@ -139,12 +140,13 @@ impl Part {
         Part::Legacy(test, key, f[2..].iter().map(Constant::of).collect())
     }
 
-    fn holds<'a>(&'a self, ctx: &Context<'a>) -> bool {
-        match self {
+    /// Whether it holds, None on an evaluation error
+    fn holds<'a>(&'a self, ctx: &Context<'a>) -> Option<bool> {
+        Some(match self {
             Part::Constant(b) => *b,
-            Part::All(parts) => parts.iter().all(|p| p.holds(ctx)),
-            Part::Any(parts) => parts.iter().any(|p| p.holds(ctx)),
-            Part::None(parts) => !parts.iter().any(|p| p.holds(ctx)),
+            Part::All(parts) => !Self::one_is(parts, false, ctx)?,
+            Part::Any(parts) => Self::one_is(parts, true, ctx)?,
+            Part::None(parts) => !Self::one_is(parts, true, ctx)?,
             Part::Legacy(test, key, values) => {
                 let v = match key {
                     Key::GeometryType => Some(Value::str(super::expression::geometry_name(ctx.geometry_type))),
@@ -166,8 +168,20 @@ impl Part {
                     (LegacyTest::Equal | LegacyTest::Compare(_) | LegacyTest::In, None) => false,
                 }
             }
-            Part::Expression(e) => e.evaluate(ctx).truthy(),
+            Part::Expression(e) => e.try_evaluate(ctx)?.truthy(),
+        })
+    }
+
+    /// Whether one of `parts` holds (`wanted` true) or does not (false), the parts after it not evaluated; None on an
+    /// evaluation error met before
+    fn one_is<'a>(parts: &'a [Part], wanted: bool, ctx: &Context<'a>) -> Option<bool> {
+        for part in parts {
+            if part.holds(ctx)? == wanted {
+                return Some(true);
+            }
         }
+
+        Some(false)
     }
 
     /// Whether one of its expressions is one `test` takes

@@ -649,6 +649,33 @@ mod tests {
     }
 
     #[test]
+    fn arithmetic_on_a_property_a_feature_does_not_have_paints_it_with_the_default() {
+        let bytes = layer("bati_surf", &[polygon(vec![], square(0, 0, 2048, 2048))]);
+        let styled = styled(
+            r##"[
+                { "id": "bati", "type": "fill", "source-layer": "bati_surf",
+                  "paint": { "fill-color": "#00ff00", "fill-opacity": ["/", ["get", "hauteur"], 24] } },
+                { "id": "outline", "type": "line", "source-layer": "bati_surf",
+                  "paint": { "line-width": ["+", ["get", "hauteur"], 7] } },
+                { "id": "low", "type": "fill", "source-layer": "bati_surf",
+                  "filter": ["any", ["<", ["*", ["get", "hauteur"], 2], 24], ["==", ["geometry-type"], "Polygon"]] }
+            ]"##,
+            &bytes,
+            (1, 1, 0),
+            14,
+            &[],
+        );
+
+        // The third layer's filter is in error: it draws nothing
+        let [Primitive::Fill(bati), Primitive::Line(outline)] = primitives(&styled)[..] else {
+            panic!("a fill and a line");
+        };
+
+        assert_eq!(bati.color, [0.0, 1.0, 0.0, 1.0]);
+        assert_eq!(outline.width, [1.0; 4]);
+    }
+
+    #[test]
     fn past_the_source_s_deepest_level_the_tiles_are_styled_at_their_own_zooms() {
         let bytes = layer("landuse", &[polygon(Vec::new(), square(0, 0, 2048, 2048))]);
         let near_layers =

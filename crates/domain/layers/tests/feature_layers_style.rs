@@ -3,6 +3,7 @@
 //! case's style and properties, as the page sends them now (`sent`), must give the same floats per feature, mask, ramp
 //! and layer-wide style as the former `applyStyle` and `mask` (`expected`), but for the differences its `stated` says.
 
+use isard_graphic_engine::renderer::feature_tables::{FLOATS, SECOND_COLOR, SIZE, SIZE2};
 use isard_layers::feature_layers::style::{FeatureStyle, StyledFeatures};
 use serde_json::Value as Json;
 
@@ -125,4 +126,30 @@ fn a_time_that_changes_which_features_stand_gives_a_new_mask() {
     assert_eq!(features.set_style(style, 0.0).1, [0, 0]);
     assert_eq!(features.set_time(1.0), None, "the same features stand");
     assert_eq!(features.set_time(1.0e12), Some([255, 0].as_slice()));
+}
+
+#[test]
+fn arithmetic_on_a_property_a_feature_does_not_have_gives_the_style_s_default() {
+    let mut features = StyledFeatures::new(2);
+    let style = FeatureStyle::parse(
+        "circles",
+        r#"{"radius": ["*", ["get", "lanes"], 2], "strokeWidth": ["+", ["coalesce", ["get", "lanes"], 1], 1],
+             "strokeColor": ["rgb", ["*", ["get", "lanes"], 85], 0, 0], "filter": ["!=", ["-", ["get", "lanes"]], 0]}"#,
+    )
+    .expect("a style");
+
+    features.set_properties(r#"[{"lanes": 3}, {}]"#).expect("properties");
+
+    let (floats, mask) = features.set_style(style, 0.0);
+    let feature = |index: usize| &floats[index * FLOATS..(index + 1) * FLOATS];
+    let red = [1.0, 0.0, 0.0, 1.0];
+    let white = [1.0; 4];
+
+    assert_eq!(feature(0)[SECOND_COLOR..SECOND_COLOR + 4], red);
+    assert_eq!(feature(1)[SECOND_COLOR..SECOND_COLOR + 4], white);
+    // The four values of each size, after its four zooms
+    assert_eq!(feature(0)[SIZE + 4..SIZE + 8], [6.0; 4]);
+    assert_eq!(feature(1)[SIZE + 4..SIZE + 8], [5.0; 4], "a circle's default radius");
+    assert_eq!(feature(1)[SIZE2 + 4..SIZE2 + 8], [2.0; 4], "the style's own fallback");
+    assert_eq!(mask, [255, 0], "a filter in error drops the feature");
 }
