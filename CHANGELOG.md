@@ -1918,6 +1918,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   running fail, and the next task sent there starts another in its place, given the layers' styles again. The engine
   asks the failed tiles again. The elements of an IFC model whose file that worker kept are picked without their
   properties until the model is loaded again.
+- 3D Tiles over a raster basemap with a small memory budget (a phone's 256 MB) settle: the tiles were unloaded and asked
+  again without end, some 80 requests a second, the layer being told a larger budget than the one the map enforces.
 
 ### Removed
 

@@ -302,13 +302,24 @@ export const GAMES = [
  */
 export const IDLE_GAME_CPU = 5;
 
-/** The processes of a `ps -axo pid=,pcpu=,command=` output matching each list, this process and idle games left out */
+/**
+ * A shell given its commands as text (`zsh -c '…'`): the text may name a build that waits for its turn or is over, and
+ * a build that runs has its own process
+ */
+const SHELL_TEXT = /^(\S*\/)?(zsh|bash|sh) -c /;
+
+/**
+ * The processes of a `ps -axo pid=,pcpu=,command=` output matching each list, this process, the shells' texts and idle
+ * games left out
+ */
 export const busyProcesses = (ps: string, self: number): { builds: string[]; games: string[] } => {
   const processes = ps
     .split('\n')
     .map((line) => /^\s*(\d+)\s+([\d.]+)\s+(.*)$/.exec(line))
     .flatMap((m) =>
-      m && Number(m[1]) !== self && !m[3]?.includes('against-main') ? [{ cpu: Number(m[2]), command: m[3] ?? '' }] : [],
+      m && Number(m[1]) !== self && !m[3]?.includes('against-main') && !SHELL_TEXT.test(m[3] ?? '')
+        ? [{ cpu: Number(m[2]), command: m[3] ?? '' }]
+        : [],
     );
   const matching = (needles: string[], minCpu: number) =>
     processes.filter((p) => p.cpu >= minCpu && needles.some((n) => p.command.includes(n))).map((p) => p.command);

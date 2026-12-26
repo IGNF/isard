@@ -170,4 +170,12 @@ describe('busyProcesses', () => {
     expect(games.some((g) => g.includes('GeForceNOW'))).toBe(false);
     expect(builds).toEqual(['/Users/k/.rustup/toolchains/stable/bin/rustc --crate-name isard_core']);
   });
+
+  test('a shell whose text names a build is not one: the build itself has its own process', () => {
+    const waiting = '  108   0.0 /bin/zsh -c until [ ! -e lock ]; do sleep 5; done; bun scripts/build/build.ts';
+    const running = '  109  80.0 bun scripts/build/build.ts';
+
+    expect(busyProcesses(waiting, 1).builds).toEqual([]);
+    expect(busyProcesses(`${waiting}\n${running}`, 1).builds).toEqual(['bun scripts/build/build.ts']);
+  });
 });

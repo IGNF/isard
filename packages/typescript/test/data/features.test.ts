@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { parseColor, rampTexels } from '../../src/data/features.ts';
+import { rampTexels } from '../../src/cartography/cog-grid.ts';
+import { parseColor } from '../../src/data/features.ts';
 import { interpolate, stops } from '../../src/style/values.ts';
+import '../shared/loaded-engine.ts';
 
 describe('features', () => {
   test('parseColor: CSS colors, black when unknown or missing', () => {

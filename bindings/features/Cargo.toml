@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "The features module (isard_features_bg.wasm): a GeoArrow geometry column read from its buffers into a feature layer's columns, isard-data's readers exposed to JavaScript, and the MapLibre expressions of a style evaluated for features, isard-layers'"
+description = "The features module (isard_features_bg.wasm): a GeoArrow geometry column read from its buffers into a feature layer's columns, isard-data's readers exposed to JavaScript"
 
 # One WebAssembly file, built by scripts/build/build.ts and embedded in the package
 [lib]
@@ -15,9 +15,6 @@ crate-type = ["cdylib"]
 
 [dependencies]
 isard-data = { path = "../../crates/technique/data" }
-# The expressions of a style (`style`)
-isard-layers = { path = "../../crates/domain/layers" }
-js-sys.workspace = true
 serde_json.workspace = true
 wasm-bindgen.workspace = true
 

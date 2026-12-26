@@ -4,6 +4,7 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { Icons } from '../../src/cartography/icons.ts';
 import { SymbolLayer, type SymbolOptions } from '../../src/cartography/symbols.api.ts';
 import { type Feature, parseColor } from '../../src/data/features.ts';
+import '../shared/loaded-engine.ts';
 import { fakeAtlases } from './fake-atlases.ts';
 
 type P = { text: string; icon?: string; runs?: unknown };

@@ -14829,30 +14829,6 @@
       "api": {
         "function": true,
         "internal": true,
-        "module": "map"
-      },
-      "async": false,
-      "doc": "The 256 RGBA texels of a ramp: its `values`, in any order, and the CSS color at each (black for what is not one)",
-      "export": "rampColors",
-      "flags": [],
-      "kind": "function",
-      "name": "ramp_colors",
-      "params": [
-        {
-          "name": "values",
-          "type": "&[f64]"
-        },
-        {
-          "name": "colors",
-          "type": "Vec<String>"
-        }
-      ],
-      "returns": "Vec<u8>"
-    },
-    {
-      "api": {
-        "function": true,
-        "internal": true,
         "module": "map",
         "returns": "RasterBasemapLook"
       },

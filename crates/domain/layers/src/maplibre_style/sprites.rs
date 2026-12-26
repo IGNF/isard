@@ -48,7 +48,8 @@ pub fn sprite_sources(sprite: &Json) -> Vec<SpriteSource> {
 #[must_use]
 pub fn sprite_file(url: &str, extension: &str, high_density: bool) -> String {
     let density = if high_density { "@2x" } else { "" };
-    let (path, query) = url.split_at(url.find(['?', '#']).unwrap_or(url.len()));
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    let query = url.strip_prefix(path).unwrap_or_default();
 
     format!("{path}{density}.{extension}{query}")
 }

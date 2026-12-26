@@ -16,7 +16,7 @@ import { report } from '../map/checks.ts';
 import type { Json } from '../style/style.ts';
 import type { FeatureLayerData } from '../types.api.ts';
 import type { LayerHost } from '../types.ts';
-import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
+import { parseColor, type Ramp } from '../util/color.ts';
 import type { Feature, FeatureCollection, FeatureData, Geometry, Position, Properties } from '../util/geojson.ts';
 import { isRecord } from '../util/guards.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
@@ -50,7 +50,7 @@ export type Stops = [zoom: number, value: number][];
 export type Size = number | Stops;
 /** A value for all features, or a function of each feature (its properties and its index in the data) */
 // Where they were, for the layers and the API
-export { parseColor, type Ramp, rampTexels };
+export { parseColor, type Ramp };
 
 /** A MapLibre expression of a feature's properties, as a JSON description holds it: `["get", "color"]`,
  * `["match", ["get", "kind"], "river", "#36c", "#999"]`, `["*", ["get", "lanes"], 2]`. Evaluated once per feature, on
