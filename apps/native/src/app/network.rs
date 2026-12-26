@@ -205,9 +205,9 @@ impl Fetch for Shared {
     }
 }
 
-/// The requests of `fetch` asked again when they fail for a passing reason, with the pauses and the number of attempts of
-/// the tiles' (`isard_layers::xyz::download`): for a file nothing asks for again later, as a style's sprites. The pause
-/// is `clock`'s
+/// The requests of `fetch` asked again when they fail for a passing reason, with the pauses and the number of attempts
+/// of the tiles' (`isard_layers::xyz::download`): for a file nothing asks for again later, as a style's sprites. The
+/// pause is `clock`'s
 pub struct Retried<'a, F, C> {
     /// What the requests go through
     pub fetch: &'a F,

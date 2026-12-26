@@ -49,7 +49,7 @@ describe("a vector layer's style given to the engine, then its tiles streamed", 
     throw new Error("the application's function");
   };
 
-  /** What is warned about and how many times the tiles are streamed once `options` are applied and the quality changed */
+  /** What is warned about and how many times the tiles are streamed, `options` applied then the quality changed */
   const applied = async (style: object, options: VectorsOptions) => {
     const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
     const { map, engine } = await create();

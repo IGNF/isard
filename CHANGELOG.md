@@ -1790,8 +1790,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   when a server has not the `@2x` ones. A request without an answer, or that the server fails, is asked again twice; the
   sprites still missing are said.
 
-- A `layers` or `streets` function of `tiles.vectors()` that throws is reported in the console, and the layer asks for no
-  tile. It was silent, and with `streets` the layer's tiles were still asked for.
+- A `layers` or `streets` function of `tiles.vectors()` that throws is reported in the console, and the layer asks for
+  no tile. It was silent, and with `streets` the layer's tiles were still asked for.
 
 - Natively, the labels of a style without `glyphs` are drawn, with OpenFreeMap's glyphs, as on the page.
 
