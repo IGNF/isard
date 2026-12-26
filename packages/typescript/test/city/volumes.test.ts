@@ -109,6 +109,14 @@ describe('volume layers', () => {
     expect([heights[1], heights[5]]).toEqual([Number.NaN, 200]);
   });
 
+  test('a ceiling reference without a value: the sea, the default', async () => {
+    const { map, engine } = await create();
+
+    map.addVolumes({ data: [AREA], floor: 0, ceiling: 300, ceilingReference: ['get', 'reference'] });
+
+    expect(Array.from(engine.last('setVolumeHeights')?.[1] as Float32Array)).toEqual([0, 300, 0, 1]);
+  });
+
   test('a filter function is asked again at each point tested: what it reads may have changed', async () => {
     const { map, engine } = await create();
     let shown = 'CTR';

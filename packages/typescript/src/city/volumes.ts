@@ -211,7 +211,7 @@ export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
         metres(values, floor, i),
         metres(values, ceiling, i),
         values.of(floorReference, i) === 'sea' ? 1 : 0,
-        values.of(ceilingReference, i) === 'sea' ? 1 : 0,
+        (values.of(ceilingReference, i) ?? 'sea') === 'sea' ? 1 : 0,
       ]),
     );
   }

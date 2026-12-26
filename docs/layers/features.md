@@ -278,6 +278,11 @@ with `["zoom"]`. As in MapLibre, a feature without a property the expression nee
 "lanes"], 2]`, `["<", ["get", "lanes"], 2]`) takes the style's default value (a circle's radius of 5), and a filter
 leaves it out. `["*", ["coalesce", ["get", "lanes"], 1], 2]` gives it a value of its own.
 
+A function that gives `null` or `undefined` takes the default too. Two are left out instead of
+drawn with a made-up size: a building whose `height` has no value, a volume whose `floor` or `ceiling` expression has
+none. An operator isard does not know (`within`) is reported once in the console: it has no value, is false
+in a condition, and the rest of the expression is evaluated.
+
 ```ts
 map.addLines({
   data,

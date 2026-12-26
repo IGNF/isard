@@ -70,8 +70,9 @@ impl Filter {
         Self(Part::compile(json, compiler))
     }
 
-    /// Whether it holds for a feature at a zoom: not where one of its expressions has no
-    /// value (`Expression::evaluate`), unless a part before it settles the filter
+    /// Whether it holds for a feature at a zoom: not where one of its expressions has no value
+    /// (`Expression::evaluate`), unless a part before it settles the filter; an operator isard does not know is only
+    /// false
     #[must_use]
     pub fn holds<'a>(&'a self, ctx: &Context<'a>) -> bool {
         self.0.holds(ctx).unwrap_or(false)
@@ -169,7 +170,7 @@ impl Part {
                 }
             }
             Part::Expression(e) => match e.evaluate(ctx) {
-                Value::Null => return None,
+                Value::Null if !e.is_unsupported() => return None,
                 value => value.truthy(),
             },
         })
@@ -193,6 +194,36 @@ impl Part {
             Part::Constant(_) | Part::Legacy(..) => false,
             Part::All(parts) | Part::Any(parts) | Part::None(parts) => parts.iter().any(|p| p.any(test)),
             Part::Expression(e) => test(e),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::maplibre_style::expression::NoProperties;
+    use crate::mvt::GeometryType;
+
+    #[test]
+    fn an_operator_isard_does_not_know_does_not_hold_and_leaves_the_rest_of_the_filter() {
+        for (filter, holds) in [
+            (r#"["within", {}]"#, false),
+            (r#"["!", ["within", {}]]"#, true),
+            (r#"["any", ["within", {}], ["!", ["has", "nope"]]]"#, true),
+            (r#"["none", ["within", {}]]"#, true),
+            (r#"["all", ["within", {}], true]"#, false),
+            // A property the feature does not have is still an error
+            (r#"["none", ["get", "nope"]]"#, false),
+        ] {
+            let compiled = Filter::compile(Some(&Json::parse(filter).expect("JSON")), &mut Compiler::default());
+            let context = Context {
+                zoom: 0.0,
+                geometry_type: GeometryType::Unknown,
+                id: None,
+                properties: &NoProperties,
+            };
+
+            assert_eq!(compiled.holds(&context), holds, "{filter}");
         }
     }
 }
