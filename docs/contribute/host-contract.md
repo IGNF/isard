@@ -13,7 +13,7 @@ same lists from the same WGSL, their pictures compared pixel for pixel (0.00 to 
 
 Two levels for a host, both kept possible:
 
-1. **Data**: the core's computations alone (tiles' meshes, buildings' blocks, labels placed, the relief, the
+1. **Data**: the computations of `crates/domain` alone (tiles' meshes, buildings' blocks, labels placed, the relief, the
    projections), drawn by the host with its own materials. The loosest coupling; the host rewrites the look.
 2. **Draw lists**: the host implements this contract, as the renderer on Metal does: isard's pictures, the host a thin layer.
 

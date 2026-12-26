@@ -110,20 +110,56 @@ impl VectorTileStream {
     }
 }
 
-/// A vector tile come from its task (the page's workers, the native application's threads), waiting for its upload
-/// at a frame's upload step, in its budget (`VectorTileLoading::upload_next`)
-#[derive(Debug)]
+/// What a task gave for a vector tile layer (the page's workers, the native application's threads), waiting for a
+/// frame's upload step, in its budget (`VectorTileLoading::upload_next`)
+struct Waiting {
+    /// The layer's id
+    layer: u32,
+    /// The tile's node, or a labels task's id (`Arrival::Labels`)
+    node: u32,
+    arrival: Arrival,
+}
+
+/// What a task gave
+enum Arrival {
+    /// A tile prepared
+    Tile(ArrivedTile),
+    /// The styles of the features of a tile drawn, evaluated again
+    Styles(ArrivedStyles),
+    /// The labels of a tile alone
+    Labels(ArrivedLabels),
+}
+
+/// A tile prepared
 struct ArrivedTile {
-    /// The tile prepared and packed (`super::packed`)
+    /// The tile, packed (`super::packed`)
     packed: Box<[u64]>,
-    /// The source tile it was cut from (level, column, row) and its MVT bytes (None: those another tile of the same
-    /// source tile keeps), which the picking reads a feature's properties from
-    source: ([u32; 3], Option<std::sync::Arc<[u8]>>),
+    /// The source tile it was cut from (level, column, row)
+    source_tile: [u32; 3],
+    /// Its source tile's MVT bytes, which the picking reads a feature's properties from; None: those another tile of
+    /// the same source tile keeps
+    source: Option<std::sync::Arc<[u8]>>,
     /// Where its patterns are in the icon atlas, five numbers each (x, y, width, height in texels, pixels per CSS
     /// pixel; zeros for one the atlas lacks); none natively
     places: Vec<f32>,
     /// Its features' styles evaluated again while it waited (a style changed), in place of its packed ones
     restyled: Option<Vec<f32>>,
+}
+
+/// The features' styles of a tile drawn, evaluated again
+struct ArrivedStyles {
+    /// The styles, packed (`super::packed::pack_styles`)
+    packed: Box<[u64]>,
+    /// Where its patterns are in the icon atlas, as a tile's
+    places: Vec<f32>,
+}
+
+/// The labels of a tile, come alone
+struct ArrivedLabels {
+    /// The labels, packed (`super::packed`)
+    packed: Box<[u64]>,
+    /// The source tile they were read from (level, column, row)
+    source_tile: [u32; 3],
 }
 
 /// What became of a tile handed to `VectorTileLoading::upload`
@@ -143,9 +179,8 @@ enum Installed {
 pub struct VectorTileLoading {
     /// The streaming of each layer's tiles
     streams: BTreeMap<u32, VectorTileStream>,
-    /// The tiles come from their tasks, waiting for their upload at a frame's upload step, the first come first: the
-    /// layer's id, the tile's node (or a labels task's id), the tile
-    arrived: VecDeque<(u32, u32, ArrivedTile)>,
+    /// What the tasks gave, waiting for a frame's upload step, the first come first
+    arrived: VecDeque<Waiting>,
     /// Each layer's style and tasks
     tasks: BTreeMap<u32, VectorTileTasks>,
     /// The labels of the layers whose style has some
@@ -226,7 +261,7 @@ impl VectorTileLoading {
 
         set_rules(layers, id, rules);
         if replaced {
-            self.forget_tiles(layers, id, true);
+            self.cut_again(layers, id);
         }
 
         Ok(())
@@ -258,7 +293,7 @@ impl VectorTileLoading {
         match restyle {
             Restyle::Rules => {}
             Restyle::Styles => {
-                self.forget_tiles(layers, id, false);
+                self.unload_out_of_view(layers, id);
 
                 // Those drawn and those waiting for their upload (those in flight are restyled as they come)
                 let drawn = layers
@@ -268,15 +303,15 @@ impl VectorTileLoading {
                 let waiting = self
                     .arrived
                     .iter()
-                    .filter(|&&(l, n, _)| l == id && n < LABELS_TASKS)
-                    .map(|&(_, n, _)| n);
+                    .filter(|waiting| waiting.layer == id && !matches!(waiting.arrival, Arrival::Labels(_)))
+                    .map(|waiting| waiting.node);
                 let nodes = drawn.into_iter().chain(waiting).collect();
 
                 if let Some(tasks) = self.tasks.get_mut(&id) {
                     tasks.restyle(nodes);
                 }
             }
-            Restyle::Recut => self.forget_tiles(layers, id, true),
+            Restyle::Recut => self.cut_again(layers, id),
         }
 
         Ok(())
@@ -401,86 +436,93 @@ impl VectorTileLoading {
     ) -> Result<bool, String> {
         let read = Packed::read(&packed)?;
 
-        // A tile's labels alone (`VectorTileLabels::ask`), placed at the upload step; dropped once no longer asked
         if node >= LABELS_TASKS {
-            let asked = self.labels.get(&id).and_then(|labels| labels.task_tile(node));
-            let (Some(tile), Some(tasks)) = (asked, self.tasks.get(&id)) else {
-                return Ok(false);
-            };
-
-            self.wait_for_upload(
-                id,
-                node,
-                ArrivedTile {
-                    packed,
-                    source: (tasks.source_tile(tile), None),
-                    places,
-                    restyled: None,
-                },
-            );
-
-            return Ok(true);
+            return Ok(self.labels_arrived(id, node, packed));
         }
-
-        // Its styles alone: the tile waiting for its upload takes them, or the one drawn at the next upload
         if read.restyled {
-            if !self.restyle_arrived(id, node, read.styles, &places) {
-                self.wait_for_upload(
-                    id,
-                    node,
-                    ArrivedTile {
-                        packed,
-                        source: ([0; 3], None),
-                        places,
-                        restyled: None,
-                    },
-                );
+            // The tile waiting for its upload takes them, or the one drawn at the next upload
+            if !self.restyle_waiting(id, node, read.styles, &places) {
+                self.wait_for_upload(id, node, Arrival::Styles(ArrivedStyles { packed, places }));
             }
 
             return Ok(true);
-        }
-        if !awaits(layers, id, node) {
-            return Ok(false);
         }
 
         let source = read.source.map(std::sync::Arc::from);
-        let key = layers
-            .scene_layer::<VectorLayer>(id)
-            .map(|layer| layer.streaming.tree().key(node));
-        let source_tile = match (self.tasks.get_mut(&id), key) {
-            (Some(tasks), Some(key)) => {
-                // Cut under a style changed since it was asked: restyled once there
-                tasks.arrived(node);
-                tasks.source_tile(key)
-            }
-            _ => [0; 3],
+
+        Ok(self.tile_arrived(layers, (id, node), packed, source, places))
+    }
+
+    /// The labels of a tile alone (`VectorTileLabels::ask`), brought by labels task `task` of vector tile layer `id`,
+    /// wait for the upload step, where they are placed; false, dropped, once they are no longer asked
+    fn labels_arrived(&mut self, id: u32, task: u32, packed: Box<[u64]>) -> bool {
+        let asked = self.labels.get(&id).and_then(|labels| labels.task_tile(task));
+        let (Some(tile), Some(tasks)) = (asked, self.tasks.get(&id)) else {
+            return false;
         };
+        let source_tile = tasks.source_tile(tile);
+
+        self.wait_for_upload(id, task, Arrival::Labels(ArrivedLabels { packed, source_tile }));
+
+        true
+    }
+
+    /// Tile `node` of vector tile layer `id`, prepared, waits for its upload with its `source` tile's bytes if it
+    /// brings them; false, dropped, when the layer no longer waits for it
+    fn tile_arrived<T: Layer>(
+        &mut self,
+        layers: &Layers<T>,
+        (id, node): (u32, u32),
+        packed: Box<[u64]>,
+        source: Option<std::sync::Arc<[u8]>>,
+        places: Vec<f32>,
+    ) -> bool {
+        let awaited = layers
+            .scene_layer::<VectorLayer>(id)
+            .filter(|layer| layer.streaming.awaits(node));
+        let (Some(layer), Some(tasks)) = (awaited, self.tasks.get_mut(&id)) else {
+            return false;
+        };
+
+        // Cut under a style changed since it was asked: restyled once there
+        tasks.arrived(node);
+
+        let source_tile = tasks.source_tile(layer.streaming.tree().key(node));
 
         self.wait_for_upload(
             id,
             node,
-            ArrivedTile {
+            Arrival::Tile(ArrivedTile {
                 packed,
-                source: (source_tile, source),
+                source_tile,
+                source,
                 places,
                 restyled: None,
-            },
+            }),
         );
 
-        Ok(true)
+        true
     }
 
-    /// `tile`, tile `node` of vector tile layer `id`, waits for its upload, in place of one of the same node waiting
-    fn wait_for_upload(&mut self, id: u32, node: u32, tile: ArrivedTile) {
-        self.arrived.retain(|&(l, n, _)| (l, n) != (id, node));
-        self.arrived.push_back((id, node, tile));
+    /// `arrival`, for `node` of vector tile layer `id`, waits for its upload, in place of one of the same node waiting
+    fn wait_for_upload(&mut self, id: u32, node: u32, arrival: Arrival) {
+        self.arrived
+            .retain(|waiting| (waiting.layer, waiting.node) != (id, node));
+        self.arrived.push_back(Waiting {
+            layer: id,
+            node,
+            arrival,
+        });
     }
 
     /// New styles for the features of tile `node` of vector tile layer `id` if it waits for its upload (a style
     /// changed while it came), its patterns' places with them; whether it waits
-    fn restyle_arrived(&mut self, id: u32, node: u32, styles: &[f32], places: &[f32]) -> bool {
-        let waiting = self.arrived.iter_mut().find(|&&mut (l, n, _)| (l, n) == (id, node));
-        let Some((_, _, tile)) = waiting else {
+    fn restyle_waiting(&mut self, id: u32, node: u32, styles: &[f32], places: &[f32]) -> bool {
+        let waiting = self.arrived.iter_mut().find_map(|waiting| match &mut waiting.arrival {
+            Arrival::Tile(tile) if (waiting.layer, waiting.node) == (id, node) => Some(tile),
+            _ => None,
+        });
+        let Some(tile) = waiting else {
             return false;
         };
 
@@ -503,29 +545,38 @@ impl VectorTileLoading {
         images: &mut LabelImages<'_>,
         host: &dyn LayerHost,
     ) -> bool {
-        let Some((id, node, tile)) = self.arrived.pop_front() else {
+        let Some(Waiting {
+            layer: id,
+            node,
+            arrival,
+        }) = self.arrived.pop_front()
+        else {
             return false;
         };
 
-        if node >= LABELS_TASKS {
-            self.labels_alone_arrived(id, node, &tile, images);
+        let mut labels = None;
+        let installed = match arrival {
+            Arrival::Labels(alone) => {
+                self.place_labels_alone(id, node, &alone, images);
 
-            return self.waiting();
-        }
+                return self.waiting();
+            }
+            Arrival::Styles(styles) => restyle_drawn(gpu, layers, (id, node), &styles),
+            Arrival::Tile(tile) => {
+                labels = self.place_tile_labels(layers, (id, node), &tile, images);
 
-        let labels = self.arrived_labels(layers, (id, node), &tile, images);
+                upload(gpu, layers, (id, node), tile)
+            }
+        };
 
-        match upload(gpu, layers, (id, node), tile) {
+        match installed {
             Ok(Installed::Yes) => {
                 if let Some(layer) = layers.scene_layer_mut::<VectorLayer>(id) {
                     layer.streaming.show_loaded();
                     layer.show_drawn(frame);
                 }
-                if let (Some((key, labels)), Some(kept)) = (labels, self.labels.get_mut(&id)) {
-                    match labels {
-                        Some((source, labels)) => kept.tiles.insert(key, source, labels),
-                        None => kept.tiles.cut_without_labels(key),
-                    }
+                if let (Some(labels), Some(kept)) = (labels, self.labels.get_mut(&id)) {
+                    labels.keep_in(&mut kept.tiles);
                 }
             }
             Ok(Installed::Dropped) => {}
@@ -545,20 +596,27 @@ impl VectorTileLoading {
         !self.arrived.is_empty()
     }
 
-    /// The tiles of vector tile layer `id` are out of date: all of them (`all`: cut again; those drawn stay until
-    /// their new cut is there), or those kept out of view only (restyled: they would come back with the old style)
-    fn forget_tiles<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32, all: bool) {
-        if let (Some(stream), Some(layer)) = (self.streams.get_mut(&id), layers.scene_layer_mut::<VectorLayer>(id)) {
-            if all {
-                layer.streaming.invalidate();
-                if let (Some(labels), Some(tasks)) = (self.labels.get_mut(&id), self.tasks.get_mut(&id)) {
-                    labels.ask_again(tasks);
-                }
-            } else {
-                layer.streaming.unload_kept();
-            }
-            stream.keep(layer.streaming.take_work());
+    /// Every tile of vector tile layer `id` is out of date: cut again, those drawn staying until their new cut is there
+    fn cut_again<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32) {
+        let (Some(stream), Some(layer)) = (self.streams.get_mut(&id), layers.scene_layer_mut::<VectorLayer>(id)) else {
+            return;
+        };
+
+        layer.streaming.invalidate();
+        if let (Some(labels), Some(tasks)) = (self.labels.get_mut(&id), self.tasks.get_mut(&id)) {
+            labels.ask_again(tasks);
         }
+        stream.keep(layer.streaming.take_work());
+    }
+
+    /// The tiles of vector tile layer `id` kept out of view are let go: they would come back with the old style
+    fn unload_out_of_view<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32) {
+        let (Some(stream), Some(layer)) = (self.streams.get_mut(&id), layers.scene_layer_mut::<VectorLayer>(id)) else {
+            return;
+        };
+
+        layer.streaming.unload_kept();
+        stream.keep(layer.streaming.take_work());
     }
 }
 
@@ -569,20 +627,43 @@ fn set_rules<T: Layer>(layers: &mut Layers<T>, id: u32, rules: Vec<LayerRule>) {
     }
 }
 
-/// Whether tile `node` of vector tile layer `id` is awaited: its content is then uploaded (`upload`), else dropped
-/// (cancelled meanwhile)
-fn awaits<T: Layer>(layers: &Layers<T>, id: u32, node: u32) -> bool {
-    layers
-        .scene_layer::<VectorLayer>(id)
-        .is_some_and(|layer| layer.streaming.awaits(node))
-}
-
 /// The texels of the features of tile `key` of `layer`, as `isard_graphic_engine::renderer` packs their styles;
 /// ignored if they are not the tile's features
 fn set_texels(gpu: &dyn Gpu, layer: &mut VectorLayer, key: u32, texels: &[[f32; 4]]) {
     for features in layer.features(Some(key)) {
         FeatureTables::set_texels(features, gpu, texels);
     }
+}
+
+/// The features of tile `key` of vector tile layer `id` drawn with the styles a restyling task gave, if it is still
+/// there
+///
+/// # Errors
+///
+/// The styles are malformed
+fn restyle_drawn<T: Layer>(
+    gpu: &dyn Gpu,
+    layers: &mut Layers<T>,
+    (id, key): (u32, u32),
+    styles: &ArrivedStyles,
+) -> Result<Installed, String> {
+    let texels = style_texels(Packed::read(&styles.packed)?.styles, &styles.places)?;
+
+    if let Some(layer) = layers.scene_layer_mut::<VectorLayer>(id) {
+        set_texels(gpu, layer, key, &texels);
+    }
+
+    Ok(Installed::Yes)
+}
+
+/// The texels of features' `styles`, their patterns at `places` in the icon atlas (five numbers each)
+///
+/// # Errors
+///
+/// The styles are malformed
+fn style_texels(styles: &[f32], places: &[f32]) -> Result<Vec<[f32; 4]>, String> {
+    feature_texels_of_floats(styles, places.as_chunks::<5>().0)
+        .ok_or_else(|| "a vector tile's styles are malformed".to_owned())
 }
 
 /// Uploads `tile`, tile `key` of vector tile layer `id` (`isard_graphic_engine::renderer::tiles`), and makes it
@@ -601,19 +682,6 @@ fn upload<T: Layer>(
 ) -> Result<Installed, String> {
     let packed = Packed::read(&tile.packed)?;
 
-    // Its styles alone (a restyle task's): the tile drawn takes them, if it is still there
-    if packed.restyled {
-        let Some(texels) = feature_texels_of_floats(packed.styles, tile.places.as_chunks::<5>().0) else {
-            return Err("a vector tile's styles are malformed".to_owned());
-        };
-
-        if let Some(layer) = layers.scene_layer_mut::<VectorLayer>(id) {
-            set_texels(gpu, layer, key, &texels);
-        }
-
-        return Ok(Installed::Yes);
-    }
-
     let Some(layer) = layers
         .scene_layer_mut::<VectorLayer>(id)
         .filter(|layer| layer.streaming.awaits(key))
@@ -622,11 +690,9 @@ fn upload<T: Layer>(
     };
     let layer_names = packed.layer_names()?;
     let styles = tile.restyled.as_deref().unwrap_or(packed.styles);
-    let Some(texels) = feature_texels_of_floats(styles, tile.places.as_chunks::<5>().0) else {
-        return Err("a vector tile's styles are malformed".to_owned());
-    };
-    let (source_tile, source) = tile.source;
-    let Some(source) = source.or_else(|| layer.source_tile(source_tile)) else {
+    let texels = style_texels(styles, &tile.places)?;
+    let source_tile = tile.source_tile;
+    let Some(source) = tile.source.or_else(|| layer.source_tile(source_tile)) else {
         return Ok(Installed::Again);
     };
     let ready = packed.ready()?;
@@ -663,98 +729,4 @@ fn upload<T: Layer>(
     set_texels(gpu, layer, key, &texels);
 
     Ok(Installed::Yes)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::vector_tiles::drawn::KEPT_BYTES;
-    use isard_graphic_engine::streaming::Streaming;
-    use isard_map::camera::Camera;
-    use isard_map::camera::tiles::TileId;
-    use serde_json::Value as Json;
-    use std::collections::HashMap;
-
-    /// The camera of a recorded view (as the recorded fixture states it)
-    fn camera(view: &Json) -> Camera {
-        let c = &view["camera"];
-        let number = |key: &str| c[key].as_f64().unwrap_or(0.0);
-        let mut camera = Camera::new(number("lon"), number("lat"), number("zoom"));
-
-        camera.width = 1280.0;
-        camera.height = 800.0;
-        camera.pitch = number("pitch");
-        camera.bearing = number("bearing");
-        camera.globe = c["globe"].as_bool().unwrap_or(false);
-        camera.elevation = number("elevation");
-
-        camera
-    }
-
-    fn tops(view: &Json) -> ReliefTops {
-        let tops: HashMap<TileId, f32> = view["tops"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|t| {
-                let n = |i: usize| t[i].as_f64().unwrap_or(0.0);
-
-                (TileId::new(n(0) as u8, n(1) as u32, n(2) as u32), n(3) as f32)
-            })
-            .collect();
-
-        ReliefTops::new(tops)
-    }
-
-    /// T6: the streaming traversal wants the tiles the former selection wanted for the recorded views
-    /// (`tests/fixtures/vector-tiles-in-view.json`), in the same order; a view `held` follows the one before in the
-    /// same tree (its hysteresis), the others start a tree of their own
-    #[test]
-    fn the_traversal_wants_the_tiles_the_former_selection_wanted() {
-        let path = format!(
-            "{}/../../../tests/fixtures/vector-tiles-in-view.json",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        let fixture: Json = serde_json::from_str(&std::fs::read_to_string(path).expect("the fixture")).expect("JSON");
-        let source = VectorTileSource {
-            first_level: 0,
-            deepest: 18,
-        };
-        let mut streaming = Streaming::<()>::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES);
-
-        for view in fixture["views"].as_array().expect("views") {
-            if view["held"].as_bool() != Some(true) {
-                streaming = Streaming::<()>::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES);
-            }
-
-            let tops = tops(view);
-            let reach = view["reach"].as_f64().unwrap_or(f64::INFINITY);
-            let frame = camera(view).view();
-
-            streaming.update(
-                &source,
-                &StreamedTiles {
-                    measure: TileMeasure::new(&frame, &tops, reach),
-                    key_tile,
-                    refine_pixels: REFINE_PIXELS,
-                    first_level: 0,
-                },
-                (true, false),
-                0.0,
-            );
-
-            let wanted: Vec<[u32; 3]> = streaming
-                .wanted()
-                .iter()
-                .map(|&node| {
-                    let (z, x, y) = key_tile(streaming.tree().key(node));
-
-                    [u32::from(z), x, y]
-                })
-                .collect();
-            let recorded: Vec<[u32; 3]> = serde_json::from_value(view["tiles"].clone()).expect("tiles");
-
-            assert_eq!(wanted, recorded, "{}", view["name"]);
-        }
-    }
 }

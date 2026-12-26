@@ -8,7 +8,7 @@
 > **Why apart from the layers (`isard-layers`).** A layer is pure: its state and draws given what arrived, no I/O, tested in
 > milliseconds. The engine is what makes things arrive: its host behind ports: `isard-system`'s for the clock, the
 > tasks and the warnings, `host`'s own for a raster source's requests and decoded images, implemented by a browser
-> (`host::web`, web-sys and js-sys on wasm32) and by a native app (`host::native`). It never touches a GPU: what it keeps there goes through the core's memory port
+> (`host::web`, web-sys and js-sys on wasm32) and by a native app (`host::native`). It never touches a GPU: what it keeps there goes through the memory port of `isard-rhi`
 > (`isard_rhi::memory`). `scripts/lint/dependency-rule.ts` holds it to that (`GPU_FREE`).
 
 ```sh

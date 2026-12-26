@@ -5,26 +5,22 @@
 //! - `maplibre_style`: a MapLibre style, its expressions and filters, translated into the style of each feature the
 //!   engine draws (`isard-data::style`)
 //! - `backdrop`: the space, the sky and the sphere of the body, behind and under the tiles
-//! - `city`: today which buildings are landmarks
+//! - `city`: extruded buildings and their roofs, models, 3D Tiles, Gaussian splats, trees and street lamps, volumes
 //! - `xyz`: tiles by level, column and row: a tile's bytes (downloaded, or read from a `PMTiles` or `MBTiles` archive),
-//!   the tile matrix sets rasters are served in (WMTS, OGC's JSON)
-//! - `relief`: the relief's altitudes, made ready and kept on the CPU, the altitude under a point
+//!   the tile matrix sets rasters are served in (WMTS, OGC's JSON), the raster layer
+//! - `relief`: the relief: its sources, their altitudes made ready, the altitude under a point
 //! - `coordinate_grids`: the coordinate grids over the map, MGRS and a projected CRS's, their lines and labels for a
 //!   view
 //! - `feature_layers`: lines, circles and fills of the application's features (GeoJSON, GeoArrow): their data read
 //!   and placed, their draws listed each frame
 //! - `lidar` (feature `lidar`): point clouds, their formats read (COPC, EPT, Potree, LAS and LAZ), their points placed
 //!   and made into vertices, their colors, the files of a cloud cut in tiles
-//! - `fields` (feature `fields`): a weather or ocean model's files (GRIB2, classic NetCDF) read into grids
-//! - `labels`: today the glyph ranges of the labels read
+//! - `fields` (feature `fields`): a weather or ocean model's files (GRIB2, classic NetCDF) read into grids, the flows
+//! - `labels`: what to label, the glyphs read, the labels placed together
+//! - `imagery`: panoramas, photos and videos thrown from the camera that took them
 //! - `networks`: a network of edges colored by a value per node: its style, its levels of detail, its layer
 //! - `custom`: a layer an application draws with its own WGSL, at an anchor
 //! - `defense`: a military plan's tactical graphics, from their symbol codes and control points
-//!
-//! The other modules (the rest of `fields`, `imagery`), the rest of `lidar` (its traversal, tasks and
-//! layer), of `feature_layers`, of `relief`
-//! (its source and loading), of `xyz` (the raster layer), of `labels` and of `city` come here as they are ported: see
-//! `docs/contribute/target.md`.
 
 #![forbid(unsafe_code)]
 

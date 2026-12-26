@@ -160,11 +160,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   decoded and what it asks of its application (`Tiles3dHost`). What a layer asks of its application is
   `isard_map::map::host::LayerHost` (`isard_layers::lidar::layer::Host` before). In a browser, a texture of a 3D tile
   or of a model the GPU cannot make is said in the console, as natively.
-- The other layers `isard-engine` held are their domain's: `isard_engine::models` is `isard_layers::city::models::layer`,
-  `imagery` is `isard_layers::imagery::layer`, `symbols` is `isard_layers::labels::placing` (the map's symbol layers given
-  as a list), `flows` is `isard_layers::fields::step` `viewshed` is `isard_analysis::visibility::viewshed::drawn`,
-  `sights` is `isard_analysis::visibility::sight::drawn` and `probe` is `isard_analysis::visibility::probe`.
-
 - Natively, a raster layer is draped on a 3D Tiles layer and on a model layer as in the page: `Engine::set_drape`
   hands the drape to the layer itself (`Layer::set_drape`, said by the four layers a raster drapes on: 3D Tiles,
   extrusions, a vector tiles layer's buildings, models), where it named each layer type, two of them in the page's
@@ -1060,6 +1055,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   tile that fails is reported by the page (once), whatever the failure; a download in flight when the vector tiles
   module traps is left to end, its answer dropped, instead of being aborted. `decoder.worker.js` 19 → 25 KB gzip (the
   modules' glue moved from `basemap.worker.js`), `isard_vector_tiles_bg.wasm` 247 → 263 KB gzip.
+- The other layers `isard-engine` held are their domain's: `isard_engine::models` is `isard_layers::city::models::layer`,
+  `imagery` is `isard_layers::imagery::layer`, `symbols` is `isard_layers::labels::placing` (the map's symbol layers given
+  as a list), `flows` is `isard_layers::fields::step`, `viewshed` is `isard_analysis::visibility::viewshed::drawn`,
+  `sights` is `isard_analysis::visibility::sight::drawn` and `probe` is `isard_analysis::visibility::probe`.
 
 ### Added
 
@@ -1812,6 +1811,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - Two 3D Tiles layers on the same map draw again (the `swipe-mesh` example): the second one's tiles in the scene's depth
   needed the stencil the first had marked cleared, in a pass that could not clear it, and the engine stopped at the
   first frame showing both (`RuntimeError: unreachable`, then a black page).
+- A 3D Tiles layer whose root tileset is not at its URL (404, 410, 204) says so in the console and asks for it again
+  after a growing pause, as for any other failure; it stayed empty without a message. Gaussian splats of a tile that
+  the GPU cannot hold are said in the console too.
 
 ### Removed
 

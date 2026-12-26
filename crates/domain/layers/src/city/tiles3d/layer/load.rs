@@ -104,7 +104,11 @@ impl Tiles3dLayer {
                 host.warn(&format!("3D Tiles: a texture not read: {e}"));
             });
 
-            self.install(node, tile_content(gpu, &mesh, images, loading.number));
+            let content = tile_content(gpu, &mesh, images, loading.number, |e| {
+                host.warn(&format!("3D Tiles {}: splats not drawn: {e}", self.url));
+            });
+
+            self.install(node, content);
         }
     }
 
@@ -209,6 +213,8 @@ impl Tiles3dLayer {
                     self.tile_arrived(node, id, *mesh);
                     continue;
                 }
+                // A tile may have nothing at its URL; without its root tileset the layer shows nothing: said and retried
+                Ok(Loaded::Missing) if key == ROOT => Arrival::Failed,
                 Ok(Loaded::Missing) => {
                     self.requests.remove(&node);
                     self.streaming.missing(node);
@@ -269,3 +275,95 @@ impl Tiles3dLayer {
 
 /// A root tileset outside the allowed origins
 const REFUSED: &str = "outside the allowed origins (`setAllowedOrigins`)";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::city::tiles3d::layer::{Tiles3dHost, Tiles3dOptions};
+    use isard_map::camera::Camera;
+    use isard_map::map::host::LayerHost;
+    use isard_map::map::layer::Layer;
+    use isard_rhi::memory::Numbers;
+    use isard_system::{HostedTasks, Output, Task, Tasks};
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+
+    /// A server without the file asked: every task answered at once that nothing is there
+    #[derive(Default)]
+    struct NothingThere(Vec<u32>);
+
+    impl Tasks for NothingThere {
+        fn broadcast(&mut self, _: u32, _: &[u8]) {}
+        fn start(&mut self, task: Task) {
+            self.0.push(task.id);
+        }
+        fn cancel(&mut self, _: u32) {}
+        fn forget(&mut self, _: u32) {}
+        fn finished(&mut self) -> Vec<(u32, Output)> {
+            self.0
+                .drain(..)
+                .map(|id| (id, Ok(Loaded::Missing.to_words())))
+                .collect()
+        }
+    }
+
+    /// An application with a clock set by hand and the errors its console was told
+    #[derive(Default)]
+    struct Console {
+        now: Cell<f64>,
+        errors: RefCell<Vec<String>>,
+    }
+
+    impl LayerHost for Console {
+        fn now(&self) -> f64 {
+            self.now.get()
+        }
+        fn redraw(&self) {}
+        fn redraw_at(&self, _: f64) {}
+        fn error(&self, message: &str) {
+            self.errors.borrow_mut().push(message.to_owned());
+        }
+        fn warn(&self, _: &str) {}
+    }
+
+    #[test]
+    fn a_root_tileset_missing_is_an_error_in_the_console_and_asked_again() {
+        let mut tasks = HostedTasks::default();
+        let console = Rc::new(Console::default());
+
+        tasks.set_host(Box::new(NothingThere::default()));
+
+        let options = Tiles3dOptions {
+            url: "https://t/tileset.json".into(),
+            max_error: 16.0,
+            geoid: false,
+            compress_textures: false,
+            splats: None,
+        };
+        let mut layer = Tiles3dLayer::new(
+            options,
+            Tiles3dHost {
+                tasks: Rc::new(RefCell::new(tasks)),
+                decode_images: None,
+                host: console.clone(),
+            },
+        );
+        let (gpu, view) = (Numbers::default(), Camera::new(2.35, 48.85, 12.0).view());
+        let mut frame_at = |now: f64| {
+            console.now.set(now);
+            layer.update(&crate::Frame::of_view(&gpu, &view, now), &FrameLoading::alone(now));
+        };
+
+        frame_at(0.0);
+        frame_at(16.0);
+        assert_eq!(
+            *console.errors.borrow(),
+            ["3D Tiles https://t/tileset.json: the tileset could not be loaded; retried"]
+        );
+
+        // Past its pause, it is asked again, and still missing
+        frame_at(60_000.0);
+        frame_at(60_016.0);
+        assert_eq!(console.errors.borrow().len(), 2);
+    }
+}

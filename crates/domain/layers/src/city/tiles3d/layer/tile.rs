@@ -1,5 +1,5 @@
-//! A 3D tile's content in the GPU's memory: its mesh and points as `ge::renderer::tiles3d::Tile` draws them, its
-//! Gaussian splats sorted and projected by the scene's kernels
+//! A 3D tile's content in the GPU's memory: its mesh and points as `isard_graphic_engine::renderer::tiles3d::Tile` draws
+//! them, its Gaussian splats sorted and projected by the graphic engine's kernels
 
 use crate::city::tiles3d::content::Mesh;
 use crate::city::tiles3d::metadata::Properties;
@@ -55,12 +55,18 @@ impl TileContent {
         !self.tile.splats.is_empty()
     }
 
-    /// Its scene's splats added from their vertices (`SPLAT_STRIDE` bytes each), sorted and projected by the kernels
-    fn add_scene_splats(&mut self, gpu: &dyn Gpu, vertices: &[u8]) {
-        if let Ok(Some(piece)) = SplatPiece::new(gpu, vertices) {
+    /// Gaussian splats added from their vertices (`SplatPiece::new`), sorted and projected by the kernels
+    ///
+    /// # Errors
+    ///
+    /// The GPU cannot make their table
+    fn add_splats(&mut self, gpu: &dyn Gpu, vertices: &[u8]) -> Result<(), String> {
+        if let Some(piece) = SplatPiece::new(gpu, vertices)? {
             self.bytes += piece.bytes();
             self.tile.splats.push(piece);
         }
+
+        Ok(())
     }
 }
 
@@ -79,14 +85,22 @@ impl Resident for TileContent {
 }
 
 /// A decoded tile's content made in `gpu`'s memory at frame `frame`, its `images` made already (one per
-/// `Mesh::images`, none where it could not be): its mesh (`tile_mesh`), its features' properties, its Gaussian splats as
-/// the scene's
-pub(super) fn tile_content(gpu: &dyn Gpu, mesh: &Mesh, images: Vec<Option<(Image, usize)>>, frame: u64) -> TileContent {
+/// `Mesh::images`, none where it could not be): its mesh (`tile_mesh`), its features' properties, its Gaussian splats,
+/// those the GPU cannot hold left out and said to `warn`
+pub(super) fn tile_content(
+    gpu: &dyn Gpu,
+    mesh: &Mesh,
+    images: Vec<Option<(Image, usize)>>,
+    frame: u64,
+    warn: impl Fn(&str),
+) -> TileContent {
     let mut content = TileContent::new(tile_mesh(gpu, mesh, images), frame);
 
     content.properties = mesh.properties.clone().map(Rc::new);
     for splats in &mesh.splats {
-        content.add_scene_splats(gpu, &vertices(splats));
+        if let Err(error) = content.add_splats(gpu, &vertices(splats)) {
+            warn(&error);
+        }
     }
 
     content

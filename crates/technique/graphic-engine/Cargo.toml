@@ -67,3 +67,7 @@ workspace = true
 [[bench]]
 name = "formats"
 harness = false
+
+[[bench]]
+name = "shapes"
+harness = false

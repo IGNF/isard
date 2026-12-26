@@ -355,7 +355,7 @@ fn reflected_file() -> String {
         .collect();
 
     format!(
-        "//! What the core's modules declare (`isard_rhi::reflect`), read by naga when the code was written: the web's engine
+        "//! What isard's modules declare (`isard_rhi::reflect`), read by naga when the code was written: the web's engine
 //! ships no naga. Written by `ISARD_UPDATE=1 cargo test -p isard-graphic-engine --test shaders`, checked by the same
 //! test without the variable; not edited by hand.
 

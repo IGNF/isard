@@ -148,10 +148,6 @@ name = "styles"
 harness = false
 
 [[bench]]
-name = "shapes"
-harness = false
-
-[[bench]]
 name = "relief"
 harness = false
 

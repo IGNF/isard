@@ -1,14 +1,14 @@
-//! Benchmarks of what the feature and network layers' shapes are made of: the pieces of a network and those in view,
-//! the triangulation of fills. `cargo bench -p isard-layers --bench shapes` (add a filter: `-- pieces`)
+//! Benchmarks of what the feature and network layers' shapes are made of: a network cut in pieces, the triangulation of
+//! fills. `cargo bench -p isard-graphic-engine --bench shapes` (add a filter: `-- pieces`)
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use glam::DVec2;
-use isard_graphic_engine::scene::pieces::Lines;
-use isard_graphic_engine::scene::shapes;
-use isard_graphic_engine::scene::shapes::Polygons;
-use isard_map::camera::Camera;
-use isard_map::camera::visible;
+use isard_graphic_engine::scene::pieces::{self, Lines};
+use isard_graphic_engine::scene::shapes::{self, Polygons};
 use std::hint::black_box;
+
+/// South-east of Paris (2.35° E, 48.85° N), in Mercator units of the world
+const PARIS: DVec2 = DVec2::new(0.506_527_777_8, 0.344_056_265_7);
 
 /// A grid of streets, `n` × `rows` nodes 2e-6 apart, each edge bent through a middle point
 fn network(n: u32, rows: u32) -> (Vec<DVec2>, Vec<u32>, Vec<u32>, Vec<DVec2>) {
@@ -45,23 +45,7 @@ fn pieces_build(c: &mut Criterion) {
 
     group.sample_size(20);
     group.bench_function("build 200k edges", |b| {
-        b.iter(|| {
-            isard_graphic_engine::scene::pieces::build(black_box(&nodes), &edges, Some(&lines), DVec2::new(0.5, 0.3))
-        });
-    });
-
-    let built = isard_graphic_engine::scene::pieces::build(&nodes, &edges, Some(&lines), DVec2::new(0.5, 0.3));
-    let mut camera = Camera::new(0.0, 0.0, 17.0);
-
-    camera.width = 1920.0;
-    camera.height = 1080.0;
-    camera.center = DVec2::new(0.5004, 0.3002);
-    camera.pitch = 60.0;
-
-    let view = camera.view();
-
-    group.bench_function("visible", |b| {
-        b.iter(|| visible::visible(&built.grid, &built.start, black_box(&view), (0.0, 0.0), 0.0));
+        b.iter(|| pieces::build(black_box(&nodes), &edges, Some(&lines), DVec2::new(0.5, 0.3)));
     });
     group.finish();
 }
@@ -69,7 +53,7 @@ fn pieces_build(c: &mut Criterion) {
 fn fill_triangulation(c: &mut Criterion) {
     // 2,500 squares with a hole, 300 m apart, south-east of Paris
     let step = 300.0 / 40_075_016.686;
-    let o = isard_geodesy::crs::mercator(2.35, 48.85);
+    let o = PARIS;
     let (mut points, mut ring_start, mut polygon_start) = (Vec::new(), vec![0u32], vec![0u32]);
 
     for k in 0..2_500 {
@@ -110,7 +94,7 @@ fn fill_triangulation(c: &mut Criterion) {
 /// `n` regular pentagons about 20 m wide, 30 m apart, south-east of Paris (the polygons of a building layer)
 fn pentagons(n: u32) -> (Vec<DVec2>, Vec<u32>, Vec<u32>) {
     let step = 30.0 / 40_075_016.686;
-    let o = isard_geodesy::crs::mercator(2.35, 48.85);
+    let o = PARIS;
     let side = f64::from(n).sqrt().ceil() as u32;
     let (mut points, mut ring_start, mut polygon_start) = (Vec::new(), vec![0u32], vec![0u32]);
 
