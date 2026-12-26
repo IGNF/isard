@@ -49,7 +49,7 @@ describe("the pool of a map's tiles' tasks", () => {
     expect(second).toEqual({ pool: first.pool, own: false });
     // A map without tiles of the kind starts no worker
     expect(FakeWorker.all).toHaveLength(0);
-    first.pool.startAhead('vectorTiles');
+    first.pool.loadVectorTilesAhead();
     expect(FakeWorker.all).toHaveLength(SHARED);
     // Each worker keeps its share of the megabytes of the map's quality
     expect(FakeWorker.all[0]?.messages[0]).toMatchObject({
@@ -66,7 +66,7 @@ describe("the pool of a map's tiles' tasks", () => {
     expect(three.own).toBe(true);
     expect(three.pool).not.toBe(shared.pool);
     expect(again.pool).not.toBe(three.pool);
-    three.pool.startAhead('vectorTiles');
+    three.pool.loadVectorTilesAhead();
     expect(FakeWorker.all).toHaveLength(SHARED + 1);
   });
 
@@ -74,7 +74,7 @@ describe("the pool of a map's tiles' tasks", () => {
     const { pool } = engines(false).tileTasks(0);
 
     expect(pool.inPage).toBe(false);
-    pool.startAhead('vectorTiles');
+    pool.loadVectorTilesAhead();
     expect(FakeWorker.all).toHaveLength(1);
   });
 
@@ -82,7 +82,7 @@ describe("the pool of a map's tiles' tasks", () => {
     const map = engines();
     const { pool } = map.tileTasks();
 
-    pool.startAhead('vectorTiles');
+    pool.loadVectorTilesAhead();
     map.destroy();
     expect(FakeWorker.all.every((worker) => worker.terminated)).toBe(true);
     expect(() => map.tileTasks()).toThrow('the map was destroyed');

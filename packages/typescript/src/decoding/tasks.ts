@@ -157,8 +157,8 @@ export type TaskRequest =
    * layer whose tasks share it, when each layer has its own (a vector layer's style); a null state: that layer is
    * gone, its state forgotten */
   | { type: 'broadcast'; task: TaskName; key?: number; version: number; state: Uint8Array<ArrayBuffer> | null }
-  /** Module `module` loaded now, ahead of the first task that needs it (`TaskPool.startAhead`) */
-  | { type: 'load'; module: 'vectorTiles' }
+  /** The vector tiles module loaded now, ahead of the first task that needs it (`TaskPool.loadVectorTilesAhead`) */
+  | { type: 'loadVectorTiles' }
   | TaskStart
   /** Task `id` is no longer wanted: aborted, answered as an error with `aborted` */
   | { type: 'cancel'; id: number }
@@ -193,6 +193,10 @@ export type TaskReply =
    * something for this task until `forget` (an IFC file open for its elements' properties) */
   | ({ type: 'result'; id: number; more?: true; kept?: true } & TaskResult)
   | { type: 'error'; id: number; error: string; aborted: boolean };
+
+/** What a worker posts: `started` once its script has run (one that never does cannot be served from its URL), then
+ * its tasks' replies */
+export type WorkerMessage = { type: 'started' } | TaskReply;
 
 /** The bitmaps a result carries closed: nothing takes them (its task was cancelled) */
 export const closeBitmaps = (result: TaskResult): void => {
