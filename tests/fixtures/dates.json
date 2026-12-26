@@ -117,6 +117,94 @@
       "millis": 1583539200000
     },
     {
+      "value": "2020-03-07Z",
+      "millis": 1583539200000
+    },
+    {
+      "value": "2020-03-07 10:20:30 GMT",
+      "millis": 1583576430000
+    },
+    {
+      "value": "2020-03-07t10:20:30z",
+      "millis": 1583576430000
+    },
+    {
+      "value": "2020-3-7",
+      "millis": 1583539200000
+    },
+    {
+      "value": "2020-03-07 10:20:30 +02:zz",
+      "millis": null
+    },
+    {
+      "value": "2020-03-07T25:00",
+      "millis": null
+    },
+    {
+      "value": "-631152000000",
+      "millis": null
+    },
+    {
+      "value": "+20200307",
+      "millis": null
+    },
+    {
+      "value": "-44-03-15",
+      "millis": 2341612800000,
+      "isard": null
+    },
+    {
+      "value": "44-03-15",
+      "millis": 2341612800000,
+      "isard": null
+    },
+    {
+      "value": "1900-05-10/1950-05-10",
+      "millis": null
+    },
+    {
+      "value": "1900-1950",
+      "millis": null
+    },
+    {
+      "value": "1900 1950",
+      "millis": null
+    },
+    {
+      "value": "1900 12",
+      "millis": -2180131200000,
+      "isard": null
+    },
+    {
+      "value": "2020-03/07",
+      "millis": 1583539200000,
+      "isard": null
+    },
+    {
+      "value": "2020-003",
+      "millis": 1583020800000,
+      "isard": null
+    },
+    {
+      "value": "2020.03.07",
+      "millis": 1583539200000,
+      "isard": null
+    },
+    {
+      "value": "2020-03-07 10:20 PM",
+      "millis": 1583619600000,
+      "isard": null
+    },
+    {
+      "value": "07/03/20",
+      "millis": 1593734400000,
+      "isard": null
+    },
+    {
+      "value": "15/06/12",
+      "millis": null
+    },
+    {
       "value": "07/03/2020",
       "millis": 1593734400000,
       "isard": null

@@ -1,4 +1,4 @@
-//! The dates against their references: CF times and civil dates as ecCodes, cftime and Python read them
+//! The dates against their references: CF times and civil dates as ecCodes, cftime, UDUNITS and Python read them
 //! (`tests/fixtures/cf-dates.json`), the dates of features' properties as `Date.parse` reads them
 //! (`tests/fixtures/dates.json`); both written by `scripts/test/time-fixture.ts`
 
@@ -16,7 +16,7 @@ fn numbers(value: &Value) -> Vec<f64> {
 }
 
 #[test]
-fn cf_units_read_as_cftime_reads_them() {
+fn cf_units_read_as_cftime_and_udunits_read_them() {
     let fixture = fixture("cf-dates.json");
     let tolerance = fixture["tolerances"]["milliseconds"].as_f64().unwrap();
 

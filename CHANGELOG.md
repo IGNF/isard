@@ -149,8 +149,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - 3D Tiles' features shown by their dates (`Tiles3dOptions.time`) are chosen by the engine, from the properties its tiles
   hold: without a `featureColor`, no JavaScript runs for a tile any more, and only the tiles whose features come or go at
   the map's time are colored again. Their dates are read as those of the other layers (`isard_map::time::dates`), no
-  longer by `Date.parse`: a text that is not a date with its year first (`March 7, 2020`, `07/03/2020`, `c. 1900`) is no
-  date, a time without a zone is in UTC, a year before 100 is that year.
+  longer by `Date.parse`: a text that is not a date with its year first in four digits (`March 7, 2020`, `07/03/2020`,
+  `07/03/20`, `c. 1900`), a date with dots (`2020.03.07`) or a time on twelve hours (`2020-03-07 10:20 PM`) is no date, a
+  time without a zone is in UTC, a year before 100 is that year.
 
 - The page's engine is a binding: the crate `isard-wgpu` of `legacy/crates/renderers/wgpu` is `isard-bindings-engine` in
   `bindings/engine`, its exports to JavaScript each in the module of its trade (`cartography`, `data`, `relief`,
@@ -1783,8 +1784,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 ### Fixed
 
 - A feature's date (`time`) in text is read with slashes (`2020/03/07`), a signed year (`-000044-03-15`) and a zone
-  without a colon (`+0200`, read as 200 hours before); digits alone past four (`20200307`, milliseconds in text) are no
-  year any more, which hid the feature until then.
+  without a colon (`+0200`, read as 200 hours before), `GMT` or `z`; digits past four without a separator (`20200307`,
+  `-631152000000`: milliseconds in text) are no year any more, which hid the feature until then, nor two dates (an
+  interval, `1900-05-10/1950-05-10`) their first one.
+
+- The times of a NetCDF file in units since a date of digits alone (`days since 19700101`) are read, as UDUNITS reads
+  them: they were in the year 19,700,101.
 
 - Natively, the labels of a style without `glyphs` are drawn, with OpenFreeMap's glyphs, as on the page.
 

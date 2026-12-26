@@ -59,7 +59,8 @@ cargo test -p isard-map     # the unit tests, and the references (tests/: PROJ, 
 | `navigation::flight` | `easeTo`, `flyTo` and the street-level flight, stepped by the engine's frame |
 | `navigation::requests` | the application's camera requests (`setCamera`, `easeTo`, `flyTo`, `fitBounds`), read once a frame |
 | `navigation::api` | the camera methods and their option types, declared for the generator: `map.api.ts`, the Python methods and the option interfaces come from it |
-| `time::dates` | civil dates to milliseconds since 1970 and back, a CF time's units (`hours since 2026-10-22 00:00:00`), checked against ecCodes and cftime (`tests/dates.rs`) |
+| `time::dates` | civil dates to milliseconds since 1970 and back, a CF time's units (`hours since 2026-10-22 00:00:00`), the date in a feature's property, checked against ecCodes, cftime, UDUNITS and `Date.parse` (`tests/dates.rs`) |
+| `time::feature_time` | the features shown by the dates in their properties (`FeatureTime`: the `time` of the feature layers, the extrusions and 3D Tiles): when each one stands |
 | `time::steps` | a series of dates sorted: the step at or before a time, the next one, the two around it |
 | `time::clock` | the map's clock: set by hand, running at a speed over a range (looping or not), or from step to step, each held a while; moved forward by `advance(now)` with the frames' time, checked against the TypeScript clock it replaced (`tests/clock.rs`) |
 | `time::sun` | the sun's azimuth and altitude at a place and time (within 0.05° of NREL's SPA from 1950 to 2050, `tests/sun.rs`), the night under it, the light the map draws from them (`Sun::light`) |
