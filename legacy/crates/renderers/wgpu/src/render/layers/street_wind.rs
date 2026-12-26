@@ -92,7 +92,7 @@ impl Engine {
         let Some((_, layer)) = self.map.map.layers.iter_mut().find(|(i, _)| *i == id) else {
             return;
         };
-        let Some(layer) = layer.scene_mut() else {
+        let Some(layer) = layer.as_any_mut() else {
             return;
         };
 

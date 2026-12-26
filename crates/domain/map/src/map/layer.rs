@@ -201,12 +201,12 @@ pub trait Layer {
 
     /// The layer of `isard-layers` it is or wraps, for the map's methods reaching it whatever holds it (a renderer's
     /// wrapper, a native host); none for a layer of its host's alone
-    fn scene_mut(&mut self) -> Option<&mut dyn Any> {
+    fn as_any_mut(&mut self) -> Option<&mut dyn Any> {
         None
     }
 
     /// The layer of `isard-layers` it is or wraps, to read
-    fn scene(&self) -> Option<&dyn Any> {
+    fn as_any(&self) -> Option<&dyn Any> {
         None
     }
 }
@@ -340,11 +340,11 @@ impl<T: Layer + ?Sized> Layer for Box<T> {
         (**self).ground_source_mut()
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn Any> {
-        (**self).scene_mut()
+    fn as_any_mut(&mut self) -> Option<&mut dyn Any> {
+        (**self).as_any_mut()
     }
 
-    fn scene(&self) -> Option<&dyn Any> {
-        (**self).scene()
+    fn as_any(&self) -> Option<&dyn Any> {
+        (**self).as_any()
     }
 }

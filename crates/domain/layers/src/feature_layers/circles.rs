@@ -13,17 +13,17 @@ use crate::Frame;
 use glam::DVec2;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_graphic_engine::renderer::feature_tables::{FeatureTables, Layout};
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::material::Point;
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, Overlay};
 use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::sorted_points::sort;
 use isard_map::camera::visible;
 use isard_map::camera::visible::Visible;
+use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu};
 use isard_rhi::memory::{Group, Handle};
-use isard_map::map::layer::FrameScene;
-use isard_graphic_engine::renderer::graph::Layering;
-use isard_graphic_engine::renderer::graph::Listed;
 
 /// Margin around the points when culling the layer, CSS pixels: the circles reach that far out of their centers
 const CULL_MARGIN: f64 = 128.0;
@@ -179,11 +179,11 @@ impl isard_map::map::layer::Layer for CircleLayer {
         });
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
 
-    fn scene(&self) -> Option<&dyn std::any::Any> {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 

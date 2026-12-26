@@ -145,7 +145,7 @@ impl Engine {
             .map
             .map
             .layers
-            .scene_layer_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
+            .layer_of_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
         {
             layer.shown = shown;
         }
@@ -160,7 +160,7 @@ impl Engine {
             .map
             .map
             .layers
-            .scene_layer_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
+            .layer_of_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
         {
             layer.set_opacity(opacity);
         }
@@ -176,7 +176,7 @@ impl Engine {
             .map
             .map
             .layers
-            .scene_layer_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
+            .layer_of_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
         {
             layer.under = under as usize;
         }
@@ -191,7 +191,7 @@ impl Engine {
             .map
             .map
             .layers
-            .scene_layer_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
+            .layer_of_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
         {
             layer.pickable = pickable;
         }
@@ -324,7 +324,7 @@ impl Engine {
             .map
             .map
             .layers
-            .scene_layer::<isard_layers::vector_tiles::drawn::VectorLayer>(id);
+            .layer_of::<isard_layers::vector_tiles::drawn::VectorLayer>(id);
         let Some((sublayer, feature)) = layer
             .map_or(Ok(None), |layer| layer.feature(node, index))
             .map_err(|error| crate::host::Error::from(error.to_string()))?

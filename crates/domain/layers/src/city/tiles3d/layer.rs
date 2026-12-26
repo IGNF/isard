@@ -23,10 +23,10 @@ mod load;
 mod tile;
 
 pub use draws::{tile_drape, tile_place};
-use tile::TileContent;
-use isard_map::map::layer::FrameScene;
 use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::graph::Listed;
+use isard_map::map::layer::FrameScene;
+use tile::TileContent;
 pub use tile::tile_mesh;
 
 use super::content::Mesh;
@@ -36,7 +36,6 @@ use crate::city::splats::{self, Placement};
 use draws::Draws;
 use glam::{DMat4, DVec2};
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
-use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::fades::Fades;
 use isard_graphic_engine::renderer::images::{DecodeImages, MeshImages};
 use isard_graphic_engine::renderer::overlay::{Drape, DrapeStyle};
@@ -661,11 +660,11 @@ impl Tiles3dLayer {
 }
 
 impl Layer for Tiles3dLayer {
-    fn scene(&self) -> Option<&dyn std::any::Any> {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
 

@@ -46,6 +46,7 @@ use isard_layers::labels::features::{FeatureLabels, Labelling, label_features};
 use isard_layers::labels::glyphs;
 use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::labels::placement::SymbolStyle;
+use isard_layers::layered_map::frame_scene::page_nodes;
 use isard_layers::layered_map::host::LayersHost;
 use isard_layers::layered_map::{LayeredMap, Layers};
 use isard_layers::lidar::layer::PointCloudLayer;
@@ -53,7 +54,6 @@ use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::sprites::Sprites;
 use isard_layers::vector_tiles::loading::VectorTileLoading;
 use isard_layers::vector_tiles::loading::labels::LabelImages;
-use isard_layers::layered_map::frame_scene::page_nodes;
 use isard_layers::xyz::layer::{RasterLayer, RasterOptions, as_raster_mut};
 use isard_layers::xyz::native::{Images, Native, set_images, set_network};
 use isard_map::camera::Pose;
@@ -641,7 +641,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
 
         // The things placed around the view (`--trees`, `--lamps`, `--furniture`): the instances chosen again
         for (id, instances) in self.map.choose_placed() {
-            if let Some(models) = self.map.map.layers.scene_layer_mut::<HeldModels>(id) {
+            if let Some(models) = self.map.map.layers.layer_of_mut::<HeldModels>(id) {
                 models.models.set_instances(instances);
             }
         }
@@ -731,7 +731,11 @@ impl Gestures for Drawing {
     }
 
     fn release(&mut self, x: f64, y: f64) -> bool {
-        let going = self.map.map.nav.release(isard_system::platform::now(), glam::DVec2::new(x, y));
+        let going = self
+            .map
+            .map
+            .nav
+            .release(isard_system::platform::now(), glam::DVec2::new(x, y));
 
         if going {
             (self.redraw)();
@@ -1736,7 +1740,7 @@ impl MapTarget for Drawing {
     }
 
     fn set_line_dash(&mut self, id: u32, dash: f32, gap: f32) {
-        if let Some(layer) = self.map.map.layers.scene_layer_mut::<LineLayer>(id) {
+        if let Some(layer) = self.map.map.layers.layer_of_mut::<LineLayer>(id) {
             layer.dash = [dash.max(0.0), gap.max(0.0), 0.0, 0.0];
         }
     }
@@ -1783,7 +1787,7 @@ impl MapTarget for Drawing {
     fn set_symbols(&mut self, id: u32, labels: &FeatureLabels) -> Result<(), String> {
         let memory = self.metal.memory();
 
-        match self.map.map.layers.scene_layer_mut::<SymbolLayer>(id) {
+        match self.map.map.layers.layer_of_mut::<SymbolLayer>(id) {
             Some(layer) => layer.set_labels(
                 memory,
                 (&labels.anchors, &labels.boxes, &labels.styles),
@@ -1802,7 +1806,7 @@ impl MapTarget for Drawing {
     }
 
     fn set_symbol_style(&mut self, id: u32, style: &SymbolStyle) {
-        if let Some(layer) = self.map.map.layers.scene_layer_mut::<SymbolLayer>(id) {
+        if let Some(layer) = self.map.map.layers.layer_of_mut::<SymbolLayer>(id) {
             layer.set_style(
                 (style.size.as_flattened(), style.opacity.as_flattened()),
                 (style.min_zoom, style.max_zoom),
@@ -1957,7 +1961,7 @@ impl Drawing {
     /// square changed. A frame asked for when a square that failed is asked for again
     fn advance_flows(&mut self) -> bool {
         let step = isard_layers::fields::step::advance(
-            self.map.map.layers.scene_layers_mut().map(|(_, layer)| layer),
+            self.map.map.layers.layers_as_any_mut().map(|(_, layer)| layer),
             &mut self.map.street_wind_tasks,
             (self.metal.memory(), &self.map.map.nav.camera, self.now),
         );

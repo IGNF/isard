@@ -24,19 +24,19 @@ use glam::DVec2;
 use isard_data::style::layer::LayerStyle;
 use isard_graphic_engine::renderer::draw::{Bindings, Blocks, Draw, DrawList, Material, Mesh, Pass, Passes, Resources};
 use isard_graphic_engine::renderer::feature_tables::{FeatureTables, Layout};
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_graphic_engine::scene::world_shift;
 use isard_map::camera::visible;
 use isard_map::camera::visible::{Look, Visible};
+use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Table, TableFormat};
 use isard_rhi::memory::{Group, Handle, Slots as Store};
 use std::collections::BTreeMap;
 use std::rc::Rc;
-use isard_map::map::layer::FrameScene;
-use isard_graphic_engine::renderer::graph::Layering;
-use isard_graphic_engine::renderer::graph::Listed;
 
 /// Highest block above its ground, metres, to bound the batches in view (the tallest towers are lower)
 const MAX_HEIGHT: f64 = 1000.0;
@@ -355,11 +355,11 @@ impl isard_map::map::layer::Layer for ExtrusionLayer {
         true
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
 
-    fn scene(&self) -> Option<&dyn std::any::Any> {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 

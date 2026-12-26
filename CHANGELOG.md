@@ -133,6 +133,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A layer writes its lists into the frame's scene itself: `Layer::lists(scene, layering)` (`isard_map::map::layer`)
+  replaces `list` and `stages`, so no list of lists is made for each layer at each frame. The scene's lists are
+  assembled once for the page's engine and the native application (`isard_layers::layered_map::frame_scene`).
+  `Layer::scene` and `scene_mut` are `as_any` and `as_any_mut`; `Layers::scene_layer` is `layer_of`.
+- Natively on Metal, vector tiles' labels that cannot be shown are warned of and the frame is drawn, as on wgpu (the
+  frame stopped with the error); the frame, the gestures and the tiles' retries read one clock.
+
 - The page's engine draws its frame through the renderer every backend shares (`Renderer<Wgpu>::draw`, as the native
   Metal application): same pictures, same passes. What changes on the page: `gpuTimings()` counts the compute of a 3D
   Tiles layer's splats and, with a custom WebGPU layer on the map, the passes before the page draws, to no part.

@@ -673,11 +673,11 @@ impl<H: RasterHost> Layer for RasterLayer<H> {
         Some(self)
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
 
-    fn scene(&self) -> Option<&dyn std::any::Any> {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 
@@ -774,16 +774,16 @@ impl<H: RasterHost> isard_map::ground::Relief for RasterLayer<H> {
     }
 }
 
-/// The raster layer `layer` is, when it is one, by its type (`RasterLayer` gives itself as `Layer::scene`): what an
+/// The raster layer `layer` is, when it is one, by its type (`RasterLayer` gives itself as `Layer::as_any`): what an
 /// engine sets of it (its options, its caps). The map's loop finds it by `Layer::ground_source`
 #[must_use]
 pub fn as_raster<L: Layer + ?Sized, H: RasterHost>(layer: &L) -> Option<&RasterLayer<H>> {
-    layer.scene()?.downcast_ref()
+    layer.as_any()?.downcast_ref()
 }
 
 /// The raster layer `layer` is, when it is one, to change
 pub fn as_raster_mut<L: Layer + ?Sized, H: RasterHost>(layer: &mut L) -> Option<&mut RasterLayer<H>> {
-    layer.scene_mut()?.downcast_mut()
+    layer.as_any_mut()?.downcast_mut()
 }
 
 /// The raster layer of this id among `layers`, to change

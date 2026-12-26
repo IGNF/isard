@@ -1175,11 +1175,7 @@ fn vector_lines_over_relief() {
     let list = ground.list(index, &ground_view(&view));
     let mut lists = ground.compositions(index);
 
-    lists.extend(
-        layer
-            .stages()
-            .map(|stage| (stage, &layer as &dyn Resources)),
-    );
+    lists.extend(layer.stages().map(|stage| (stage, &layer as &dyn Resources)));
     lists.push((&list, &ground));
     lists.push((&layer.list, &layer));
     compare(&renderer, &view, &lists, "vector-lines-over-relief");
@@ -1774,7 +1770,7 @@ fn fills_over_relief() {
             |layer: &mut FillLayer, frame: &Frame| {
                 layer.prepare(frame);
             },
-            FillLayer::stages,
+            |layer: &FillLayer| layer.stages().collect(),
         ),
         "fills-over-relief",
     );
@@ -1822,7 +1818,7 @@ fn feature_lines_over_relief() {
             |layer: &mut LineLayer, frame: &Frame| {
                 layer.prepare(frame);
             },
-            LineLayer::stages,
+            |layer: &LineLayer| layer.stages().collect(),
         ),
         "feature-lines-over-relief",
     );
@@ -3367,26 +3363,11 @@ fn blocks_with_effects() {
         read,
     );
 
-    let scene = Scene {
+    let mut scene = Scene {
         ground: Vec::new(),
         view: &view,
         backdrop: None,
-        layers: layers
-            .iter()
-            .map(|l| {
-                let (list, resources) = l.list().expect("a layer of the scene lists its draws");
-
-                isard_graphic_engine::renderer::graph::Listed {
-                    list,
-                    resources,
-                    layering: isard_graphic_engine::renderer::graph::Layering {
-                        repeats: l.repeats(),
-                        above_shadows: l.above_shadows(),
-                        ..isard_graphic_engine::renderer::graph::Layering::PLAIN
-                    },
-                }
-            })
-            .collect(),
+        layers: Vec::new(),
         copies: &[],
         shadows: None,
         analyses: SceneAnalyses::default(),
@@ -3394,6 +3375,19 @@ fn blocks_with_effects() {
         images: SceneImages::default(),
         clip: isard_graphic_engine::renderer::view::NO_CLIP,
     };
+
+    for layer in &layers {
+        let layering = isard_graphic_engine::renderer::graph::Layering {
+            repeats: layer.repeats(),
+            above_shadows: layer.above_shadows(),
+            ..isard_graphic_engine::renderer::graph::Layering::PLAIN
+        };
+
+        assert!(
+            isard_map::map::layer::write_frame_list(layer, &mut scene, layering),
+            "a layer of the scene lists its draws"
+        );
+    }
 
     compare_with_effects(
         &renderer,

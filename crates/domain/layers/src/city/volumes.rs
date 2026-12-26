@@ -16,15 +16,15 @@ use crate::Frame;
 use glam::DVec2;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources};
 use isard_graphic_engine::renderer::feature_tables::{FeatureTables, Layout};
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::overlay::Overlay;
 use isard_graphic_engine::scene::shapes::Polygons;
+use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Table, TableFormat};
 use isard_rhi::memory::{Group, Handle};
 use mesh::{VolumeMesh, VolumeVertex, volume_mesh};
 use shapes::Shapes;
-use isard_map::map::layer::FrameScene;
-use isard_graphic_engine::renderer::graph::Layering;
-use isard_graphic_engine::renderer::graph::Listed;
 
 const _: () = assert!(size_of::<VolumeVertex>() == 24);
 
@@ -182,11 +182,11 @@ impl isard_map::map::layer::Layer for VolumeLayer {
         });
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
 
-    fn scene(&self) -> Option<&dyn std::any::Any> {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 

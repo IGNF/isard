@@ -13,13 +13,13 @@ use super::layer::FlowLayer;
 use super::wind::FlowField;
 use crate::maplibre_style::load::{NoArchives, StyleInput, load_style};
 use crate::vector_tiles::mvt::{self, GeometryType};
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 use isard_map::camera::Camera;
+use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::Gpu;
 use isard_system::{Fetch, HostedTasks, IntoBytes, Output, Priority, Request, Task, next_task_id};
 use serde::Deserialize;
-use isard_map::map::layer::FrameScene;
-use isard_graphic_engine::renderer::graph::Layering;
-use isard_graphic_engine::renderer::graph::Listed;
 
 /// A square of the map to solve
 #[derive(Clone, Debug, PartialEq)]
@@ -601,11 +601,11 @@ impl isard_map::map::layer::Layer for StreetWindLayer {
         });
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
 
-    fn scene(&self) -> Option<&dyn std::any::Any> {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 }

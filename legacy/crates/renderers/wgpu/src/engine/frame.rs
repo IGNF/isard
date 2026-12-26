@@ -807,7 +807,7 @@ impl isard_map::map::update::FrameHooks<dyn Layer, RasterLayer> for Hooks<'_, '_
         }
 
         // A point cloud's nodes are received and uploaded by the frame's own steps (`FrameSource::upload_next`)
-        if let Some(cloud) = layer.scene_mut().and_then(|scene| scene.downcast_mut::<Cloud>()) {
+        if let Some(cloud) = layer.as_any_mut().and_then(|scene| scene.downcast_mut::<Cloud>()) {
             return cloud.prepare(
                 &frame.scene(),
                 &isard_layers::lidar::layer::Loading::of(&frame.loading()),
@@ -819,7 +819,7 @@ impl isard_map::map::update::FrameHooks<dyn Layer, RasterLayer> for Hooks<'_, '_
         // A symbol layer's labels fading: a frame asked for through the page, the map not loading for it
         if again
             && layer
-                .scene()
+                .as_any()
                 .is_some_and(<dyn std::any::Any>::is::<isard_layers::labels::layer::SymbolLayer>)
         {
             (self.engine.redraw)();

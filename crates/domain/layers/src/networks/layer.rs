@@ -27,18 +27,18 @@ use glam::DVec2;
 use isard_data::style::layer::stops;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::overlay::Overlay;
 use isard_graphic_engine::scene::pieces::RELIEF_SEGMENTS;
 use isard_graphic_engine::scene::pieces::{Grid, Lines, Piece};
 use isard_graphic_engine::shaders::HEAT_SCALE;
 use isard_map::camera::visible;
 use isard_map::camera::visible::Visible;
+use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Image, Table, TableFormat, TargetFormat};
 use isard_rhi::memory::{Group, Handle};
 use std::rc::Rc;
-use isard_map::map::layer::FrameScene;
-use isard_graphic_engine::renderer::graph::Layering;
-use isard_graphic_engine::renderer::graph::Listed;
 
 const _: () = assert!(size_of::<Piece>() == 28);
 
@@ -535,11 +535,11 @@ impl isard_map::map::layer::Layer for NetworkLayer {
         false
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
 
-    fn scene(&self) -> Option<&dyn std::any::Any> {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 

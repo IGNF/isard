@@ -108,8 +108,9 @@ does not describe yet stays the backend's at its place (`Resources::backend`).
 
 `apps/native`'s Metal mode is this loop end to end in some 1,300 lines (`apps/native/src/app/metal.rs`): the
 reference for a new host. Read it from `run` (the window and its loop), then the map's `frame` (its host's ports, the
-map prepared, `scene_lists`: the scene's lists for the frame), `dispatch` (the computations) and the renderer's
-`frame` (the graph walked and encoded).
+map updated in `update_map`, what the frame reads drawn in `draw_before_frame`, the scene assembled and drawn in
+`draw_scene`) and the renderer's `frame` (the graph walked and encoded). The scene's lists are assembled once for every
+host, beside the map (`isard_layers::layered_map::frame_scene`: `listings`, `write_lists`).
 
 ## Conventions, implicit today
 

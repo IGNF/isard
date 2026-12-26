@@ -604,12 +604,12 @@ impl Engine {
 
     /// The layer of this id if it is a `T`
     pub(crate) fn layer<T: 'static>(&self, id: u32) -> Option<&T> {
-        self.map.map.layers.scene_layer(id)
+        self.map.map.layers.layer_of(id)
     }
 
     /// The layer of this id if it is a `T`
     pub(crate) fn layer_mut<T: 'static>(&mut self, id: u32) -> Option<&mut T> {
-        self.map.map.layers.scene_layer_mut(id)
+        self.map.map.layers.layer_of_mut(id)
     }
 
     /// The raster layer of this id

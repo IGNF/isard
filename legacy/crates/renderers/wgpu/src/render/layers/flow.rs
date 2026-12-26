@@ -23,7 +23,7 @@ impl Engine {
     /// a square that failed is asked for again
     pub(crate) fn advance_flows(&mut self, now: f64) {
         let step = isard_layers::fields::step::advance(
-            self.map.map.layers.scene_layers_mut().map(|(_, layer)| layer),
+            self.map.map.layers.layers_as_any_mut().map(|(_, layer)| layer),
             &mut self.map.street_wind_tasks,
             (&*self.shared.memory, &self.map.map.nav.camera, now),
         );
@@ -40,7 +40,7 @@ impl Engine {
     /// The flow layers that follow the map's clock shown at its `time`
     pub(crate) fn flows_at_map_time(&mut self, time: f64) {
         for (_, layer) in self.map.map.layers.iter_mut() {
-            let Some(layer) = layer.scene_mut() else {
+            let Some(layer) = layer.as_any_mut() else {
                 continue;
             };
 
@@ -53,7 +53,7 @@ impl Engine {
     /// The flow layer `id`, or the street wind layer `id`'s (the native application's)
     pub fn flow_mut(&mut self, id: u32) -> Option<&mut FlowLayer> {
         let (_, layer) = self.map.map.layers.iter_mut().find(|(i, _)| *i == id)?;
-        let layer = layer.scene_mut()?;
+        let layer = layer.as_any_mut()?;
 
         if layer.is::<StreetWindLayer>() {
             return layer.downcast_mut::<StreetWindLayer>().map(|street| &mut street.flow);

@@ -9,14 +9,13 @@ use crate::Frame;
 use glam::DVec3;
 use isard_graphic_engine::renderer::custom::CustomMaterial;
 use isard_graphic_engine::renderer::custom::draws::CustomDraws;
-use isard_graphic_engine::renderer::draw::{DrawList, Resources};
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
+use isard_map::map::layer::FrameScene;
 use isard_map::map::layer::Layer;
 use isard_map::map::update::FrameLoading;
 use isard_rhi::memory::Gpu;
 use std::any::Any;
-use isard_map::map::layer::FrameScene;
-use isard_graphic_engine::renderer::graph::Layering;
-use isard_graphic_engine::renderer::graph::Listed;
 
 /// A custom layer: what it draws, and where it stands
 pub struct CustomLayer {
@@ -66,11 +65,11 @@ impl Layer for CustomLayer {
         false
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn Any> {
+    fn as_any_mut(&mut self) -> Option<&mut dyn Any> {
         Some(self)
     }
 
-    fn scene(&self) -> Option<&dyn Any> {
+    fn as_any(&self) -> Option<&dyn Any> {
         Some(self)
     }
 

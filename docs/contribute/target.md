@@ -503,7 +503,7 @@ call through the trait happens once per layer and frame, not per feature or per 
 The trait is `isard_map::map::layer::Layer` (step 27.3a, December 2026; the former base had two, `LayerState` and
 `SceneLayer`, in its engine). A frame asks a layer three things: its update (`update(frame, loading)`: what the view
 needs loaded, its buffers written through the GPU's memory, its draws listed, within the budgets the map gives it),
-its lists (`dispatches`, `stages`, `list`), and after the frame what it may let go (`held`, `unloadable`, `unload`:
+its lists (`dispatches`, `lists`), and after the frame what it may let go (`held`, `unloadable`, `unload`:
 `map::update::keep_to_budget` unloads the least recently drawn tiles whichever layer holds them). The other methods
 are what a layer tells of itself, each with a default (solid, pickable, over the shadows, its drape). The frame a
 layer reads is the graphic engine's `LayerFrame`; the relief's altitudes in it are the map's own

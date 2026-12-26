@@ -186,7 +186,7 @@ impl VectorTileLoading {
         images: &mut LabelImages<'_>,
     ) -> Option<PlacedLabels> {
         let kept = self.labels.get(&id)?;
-        let key = layers.scene_layer::<VectorLayer>(id)?.streaming.tree().key(node);
+        let key = layers.layer_of::<VectorLayer>(id)?.streaming.tree().key(node);
 
         let read = Packed::read(&tile.packed).ok()?;
         let labels = (!read.labels_later).then(|| placed_labels(&kept.sprites, &read, images));
@@ -218,7 +218,7 @@ impl VectorTileLoading {
         for (&id, labels) in &mut self.labels {
             let (Some(symbols), Some(layer), Some(stream), Some(tasks)) = (
                 labels.symbols,
-                layers.scene_layer::<VectorLayer>(id),
+                layers.layer_of::<VectorLayer>(id),
                 self.streams.get(&id),
                 self.tasks.get_mut(&id),
             ) else {
@@ -242,7 +242,7 @@ impl VectorTileLoading {
             }
         }
         for (symbols, list) in joined {
-            if let Some(layer) = layers.scene_layer_mut::<SymbolLayer>(symbols) {
+            if let Some(layer) = layers.layer_of_mut::<SymbolLayer>(symbols) {
                 layer.set_labels(
                     gpu,
                     (&list.anchors, &list.boxes, &list.styles),

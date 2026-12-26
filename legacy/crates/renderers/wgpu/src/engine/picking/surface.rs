@@ -13,7 +13,7 @@ use isard_analysis::visibility::probe::{Look, SIDE, Solid};
 use isard_analysis::visibility::sight::SightMeasure;
 use isard_graphic_engine::renderer::draw::Resources;
 use isard_graphic_engine::renderer::frame::depth_node;
-use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::{Layering, Listed};
 use isard_map::camera::View;
 use isard_map::map::layer::write_frame_list;
 use isard_rhi::memory::TargetFormat;
@@ -99,8 +99,11 @@ impl Engine {
         // The relief, then each layer's list of the frame
         let mut seen = isard_graphic_engine::renderer::frame::Scene::of(&look.view);
 
-        seen.layers
-            .extend(relief.as_ref().map(|list| (list, &map.ground as &dyn Resources).into()));
+        seen.layers.extend(
+            relief
+                .as_ref()
+                .map(|list| Listed::from((list, &map.ground as &dyn Resources))),
+        );
         for (_, layer) in &map.layers {
             let measured = match look.solid {
                 Solid::All | Solid::Layers => true,

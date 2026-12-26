@@ -189,10 +189,11 @@ impl<T> Layers<T> {
 }
 
 impl<T: Layer> Layers<T> {
-    /// The layers of `isard-layers` these are or wrap (`Layer::scene_mut`) with their ids, in their drawing order, to
+    /// The layers of `isard-layers` these are or wrap (`Layer::as_any_mut`) with their ids, in their drawing order, to
     /// change
-    pub fn scene_layers_mut(&mut self) -> impl DoubleEndedIterator<Item = (u32, &mut dyn std::any::Any)> {
-        self.iter_mut().filter_map(|(id, layer)| Some((id, layer.scene_mut()?)))
+    pub fn layers_as_any_mut(&mut self) -> impl DoubleEndedIterator<Item = (u32, &mut dyn std::any::Any)> {
+        self.iter_mut()
+            .filter_map(|(id, layer)| Some((id, layer.as_any_mut()?)))
     }
 
     /// Removes layer `id`; the others let go of what they held of it (`Layer::forget`)
@@ -204,20 +205,20 @@ impl<T: Layer> Layers<T> {
         }
     }
 
-    /// The layer of this id if what it holds is a `S` (`Layer::scene`: the layer itself, or what a renderer's layer
+    /// The layer of this id if what it holds is a `S` (`Layer::as_any`: the layer itself, or what a renderer's layer
     /// wraps)
     #[must_use]
-    pub fn scene_layer<S: 'static>(&self, id: u32) -> Option<&S> {
+    pub fn layer_of<S: 'static>(&self, id: u32) -> Option<&S> {
         let (_, layer) = self.slots.iter().find(|(i, _)| *i == id)?;
 
-        layer.scene()?.downcast_ref()
+        layer.as_any()?.downcast_ref()
     }
 
     /// The layer of this id if what it holds is a `S`, to change
-    pub fn scene_layer_mut<S: 'static>(&mut self, id: u32) -> Option<&mut S> {
+    pub fn layer_of_mut<S: 'static>(&mut self, id: u32) -> Option<&mut S> {
         let (_, layer) = self.slots.iter_mut().find(|(i, _)| *i == id)?;
 
-        layer.scene_mut()?.downcast_mut()
+        layer.as_any_mut()?.downcast_mut()
     }
 }
 

@@ -41,7 +41,7 @@ impl Layer for TestLayer {
         self.given_pages = pages.is_some();
     }
 
-    fn scene(&self) -> Option<&dyn std::any::Any> {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 }
@@ -182,7 +182,7 @@ fn in_words(map: &TestMap, step: Step) -> String {
         Step::Layer(index) => {
             let layer = map.layers[index]
                 .1
-                .scene()
+                .as_any()
                 .and_then(|layer| layer.downcast_ref::<TestLayer>());
 
             match layer {

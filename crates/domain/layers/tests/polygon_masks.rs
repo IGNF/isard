@@ -124,10 +124,7 @@ fn frame(
 
     vector_tiles.stream(&mut map.layers, (&view, &tops), (frame, false, 0.0));
     if answered {
-        let layer = map
-            .layers
-            .scene_layer_mut::<VectorLayer>(mask)
-            .expect("the vector layer");
+        let layer = map.layers.layer_of_mut::<VectorLayer>(mask).expect("the vector layer");
 
         for node in layer.streaming.wanted().to_vec() {
             layer.streaming.missing(node);

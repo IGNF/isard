@@ -49,7 +49,7 @@ impl Engine {
             .map
             .layers
             .iter()
-            .filter_map(|(_, layer)| layer.scene()?.downcast_ref::<T>())
+            .filter_map(|(_, layer)| layer.as_any()?.downcast_ref::<T>())
     }
 
     /// Whether the camera's depth of the solid scene is read: a panorama with an image, a projector with one
@@ -122,7 +122,7 @@ impl Engine {
         let mut grounds = grounds.into_iter();
 
         for (_, layer) in self.map.map.layers.iter_mut() {
-            let Some(layer) = layer.scene_mut() else {
+            let Some(layer) = layer.as_any_mut() else {
                 continue;
             };
 
@@ -180,7 +180,7 @@ impl Engine {
         let Some((_, layer)) = self.map.map.layers.iter_mut().find(|(i, _)| *i == id) else {
             return Ok(());
         };
-        let Some(set) = layer.scene_mut().and_then(|layer| layer.downcast_mut::<PanoramaSet>()) else {
+        let Some(set) = layer.as_any_mut().and_then(|layer| layer.downcast_mut::<PanoramaSet>()) else {
             return Ok(());
         };
 
@@ -234,7 +234,7 @@ impl Engine {
         let Some((_, layer)) = self.map.map.layers.iter_mut().find(|(i, _)| *i == id) else {
             return Ok(());
         };
-        let Some(image) = layer.scene_mut().and_then(|layer| layer.downcast_mut::<SceneImage>()) else {
+        let Some(image) = layer.as_any_mut().and_then(|layer| layer.downcast_mut::<SceneImage>()) else {
             return Ok(());
         };
 
@@ -303,7 +303,7 @@ impl Engine {
             .layers
             .iter_mut()
             .filter(|(i, _)| *i == id)
-            .find_map(|(_, layer)| layer.scene_mut()?.downcast_mut::<PanoramaSet>());
+            .find_map(|(_, layer)| layer.as_any_mut()?.downcast_mut::<PanoramaSet>());
         let Some(set) = set else {
             image.close();
             return;
@@ -331,7 +331,7 @@ impl Engine {
         let Some((_, layer)) = self.map.map.layers.iter_mut().find(|(i, _)| *i == id) else {
             return;
         };
-        let Some(image) = layer.scene_mut().and_then(|layer| layer.downcast_mut::<SceneImage>()) else {
+        let Some(image) = layer.as_any_mut().and_then(|layer| layer.downcast_mut::<SceneImage>()) else {
             return;
         };
 

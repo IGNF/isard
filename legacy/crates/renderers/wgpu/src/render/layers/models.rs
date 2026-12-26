@@ -116,7 +116,7 @@ impl Engine {
     pub(super) fn model_mut(&mut self, id: u32) -> Option<(&mut ModelSource, &mut HeldModels)> {
         let (_, source) = self.model_sources.iter_mut().find(|(layer, _)| *layer == id)?;
 
-        Some((source, self.map.map.layers.scene_layer_mut(id)?))
+        Some((source, self.map.map.layers.layer_of_mut(id)?))
     }
 
     /// What the engine keeps of the file of model layer `id`
@@ -141,7 +141,7 @@ impl Engine {
         let mut loading = false;
 
         for (id, source) in &mut self.model_sources {
-            if let Some(held) = self.map.map.layers.scene_layer_mut(*id) {
+            if let Some(held) = self.map.map.layers.layer_of_mut(*id) {
                 source.receive(&*gpu, held);
             }
             loading |= source.loading;
@@ -339,7 +339,7 @@ impl Engine {
         self.map.map.time = time;
         self.flows_at_map_time(time);
         for (_, slot) in self.map.map.layers.iter_mut() {
-            if let Some(models) = slot.scene_mut().and_then(|layer| layer.downcast_mut::<HeldModels>()) {
+            if let Some(models) = slot.as_any_mut().and_then(|layer| layer.downcast_mut::<HeldModels>()) {
                 moved |= models.models.place_at(time);
             }
         }

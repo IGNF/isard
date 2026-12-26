@@ -242,7 +242,7 @@ impl Engine {
             return true;
         };
         // A point cloud alone keeps what it says of its point on the GPU: the point's vertex in its node's buffer
-        let Some(cloud) = self.map.map.layers.scene_layer::<Cloud>(hit.layer) else {
+        let Some(cloud) = self.map.map.layers.layer_of::<Cloud>(hit.layer) else {
             return true;
         };
 

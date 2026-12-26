@@ -47,7 +47,9 @@ impl Engine {
         let mut images = Some(prepared_images(images));
 
         for (_, layer) in self.map.map.layers.iter_mut() {
-            if let Some(tiles) = layer.scene_mut().and_then(|layer| layer.downcast_mut::<Tiles3dLayer>())
+            if let Some(tiles) = layer
+                .as_any_mut()
+                .and_then(|layer| layer.downcast_mut::<Tiles3dLayer>())
                 && let Some(given) = images.take()
             {
                 images = tiles.images_prepared(request, given).err();

@@ -163,7 +163,7 @@ pub trait OwnLayer {
 /// `layer` as the engine draws it itself, when it is one of the layers it does (`OwnLayer`)
 #[must_use]
 pub fn own(layer: &dyn MapLayer) -> Option<&dyn OwnLayer> {
-    let layer = layer.scene()?;
+    let layer = layer.as_any()?;
 
     #[cfg(target_arch = "wasm32")]
     {
@@ -184,7 +184,7 @@ pub fn own(layer: &dyn MapLayer) -> Option<&dyn OwnLayer> {
 
 /// `layer` as the engine draws it itself, to prepare
 pub fn own_mut(layer: &mut dyn MapLayer) -> Option<&mut dyn OwnLayer> {
-    let layer = layer.scene_mut()?;
+    let layer = layer.as_any_mut()?;
 
     #[cfg(target_arch = "wasm32")]
     {

@@ -29,6 +29,8 @@ use super::task::Vertices;
 use glam::{DMat4, DVec2, DVec3};
 use heads::Cloud;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Mesh, Resources};
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::meshes::UploadedPoints;
 use isard_graphic_engine::renderer::meshes::vertices::points::STRIDE;
 use isard_graphic_engine::renderer::picking::{Hit, Nodes};
@@ -37,6 +39,7 @@ use isard_graphic_engine::spatial::HAS_CONTENT;
 use isard_graphic_engine::streaming::Streaming;
 use isard_map::camera::volumes::StreamedVolumes;
 use isard_map::map::host::LayerHost;
+use isard_map::map::layer::FrameScene;
 use isard_map::map::layer::Layer;
 use isard_map::map::layers::Layers;
 use isard_rhi::memory::{Buffer, Gpu};
@@ -44,9 +47,6 @@ use isard_system::HostedTasks;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
-use isard_map::map::layer::FrameScene;
-use isard_graphic_engine::renderer::graph::Layering;
-use isard_graphic_engine::renderer::graph::Listed;
 
 pub use heads::{own_or_built_in, unknown_crs};
 
@@ -677,11 +677,11 @@ impl isard_map::map::layer::Layer for PointCloudLayer {
         Some(self.pick_numbering().clone())
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
 
-    fn scene(&self) -> Option<&dyn std::any::Any> {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 
@@ -740,7 +740,7 @@ pub fn upload_next_node<T: Layer>(layers: &mut Layers<T>, gpu: &dyn Gpu, frame: 
 fn point_clouds_mut<T: Layer>(layers: &mut Layers<T>) -> impl Iterator<Item = &mut PointCloudLayer> {
     layers
         .iter_mut()
-        .filter_map(|(_, layer)| layer.scene_mut()?.downcast_mut::<PointCloudLayer>())
+        .filter_map(|(_, layer)| layer.as_any_mut()?.downcast_mut::<PointCloudLayer>())
 }
 
 #[cfg(test)]

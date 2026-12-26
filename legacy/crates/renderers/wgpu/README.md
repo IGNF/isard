@@ -67,7 +67,7 @@ flowchart TB
   - `render::Shared` (`engine.shared`): the groups' layouts of the passes written by hand, the empty textures, the
     draw lists' pipelines (`backend`, `pipelines`).
   - `layer.rs`: the map holds the layers of `isard-layers` themselves (`isard_map::map::layer::Layer`: `update`, then
-    `stages`, `list`, `dispatches`), drawn by the renderer; `OwnLayer` is what the engine still draws through wgpu
+    `lists`, `dispatches`), drawn by the renderer; `OwnLayer` is what the engine still draws through wgpu
     itself (the page's own WebGPU layers, a ground layer's WGSL), found by its type (`own`, `own_mut`) and drawn at
     its place in the frame's pass (`engine/frame.rs OwnDraws`). The frame is one pass, multisampled (4 samples,
     `antialias`), its samples and depth not kept past it; the stencil is kept between its layers as the renderer

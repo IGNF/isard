@@ -17,15 +17,15 @@ use crate::maplibre_style::json::Json;
 use glam::DVec2;
 use isard_data::style::layer::{stops, stops_of};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources, Span};
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, Overlay};
 use isard_map::camera::tiles::{key_tile, tile_key};
+use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Object, TABLE_WIDTH, Table, TableFormat};
 use isard_rhi::memory::{Group, Handle};
 use std::cmp::Reverse;
 use std::collections::HashMap;
-use isard_map::map::layer::FrameScene;
-use isard_graphic_engine::renderer::graph::Layering;
-use isard_graphic_engine::renderer::graph::Listed;
 
 const _: () = assert!(size_of::<Quad>() == 44);
 
@@ -263,11 +263,11 @@ impl isard_map::map::layer::Layer for SymbolLayer {
         self.labels.forget_placement();
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
 
-    fn scene(&self) -> Option<&dyn std::any::Any> {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 }
@@ -653,7 +653,7 @@ pub fn symbol_layers_mut<L: isard_map::map::layer::Layer>(
     layers: &mut isard_map::map::layers::Layers<L>,
 ) -> Vec<(u32, &mut SymbolLayer)> {
     layers
-        .scene_layers_mut()
+        .layers_as_any_mut()
         .rev()
         .filter_map(|(id, layer)| Some((id, layer.downcast_mut()?)))
         .collect()
