@@ -1,7 +1,7 @@
-# isard-wgpu
+# isard-bindings-engine
 
 isard's engine on WebGPU, compiled to WebAssembly (`isard_webgpu_bg.wasm`). Built natively too, through Vulkan, Metal
-or DirectX 12 (`libisard_wgpu`; `Engine::headless`: a frame drawn into a texture and read back, `apps/native/tests/wgpu.rs`; `Engine::windowed`: a window's
+or DirectX 12 (`libisard_bindings_engine`; `Engine::headless`: a frame drawn into a texture and read back, `apps/native/tests/wgpu.rs`; `Engine::windowed`: a window's
 surface, the native application [`apps/native`](../../../../apps/native/)): what it asks of its host is behind ports
 (`host`, the browser's in `host::web`, the native one in `host::native`, its `Images` (`isard_system::native::images`) answering later from the
 host's threads), and a native host moves the camera through the same methods as the page (`pan`, `zoom_at`, `rotate`,
@@ -28,7 +28,7 @@ flowchart TB
 
 ## Where things are
 
-- One crate (`isard-wgpu`, `wgpu =30.0.2`) built in WebAssembly (`isard_webgpu`) and natively. Natively, the 3D Tiles
+- One crate (`isard-bindings-engine`, `wgpu =30.0.2`) built in WebAssembly (`isard_webgpu`) and natively. Natively, the 3D Tiles
   and the models are loaded through the application's network and image decoder, decoded as in the browser (Draco,
   KTX2, the features' colors and properties, the decoded tiles' cache); the point clouds (COPC, EPT, Potree) read by
   range requests through the application's network, their nodes decoded by decoding threads as the workers decode

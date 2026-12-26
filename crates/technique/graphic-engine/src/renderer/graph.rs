@@ -1,4 +1,4 @@
-//! The frame's passes as a graph: each pass in the order the engine encodes them (`isard-wgpu`'s `engine::frame`),
+//! The frame's passes as a graph: each pass in the order the engine encodes them (`isard-bindings-engine`'s `engine::frame`),
 //! what it reads and writes, and which of the layers' passes (`Pass`) is drawn in it. A layer's draw list says the
 //! passes it takes part in (`DrawList::passes`); the backend encodes it in each node drawing that pass. A pass reads
 //! only what a pass before it wrote (`unwritten`), so that its order can be checked, and a pass whose writes nothing

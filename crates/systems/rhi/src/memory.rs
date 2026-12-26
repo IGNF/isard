@@ -503,7 +503,7 @@ pub fn table_writes_from<'a>(table: &Table, row: u32, bytes: &'a [u8]) -> [Optio
 }
 
 /// The same for a table of `size` (width, rows) of entries of `texel` bytes: the one cut of a table's writes, the
-/// tables not yet on handles' too (`isard-wgpu`'s `render::shared::table`)
+/// tables not yet on handles' too (`isard-bindings-engine`'s `render::shared::table`)
 #[must_use]
 pub fn rows_of((width, height): (u32, u32), texel: usize, bytes: &[u8]) -> [Option<TableWrite<'_>>; 2] {
     let width = width as usize;

@@ -171,7 +171,7 @@ architecture, `legacy/crates/` the former base, frozen (fixes only) while its no
 ```
 crates/domain/geodesy/                 ellipsoids, the French geoid, the projections, the meridians' convergence             tested natively
 bindings/geodesy/               the geodesy module: the SDK's built-in CRSs on crates/domain/geodesy, its JavaScript boundary only
-legacy/crates/renderers/wgpu/   the engine exported to JavaScript, on wgpu (WebGPU); natively too
+bindings/engine/   the engine exported to JavaScript, on wgpu (WebGPU); natively too
 apps/tools/                     the command line isard: data reprojected, heights, panoramas prepared before the map  tested natively
 packages/typescript/            the npm package isard: GeoMap, layer handles, overlays, workers
 packages/python/                the Python package isard-map: the map as a Jupyter widget (anywidget)

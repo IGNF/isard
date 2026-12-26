@@ -1,5 +1,5 @@
 [package]
-name = "isard-wgpu"
+name = "isard-bindings-engine"
 version.workspace = true
 publish = false
 edition.workspace = true
@@ -16,19 +16,19 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
 # The page's clipping volume, viewshed and lines of sight read (`visibility`)
-isard-analysis = { path = "../../../../crates/domain/analysis" }
+isard-analysis = { path = "../../crates/domain/analysis" }
 # The GPU's memory and pipelines on wgpu: the device, the memory port, the pipelines' states
-isard-rhi = { path = "../../../../crates/systems/rhi", features = ["wgpu"] }
-isard-geodesy = { path = "../../../../crates/domain/geodesy" }
+isard-rhi = { path = "../../crates/systems/rhi", features = ["wgpu"] }
+isard-geodesy = { path = "../../crates/domain/geodesy" }
 # The camera and its view (`isard_map::camera`)
-isard-map = { path = "../../../../crates/domain/map" }
+isard-map = { path = "../../crates/domain/map" }
 # A vector tile's features' styles packed into texels, from the floats the vector tiles module gives
-isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine" }
+isard-graphic-engine = { path = "../../crates/technique/graphic-engine" }
 # The vector tiles' line pieces (`vector_tiles::mesh::TilePiece`) and the buildings' extrusion (`city::extrusion`)
-isard-layers = { path = "../../../../crates/domain/layers", features = ["tiles3d", "fields", "layered_map"] }
-isard-data = { path = "../../../../crates/technique/data" }
+isard-layers = { path = "../../crates/domain/layers", features = ["tiles3d", "fields", "layered_map"] }
+isard-data = { path = "../../crates/technique/data" }
 # The `Tasks` port the vector tiles are prepared through (the page's workers, the native application's threads)
-isard-system = { path = "../../../../crates/systems/system" }
+isard-system = { path = "../../crates/systems/system" }
 glam = { workspace = true, features = ["bytemuck"] }
 # A projector's camera and a drone video's packets, given by the page as JSON (`engine::imagery`)
 serde_json.workspace = true
@@ -39,7 +39,7 @@ wgpu = { version = "=30.0.2", default-features = false, features = ["wgsl"] }
 # point clouds)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # The page's request rules (`setRequestHeaders`, `setAllowedOrigins`)
-isard-system = { path = "../../../../crates/systems/system", features = ["web"] }
+isard-system = { path = "../../crates/systems/system", features = ["web"] }
 js-sys.workspace = true
 # The browser's WebGPU
 wgpu = { version = "=30.0.2", default-features = false, features = ["webgpu", "wgsl"] }
@@ -73,7 +73,7 @@ web-sys = { version = "0.3.106", features = [
 wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }
 # The tiles decoded here, as the page's workers decode them in a browser: Draco, SPZ, instanced, composite, SOG; the
 # point clouds' nodes, LAZ and Potree's BROTLI
-isard-layers = { path = "../../../../crates/domain/layers", features = ["draco", "sog", "laz", "brotli", "native"] }
+isard-layers = { path = "../../crates/domain/layers", features = ["draco", "sog", "laz", "brotli", "native"] }
 
 [lints]
 workspace = true

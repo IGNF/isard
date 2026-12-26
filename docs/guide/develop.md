@@ -13,7 +13,7 @@ crates/domain/geodesy/                 the domain computations: the bodies' elli
 crates/domain/layers/           the data the map displays, a folder per kind (raster and vector tiles, labels, relief, city, lidar,
                                 fields, imagery…), without a GPU
 bindings/                       the WebAssembly modules loaded apart from the engine, one crate each
-legacy/crates/renderers/wgpu/   the engine exported to JavaScript, on wgpu: the ground, the layers' page API (render/), picking,
+bindings/engine/   the engine exported to JavaScript, on wgpu: the ground, the layers' page API (render/), picking,
                                 the passes; built for the web through WebGPU, and natively
 apps/tools/                     the native command line `isard`: data prepared before the map (GeoJSON and GeoTIFF reprojected,
                                 heights, panorama attitudes), the projections checked against PROJ; each crate played on its own
@@ -88,7 +88,7 @@ packages/typescript/vite.js the Vite plugin (isard/vite)
 ```
 
 `crates/domain/geodesy`, `crates/domain/layers` and `crates/domain/analysis` have no GPU and no I/O: tested natively (the raster cache,
-the 3D Tiles state, the styles, the labels' placement are there); `legacy/crates/renderers/wgpu` is built for WebAssembly and natively; `isard-rhi`'s
+the 3D Tiles state, the styles, the labels' placement are there); `bindings/engine` is built for WebAssembly and natively; `isard-rhi`'s
 Metal backend natively on Apple's systems. The package's pure
 modules (MVT, style expressions, colors, glyphs) are tested by `bun test`.
 
@@ -142,7 +142,7 @@ A layer crosses four parts, the same way each time; `addCircles` as an example:
    (`packages/typescript/src/data/features.ts`), the handle the page keeps: it reads the GeoJSON, turns the options into
    the engine's numbers (`circleStyle`), and calls the engine.
 2. **The bindings**: the engine's methods are Rust functions exported by `#[wasm_bindgen]`, under their JavaScript name
-   (`#[wasm_bindgen(js_name = addCircles)]` in `legacy/crates/renderers/wgpu/src/render/layers/features/circles.rs`); the build makes
+   (`#[wasm_bindgen(js_name = addCircles)]` in `bindings/engine/src/render/layers/features/circles.rs`); the build makes
    their TypeScript types (`packages/typescript/src/wasm/isard_webgpu.d.ts`).
 3. **The engine**: the layer itself, its state and draw list without a GPU (`CircleLayer` in
    `crates/domain/layers/src/feature_layers/circles.rs`, re-exported by `render/layers/features/circles.rs`), drawn each frame among the
@@ -154,7 +154,7 @@ A layer crosses four parts, the same way each time; `addCircles` as an example:
 
 The engine is built for the web through WebGPU, and natively through Vulkan, Metal or DirectX 12: the same Rust and
 the same WGSL. `bun run port <examples>` draws each example through WebGPU, a picture to compare
-with `main`'s (`--browser=firefox` in Firefox); the pitfalls met are in `legacy/crates/renderers/wgpu/README.md`.
+with `main`'s (`--browser=firefox` in Firefox); the pitfalls met are in `bindings/engine/README.md`.
 
 ## Checking a change
 

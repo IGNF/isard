@@ -5,7 +5,7 @@
 //! GPU's memory port. Here: their state, the frame's numbers handed over (`prepare`), and what the frame's walk draws of
 //! them (`scene_images`: each projector's depth of the solid scene, the images laid over the frame).
 //!
-//! The web engine (`isard-wgpu`'s `engine::imagery`) holds them as layers of the map, the page's calls on them; the
+//! The web engine (`isard-bindings-engine`'s `engine::imagery`) holds them as layers of the map, the page's calls on them; the
 //! native application on Metal holds those its options ask for.
 
 use crate::imagery::klv::{self, KlvFrame};

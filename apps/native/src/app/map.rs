@@ -7,9 +7,9 @@
 use super::network::{Shared, Wake};
 use super::placed::{PlacedThings, Things};
 use super::vectors::{BUILDINGS, LABELS, VectorLayer};
+use isard_bindings_engine::Engine;
 use isard_layers::xyz::{basemaps, geoplateforme};
 use isard_system::native::Network;
-use isard_wgpu::Engine;
 use std::sync::Arc;
 
 /// The IGN terrain model (RGE ALTI and its fill-ins), raised by the geoid: the relief's options, as the SDK's

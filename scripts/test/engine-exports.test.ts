@@ -8,7 +8,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = join(import.meta.dir, '..', '..');
-const ENGINE_SOURCES = join(root, 'legacy/crates/renderers/wgpu/src');
+const ENGINE_SOURCES = join(root, 'bindings/engine/src');
 const FIXTURE = join(root, 'tests/fixtures/engine-exports.txt');
 
 const rustFiles = (folder: string): string[] =>

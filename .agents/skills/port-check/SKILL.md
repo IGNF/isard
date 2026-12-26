@@ -1,12 +1,12 @@
 ---
 name: port-check
-description: Checks a rendering change of the wgpu engine in the browser — build, `bun run port` on WebGPU, comparison with main's rendering. Use after a change of the engine's drawing, a shader or a texture (legacy/crates/renderers/wgpu), before committing it, or when the user asks to check an example on WebGPU or to compare with main (« comparer à main »).
+description: Checks a rendering change of the wgpu engine in the browser — build, `bun run port` on WebGPU, comparison with main's rendering. Use after a change of the engine's drawing, a shader or a texture (bindings/engine), before committing it, or when the user asks to check an example on WebGPU or to compare with main (« comparer à main »).
 ---
 
 # Checking a rendering on WebGPU
 
-The engine (`legacy/crates/renderers/wgpu`) is built for the web as `isard_webgpu`: on the web, isard draws through
-WebGPU only. `legacy/crates/renderers/wgpu/README.md` is authoritative (where things are, pitfalls met): reread
+The engine (`bindings/engine`) is built for the web as `isard_webgpu`: on the web, isard draws through
+WebGPU only. `bindings/engine/README.md` is authoritative (where things are, pitfalls met): reread
 "Pitfalls met" before starting.
 
 ## 1. Building
@@ -71,5 +71,5 @@ see the skill `perf-measure`.
 ## 5. Report and commit
 
 Give a table per example (errors, gap to main) and the useful captures. A new wgpu/WGSL/naga pitfall goes
-as one line in "Pitfalls met" of `legacy/crates/renderers/wgpu/README.md`. The commit message says what and how, the
+as one line in "Pitfalls met" of `bindings/engine/README.md`. The commit message says what and how, the
 examples checked and the gap to main. Never a mention of Claude or AI (no Co-Authored-By).

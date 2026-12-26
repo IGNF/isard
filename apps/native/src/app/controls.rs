@@ -11,7 +11,7 @@ use isard_map::navigation::controls::Scroll;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta};
 use winit::keyboard::{KeyCode, ModifiersState};
 
-/// What the camera's controls ask of a map: the engine's on wgpu (`isard_wgpu::Engine`), the map's navigation on Metal;
+/// What the camera's controls ask of a map: the engine's on wgpu (`isard_bindings_engine::Engine`), the map's navigation on Metal;
 /// each the same call of `isard_map::navigation::Navigation` with the map's surfaces and its clock
 pub trait Gestures {
     /// The map grabbed (a press): what moved by itself stops
@@ -41,7 +41,7 @@ pub trait Gestures {
     fn stop_flying(&mut self);
 }
 
-impl Gestures for isard_wgpu::Engine {
+impl Gestures for isard_bindings_engine::Engine {
     fn grab(&mut self) {
         Self::grab(self);
     }

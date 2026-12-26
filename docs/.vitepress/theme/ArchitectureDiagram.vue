@@ -152,7 +152,7 @@ const PARTS: Part[] = [
     files: [
       'crates/domain/map/src/map/update.rs',
       'crates/technique/graphic-engine/src/renderer/frame.rs',
-      'legacy/crates/renderers/wgpu/src/engine.rs',
+      'bindings/engine/src/engine.rs',
       'crates/technique/graphic-engine/src/renderer/frame/nodes.rs',
     ],
   },
@@ -179,7 +179,7 @@ const PARTS: Part[] = [
     files: [
       'crates/domain/layers/src/xyz/layer.rs',
       'crates/technique/graphic-engine/src/renderer/ground.rs',
-      'legacy/crates/renderers/wgpu/src/render/layers/raster.rs',
+      'bindings/engine/src/render/layers/raster.rs',
     ],
   },
   {
@@ -194,7 +194,7 @@ const PARTS: Part[] = [
     files: [
       'crates/domain/layers/src/',
       'crates/technique/graphic-engine/src/renderer/material.rs',
-      'legacy/crates/renderers/wgpu/src/render/layers/',
+      'bindings/engine/src/render/layers/',
     ],
   },
   {

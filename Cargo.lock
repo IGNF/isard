@@ -900,6 +900,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-bindings-engine"
+version = "2.38.1"
+dependencies = [
+ "bytemuck",
+ "futures-util",
+ "glam",
+ "isard-analysis",
+ "isard-data",
+ "isard-geodesy",
+ "isard-graphic-engine",
+ "isard-layers",
+ "isard-map",
+ "isard-rhi",
+ "isard-system",
+ "js-sys",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "wgpu",
+]
+
+[[package]]
 name = "isard-bindings-features"
 version = "2.38.1"
 dependencies = [
@@ -1183,6 +1206,7 @@ dependencies = [
  "glam",
  "image",
  "isard-analysis",
+ "isard-bindings-engine",
  "isard-data",
  "isard-geodesy",
  "isard-graphic-engine",
@@ -1190,7 +1214,6 @@ dependencies = [
  "isard-map",
  "isard-rhi",
  "isard-system",
- "isard-wgpu",
  "laz",
  "objc2 0.6.5",
  "objc2-core-foundation",
@@ -1260,29 +1283,6 @@ dependencies = [
  "isard-system",
  "serde_json",
  "tiff",
-]
-
-[[package]]
-name = "isard-wgpu"
-version = "2.38.1"
-dependencies = [
- "bytemuck",
- "futures-util",
- "glam",
- "isard-analysis",
- "isard-data",
- "isard-geodesy",
- "isard-graphic-engine",
- "isard-layers",
- "isard-map",
- "isard-rhi",
- "isard-system",
- "js-sys",
- "serde_json",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
- "wgpu",
 ]
 
 [[package]]

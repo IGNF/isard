@@ -223,9 +223,9 @@ pub(crate) mod tests {
     /// #785), above the scenes' 0.5 %; a missing graphic or label leaves several percent
     pub(crate) const TACTICAL_MAX_DIFF: f64 = 0.01;
     use crate::app::comparison::{CENTER, HEIGHT, WIDTH};
+    use isard_bindings_engine::Engine;
     use isard_map::camera::Pose;
     use isard_map::navigation::Movement;
-    use isard_wgpu::Engine;
     use std::path::PathBuf;
     use std::rc::Rc;
 

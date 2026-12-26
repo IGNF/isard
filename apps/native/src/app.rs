@@ -24,10 +24,10 @@ mod vectors;
 mod window;
 
 use controls::Controls;
+use isard_bindings_engine::Engine;
 use isard_layers::xyz::native::{Images, set_images, set_network};
 use isard_system::native::local::run_tasks;
 use isard_system::native::{Network, cache_folder};
-use isard_wgpu::Engine;
 use map::{Basemap, Map, View};
 use network::Wake;
 use std::rc::Rc;
@@ -593,7 +593,10 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
         engine.set_point_cloud_tasks(Box::new(point_cloud_threads(models.clone(), wake)?));
     }
     for url in &options.point_clouds {
-        let crs = (isard_wgpu::own_or_built_in(None), isard_wgpu::PointCloudCrs::default());
+        let crs = (
+            isard_bindings_engine::own_or_built_in(None),
+            isard_bindings_engine::PointCloudCrs::default(),
+        );
 
         engine.add_point_cloud(Some(url.clone()), crs)?;
     }

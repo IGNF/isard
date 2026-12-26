@@ -59,7 +59,7 @@ turns requests away for their number (`429`, `503`) slows the cloud's requests d
 once; the Géoplateforme, which allows 10 requests a second, is asked 8 times a second at most
 (`requestsPerSecond`).
 
-Natively (the Rust engine, `isard-wgpu` without a browser: the [native application](https://github.com/IGNF/isard/tree/main/apps/native)),
+Natively (the Rust engine, `isard-bindings-engine` without a browser: the [native application](https://github.com/IGNF/isard/tree/main/apps/native)),
 a cloud is read the same way, COPC, EPT and Potree (2.0, 1.x) alike: its head, its hierarchy pages and its nodes by
 range requests through the application's
 network (`host::native::Network`, which answers a range with `206` and gives a `429`'s `Retry-After`), its nodes

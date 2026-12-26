@@ -10,7 +10,7 @@
 //! lists laid over the frame once the layers are drawn (the graph's overlays).
 //!
 //! Technique level: `View` is the caller's camera view, never read here; the lists are the layers' (`Listed`). What
-//! the walk has no part in yet is left to the backend that encodes the frame (`isard-wgpu`'s `engine::frame`): the
+//! the walk has no part in yet is left to the backend that encodes the frame (`isard-bindings-engine`'s `engine::frame`): the
 //! page's layers, the viewsheds' depths. It does not know the camera, the layers nor a GPU API.
 //! What a layer receives to prepare its draws is `LayerFrame`.
 //!

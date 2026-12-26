@@ -744,7 +744,7 @@ impl Drawing {
     }
 }
 
-/// The controls on Metal: the navigation's calls the engine makes on wgpu (`isard_wgpu::Engine`), with this map's
+/// The controls on Metal: the navigation's calls the engine makes on wgpu (`isard_bindings_engine::Engine`), with this map's
 /// surfaces and its clock
 impl Gestures for Drawing {
     fn grab(&mut self) {
@@ -1673,7 +1673,7 @@ mod tests {
     use winit::keyboard::KeyCode;
 
     /// The frames' steps on both maps (the flight, the controls' motions) until neither moves any more
-    fn settle(engine: &mut isard_wgpu::Engine, drawing: &mut Drawing) {
+    fn settle(engine: &mut isard_bindings_engine::Engine, drawing: &mut Drawing) {
         for _ in 0..200 {
             ViewFrame(&mut *engine).apply_changes();
             drawing.now = isard_system::platform::now();
@@ -1694,7 +1694,7 @@ mod tests {
         );
     }
 
-    fn same_camera(engine: &isard_wgpu::Engine, drawing: &Drawing, step: &str) {
+    fn same_camera(engine: &isard_bindings_engine::Engine, drawing: &Drawing, step: &str) {
         let (wgpu, metal) = (engine.camera_as_moved(), &drawing.map_view.layered.map.nav.camera);
         let pairs = [
             (wgpu.center.x, metal.center.x, "x"),
@@ -1775,7 +1775,7 @@ mod tests {
     /// right drag turning round what it grabbed, a key's eased move, a wheel's eased notch, a trackpad's scroll
     #[test]
     fn the_controls_move_the_camera_as_on_wgpu() {
-        let mut engine = match isard_wgpu::Engine::headless(800, 600, false, Rc::new(|| {})) {
+        let mut engine = match isard_bindings_engine::Engine::headless(800, 600, false, Rc::new(|| {})) {
             Ok(engine) => engine,
             Err(error) => return eprintln!("no wgpu adapter ({error}): skipped"),
         };

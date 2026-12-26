@@ -11,6 +11,7 @@
 mod scenes;
 
 use glam::DVec2;
+use isard_bindings_engine::Engine;
 use isard_graphic_engine::renderer::picking::Hit;
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
@@ -26,7 +27,6 @@ use isard_map::navigation::Movement;
 use isard_system::Answer;
 use isard_system::native::local::{Abort, LocalFuture, LocalNetwork, run_tasks};
 use isard_system::native::threads::Wake;
-use isard_wgpu::Engine;
 use scenes::comparison::*;
 use scenes::*;
 use std::io::Write;
@@ -255,7 +255,7 @@ fn draw_loaded_within(engine: &mut Engine, seconds: f64) {
 /// The answer to pick `id`, waited for by the clock (`ANSWER_SECONDS` at most) and not for a number of frames. A
 /// millisecond passes between two frames, as a screen paces them: without it the loop gives the GPU frames faster than
 /// it draws them, a thousand queued before the first answer
-fn pick_answer(engine: &mut Engine, id: u32) -> isard_wgpu::PickAnswer {
+fn pick_answer(engine: &mut Engine, id: u32) -> isard_bindings_engine::PickAnswer {
     let start = std::time::Instant::now();
 
     while start.elapsed().as_secs_f64() < ANSWER_SECONDS {
@@ -2155,50 +2155,57 @@ fn point_cloud_threads(server: PointsServer) -> isard_system::native::threads::T
 /// `copc_file`'s point cloud in a headless engine, as `copc`'s camera sees it once loaded, its style `style` (the
 /// page's 14 numbers, its classes and ramp grey) if any, cut by `clip` (`clip_box`'s numbers) if any; None
 /// without an adapter
-fn copc_engine(style: Option<isard_wgpu::PointCloudStyle>, clip: Option<&[f64; 7]>) -> Option<(Engine, u32)> {
+fn copc_engine(
+    style: Option<isard_bindings_engine::PointCloudStyle>,
+    clip: Option<&[f64; 7]>,
+) -> Option<(Engine, u32)> {
     copc_engine_on(PointsServer::default(), (style, clip))
 }
 
 /// By altitude over 0 to 18 m, points of 4 pixels fixed, Eye-Dome Lighting on
-fn copc_edl_style() -> isard_wgpu::PointCloudStyle {
-    isard_wgpu::PointCloudStyle {
-        color_by: Some(isard_wgpu::PointColor::Elevation),
+fn copc_edl_style() -> isard_bindings_engine::PointCloudStyle {
+    isard_bindings_engine::PointCloudStyle {
+        color_by: Some(isard_bindings_engine::PointColor::Elevation),
         point_size: 4.0,
         max_point_size: 4.0,
-        size_mode: isard_wgpu::SizeMode::Fixed,
-        edl: isard_wgpu::Edl::Enabled(true),
+        size_mode: isard_bindings_engine::SizeMode::Fixed,
+        edl: isard_bindings_engine::Edl::Enabled(true),
         elevation_range: Some([0.0, 18.0]),
-        ..isard_wgpu::PointCloudStyle::default()
+        ..isard_bindings_engine::PointCloudStyle::default()
     }
 }
 
 /// The same from `server`
 fn copc_engine_on(
     server: PointsServer,
-    (style, clip): (Option<isard_wgpu::PointCloudStyle>, Option<&[f64; 7]>),
+    (style, clip): (Option<isard_bindings_engine::PointCloudStyle>, Option<&[f64; 7]>),
 ) -> Option<(Engine, u32)> {
     // The file names no CRS: the application's own, as the page's `crs`
     let resolve = copc_own_crs();
 
     copc_engine_of(
         server,
-        (COPC_URL, resolve, isard_wgpu::PointCloudCrs::default()),
+        (COPC_URL, resolve, isard_bindings_engine::PointCloudCrs::default()),
         (style, clip),
     )
 }
 
 /// The CRS of `copc_file`, which names none: the application's own (`copc_inverse`), as the page's `crs`
-fn copc_own_crs() -> isard_wgpu::Resolve {
-    let inverse: isard_wgpu::Inverse = Rc::new(|xy: &[f64]| Ok(copc_inverse(xy)));
+fn copc_own_crs() -> isard_bindings_engine::Resolve {
+    let inverse: isard_bindings_engine::Inverse = Rc::new(|xy: &[f64]| Ok(copc_inverse(xy)));
 
-    isard_wgpu::own_or_built_in(Some((inverse, None)))
+    isard_bindings_engine::own_or_built_in(Some((inverse, None)))
 }
 
 /// `copc_engine_on` for the cloud at `url`, its CRS as `resolve` and `crs` say
 fn copc_engine_of(
     server: PointsServer,
-    (url, resolve, crs): (&str, isard_wgpu::Resolve, isard_wgpu::PointCloudCrs),
-    (style, clip): (Option<isard_wgpu::PointCloudStyle>, Option<&[f64; 7]>),
+    (url, resolve, crs): (
+        &str,
+        isard_bindings_engine::Resolve,
+        isard_bindings_engine::PointCloudCrs,
+    ),
+    (style, clip): (Option<isard_bindings_engine::PointCloudStyle>, Option<&[f64; 7]>),
 ) -> Option<(Engine, u32)> {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
         Ok(engine) => engine,
@@ -2221,13 +2228,13 @@ fn copc_engine_of(
         let grey = (0..=255u8).map(|v| {
             (
                 v,
-                isard_wgpu::ClassStyle {
+                isard_bindings_engine::ClassStyle {
                     color: Some(format!("#{v:02x}{v:02x}{v:02x}")),
                     visible: Some(true),
                 },
             )
         });
-        let style = isard_wgpu::PointCloudStyle {
+        let style = isard_bindings_engine::PointCloudStyle {
             classifications: grey.collect(),
             elevation_ramp: Some(vec![(0.0, "#000000".into()), (1.0, "#ffffff".into())]),
             ..style
@@ -2269,13 +2276,13 @@ fn copc() {
 /// Lambert-93's default, turned off) the frame is `copc`'s
 #[test]
 fn copc_lambert93() {
-    let crs = isard_wgpu::PointCloudCrs {
+    let crs = isard_bindings_engine::PointCloudCrs {
         geoid: Some(false),
-        ..isard_wgpu::PointCloudCrs::default()
+        ..isard_bindings_engine::PointCloudCrs::default()
     };
     let Some((engine, id)) = copc_engine_of(
         PointsServer::default(),
-        (COPC_LAMBERT93_URL, isard_wgpu::own_or_built_in(None), crs),
+        (COPC_LAMBERT93_URL, isard_bindings_engine::own_or_built_in(None), crs),
         (None, None),
     ) else {
         return;
@@ -2297,7 +2304,7 @@ fn copc_lambert93() {
 
 /// The first point of `engine`'s point cloud `id` picked on a grid over the screen (every 40 × 20 CSS pixels, within
 /// 3 of them), from its top: none if there is none
-fn cloud_point(engine: &mut Engine, id: u32) -> Option<isard_wgpu::PointCloudPoint> {
+fn cloud_point(engine: &mut Engine, id: u32) -> Option<isard_bindings_engine::PointCloudPoint> {
     (0..HEIGHT)
         .step_by(20)
         .flat_map(|y| (0..WIDTH).step_by(40).map(move |x| (x, y)))
@@ -2322,11 +2329,11 @@ const COPC_GEOID_VIEW: (f64, f64, f64, f64, f64) = (CENTER.0, CENTER.1, 17.0, 40
 #[test]
 fn copc_ellipsoid_and_geoid() {
     // What the cloud at `url` is raised by over its file's altitudes (a point of it picked), and the geoid there
-    let raised = |url: &str, crs: isard_wgpu::PointCloudCrs| {
+    let raised = |url: &str, crs: isard_bindings_engine::PointCloudCrs| {
         let resolve = if url == COPC_URL {
             copc_own_crs()
         } else {
-            isard_wgpu::own_or_built_in(None)
+            isard_bindings_engine::own_or_built_in(None)
         };
         let (mut engine, id) = copc_engine_of(PointsServer::default(), (url, resolve, crs), (None, None))?;
         let (lon, lat, zoom, pitch, bearing) = COPC_GEOID_VIEW;
@@ -2343,9 +2350,9 @@ fn copc_ellipsoid_and_geoid() {
             isard_geodesy::geoid::height(lon, lat),
         ))
     };
-    let geoid = |on: Option<bool>| isard_wgpu::PointCloudCrs {
+    let geoid = |on: Option<bool>| isard_bindings_engine::PointCloudCrs {
         geoid: on,
-        ..isard_wgpu::PointCloudCrs::default()
+        ..isard_bindings_engine::PointCloudCrs::default()
     };
     let cases = [
         (COPC_LAMBERT93_URL, None, true, "Lambert-93 in NGF-IGN69, by default"),
@@ -4026,7 +4033,7 @@ const LIDAR_HD_FILES: &str = "https://data.geopf.fr/telechargement/";
 /// A headless engine on `Server`, a point cloud of no file in it, its files from `source` (the application's own asked
 /// for each cell of `min_zoom`), the camera at `view`, drawn until loaded; None without an adapter
 fn cut_in_files(
-    source: isard_wgpu::FilesSource,
+    source: isard_bindings_engine::FilesSource,
     min_zoom: u32,
     (lon, lat, zoom, pitch, bearing): (f64, f64, f64, f64, f64),
 ) -> Option<(Engine, u32)> {
@@ -4045,7 +4052,10 @@ fn cut_in_files(
     let id = engine
         .add_point_cloud(
             None,
-            (isard_wgpu::own_or_built_in(None), isard_wgpu::PointCloudCrs::default()),
+            (
+                isard_bindings_engine::own_or_built_in(None),
+                isard_bindings_engine::PointCloudCrs::default(),
+            ),
         )
         .expect("the point cloud's palette and ramp");
 
@@ -4060,7 +4070,7 @@ fn cut_in_files(
 /// opened (the one there, not the one a degree away), its URL against the VPC's, the cloud drawn
 #[test]
 fn vpc_files_over_the_view() {
-    let source = isard_wgpu::FilesSource::Vpc(FILES_VPC.to_owned());
+    let source = isard_bindings_engine::FilesSource::Vpc(FILES_VPC.to_owned());
     let Some((engine, id)) = cut_in_files(source, 0, (CENTER.0, CENTER.1, 17.0, 40.0, 20.0)) else {
         return;
     };
@@ -4080,7 +4090,7 @@ fn vpc_files_over_the_view() {
 fn lidar_hd_files_in_view() {
     let notre_dame = (2.3497, 48.8531);
     let Some((engine, id)) = cut_in_files(
-        isard_wgpu::FilesSource::LidarHd,
+        isard_bindings_engine::FilesSource::LidarHd,
         14,
         (notre_dame.0, notre_dame.1, 16.0, 0.0, 0.0),
     ) else {
@@ -4107,7 +4117,7 @@ fn lidar_hd_files_in_view() {
 
     // From afar: the files' footprints too small on screen, none opened
     let Some((engine, id)) = cut_in_files(
-        isard_wgpu::FilesSource::LidarHd,
+        isard_bindings_engine::FilesSource::LidarHd,
         14,
         (notre_dame.0, notre_dame.1, 11.0, 0.0, 0.0),
     ) else {
@@ -4125,7 +4135,7 @@ fn ept() {
     let resolve = copc_own_crs();
     let Some((engine, id)) = copc_engine_of(
         PointsServer::default(),
-        (EPT_URL, resolve, isard_wgpu::PointCloudCrs::default()),
+        (EPT_URL, resolve, isard_bindings_engine::PointCloudCrs::default()),
         (None, None),
     ) else {
         return;
@@ -4152,7 +4162,7 @@ fn potree() {
     let resolve = copc_own_crs();
     let Some((engine, id)) = copc_engine_of(
         PointsServer::default(),
-        (POTREE_URL, resolve, isard_wgpu::PointCloudCrs::default()),
+        (POTREE_URL, resolve, isard_bindings_engine::PointCloudCrs::default()),
         (None, None),
     ) else {
         return;
@@ -4181,7 +4191,7 @@ fn potree1() {
     let resolve = copc_own_crs();
     let Some((engine, id)) = copc_engine_of(
         PointsServer::default(),
-        (POTREE1_URL, resolve, isard_wgpu::PointCloudCrs::default()),
+        (POTREE1_URL, resolve, isard_bindings_engine::PointCloudCrs::default()),
         (None, None),
     ) else {
         return;

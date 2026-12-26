@@ -22,7 +22,7 @@ architecture in the same repository:
 
   A level depends only on its own and on those below it, domain → technique → systems (`bun run lint`). Each notion
   arrives in its level's folder as it is ported.
-- **[`legacy/crates/`](../legacy/crates/README.md)**: what is left of the former base (`renderers/wgpu`),
+- **[`legacy/crates/`](../legacy/crates/README.md)**: what is left of the former base (`bindings/engine`),
   which the npm package and the native app still build on. Frozen: fixes only.
 
 A crate of `crates/` never depends on one of `legacy/` (`bun run lint`, `scripts/lint/dependency-rule.ts`): the
@@ -50,7 +50,7 @@ then, a fix goes to today's place, and a new feature follows [the transition rul
 | read a new 3D Tiles format or extension | `crates/domain/layers/src/city/tiles3d/content/` (the content), `crates/domain/layers/src/city/tiles3d/tileset.rs` and `source.rs` (the tileset and its tree) | `isard-layers::city::tiles3d`; glTF, Draco, KTX2 in `isard-graphic-engine::formats` |
 | change point clouds | `crates/domain/layers/src/lidar/`, `packages/typescript/src/lidar/` | `isard-layers::lidar` |
 | change the camera, a flat view, the tiles in view | `crates/domain/map/src/camera.rs`, `camera/tiles.rs` | `isard-map::camera`; the tiles in view in the `SpatialTree` (`isard-graphic-engine::spatial`, `streaming`) |
-| draw a new layer over the ground | its state and draw lists in `crates/domain/layers/src/<trade>/`, its material in `crates/technique/graphic-engine/src/renderer/material.rs`, its WGSL in `crates/technique/graphic-engine/src/shaders/`, its page API in `legacy/crates/renderers/wgpu/src/render/layers/` | its data type in `isard-layers`; its drawing in `isard-graphic-engine::scene` and `renderer` |
+| draw a new layer over the ground | its state and draw lists in `crates/domain/layers/src/<trade>/`, its material in `crates/technique/graphic-engine/src/renderer/material.rs`, its WGSL in `crates/technique/graphic-engine/src/shaders/`, its page API in `bindings/engine/src/render/layers/` | its data type in `isard-layers`; its drawing in `isard-graphic-engine::scene` and `renderer` |
 | add a public option, setter or getter | declared in Rust and generated (`bun run api`; the skill `generated-api`) | the same |
 | move work off the main thread | a worker's job (`packages/typescript/src/workers/`, the skill `add-a-worker-message`) or a module of `bindings/` | the `Tasks` port of `isard-system` |
 
@@ -67,6 +67,6 @@ layout, the tests inline, every `unsafe` justified), and:
 - Anything read from the network is checked before it is used or allocated: a malformed tile or file is an error,
   never a panic (the decoders are fuzzed, see [`fuzz/`](../fuzz/README.md)).
 - f64 on the CPU, f32 relative to the camera on the GPU: centimetres at any zoom.
-- In `renderers/wgpu`, a render module's JavaScript bindings (its `#[wasm_bindgen] impl Engine` block) go in its own
+- In `bindings/engine`, a render module's JavaScript bindings (its `#[wasm_bindgen] impl Engine` block) go in its own
   `bindings.rs` once the module is a folder; the shaders are the graphic engine's
   (`technique/graphic-engine/src/shaders/`), the uniforms a `#[repr(C)]` struct written whole.

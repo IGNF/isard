@@ -30,11 +30,11 @@ const PURE = [
   'isard-graphic-engine',
 ];
 /** What they never depend on, but through the features below */
-const FORBIDDEN = /^(wgpu(-.*)?|naga|web-sys|js-sys|wasm-bindgen(-.*)?|isard-wgpu|isard-tools|isard-native)$/;
+const FORBIDDEN = /^(wgpu(-.*)?|naga|web-sys|js-sys|wasm-bindgen(-.*)?|isard-bindings-engine|isard-tools|isard-native)$/;
 /** The GPU interface: without a feature, no GPU API in its tree; with `metal` alone, no wgpu (`OTHER_BACKENDS`) */
 const RHI = 'isard-rhi';
 const GPU_API = /^(wgpu(-.*)?|naga|objc2(-.*)?|web-sys|js-sys|wasm-bindgen(-.*)?)$/;
-const OTHER_BACKENDS = /^(wgpu(-.*)?|isard-wgpu)$/;
+const OTHER_BACKENDS = /^(wgpu(-.*)?|isard-bindings-engine)$/;
 /** The features that build a crate's module for the browser: they may bring wasm-bindgen and js-sys */
 const MODULE_FEATURES = new Set(['module', 'js']);
 

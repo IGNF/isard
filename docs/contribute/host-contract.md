@@ -1,6 +1,6 @@
 # The host contract (draft)
 
-What a renderer, or a host's own 3D engine, implements to draw isard's scene: the contract `isard-wgpu` and
+What a renderer, or a host's own 3D engine, implements to draw isard's scene: the contract `isard-bindings-engine` and
 the renderer on Metal already follow, written down, and what it lacks before another engine (a three.js application, say)
 can take it. A draft: its open questions are at the end ([#538](https://github.com/IGNF/isard/issues/538)).
 

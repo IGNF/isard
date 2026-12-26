@@ -6,7 +6,7 @@ macOS, Vulkan on Linux, DirectX 12 on Windows), or on Metal without wgpu (`--bac
 ## Why it exists
 
 Since [#500](https://github.com/IGNF/isard/issues/500) the engine's host is behind ports
-(`crates/domain/layers/src/xyz/host.rs`) and `isard-wgpu` builds natively, but only a headless test showed it. This
+(`crates/domain/layers/src/xyz/host.rs`) and `isard-bindings-engine` builds natively, but only a headless test showed it. This
 application shows a real map drawn natively ([#528](https://github.com/IGNF/isard/issues/528)): the proof that the
 renderer stands without the browser, a base for a desktop or embedded host, and a way to compare the engine's frames
 natively with the same map in Chrome. It depends on the crates only; the SDK is not involved.
@@ -185,7 +185,7 @@ Public data, no key:
 | the profile | `src/app/profile.rs` |
 
 It is a host, not a layer ([rule 2](../../docs/contribute/domain.md#2-the-crates-follow-the-layers)): it depends on
-`isard-map` and `isard-wgpu` (never on `isard-tools`), nothing depends on it, and what it would compute (a tile's
+`isard-map` and `isard-bindings-engine` (never on `isard-tools`), nothing depends on it, and what it would compute (a tile's
 polygons cut, a name shaped, the tiles in view, where a style's floats lie) is in the crates of `crates/`, tested there. It keeps its
 window, its requests, its sources and Liberty's layers written by hand. Its layout is a crate's (`src/`, the unit
 tests at the end of their module): `cargo test -p isard-native`.
@@ -240,7 +240,7 @@ so is the cut of the polygons. The glyph reader and the shaping of a text are th
 
 ## Its tests
 
-`tests/wgpu.rs` draws the native scenes headless through `isard-wgpu` and compares them with `data/pictures/`
+`tests/wgpu.rs` draws the native scenes headless through `isard-bindings-engine` and compares them with `data/pictures/`
 (`ISARD_NATIVE_UPDATE=1` writes them); `tests/metal.rs` draws the same scenes on Metal without wgpu, held to the same
 pictures; `tests/polar_caps.rs` the poles' images. The scenes are written once, in `tests/scenes/`. Without a GPU, they
 say so and pass.

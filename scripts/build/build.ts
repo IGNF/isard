@@ -40,7 +40,7 @@ const bindings = `${pkg}/src/wasm`;
  * file). `bindgen`: more options of wasm-bindgen for that module.
  */
 const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[]; why: string }[] = [
-  { name: 'isard_webgpu', crate: 'isard_wgpu', cargo: ['-p', 'isard-wgpu'], why: 'the engine through WebGPU' },
+  { name: 'isard_webgpu', crate: 'isard_bindings_engine', cargo: ['-p', 'isard-bindings-engine'], why: 'the engine through WebGPU' },
   {
     name: 'isard_points',
     crate: 'isard_bindings_points',

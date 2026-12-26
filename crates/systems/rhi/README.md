@@ -21,7 +21,7 @@ cargo test -p isard-rhi --all-features   # the memory's handles and tables; on a
 What it does not know: the layers, their materials (`isard-graphic-engine::renderer::material` says which material is
 drawn with which vertices and steps in which pass), the frame's graph and its passes, the WGSL itself
 (`isard-graphic-engine::shaders`). Who uses it: the renderer's draw lists (`isard-graphic-engine::renderer`), and
-today the former base's layers and renderers (`legacy/crates/renderers/wgpu`), which walks
+today the former base's layers and renderers (`bindings/engine`), which walks
 a frame's graph on wgpu itself until the renderer's frame function (`isard-graphic-engine::renderer::frame::nodes`,
 which drives Metal's already) drives it too.
 

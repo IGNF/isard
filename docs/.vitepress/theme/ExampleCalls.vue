@@ -193,12 +193,12 @@ const STEPS: Record<string, [Who, string, string?][]> = {
     [
       'engine',
       "shows what follows the time: another time's tiles over the old ones, models along their paths",
-      'isard-wgpu · render/layers/raster.rs · render/layers/models.rs',
+      'isard-bindings-engine · render/layers/raster.rs · render/layers/models.rs',
     ],
   ],
   report: [
     ['page', 'records the frames, the downloads and the stalls for a few seconds', 'map/report.ts'],
-    ['gpu', 'times each layer on the graphics card', 'isard-wgpu · engine/timing.rs'],
+    ['gpu', 'times each layer on the graphics card', 'isard-bindings-engine · engine/timing.rs'],
     ['page', 'names what holds the map back, and what to do', 'map/report.ts'],
   ],
 };
@@ -206,8 +206,8 @@ const STEPS: Record<string, [Who, string, string?][]> = {
 /** Who, for the developers: the code that does it (its crate, its file) */
 const WHO: Record<Who, { name: string; code: string }> = {
   page: { name: 'isard', code: 'packages/typescript (TypeScript)' },
-  engine: { name: 'isard engine', code: 'isard-wgpu + isard-map · isard_webgpu_bg.wasm' },
-  gpu: { name: 'graphics card', code: 'isard-wgpu · WebGPU' },
+  engine: { name: 'isard engine', code: 'isard-bindings-engine + isard-map · isard_webgpu_bg.wasm' },
+  gpu: { name: 'graphics card', code: 'isard-bindings-engine · WebGPU' },
   decoding: { name: 'in the background', code: 'decoder.worker.js' },
   'web-ifc': { name: 'web-ifc', code: 'web-ifc (loaded only when needed)' },
   'three.js': { name: 'three.js', code: 'three (included with the example)' },

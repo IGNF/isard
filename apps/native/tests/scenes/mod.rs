@@ -47,7 +47,7 @@ pub fn tile_pixels(z: u32, x: u32, y: u32) -> Vec<u8> {
 /// color
 pub type TileSquare = (u16, ((f64, f64), f64, f64, [f32; 4]));
 
-/// Tile `key` of `vector_blocks_alone` (`isard-wgpu`'s `vector_tile`): a ground under it, blocks rising east, a
+/// Tile `key` of `vector_blocks_alone` (`isard-bindings-engine`'s `vector_tile`): a ground under it, blocks rising east, a
 /// translucent tower in the east tile
 #[must_use]
 pub fn vector_tile(key: u32) -> Vec<TileSquare> {
@@ -75,7 +75,7 @@ pub fn vector_tile(key: u32) -> Vec<TileSquare> {
         .collect()
 }
 
-/// `isard-wgpu`'s `EFFECTS`: the frame greyed (its colors, filtered), then what stands solid warmed (where the scene's
+/// `isard-bindings-engine`'s `EFFECTS`: the frame greyed (its colors, filtered), then what stands solid warmed (where the scene's
 /// depth has something)
 pub const EFFECTS: [(&str, bool); 2] = [
     (
@@ -128,7 +128,7 @@ pub const FLOW_STEPS: usize = 30;
 /// `globe_alone`'s zoom: the whole globe in the frame
 pub const GLOBE_ALONE_ZOOM: f64 = 1.2;
 
-/// `isard-wgpu`'s native tests' hill (metres, its radius in degrees) round `CENTER`
+/// `isard-bindings-engine`'s native tests' hill (metres, its radius in degrees) round `CENTER`
 pub const HILL: (f64, f64) = (1500.0, 0.05);
 
 /// `effect_ids`' effect: each feature tinted by its index, its layer's drawn or not, the rest as it is
@@ -254,7 +254,7 @@ pub const VOLUME_HEIGHTS: [f32; 8] = [0.0, 60.0, 0.0, 0.0, 40.0, 120.0, 0.0, 0.0
 /// Metres per Mercator unit at the equator (the world's width)
 pub const WORLD_METRES: f64 = 40_075_016.686;
 
-/// `isard-wgpu`'s `circles`' points: a grid of 7 × 5, 40 metres apart round the center (metres east and north)
+/// `isard-bindings-engine`'s `circles`' points: a grid of 7 × 5, 40 metres apart round the center (metres east and north)
 #[must_use]
 pub fn circle_points() -> Vec<(f64, f64)> {
     (0..35)
@@ -262,7 +262,7 @@ pub fn circle_points() -> Vec<(f64, f64)> {
         .collect()
 }
 
-/// `isard-wgpu`'s `circles`' style of point `i`: its color across the grid, a dark stroke, its radius growing (CSS pixels)
+/// `isard-bindings-engine`'s `circles`' style of point `i`: its color across the grid, a dark stroke, its radius growing (CSS pixels)
 #[must_use]
 pub fn circle_style(i: usize) -> [f32; STYLE_FLOATS] {
     let mut floats = [0.0; STYLE_FLOATS];
@@ -409,7 +409,7 @@ pub fn line_style(color: [f32; 4], width: f32) -> [f32; STYLE_FLOATS] {
     floats
 }
 
-/// `isard-wgpu`'s `models`' instances (`Instance::parse`'s numbers each)
+/// `isard-bindings-engine`'s `models`' instances (`Instance::parse`'s numbers each)
 #[must_use]
 pub fn model_instances() -> Vec<f64> {
     [

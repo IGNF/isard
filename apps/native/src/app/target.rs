@@ -1,9 +1,10 @@
 //! What the application's layers (its vector layer, the labels) ask of the map, whatever draws it: wgpu's engine
-//! (`isard_wgpu::Engine`, its methods as they are) or the map on Metal (`metal::Drawing`, through the map's and the layers' API).
+//! (`isard_bindings_engine::Engine`, its methods as they are) or the map on Metal (`metal::Drawing`, through the map's and the layers' API).
 //! The same signatures as the engine's, so that the layers are written once. The vector tile layers are reached
 //! through the map itself (`vector_tiles`: `isard_layers::vector_tiles::loading::VectorTileLoading`, one implementation); only
 //! their layer is the host's to make (`add_vector_tiles`)
 
+use isard_bindings_engine::Engine;
 use isard_graphic_engine::renderer::picking::Hit;
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_layers::city::models::Glow;
@@ -17,7 +18,6 @@ use isard_map::camera::Pose;
 use isard_map::map::layers::Layers;
 use isard_map::navigation::Movement;
 use isard_system::Tasks;
-use isard_wgpu::Engine;
 
 /// Where a picking request is (`MapTarget::take_pick`)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
