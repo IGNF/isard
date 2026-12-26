@@ -12250,7 +12250,7 @@
       "api": {
         "host": "VectorLayerCompanions"
       },
-      "doc": "What a vector layer's companions do, written by hand in TypeScript: its 3D buildings, its patterns' places in the icon atlas, the page's side of its tiles' tasks",
+      "doc": "What a vector layer's companions do, written by hand in TypeScript: its 3D buildings, its patterns' places in the\nicon atlas, the page's side of its tiles' tasks",
       "kind": "host",
       "methods": [
         {

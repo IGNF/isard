@@ -14,8 +14,8 @@ const STYLE = {
   layers: [{ id: 'stops', type: 'symbol', source: 'planet', layout: { 'icon-image': 'bus' } }],
 };
 
-/** Whether the server has the sprite's files */
-const server = { up: true };
+/** Whether the server answers, and the sprites it fails to give */
+const server = { up: true, failing: [] as string[] };
 const restore = setGlobals({
   devicePixelRatio: 1,
   createImageBitmap: async () => ({ width: 1, height: 1, close: () => undefined }),
@@ -33,7 +33,10 @@ afterAll(restore);
 /** Answers the sprite's files, and lets them load */
 const settled = async (): Promise<void> => {
   const restoreFetch = setGlobals({
-    fetch: async () => (server.up ? new Response(JSON.stringify(INDEX)) : new Response('', { status: 500 })),
+    fetch: async (url: unknown) =>
+      server.up && !server.failing.some((sprite) => String(url).startsWith(sprite))
+        ? new Response(JSON.stringify(INDEX))
+        : new Response('', { status: 500 }),
   });
 
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -88,6 +91,30 @@ test('those that fail said once, asked for again by the next layer and then give
   await settled();
   expect(engine.args('addSprites').length).toBe(2);
   expect(labelledWith(engine)).toEqual(['default']);
+});
+
+test('one loaded stays when it fails as the others are asked for again', async () => {
+  const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+  const { map, engine } = await create();
+  const sprite = [
+    { id: 'default', url: 'https://s/sprite' },
+    { id: 'roads', url: 'https://s/roads' },
+  ];
+  const tiles = new VectorTiles(map, { style: { ...STYLE, sprite } });
+
+  server.failing = ['https://s/roads'];
+  tiles.labels();
+  await settled();
+  expect(labelledWith(engine)).toEqual(['default']);
+
+  server.failing = ['https://s/sprite'];
+  tiles.labels();
+  await settled();
+  server.failing = [];
+  expect(labelledWith(engine).sort()).toEqual(['default', 'roads']);
+  // None is missing any more: said the first time alone
+  expect(warn).toHaveBeenCalledTimes(1);
+  warn.mockRestore();
 });
 
 test('the tiles removed while they load: never given, nothing fails', async () => {

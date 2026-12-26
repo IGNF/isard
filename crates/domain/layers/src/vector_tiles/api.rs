@@ -81,7 +81,8 @@ pub struct VectorsOptions {
     pub buildings3d: Page,
 }
 
-/// What a vector layer's companions do, written by hand in TypeScript: its 3D buildings, its patterns' places in the icon atlas, the page's side of its tiles' tasks
+/// What a vector layer's companions do, written by hand in TypeScript: its 3D buildings, its patterns' places in the
+/// icon atlas, the page's side of its tiles' tasks
 #[api(host = "VectorLayerCompanions")]
 pub trait VectorLayerCompanionsHost {
     /// Resolves once the style is loaded and sent to the engine; rejected if the style fails

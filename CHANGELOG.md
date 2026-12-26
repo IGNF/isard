@@ -1983,8 +1983,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   not asked for an empty code.
 - The sprites of a style of which one failed to load, loaded again by a later layer of the same `VectorTiles`: its images
   are given to the map too. Its labels named them, but their icons stayed missing.
-- Natively, a style's sprites are loaded as on the page: only for labels that show icons, the plain files asked at once,
-  without retries first, when a server has not the `@2x` ones.
+- Natively, a style's sprites are loaded as on the page: only for labels that show icons, the plain files asked at once
+  when a server has not the `@2x` ones. A request without an answer, or that the server fails, is asked again twice; the
+  sprites still missing are said.
+- A `layers` or `streets` function of `tiles.vectors()` that throws is reported in the console, and the layer asks for
+  no tile. It was silent, and with `streets` the layer's tiles were still asked for.
 
 ### Removed
 

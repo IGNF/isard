@@ -12,12 +12,12 @@
 
 use super::backend::NativeBackend;
 use super::native_map::NativeMap;
-use super::network::{Shared, Wake};
+use super::network::{Retried, Shared, Wake};
 use isard_layers::city::RoofMode;
 use isard_layers::labels::placement::SymbolStyle;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::load::{LoadedStyle, NoArchives, StyleInput, load_style};
-use isard_layers::maplibre_style::sprites::{Sheet, Sprite, load_sprites};
+use isard_layers::maplibre_style::sprites::{Sheet, Sprite, load_sprites, sprite_sources};
 use isard_layers::vector_tiles::known_styles::basemap_style;
 use isard_layers::vector_tiles::layer::{VectorTileLayer, shows_icons};
 use isard_layers::vector_tiles::source::VectorTileSource;
@@ -182,7 +182,8 @@ impl VectorLayer {
     }
 
     /// Loads the sprites of `style` on a thread (none for a style that could not be loaded, or whose labels show no
-    /// icon), the `@2x` ones on a `high_density` screen, then wakes the window's thread
+    /// icon), the `@2x` ones on a `high_density` screen, then wakes the window's thread. They are loaded once for the
+    /// session: a request that fails is asked again (`Retried`), the sprites still missing are said
     fn load_style_sprites(&self, style: Option<&LoadedStyle>, high_density: bool) {
         let sprite = style
             .filter(|loaded| shows_icons(loaded))
@@ -191,12 +192,20 @@ impl VectorLayer {
         let (http, wake) = self.network.clone();
         let sprites = self.sprites.clone();
         let load = move || {
-            let found = match sprite {
-                Some(sprite) => block_on(load_sprites(&*http, &sprite, high_density, async |png: Vec<u8>| {
-                    decode_sheet(&png)
-                })),
-                None => Vec::new(),
+            let requests = Retried {
+                fetch: &*http,
+                clock: Thread,
             };
+            let sprite = sprite.unwrap_or(Json::Null);
+            let decode = async |png: Vec<u8>| decode_sheet(&png);
+            let found = block_on(load_sprites(&requests, &sprite, high_density, decode));
+            let missing = sprite_sources(&sprite).len() - found.len();
+
+            if missing > 0 {
+                isard_system::platform::warn(&format!(
+                    "{missing} of the basemap's sprites not loaded, its icons missing"
+                ));
+            }
 
             // Set once: this thread is the only one that loads them
             sprites.get_or_init(|| found);

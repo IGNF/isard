@@ -27,7 +27,7 @@ export const isStreet = (layer: StyleLayer): boolean => loadedEngine().isStreet(
 
 /** Where a tile's patterns (`names`, its styles pointing at them by index) are in the icon atlas, as the engine's
  * `vectorTileArrived` takes them: five numbers each, x, y, width, height (texels) and pixel ratio, zeros for an image
- * the atlas does not have. The engine cuts them from the sprites given under `prefix` (`Icons.addSprite`) */
+ * the atlas does not have. The engine cuts them from the sprites given under `prefix` (`Icons.addSprites`) */
 export const patternPlaces = (names: readonly string[], engine: Engine, prefix: string): Float32Array => {
   if (names.length === 0) return new Float32Array();
 
@@ -51,9 +51,10 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   private readonly vector: VectorLayerBase;
   /** The 3D buildings over the layer's ground (`buildings3d`) */
   private readonly buildings: Tiles3dLayer | undefined;
-  /** The style's sprites among the map's icons, if a layer drawn has a pattern: waited for by the tiles that show some */
+  /** The style's sprites among the map's icons, if a layer drawn has a pattern: waited for by the tiles that show
+   * some */
   private readonly sprites: Promise<void>;
-  /** Resolved once the style is loaded and sent to the engine */
+  /** Resolved once the style is loaded and sent to the engine; rejected if either fails, already reported then */
   private readonly loaded: Promise<void>;
   /** The layer's key in the workers, under which its style is broadcast */
   private readonly key: number;
@@ -95,12 +96,13 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
       .then(({ style, rasters }) => this.addRasters(style.layers.filter(layers), rasters))
       .catch(() => undefined);
 
-    const patterns = context.ready.then((loaded) => !context.destroyed() && this.sendStyle(loaded, options));
+    const hasPatterns = context.ready.then((loaded) => !context.destroyed() && this.sendStyle(loaded, options));
 
-    this.loaded = patterns.then(() => undefined);
-    // Reported by the style's `ready`
+    this.loaded = hasPatterns.then(() => undefined);
+    // Reported by the style's `ready`, or by `sendStyle`
     this.loaded.catch(() => undefined);
-    this.sprites = patterns.then((some) => (some ? context.addSprites() : undefined)).catch(() => undefined);
+    // As the style; the sprites that did not load are reported by `VectorTiles`
+    this.sprites = hasPatterns.then((some) => (some ? context.addSprites() : undefined)).catch(() => undefined);
     context.layers.push(vector);
     // The engine streams the tiles once the style is known (its source's deepest level)
     this.refresh();
@@ -112,8 +114,18 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   }
 
   /** Gives the vector layer the style layers it draws, as the engine works them out: the style's that `layers` keeps,
-   * then the application's own of the same source. Whether one is drawn with a pattern */
-  private sendStyle(
+   * then the application's own of the same source. Whether one is drawn with a pattern. A failure (`layers` or
+   * `streets`, the application's functions) is reported here */
+  private sendStyle(loaded: EngineStyle, options: VectorsOptions): boolean {
+    try {
+      return this.setStyle(loaded, options);
+    } catch (error) {
+      console.warn("isard: a vector layer's style", error);
+      throw error;
+    }
+  }
+
+  private setStyle(
     { style, engineStyle, tiles, maxzoom }: EngineStyle,
     { layers: keep = () => true, extraLayers = [], streets, roofs = 'data' }: VectorsOptions,
   ): boolean {
@@ -191,7 +203,9 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   }
 
   refresh(): void {
-    this.context.ready
+    // Once the engine has the style: without it, it would ask for tiles no task can prepare
+    this.loaded
+      .then(() => this.context.ready)
       .then(({ maxzoom }) => {
         if (this.context.destroyed()) return;
         this.vector.setLoading({
@@ -201,6 +215,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
           abortAll: () => this.abortAll(),
         });
       })
+      // Reported where `loaded` fails
       .catch(() => undefined);
   }
 
