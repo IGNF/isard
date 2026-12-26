@@ -187,7 +187,7 @@ other jobs still run, its differences listed). `tests/fixtures/vector-tile-style
 TypeScript evaluation gave the features of recorded tiles: `tests/vector_tile_styles.rs` checks that the Rust one
 gives them again. `tests/fixtures/vector-tile-geometry.json` holds what the former TypeScript cut and the tessellation
 gave the engine for recorded tiles (each array's length, a hash of its bytes, its sum), at their level and past it:
-`tests/vector_tile_geometry.rs` and the SDK's `packages/typescript/test/decoding/vector-tile-geometry.test.ts` check
+`tests/vector_tile_geometry.rs` and the SDK's `packages/typescript/test/cartography/vector-tile-geometry.test.ts` check
 that the task gives them again, bit for bit but for one difference they state (the roofs' metres from
 `isard-geodesy`).
 
