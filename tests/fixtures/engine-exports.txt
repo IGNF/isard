@@ -224,6 +224,16 @@ Engine.windAt
 Engine.windFields
 Engine.zoomAt
 Engine.zoomBy
+FeatureExpressions
+FeatureExpressions.clear
+FeatureExpressions.computesNames
+FeatureExpressions.constructor
+FeatureExpressions.kept
+FeatureExpressions.names
+FeatureExpressions.setNumbers
+FeatureExpressions.setValues
+FeatureExpressions.unsupported
+FeatureExpressions.values
 FeatureLabels
 FeatureLabels.anchors
 FeatureLabels.boxes
@@ -251,6 +261,7 @@ isWoodland
 lampHead
 lampLight
 loadVectorStyle
+rampColors
 tileKeyBounds
 treeInstances
 treeSpacing
