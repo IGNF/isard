@@ -588,7 +588,7 @@ pub fn walk<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets) -> Vec<Draw
                         view: scene.view,
                         off_camera: false,
                         clip: scene.clip,
-                        target: pair(ids),
+                        target: Some(ids_target((&ids.0, &ids.1))),
                         // On the copies of the world too, as the frame the effects are laid over
                         parts: vec![Part {
                             copies: scene.copies,
@@ -713,6 +713,18 @@ fn depth_target<'a>((color, depth): (&'a Image, &'a Image)) -> Target<'a> {
             keep: true,
         },
         mips: &[],
+    }
+}
+
+/// The features' ids an effect reads, in a color: the depth they are tested against let go after the pass, not written
+/// to memory
+fn ids_target<'a>(images: (&'a Image, &'a Image)) -> Target<'a> {
+    Target {
+        depth_ops: isard_rhi::encode::DepthOps {
+            load: false,
+            keep: false,
+        },
+        ..depth_target(images)
     }
 }
 
@@ -1251,12 +1263,17 @@ mod tests {
         let nodes = walk(&scene, &targets);
         let ids = nodes
             .iter()
-            .flat_map(|node| &node.parts)
-            .find(|part| part.pass == Pass::Pick)
+            .find(|node| node.parts.iter().any(|part| part.pass == Pass::Pick))
             .expect("the ids' pass");
 
-        assert_eq!(ids.lists.len(), 1);
-        assert_eq!(ids.copies.len(), 2);
+        assert_eq!(ids.parts[0].lists.len(), 1);
+        assert_eq!(ids.parts[0].copies.len(), 2);
+
+        // The effects read its colors alone: its depth, a canvas of it, is not written to memory
+        let target = ids.target.as_ref().expect("the ids' target");
+
+        assert!(target.keep_colors);
+        assert!(!target.depth_ops.keep);
     }
 
     #[test]
