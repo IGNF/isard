@@ -168,9 +168,9 @@ fn json_of_style(value: &Json) -> JsonValue {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::app::comparison::{CENTER, HEIGHT, MAX_DIFF, THRESHOLD, WIDTH, color_delta};
     use isard_map::camera::Pose;
     use isard_map::navigation::Movement;
-    use isard_test_scenes::{CENTER, HEIGHT, MAX_DIFF, THRESHOLD, WIDTH, color_delta};
     use isard_wgpu::Engine;
     use std::path::PathBuf;
     use std::rc::Rc;

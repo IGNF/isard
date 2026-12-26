@@ -126,28 +126,49 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (designation, higher formation, date and time, quantity…: milsymbol's options, the image widened as milsymbol's).
   Checked against milsymbol's rendering of 503 codes, 16 of them with fields. The SDK's
   `addMilitarySymbols` still asks milsymbol: the module is not connected yet.
+- `GroundLayer`, `ShaderLayer` and `Effect` are made from their Rust declarations, with the getters they lacked:
+  `getBounds`, `getVisible`, `getTexture`, `getUniform` (ground), `getAnchor`, `getAltitude`, `getCounts`, `getIndices`,
+  `getAttribute`, `getTexture`, `getUniform`, `getVisible` (shader), `Effect.values`; and the option `enabled` of
+  `addEffect`. Python: `add_ground` and `add_shader_layer` are `Map`'s methods, each option a typed keyword.
 
 ### Changed
 
-- A raster layer masked by a vector tiles' layer (`mask: { vectorTiles, layer, filter }`) is cut by the engine: the
-  polygons are drawn into pages of their own over the ground's (`Ground::draw_mask`, `isard-engine`'s `vector_masks`),
-  the raster drawn through them. What changes: the edge is as sharp as the ground at any zoom; the raster's own tiles
-  are all fetched (none is left out for being wholly out of the mask) and it is not drawn where the vector tiles still
-  load; a raster in another grid can be masked so (it threw);
-  the other side of the same polygons loads nothing again; the vector tiles' credits are shown. The Canvas 2D drawing of
-  tiles in the basemap workers (`render`), `VectorTiles.tileLoader` and the wasm `setRasterSource`'s loader are gone.
+- The vector tiles module is downloaded and compiled once, by the page, then given to its workers, instead of once by
+  each of them: the first tiles of a map come sooner on a slow network.
+- The map keeps a copy of what `setClipVolume` and `setViewshed` were given, as it does for `setSwipe`: an object or
+  a list the caller changes afterwards no longer changes what a new engine is given after a GPU loss.
+  `getClipVolume()` returns that copy, not the caller's object.
 
-- A raster layer masked by another raster layer (`mask: { raster }`, with `range` and `encoding` for its altitudes) is
-  cut by the engine, on the web and natively alike: drawn into the ground's composed pages through the other layer's
-  tile there (wasm `setRasterDataMask`; `renderer::draping`'s `PageMask` and `MaskPages`, `compose_page.wgsl`). The page
-  no longer fetches both layers' tiles a second time, decodes the altitudes and cuts each tile on a canvas (the
-  TypeScript `decodeHeights` is gone: an encoding's weights are `relief::encodings::Encoding::weights`, read by the
-  CPU and the GPU). What changes: the masked layer's own tiles are all fetched (none is left out for being wholly out
-  of the mask); the other layer is read as the map loads it (its `minZoom`, its own mask, its tiles of the time shown),
-  and where it has no tile loaded the masked layer is not drawn; a raster in another grid, a COG included, can be
-  masked by a raster and mask one (it threw);
-  `setMask` with another raster loads no tile again.
+- A uniform whose type cannot be told from its numbers is refused with the layer it was given to: "a ground layer's
+  uniform of 5 numbers needs its type", "a shader layer's uniform…" (a shader layer's said "a ground uniform").
 
+- Natively, a camera flight's destination is loaded in advance as on the web: the raster layers and the relief keep
+  its tiles, the 3D Tiles layers load its tiles while the camera flies there. The native app gave its layers no
+  destination before.
+
+- The rasters are `isard-layers`' and the ground's tiles the map's, nothing changed in what is drawn or loaded: the
+  altitudes kept on the CPU, the tiles' pyramid and the ground's own tiles under the map (`isard_map::ground::{kept,
+  pyramid, tiles}`), `type Altitudes` gone from `Layer`; a raster's polygon mask in `isard_layers::xyz::mask`, its jobs
+  in the pool's slots in `isard_graphic_engine::renderer::pages::slots`; its tiles, its host (`RasterHost`), one
+  attempt at a tile, the blank tiles and the grids in `isard_layers::xyz::{tiles, host, native, attempt, blank, grid,
+  file_grid, source_images}`; the raster layer itself `isard_layers::xyz::layer::RasterLayer` (formerly
+  `isard_engine::raster::RasterSource`), the relief made from `setTerrain`'s options in `isard_layers::relief::layer`.
+  The page's raster types are the wgpu engine's (`render/layers/raster/page.rs`), the platform's clock, tasks and
+  console `isard_system::platform`. `legacy/crates/core`, `isard_engine::{host, raster}` and `isard_scene::raster`
+  are deleted.
+
+- The Rust 3D Tiles layer is `isard-layers`': `isard_engine::tiles3d` is `isard_layers::city::tiles3d::layer`, one
+  `Tiles3dLayer` for every renderer (no `TileBackend` any more), made with where its tasks run, how its images are
+  decoded and what it asks of its application (`Tiles3dHost`). What a layer asks of its application is
+  `isard_map::map::host::LayerHost` (`isard_layers::lidar::layer::Host` before). In a browser, a texture of a 3D tile
+  or of a model the GPU cannot make is said in the console, as natively.
+- Natively, a raster layer is draped on a 3D Tiles layer and on a model layer as in the page: `Engine::set_drape`
+  hands the drape to the layer itself (`Layer::set_drape`, said by the four layers a raster drapes on: 3D Tiles,
+  extrusions, a vector tiles layer's buildings, models), where it named each layer type, two of them in the page's
+  build only. Pictures of a raster draped on extrusions and on a 3D Tiles mesh compare wgpu and Metal.
+- `Drape` (what `setDrape` and the `drape` option take) is declared in Rust and generated with the other types: its
+  `faces` and `opacity` may be given `undefined`, and Python's `drape` keyword of `add_tiles3d` and `add_models` is
+  typed as the dictionary it takes.
 - A pick at a point (`pickFeature`, `pick`, `'hoverfeature'`) answers what is drawn there: lines, circles and a
   network's edges are no longer drawn 8 pixels wider in the picking pass, so a point 4 pixels beside a thin line no
   longer picks it (MapLibre's `queryRenderedFeatures` tests a point against the drawn width). A tolerance is the pick's
@@ -960,13 +981,25 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   declared settings now reach a new engine once the map adopts it (after its task host, before its camera and layers)
   rather than within its creation: the same calls, in another order (`tests/fixtures/map-engine-state.json`).
   `project`, `unproject` and `surfaceAt` are generated too. `map/engine-settings.ts` is folded into `settings.ts`.
-- Natively, a raster layer is draped on a 3D Tiles layer and on a model layer as in the page: `Engine::set_drape`
-  hands the drape to the layer itself (`Layer::set_drape`, said by the four layers a raster drapes on: 3D Tiles,
-  extrusions, a vector tiles layer's buildings, models), where it named each layer type, two of them in the page's
-  build only. Pictures of a raster draped on extrusions and on a 3D Tiles mesh compare wgpu and Metal.
-- `Drape` (what `setDrape` and the `drape` option take) is declared in Rust and generated with the other types: its
-  `faces` and `opacity` may be given `undefined`, and Python's `drape` keyword of `add_tiles3d` and `add_models` is
-  typed as the dictionary it takes.
+- A Rust host's WGSL layer (`Engine::wgsl_layer_mut`) sets its attributes, indices, textures and uniforms on
+  `layer.draws`, and its place by `layer.anchor`; the layer is `isard_layers::custom::CustomLayer`.
+- A raster layer masked by a vector tiles' layer (`mask: { vectorTiles, layer, filter }`) is cut by the engine: the
+  polygons are drawn into pages of their own over the ground's (`Ground::draw_mask`, `isard-engine`'s `vector_masks`),
+  the raster drawn through them. What changes: the edge is as sharp as the ground at any zoom; the raster's own tiles
+  are all fetched (none is left out for being wholly out of the mask) and it is not drawn where the vector tiles still
+  load; a raster in another grid can be masked so (it threw);
+  the other side of the same polygons loads nothing again; the vector tiles' credits are shown. The Canvas 2D drawing of
+  tiles in the basemap workers (`render`), `VectorTiles.tileLoader` and the wasm `setRasterSource`'s loader are gone.
+- A raster layer masked by another raster layer (`mask: { raster }`, with `range` and `encoding` for its altitudes) is
+  cut by the engine, on the web and natively alike: drawn into the ground's composed pages through the other layer's
+  tile there (wasm `setRasterDataMask`; `renderer::draping`'s `PageMask` and `MaskPages`, `compose_page.wgsl`). The page
+  no longer fetches both layers' tiles a second time, decodes the altitudes and cuts each tile on a canvas (the
+  TypeScript `decodeHeights` is gone: an encoding's weights are `relief::encodings::Encoding::weights`, read by the
+  CPU and the GPU). What changes: the masked layer's own tiles are all fetched (none is left out for being wholly out
+  of the mask); the other layer is read as the map loads it (its `minZoom`, its own mask, its tiles of the time shown),
+  and where it has no tile loaded the masked layer is not drawn; a raster in another grid, a COG included, can be
+  masked by a raster and mask one (it threw);
+  `setMask` with another raster loads no tile again.
 - A vector basemap's fills and lines no longer wait for the style's sprites: its tiles are asked at once, its labels
   given to the layer once their icons are loaded and brought by a labels task of each tile, without cutting it again
   (as MapLibre asks its tiles before the sprite is in). Only the tiles that show a pattern wait for the sprites. The
@@ -998,10 +1031,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   exports `colladaImages` and `decodeCollada` become `runColladaTask` (internal). A model layer's task is now named
   by its file's format (`glb`, `collada`, `ifc`, `ModelFormat::name`) and its input is the file's URL: the worker
   picks the module from the name, and `readModelInput` is gone.
-- The vector tiles that are not among the view's first are fetched at the `'low'` fetch priority (`'auto'` before): a
-  browser that treats `'high'` and `'auto'` alike for `fetch` (Chrome) handed its connections to the tiles in any
-  order, and where connections are few (HTTP/1.1, other downloads under way) the tile at the screen's center could come
-  after those around it.
 - `openGeoPackage` reads a file with the archives module, the Rust reader of `map.addGeoPackage` and of MBTiles files:
   the second SQLite and WKB readers, in TypeScript, are gone. A table the file does not have is an error (it was an
   empty collection), and past 64 MB a file on a server that ignores range requests is an error, as for its tiles. A
@@ -1009,6 +1038,29 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   a file of 30 MB. The readers' own exports are removed: `SqliteFile`,
   `geoPackageOf`, `parseWkb`, `parseGeoPackageGeometry` and the types `ReadBytes`, `SchemaEntry`, `SqlRow`, `SqlValue`
   (isard draws data, it is not a SQLite library: `openGeoPackage(url).contents()` and `.features(table)` stay).
+- The vector tiles that are not among the view's first are fetched at the `'low'` fetch priority (`'auto'` before): a
+  browser that treats `'high'` and `'auto'` alike for `fetch` (Chrome) handed its connections to the tiles in any
+  order, and where connections are few (HTTP/1.1, other downloads under way) the tile at the screen's center could come
+  after those around it.
+- `map.setSpec` and `isard/react`'s `<Layer type="ground">` move a ground layer's changed `bounds` with `setBounds`
+  instead of making the layer again. `GroundLayer.setBounds` no longer writes into the options object it was made with.
+- `isard/react`: `EffectProps` is `EffectOptions` (its fields the same), `ViewshedProps` names `<Viewshed>`'s props.
+  `HandWrittenLayerSpec` holds the trees alone; the ground and shader layers' descriptions are in `LayerSpec` itself.
+- The vector layers' tiles, the trees, lamps and street furniture, the tiles of COGs and of NITF images are tasks of
+  the one task worker (`decoder.worker.js`), on a second pool of that script beside the decoding tasks' (same count of
+  workers as the basemap workers had, at least one), so a vector tile does not wait behind a 3D Tiles decoding. The
+  source tiles a worker keeps for its tasks are kept by the vector tiles module itself (least recently used, weighed
+  in bytes, the worker's share of the quality's `cachedMegabytes`): a task's source tile is no longer copied into the
+  module at each task. `basemap.worker.js` is gone, and with it the options `basemapWorkerUrl` (Python's
+  `basemap_worker_url`) and `VectorTilesOptions.workerUrl`, and the package's `./basemap.worker.js` export: `workerUrl`
+  names the one worker. `VectorTilesOptions.workers` gives a `VectorTiles` task workers of its own. The first vector
+  tile that fails is reported by the page (once), whatever the failure; a download in flight when the vector tiles
+  module traps is left to end, its answer dropped, instead of being aborted. `decoder.worker.js` 19 → 25 KB gzip (the
+  modules' glue moved from `basemap.worker.js`), `isard_vector_tiles_bg.wasm` 247 → 263 KB gzip.
+- The other layers `isard-engine` held are their domain's: `isard_engine::models` is `isard_layers::city::models::layer`,
+  `imagery` is `isard_layers::imagery::layer`, `symbols` is `isard_layers::labels::placing` (the map's symbol layers given
+  as a list), `flows` is `isard_layers::fields::step`, `viewshed` is `isard_analysis::visibility::viewshed::drawn`,
+  `sights` is `isard_analysis::visibility::sight::drawn` and `probe` is `isard_analysis::visibility::probe`.
 
 ### Added
 
@@ -1612,8 +1664,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
-- A page of the ground with nothing under the vector layers drawn into it is cleared before they draw: it kept what its
-  place in the GPU's memory held before, a former tile's or a former style's drawing.
+- An error nobody caught in a decoding worker (a trap of one of its wasm modules after a download, while a tile is cut)
+  no longer leaves the worker running with that module in no known state: the worker is stopped, the tasks it was
+  running fail, and the next task sent there starts another in its place, given the layers' styles again. The engine
+  asks the failed tiles again. The elements of an IFC model whose file that worker kept are picked without their
+  properties until the model is loaded again.
 
 - The camera a map starts with is no longer a move: the first frame counted as one, so the vector tiles' requests
   waited the camera still (`MOVING_MS`, 100 ms) at the map's start, and for ever under a clock that does not go on (the visual
@@ -1745,6 +1800,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A label's glyph packed at the top or left edge of the glyph atlas had its border smeared outwards (the sampler
   clamped at the edge read the glyph's own texels instead of the blank around it), thickening its halo by up to half
   a texel: the atlas keeps a blank row and column along those edges, as between its glyphs
+- A page of the ground with nothing under the vector layers drawn into it is cleared before they draw: it kept what its
+  place in the GPU's memory held before, a former tile's or a former style's drawing.
 - A vector basemap's labels (`VectorTiles.labels`) come with the tiles of the vector layer of the same tiles that draws
   its fills and lines (`vectors()`), as MapLibre's layers share their source's tiles: each tile is asked of the workers
   and cut once, where a second engine layer asked for every tile again for its labels alone (`models` 68 tasks for its
@@ -1757,6 +1814,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - Two 3D Tiles layers on the same map draw again (the `swipe-mesh` example): the second one's tiles in the scene's depth
   needed the stencil the first had marked cleared, in a pass that could not clear it, and the engine stopped at the
   first frame showing both (`RuntimeError: unreachable`, then a black page).
+- A 3D Tiles layer whose root tileset is not at its URL (404, 410, 204) says so in the console and asks for it again
+  after a growing pause, as for any other failure; it stayed empty without a message. Gaussian splats of a tile that
+  the GPU cannot hold are said in the console too.
 
 ### Removed
 

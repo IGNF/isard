@@ -11,12 +11,14 @@
 //! - `panoramax`: Panoramax's photos and sequences read from its STAC API through the `Fetch` port
 //! - `photo`: a photo standing where it was taken, made into a glTF binary the model layer draws
 //! - `projector`: a camera an image is thrown from, as the page gives it and as the view sees from it
+//! - `layer`: the layers of the map they are (a set of panoramas, an image thrown or laid), what a frame draws of them
 //! - `api`: the photos, videos and panoramas in the scene of the public API (`addProjectedImage`, `addVideo`,
 //!   `addPanoramas`), never compiled
 
 #[cfg(isard_api)]
 pub mod api;
 pub mod klv;
+pub mod layer;
 pub mod panorama;
 pub mod panoramas;
 pub mod panoramax;

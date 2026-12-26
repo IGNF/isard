@@ -22,6 +22,12 @@ pub mod native;
 #[cfg(feature = "web")]
 pub mod web;
 
+#[cfg(any(
+    all(target_arch = "wasm32", feature = "web"),
+    all(not(target_arch = "wasm32"), feature = "native")
+))]
+pub mod platform;
+
 pub use ports::clock::Clock;
 pub use ports::fetch::{Answer, Fetch, FetchError, IntoBytes, Priority, Request, Timeout};
 pub use ports::image_decode::{DecodeError, DecodeSize, Decoded, ImageDecode, edges};

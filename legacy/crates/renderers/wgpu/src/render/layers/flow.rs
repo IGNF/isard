@@ -40,13 +40,19 @@ impl Layer for FlowLayer {
 
 impl Engine {
     /// The flow layers' step in this frame at `now` (ms, the host's clock), the street wind layers' squares following
-    /// the view first (`isard_engine::flows`): another frame asked while one plays or a square changed, one at the time
+    /// the view first (`isard_layers::fields::step`): another frame asked while one plays or a square changed, one at the time
     /// a square that failed is asked for again
     pub(crate) fn advance_flows(&mut self, now: f64) {
-        let step = self.map.advance_flows(&self.shared.memory, now);
+        use isard_engine::map::LayerSlots as _;
+
+        let step = isard_layers::fields::step::advance(
+            self.map.layers.scene_layers_mut().map(|(_, layer)| layer),
+            &mut self.map.street_wind_tasks,
+            (&self.shared.memory, &self.map.nav.camera, now),
+        );
 
         for error in &step.errors {
-            crate::host::warn(&format!("isard: {error}"));
+            isard_system::platform::warn(&format!("isard: {error}"));
         }
         self.wake_at(step.wake_at);
         if step.again {
@@ -56,10 +62,7 @@ impl Engine {
 
     /// The flow layers that follow the map's clock shown at its `time`
     pub(crate) fn flows_at_map_time(&mut self, time: f64) {
-        for (_, slot) in self.map.layers.iter_mut() {
-            let isard_engine::map::Slot::Layer(layer) = slot else {
-                continue;
-            };
+        for (_, layer) in self.map.layers.iter_mut() {
             let layer: &mut dyn std::any::Any = layer.as_mut();
 
             if let Some(flow) = layer.downcast_mut::<FlowLayer>() {
@@ -70,10 +73,7 @@ impl Engine {
 
     /// The flow layer `id`, or the street wind layer `id`'s (the native application's)
     pub fn flow_mut(&mut self, id: u32) -> Option<&mut FlowLayer> {
-        let Some((_, isard_engine::map::Slot::Layer(layer))) = self.map.layers.iter_mut().find(|(i, _)| *i == id)
-        else {
-            return None;
-        };
+        let (_, layer) = self.map.layers.iter_mut().find(|(i, _)| *i == id)?;
         let layer: &mut dyn std::any::Any = layer.as_mut();
 
         if layer.is::<StreetWindLayer>() {

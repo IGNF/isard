@@ -503,8 +503,6 @@ impl NetworkLayer {
 }
 
 impl isard_map::map::layer::Layer for NetworkLayer {
-    type Altitudes = crate::relief::kept::KeptAltitudes;
-
     // Its halo as a heat map where the GPU draws into half floats, drawn off the frame first
     fn update(&mut self, frame: &crate::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
         let heat = frame.float_targets.then(heat_line_width);

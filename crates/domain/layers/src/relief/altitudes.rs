@@ -2,13 +2,13 @@
 //! no-data marked then filled (from the nearest altitude served, else from the nearest ancestor kept), raised to the
 //! ellipsoid by the geoid when asked.
 
-use super::SIDE;
-use super::kept::bilinear;
 use glam::DVec2;
 use isard_geodesy::body::Body;
 use isard_geodesy::crs::lon_lat;
 use isard_geodesy::geoid;
 use isard_map::camera::tiles::TileId;
+use isard_map::ground::kept::SIDE;
+use isard_map::ground::kept::bilinear;
 
 /// Altitudes this far below the lowest ground of the body are the server's no-data (-99999 on the Géoplateforme,
 /// -32768 in 16-bit rasters): under -1250 m on the Earth
@@ -166,7 +166,7 @@ pub fn to_ellipsoid(tile: TileId, heights: &mut [f32]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::relief::kept::KEPT_SIDE;
+    use isard_map::ground::kept::KEPT_SIDE;
 
     #[test]
     fn no_data_takes_the_nearest_altitude_served() {

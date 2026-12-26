@@ -230,8 +230,6 @@ impl SymbolLayer {
 }
 
 impl isard_map::map::layer::Layer for SymbolLayer {
-    type Altitudes = crate::relief::kept::KeptAltitudes;
-
     // Its fades stepped to the frame's time, another frame asked while they fade
     fn update(&mut self, frame: &crate::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
         Self::prepare(self, frame, frame.now)

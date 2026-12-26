@@ -195,6 +195,80 @@ impl Device {
         }
     }
 
+    /// The last frame drawn into the texture of a headless target: RGBA8, rows from the top; waits for the GPU. None on
+    /// a canvas or a window
+    #[cfg(not(target_arch = "wasm32"))]
+    #[must_use]
+    pub fn read_target(&self) -> Option<Vec<u8>> {
+        let Target::Texture(texture) = &self.target else {
+            return None;
+        };
+        let size = texture.size();
+        // Rows of a copy into a buffer are aligned to 256 bytes
+        let row = size.width * 4;
+        let padded = row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("read frame"),
+            size: u64::from(padded * size.height),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+
+        encoder.copy_texture_to_buffer(
+            texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded),
+                    rows_per_image: Some(size.height),
+                },
+            },
+            size,
+        );
+        self.queue.submit([encoder.finish()]);
+
+        let mapped = super::memory::Mapped::default();
+
+        super::memory::map_to_read(&buffer, &mapped);
+        self.device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
+        if mapped.get() != Some(true) {
+            return None;
+        }
+
+        Some(
+            buffer
+                .slice(..)
+                .get_mapped_range()
+                .ok()?
+                .chunks_exact(padded as usize)
+                .flat_map(|r| &r[..row as usize])
+                .copied()
+                .collect(),
+        )
+    }
+
+    /// A texture of the frame's size and format, drawn into then read
+    pub(super) fn frame_image(&self) -> wgpu::Texture {
+        self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("frame image"),
+            size: wgpu::Extent3d {
+                width: self.size.0,
+                height: self.size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.config.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+    }
+
     /// The frame's size (device pixels)
     pub fn size(&self) -> (u32, u32) {
         self.size

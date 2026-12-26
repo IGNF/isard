@@ -11,7 +11,7 @@
  * In a build its files (the engine `isard_webgpu_bg.wasm`, the modules `isard_points_bg.wasm`, `isard_potree_bg.wasm`,
  * `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`, `isard_draco_bg.wasm`, `isard_ktx2_bg.wasm`, `isard_collada_bg.wasm`, `isard_ifc_bg.wasm`,
  * `isard_vector_tiles_bg.wasm`, `isard_archives_bg.wasm`, `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm`,
- * `isard_grid_bg.wasm`, the workers `decoder.worker.js`, `basemap.worker.js`) are copied to `<outDir>/<folder>/`, and the page tells the maps where they
+ * `isard_grid_bg.wasm`, the worker `decoder.worker.js`) are copied to `<outDir>/<folder>/`, and the page tells the maps where they
  * are (`globalThis.isardAssetsUrl`, read as `GeoMapOptions.assetsUrl`).
  */
 import { readFileSync } from 'node:fs';
@@ -35,7 +35,6 @@ const FILES = [
   'isard_coordinate_grids_bg.wasm',
   'isard_services_bg.wasm',
   'decoder.worker.js',
-  'basemap.worker.js',
 ];
 
 /** @param {{ folder?: string }} [options] */

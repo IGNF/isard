@@ -3,17 +3,16 @@
  * the workers into geometry the engine draws. The engine chooses the tiles of
  * the view at each frame (its streaming) and starts their tasks itself (`isard_system::ports::tasks`), its style
  * broadcast to the workers once and restyling its tiles as the application changes it
- * (`isard_layers::vector_tiles::layer`): this layer is the page's side of those tasks (`host`), which runs each on the
- * worker of its source tile and hands its result to the engine.
+ * (`isard_layers::vector_tiles::layer`): this layer is the page's side of those tasks (a `TaskHost` of its own, tasks
+ * named `vectors`), which runs each on the worker of its source tile and hands its result to the engine.
  */
 
 import type { Tiles3dLayer } from '../../city/tiles3d.api.ts';
-import type { BasemapWork } from '../../decoding/basemap/protocol.ts';
 import { loadedEngine } from '../../engine-loader.ts';
 import { type StyleLayer, styleRasters, vectorKind } from '../../style/vectorstyle.ts';
 import type { Drape } from '../../types.ts';
 import { latitude, longitude } from '../../util/geo.ts';
-import type { Engine, VectorTileTaskHost } from '../../wasm/isard_webgpu.js';
+import type { Engine, TaskHost } from '../../wasm/isard_webgpu.js';
 import type { RasterLayer } from '../raster.api.ts';
 import { VectorLayerCompanionsApi, type VectorsOptions } from '../vectors.api.ts';
 import type { VectorLayerBase } from '../vectors.ts';
@@ -37,8 +36,9 @@ export const patternPlaces = (names: readonly string[], engine: Engine, prefix: 
   return places ?? new Float32Array(names.length * 5);
 };
 
-/** A tile's level, column and row */
-type Tile = [z: number, x: number, y: number];
+/** Whether a vector tile's failure was reported: the first one only, whichever layer met it (the others fail as it
+ * does, asked for again later) */
+let failureReported = false;
 
 /** The paint properties of the patterns `vectors()` draws, whose images come from the style's sprite */
 const PATTERNS = ['fill-pattern', 'background-pattern', 'line-pattern', 'fill-extrusion-pattern'];
@@ -60,23 +60,23 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   /** Resolved once the style is loaded and sent to the engine */
   private readonly loaded: Promise<void>;
   /** The layer's key in the workers, under which its style is broadcast */
-  private readonly key: string;
+  private readonly key: number;
   /** The tasks the engine started, by id, each aborted if the engine cancels it */
   private readonly inFlight = new Map<number, AbortController>();
   /** The page's side of the layer's tasks, which the engine starts after each frame */
-  private readonly tasks: VectorTileTaskHost = {
-    broadcast: (version, style) => {
+  private readonly tasks: TaskHost = {
+    broadcast: (_task, version, style) => {
       // `style` is a view of the engine's memory: posted as is, the whole memory would be copied to each worker
-      this.context.broadcast({ type: 'vectorStyle', key: this.key, version, style: style.slice() });
+      this.context.broadcastLayerState('vectors', this.key, version, style.slice());
     },
-    start: (id, input, [, , , sz = 0, sx = 0, sy = 0], urgent) => {
+    start: (_task, id, input, source, urgent) => {
       // A task of the same id replaces the one in flight (a tile restyled again); the input is a view of the engine's
       // memory: copied
       this.abort(id);
-      this.run(id, input.slice(), [sz, sx, sy], urgent).catch(() => undefined);
+      this.run(id, input.slice(), source, urgent).catch(() => undefined);
     },
-    cancel: (id) => this.abort(id),
-    forget: (id) => this.abort(id),
+    cancel: (_task, id) => this.abort(id),
+    forget: (_task, id) => this.abort(id),
   };
 
   constructor(context: VectorTilesContext, vector: VectorLayerBase, options: VectorsOptions) {
@@ -86,7 +86,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
 
     this.context = context;
     this.vector = vector;
-    this.key = context.taskKey();
+    this.key = context.newLayerKey('vectors');
     this.buildings =
       options.buildings3d &&
       context.map.addTiles3d({ ...options.buildings3d, ...(options.before && { before: options.before }) });
@@ -208,49 +208,69 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
     this.buildings?.setDrape(drape);
   }
 
-  /** Where 3D buildings stand over source tile `source` (none known: the style's buildings kept) */
-  private async coveredOver([z, x, y]: Tile): Promise<{ covered?: number[] }> {
-    const n = 2 ** z;
+  /** Where 3D buildings stand over the source tile of key `source` (none known: the style's buildings kept) */
+  private async coveredOver(source: bigint | undefined): Promise<{ covered?: Float64Array<ArrayBuffer> }> {
+    if (!this.buildings || source === undefined) return {};
+
+    // The tile in the Web Mercator square: its west and north edges, then its east and south ones
+    const [west = 0, north = 0, east = 1, south = 1] = loadedEngine().tileKeyBounds(source);
     const covered = await this.buildings
-      ?.coverage([longitude(x / n), latitude((y + 1) / n), longitude((x + 1) / n), latitude(y / n)])
+      .coverage([longitude(west), latitude(south), longitude(east), latitude(north)])
       .catch(() => undefined);
 
-    return covered?.length ? { covered } : {};
+    return covered?.length ? { covered: Float64Array.from(covered) } : {};
   }
 
-  /** Task `id` of tile `tile` run on the worker of its source tile, its result handed to the engine; a failure told to
-   * the engine, which asks for the tile again after a pause */
-  private async run(id: number, input: Uint8Array, source: Tile, urgent: boolean): Promise<void> {
+  /** Task `id` run on the worker of its source tile (`source`: its key, the task's affinity), its result handed to the
+   * engine; a failure told to the engine, which asks for the tile again after a pause */
+  private async run(
+    id: number,
+    input: Uint8Array<ArrayBuffer>,
+    source: bigint | undefined,
+    urgent: boolean,
+  ): Promise<void> {
     const controller = new AbortController();
 
     this.inFlight.set(id, controller);
     try {
-      const [z, x, y] = source;
       const covered = await this.coveredOver(source);
-      const work: BasemapWork = {
-        type: 'vectors',
-        key: this.key,
-        input,
-        // 'low' for the others: a browser that gives `fetch` one priority for 'high' and 'auto' (Chrome) would hand
-        // its connections to the tiles in any order, a tile far away before the ones at the screen's center
-        priority: urgent ? 'high' : 'low',
-        ...covered,
-      };
-      // The worker reports its own failures (a download, a trap of its module)
-      const answer = await this.context.request(z, x, y, work, controller.signal).catch(() => undefined);
+
+      const result = await this.context
+        .runTileTask(
+          {
+            task: 'vectors',
+            key: this.key,
+            input,
+            // 'low' for the others: a browser that gives `fetch` one priority for 'high' and 'auto' (Chrome) would hand
+            // its connections to the tiles in any order, a tile far away before the ones at the screen's center
+            priority: urgent ? 'high' : 'low',
+            ...covered,
+          },
+          controller.signal,
+          source,
+        )
+        .catch((error: unknown) => {
+          const cancelled = error instanceof DOMException && error.name === 'AbortError';
+
+          if (!cancelled && !failureReported) console.warn(`${String(error)} (the next failed tiles not reported)`);
+          failureReported ||= !cancelled;
+
+          return undefined;
+        });
 
       // Its patterns' images given to the engine before it (as MapLibre's tiles wait for the images they show); a tile
       // without patterns does not wait for the sprites
-      if (answer && 'vectors' in answer && answer.vectors.patterns.length > 0) await this.sprites;
+      if (result?.task === 'vectors' && result.attached.length > 0) await this.sprites;
       if (controller.signal.aborted) return;
-      if (!answer || !('vectors' in answer)) {
+      if (result?.task !== 'vectors') {
         this.vector.tileFailed(id);
 
         return;
       }
       const { engine } = this.context.map;
+      const vectors = { packed: result.words, patterns: result.attached };
 
-      this.vector.setTile(id, answer.vectors, patternPlaces(answer.vectors.patterns, engine, this.context.iconPrefix));
+      this.vector.setTile(id, vectors, patternPlaces(vectors.patterns, engine, this.context.iconPrefix));
     } finally {
       if (this.inFlight.get(id) === controller) this.inFlight.delete(id);
     }

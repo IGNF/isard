@@ -296,8 +296,8 @@ to a budget (3 million a frame): past it, its tiles are refined less, until it i
 
 ## Decoding and heights
 
-The engine draws 3D Tiles from the start: their loading (fetched, selected, uploaded) is `isard-engine`'s
-(`isard_engine::tiles3d`), the same for every backend, in a browser and natively. The first layer starts the decoding
+The engine draws 3D Tiles from the start: their loading (fetched, selected, uploaded) is `isard-layers`'
+(`isard_layers::city::tiles3d::layer`), the same for every backend, in a browser and natively. The first layer starts the decoding
 workers, which load the 3D Tiles module (`isard_tiles3d_bg.wasm`) with its first tile; the layer shows its tiles as
 they are decoded. Splats need
 the workers (`workers: false` decodes no SPZ).

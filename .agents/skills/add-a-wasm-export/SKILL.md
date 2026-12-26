@@ -17,7 +17,7 @@ feature of a crate of `crates/` (`bindings/README.md`). The former base keeps it
 change.
 
 1. **The logic first, outside the export**: in `isard-engine` (`legacy/crates/engine/src/api.rs`, a method of `Map`), and the
-   computation in `isard-core` or `isard-scene`. It is tested in Rust without a browser.
+   computation in the target's crates (`crates/`). It is tested in Rust without a browser.
 2. **The export, thin**, in the trade's `bindings.rs` under `legacy/crates/renderers/wgpu/src/` (for example
    `render/layers/vectors/bindings.rs`), in a `#[wasm_bindgen] impl Engine` block:
    ```rust
@@ -40,4 +40,5 @@ change.
 - A new export with 18 positional arguments (`#[expect(clippy::too_many_arguments)]`): group by notion
   (`wasm-boundary`).
 - An export that only serves the TS while native (`apps/native/src/app/target.rs`, `MapTarget`) needs it too: the
-  `Map` method serves both (the vector tile layers': the `VectorTileMap` trait), the export is only a facade.
+  domain's type serves both (the vector tile layers': `isard_layers::vector_tiles::loading::VectorTileLoading`), the
+  export is only a facade.

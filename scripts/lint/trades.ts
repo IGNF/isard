@@ -8,9 +8,10 @@
  *   declared graph has no cycle.
  * - The docs say it: the table of docs/contribute/domain.md is made from `trades.json` (`--write` makes it again).
  *
- * Each checked tree is a `Tree` (its folders and the imports between them): the SDK's sources and its tests, and the
- * core's sources (`legacy/crates/core/src/<trade>/`, the imports its `crate::<trade>` paths; the base never uses a trade). The
- * engine's `render/<trade>/` is one more entry of `trees()` once its layers are grouped by trade (#501).
+ * Each checked tree is a `Tree` (its folders and the imports between them): the SDK's sources, its tests, and the
+ * crates' dependencies on each other. The modules of `crates/domain/layers/src` are checked between themselves
+ * (`moduleProblems`): each belongs to a trade or to the base, and their imports have no cycle but those left to break
+ * (`cyclesLeft`), a list that only shrinks.
  *
  *   bun scripts/lint/trades.ts            check
  *   bun scripts/lint/trades.ts --write    and make domain.md's table again
@@ -33,9 +34,18 @@ export interface Trade {
 }
 
 export interface Table {
-  /** The base's folders: the SDK's sources and tests', the core's (`rust`), the scene's (`scene`) */
-  base: { about: string; src: string[]; test: string[]; rust?: string[]; scene?: string[] };
+  /** The base's folders: the SDK's sources and tests', and its Rust places, as a trade's */
+  base: { about: string; src: string[]; test: string[]; rust: string[] };
   trades: Record<string, Trade>;
+  /** The imports between the layers' Rust modules that close a cycle, left to break */
+  cyclesLeft: CycleLeft[];
+}
+
+/** An import that closes a cycle between two Rust modules, and why it is there */
+export interface CycleLeft {
+  from: string;
+  to: string;
+  why: string;
 }
 
 /** An import from one trade into another: the file importing, the file imported */
@@ -95,8 +105,9 @@ export const problems = (table: Table, trees: Tree[], exists: (path: string) => 
     uses.filter((use) => !names.includes(use)).map((use) => `${name} uses ${use}, which is no trade of the table`),
   );
   const declaredCycles = cycles(declared).map((cycle) => `the declared uses have a cycle between ${cycle.join(', ')}`);
-  const rustMissing = Object.entries(table.trades).flatMap(([name, trade]) =>
-    trade.rust.filter((path) => !exists(path)).map((path) => `${name}: its Rust place ${path} does not exist`),
+  const rustPlaces = [...Object.entries(table.trades), ['the base', table.base] as const];
+  const rustMissing = rustPlaces.flatMap(([name, { rust }]) =>
+    rust.filter((path) => !exists(path)).map((path) => `${name}: its Rust place ${path} does not exist`),
   );
   const perTree = trees.flatMap((tree) => {
     const tradeFolders = new Map(
@@ -224,78 +235,6 @@ const sharedTestProblems = (): string[] => {
   return loneSharedFiles(files, tests);
 };
 
-const CORE = 'legacy/crates/core/src';
-const SCENE = 'legacy/crates/scene/src';
-
-/** The `<prefix>::<module>` paths of a Rust source's code (its comments left out): `crate::` its own crate's */
-export const cratePaths = (source: string, prefix = 'crate'): string[] =>
-  source
-    .split('\n')
-    .map((line) => line.replace(/\/\/.*$/, ''))
-    .flatMap((line) => [...line.matchAll(new RegExp(`\\b${prefix}::(\\w+)`, 'g'))].flatMap((match) => match[1] ?? []));
-
-/** The trades' folders of a crate's sources `dir`: a trade's folder named after it, `<dir>/<trade>`, or its file when
- * it is one module, `<trade>.rs` */
-const tradeFolders = (table: Table, dir: string) => {
-  const folderOf = (trade: Trade) =>
-    trade.rust
-      .filter((path) => path.startsWith(`${dir}/`) && !path.slice(dir.length + 1).includes('/'))
-      .map((path) => path.slice(dir.length + 1).replace(/\.rs$/, ''))[0];
-  const tradeOfFolder = new Map(
-    Object.entries(table.trades).flatMap(([name, trade]) => {
-      const folder = folderOf(trade);
-
-      return folder === undefined ? [] : [[folder, name] as const];
-    }),
-  );
-
-  return { folderOf, tradeOfFolder };
-};
-
-/** A crate's sources cut by trade (`dir`): its trades' folders, the base's (`base`), the imports between them, its
- * own (`crate::`) and, for a crate over the core, the core's trades it imports (`isard_core::`): the base never uses a
- * trade. The crate's root (`lib.rs`) gathers them. */
-const rustSources = (table: Table, dir: string, base: string[], core = false): Tree => {
-  const src = join(root, dir);
-  const { folderOf, tradeOfFolder } = tradeFolders(table, dir);
-  const coreTrades = tradeFolders(table, CORE).tradeOfFolder;
-  // A source's part: the trade or the base its first folder (or its file, `<trade>.rs`) belongs to
-  const partOf = (module: string) => tradeOfFolder.get(module) ?? (base.includes(module) ? 'the base' : undefined);
-  const edges = readdirSync(src, { recursive: true, encoding: 'utf8' })
-    .filter((file) => file.endsWith('.rs'))
-    .flatMap((file) => {
-      const from = partOf(file.split('/')[0]?.replace(/\.rs$/, '') ?? '');
-
-      if (from === undefined) return [];
-
-      const source = readFileSync(join(src, file), 'utf8');
-      const imports = [
-        ...[...new Set(cratePaths(source))].map((module) => [tradeOfFolder.get(module), `crate::${module}`] as const),
-        ...(core ? [...new Set(cratePaths(source, 'isard_core'))] : []).map(
-          (module) => [coreTrades.get(module), `isard_core::${module}`] as const,
-        ),
-      ];
-
-      return imports.flatMap(([to, imported]) =>
-        to === undefined || to === from ? [] : [{ from, to, file: `${dir}/${file}`, imported }],
-      );
-    });
-
-  // A trade or a part of the base that is one module is a file, `<name>.rs`, without a folder
-  const modules = readdirSync(src)
-    .filter((file) => file.endsWith('.rs'))
-    .map((file) => file.replace(/\.rs$/, ''))
-    .filter((name) => tradeOfFolder.has(name) || base.includes(name));
-
-  return { name: dir, folders: [...new Set([...foldersOf(src), ...modules])].sort(), base, folderOf, edges };
-};
-
-/** The core's sources: the computations, cut by trade */
-const rustCore = (table: Table): Tree => rustSources(table, CORE, table.base.rust ?? []);
-
-/** The scene's sources (`isard-scene`): the layers without a GPU, cut by trade as the core is, over its trades */
-const rustScene = (table: Table): Tree => rustSources(table, SCENE, table.base.scene ?? [], true);
-
 /** The crates a `Cargo.toml` depends on by path (`[dependencies]` and a target's, not the tests' and benchmarks'): the
  * folders under `crates/` and `legacy/crates/`, by name (a crate's folder name is unique across both) */
 export const crateDependencies = (manifest: string): string[] => {
@@ -322,7 +261,7 @@ export const crateDependencies = (manifest: string): string[] => {
 const CRATE_ROOTS = ['crates/domain', 'crates/technique', 'crates/systems', 'legacy/crates'];
 
 /** The crates under `crates/` and `legacy/crates/` and the dependencies between them: a crate is a trade's when its
- * folder is among the trade's Rust places (`legacy/crates/lidar`), the core is the base, the renderer and the command
+ * folder is among the trade's Rust places (`legacy/crates/lidar`), the renderer and the command
  * line belong to none */
 const rustCrates = (table: Table): Tree => {
   const placeOf = new Map(
@@ -354,13 +293,71 @@ const rustCrates = (table: Table): Tree => {
 };
 
 /** The trees checked */
-const trees = (table: Table): Tree[] => [
-  typescriptSources(table),
-  typescriptTests(table),
-  rustCore(table),
-  rustScene(table),
-  rustCrates(table),
-];
+const trees = (table: Table): Tree[] => [typescriptSources(table), typescriptTests(table), rustCrates(table)];
+
+/** The layers' crate, its modules checked between themselves */
+const LAYERS = 'crates/domain/layers/src';
+
+/** The modules of its own crate a Rust source uses (`crate::<module>`), its comments and its unit tests left out */
+export const cratePaths = (source: string): string[] => {
+  const code = source.split(/^#\[cfg\((?:all\()?test\b.*\n(?:#\[.*\n)*mod tests\b/m)[0] ?? '';
+  const paths = code.replace(/\/\/.*$/gm, '').matchAll(/\bcrate::([a-z]\w*)/g);
+
+  return [...new Set([...paths].flatMap((match) => match[1] ?? []))];
+};
+
+/** What is wrong between the Rust modules of `dir` (`modules`: those each imports): one of no trade and not of the
+ * base, a cycle not listed in `cyclesLeft`, an import listed there that closes none any more */
+export const moduleProblems = (table: Table, dir: string, modules: Record<string, string[]>): string[] => {
+  const placed = new Set(
+    [...table.base.rust, ...Object.values(table.trades).flatMap((trade) => trade.rust)]
+      .filter((path) => path.startsWith(`${dir}/`))
+      .map((path) => path.slice(dir.length + 1).replace(/\.rs$/, '')),
+  );
+  const stray = Object.keys(modules)
+    .filter((module) => !placed.has(module))
+    .map((module) => `${dir}: ${module} is of no trade of scripts/lint/trades.json nor of the base (\`rust\`)`);
+  const cyclesWithout = (left: CycleLeft[]) =>
+    cycles(
+      Object.fromEntries(
+        Object.entries(modules).map(([from, uses]) => [
+          from,
+          uses.filter((to) => !left.some((edge) => edge.from === from && edge.to === to)),
+        ]),
+      ),
+    );
+  const found = cyclesWithout(table.cyclesLeft).map(
+    (cycle) => `${dir}: the modules have a cycle between ${cycle.join(', ')}`,
+  );
+  const unneeded = table.cyclesLeft
+    .filter(
+      (edge) =>
+        !modules[edge.from]?.includes(edge.to) ||
+        !cyclesWithout(table.cyclesLeft.filter((other) => other !== edge)).some(
+          (cycle) => cycle.includes(edge.from) && cycle.includes(edge.to),
+        ),
+    )
+    .map((edge) => `${dir}: ${edge.from} → ${edge.to} closes no cycle any more: take it out of \`cyclesLeft\``);
+
+  return [...stray, ...found, ...unneeded];
+};
+
+/** The modules of a crate's sources `dir`, each with those it imports; the crate's root gathers them */
+const rustModules = (dir: string): Record<string, string[]> => {
+  const src = join(root, dir);
+  const modules: Record<string, string[]> = {};
+
+  readdirSync(src, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.rs') && file !== 'lib.rs')
+    .forEach((file) => {
+      const module = file.split('/')[0]?.replace(/\.rs$/, '') ?? '';
+      const uses = cratePaths(readFileSync(join(src, file), 'utf8')).filter((other) => other !== module);
+
+      modules[module] = [...new Set([...(modules[module] ?? []), ...uses])];
+    });
+
+  return modules;
+};
 
 const DOMAIN = join(root, 'docs/contribute/domain.md');
 const START = '<!-- trades: made by `bun scripts/lint/trades.ts --write` from scripts/lint/trades.json -->';
@@ -380,12 +377,7 @@ export const markdownTable = (table: Table): string => {
     '| Trade | What it holds | TypeScript | Rust | Uses |',
     '|---|---|---|---|---|',
     ...rows,
-    `| *base* | ${table.base.about} | ${code(table.base.src.map((folder) => `src/${folder}/`))}, the files at the root of \`src/\` | ${code(
-      [
-        ...(table.base.rust ?? []).map((folder) => [CORE, folder] as const),
-        ...(table.base.scene ?? []).map((folder) => [SCENE, folder] as const),
-      ].map(([dir, folder]) => (existsSync(join(root, dir, folder)) ? `${dir}/${folder}` : `${dir}/${folder}.rs`)),
-    )} | |`,
+    `| *base* | ${table.base.about} | ${code(table.base.src.map((folder) => `src/${folder}/`))}, the files at the root of \`src/\` | ${code(table.base.rust)} | |`,
     '',
     END,
   ].join('\n');
@@ -409,16 +401,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 export const tableErrors = (value: unknown): string[] => {
   if (!isRecord(value)) return ['not an object'];
 
-  const { base, trades } = value;
+  const { base, trades, cyclesLeft } = value;
   const baseErrors = !isRecord(base)
     ? ['base: not an object']
     : [
         ...(typeof base.about === 'string' ? [] : ['base.about: not a string']),
-        ...(['src', 'test'] as const).flatMap((key) =>
+        ...(['src', 'test', 'rust'] as const).flatMap((key) =>
           isStrings(base[key]) ? [] : [`base.${key}: not a list of names`],
-        ),
-        ...(['rust', 'scene'] as const).flatMap((key) =>
-          base[key] === undefined || isStrings(base[key]) ? [] : [`base.${key}: not a list of names`],
         ),
       ];
   const tradeErrors = !isRecord(trades)
@@ -436,7 +425,14 @@ export const tableErrors = (value: unknown): string[] => {
             ],
       );
 
-  return [...baseErrors, ...tradeErrors];
+  const isCycleLeft = (edge: unknown) =>
+    isRecord(edge) && (['from', 'to', 'why'] as const).every((key) => typeof edge[key] === 'string');
+  const cycleErrors =
+    Array.isArray(cyclesLeft) && cyclesLeft.every(isCycleLeft)
+      ? []
+      : ['cyclesLeft: not a list of imports (`from`, `to`, `why`)'];
+
+  return [...baseErrors, ...tradeErrors, ...cycleErrors];
 };
 
 /** A table read from JSON, checked field by field */
@@ -451,7 +447,11 @@ if (import.meta.main) {
   }
 
   const table = read;
-  const found = [...problems(table, trees(table), (path) => existsSync(join(root, path))), ...sharedTestProblems()];
+  const found = [
+    ...problems(table, trees(table), (path) => existsSync(join(root, path))),
+    ...moduleProblems(table, LAYERS, rustModules(LAYERS)),
+    ...sharedTestProblems(),
+  ];
   const markdown = readFileSync(DOMAIN, 'utf8');
   const made = withTable(markdown, table);
 
@@ -466,5 +466,7 @@ if (import.meta.main) {
     console.error(`The trades (docs/contribute/domain.md, scripts/lint/trades.json)\n  ${found.join('\n  ')}`);
     process.exit(1);
   }
-  console.log(`trades: ${Object.keys(table.trades).length} trades, their imports as declared, without a cycle`);
+  console.log(
+    `trades: ${Object.keys(table.trades).length} trades, their imports as declared, without a cycle; ${table.cyclesLeft.length} left between the layers' Rust modules`,
+  );
 }

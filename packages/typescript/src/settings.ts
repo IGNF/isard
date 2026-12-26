@@ -7,7 +7,7 @@
 import { absoluteUrl, type CogRead, type CogTile, cogGrid, isCog, tileBytes } from './cartography/archives.ts';
 import { seaOf } from './cartography/basemaps.ts';
 import { isNitfTile } from './cartography/nitf.ts';
-import type { Priority } from './decoding/basemap/protocol.ts';
+import type { Priority } from './decoding/tasks.ts';
 import type { TerrainModel, TerrainOptions, TerrainSource } from './types.api.ts';
 import type {
   AtmosphereOptions,
@@ -208,7 +208,7 @@ export const memoryBudget = (memory: number | 'auto' | undefined): number => {
   return (touchScreen() ? 256 : 1024) * 2 ** 20;
 };
 
-/** The picture of a NITF image's tile at a URL, as the map's workers make it (`MapWorkers.nitfTile`) */
+/** The picture of a NITF image's tile at a URL, as the map's workers make it (`MapEngines.nitfTile`) */
 export type NitfTiles = (
   url: string,
   priority: Priority,

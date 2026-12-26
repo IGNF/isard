@@ -1,12 +1,13 @@
-//! What the renderer draws and how, without a GPU of its own: the layers' draw lists (`draw`: each draw's material,
+//! What the renderer draws and how, without a GPU of its own: what is behind and under the tiles (`backdrop`), the layers' draw lists (`draw`: each draw's material,
 //! mesh, bindings and spans, by handle of the GPU's memory), each material by its interface (`material`), an
 //! application's materials described at run time (`custom`), the compute kernels' dispatches (`compute`), the frame's
-//! passes as a graph (`graph`) and walked into their targets (`frame`), a vector tile's buffers uploaded (`tiles`), the
+//! passes as a graph (`graph`) and walked into their targets (`frame`), the camera's depth copied small and read back
+//! (`depth_copy`), the sun's shadows and the night darkened over the frame (`shadows`), the page's effects over it (`effects`), a vector tile's buffers uploaded (`tiles`), the
 //! feature layers' tables of each feature's style, value and visibility (`feature_tables`), a
 //! decoded mesh's (`meshes`: a model's, a 3D tile's) and its images (`images`), Gaussian splats sorted and projected
 //! (`splats`), a model drawn at many instances (`models`), a point cloud's draws (`points`) and the Eye-Dome Lighting a
 //! layer asks for (`edl`), a quad's projective texture coordinates (`projections`), a 3D Tiles layer's draws (`tiles3d`) and its tiles' fades
-//! (`fades`), the labels' glyph and icon atlases packed as their bitmaps arrive (`glyph_atlas`), a tiled source's pages in a texture array and their Mercator page table (`pages`), the raster layers draped on
+//! (`fades`), the labels' glyph and icon atlases packed as their bitmaps arrive (`glyph_atlas`), a tiled source's pages in a texture array and their Mercator page table (`pages`), the poles' images past them (`polar_caps`), the raster layers draped on
 //! the ground composed into a page a tile (`draping`), the parts each piece
 //! of lines is drawn in over the relief, drawn and read back (`parts`), the anchor of a layer
 //! drawn over the ground and its page tables over the relief and a draped raster (`overlay`), its lists and
@@ -14,16 +15,19 @@
 //! tile's features packed into the texels its shader reads (`shaders/layers/vectors/*.wgsl`, `FEATURE_TEXELS` per
 //! feature).
 //!
-//! Technique level: it describes, the backends of `isard-rhi` draw (today `isard-wgpu`'s `render::draw` and
-//! `isard-metal`'s `draw`, which walk the graph on their API). The frame function, uploads, generic passes and picking
+//! Technique level: it describes, the backends of `isard-rhi` draw, driven by one renderer of the walked nodes
+//! (`frame::nodes`; `isard-wgpu`'s `render::draw` still walks the graph itself). The frame function, uploads, generic passes and picking
 //! come here as they are ported: see `docs/contribute/target.md`.
 
+pub mod backdrop;
 pub mod collisions;
 pub mod compute;
 pub mod custom;
+pub mod depth_copy;
 pub mod draping;
 pub mod draw;
 pub mod edl;
+pub mod effects;
 pub mod encode;
 pub mod fades;
 pub mod feature_tables;
@@ -41,7 +45,9 @@ pub mod overlay;
 pub mod pages;
 pub mod picking;
 pub mod points;
+pub mod polar_caps;
 pub mod projections;
+pub mod shadows;
 pub mod splats;
 pub mod tiles;
 pub mod tiles3d;

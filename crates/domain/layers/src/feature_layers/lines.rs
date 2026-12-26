@@ -315,8 +315,6 @@ impl LineLayer {
 }
 
 impl isard_map::map::layer::Layer for LineLayer {
-    type Altitudes = crate::relief::kept::KeptAltitudes;
-
     fn update(&mut self, frame: &crate::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
         Self::prepare(self, frame);
 

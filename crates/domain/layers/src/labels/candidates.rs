@@ -3,7 +3,7 @@
 //! (longitude, latitude) and, along a line, with its direction and the line around it. Points labelled where they are
 //! (on the roof of a building under them, when asked), lines labelled every `symbol-spacing` at `MapLibre`'s places
 //! (`getAnchors`, the lines of one text joined first), polygons at the middle of their longest ring. Checked against
-//! the basemap workers' job it replaces (`tests/fixtures/label-candidates.json`, `tests/label_candidates.rs`).
+//! the workers' job it replaces (`tests/fixtures/label-candidates.json`, `tests/label_candidates.rs`).
 
 use crate::maplibre_style::color::{Color, parse_css_color};
 use crate::maplibre_style::expression::{Compiler, Context, Expression, Name, Properties};

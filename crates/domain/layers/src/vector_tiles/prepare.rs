@@ -1,6 +1,6 @@
 //! The task that prepares a vector tile for the engine, in one call: the tile read (`mvt`, from its tile of the
 //! source's deepest level past it), its features styled (`styles`), cut to the tile (`cut`) and made ready for the GPU
-//! (`mesh`). The basemap workers run it (`bindings/vector-tiles`), the native application on its threads: the frame's
+//! (`mesh`). The workers run it (`bindings/vector-tiles`), the native application on its threads: the frame's
 //! thread only uploads what comes out.
 
 use super::cut::{CutTile, cut_tile};

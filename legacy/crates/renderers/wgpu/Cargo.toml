@@ -15,12 +15,10 @@ crate-type = ["cdylib", "rlib"]
 # On every target. The exports' `#[wasm_bindgen]` annotations are inert off wasm32: the methods are plain Rust there
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
-isard-core = { path = "../../core" }
 # The page's clipping volume, viewshed and lines of sight read (`visibility`)
 isard-analysis = { path = "../../../../crates/domain/analysis" }
 # Its host: the clock, the tasks, the network, the decoded images
 isard-engine = { path = "../../engine" }
-isard-scene = { path = "../../scene" }
 # The GPU's memory and pipelines on wgpu: the device, the memory port, the pipelines' states
 isard-rhi = { path = "../../../../crates/systems/rhi", features = ["wgpu"] }
 isard-geodesy = { path = "../../../../crates/domain/geodesy" }
@@ -48,6 +46,8 @@ js-sys.workspace = true
 # The browser's WebGPU
 wgpu = { version = "=30.0.2", default-features = false, features = ["webgpu", "wgsl"] }
 wasm-bindgen-futures = "0.4"
+# The grid of a raster's file opened by the page, a future the tiles that wait share (`raster::page`)
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 web-sys = { version = "0.3.106", features = [
   "AbortController",
   "AbortSignal",
@@ -78,20 +78,10 @@ wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "met
 isard-layers = { path = "../../../../crates/domain/layers", features = ["draco", "sog", "laz", "brotli"] }
 
 [dev-dependencies]
-# The scenes both renderers' tests draw (`legacy/crates/renderers/scenes`)
-isard-test-scenes = { path = "../scenes" }
 # Every WGSL module validated as WebGPU takes it (`render/shaders.rs`'s tests): the version wgpu uses
 naga = { version = "=30.0.2", features = ["wgsl-in"] }
 # wgpu's capabilities of a device, as naga validates its modules
 wgpu-naga-bridge = "=30.0.2"
-# The native test's pictures, read and written as the visual tests' (`tests/native.rs`)
-png = "0.18"
-# The model's file the native test builds
-bytemuck = "1"
-# The model's file loaded on threads as the application loads it (`city::models::file`, `native::threads`), with its
-# animations
-isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine", features = ["animation", "draco"] }
-isard-system = { path = "../../../../crates/systems/system", features = ["native"] }
 
 [lints]
 workspace = true

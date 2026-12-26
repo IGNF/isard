@@ -1,28 +1,28 @@
 # The host contract (draft)
 
 What a renderer, or a host's own 3D engine, implements to draw isard's scene: the contract `isard-wgpu` and
-`isard-metal` already follow, written down, and what it lacks before another engine (a three.js application, say)
+the renderer on Metal already follow, written down, and what it lacks before another engine (a three.js application, say)
 can take it. A draft: its open questions are at the end ([#538](https://github.com/IGNF/isard/issues/538)).
 
 ## Why
 
 isard prepares a scene without a GPU: its layers' tiles loaded and selected, their meshes built, their styles and
-labels placed, the frame's passes ordered (`isard-engine`, `isard-scene`, `isard-core`). Drawing it is the backend's:
+labels placed, the frame's passes ordered (`isard-engine`, `isard-layers`, `isard-map`). Drawing it is the backend's:
 today wgpu (WebGPU, Vulkan, DirectX 12, Metal through wgpu) and Metal without wgpu. Both draw the
 same lists from the same WGSL, their pictures compared pixel for pixel (0.00 to 0.02 % apart on the native tests).
 
 Two levels for a host, both kept possible:
 
-1. **Data**: the core's computations alone (tiles' meshes, buildings' blocks, labels placed, the relief, the
+1. **Data**: the computations of `crates/domain` alone (tiles' meshes, buildings' blocks, labels placed, the relief, the
    projections), drawn by the host with its own materials. The loosest coupling; the host rewrites the look.
-2. **Draw lists**: the host implements this contract, as `isard-metal` does: isard's pictures, the host a thin layer.
+2. **Draw lists**: the host implements this contract, as the renderer on Metal does: isard's pictures, the host a thin layer.
 
 **Not the custom layers.** [`addCustomLayer` and `isard/three`](../layers/custom) are the other way round: a three.js
 scene (or raw WebGPU or WebGL) drawn inside isard's frame, at its place among the layers. This page is about isard's
 scene drawn by someone else's engine.
 
 **What can be tried today.** Nothing of this contract is exported to JavaScript yet, and neither level has a JS API:
-it is Rust (`isard-core`, `isard-scene`, `isard-engine`). To see the lists a host would get, without a GPU:
+it is Rust (`isard-map`, `isard-layers`, `isard-engine`). To see the lists a host would get, without a GPU:
 `cargo run --release -p isard-tools -- draws` (the scene's draw lists and the frame's walk) and `-- tiles` (the tiles
 a camera chooses); to see a second host drawing them, the native app on Metal
 (`cargo run --release -p isard-native -- --backend metal`).
@@ -94,13 +94,13 @@ Tiles' splats are the one list that needs compute today.
 The frame's passes in their order (`FRAME`), each with what it reads and writes (`Resource`) and which of the layers'
 passes it draws: the relief's ground depth, the sun's map, the scene's depth, the layers' off-frame targets, the
 viewsheds' and projectors' depths, the page's layers, the depth copied, the frame, the shadows, the lights, the labels
-above the shadows, the overlays, the features' ids, the effects, the picking pass. `isard-scene`'s walk turns the
+above the shadows, the overlays, the features' ids, the effects, the picking pass. The graphic engine's walk turns the
 scene into the nodes to draw (`Drawn`: a view, a target or the frame, its parts: lists in a pass); a part the scene
 does not describe yet stays the backend's at its place (`Resources::backend`).
 
 ### A frame, from the host's side
 
-1. The host's ports answer (`isard_engine::host`: the clock, the tasks, the network, the decoded images).
+1. The host's ports answer (`isard_system::platform`: the clock, the tasks; `isard_layers::xyz::host`: the network, the decoded images).
 2. The map prepares (`isard_engine::map::Map::prepare_slots`): the camera, the rasters' tiles, each layer's lists,
    within the GPU's and the CPU cache's budgets (`keep_to_budgets`).
 3. The backend runs the dispatches, walks the graph (`isard_graphic_engine::renderer::frame::walk`) and encodes each node.

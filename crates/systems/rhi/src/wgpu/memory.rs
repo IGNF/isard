@@ -109,7 +109,7 @@ pub const fn target_format(format: TargetFormat) -> wgpu::TextureFormat {
     }
 }
 
-/// The objects behind the handles, by number (the core's slots: a number given back is not given again before
+/// The objects behind the handles, by number (`memory::Slots`: a number given back is not given again before
 /// `release`)
 #[derive(Default)]
 pub struct Objects {
@@ -224,6 +224,9 @@ pub struct Memory {
     groups: RefCell<[Kept; 3]>,
     /// The mipmaps' pipeline (`Gpu::image`, `make_mips`), made with the first image mipmapped
     mips: std::cell::OnceCell<Mips>,
+    /// The textures, and their layer, given their first level since the last frame: their mipmaps still to compute
+    /// (`encode_mips`)
+    unmipped: RefCell<Vec<(wgpu::Texture, u32)>>,
     /// The reads asked (`Gpu::read`), on their way back (`encode_reads`, `map_reads`)
     reads: RefCell<Slots<Reading>>,
 }
@@ -260,6 +263,16 @@ impl Memory {
             .generate(&self.device, encoder, (&texture, layers));
     }
 
+    /// Computes the mipmaps of the images given since the last frame (`Gpu::image`, `copy_image`) into `encoder`,
+    /// before anything it draws reads them: one submission a frame, however many tiles arrived
+    pub fn encode_mips(&self, encoder: &mut wgpu::CommandEncoder) {
+        for (texture, layer) in self.unmipped.borrow_mut().drain(..) {
+            self.mips
+                .get_or_init(|| Mips::new(&self.device))
+                .generate(&self.device, encoder, (&texture, &[layer]));
+        }
+    }
+
     /// The memory of `device`, written through `queue`
     #[must_use]
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
@@ -270,6 +283,7 @@ impl Memory {
             released: Released::default(),
             groups: RefCell::default(),
             mips: std::cell::OnceCell::new(),
+            unmipped: RefCell::default(),
             reads: RefCell::default(),
         }
     }
@@ -366,6 +380,14 @@ impl Memory {
     /// A texture the engine made, kept by handle (its view, as the groups bind it)
     pub fn keep_view(&self, view: wgpu::TextureView) -> Image {
         let Handle(id) = self.objects.borrow_mut().images.insert((None, view));
+
+        Image::new(id, self.released.clone())
+    }
+
+    /// An image of the backend's own format kept by handle: drawn into by a pass, bound by a group
+    pub(super) fn keep_image(&self, texture: wgpu::Texture) -> Image {
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));
 
         Image::new(id, self.released.clone())
     }
@@ -664,7 +686,7 @@ impl Gpu for Memory {
             return Err(format!("{count} images of {width} × {height}, past the GPU's"));
         }
 
-        // Colors filtered, and drawn into by the mask (`raster::mask`) and the host's image copies (a render
+        // Colors filtered, and drawn into by the mask (`renderer::pages::slots`) and the host's image copies (a render
         // attachment, as the browser's copies ask); altitudes read with `textureLoad` (R32Float cannot be filtered
         // everywhere); a glyph's distances filtered
         let format = texture_format(array_format);
@@ -787,13 +809,7 @@ impl Gpu for Memory {
             size,
         );
         if mipmapped {
-            let mips = self.mips.get_or_init(|| Mips::new(&self.device));
-            let mut encoder = self
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("mips") });
-
-            mips.generate(&self.device, &mut encoder, (&texture, &[0]));
-            self.queue.submit([encoder.finish()]);
+            self.unmipped.borrow_mut().push((texture.clone(), 0));
         }
 
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -912,13 +928,7 @@ impl Gpu for Memory {
             copy_image(&self.queue, image, size, texture, (layer, (0, 0)));
             // A picture's mipmaps (`picture`), each level from the one above it
             if texture.mip_level_count() > 1 {
-                let mips = self.mips.get_or_init(|| Mips::new(&self.device));
-                let mut encoder = self
-                    .device
-                    .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("mips") });
-
-                mips.generate(&self.device, &mut encoder, (texture, &[layer]));
-                self.queue.submit([encoder.finish()]);
+                self.unmipped.borrow_mut().push((texture.clone(), layer));
             }
         }
 
@@ -1023,7 +1033,7 @@ const fn block_format(format: BlockFormat) -> wgpu::TextureFormat {
     }
 }
 
-/// wgpu's format of an array's texels (`ArrayFormat`, the core's: the page's names and checks are its)
+/// wgpu's format of an array's texels (`memory::ArrayFormat`: the page's names and checks are its)
 #[must_use]
 pub const fn texture_format(format: ArrayFormat) -> wgpu::TextureFormat {
     match format {

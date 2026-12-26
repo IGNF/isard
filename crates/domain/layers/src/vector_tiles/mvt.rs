@@ -146,6 +146,24 @@ pub struct TileLayer {
 }
 
 impl TileLayer {
+    /// The bytes its columns take of the memory, for a cache weighed in bytes (`source_tiles`)
+    #[must_use]
+    pub fn heap_bytes(&self) -> usize {
+        self.name.len()
+            + self.geometry_types.len()
+            + size_of_val(&self.ids[..])
+            + size_of_val(&self.points[..])
+            + size_of_val(&self.point_list_start[..])
+            + size_of_val(&self.feature_list_start[..])
+            + size_of_val(&self.tags[..])
+            + size_of_val(&self.feature_tag_start[..])
+            + self.text.len()
+            + size_of_val(&self.key_text[..])
+            + self.value_types.len()
+            + size_of_val(&self.value_numbers[..])
+            + size_of_val(&self.value_text[..])
+    }
+
     /// A layer without name or feature, of the specification's default extent, before it is read
     fn empty() -> Self {
         Self {
@@ -250,36 +268,6 @@ impl TileLayer {
     #[must_use]
     pub fn feature_tag_start(&self) -> &[u32] {
         &self.feature_tag_start
-    }
-
-    /// The keys' and the string values' text
-    #[must_use]
-    pub fn text(&self) -> &str {
-        &self.text
-    }
-
-    /// Per key, its range of `text`, in ascending order
-    #[must_use]
-    pub fn key_text(&self) -> &[[u32; 2]] {
-        &self.key_text
-    }
-
-    /// Per value, what it is
-    #[must_use]
-    pub fn value_types(&self) -> &[ValueType] {
-        &self.value_types
-    }
-
-    /// Per value, its number (a boolean's 0 or 1, a string's 0)
-    #[must_use]
-    pub fn value_numbers(&self) -> &[f64] {
-        &self.value_numbers
-    }
-
-    /// Per value, a string's range of `text` (an empty one for a number or a boolean), in ascending order
-    #[must_use]
-    pub fn value_text(&self) -> &[[u32; 2]] {
-        &self.value_text
     }
 }
 

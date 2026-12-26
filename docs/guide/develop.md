@@ -10,16 +10,13 @@ Rust, `biome.json` (format and lint) and `tsconfig.base.json` for TypeScript.
 crates/domain/geodesy/                 the domain computations: the bodies' ellipsoids (WGS 84, Moon, Mars), ECEF and east-north-up, the
                                 French geoid, the built-in projections with their convergence and scale factor, attitudes to true
                                 north; run by the engine and by the command line
-legacy/crates/core/             the base (camera and its flat views, tile selection, draw list, polygons, styles) and the trades'
-                                folders (cartography, city, networks, analysis, imagery); the vector tiles module of the basemap
-                                workers (its `module` feature)
-legacy/crates/scene/            the scene without a GPU: each layer's state and draw lists (a folder per trade), the frame's graph
+crates/domain/layers/           the data the map displays, a folder per kind (raster and vector tiles, labels, relief, city, lidar,
+                                fields, imagery…), without a GPU
+bindings/                       the WebAssembly modules loaded apart from the engine, one crate each
 legacy/crates/engine/           the map without a GPU: its camera's moves, its layers and their loading within budgets, its host
                                 behind ports (a browser's, a native app's)
 legacy/crates/renderers/wgpu/   the engine exported to JavaScript, on wgpu: the ground, the layers' page API (render/), picking,
                                 the passes; built for the web through WebGPU, and natively
-legacy/crates/renderers/metal/  the second renderer: the scene's lists on Metal without wgpu, compared with wgpu's pictures
-legacy/crates/renderers/scenes/ the scenes both renderers' tests draw, written once: their data and how two pictures compare
 apps/tools/                     the native command line `isard`: data prepared before the map (GeoJSON and GeoTIFF reprojected,
                                 heights, panorama attitudes), the projections checked against PROJ; each crate played on its own
                                 (a file inspected, the tiles a camera chooses, a layer's draw list)
@@ -54,7 +51,7 @@ packages/typescript/src/
                 in columns and GeoArrow, the formats: Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, XML, zip, SQLite; a WFS followed
   networks/     the network layers
   relief/       the relief's tiles (terrain.ts), several reliefs composed, DTED, ground shaders
-  weather/      a model's GRIB2 and NetCDF files read into grids (the grid module, loaded by the basemap workers),
+  weather/      a model's GRIB2 and NetCDF files read into grids (the grid module, loaded by the workers),
                 the flow layers
   lidar/        point clouds (COPC, EPT, Potree, VPC), splats
   city/         extrusions and roofs, 3D Tiles, models (glTF, COLLADA, IFC), trees (where they grow: woods.ts; what
@@ -70,31 +67,32 @@ packages/typescript/src/
   defense/      military symbols, tactical graphics (isard/military)
   analysis/     lines of sight, viewsheds, the clipping volume
   map/          GeoMap's parts: the layers' order, overlays and controls, frame loop, hover picking, engines,
-                the basemap workers' pool, the canvas, credits, the description of a map, effects, immersive sessions. The page's `MapModel`
+                the canvas, credits, the description of a map, effects, immersive sessions. The page's `MapModel`
                 (bindings/map) keeps the layers' order, the clock and the sun across its engines; `clock.ts` is only
                 the frame glue over it; `description-state.ts` brings the map to another description (`setSpec`)
   layers/       the layers' base (layers.ts), custom and shader layers
-  style/        MapLibre's style expressions the page and the workers' jobs evaluate (vectorstyle.ts; those of
+  style/        MapLibre's style expressions the page evaluates (vectorstyle.ts; those of
                 vectors() in Rust, isard-layers::maplibre_style), the feature layers' style floats
-  decoding/     the 3D Tiles decoding workers: their pool (the tile loader), their protocol, the Draco and KTX2 modules' loading; basemap/:
-                what the basemap workers' jobs share (their messages, protocol.ts; their state, the geometry)
+  decoding/     the workers: the tasks' protocol (tasks.ts), the page's pool (task-pool.ts), what a worker does with a task
+                (task-runner.ts), the modules' loading (task-modules.ts)
   ui/           markers, popups, panels, controls, their CSS, the mouse, touch and keys
   util/         geodesy on the page (geo.ts), colors, math, requests (the page's headers: requests.ts; those that
                 fail: fetch.ts), glTF binaries, GeoJSON's types, guards of outside data, byte reading, the sun,
                 animations, an LRU
   bind/         what the framework bindings share, free of any framework: a layer's changes, their order
   react/        isard/react: the components and hooks
-  workers/      the two workers' entry points (bundled on their own); their jobs in each trade's worker/ folder
+  workers/      the worker's entry point and the page's without workers (each bundled on its own); the tasks in each
+                trade's worker/ folder
   wasm/         the engines' bindings (generated by the build)
 packages/typescript/test/ the same folders, a test per module mostly; shared/: the fakes of the engine and the DOM,
                 the map's harness, the writers of test files (MVT, PMTiles) and the fixtures
 packages/typescript/vite.js the Vite plugin (isard/vite)
 ```
 
-`crates/domain/geodesy`, `legacy/crates/core`, `legacy/crates/scene` and `crates/domain/analysis` have no GPU and no I/O: tested natively (the raster cache,
+`crates/domain/geodesy`, `crates/domain/layers` and `crates/domain/analysis` have no GPU and no I/O: tested natively (the raster cache,
 the 3D Tiles state, the styles, the labels' placement are there); `legacy/crates/engine` has no GPU (its host behind ports, a
-browser's or a native app's); `legacy/crates/renderers/wgpu` is built for WebAssembly and natively, `legacy/crates/renderers/metal`
-natively on Apple's systems. The package's pure
+browser's or a native app's); `legacy/crates/renderers/wgpu` is built for WebAssembly and natively; `isard-rhi`'s
+Metal backend natively on Apple's systems. The package's pure
 modules (MVT, style expressions, colors, glyphs) are tested by `bun test`.
 
 ## Commands
@@ -135,8 +133,8 @@ cargo run -q -p isard-tools -- inspect examples/wind/gfs-wind-10m.grib2       # 
 cargo run -q -p isard-tools -- inspect crates/domain/layers/data/tiles3d/lille_L11_00.b3dm  # isard-layers: the tile decoded
 cargo run -q -p isard-tools -- inspect crates/domain/layers/data/lidar/paris_header.bin \
   --page crates/domain/layers/data/lidar/paris_page.bin --chunk crates/domain/layers/data/lidar/paris_4-4-10-1.laz  # isard-layers: COPC
-cargo run -q -p isard-tools -- tiles --zoom 15 --pitch 60     # isard-core: the tiles the camera chooses
-cargo run -q -p isard-tools -- draws                          # isard-scene: the draw lists, the frame's passes
+cargo run -q -p isard-tools -- tiles --zoom 15 --pitch 60     # isard-map: the tiles the camera chooses
+cargo run -q -p isard-tools -- draws                          # isard-layers: the draw lists, the frame's passes
 ```
 
 ## A layer from end to end
@@ -151,8 +149,8 @@ A layer crosses four parts, the same way each time; `addCircles` as an example:
    their TypeScript types (`packages/typescript/src/wasm/isard_webgpu.d.ts`).
 3. **The engine**: the layer itself, its state and draw list without a GPU (`CircleLayer` in
    `crates/domain/layers/src/feature_layers/circles.rs`, re-exported by `render/layers/features/circles.rs`), drawn each frame among the
-   others (`engine/frame.rs`) by wgpu or Metal, its WGSL in the core, one source for every renderer (`crates/technique/graphic-engine/src/shaders/layers/features/circles.wgsl`). What does not need the GPU (geometry,
-   tile selection, label placement) lives in `legacy/crates/core`, the domain computations (projections, the geoid, the
+   others (`engine/frame.rs`) by wgpu or Metal, its WGSL in the graphic engine, one source for every renderer (`crates/technique/graphic-engine/src/shaders/layers/features/circles.wgsl`). What does not need the GPU (geometry,
+   tile selection, label placement) lives in `crates/domain/layers`, the domain computations (projections, the geoid, the
    convergence) in `crates/domain/geodesy`, tested natively (`cargo test`).
 4. **The example and the docs**: the example in its four versions, its page in `docs/` and its entry in
    `docs/examples/catalog.ts` (below), the method in `docs/api.md`.

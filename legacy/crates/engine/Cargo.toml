@@ -10,7 +10,6 @@ repository.workspace = true
 description = "isard's engine without a GPU: what both renderers drive, a raster source's host (its requests, its images)"
 
 [dependencies]
-isard-core = { path = "../core" }
 # The clipping volume, the viewsheds and the lines of sight (`visibility`)
 isard-analysis = { path = "../../../crates/domain/analysis" }
 # The geometry made ready for the GPU (`scene`) and the vector tiles' mesh and buildings (`isard-layers`)
@@ -21,8 +20,6 @@ isard-layers = { path = "../../../crates/domain/layers", features = ["tiles3d", 
 # The source tiles of a tile of another grid fetched together (`raster::fetch`)
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 isard-data = { path = "../../../crates/technique/data" }
-# The scene's layers, their state without a GPU
-isard-scene = { path = "../scene" }
 isard-geodesy = { path = "../../../crates/domain/geodesy" }
 # The camera and its view (`isard_map::camera`)
 isard-map = { path = "../../../crates/domain/map" }
@@ -61,21 +58,10 @@ workspace = true
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # The images decoded on isard's threads (`isard_system::native::images`, the `ImageDecode` port)
 isard-system = { path = "../../../crates/systems/system", features = ["native"] }
-isard-layers = { path = "../../../crates/domain/layers", features = ["draco", "sog"] }
-# A tile's KTX2 images transcoded here (`isard_graphic_engine::renderer::images::ktx2`, `content::tile_image`)
+isard-layers = { path = "../../../crates/domain/layers", features = ["draco", "sog", "native"] }
+# A tile's KTX2 images transcoded here (`isard_graphic_engine::renderer::images::ktx2`, `host::native::decode_images`)
 isard-graphic-engine = { path = "../../../crates/technique/graphic-engine", features = ["ktx2"] }
 
-
 [dev-dependencies]
-# The recorded views of the vector tiles' traversal (tests/fixtures/vector-tiles-in-view.json)
-serde_json = "1"
-# The vector tiles' traversal (benches/vector_tiles.rs)
-criterion.workspace = true
-# The recorded orthophoto tiles decoded as the native application decodes them (`raster::blank`'s tests)
-image = { version = "0.25", default-features = false, features = ["jpeg"] }
 # The memory without a GPU a raster source's tests make its pool in
 isard-rhi = { path = "../../../crates/systems/rhi", features = ["testing"] }
-
-[[bench]]
-name = "vector_tiles"
-harness = false

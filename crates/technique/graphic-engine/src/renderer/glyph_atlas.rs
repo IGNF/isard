@@ -40,6 +40,19 @@ impl Atlases {
         self
     }
 
+    /// Glyph bitmaps for the labels, packed into the glyph atlas (written to the GPU's memory by the next `upload`):
+    /// `glyphs` gives for each its font's number in `fonts`, its code point, its bitmap's width and height (its buffer
+    /// included), `bitmaps` them one after the other. A glyph of a font and code point added before keeps its place. The
+    /// place of each (x, y of its texels' top left corner, `y` counting the rows of the pages before its own), -1, -1
+    /// for a glyph without ink or past the atlas's last page
+    pub fn add_glyphs(&mut self, fonts: &[String], glyphs: &[u32], bitmaps: &[u8]) -> Vec<i32> {
+        self.glyphs
+            .add_list(fonts, glyphs, bitmaps)
+            .into_iter()
+            .flat_map(|(_, place)| place.map_or([-1, -1], |(x, y)| [x as i32, y as i32]))
+            .collect()
+    }
+
     /// Writes what changed since the last upload into `gpu`'s memory
     ///
     /// # Errors

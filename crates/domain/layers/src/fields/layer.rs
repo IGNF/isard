@@ -248,8 +248,6 @@ impl FlowLayer {
 }
 
 impl isard_map::map::layer::Layer for FlowLayer {
-    type Altitudes = crate::relief::kept::KeptAltitudes;
-
     // Its trails listed; its particles move when its application steps it (`Flow::step`)
     fn update(&mut self, frame: &crate::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
         self.trails.prepare(frame);

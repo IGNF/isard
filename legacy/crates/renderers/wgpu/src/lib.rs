@@ -1,11 +1,10 @@
 //! isard's engine on `wgpu`: in WebAssembly through WebGPU; natively through Vulkan, Metal or DirectX 12. The CPU
-//! crates shared (`isard-core`: the camera, the tiles, the meshes). What it asks of its host (the clock, the requests,
-//! the decoded images) goes through `host`: the browser's in WebAssembly, the native one elsewhere (headless frames
-//! read back, `host::native::Headless`).
+//! crates shared (`isard-map`: the camera, the tiles). What it asks of its host (the clock, the requests,
+//! the decoded images) goes through `isard_layers::xyz::host` and `isard_system::platform`: the browser's in WebAssembly, the native one
+//! elsewhere (`host`).
 
 pub(crate) mod engine;
-/// The engine's host (`isard_engine::host`): its clock, tasks, network and images
-pub use isard_engine::host;
+pub mod host;
 #[cfg(target_arch = "wasm32")]
 mod js;
 mod layer;
@@ -25,3 +24,5 @@ pub use isard_layers::lidar::{
     pick::PointCloudPoint,
     style::{CLASSIFICATIONS, ClassStyle, ELEVATION_RAMP, Edl, PointCloudStyle, PointColor, PointStyle, SizeMode},
 };
+/// What the engine holds a layer of its map as (`Engine::vector_tiles`' layers)
+pub use layer::Layer;

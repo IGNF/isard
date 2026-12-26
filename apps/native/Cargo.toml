@@ -15,7 +15,7 @@ path = "src/main.rs"
 
 # A desktop application: nothing of it is built for the browser (the workspace's wasm32 checks build an empty main)
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-# The map's vector tiles (`VectorTileMap`), on every backend
+# The map (its layers, its frame's steps), on every backend
 isard-engine = { path = "../../legacy/crates/engine" }
 # The meshes made ready on the threads, uploaded as bytes
 bytemuck = "1"
@@ -24,7 +24,6 @@ cpu-time = "1"
 glam.workspace = true
 # Web Mercator for the profile's moves and the views (`isard_geodesy::crs`)
 isard-geodesy = { path = "../../crates/domain/geodesy" }
-isard-core = { path = "../../legacy/crates/core" }
 # The relief round the projectors (`visibility::viewshed::relief_tiles`)
 isard-analysis = { path = "../../crates/domain/analysis" }
 # The vector tiles read: the buildings and the place labels; the 3D Tiles' contents decoded on its threads, their
@@ -52,19 +51,25 @@ isard-system = { path = "../../crates/systems/system", features = ["native"] }
 # application (sctk-adwaita: a font parser no longer maintained, RUSTSEC-2026-0192), the compositor's own on Linux
 winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
 
-# On Metal without wgpu (`--backend metal`): the engine without a GPU, the Metal renderer, the scene's graph, the
+# On Metal without wgpu (`--backend metal`): the scene's graph, the
 # window's CAMetalLayer
 [target.'cfg(target_vendor = "apple")'.dependencies]
-isard-metal = { path = "../../legacy/crates/renderers/metal" }
-isard-scene = { path = "../../legacy/crates/scene" }
 objc2 = "0.6.5"
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
 objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLPixelFormat"] }
 objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "objc2-core-foundation", "objc2-metal"] }
 
 [dev-dependencies]
-# The scenes the engine's native pictures are drawn round, and how they are compared (`legacy/crates/renderers/scenes`)
-isard-test-scenes = { path = "../../legacy/crates/renderers/scenes" }
+# The KTX2 images the 3D Tiles' picture transcodes (`renderer::images::ktx2`)
+isard-graphic-engine = { path = "../../crates/technique/graphic-engine", features = ["ktx2"] }
+# The memory without a GPU the feature layers' lists are made into (`tests/feature_draws.rs`)
+isard-rhi = { path = "../../crates/systems/rhi", features = ["testing"] }
+# The point cloud's root compressed (`copc_file`), as a COPC file holds it
+laz = { version = "0.14", default-features = false }
+# An adapter for the renderer alone, without the engine (`tests/polar_caps.rs`)
+wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }
+# The pictures, read and written as the visual tests'
+png = "0.18"
 
 [lints]
 workspace = true

@@ -4,7 +4,7 @@
 //! one's tiles (`held`, the hysteresis) are left out: their tiles follow the view before, not the measure alone.
 //!
 //! The files were recorded from the former selection, deleted in slice 27.0: they are now frozen references. The
-//! streaming traversal that replaced it is tested against them in `legacy/crates/engine/src/vector_tiles.rs`.
+//! streaming traversal that replaced it is tested against them in `crates/domain/layers/src/vector_tiles/loading.rs`.
 
 use isard_map::camera::Camera;
 use isard_map::camera::tiles::{GLOBE_MIN_Z, ReliefTops, TileId, TileMeasure};

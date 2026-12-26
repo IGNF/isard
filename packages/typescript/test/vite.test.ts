@@ -17,5 +17,5 @@ test('the Vite plugin copies every module the package loads', () => {
 
   expect(loaded.size).toBeGreaterThan(8);
   expect([...loaded].filter((module) => !copied.has(module))).toEqual([]);
-  expect(copied.has('decoder.worker.js') && copied.has('basemap.worker.js')).toBe(true);
+  expect(copied.has('decoder.worker.js')).toBe(true);
 });

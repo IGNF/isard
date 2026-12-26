@@ -1,7 +1,7 @@
 //! How high the prisms over a square of the ground reach (`prism_heights`): from below its lowest ground to above its
 //! highest, the tiles' mesh between its points allowed for. Once the height of the shadow volumes the fills were drawn
 //! as over the relief; the fills are now drawn into the ground's pages (`renderer::draping`), and only the vector
-//! tiles' range in view still reads it (`isard_scene::cartography::vectors`).
+//! tiles' range in view still reads it (`isard_layers::vector_tiles::drawn`).
 
 use crate::scene::shapes;
 

@@ -2,15 +2,15 @@
 //! (`tests/fixtures/ground-draws.json`, recorded on the scene's ground before slice 14.3, recorded again when slice
 //! 15.1 composed a group's layers into pages, its `about` saying what changed): the relief's ground alone over the
 //! tiles given, groups of raster sources over the relief or flat, the relief round a viewshed's observers
-//! (`xyz::ground::draw_around`); the same draws, instances, uniforms, lists, compositions and runs. Here because the
+//! (`isard_map::ground::tiles::draw_around`); the same draws, instances, uniforms, lists, compositions and runs. Here because the
 //! views and the observers' tiles are the map's, the ground the graphic engine's. `ISARD_UPDATE=1` records it again.
 
 use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::renderer::ground::{Clock, Ground, GroundSource, Look};
 use isard_graphic_engine::renderer::pages::{Pool, Sample, Tile};
-use isard_layers::xyz::ground::{draw_around, ground_view};
 use isard_map::camera::Camera;
 use isard_map::camera::tiles::TileId;
+use isard_map::ground::tiles::{draw_around, ground_view};
 use isard_rhi::memory::{ArrayFormat, Numbers, Object};
 use serde_json::{Value as Json, json};
 

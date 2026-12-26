@@ -1,22 +1,21 @@
-//! Effects over the frame (`GeoMap.addEffect`) on wgpu: the scene's (`isard_scene::effects`: the page's WGSL, their
-//! order, their numbers, their uniforms), each a pipeline of its module (`Shader::Effect`, its step
-//! `isard_core::draw::effect::STEP`), compiled before it is drawn. With one at least, the frame is drawn (or resolved)
-//! into a texture of its own; each effect reads the last one's image (the frame's, for the first) and, if it asks, the
-//! scene's depth (the relief and the solid layers, as the shadows and the labels read it), and draws the next, the last
-//! into the canvas.
+//! Effects over the frame (`GeoMap.addEffect`) on wgpu: the renderer's (`isard_graphic_engine::renderer::effects`: the
+//! page's WGSL, their order, their numbers, their uniforms), each a pipeline of its module (`Shader::Effect`, its step
+//! `effects::STEP`), compiled before it is drawn. With one at least, the frame is drawn (or resolved) into a texture of
+//! its own; each effect reads the last one's image (the frame's, for the first) and, if it asks, the scene's depth (the
+//! relief and the solid layers, as the shadows and the labels read it), and draws the next, the last into the canvas.
 //!
 //! An effect defines `fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32>`, the color of the device pixel `p`
-//! (`uv` from 0 to 1 over the canvas), with `effects.wgsl`'s helpers before it (`isard_graphic_engine::shaders`) (`color_at`, `color`, `depth_at`,
-//! `position_at`, `layer_at`, `feature_at`, `fx.values`). One that asks for the features' ids has the picking pass
-//! drawn over the whole canvas each frame (`engine::pick`), each pixel's layer and feature read from it. One is drawn once its WGSL compiled; one that does not is reported in the console and
-//! left out.
+//! (`uv` from 0 to 1 over the canvas), with `effects.wgsl`'s helpers before it (`isard_graphic_engine::shaders`)
+//! (`color_at`, `color`, `depth_at`, `position_at`, `layer_at`, `feature_at`, `fx.values`). One that asks for the
+//! features' ids has the picking pass drawn over the whole canvas each frame (`engine::pick`), each pixel's layer and
+//! feature read from it. One is drawn once its WGSL compiled; one that does not is reported in the console and left
+//! out.
 
 use crate::render::shaders;
-use isard_core::draw::{effect::EffectDraw, effect::LAYERS, effect::STEP};
+use isard_graphic_engine::renderer::effects::{self, EffectDraw, EffectFrame, LAYERS, STEP};
 use isard_graphic_engine::shaders::Shader;
 use isard_rhi::memory::Image;
 use isard_rhi::wgpu::memory::Memory;
-use isard_scene::effects;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -35,7 +34,7 @@ struct Targets {
     ids: Option<(wgpu::TextureView, wgpu::TextureView, Image)>,
 }
 
-/// The effects of a map: the scene's, their pipelines, the images they pass between them
+/// The effects of a map: the renderer's, their pipelines, the images they pass between them
 pub struct Effects {
     scene: effects::Effects,
     pipelines: Vec<EffectPipeline>,
@@ -177,9 +176,9 @@ impl Effects {
         // Popped now, its answer awaited: the scopes are a stack, another pushed before the task ran would be on top
         let popped = errors.pop();
 
-        crate::host::spawn(async move {
+        isard_system::platform::spawn(async move {
             if let Some(error) = popped.await {
-                crate::host::error(&format!("isard: an effect does not compile: {error}"));
+                isard_system::platform::error(&format!("isard: an effect does not compile: {error}"));
             } else {
                 done.set(true);
                 redraw();
@@ -366,7 +365,17 @@ impl Effects {
                 .map(|(.., image)| image.object()),
         );
 
-        self.scene.prepare(memory, view, (size, time, pixel_ratio), read);
+        self.scene.prepare(
+            memory,
+            &EffectFrame {
+                inverse: &view.inverse,
+                vertical: view.vertical,
+                size,
+                time,
+                pixel_ratio,
+            },
+            read,
+        );
 
         let Some(targets) = &self.targets else {
             return;

@@ -3,7 +3,7 @@
 pub use crate::engine::{FramePass, PassTimes};
 use crate::render::Shared;
 use crate::render::draw::{self, Encoder};
-use crate::render::layers::raster::{RasterPass, RasterSource};
+use crate::render::layers::raster::{RasterLayer, RasterPass};
 use crate::render::shared::grid::Grid;
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Resources};
 use isard_graphic_engine::renderer::encode::StencilUse;
@@ -47,7 +47,7 @@ pub struct Frame<'a> {
     /// The sun's view (its shadow map's), with a sun or a night (`setSun`): what casts a shadow seen
     pub sun: Option<&'a View>,
     /// The relief: its elevation source and vertical exaggeration; None on flat ground
-    pub relief: Option<(&'a RasterSource, f32)>,
+    pub relief: Option<(&'a RasterLayer, f32)>,
     /// What the layers over the ground share
     pub shared: &'a Shared,
     /// The glyph and icon atlases of the symbol layers and patterns
@@ -58,10 +58,11 @@ pub struct Frame<'a> {
     pub number: u64,
     /// The camera moved during the last frames
     pub moving: bool,
-    /// The destination of a camera flight, while the camera flies there (`preload`): the 3D Tiles load its tiles in
-    /// advance, those of the views on the way only to cover (the rasters skip those levels with
-    /// `Loading::skip_levels_in_flight` only)
-    pub flight: Option<&'a View>,
+    /// The destination of a camera flight with its generation (`Navigation::preload_view`): the 3D Tiles load its
+    /// tiles in advance while the camera flies there, those of the views on the way only to cover
+    pub flight: Option<(u64, &'a View)>,
+    /// The highest ground of the relief under each tile (`Navigation::relief_tops`)
+    pub relief_tops: &'a isard_map::camera::tiles::ReliefTops,
     /// How tiles load and show
     pub loading: Loading,
     /// What the layers' tiles hold on the GPU, and their budget (`isard_map::map::update::keep_to_budget`)
@@ -100,13 +101,14 @@ impl Frame<'_> {
             loading: self.loading,
             memory: self.memory,
             uploads_until: self.uploads_until,
+            relief_tops: self.relief_tops,
         }
     }
 
-    /// The frame as the scene's layers prepare it (`isard_scene::Frame`): no GPU object but the memory's port
+    /// The frame as the scene's layers prepare it (`isard_layers::Frame`): no GPU object but the memory's port
     #[must_use]
-    pub fn scene(&self) -> isard_scene::Frame<'_> {
-        isard_scene::Frame {
+    pub fn scene(&self) -> isard_layers::Frame<'_> {
+        isard_layers::Frame {
             gpu: &self.shared.memory,
             camera: isard_map::camera::visible::layer_camera(self.camera, self.view),
             view: self.view,
@@ -119,7 +121,7 @@ impl Frame<'_> {
             night: self.night,
             canvas: self.canvas,
             effect_ids: self.effect_ids,
-            now: crate::host::now(),
+            now: isard_system::platform::now(),
             float_targets: self.shared.float_targets,
             images: isard_graphic_engine::renderer::frame::FrameImages {
                 icons: self.atlases.icons.bound(),
@@ -156,8 +158,8 @@ pub struct Encode<'a> {
 /// buffers (every layer's before the pass), `encode` records its draws into the frame's pass, in the layers' order. A
 /// layer whose `prepare` makes a draw list (`draws`) encodes nothing itself: the backend encodes its list in each pass
 /// it takes part in (`render::draw::encode`, the defaults of `encode`, `encode_depth`, `encode_lights`, `encode_pick`)
-pub trait Layer: Any + MapLayer<Altitudes = isard_layers::relief::kept::KeptAltitudes> {
-    /// Its draw list of the frame and its resources as the core describes them, when it draws from them alone (none of
+pub trait Layer: Any + MapLayer {
+    /// Its draw list of the frame and its resources as the graphic engine describes them, when it draws from them alone (none of
     /// its hooks its own): the scene's list the frame graph walks (`isard_graphic_engine::renderer::frame::walk`), as any backend draws
     /// it; None: the backend's part, a placeholder in its place (`Engine::placeholders`)
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {

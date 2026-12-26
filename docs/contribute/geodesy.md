@@ -48,7 +48,7 @@ and compares, with the files and with isard:
 - `tests/fixtures/geoid.json`: points in each grid's territory with PROJ's geoid height there. isard must stay within
   the grid's `within` (the error of the nodes it keeps, in the manifest) and a centimetre.
 
-The same files are read by `cargo test` (the crate's acceptance tests, `crates/domain/geodesy/tests/proj.rs`, and the core's
+The same files are read by `cargo test` (the crate's acceptance tests, `crates/domain/geodesy/tests/proj.rs`, and the camera's
 flat views, `crates/domain/map/tests/proj.rs`) and by `bun test` (the SDK's CRSs and `gridNorth`): the checks of every pull
 request fail when a number moves past its tolerance.
 
@@ -99,4 +99,4 @@ no step anywhere.
 - No slower than before: every reprojected point goes through `forward` or `inverse`. On WebAssembly, libm's `hypot`
   (and so `f64::asinh`) costs some ten sines and `f64::sin_cos` two reductions of the angle: the projections take
   `hypot`, `asinh` and `sin_cos` of `projection/ellipsoid.rs` instead, a series by Clenshaw's recurrence. Measured by
-  `cargo bench -p isard-core --bench core` (`grid::`) and `bun run perf features --crs=2154` against `main`.
+  `cargo bench -p isard-layers --bench reprojection` and `bun run perf features --crs=2154` against `main`.

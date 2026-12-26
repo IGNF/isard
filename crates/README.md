@@ -22,7 +22,7 @@ architecture in the same repository:
 
   A level depends only on its own and on those below it, domain → technique → systems (`bun run lint`). Each notion
   arrives in its level's folder as it is ported.
-- **[`legacy/crates/`](../legacy/crates/README.md)**: the former base (`core`, `scene`, `engine`, `renderers/*`),
+- **[`legacy/crates/`](../legacy/crates/README.md)**: what is left of the former base (`engine`, `renderers/wgpu`),
   which the npm package and the native app still build on. Frozen: fixes
   only. Its rules are those of [where the domain code lives](../docs/contribute/domain.md).
 
@@ -46,14 +46,14 @@ then, a fix goes to today's place, and a new feature follows [the transition rul
 | change a projection, the geoid, the convergence | `crates/domain/geodesy/src/projection/`, `crates/domain/geodesy/src/geoid.rs`, checked against PROJ (`cargo run -p isard-tools -- proj-check`) | the same: `isard-geodesy` is already the target |
 | add a remote service (geocoding, routing, altitudes, a catalog) or another provider | `crates/domain/services/src/` (a trait per service, `geoplateforme.rs` its default implementation), checked on recorded answers (`tests/fixtures/services.json`); the SDK's function declared in `bindings/services/src/services.rs` | the same: `isard-services` is the target |
 | add a raster format | its bytes read in `crates/technique/graphic-engine/src/formats/` (as `tiff.rs`, `nitf.rs`), its grid and tiles in `crates/domain/layers/src/xyz/` (as `cog.rs`, `nitf.rs`), a tile of another grid planned by `xyz/reprojection.rs`; in `packages/typescript/src/cartography/` only what loads the module (`archives.ts`) and gives the engine the grid (`raster.ts`); its tests in `crates/domain/layers/tests/` ([Rasters](../docs/contribute/domain.md#rasters)) | `isard-layers::xyz` |
-| change the vector tiles or their style | their reading: `crates/domain/layers/src/vector_tiles/mvt.rs`, checked against `@mapbox/vector-tile` (`tests/fixtures/mvt.json`); their features' styles: `crates/domain/layers/src/maplibre_style/` and `vector_tiles/styles.rs`, checked against MapLibre (`tests/fixtures/maplibre-style.json`), the values per primitive in `crates/technique/data/src/style.rs`; the rest: `packages/typescript/src/cartography/vectortiles/`, `packages/typescript/src/style/vectorstyle.ts` (the other jobs' styles), `legacy/crates/scene/src/cartography/vectors.rs` | `isard-layers::vector_tiles`; the rules in `isard-data::style` |
+| change the vector tiles or their style | their reading: `crates/domain/layers/src/vector_tiles/mvt.rs`, checked against `@mapbox/vector-tile` (`tests/fixtures/mvt.json`); their features' styles: `crates/domain/layers/src/maplibre_style/` and `vector_tiles/styles.rs`, checked against MapLibre (`tests/fixtures/maplibre-style.json`), the values per primitive in `crates/technique/data/src/style.rs`; the rest: `packages/typescript/src/cartography/vectortiles/`, `packages/typescript/src/style/vectorstyle.ts` (the other jobs' styles), `crates/domain/layers/src/vector_tiles/drawn.rs` | `isard-layers::vector_tiles`; the rules in `isard-data::style` |
 | change the labels | `crates/domain/layers/src/labels/api.rs` (the public API), `packages/typescript/src/cartography/symbols.ts`, `crates/domain/layers/src/labels/placement.rs` and `placement/` | what to label in `isard-layers::labels`; SDF text and collisions in `isard-graphic-engine` |
 | read a new 3D Tiles format or extension | `crates/domain/layers/src/city/tiles3d/content/` (the content), `crates/domain/layers/src/city/tiles3d/tileset.rs` and `source.rs` (the tileset and its tree) | `isard-layers::city::tiles3d`; glTF, Draco, KTX2 in `isard-graphic-engine::formats` |
 | change point clouds | `crates/domain/layers/src/lidar/`, `packages/typescript/src/lidar/` | `isard-layers::lidar` |
 | change the camera, a flat view, the tiles in view | `crates/domain/map/src/camera.rs`, `camera/tiles.rs` | `isard-map::camera`; the tiles in view in the `SpatialTree` (`isard-graphic-engine::spatial`, `streaming`) |
-| draw a new layer over the ground | its state and draw lists in `legacy/crates/scene/src/<trade>/`, its material in `crates/technique/graphic-engine/src/renderer/material.rs`, its WGSL in `crates/technique/graphic-engine/src/shaders/`, its page API in `legacy/crates/renderers/wgpu/src/render/layers/` | its data type in `isard-layers`; its drawing in `isard-graphic-engine::scene` and `renderer` |
+| draw a new layer over the ground | its state and draw lists in `crates/domain/layers/src/<trade>/`, its material in `crates/technique/graphic-engine/src/renderer/material.rs`, its WGSL in `crates/technique/graphic-engine/src/shaders/`, its page API in `legacy/crates/renderers/wgpu/src/render/layers/` | its data type in `isard-layers`; its drawing in `isard-graphic-engine::scene` and `renderer` |
 | add a public option, setter or getter | declared in Rust and generated (`bun run api`; the skill `generated-api`) | the same |
-| move work off the main thread | a basemap worker's job (`packages/typescript/src/workers/`, the skill `add-a-worker-message`) or a module behind a `module` feature | the `Tasks` port of `isard-system` |
+| move work off the main thread | a worker's job (`packages/typescript/src/workers/`, the skill `add-a-worker-message`) or a module of `bindings/` | the `Tasks` port of `isard-system` |
 
-The former base's crates, one by one, and its own table of where to start:
+The former base's two crates and the rules they follow:
 [`legacy/crates/README.md`](../legacy/crates/README.md).

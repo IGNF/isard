@@ -50,7 +50,7 @@ const ACTIONS: Record<string, string> = {
 };
 
 /** Who does a step: the page's TypeScript, a worker, the engine on the GPU, or another library */
-type Who = 'page' | 'engine' | 'basemap' | 'decoding' | 'gpu' | 'web-ifc' | 'three.js';
+type Who = 'page' | 'engine' | 'decoding' | 'gpu' | 'web-ifc' | 'three.js';
 
 /** Each function, step by step: who does what, in plain words */
 const STEPS: Record<string, [Who, string, string?][]> = {
@@ -64,20 +64,20 @@ const STEPS: Record<string, [Who, string, string?][]> = {
   ],
   setTerrain: [
     [
-      'basemap',
+      'decoding',
       'downloads the relief tiles and turns their pixels into heights',
-      'basemap.worker.js · relief/terrain.ts',
+      'decoder.worker.js · relief/terrain.ts',
     ],
     ['gpu', 'raises the ground to them, the images draped over'],
   ],
   vectorTiles: [
-    ['basemap', 'downloads the vector tiles and reads their style', 'basemap.worker.js · style/vectorstyle.ts'],
+    ['decoding', 'downloads the vector tiles and reads their style', 'decoder.worker.js · isard_vector_tiles_bg.wasm'],
   ],
   vectors: [
     [
-      'basemap',
+      'decoding',
       'cuts the vector tiles into shapes: areas, lines, buildings, labels',
-      'basemap.worker.js · isard-core · isard_vector_tiles_bg.wasm',
+      'decoder.worker.js · isard-layers · isard_vector_tiles_bg.wasm',
     ],
     ['gpu', 'draws the shapes in 3D, sharp at any zoom'],
   ],
@@ -105,12 +105,12 @@ const STEPS: Record<string, [Who, string, string?][]> = {
     [
       'engine',
       'reads the tileset and picks the tiles the view needs, coarser far away',
-      'isard-tiles3d in isard_webgpu_bg.wasm',
+      'isard-layers in isard_webgpu_bg.wasm',
     ],
     [
       'decoding',
       'downloads each tile and unpacks it: meshes, compressed geometry and textures',
-      'decoder.worker.js · isard-tiles3d · isard_tiles3d_bg.wasm',
+      'decoder.worker.js · isard-layers · isard_tiles3d_bg.wasm',
     ],
     ['gpu', 'draws the tiles, the finer ones replacing the coarser'],
   ],
@@ -118,7 +118,7 @@ const STEPS: Record<string, [Who, string, string?][]> = {
     [
       'decoding',
       'downloads the SOG file and decodes its images into millions of splats',
-      'decoder.worker.js · isard-tiles3d (sog) · isard_sog_bg.wasm',
+      'decoder.worker.js · isard-layers (sog) · isard_sog_bg.wasm',
     ],
     ['gpu', 'sorts the splats back to front and blends them'],
   ],
@@ -139,15 +139,15 @@ const STEPS: Record<string, [Who, string, string?][]> = {
     [
       'decoding',
       'downloads the 3D models and unpacks them',
-      'decoder.worker.js · isard-tiles3d · isard_tiles3d_bg.wasm',
+      'decoder.worker.js · isard-layers · isard_tiles3d_bg.wasm',
     ],
     ['gpu', 'draws each copy where it is placed'],
   ],
   readGrids: [
     [
-      'basemap',
+      'decoding',
       'reads the weather files (GRIB2, NetCDF) into grids of values',
-      'basemap.worker.js · isard-weather · isard_grid_bg.wasm',
+      'decoder.worker.js · isard-layers · isard_grid_bg.wasm',
     ],
     ['gpu', 'colors the map from them'],
   ],
@@ -206,9 +206,8 @@ const STEPS: Record<string, [Who, string, string?][]> = {
 /** Who, for the developers: the code that does it (its crate, its file) */
 const WHO: Record<Who, { name: string; code: string }> = {
   page: { name: 'isard', code: 'packages/typescript (TypeScript)' },
-  engine: { name: 'isard engine', code: 'isard-wgpu + isard-core · isard_webgpu_bg.wasm' },
+  engine: { name: 'isard engine', code: 'isard-wgpu + isard-map · isard_webgpu_bg.wasm' },
   gpu: { name: 'graphics card', code: 'isard-wgpu · WebGPU' },
-  basemap: { name: 'in the background', code: 'basemap.worker.js' },
   decoding: { name: 'in the background', code: 'decoder.worker.js' },
   'web-ifc': { name: 'web-ifc', code: 'web-ifc (loaded only when needed)' },
   'three.js': { name: 'three.js', code: 'three (included with the example)' },

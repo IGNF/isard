@@ -20,7 +20,6 @@ export const networkGeometry = ({ nodes, edges, lines }: NetworkOptions) => {
     edges,
     lineStart: lines?.start,
     linePoints: lines && mercatorOffsets(lines.points, origin),
-    release: () => undefined,
   };
 };
 

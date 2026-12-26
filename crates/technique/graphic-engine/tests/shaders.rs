@@ -355,7 +355,7 @@ fn reflected_file() -> String {
         .collect();
 
     format!(
-        "//! What the core's modules declare (`isard_rhi::reflect`), read by naga when the code was written: the web's engine
+        "//! What isard's modules declare (`isard_rhi::reflect`), read by naga when the code was written: the web's engine
 //! ships no naga. Written by `ISARD_UPDATE=1 cargo test -p isard-graphic-engine --test shaders`, checked by the same
 //! test without the variable; not edited by hand.
 
@@ -511,5 +511,20 @@ fn a_custom_material_declares_what_naga_reads_of_its_module() {
                 .all(|resource| by_binding(&declared, used).contains(resource)),
             "{name} reads a resource its declaration says it does not"
         );
+    }
+}
+
+/// The backdrop's uniforms are of the bytes their module declares: a struct grown on one side only fails here, not in a
+/// browser at its first draw
+#[test]
+fn the_backdrops_uniforms_are_of_their_modules_sizes() {
+    use isard_graphic_engine::renderer::backdrop::uniforms_size;
+    use isard_graphic_engine::renderer::draw::Material;
+
+    for material in [Material::Atmosphere, Material::Space, Material::Globe] {
+        let declared = isard_rhi::reflect::reflect(&material.shader().source()).expect("a backdrop's module read");
+        let uniforms = isard_rhi::reflect::Binding::Uniforms(uniforms_size(material));
+
+        assert!(declared.resources.contains(&(0, 0, uniforms)), "{material:?}");
     }
 }

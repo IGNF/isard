@@ -11,6 +11,10 @@
 //!   the source's deepest level, cut from its tile there (overzoom)
 //! - `layer`: a layer's style as the application changed it, what each change asks of its tiles (rules, styles, a new
 //!   cut), and its tasks (where its tiles are prepared, the style's versions, the tiles asked and restyled)
+//! - `drawn`: the layer drawn as geometry: its style layers' rules at each frame's zoom, its source's tree and the tile
+//!   each node holds, its draw lists into the frame and into the ground's pages
+//! - `loading`: the loading of a map's vector tile layers: their tiles streamed over their source's tree, asked of
+//!   their tasks, uploaded within the frame's budget, their labels shown
 //! - `rules`: the rules a vector layer draws its style layers by, and which of its lines glow at night (streets)
 //! - `styles`: the styles of a tile's features, style layer after style layer, as `vectors()` draws them
 //! - `cut`: the styled features cut to the tile, in Mercator
@@ -27,8 +31,10 @@
 pub mod api;
 pub mod basic_style;
 pub mod cut;
+pub mod drawn;
 pub mod known_styles;
 pub mod layer;
+pub mod loading;
 pub mod mesh;
 pub mod mvt;
 pub mod mvt_writer;
@@ -38,6 +44,7 @@ pub mod prepare;
 pub mod regrid;
 pub mod rules;
 pub mod source;
+pub mod source_tiles;
 pub mod style_layers;
 pub mod styles;
 pub mod task;

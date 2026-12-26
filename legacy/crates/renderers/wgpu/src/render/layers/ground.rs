@@ -139,9 +139,9 @@ impl GroundLayer {
         // Popped now, its answer awaited: the scopes are a stack, another pushed before the task ran would be on top
         let popped = errors.pop();
 
-        crate::host::spawn(async move {
+        isard_system::platform::spawn(async move {
             if let Some(error) = popped.await {
-                crate::host::error(&format!("isard: the ground shader does not compile: {error}"));
+                isard_system::platform::error(&format!("isard: the ground shader does not compile: {error}"));
             }
         });
 
@@ -214,8 +214,6 @@ fn pipeline(
 }
 
 impl isard_map::map::layer::Layer for GroundLayer {
-    type Altitudes = isard_layers::relief::kept::KeptAltitudes;
-
     fn draws_on_ground(&self) -> bool {
         true
     }

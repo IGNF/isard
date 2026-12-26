@@ -294,7 +294,7 @@ pub struct Encoding<'a, P: Pipelines> {
 
 /// `list`'s draws in `at`, into `pass`: each run with its material's steps (the stencil prepared for each), each draw
 /// with its mesh, groups and spans (of indices, or of instances bound from the first). A material whose pipelines
-/// were not made for the pass is left out. Returns nothing; the backend counts its draws
+/// were not made for the pass is left out
 ///
 /// # Errors
 ///

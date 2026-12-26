@@ -12,7 +12,6 @@
 
 use super::network::{Shared, Wake};
 use super::target::MapTarget;
-use isard_engine::vector_tiles::VectorTileMap;
 use isard_layers::city::RoofMode;
 use isard_layers::labels::placement::SymbolStyle;
 use isard_layers::maplibre_style::json::Json;
@@ -177,9 +176,11 @@ impl VectorLayer {
                 self.set_labels(engine, symbols, (loaded, sprites));
             }
         }
-        self.loading = style.get().is_none()
-            || (self.symbols.is_some() && !self.labelled)
-            || engine.vector_tiles().vector_tiles_loading();
+        self.loading = style.get().is_none() || (self.symbols.is_some() && !self.labelled) || {
+            let (vector_tiles, layers) = engine.vector_tiles();
+
+            vector_tiles.loading(layers)
+        };
 
         self.loading
     }
@@ -212,13 +213,13 @@ impl VectorLayer {
     fn set_style(&mut self, engine: &mut impl MapTarget, loaded: &LoadedStyle) -> Result<(), String> {
         let layer = VectorTileLayer::of_style(loaded, self.options.layers, self.options.roofs)?;
         let source = VectorTileSource::new(layer.first_level(), loaded.max_zoom);
-        let map = engine.vector_tiles();
+        let (vector_tiles, layers) = engine.vector_tiles();
 
         if let Some(tasks) = self.tasks.take() {
-            map.set_vector_tile_tasks(self.id, tasks);
+            vector_tiles.set_tasks(self.id, tasks);
         }
-        map.set_vector_tile_layer(self.id, layer)?;
-        map.set_vector_tile_loading(self.id, source, f64::INFINITY);
+        vector_tiles.set_layer(layers, self.id, layer)?;
+        vector_tiles.set_source(layers, self.id, source, f64::INFINITY);
 
         Ok(())
     }
@@ -226,17 +227,19 @@ impl VectorLayer {
     /// The labels of the style `loaded` given to the engine, shown in the symbol layer `symbols`: its `sprites` first,
     /// their images named after this layer
     fn set_labels(&self, engine: &mut impl MapTarget, symbols: u32, (loaded, sprites): (&LoadedStyle, &[Sprite])) {
-        let map = engine.vector_tiles();
         let sprite_prefix = format!("{}/", self.id);
 
         for sprite in sprites {
-            map.add_sprite(&sprite_prefix, sprite.clone());
+            engine
+                .sprites()
+                .add(&sprite_prefix, &sprite.id, &sprite.index, sprite.sheet.clone());
         }
-        map.set_vector_tile_label_style(
-            self.id,
-            VectorTileLayer::labels_of_style(loaded, |_| true, sprites, true),
-        );
-        map.set_vector_tile_labels(self.id, symbols, &sprite_prefix);
+
+        let (vector_tiles, layers) = engine.vector_tiles();
+        let labels = VectorTileLayer::labels_of_style(loaded, |_| true, sprites, true);
+
+        vector_tiles.set_label_style(layers, self.id, &labels);
+        vector_tiles.set_labels(self.id, symbols, &sprite_prefix);
     }
 
     /// Whether tiles were on their way at the last update
@@ -263,7 +266,7 @@ pub fn loaded_style<'a>(http: &Shared, style: &'a OnceLock<Option<LoadedStyle>>)
             let url = basemap_style(BASEMAP)?;
 
             block_on(load_style(http, &NoArchives, StyleInput::Url(&url)))
-                .inspect_err(|error| isard_wgpu::host::warn(&format!("the basemap: {url}: {error}")))
+                .inspect_err(|error| isard_system::platform::warn(&format!("the basemap: {url}: {error}")))
                 .ok()
         })
         .as_ref()

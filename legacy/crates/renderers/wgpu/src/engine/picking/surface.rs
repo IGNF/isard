@@ -1,17 +1,17 @@
 //! What is drawn under a screen point: the relief, or a surface standing on it (extrusions, 3D Tiles, models), from
-//! the last copy of the camera's depth (`isard_scene::depth_copy`: copied small and read back a frame or two later,
+//! the last copy of the camera's depth (`isard_graphic_engine::renderer::depth_copy`: copied small and read back a frame or two later,
 //! any backend's), at once (`surface`, the camera's pivot and grab)
 //!
 //! What stands at a position (`surfaceAt`), the relief as drawn there, whether a point sees another (`lineOfSight`)
-//! and the camera's own questions are measured by probes (`isard_engine::probe`: what is asked, when, the answers);
+//! and the camera's own questions are measured by probes (`isard_analysis::visibility::probe`: what is asked, when, the answers);
 //! wgpu draws them: the solid scene's depth seen from the probe after the frame, into a target of its own, its block
 //! read back through the GPU's memory
 
 use crate::engine::{Engine, scene};
 use crate::layer::Encode;
+use isard_analysis::visibility::probe::{Look, SIDE};
 #[cfg(target_arch = "wasm32")]
 use isard_analysis::visibility::sight::SightMeasure;
-use isard_engine::probe::{Look, SIDE};
 use isard_map::camera::View;
 use wasm_bindgen::prelude::*;
 
@@ -52,7 +52,7 @@ impl Engine {
             return;
         };
 
-        if probe.poll(&self.shared.memory, crate::host::now()) || probe.pending() {
+        if probe.poll(&self.shared.memory, isard_system::platform::now()) || probe.pending() {
             (self.redraw)();
         }
     }
@@ -69,7 +69,7 @@ impl Engine {
 
             self.probe
                 .as_mut()
-                .and_then(|probe| probe.next((&view, center), &ground, crate::host::now()))
+                .and_then(|probe| probe.next((&view, center), &ground, isard_system::platform::now()))
         };
 
         if let Some(look) = look {
@@ -137,7 +137,7 @@ impl Engine {
     }
 
     /// The probes, made on first use
-    fn probes(&mut self) -> &mut isard_engine::probe::Probe {
+    fn probes(&mut self) -> &mut isard_analysis::visibility::probe::Probe {
         self.probe.get_or_insert_with(Default::default)
     }
 }
@@ -155,7 +155,7 @@ impl Engine {
 
         let ground = crate::engine::ground!(self);
         let probe = self.probe.as_mut()?;
-        let (top, wants) = probe.surface_at((lon, lat), &ground, crate::host::now());
+        let (top, wants) = probe.surface_at((lon, lat), &ground, isard_system::platform::now());
 
         if wants {
             (self.redraw)();
@@ -181,7 +181,7 @@ impl Engine {
         let (measure, wants) = probe.measure_sight(
             ends,
             (self.map.nav.drawn.as_ref(), &ground, terrain),
-            crate::host::now(),
+            isard_system::platform::now(),
         );
 
         if wants {
@@ -207,7 +207,7 @@ impl Engine {
             &self.shared.memory,
             (view, size, self.pixel_ratio as f32),
             probe,
-            (&ground, terrain, crate::host::now()),
+            (&ground, terrain, isard_system::platform::now()),
         );
     }
 
@@ -221,7 +221,7 @@ impl Engine {
         let Some(probe) = self.probe.as_mut() else {
             return 0.0;
         };
-        let (drawn, wants) = probe.relief_drawn((lon, lat), (&ground, terrain), crate::host::now());
+        let (drawn, wants) = probe.relief_drawn((lon, lat), (&ground, terrain), isard_system::platform::now());
 
         if wants {
             (self.redraw)();
@@ -231,19 +231,17 @@ impl Engine {
     }
 }
 
-/// What the camera asks of what was drawn (`isard_engine::probe::CameraProbes`), borrowing only the fields it uses:
+/// What the camera asks of what was drawn (`isard_analysis::visibility::probe::CameraProbes`), borrowing only the fields it uses:
 /// the camera's state (`nav`) stays free to move by it. `probe`: `Some(&mut engine.probe)` in a frame or a gesture,
 /// `None` for a question outside them (`&self`), which reads the depth copy alone
 macro_rules! probes {
     ($engine:expr, $probe:expr) => {
-        isard_engine::probe::CameraProbes {
+        isard_analysis::visibility::probe::CameraProbes {
             depth: (&$engine.depth_copy, &$engine.shared.memory, $engine.pixel_ratio),
             probe: $probe,
-            now: $crate::host::now(),
+            now: isard_system::platform::now(),
             redraw: &*$engine.redraw,
-            carries_ground: $engine.map.layers.iter().any(|(_, slot)| {
-                matches!(slot, $crate::engine::Slot::Layer(layer) if layer.carries_ground())
-            }),
+            carries_ground: $engine.map.layers.iter().any(|(_, slot)| slot.carries_ground()),
             tiles_loading: $engine.map.tiles_loading,
         }
     };

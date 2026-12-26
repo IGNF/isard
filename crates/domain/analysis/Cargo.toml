@@ -17,6 +17,8 @@ isard-geodesy = { path = "../geodesy" }
 isard-graphic-engine = { path = "../../technique/graphic-engine" }
 # The camera's view and an observer's eye (`camera::View`, `camera::observer`)
 isard-map = { path = "../map" }
+# The GPU's memory port the viewshed's targets are made through (`visibility::viewshed::drawn`)
+isard-rhi = { path = "../../systems/rhi" }
 # The page's objects read (`visibility::clip::ClipVolume`)
 serde = { version = "1", features = ["derive"] }
 serde_json.workspace = true

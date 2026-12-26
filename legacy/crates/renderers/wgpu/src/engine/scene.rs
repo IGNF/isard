@@ -1,14 +1,15 @@
-//! The sun's shadows and the night on wgpu: the scene's (`isard_scene::shadows`: the sun, its view, the darkening
-//! pass's uniforms and draw), drawn here with the targets they read: the sun's map and the camera's depth (both depth
+//! The sun's shadows and the night on wgpu: the renderer's (`isard_graphic_engine::renderer::shadows`: the
+//! darkening pass's uniforms and draw) and the sun's view (`isard_map::camera::sunlight`), drawn here with the targets they read: the sun's map and the camera's depth (both depth
 //! buffers with their depth packed in a color, `SceneDepth`); the darkening pass is drawn from its list by `render::draw`
 //! through the renderer's `encode`.
 
 use super::Engine;
 use crate::render::shared::view::{self, ViewGroup};
+use isard_graphic_engine::renderer::shadows::{Shadows, Sun};
 use isard_map::camera::View;
+use isard_map::camera::sunlight;
 use isard_rhi::memory::{Gpu, Image, Object, TargetFormat};
 use isard_rhi::wgpu::memory::Memory;
-use isard_scene::shadows::{Shadows, Sun};
 use wasm_bindgen::prelude::*;
 
 /// A scene's depth: its depth buffer, and its depth in a color (`render::SCENE_DEPTH_FORMAT`), which the camera's is
@@ -125,7 +126,7 @@ impl Scene {
 
     /// The view of the sun over the ground around `view`'s center (from straight above without its shadows)
     pub(super) fn sun_camera(&self, view: &View) -> View {
-        self.shadows.sun_view(view)
+        sunlight::sun_view(view, &self.shadows.sun)
     }
 
     /// Writes the frame's uniforms (the sun's view into its group too), reading the camera's depth (`camera`) and the
@@ -140,7 +141,8 @@ impl Scene {
     ) {
         // The sun's view shares the camera's local frame: the box in it cuts the shadows as the layers
         view::write_as(queue, &self.sun_view.buffer, sun, (0, true), clip);
-        self.shadows.prepare(memory, (view, sun), (size, flat), (camera, map));
+        self.shadows
+            .prepare(memory, &sunlight::shadow_frame(view, sun, size, flat), (camera, map));
     }
 
     /// The sun's view, as the layers read it (group 0) in the sun's map
@@ -161,7 +163,7 @@ impl Engine {
     /// 1: the frame tinted, the lights of the layers on). Neither shadows nor night: nothing drawn
     #[wasm_bindgen(js_name = setSun)]
     pub fn set_sun(&mut self, azimuth: f64, altitude: f64, opacity: f32, night: f32) {
-        match (Sun::new(azimuth, altitude, opacity, night), &mut self.scene) {
+        match (sunlight::sunlight(azimuth, altitude, opacity, night), &mut self.scene) {
             (None, _) => self.scene = None,
             (Some(sun), Some(scene)) => scene.shadows.sun = sun,
             (Some(sun), None) => self.scene = Some(Scene::new(self, sun)),

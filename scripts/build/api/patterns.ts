@@ -15,23 +15,50 @@
  *   `keyed = "<group>"` taking `(key, name, value)`: each key's values kept by group, its getter, the engine call
  *   sending the value as JSON text), the method of its companions each change calls (`companion`), and its companions:
  *   the host `companions` names, written by hand in TypeScript
- * - map layer: a class with `map_layer` (the models), a layer the map adds (`method`) that is not a feature layer: its
- *   file (`file`), what its constructor takes first (`deps`), its options, the engine call adding it from its options
- *   marked `option` (`engine_add`; one with `convert = "<converter>"` passed as that converter makes it: a point
- *   cloud's CRS as the page's function) or from what the converter `creation` makes of them once (a model's `blob:`
- *   URL, let go by its `release` once the layer is removed), its options extending a flattened struct's (`flatten`: a
- *   point cloud's style, each of its fields an option, which its presets name too), its settings (as a layer's: `relink` sends one again once the
- *   layers of a new engine are all there; `merge`: the setter takes some of its fields, the others kept; `companion`: a
- *   method of the layer's base called with the new value; `check`: one called with it first, throwing on a value refused; `send`: the base's method sending it, with what the layer
- *   knows besides), its queries (a method `query = "<engine call>"` whose answer the function `convert` reads, or
- *   returned as it is), its waits (a method `wait = "<engine call>"`, asynchronous: the engine asked again until the
- *   converter `ready` reads its answer as a value, past a timeout rejected; with `setting`, once the value is sent: a
- *   3D Tiles layer's box refined), the map's other methods adding it from other options (a method `adds`, its
- *   `options` made the class's by the converter `convert`: `addSplats`) and the module of its converters; a
- *   hand-written class of that module it extends (`base`, the raster layer's), whose method `values` makes the values
- *   of its creation each time it is created, its option of credits (`credits`), the types its options name from the
- *   SDK's modules (`types`), and how Python adds it (`python = "description"`: by its description, as `map.add` would,
- *   its id returned; else by the map's method, its handle returned)
+ * - map layer: a class with `map_layer` (the models), a layer the map adds (`method`) that is not a feature layer.
+ *   On the class:
+ *   - `file`: its file
+ *   - `deps`: what its constructor takes first
+ *   - `engine_add`: the engine call adding it, from its options marked `option` (one with `convert = "<converter>"`
+ *     passed as that converter makes it: a point cloud's CRS as the page's function)
+ *   - `creation`: the converter making `engine_add`'s values of its options once, instead (a model's `blob:` URL)
+ *   - `release`: what `creation` made is let go by its `release` once the layer is removed
+ *   - `converters`: the module of its converters
+ *   - `base`: a hand-written class of that module it extends (the raster layer's)
+ *   - `values`: the base's method making the values of its creation each time it is created
+ *   - `credits`: its option of credits
+ *   - `types`: the types its options name from the SDK's modules
+ *   - `python = "description"`: Python adds it by its description, as `map.add` would, its id returned; else by the
+ *     map's method, its handle returned
+ *
+ *   On a field of its options:
+ *   - `flatten`: a struct's fields are options too, each optional, which its presets name too (a point cloud's style)
+ *
+ *   On a method:
+ *   - `setting = "<name>"`: a setting, as a layer's (the value kept, its getter, sent by `engine` or `convert`)
+ *   - `relink` (a setting): sent again once the layers of a new engine are all there
+ *   - `merge` (a setting): the setter takes some of its fields, the others kept
+ *   - `companion` (a setting): a method of the layer's base called with the new value
+ *   - `check` (a setting): a method of the base called with the value first, throwing on a value refused
+ *   - `send` (a setting): the base's method sending it, with what the layer knows besides
+ *   - `args` (a setting): the function making the engine call's values of the one kept
+ *   - `created` (a setting): the parameters of `engine_add` it gives, so that its creation sends it no second time
+ *   - `fields` (a setting): the options its value is the object of, `vertices` and `instances`
+ *   - `default` (a parameter after a setting's value): a value more, kept beside it: `setAnchor(anchor, altitude)`
+ *   - `entries = "<option>"`: a method taking a name and a value changes the option's dictionary, each entry kept by
+ *     its name, sent by `convert`
+ *   - `declared` (entries): only the names the option gave
+ *   - `call = "<converter>"`: a change nothing keeps (a texture's region)
+ *   - `query = "<engine call>"`: a query, its answer read by the function `convert`, or returned as it is
+ *   - `wait = "<engine call>"`: an asynchronous method, the engine asked again until the converter `ready` reads its
+ *     answer as a value, past a timeout rejected; with `setting`, once the value is sent (a 3D Tiles layer's box
+ *     refined)
+ *   - `adds`: another method of the map adding it from other options, its `options` made the class's by the
+ *     converter `convert` (`addSplats`)
+ * - scene object: a class with `scene_object` (the effects), what the map draws that is not a layer: its engine calls
+ *   (`engine_add` with its options in the call's order, at their `default` when left out; `engine_remove`), its settings
+ *   (read as properties: `effect.enabled`), given again to a new engine, and its React component (`component`): made
+ *   anew when an option of its creation changes, its settings set as they change
  * - layer group: a class with `layer_group = "<function>"` (a plan's tactical graphics, the military symbols): several
  *   feature layers added together by a function of an entry point, from one piece of data (`data = "<name>: <type>"`,
  *   a value the function takes after the map; else its options' `data`) and the group's options (a struct with
@@ -44,13 +71,16 @@
  * - setting: a field of a struct with `settings` (the camera's limits, the background): a setter, a getter where the
  *   map keeps the value as given, the engine's call, the option the bindings take again
  * - map method: a method of a class with `map_methods` (the camera's, the time's, the relief's): one engine call
- *   (`engine`), one call of the map module's object (`map`, `MapModel`: what outlives the engine), one call of an SDK's
+ *   (`engine`; a kept value's made by the function `args` of the module `from`: a swipe's layers as their ids), one
+ *   call of the map module's object (`map`, `MapModel`: what outlives the engine), one call of an SDK's
  *   function given the map first (`function`, its module `from`, its last values `args`: an archive added), or one call
  *   of the map's internal method (`send`, where the page's side takes part), with the values as they are (a value
  *   `spread` given element by element), what it returns (`returns`), each value's TypeScript type (`ts`) and Rust
  *   type, the map's option the bindings take again through it (`option`); an engine call whose one value the map
  *   keeps (`kept = "<field>"`: given again to a new engine, read by its getter with `getter`), the map's own method
- *   told the value once the engine has it (`companion`: the page's side, a clipping volume's handles)
+ *   told the value once the engine has it (`companion`: the page's side, a clipping volume's handles). Its component
+ *   (`component`) sets its value while mounted, or with `collected` gives the map the values of all those mounted
+ *   together (`<Viewshed>`)
  * - interface: a struct with `keywords` (Python's keywords too) or `interface`, an object the map's methods take or
  *   return: its TypeScript interface, a flattened struct extended, an `Option` field optional unless `required`; a
  *   variant of a union of objects told apart by a field (`api(union, tag = "shape")`, serde's `tag`) has that field,
@@ -180,6 +210,38 @@ export interface LayerSetting {
   check: string | undefined;
   /** Merged into the value kept (`merge`): the setter takes some of its fields, the others kept */
   merge: boolean;
+  /** The function making the engine call's values of the value kept (`args`: a box in Mercator) */
+  args: string | undefined;
+  /** The parameters of the layer's `engine_add` its value gives (`created`), as Rust names them */
+  created: string[];
+  /** The options its value is the object of (`fields = "vertices, instances"`) */
+  fields: string[];
+  /** The values its setter takes after the first, each kept beside it: name, type, value when left out */
+  more: { name: string; type: string; default: string }[];
+}
+
+/** An option's dictionary changed entry by entry (`entries = "uniforms"`: `setUniform(name, value)`) */
+export interface LayerEntries {
+  doc: string;
+  /** The option and the field keeping it, the type of its values */
+  name: string;
+  value: string;
+  /** Its setter and getter (`setUniform`, `getUniform`), what the setter takes after the entry's name */
+  setter: string;
+  getter: string;
+  param: { name: string; type: string };
+  /** The function sending an entry: `(engine, id, name, value)` */
+  convert: string;
+  /** Only the names given at the creation (`declared`): another throws */
+  declared: boolean;
+}
+
+/** A change of the engine's layer nothing keeps (`call = "updateGroundTexture"`), by a function of the converters */
+export interface LayerCall {
+  doc: string;
+  name: string;
+  params: { name: string; type: string }[];
+  call: string;
 }
 
 /** Properties of a layer set by key (MapLibre's `setPaintProperty(layer, name, value)`), kept by group */
@@ -238,7 +300,17 @@ export interface MapLayerAdd {
 export interface MapLayerDescription {
   type: string;
   styleKeys: string[];
-  own: { key: string; setter: string; default: string | undefined }[];
+  own: OwnKey[];
+}
+
+/** An option a setter of the layer's own sets: with its value (`default` for undefined), with others (`given`: what the
+ * setter takes, from the description), or entry by entry (`each`) */
+export interface OwnKey {
+  key: string;
+  setter: string;
+  default?: string | undefined;
+  given?: string[] | undefined;
+  each?: boolean;
 }
 
 /** A ready-made set of a map layer's options (a struct with `preset = "<function>"`, `options = "<its options>"`: the
@@ -256,6 +328,12 @@ export interface MapLayerPreset {
   converters: string[];
 }
 
+/** A value of a map layer's creation: an option or a field of what `creation` makes, passed as `convert` makes it; or
+ * the values a setting gives (`created`) */
+export type LayerCreation =
+  | { name: string; convert: string | undefined; setting?: undefined }
+  | { setting: LayerSetting };
+
 /** A layer the map adds that is not a feature layer (the models): its class written whole from its declaration */
 export interface MapLayer {
   name: string;
@@ -270,9 +348,11 @@ export interface MapLayer {
   add: Call & { name: string };
   /** The values of its creation (camel case): its options marked `option`, or the fields of what `creation` makes;
    * each passed as the converter `convert` makes it, if it has one */
-  creation: { name: string; convert: string | undefined }[];
-  /** The converter making the values of its creation once from its options, with their `release`, if any */
+  creation: LayerCreation[];
+  /** The converter making the values of its creation once from its options, if any, and whether they hold what is let
+   * go once the layer is removed (`release`) */
   prepare: string | undefined;
+  releases: boolean;
   /** The hand-written class it extends rather than the map's `Layer` (`base`, in its converters' module), and that
    * class's method giving the values of its creation each time it is created (`values`: a time, a source changing) */
   base: string | undefined;
@@ -283,6 +363,8 @@ export interface MapLayer {
    * "types.ts: A, B; util/color.ts: C"`) */
   types: { module: string; names: string[] }[];
   settings: (LayerSetting & { relink: boolean })[];
+  entries: LayerEntries[];
+  calls: LayerCall[];
   queries: LayerQuery[];
   /** Its methods waiting for a state of the engine, besides its settings' (`wait` without `setting`) */
   waits: LayerWait[];
@@ -297,6 +379,23 @@ export interface MapLayer {
   /** How Python adds it: by its description, its id returned (`python = "description"`: `m.add_tiles3d(url)`), or
    * else by the map's method, its handle returned */
   pythonDescribed: boolean;
+}
+
+/** What the map draws that is not a layer (`scene_object`: an effect): its class, given again to a new engine */
+export interface SceneObject {
+  name: string;
+  doc: string;
+  file: string;
+  converters: string;
+  options: Declared;
+  /** The map's method adding it, the engine calls doing so and removing it */
+  method: string;
+  add: string;
+  remove: string;
+  /** The options of its creation in the engine call's order, each with its value when left out */
+  creation: { name: string; default: string | undefined }[];
+  settings: LayerSetting[];
+  component: string | undefined;
 }
 
 /** A layer of a group: the map's method adding it and the options it is added with */
@@ -365,7 +464,8 @@ export interface MapMethod {
   /** What it returns, in TypeScript; undefined: nothing */
   returns: string | undefined;
   /** The object called and its method: the engine, the map module's object, a function of the SDK (`function`, its
-   * module `from`) given the map first, then its values, then `args` as written (an archive's scheme), or the map itself */
+   * module `from`) given the map first, then its values, then `args` as written (an archive's scheme), or the map itself. For
+   * an engine call whose value is kept, `args` is the function of `from` making the call's values */
   on: 'engine' | 'model' | 'function' | 'map';
   call: string;
   from: string | undefined;
@@ -388,8 +488,9 @@ export interface MapMethod {
    * clipping volume); undefined: none */
   companion: string | undefined;
   /** Its React component (`component = "ClipVolume"`): the value set while it is mounted, its props the value's
-   * fields; the type of that value, and the map's event telling the value changed by the map itself (`changed`) */
-  component: { name: string; value: string; changed: string | undefined } | undefined;
+   * fields; the type of that value, the map's event telling the value changed by the map itself (`changed`), and
+   * whether the values of all those mounted are given together (`collected`) */
+  component: { name: string; value: string; changed: string | undefined; collected: boolean } | undefined;
 }
 
 /** An attribute of `<isard-map>` (`attribute` on a field of the map's options or on a map method's value): its name,
@@ -461,6 +562,7 @@ export interface Model {
   layers: LayerClass[];
   layerGroups: LayerGroup[];
   mapLayers: MapLayer[];
+  sceneObjects: SceneObject[];
   settings: Setting[];
   mapMethods: MapMethod[];
   /** `<isard-map>`'s attributes but the settings' (each setting is one) */
@@ -482,7 +584,7 @@ const call = (api: Api, owner: Declared, key: string): Call & { name: string } =
 
 const featureLayers = (api: Api): FeatureLayer[] =>
   api.items
-    .filter((item) => item.kind === 'class' && item.api.method && !item.api.map_layer)
+    .filter((item) => item.kind === 'class' && item.api.method && !item.api.map_layer && !item.api.scene_object)
     .map((declared) => {
       const method = String(declared.api.method);
       const options = structOf(api, String(declared.api.options));
@@ -592,9 +694,10 @@ const partsOf = (api: Api, declared: Declared): FeatureLayerPart[] => {
 
 const layerSetting = (api: Api, layer: string, method: Signature): LayerSetting => {
   const name = String(method.api.setting);
-  const param = method.params?.[0];
+  const [param, ...more] = method.params ?? [];
+  const fields = namesIn(method.api.fields);
 
-  if (!param || method.params?.length !== 1) throw new Error(`api: ${layer}.${method.name} (setting) takes one value`);
+  if (!param) throw new Error(`api: ${layer}.${method.name} (setting) takes a value`);
 
   return {
     // `internal`: the SDK's own setting, its setter and getter out of its declarations
@@ -604,7 +707,9 @@ const layerSetting = (api: Api, layer: string, method: Signature): LayerSetting 
     getter: `get${upperFirst(name)}`,
     param: camel(param.name),
     type: text(param.api?.ts) ?? tsType(api, param.type),
-    default: text(method.api.default),
+    default: fields.length
+      ? `{ ${fields.map((f) => `${camel(f)}: options.${camel(f)}`).join(', ')} }`
+      : text(method.api.default),
     engine: text(method.api.engine),
     convert: text(method.api.convert),
     send: text(method.api.send),
@@ -612,8 +717,47 @@ const layerSetting = (api: Api, layer: string, method: Signature): LayerSetting 
     companion: text(method.api.companion),
     check: text(method.api.check),
     merge: method.api.merge === true,
+    args: text(method.api.args),
+    created: namesIn(method.api.created),
+    fields: fields.map(camel),
+    more: more.map((p) => {
+      const value = text(p.api?.default);
+
+      if (!value)
+        throw new Error(`api: ${layer}.${method.name} (setting): ${p.name}, after its value, needs its \`default\``);
+
+      return { name: camel(p.name), type: text(p.api?.ts) ?? tsType(api, p.type), default: value };
+    }),
   };
 };
+
+/** An option's dictionary changed entry by entry: its values' type read from the option's */
+const layerEntries = (api: Api, layer: string, options: Declared, method: Signature): LayerEntries => {
+  const name = String(method.api.entries);
+  const convert = text(method.api.convert);
+  const option = options.fields?.find((f) => camel(f.name) === name);
+  const value = option && /^Record<string, (.*)>$/.exec(fieldType(api, option).replace(/ \| undefined$/, ''))?.[1];
+  const [, param] = methodParams(api, method);
+
+  if (!value) throw new Error(`api: ${layer}.${method.name}: ${name} is not a dictionary of its options`);
+  if (!param || method.params?.length !== 2 || !convert)
+    throw new Error(`api: ${layer}.${method.name} (entries) takes a name and a value, sent by \`convert\``);
+
+  return {
+    doc: method.doc,
+    name,
+    value,
+    setter: camel(method.name),
+    getter: camel(method.name.replace(/^set_/, 'get_')),
+    param,
+    convert,
+    declared: method.api.declared === true,
+  };
+};
+
+/** The names a declaration lists in a text (`created = "lon, lat"`) */
+const namesIn = (list: Signature['api'][string]): string[] =>
+  (text(list) ?? '').split(',').flatMap((name) => name.trim() || []);
 
 const layerWait = (layer: string, method: Signature, params: LayerWait['params'] = []): LayerWait => {
   const ready = text(method.api.ready);
@@ -766,6 +910,24 @@ const literalDefault = (setting: LayerSetting): string | undefined => {
     : setting.default;
 };
 
+/** The options a setting's setter sets: its own, or those it takes together (`fields`, a value more after its first) */
+const ownKeys = (s: LayerSetting): OwnKey[] => {
+  const { setter } = s;
+
+  if (s.fields.length > 0) {
+    const value = `{ ${s.fields.map((f) => `${f}: spec.${f}`).join(', ')} }`;
+
+    return s.fields.map((key) => ({ key, setter, given: [value] }));
+  }
+  if (s.more.length > 0) {
+    const keys = [s.name, ...s.more.map((m) => m.name)];
+
+    return keys.map((key) => ({ key, setter, given: keys.map((k) => `spec.${k}`) }));
+  }
+
+  return [{ key: s.name, setter, default: literalDefault(s) }];
+};
+
 /** How a map's description gives a map layer (`description`): the fields of its merged setting's struct are its style
  * keys, its other settings named as one of its options are set by their setter */
 const descriptionOf = (
@@ -773,6 +935,7 @@ const descriptionOf = (
   declared: Declared,
   options: Declared,
   settings: (LayerSetting & { rust: string })[],
+  entries: LayerEntries[],
 ): MapLayerDescription | undefined => {
   const type = text(declared.api.description);
 
@@ -788,9 +951,12 @@ const descriptionOf = (
   return {
     type,
     styleKeys: styleStruct ? (structOf(api, styleStruct).fields ?? []).map((f) => camel(f.name)) : [],
-    own: settings
-      .filter((s) => !s.merge && (optionNames.has(s.name) || s.name === 'values'))
-      .map((s) => ({ key: s.name, setter: s.setter, default: literalDefault(s) })),
+    own: [
+      ...entries.map((e) => ({ key: e.name, setter: e.setter, each: true })),
+      ...settings
+        .filter((s) => !s.merge && (optionNames.has(s.name) || s.name === 'values' || s.fields.length > 0))
+        .flatMap(ownKeys),
+    ],
   };
 };
 
@@ -843,18 +1009,23 @@ const mapLayers = (api: Api): MapLayer[] =>
 
       const prepare = text(declared.api.creation);
       const values = text(declared.api.values);
-      const creation = add.params.map((p) => {
-        const option = options.fields?.find((f) => f.name === p.name && f.api.option);
-
-        if (!prepare && !values && !option)
-          throw new Error(`api: ${declared.name}'s ${add.name} takes ${p.name}, not an option of its creation`);
-
-        return { name: camel(p.name), convert: text(option?.api.convert) };
-      });
       const methods = declared.methods ?? [];
       const settings = methods
         .filter((m) => m.api.setting)
         .map((m) => ({ ...layerSetting(api, declared.name, m), relink: m.api.relink === true }));
+      const entries = methods.filter((m) => m.api.entries).map((m) => layerEntries(api, declared.name, options, m));
+      const creation = add.params.flatMap((p): LayerCreation[] => {
+        const option = options.fields?.find((f) => f.name === p.name && f.api.option);
+        const setting = settings.find((s) => s.created.includes(p.name));
+
+        // The values a setting gives together stand where the first of them does
+        if (setting) return setting.created[0] === p.name ? [{ setting }] : [];
+
+        if (!prepare && !values && !option)
+          throw new Error(`api: ${declared.name}'s ${add.name} takes ${p.name}, not an option of its creation`);
+
+        return [{ name: camel(p.name), convert: text(option?.api.convert) }];
+      });
 
       return {
         name: declared.name,
@@ -867,11 +1038,21 @@ const mapLayers = (api: Api): MapLayer[] =>
         add,
         creation,
         prepare,
+        releases: declared.api.release === true,
         base: text(declared.api.base),
         values,
         credits: text(declared.api.credits),
         types: typesOf(declared),
         settings,
+        entries,
+        calls: methods
+          .filter((m) => m.api.call)
+          .map((m) => ({
+            doc: m.doc,
+            name: camel(m.name),
+            params: methodParams(api, m),
+            call: String(m.api.call),
+          })),
         queries: methods.filter((m) => m.api.query).map((m) => layerQuery(api, declared.name, m)),
         waits: methods
           .filter((m) => m.api.wait && !m.api.setting)
@@ -885,9 +1066,38 @@ const mapLayers = (api: Api): MapLayer[] =>
           methods
             .filter((m) => m.api.setting)
             .map((m) => ({ ...layerSetting(api, declared.name, m), rust: m.params?.[0]?.type ?? '' })),
+          entries,
         ),
         component: text(declared.api.component),
         pythonDescribed: declared.api.python === 'description',
+      };
+    });
+
+const sceneObjects = (api: Api): SceneObject[] =>
+  api.items
+    .filter((item) => item.kind === 'class' && item.api.scene_object)
+    .map((declared) => {
+      const options = structOf(api, String(declared.api.options));
+      const add = call(api, declared, 'engine_add');
+
+      return {
+        name: declared.name,
+        doc: declared.doc,
+        file: String(declared.api.file),
+        converters: String(declared.api.converters),
+        options,
+        method: String(declared.api.method),
+        add: add.name,
+        remove: call(api, declared, 'engine_remove').name,
+        creation: add.params.map((p) => {
+          const option = options.fields?.find((f) => f.name === p.name);
+
+          if (!option) throw new Error(`api: ${declared.name}'s ${add.name} takes ${p.name}, not one of its options`);
+
+          return { name: camel(p.name), default: text(option.api.default) };
+        }),
+        settings: settingsOf(api, declared),
+        component: text(declared.api.component),
       };
     });
 
@@ -941,6 +1151,8 @@ const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
     );
   if (fn && !text(method.api.from))
     throw new Error(`api: ${block}.${method.name}: its function needs its module, from`);
+  if (engine && text(method.api.args) && !(text(method.api.kept) && text(method.api.from)))
+    throw new Error(`api: ${block}.${method.name}: \`args\` makes a kept value's call, by a function of \`from\``);
   if (text(method.api.kept) && (!engine || method.params?.length !== 1))
     throw new Error(`api: ${block}.${method.name}: a kept value is one value given to an engine call`);
 
@@ -983,7 +1195,12 @@ const componentOf = (api: Api, block: string, method: Signature): MapMethod['com
   if (!value || method.params?.length !== 1 || !object)
     throw new Error(`api: ${block}.${method.name}: a component sets one value, an object its props are the fields of`);
 
-  return { name, value: tsType(api, value.type), changed: text(method.api.changed) };
+  return {
+    name,
+    value: tsType(api, value.type),
+    changed: text(method.api.changed),
+    collected: method.api.collected === true,
+  };
 };
 
 /** How an attribute's text is read: as its option's number or position, else as text, unless it says `flag` */
@@ -1069,6 +1286,7 @@ export const modelOf = (api: Api): Model => {
     layers: layers(api),
     layerGroups: layerGroups(api),
     mapLayers: mapLayers(api),
+    sceneObjects: sceneObjects(api),
     settings: settings(api),
     mapMethods: mapMethods(api),
     attributes: attributes(api),

@@ -171,12 +171,8 @@ architecture, `legacy/crates/` the former base, frozen (fixes only) while its no
 ```
 crates/domain/geodesy/                 ellipsoids, the French geoid, the projections, the meridians' convergence             tested natively
 bindings/geodesy/               the geodesy module: the SDK's built-in CRSs on crates/domain/geodesy, its JavaScript boundary only
-legacy/crates/core/             the base (camera, tiles in view, polygons) and the trades' folders                    tested natively
-legacy/crates/scene/            the scene without a GPU: each layer's state and draw lists, the frame's graph walked  tested natively
 legacy/crates/engine/           the map without a GPU: camera moves, layers, budgets, its host's ports (web, native)  tested natively
 legacy/crates/renderers/wgpu/   the engine exported to JavaScript, on wgpu (WebGPU); natively too
-legacy/crates/renderers/metal/  the second renderer: the scene's lists on Metal without wgpu, compared with wgpu's pictures
-legacy/crates/renderers/scenes/ the scenes both renderers' tests draw alike
 apps/tools/                     the command line isard: data reprojected, heights, panoramas prepared before the map  tested natively
 packages/typescript/            the npm package isard: GeoMap, layer handles, overlays, workers
 packages/python/                the Python package isard-map: the map as a Jupyter widget (anywidget)
@@ -196,11 +192,12 @@ Built to be kept up for ten years by many trades, so each finds its own code in 
 
 - **Performance above everything**: nothing gets slower against `main`; a cost in bytes may be accepted on purpose, a
   cost in time may not.
-- **Crates by layer**: the core, pure (no GPU, no browser); the renderer, the only code that knows the GPU, so that
+- **Crates by layer**: the domain and the graphic engine, pure (no GPU, no browser); the renderer, the only code that knows the GPU, so that
   replacing WebGPU one day rewrites one crate; the tools, the command line. A trade has a crate of its own only when
-  it is loaded apart (lidar, weather, 3D Tiles: maps without them do not download them) or owned apart (geodesy).
+  it is owned apart (geodesy); a module loaded apart (lidar, weather, 3D Tiles: maps without them do not download
+  them) is a crate of `bindings/`.
 - **Folders by trade**, the same English names in every layer: geodesy, data, networks, relief, weather, lidar, city,
-  cartography, imagery, defense, analysis (`packages/typescript/src/<trade>/`, `test/<trade>/`, the core's
+  cartography, imagery, defense, analysis (`packages/typescript/src/<trade>/`, `test/<trade>/`, the layers'
   `src/<trade>/`). The base holds only what every trade uses.
 - **Checked by `bun run lint`**: the dependencies between trades as `scripts/lint/trades.json` declares them, without cycles
   (`scripts/lint/trades.ts`); no GPU or browser in a pure crate (`scripts/lint/dependency-rule.ts`); unit tests inline at the end

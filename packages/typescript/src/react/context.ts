@@ -1,4 +1,4 @@
-/** What the components of a map share: the map, the order of their layers, the viewsheds, the swipe and the marker
+/** What the components of a map share: the map, the order of their layers, the swipe and the marker
  * around; the hooks */
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
@@ -6,15 +6,12 @@ import type { LayerOrder } from '../bind/layers.ts';
 import type { VectorTiles } from '../cartography/vectortiles.ts';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
-import type { LonLat, MapEvents, ViewshedOptions } from '../types.ts';
+import type { LonLat, MapEvents } from '../types.ts';
 import type { Marker as MarkerHandle } from '../ui/overlay.ts';
 
 export interface Binding {
   map: GeoMap;
   order: LayerOrder;
-  /** The observers of the `<Viewshed>` components, set on the map together */
-  viewsheds: Map<object, ViewshedOptions>;
-  applyViewsheds(): void;
 }
 
 export const MapContext = createContext<Binding | undefined>(undefined);
@@ -107,4 +104,40 @@ export const useStableOptions = <T extends object>(options: T): T => {
   if (kept.current.key !== key) kept.current = { key, options };
 
   return kept.current.options;
+};
+
+/** What several components give a map together (`<Viewshed>`): how the map takes their values, and those of each map by
+ * component */
+export interface Collection<T> {
+  readonly give: (map: GeoMap, values: T[] | undefined) => void;
+  readonly byMap: WeakMap<GeoMap, Map<object, T>>;
+}
+
+/** Gives the map the value of its component together with those of the collection's other components mounted: when it
+ * changes (compared by value), and without it once unmounted; undefined when none is left */
+export const useCollected = <T extends object>({ give, byMap }: Collection<T>, value: T): void => {
+  const map = useMap();
+  const [component] = useState(() => ({}));
+  const stable = useStableOptions(value);
+
+  // Taken off the map's values when unmounted
+  useEffect(() => {
+    if (!map) return;
+
+    return () => {
+      const values = byMap.get(map);
+
+      values?.delete(component);
+      give(map, values?.size ? [...values.values()] : undefined);
+    };
+  }, [map, component, give, byMap]);
+  // Among the map's values, set again when it changes
+  useEffect(() => {
+    if (!map) return;
+
+    const values = byMap.get(map) ?? new Map<object, T>();
+
+    byMap.set(map, values.set(component, stable));
+    give(map, [...values.values()]);
+  }, [map, component, stable, give, byMap]);
 };

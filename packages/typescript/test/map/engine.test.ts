@@ -73,7 +73,7 @@ describe('loading the engine', () => {
     const host = engine.last('setTasks')?.[0] as TaskHost;
 
     tiles3dWasm.runModelTask.mockImplementationOnce(async () => taskOutput(3n));
-    host.start('glb', 7, modelInput('https://example.org/model.glb'));
+    host.start('glb', 7, modelInput('https://example.org/model.glb'), undefined, false);
     for (let i = 0; i < 100 && !engine.last('taskArrived'); i += 1) await new Promise((r) => setTimeout(r, 0));
     expect(engine.last('taskArrived')).toEqual(['glb', 7, BigUint64Array.of(3n), [], true]);
     expect(engine.args('taskFailed')).toEqual([]);
@@ -87,7 +87,7 @@ describe('loading the engine', () => {
       .mockImplementationOnce(async () => taskOutput(1n))
       .mockImplementationOnce(async () => taskOutput(2n));
     hosts.forEach((host, i) => {
-      host.start('glb', 5, modelInput(`https://example.org/${i}.glb`));
+      host.start('glb', 5, modelInput(`https://example.org/${i}.glb`), undefined, false);
     });
     for (let i = 0; i < 100 && maps.some(({ engine }) => !engine.last('taskArrived')); i += 1) {
       await new Promise((r) => setTimeout(r, 0));
@@ -110,7 +110,7 @@ describe('loading the engine', () => {
 
       return taskOutput(0n);
     });
-    host.start('glb', 3, modelInput('https://example.org/gone.glb'));
+    host.start('glb', 3, modelInput('https://example.org/gone.glb'), undefined, false);
     for (let i = 0; i < 100 && !decoded; i += 1) await new Promise((r) => setTimeout(r, 0));
     await new Promise((r) => setTimeout(r, 0));
     expect(decoded).toBe(true);
@@ -163,7 +163,7 @@ describe('loading the engine', () => {
       engines: { ifcProperties: (layer: number, element: number) => Promise<unknown> };
     };
 
-    host.start('ifc', 8, modelInput(url));
+    host.start('ifc', 8, modelInput(url), undefined, false);
     for (let i = 0; i < 100 && engine.args('taskArrived').length < 2; i += 1) {
       await new Promise((r) => setTimeout(r, 0));
     }

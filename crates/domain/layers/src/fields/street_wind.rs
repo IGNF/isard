@@ -582,8 +582,6 @@ impl StreetWindLayer {
 }
 
 impl isard_map::map::layer::Layer for StreetWindLayer {
-    type Altitudes = crate::relief::kept::KeptAltitudes;
-
     // Its flow's trails; a square being solved keeps the map from idling
     fn update(&mut self, frame: &crate::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
         self.flow.trails.prepare(frame);

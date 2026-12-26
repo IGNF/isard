@@ -1,0 +1,728 @@
+//! The 3D Tiles layer: a tileset's tiles (b3dm, glb, pnts, external tilesets, Gaussian splats) streamed, loaded and
+//! uploaded, their draws listed for any backend.
+//!
+//! The tiles read from the tileset (its external tilesets and implicit subtrees too) are `source`'s; which of them the
+//! view wants, draws and loads, `isard_graphic_engine::streaming` (each tile's content on the GPU the content of its
+//! node), measured by `isard_map::camera::volumes`; their download and decoding, tasks (`task`: the page's decoding
+//! workers, natively the application's threads). The layer asks for what the streaming wants, uploads through the GPU's
+//! memory port, and lists the draws. The uploads keep to a time budget a frame, the tiles to the map's GPU memory budget
+//! (least recently drawn unloaded first), and requests are aborted once they have left the view a while. Each mesh is
+//! drawn with a matrix computed in f64, its vertices in f32 around the tile's center: exact at any zoom, on the plane
+//! and on the globe.
+//!
+//! - `load`: the tiles' and tilesets' tasks, their arrivals received and uploaded
+//! - `tile`: a tile's content in the GPU's memory
+//! - `draws`: the frame's draws: each tile's place and drape, its splats sorted
+//!
+//! The root tileset is the content of the streaming's first node: one that cannot be loaded is asked again after a
+//! growing pause, with an error in the console each time; meanwhile the layer does not count as loading (the map can
+//! go idle).
+
+mod draws;
+mod load;
+mod tile;
+
+pub use draws::{tile_drape, tile_place};
+use tile::TileContent;
+pub use tile::tile_mesh;
+
+use super::content::Mesh;
+use super::metadata::Properties;
+use super::source::{COVERAGE_LEVELS, Tiles3dSource};
+use crate::city::splats::{self, Placement};
+use draws::Draws;
+use glam::{DMat4, DVec2};
+use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
+use isard_graphic_engine::renderer::draw::{DrawList, Resources};
+use isard_graphic_engine::renderer::fades::Fades;
+use isard_graphic_engine::renderer::images::{DecodeImages, MeshImages};
+use isard_graphic_engine::renderer::overlay::{Drape, DrapeStyle};
+use isard_graphic_engine::spatial::HAS_CONTENT;
+use isard_graphic_engine::streaming::budgets::{Resident as _, Unloadable};
+use isard_graphic_engine::streaming::{Policy, SIBLINGS, Streaming};
+use isard_map::camera::volumes::{Focus, StreamedVolumes, Volume};
+use isard_map::map::host::LayerHost;
+use isard_map::map::layer::Layer;
+use isard_map::map::update::FrameLoading;
+use isard_rhi::memory::Gpu;
+use isard_system::HostedTasks;
+use std::cell::RefCell;
+use std::collections::{HashMap, VecDeque};
+use std::rc::Rc;
+
+enum Arrival {
+    /// A tile decoded by its task, with its images
+    Mesh(Box<Mesh>, MeshImages),
+    /// A tileset or an implicit subtree, and its URL
+    Tileset(Vec<u8>, String),
+    Failed,
+    /// Outside the allowed origins (`setAllowedOrigins`): never asked again
+    Refused,
+}
+
+/// Tiles whose features' colors are asked for again and uploaded in a frame (`color_features`): a city's colors changed
+/// at once spread over a few frames. A tile never colored is colored in the frame it is drawn in, whatever their count:
+/// never drawn a frame in the layer's color (a flicker as the tiles refine)
+const COLORS_PER_FRAME: usize = 24;
+/// While the camera moves, a layer of Gaussian splats is refined to this many times its error: about half as many
+/// splats to sort and blend, the detail back once it stops
+const MOVING_SPLATS_ERROR: f64 = 2.0;
+/// Gaussian splats a layer draws a frame at most (the streaming's budget of weight, `Policy::max_weight`): the tiles
+/// taken by priority while they fit, coarser ones drawn past it, the frames kept smooth
+const SPLAT_BUDGET: usize = 3_000_000;
+/// Siblings out of view are asked only while the map's GPU memory is under this share of its budget (in tenths): they
+/// are never drawn, so past the budget they would be the first unloaded, then asked again, in a loop
+const SIBLINGS_TENTHS: usize = 8;
+
+/// (node, request number, arrival)
+type Inbox = Rc<RefCell<Vec<(u32, u32, Arrival)>>>;
+
+/// Counters of a 3D Tiles layer's last frame (the page's `Tiles3dStats`)
+#[derive(Default, Clone, Copy, Debug)]
+pub struct Tiles3dStats {
+    /// Tiles drawn
+    pub drawn: usize,
+    /// Meshes on the GPU
+    pub loaded: usize,
+    /// Downloads of tiles in view
+    pub in_flight: usize,
+    /// Downloads of siblings out of view, in the background
+    pub prefetching: usize,
+    /// GPU memory of the meshes, bytes
+    pub gpu_bytes: usize,
+    /// Tiles read (external tilesets and implicit subtrees included once loaded)
+    pub tiles: usize,
+    /// Gaussian splats drawn
+    pub splats: usize,
+}
+
+/// What a 3D Tiles layer is made from: the page's `addTiles3d` and `addSplats`, the native
+/// application's `--tiles3d`
+pub struct Tiles3dOptions {
+    /// Its tileset's URL; with `splats`, a file of Gaussian splats' URL
+    pub url: String,
+    /// Screen-space error (CSS pixels) above which a tile is refined
+    pub max_error: f64,
+    /// Its heights are altitudes (NGF-IGN69): each tile raised by the French geoid onto the relief
+    pub geoid: bool,
+    /// Its tiles' opaque images compressed for the GPU in the workers, BC1 or ETC1
+    pub compress_textures: bool,
+    /// `url` is a file of Gaussian splats placed so (`map.addSplats`), not a tileset
+    pub splats: Option<Placement>,
+}
+
+/// What the application holding a 3D Tiles layer gives it
+pub struct Tiles3dHost {
+    /// Where its contents are downloaded and decoded (the application's threads, the page's decoding workers), shared
+    /// by the map's layers
+    pub tasks: Rc<RefCell<HostedTasks>>,
+    /// Decodes its tiles' images; none where they come with the tiles, prepared by the page's workers
+    /// (`Tiles3dLayer::images_prepared`)
+    pub decode_images: Option<DecodeImages>,
+    /// Its clock, its console, a frame asked for
+    pub host: Rc<dyn LayerHost>,
+}
+
+/// The application's colors of a tile's features: from its features' properties (none without) and their count, RGBA
+/// for each feature (alpha 0: the layer's color, 1: hidden); None: the layer's color for all
+pub type FeatureColors = Rc<dyn Fn(Option<&Properties>, u32) -> Option<Vec<u8>>>;
+
+/// A 3D Tiles layer: the tiles read from its tileset, their streaming (which the view wants, each one's content), its
+/// requests and uploads, and the frame's draws
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent settings of the layer (facades, textures compressed, geoid, focus), not a state machine"
+)]
+pub struct Tiles3dLayer {
+    url: String,
+    /// The tiles read from its tileset, its external tilesets and implicit subtrees
+    source: Tiles3dSource,
+    /// Which tiles the view wants, draws and asks for; each one's content on the GPU, held by its node
+    streaming: Streaming<TileContent>,
+    /// The tasks in flight (`isard_system::next_task_id`), by node
+    requests: HashMap<u32, u32>,
+    inbox: Inbox,
+    /// Arrived, waiting for their upload, by node
+    queue: VecDeque<(u32, Box<Mesh>, MeshImages)>,
+    /// Its tasks' host, its images' decoder, its clock and its console
+    app: Tiles3dHost,
+    /// The images the page's decoding workers prepared for its tasks, by task, until the tile itself is taken
+    prepared: HashMap<u32, MeshImages>,
+    /// The frame's draws: the scene's list, the tiles with splats
+    draws: Draws,
+    /// The walls of its untextured meshes show their windows: glass by day, some lit at night (`setTiles3dFacades`)
+    pub facades: bool,
+    /// Its tiles' opaque images compressed for the GPU in the workers, BC1 or ETC1 (`addTiles3d`'s
+    /// `compressTextures`; on by default)
+    compress_textures: bool,
+    /// A raster layer draped on its meshes (`setDrape`)
+    drape: Option<DrapeStyle>,
+    /// Its tiles fading in and out as they come and go (`loading: 'smooth'`)
+    fades: Fades,
+    /// The page tables of the drape over the tiles drawn, by tile (`update_drapes`)
+    tables: Vec<Option<Drape>>,
+    /// Screen-space error (CSS pixels) above which a tile is refined
+    max_error: f64,
+    /// A box loaded to its finest tiles, first, in view or not (`setTiles3dFocus`)
+    focus: Option<Focus>,
+    /// The tiles were selected with `focus` since it was set: `focus_pending` counts its tiles
+    focus_selected: bool,
+    /// The boxes whose coverage was asked and is not known yet (`coverage`): west, south, east, north (degrees). The
+    /// tilesets meeting them are read whatever the view, each box dropped once they are
+    coverage_asked: Vec<[f64; 4]>,
+    /// 0 to 1
+    opacity: f32,
+    /// A color tinting the textures, and of the untextured meshes (RGB 0-1)
+    color: Option<[f32; 3]>,
+    /// The application's colors of its tiles' features (`setTiles3dFeatureColors`); none: the layer's color for all
+    feature_colors: Option<FeatureColors>,
+    /// Raised with each new `feature_colors`: the tiles holding an older version ask for theirs again
+    colors_version: u32,
+    /// Its heights are altitudes (NGF-IGN69): each tile raised by the French geoid onto the relief
+    geoid: bool,
+    /// Size of the points (CSS pixels)
+    point_size: f64,
+    /// Counters of the last frame
+    pub stats: Tiles3dStats,
+    /// The tiles of the last frame: those drawn (wanted and loaded), and those standing in for tiles still loading,
+    /// the deepest first (by node)
+    draw: Vec<usize>,
+    backfill: Vec<usize>,
+    /// What the last traversal saw (the view's matrix, its center and scale, the error, the focus): the next one runs
+    /// only if one changed. The matrix is of the view's local frame, around its center: a pan moves the center alone
+    seen: Option<(DMat4, DVec2, f64, f64, Option<Focus>)>,
+    /// The last frame flew to a destination (`FrameLoading::flight`), its tiles kept loading
+    flying: bool,
+    /// Contents let go, freed at the next frame (the last one may still list them)
+    released: Vec<TileContent>,
+    /// When a frame is due though nothing moves (a request waiting for its turn, a retry), ms
+    wake: Option<f64>,
+}
+
+impl Tiles3dLayer {
+    /// The layer `options` describes, loaded from its first frame through the application (`app`). A file of Gaussian
+    /// splats is a tileset of one tile holding it, made in memory (`city::splats`)
+    #[must_use]
+    pub fn new(options: Tiles3dOptions, app: Tiles3dHost) -> Self {
+        let Tiles3dOptions {
+            url,
+            max_error,
+            geoid,
+            compress_textures,
+            splats,
+        } = options;
+        let source = match &splats {
+            Some(placement) => Tiles3dSource::in_memory(&url, splats::tileset(&url, placement).into_bytes()),
+            None => Tiles3dSource::new(&url),
+        };
+        let mut streaming = Streaming::new(glam::DVec3::ZERO, max_error, usize::MAX);
+
+        // No hysteresis, as Cesium and 3DTilesRendererJS: the error doubles while splats move
+        // (`MOVING_SPLATS_ERROR`), and tiles held split past it would draw a quarter more of them
+        streaming.hysteresis = 1.0;
+        // Each tile refined on the way asked too (its content stands in while its children load), the siblings out of
+        // view loaded ahead, a flight's destination kept, its levels flown through skipped
+        streaming.policy = Policy {
+            ask_refined: true,
+            siblings: SIBLINGS,
+            keep: true,
+            skip_flown_levels: true,
+            ..Policy::default()
+        };
+
+        Self {
+            source,
+            url,
+            streaming,
+            requests: HashMap::new(),
+            inbox: Rc::default(),
+            queue: VecDeque::new(),
+            app,
+            prepared: HashMap::new(),
+            draws: Draws::default(),
+            facades: false,
+            compress_textures,
+            drape: None,
+            fades: Fades::default(),
+            tables: Vec::new(),
+            max_error,
+            focus: None,
+            focus_selected: false,
+            coverage_asked: Vec::new(),
+            opacity: 1.0,
+            color: None,
+            feature_colors: None,
+            colors_version: 0,
+            geoid,
+            point_size: 2.0,
+            stats: Tiles3dStats::default(),
+            draw: Vec::new(),
+            backfill: Vec::new(),
+            seen: None,
+            flying: false,
+            released: Vec::new(),
+            wake: None,
+        }
+    }
+
+    /// The first feature of the tiles drawn in the last frame that `matches` takes (its tile's properties, its row),
+    /// the finest tiles first: its tile's properties and its index in its tile
+    pub fn find(&self, matches: &dyn Fn(&Properties, usize) -> bool) -> Option<(Rc<Properties>, u32)> {
+        self.draw.iter().chain(&self.backfill).find_map(|&tile| {
+            let mesh = self.content(tile)?;
+            let properties = mesh.properties.as_ref()?;
+            let row = (0..properties.features.len()).find(|&row| matches(properties, row))?;
+
+            Some((properties.clone(), u32::try_from(row).ok()?))
+        })
+    }
+
+    /// The feature of a handle of the last picking pass (one of a tile's, or the tile as a whole): its tile's properties
+    /// (none when it has none) and its index in its tile
+    #[must_use]
+    pub fn picked_feature(&self, index: u32) -> Option<(Option<Rc<Properties>>, u32)> {
+        self.draws
+            .scene
+            .picked
+            .iter()
+            .rev()
+            .find(|(base, _)| *base <= index)
+            .and_then(|&(base, tile)| {
+                let mesh = self.content(tile)?;
+
+                (index - base < mesh.tile.mesh.feature_count.max(1)).then(|| (mesh.properties.clone(), index - base))
+            })
+    }
+
+    /// The tiles the last frame wanted in the focus box whose content is still to load (a tile's or a tileset's), 0
+    /// without a box; None before a frame selected them with this box, or before the root tileset is read (nothing
+    /// known to load yet)
+    #[must_use]
+    pub fn focus_pending(&self) -> Option<usize> {
+        if self.focus.is_none() {
+            return Some(0);
+        }
+        if !self.focus_selected || self.source.root_tile().is_none() {
+            return None;
+        }
+
+        let tree = self.streaming.tree();
+        let pending = self
+            .streaming
+            .wanted()
+            .iter()
+            .filter(|&&node| tree.has(node, HAS_CONTENT) && !self.streaming.holds(node))
+            .filter(|&&node| {
+                self.focus
+                    .is_some_and(|focus| focus.meets(self.source.volume(tree.key(node))))
+            })
+            .count();
+
+        Some(pending)
+    }
+
+    /// Where its tiles stand inside `area` (west, south, east, north, degrees), one box after the other
+    /// (`Tiles3dSource::coverage`). None while a tileset on the way is still to read: `area` is then asked of the
+    /// streaming, read at the next frames whether in view or not
+    pub fn coverage(&mut self, area: [f64; 4]) -> Option<Vec<f64>> {
+        let coverage = self.source.coverage(&self.streaming, area);
+
+        if coverage.is_none() && !self.coverage_asked.contains(&area) {
+            self.coverage_asked.push(area);
+        }
+
+        coverage
+    }
+
+    /// The bounding volume of its root tile, once the root tileset is read
+    #[must_use]
+    pub fn root_volume(&self) -> Option<&Volume> {
+        self.source.root_tile().map(|key| self.source.volume(key))
+    }
+
+    /// The box of its root tile, about its bounding sphere: west, south, east, north (degrees), bottom and top (metres
+    /// above the ellipsoid, the geoid's height added for a layer of altitudes); None before its root tileset
+    #[must_use]
+    pub fn bounds(&self) -> Option<[f64; 6]> {
+        let root = self.root_volume()?;
+        let [west, south, east, north, bottom, top] = root.degrees_box();
+        let geoid = self.geoid_height(root.center.x, root.center.y);
+
+        Some([west, south, east, north, bottom + geoid, top + geoid])
+    }
+
+    /// How its tiles are refined and drawn: the screen-space error (CSS pixels) above which a tile is refined, its
+    /// opacity, the size of its points (CSS pixels, 2 if not given, 64 at most) and a color (RGB 0-1) tinting its
+    /// textures and coloring its untextured meshes
+    pub fn set_style(&mut self, max_error: f64, opacity: f32, point_size: Option<f64>, color: Option<[f32; 3]>) {
+        self.max_error = max_error;
+        self.opacity = opacity;
+        self.color = color.map(|rgb| rgb.map(|c| c.clamp(0.0, 1.0)));
+        self.point_size = point_size
+            .filter(|s| s.is_finite() && *s > 0.0)
+            .unwrap_or(2.0)
+            .min(64.0);
+    }
+
+    /// Each feature's color from now on (none: the layer's): every tile asks for its colors again
+    pub fn set_feature_colors(&mut self, colors: Option<FeatureColors>) {
+        self.feature_colors = colors;
+        self.colors_version = self.colors_version.wrapping_add(1).max(1);
+    }
+
+    /// A box loaded to its finest tiles, first, in view or not: west, south, east, north (degrees), bottom and top
+    /// (metres above the ellipsoid); None for none. A layer of altitudes has its tiles stand at them: the box lowered
+    /// by the geoid
+    pub fn set_focus(&mut self, focus: Option<[f64; 6]>) {
+        self.focus = focus.map(|[west, south, east, north, bottom, top]| {
+            let geoid = self.geoid_height(f64::midpoint(west, east), f64::midpoint(south, north));
+
+            Focus {
+                west,
+                south,
+                east,
+                north,
+                bottom: bottom - geoid,
+                top: top - geoid,
+            }
+        });
+        self.focus_selected = false;
+    }
+
+    /// The geoid's height at a longitude and latitude for a layer of altitudes (metres), 0 for the others
+    fn geoid_height(&self, lon: f64, lat: f64) -> f64 {
+        if self.geoid {
+            isard_geodesy::geoid::height(lon, lat)
+        } else {
+            0.0
+        }
+    }
+
+    /// The colors of the features of `tiles` that hold none of the current version (`feature_colors`): asked of the
+    /// application's function with the tile's properties (one call a tile), uploaded as the tile's table. The tiles never
+    /// colored all; the others at most `recolored` (`COLORS_PER_FRAME` a frame, counted down: a city's colors changed
+    /// at once, the old ones kept meanwhile): whether some are left for the next frames
+    fn color_features(&mut self, gpu: &dyn Gpu, tiles: &[usize], recolored: &mut usize) -> bool {
+        let Some(colors) = &self.feature_colors else {
+            return false;
+        };
+        let mut left = false;
+
+        for &tile in tiles {
+            let Some(mesh) = self.streaming.content_mut(tile as u32) else {
+                continue;
+            };
+
+            if mesh.colors_asked == self.colors_version {
+                continue;
+            }
+            if mesh.colors_asked > 0 {
+                if *recolored == 0 {
+                    left = true;
+                    continue;
+                }
+                *recolored -= 1;
+            }
+            mesh.colors_asked = self.colors_version;
+
+            // A function that fails or answers something else leaves the tile in the layer's color
+            let Some(rgba) = colors(mesh.properties.as_deref(), mesh.tile.mesh.feature_count) else {
+                continue;
+            };
+
+            mesh.tile.color_features(gpu, &rgba, self.colors_version);
+        }
+
+        left
+    }
+
+    /// Brings the streaming to the frame's view (`isard_graphic_engine::streaming`): the tiles it wants, those drawn
+    /// while others load, the requests to make and to cancel, the contents let go (freed at the next frame);
+    /// `coarse`: refined to `MOVING_SPLATS_ERROR` times the error. During a camera flight (`FrameLoading::flight`: its
+    /// destination), the destination's tiles kept loading after the view's, the levels flown through skipped
+    fn stream(&mut self, frame: &crate::Frame<'_>, loading: &FrameLoading<'_>, coarse: bool) {
+        let now = self.app.host.now();
+        let memory = loading.memory;
+        let max_error = self.max_error * if coarse { MOVING_SPLATS_ERROR } else { 1.0 };
+        let (source, streaming, focus) = (&self.source, &mut self.streaming, self.focus);
+        let volume = |key| source.volume(key);
+
+        streaming.max_error = max_error;
+        // Nothing asked past the budget: the tiles of the view are kept (`touch`), so a view wanting more than the
+        // budget stays with what it has, its parents standing in, instead of unloading and loading again without end
+        streaming.max_requests = if memory.held >= memory.budget {
+            0
+        } else {
+            loading.loading.mesh_requests
+        };
+        streaming.siblings_room = memory.held < memory.budget / 10 * SIBLINGS_TENTHS;
+
+        // While the camera flies, the destination's tiles are kept loading, chosen again at each frame: the tree grows
+        // toward it as its tilesets are read. Once arrived, only the view's own tiles
+        let flight = loading
+            .flight
+            .filter(|_| loading.moving)
+            .map(|(_, destination)| destination);
+
+        match flight {
+            Some(flight) => streaming.keep(source, Some(&StreamedVolumes::new(flight, focus, volume)), usize::MAX),
+            None if self.flying => streaming.keep(source, None::<&StreamedVolumes<'_, fn(u64) -> &'static Volume>>, 0),
+            None => {}
+        }
+        self.flying = flight.is_some();
+        streaming.fly(self.flying);
+
+        let view = frame.view;
+        let seen = (view.view_proj, view.center, view.world_size, max_error, focus);
+        let changed = self.seen != Some(seen);
+        let view = StreamedVolumes::new(view, focus, volume);
+
+        self.seen = Some(seen);
+
+        // The tilesets under the coverages asked, read after the view's tiles
+        let asked = &self.coverage_asked;
+
+        streaming.explore(source, |key| source.meets_any(key, asked), COVERAGE_LEVELS);
+        self.wake = streaming.update(source, &view, (changed, loading.moving), now);
+        self.focus_selected = true;
+        self.coverage_asked
+            .retain(|&area| source.coverage(streaming, area).is_none());
+
+        let work = streaming.take_work();
+
+        for node in work.cancel {
+            if let Some(id) = self.requests.remove(&node) {
+                self.abort(id);
+            }
+        }
+        self.released.extend(work.released);
+        for load in work.load {
+            self.request(load.node, load.key, load.urgent);
+        }
+    }
+
+    /// The tiles the frame draws: the wanted ones loaded, then those standing in for tiles still loading, the deepest
+    /// first (each drawn only where the finer ones before it are not)
+    fn choose_draws(&mut self) {
+        let streaming = &self.streaming;
+        let tree = streaming.tree();
+
+        self.draw.clear();
+        self.backfill.clear();
+        for &node in streaming.drawn().iter().filter(|&&node| streaming.holds(node)) {
+            if streaming.is_wanted(node) {
+                self.draw.push(node as usize);
+            } else {
+                self.backfill.push(node as usize);
+            }
+        }
+        self.backfill
+            .sort_by_key(|&node| std::cmp::Reverse(self.source.depth(tree.key(node as u32))));
+    }
+
+    /// Marks drawn in `frame` the contents the frame wants: every tile of the view, those loaded and waiting for their
+    /// children too, and those drawn or fading out. Unloaded past the budget (`isard_map::map::update::keep_to_budget`),
+    /// they would be asked again, and so on
+    fn touch(&mut self, frame: u64) {
+        let streaming = &mut self.streaming;
+        let wanted: Vec<u32> = [
+            streaming.wanted(),
+            streaming.refined(),
+            streaming.drawn(),
+            streaming.kept(),
+        ]
+        .concat();
+        let leaving = self.fades.leaving().filter_map(|tile| u32::try_from(tile).ok());
+
+        for node in wanted.into_iter().chain(leaving) {
+            if let Some(content) = streaming.content_mut(node) {
+                content.touch(frame);
+            }
+        }
+    }
+
+    /// The counters of this frame (`stats`); the downloads in flight and those of them prefetching
+    fn update_stats(&mut self) -> (usize, usize) {
+        let streaming = &self.streaming;
+        let prefetching = streaming
+            .siblings()
+            .iter()
+            .filter(|&&node| streaming.awaits(node))
+            .count();
+        let in_flight = streaming.in_flight();
+
+        self.stats = Tiles3dStats {
+            drawn: self.draw.len() + self.backfill.len(),
+            loaded: streaming.contents().count(),
+            in_flight: in_flight.saturating_sub(prefetching),
+            prefetching,
+            gpu_bytes: streaming.held_bytes(),
+            tiles: self.source.len() - 1,
+            splats: self.splats_drawn(),
+        };
+
+        (in_flight, prefetching)
+    }
+
+    /// Receives and uploads, streams, loads, prepares the draws; true while tiles are loading
+    fn prepare(&mut self, frame: &crate::Frame<'_>, loading: &FrameLoading<'_>) -> bool {
+        // The last frame's draws are done with them
+        self.released.clear();
+        self.receive(frame.gpu, loading);
+
+        // Splats drawn in the last frame: a layer of them
+        let coarse = loading.moving && self.stats.splats > 0;
+        let wake = self.wake;
+
+        self.stream(frame, loading, coarse);
+        self.choose_draws();
+        // A frame when the streaming needs one though nothing moves (a request waiting for its turn, a retry after a
+        // failure). While the camera moves, the next frames come anyway
+        if let Some(at) = self.wake.filter(|_| !loading.moving && self.wake != wake) {
+            self.app.host.redraw_at(at);
+        }
+
+        // The tiles that came fade in, those that went stay a while fading out (kept loaded meanwhile)
+        let streaming = &self.streaming;
+        let can_leave = |tile: usize| {
+            u32::try_from(tile)
+                .ok()
+                .and_then(|node| streaming.content(node))
+                .is_some_and(|mesh| !mesh.has_splats())
+        };
+        let fading = self.fades.update(
+            self.draw.iter().chain(&self.backfill).copied(),
+            can_leave,
+            self.app.host.now(),
+            loading.loading.fade_ms,
+        );
+
+        self.touch(loading.number);
+
+        // The tiles drawn and those drawn under them while their children load, each colored before it is drawn
+        let (draw, backfill) = (std::mem::take(&mut self.draw), std::mem::take(&mut self.backfill));
+        let mut recolored = COLORS_PER_FRAME;
+        let drawn_left = self.color_features(frame.gpu, &draw, &mut recolored);
+        let colors_left = self.color_features(frame.gpu, &backfill, &mut recolored) || drawn_left;
+
+        (self.draw, self.backfill) = (draw, backfill);
+
+        let drape = frame.drape.zip(self.drape);
+
+        self.update_drapes(frame.gpu, drape.map(|(source, _)| source));
+        self.prepare_draws(frame, drape);
+
+        let (in_flight, prefetching) = self.update_stats();
+
+        // Coarse while moving: a frame once the camera stops, to the full detail
+        if !self.queue.is_empty() || colors_left || coarse || fading {
+            self.app.host.redraw();
+        }
+
+        in_flight > prefetching || !self.queue.is_empty() || (loading.moving && self.waiting())
+    }
+
+    /// Whether tiles the view wants wait for their request as the camera moves (wanted for too short a while,
+    /// `streaming::REQUEST_AFTER_MS`): still loading. At a still view every tile due is asked at once, the others in
+    /// flight. Not past the budget (nothing is asked then), nor after a failure (asked again after a pause, the layer
+    /// does not hold the map back meanwhile)
+    fn waiting(&self) -> bool {
+        let streaming = &self.streaming;
+        let tree = streaming.tree();
+
+        streaming.max_requests > 0
+            && streaming.wanted().iter().any(|&node| {
+                tree.has(node, HAS_CONTENT)
+                    && !streaming.holds(node)
+                    && !streaming.awaits(node)
+                    && !streaming.failed_before(node)
+            })
+    }
+
+    /// Its tiles' content by their node, as the scene's draws read it
+    fn content(&self, tile: usize) -> Option<&TileContent> {
+        self.streaming.content(u32::try_from(tile).ok()?)
+    }
+
+    /// The splats of the frame's tiles
+    fn splats_drawn(&self) -> usize {
+        let tiles: Vec<usize> = self.draws.scene.drawn().map(|(tile, _)| tile).collect();
+
+        self.draws
+            .splatted
+            .iter()
+            .filter_map(|&k| self.content(*tiles.get(k)?))
+            .map(TileContent::splats)
+            .sum()
+    }
+}
+
+impl Layer for Tiles3dLayer {
+    fn update(&mut self, frame: &crate::Frame<'_>, loading: &FrameLoading<'_>) -> bool {
+        self.prepare(frame, loading)
+    }
+
+    fn list(&self) -> Option<(&DrawList, &dyn Resources)> {
+        Some((self.draws.scene.list(), self))
+    }
+
+    /// Its splats' sort and projection
+    fn dispatches(&self) -> Option<(&DispatchList, &dyn Dispatched)> {
+        Some((self.draws.scene.dispatches(), self))
+    }
+
+    fn drape(&self) -> Option<u32> {
+        self.drape.map(|d| d.raster)
+    }
+
+    fn set_drape(&mut self, drape: Option<DrapeStyle>) {
+        self.drape = drape;
+    }
+
+    fn pickable(&self) -> bool {
+        !self.draws.scene.picked.is_empty()
+    }
+
+    fn repeats(&self) -> bool {
+        false
+    }
+
+    fn held(&self) -> usize {
+        self.streaming.held_bytes()
+    }
+
+    fn unloadable(&self, frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
+        out.extend(
+            self.streaming
+                .contents()
+                .filter(|(_, mesh)| mesh.used() < frame)
+                .map(|(node, mesh)| (mesh.used(), mesh.bytes(), (layer, node as usize))),
+        );
+    }
+
+    /// Lets go of a tile's content (by its node), kept on the CPU as decoded if it is: freed at the next frame
+    fn unload(&mut self, tile: usize) {
+        let Ok(node) = u32::try_from(tile) else {
+            return;
+        };
+
+        self.streaming.unload(node);
+    }
+
+    fn solid(&self) -> bool {
+        true
+    }
+
+    fn carries_ground(&self) -> bool {
+        true
+    }
+}
+
+impl Drop for Tiles3dLayer {
+    /// Stops the downloads
+    fn drop(&mut self) {
+        for id in self.requests.values().copied().collect::<Vec<_>>() {
+            self.abort(id);
+        }
+    }
+}

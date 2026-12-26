@@ -4,7 +4,7 @@
 //!
 //! - `camera`: the camera as the page sets it (`MapLibre` conventions), the view of a frame it makes (Web Mercator,
 //!   the globe, the flat views of a projected CRS, the first person), rays and the ground under a point, framing a box,
-//!   the eye kept above the ground, and the uniforms the renderer reads (`view_uniforms`)
+//!   the eye kept above the ground, and the uniforms the renderer reads (`renderer::view::Uniforms`)
 //! - `ground`: the relief's altitude under a point, what the camera and its navigation ask of the map (`Ground`)
 //! - `map`: what outlives an engine: the layers' order (`map::layers::Layers`), the clock, the sun
 //! - `navigation`: what moves the camera: the user's gestures (drag, zoom at a point, turns round a pivot), who placed

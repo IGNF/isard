@@ -8,7 +8,7 @@
  * the engine to plan its tiles (`cogGrid`). A NITF image's tiles (`nitf://`) are read by the NITF module (`nitf.ts`).
  */
 
-import type { Priority } from '../decoding/basemap/protocol.ts';
+import type { Priority } from '../decoding/tasks.ts';
 import { type CrsLike, forwardMany, getCrs, inverseMany } from '../geodesy/geodesy.api.ts';
 import { type Ramp, rampTexels } from '../util/color.ts';
 import { isRecord } from '../util/guards.ts';

@@ -24,9 +24,7 @@ extern "C" {
 /// A layer of the page's map: the page holds the layer itself, the map its place
 struct Placed;
 
-impl Layer for Placed {
-    type Altitudes = ();
-}
+impl Layer for Placed {}
 
 /// What a change of the map changed: the bits of the number its methods of time and sun return
 #[wasm_bindgen]

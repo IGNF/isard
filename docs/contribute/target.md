@@ -64,7 +64,7 @@ struct SpatialTree<C> {
   content) *(29 November 2026)*.
 - One generic traversal, monomorphized (no `dyn` call per node), modelled on cesium-native's `Tileset::updateView`
   and on 3DTilesRendererJS. It replaces the three traversals of before (the legacy tile selection, deleted in slice 27.0, the 3D
-  Tiles' `tileset/traversal.rs`, replaced in slice 20.3, and the point clouds' traversal of `isard-lidar`, replaced in
+  Tiles' `tileset/traversal.rs`, replaced in slice 20.3, and the point clouds' own traversal, replaced in
   slice 21.2) and is measured
   against them.
 - Selection on the GPU (frustum and screen-space error in a compute pass over the columns, a visible list and
@@ -85,10 +85,10 @@ since the vector tiles slice began; `isard-data` exists since its second step (t
 |---|---|---|
 | Domain | `isard-geodesy` | unchanged; a crate of its own because another team maintains it and it is used without the map |
 | Domain | `isard-map` | `map`: the layers, their order; defines the traits `Layer` and `Ground` that the domain modules implement (`map::layer`: the one contract of a layer, its update before a frame, its lists, what it tells of itself; `map::update`: what the map tells its layers before a frame, the tiles it unloads past its memory budget after it; `map::layers`: their order). `camera` (slice 7, `crates/domain/map/src/camera`: the state and its `Pose`, the view of a frame, the globe, the flat views, framing, the tiles in view (`tiles`), the uniforms the renderer reads), `navigation` (`controls`: the gestures, keys and their rates; `flight`: `easeTo`, `flyTo` and the street-level flight; `requests`: the application's camera requests; `api`: the camera methods and option types the SDKs are generated from) and `ground`: the eye kept above the ground, the one implementation for the web, the native app and the Metal window. `time`: ISO and CF dates, the map's clock (play, speed, range), the features' dates (with slice 20), series of steps, the sun's position; it moves forward by the engine's delta. Nothing implements a selection today (picking by ids, #653, is the renderer's); a selection, if wanted, will be decided then |
-| Domain | `isard-layers` | `vector_tiles`: MVT read into columns (the layers no style uses skipped undecoded), the cut. `maplibre_style`: the MapLibre style model, its expressions, filters and sprites, translated into the rules and `Binding` of `isard-data::style`; `vector_tiles` and `labels` import it. `city`: extrusions, models, 3D Tiles (tileset.json, b3dm, i3dm, pnts, the adapter). `lidar`: LAS, LAZ, COPC, EPT, Potree, their adapters, the points' style. `fields`: a field and its meaning, vectors, ramps, GRIB2, NetCDF (not only weather). `imagery`: panoramas, projectors. `backdrop`: the body and its atmosphere. `labels`: what to label, the attributes' text, the rules along lines (the merge of line pieces included), priorities, PBF glyphs. `relief`: elevation tiles, the geoid applied. `feature_layers`: the features of `isard-data` placed on the map (anchor, altitude). `coordinate_grids`: the MGRS grid and a projected CRS's grid, which lines and labels a view shows (**Decided (30 November 2026)**: a data type the map displays, with rules of its own (steps, labels), and not features an application brings, so a module of its own rather than `feature_layers`, as the rule of `place-the-code` asks and as OpenLayers' `Graticule` is a layer of its own; the zones, squares and projections stay `isard-geodesy`'s; loaded apart, in `bindings/coordinate-grids`). `xyz`: the adapter and the tile matrix sets of rasters and terrain, the tile archives (PMTiles, MBTiles, GeoPackage tiles), the reprojection grid of sources not in Web Mercator. `networks`: a graph of edges coloured by a value per node that the application computes. `defense`: military symbols and tactical graphics (on `labels`, an edge in `trades.json`) |
+| Domain | `isard-layers` | `vector_tiles`: MVT read into columns (the layers no style uses skipped undecoded), the cut. `maplibre_style`: the MapLibre style model, its expressions, filters and sprites, translated into the rules and `Binding` of `isard-data::style`; `vector_tiles` and `labels` import it. `city`: extrusions, models, 3D Tiles (tileset.json, b3dm, i3dm, pnts, the adapter). `lidar`: LAS, LAZ, COPC, EPT, Potree, their adapters, the points' style. `fields`: a field and its meaning, vectors, ramps, GRIB2, NetCDF (not only weather). `imagery`: panoramas, projectors. `backdrop`: the body and its atmosphere. `custom`: an application's WGSL layer, at its anchor. `labels`: what to label, the attributes' text, the rules along lines (the merge of line pieces included), priorities, PBF glyphs. `relief`: elevation tiles, the geoid applied. `feature_layers`: the features of `isard-data` placed on the map (anchor, altitude). `coordinate_grids`: the MGRS grid and a projected CRS's grid, which lines and labels a view shows (**Decided (30 November 2026)**: a data type the map displays, with rules of its own (steps, labels), and not features an application brings, so a module of its own rather than `feature_layers`, as the rule of `place-the-code` asks and as OpenLayers' `Graticule` is a layer of its own; the zones, squares and projections stay `isard-geodesy`'s; loaded apart, in `bindings/coordinate-grids`). `xyz`: the adapter and the tile matrix sets of rasters and terrain, the tile archives (PMTiles, MBTiles, GeoPackage tiles), the reprojection grid of sources not in Web Mercator. `networks`: a graph of edges coloured by a value per node that the application computes. `defense`: military symbols and tactical graphics (on `labels`, an edge in `trades.json`) |
 | Domain | `isard-widgets` | the logic of the widgets, without DOM: compass (bearing, pitch, back to north), scale (a length at a latitude and in the CRS), coordinates (the position under the cursor, through geodesy), attribution (through the `Layer` trait), time slider (its range and steps from `map::time`), minimap, overlays (markers and popups placed after each frame), search (shows the suggestions of any `Geocoder`). The drawing stays in the SDK (DOM) and in `apps/native`; only the reading of the input events stays there too (the gestures are `map::navigation::controls`). Imports `map`, `services` and `geodesy`; neither `map` nor `layers` imports it |
 | Domain | `isard-services` (new) | remote services, one question and one answer each: `geocoding` (`Geocoder`, `ReverseGeocoder`), `routing` (`Router`: routes, isochrones), `elevation` (heights at points without loading tiles), `catalog` (GetCapabilities, OGC API collections); `geoplateforme`, the default implementations. Asynchronous traits over the `Fetch` port; an application can plug its own. The sources of what the map displays (WMTS, WMS, 3D Tiles, LiDAR HD tiles, the Géoplateforme's included) stay in `isard-layers`. Imports `geodesy` and the ports; neither `map` nor `layers` imports it |
-| Domain | `isard-analysis` | computations only: `visibility` (viewsheds, lines of sight, clipping); street wind (from weather) |
+| Domain | `isard-analysis` | `visibility` (viewsheds, lines of sight, clipping): the computations, and the draws of a viewshed and of lines of sight prepared for the renderer; street wind (from weather) |
 | Technique | `isard-graphic-engine` | `spatial`: the `SpatialTree` alone. `streaming`: the traversal by screen-space error, state transitions, budgets, request limits, priorities and cancellation, LRU, the `Source` trait without implementation; `streaming::budgets`: the GPU memory the layers' tiles share and what is unloaded past it, the loading profiles (requests in flight, uploads' time, fade). `scene`: what to draw, without a GPU (lines, fills, circles, SDF text, particles), the clipping and simplification of lines and rings. `renderer`: the frame function, render preparation, uploads, the frame graph, generic passes (EDL, draping, atmosphere, sky), on-screen collisions and label placement, picking; GPU culling to evaluate. `shaders`: generic WGSL and the hook functions a domain module may fill. `formats`: generic decoders without map meaning (glTF, COLLADA, meshopt, Draco, KTX2, Basis, protobuf, SQLite). `time`: the frame's time read through the `Clock` port, the delta, the animations' clock; no date |
 | Technique | `isard-data` | `features`: lines, polygons, points and their attributes in isard's own columns, stable ids; GeoArrow accepted as input, read from the buffers of the table the application brings, without depending on Arrow or arrow-rs. `features::formats`: the feature exchange formats (GeoJSON, KML, GPX, Shapefile, GeoPackage, FlatGeobuf, CSV) read into those columns. `grids`: values on a grid, spatial interpolation (time steps are in `map::time`). `style`: rules and `Binding`; the per-feature layout of each primitive; imports `features` and `grids`, never the reverse. The only formats `isard-data` excludes are style formats (the MapLibre style is in `layers::maplibre_style`) |
 | Systems | `isard-system` (`system` and `system-web` merged) | `ports` (`Fetch`, `Clock`, `Tasks`, `ImageDecode`, `VideoDecode`, `Cache`); `web` (a feature); `native` (a feature: the network and the disk cache isard provides by default natively, decided 28 November 2026). **Exists** (`crates/systems/system`, 30 November 2026) with the ports that have a user: `Fetch` (a GET, its priority and timeouts; its body where the platform holds it, the browser's `Uint8Array`, a `Vec` natively, `None` for 204/404/410, or a typed `FetchError`) and `Clock` (the monotonic time in milliseconds and a wait: the frame's budgets, the pause before a retry; slice 27.1); `web`: `Browser` (the worker's or the page's `fetch` and `setTimeout`, a request aborted by its caller's `AbortSignal`, past its timeout or when its future is dropped; no Rust closure left with the browser, so that nothing calls back a module's instance a trap replaced) and `rules` (the page's request headers and allowed origins, shared by the engine's module and the vector tiles'); `native`: `Network` (ureq on the calling thread, its disk cache), `Thread`, `block_on`, `local` (slice 27.1, from the former engine's host: the tasks of a thread that never waits, run by `run_tasks`; its clock; its network answering later, `LocalNetwork`, also a `Fetch`), `console` (the standard error; `web::console` in a browser); `fnv1a` and `Answer` (a whole answer, for the former engine's native network port); `Tasks` (December 2026, its first user the vector tiles: `broadcast` of the shared style, `start`, `cancel`, `forget`, `finished`), natively run by `native::threads::Threads`, on the web by `web::tasks::WebTasks` (slice 27.2a: one host for the tasks of every kind, built with its task's name, over the page's `TaskHost`, its pool of workers); `ImageDecode` (December 2026, its first user the raster tiles: an encoded image decoded at a size, straight alpha, its edges read where asked), on the web `web::images` (the response's `Blob` handed to `createImageBitmap`, the edges read by the page's decoding workers), natively `native::images` (the `image` crate on threads, which wake the application). `Cache` comes with its first user |
@@ -107,7 +107,9 @@ So that a notion with a "what" and a "how" is not written twice, each half has o
 | Text | `layers::labels`: what to label, rules, priorities, PBF glyphs | `scene` and `renderer`: SDF, shaping, atlas, on-screen collisions |
 | Relief | `layers::relief`: altitudes, the geoid, which pages hold altitudes | `renderer`: the draping pass and its composed pages, the page cache and its page tables |
 | MapLibre style | `layers::maplibre_style`: the style read, its expressions, filters, sprites | `data::style`: rules, `Binding`, the per-feature layout; `renderer`: packing into texels |
-| Backdrop | `layers::backdrop`: the body, its atmosphere | `renderer`: the atmosphere and sky passes |
+| Backdrop | `layers::backdrop`: the body, its atmosphere, what a view shows of it | `renderer::backdrop`: the atmosphere, space and sphere draws |
+| Shadows and night | `map::time::sun`: where the sun stands; `map::camera::sunlight`: its direction, colors and view | `renderer::shadows`: the darkening pass |
+| Application's WGSL layer | `layers::custom`: its anchor | `renderer::custom`: its material, its buffers and draw |
 | Fields | `layers::fields`: the field and its meaning; `data::grids`: the values | `scene`: the particles |
 | Time | `map::time`: dates, the map's clock, the sun | `graphic-engine::time`: frame, delta, animations |
 | Budgets | none | `streaming` (tile selection, requests, memory); `renderer` (uploads and label placement per frame) |
@@ -210,7 +212,7 @@ November 2026)*.
 
 Done for the vector tiles (30 November 2026): `graphic-engine::spatial` and `graphic-engine::streaming`, the adapter
 `layers::vector_tiles::source`, the traversal run in step 3 of the frame function (`FrameSource::stream`) on both renderers
-(`legacy/crates/engine/src/vector_tiles.rs`, the camera's measure of a tile `map::camera::tiles`), the same tiles in the same
+(`crates/domain/layers/src/vector_tiles/loading.rs`, the camera's measure of a tile `map::camera::tiles`), the same tiles in the same
 order as the former selection on the recorded views (`tests/fixtures/vector-tiles-in-view.json`) and the same requests
 over a sequence of views (`tests/fixtures/vector-tiles-streaming.json`, one difference stated). The thresholds:
 a request once wanted 200 ms while the view moves (Cesium's foveated delay), cancelled once unwanted 250 ms, 64 in
@@ -228,7 +230,7 @@ measurement. Done for the uploads that are Rust's (2 December 2026): `renderer::
 total (`Map::start_uploads`) for the rasters, the relief, 3D Tiles and point clouds, still spent in the host's draw;
 the vector tiles keep the page's own 4 ms until their arrival is Rust's. The deadline is the legacy `Map`'s (`uploads_until`) until the
 uploads are the frame function's own step 4; it goes with it. The labels' placement is one version for both hosts
-(`isard_engine::symbols::Placement`, `renderer::frame::PLACE_STEP_MS`, 2 December 2026), still run inside the host's
+(`isard_layers::labels::placing::Placement`, `renderer::frame::PLACE_STEP_MS`, 2 December 2026), still run inside the host's
 draw after the relief's uploads; it becomes step 5 once the uploads are step 4.
 
 ### Tasks and downloads
@@ -237,7 +239,7 @@ The task downloads its own data, in the worker, through the `Fetch` port, so tha
 thread. The `Tasks` contract stays "input bytes give output bytes", the type being the host's (one host per kind
 and layer), with one optional field: an affinity
 key (for a vector tile, the source tile), so that the tasks of one source tile go to the same worker and keep its
-cache of decoded tiles. On the web, the one `Tasks` host is `isard_system::web::tasks::WebTasks` (slice 27.2a): built with its task's name, it hands each task to the page's pool (`decoding/task-pool.ts`), whose one worker script loads the module of that name; one protocol (`decoding/tasks.ts`: `start`, `cancel`, `forget`, `broadcast`, a result in 8-byte words), MapLibre's form. The pool sends the tasks of one key to the same worker; the vector tiles keep their own TS host (`cartography/vectortiles/companions.ts`) until slice 27.2b moves them onto it; natively the key is ignored. Request limits, priorities and cancellation belong to `streaming`, not to `Tasks`.
+cache of decoded tiles. On the web, the one `Tasks` host is `isard_system::web::tasks::WebTasks` (slice 27.2a): built with its task's name, it hands each task to the page's pool (`decoding/task-pool.ts`), whose one worker script loads the module of that name; one protocol (`decoding/tasks.ts`: `start`, `cancel`, `forget`, `broadcast`, a result in 8-byte words), MapLibre's form. The pool sends the tasks of one key to the same worker; natively the key is ignored. Request limits, priorities and cancellation belong to `streaming`, not to `Tasks`.
 
 **The decoded tiles a worker keeps** are its own: a least recently used cache weighed in bytes, per source tile, in
 the task of `vector_tiles` (the LRU type of `streaming`). It has one owner and costs no message; the overzoomed tiles
@@ -246,8 +248,11 @@ GPU content *(29 November 2026)*.
 
 Done for the vector tiles (30 November 2026): the `vectors` job's tile is downloaded by the vector tiles module through
 `Fetch` (`isard-layers::vector_tiles::download`, its timeouts and its retries), the native application's buildings and
-labels through the same function on `isard-system::native`. The worker's decoded-tile cache stays in TypeScript
-(`decoding/basemap/tiles.ts`, `tile`) while the labels, trees and images of tiles read it, and the images of a style's
+labels through the same function on `isard-system::native`. The source tiles a worker keeps are the vector tiles
+module's since slice 27.2b (`isard_layers::vector_tiles::source_tiles`, a least recently used cache weighed in bytes;
+`bindings/vector-tiles`' `source` shares a tile's download among the tasks asking for it and aborts it with the last
+of them): the `vectors` and `place` tasks are one call of the module each, run by the one task worker on a pool of
+their own. The images of a style's
 raster sources keep their TypeScript fetch until they go through the `ImageDecode` port (slice 15; through the
 module, a request cost 11 to 13 µs more: the port's browser side hands the response's `Blob` to `createImageBitmap`,
 as the engine's raster tiles do since slice 12); its retries go to
@@ -258,21 +263,18 @@ node (`SpatialTree<C>::content`), the streaming keeping out of view what it hold
 be freed after the frame; the tile's buffers are made in step 4 of the frame function (`frame::upload`, through
 `FrameSource::upload_next`, one tile at least then up to `UPLOAD_MS`) as `renderer::tiles::UploadedTile`, from the
 `ReadyTile` the vector tiles layer reads out of the packed tile (`Packed::ready`). A tile uploaded after the step-3
-traversal is drawn by the same frame (`Streaming::show_loaded`). During the transition the tree and its contents are
-held by the legacy scene's `VectorLayer`, whose draw list names each tile's meshes by node; nothing of them is in
-`isard-layers`, and their final holder is `isard-map` (slice 8b). Step 7.3: the draw list is made by
+traversal is drawn by the same frame (`Streaming::show_loaded`). The tree and its contents are
+held by `isard_layers::vector_tiles::drawn`, whose draw list names each tile's meshes by node. Step 7.3: the draw list is made by
 `renderer::tiles::list_draws` over each tile's `DrawnTile` (its node, buffers, parts in view, sorted buckets), its
 sublayers' rules and uniform slots from the camera's values given each frame (`TileFrame`), checked against
-`tests/fixtures/vector-draws.json`; the flat fills' ids are picking draws of the list on both backends. What stays in
-the scene's layer until slices 7, 9, 14, 15 and 17: which tiles are in view (`prepare_tiles`), the anchor and drape,
-the prisms and the pixels' colors over the relief, the feature tables and their uniforms.
+`tests/fixtures/vector-draws.json`; the flat fills' ids are picking draws of the list on both backends.
 
 Done for decoded meshes (5 December 2026, step 3 of slice 19): a model's or a 3D tile's mesh is uploaded by
 `renderer::meshes` (`UploadedMesh::of_primitives`, `of_quantized`, or primitive by primitive from a worker's arrays,
 `ReadyPrimitive`; the vertices' layouts in `meshes::vertices`) and its images by `renderer::images` (decoded, KTX2,
 or levels a worker transcoded: one path to `Gpu::compressed` on the web and natively), checked against
-`tests/fixtures/mesh-uploads.json`. A tile keeps its `UploadedMesh` as its content (the legacy engine's
-`TileContent` until slice 20), the models layer in its slot (step 4). The bitmaps the browser decodes stay copied by
+`tests/fixtures/mesh-uploads.json`. A tile keeps its `UploadedMesh` as its content (`TileContent`, in
+`isard_layers::city::tiles3d::layer::tile`), the models layer in its slot (step 4). The bitmaps the browser decodes stay copied by
 the wgpu backend: `isard-rhi` copies a bitmap into an array's layer only (`Gpu::copy_image`, the raster tiles' since
 slice 12), not yet into a mipmapped image of its own.
 
@@ -280,8 +282,7 @@ Done for the models layer's drawing (6 December 2026, step 4 of slice 19, first 
 `isard_layers::city::models::ModelLayer` (the instances, their paths at the map's time, the glow, the highlight, the clip
 played; the instances' floats and those a view shows, culled by `View::frustum`) beside the graphic engine's
 `renderer::models::DrawnModel` (the uploaded mesh, the instances' buffer, the palette posed, the uniforms, the draw list),
-held together by the legacy engine (`isard_engine::models`) with the relief under the instances and the drape until
-slices 8 and 15; checked against `tests/fixtures/model-instances.json`, recorded on the former TypeScript and Rust.
+held together by the map's layer (`isard_layers::city::models::layer`) with the relief under the instances and the drape; checked against `tests/fixtures/model-instances.json`, recorded on the former TypeScript and Rust.
 Its file (7 December 2026, step 4, N19) is loaded through the `Tasks` port: `layers::city::models::file::ModelFiles`
 starts one task per layer (its input the file's format and URL, `ModelFormat`) and cancels it with the layer; natively
 threads run `file::download_and_decode` (the file through `Fetch`, decoded by `formats::gltf::Mesh::from_glb` or, step
@@ -296,11 +297,11 @@ exported classes, not of an interface the page implements.
 
 Step 7.4: a vector tile layer's tasks are the domain's (`isard_layers::vector_tiles::layer::VectorTileTasks`: the
 `Tasks` host, the style's version broadcast, the tiles asked under each version, those to restyle, the dispatch of a
-frame's work given each node's key and whether its source tile is held). The legacy engine keeps the per-layer maps
-and the frame steps' loops over them (`dispatch_vector_tile_tasks`, `take_vector_tile_results`), and what a host asks
-of the vector layers is one trait implemented once for `Map` (`VectorTileMap`), which the native application reaches
-on wgpu and on Metal alike; each host only makes its layer (`add_vector_tiles`: wgpu wraps the scene's with its lines'
-sorting, D2). Those go to `isard-map` with slice 8.
+frame's work given each node's key and whether its source tile is held). The per-layer maps and the frame steps' loops over them are the domain's too
+(`isard_layers::vector_tiles::loading::VectorTileLoading`: `take_results`, `stream`, `upload_next`, `show_labels`,
+`dispatch_tasks`), held beside the map's layers and given them at each call; the native application reaches it on wgpu
+and on Metal alike, and each host only makes its layer (`add_vector_tiles`: wgpu wraps the layer drawn,
+`vector_tiles::drawn`, with its lines' sorting, D2).
 
 **Fetching by URL** (the question of 25 November) stays in isard: given a URL, isard downloads through the `Fetch`
 port, in the browser as natively. The application can change the requests (headers, tokens, signed URLs) or replace
@@ -505,8 +506,8 @@ needs loaded, its buffers written through the GPU's memory, its draws listed, wi
 its lists (`dispatches`, `stages`, `list`), and after the frame what it may let go (`held`, `unloadable`, `unload`:
 `map::update::keep_to_budget` unloads the least recently drawn tiles whichever layer holds them). The other methods
 are what a layer tells of itself, each with a default (solid, pickable, over the shadows, its drape). The frame a
-layer reads is the graphic engine's `LayerFrame`; the relief's altitudes in it are a type of `isard-layers`, which
-`map` does not import: the trait names it as its associated type `Altitudes`. Until the raster sources are layers
+layer reads is the graphic engine's `LayerFrame`; the relief's altitudes in it are the map's own
+(`map::ground::kept::KeptAltitudes`). Until the raster sources are layers
 like the others (slice 27.3b), the map's frame itself (the raster groups, the drape given to each layer) is still
 walked by the former base (`legacy/crates/engine/src/map.rs`, `prepare_slots`).
 
@@ -631,4 +632,4 @@ requests, of what each slice must carry over.
 
 - [Trades, and where their code lives](./domain): the rules of the code as it is, and, subject by subject, its files.
 - [Architecture](../architecture): how the parts of today talk, a frame and a tile followed through them.
-- `crates/README.md` and `legacy/crates/README.md`: the crates of each side, and where to start.
+- `crates/README.md` (the crates, and where to start) and `legacy/crates/README.md` (what is left of the former base).

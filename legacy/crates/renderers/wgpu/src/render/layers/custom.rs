@@ -372,8 +372,6 @@ fn frame_size(frame: &Frame) -> (u32, u32) {
 }
 
 impl isard_map::map::layer::Layer for CustomLayer {
-    type Altitudes = isard_layers::relief::kept::KeptAltitudes;
-
     fn pickable(&self) -> bool {
         self.pick.is_some()
     }
@@ -632,8 +630,6 @@ impl CanvasLayer {
 }
 
 impl isard_map::map::layer::Layer for CanvasLayer {
-    type Altitudes = isard_layers::relief::kept::KeptAltitudes;
-
     fn pickable(&self) -> bool {
         self.pick.is_some()
     }

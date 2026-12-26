@@ -1,4 +1,4 @@
-"""Trees: the woods of the forest of Fontainebleau as 3D trees over the relief. The basemap workers scatter the trees
+"""Trees: the woods of the forest of Fontainebleau as 3D trees over the relief. The workers scatter the trees
 over the style's woods and grass (`vector_tiles().trees()`), the same ones whenever a tile comes back; the engine draws
 them in one instanced draw, dense around the view's center and fewer and fewer away from it."""
 

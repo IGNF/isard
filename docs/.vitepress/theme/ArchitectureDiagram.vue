@@ -125,31 +125,20 @@ const PARTS: Part[] = [
     files: ['packages/typescript/src/decoding/task-pool.ts', 'packages/typescript/src/decoding/tasks.ts'],
   },
   {
-    id: 'bworker',
-    label: 'basemap.worker',
-    sub: 'vector basemaps, relief',
-    x: 420,
-    y: 276,
-    w: 210,
-    h: 60,
-    info: "Fetches and decodes vector tiles (MVT, PMTiles), draws them with the MapLibre style into images (Canvas 2D) or prepares them for the engine in one call of the vector tiles module (vectors(): styled, cut, made ready for the GPU; past the source's deepest level, cut again from its tiles), scatters the trees of their woods, and lists their labels; decodes the relief and reprojects rasters.",
-    files: [
-      'packages/typescript/src/workers/basemap.worker.ts',
-      'packages/typescript/src/decoding/basemap/',
-      'packages/typescript/src/cartography/',
-      'bindings/vector-tiles/src/vector_tiles.rs',
-    ],
-  },
-  {
     id: 'dworker',
     label: 'decoder.worker',
-    sub: '3D Tiles, points',
-    x: 800,
+    sub: 'vector tiles, 3D Tiles, points, files',
+    x: 420,
     y: 276,
-    w: 170,
+    w: 550,
     h: 60,
-    info: "Runs the 3D Tiles contents' tasks with the 3D Tiles module (Draco, KTX2, meshopt) and COPC chunks with the point cloud module (LAZ); transfers GPU-ready arrays back.",
-    files: ['packages/typescript/src/workers/decoder.worker.ts', 'bindings/tiles3d/src/tiles3d.rs'],
+    info: 'Runs the tasks the engine and the page start, each with the module of its trade: the vector tiles downloaded, styled, cut and made ready for the GPU, the things placed in them; the 3D Tiles and the models (Draco, KTX2, meshopt); the point clouds (LAZ); the tiles of COG and NITF files, the images, the grids. Transfers GPU-ready arrays back.',
+    files: [
+      'packages/typescript/src/workers/decoder.worker.ts',
+      'packages/typescript/src/decoding/task-runner.ts',
+      'bindings/vector-tiles/src/vector_tiles.rs',
+      'bindings/tiles3d/src/tiles3d.rs',
+    ],
   },
   {
     id: 'engine',
@@ -159,18 +148,18 @@ const PARTS: Part[] = [
     y: 396,
     w: 170,
     h: 150,
-    info: 'The map without a GPU (legacy/crates/engine: the camera and its moves, the layers and their loading within budgets, its host behind ports) and its scene (legacy/crates/scene: each layer’s state and draw lists, the frame’s graph), drawn by the renderer on wgpu, exported to JavaScript. Built through WebGPU for a page. The same engine runs natively, drawn by wgpu or by Metal without it (legacy/crates/renderers/metal).',
+    info: 'The map without a GPU (legacy/crates/engine: the camera and its moves, the layers and their loading within budgets, its host behind ports) and its layers (crates/domain/layers: each layer’s state and draw lists), drawn by the renderer on wgpu, exported to JavaScript. Built through WebGPU for a page. The same engine runs natively, drawn by wgpu or by Metal without it (crates/systems/rhi).',
     files: [
       'legacy/crates/engine/src/map.rs',
       'crates/technique/graphic-engine/src/renderer/frame.rs',
       'legacy/crates/renderers/wgpu/src/engine.rs',
-      'legacy/crates/renderers/metal/src/',
+      'crates/technique/graphic-engine/src/renderer/frame/nodes.rs',
     ],
   },
   {
     id: 'camera',
     label: 'Camera & tiles',
-    sub: 'legacy/crates/core, geodesy',
+    sub: 'crates/domain, geodesy',
     x: 230,
     y: 396,
     w: 170,
@@ -188,7 +177,7 @@ const PARTS: Part[] = [
     h: 64,
     info: 'The raster layers composited in one pass over the relief, the globe, the sky; the raster cache and its downloads.',
     files: [
-      'legacy/crates/engine/src/raster.rs',
+      'crates/domain/layers/src/xyz/layer.rs',
       'crates/technique/graphic-engine/src/renderer/ground.rs',
       'legacy/crates/renderers/wgpu/src/render/layers/raster.rs',
     ],
@@ -203,7 +192,7 @@ const PARTS: Part[] = [
     h: 64,
     info: 'Everything drawn over the ground, in its order: lines, circles, fills, extrusions, networks, vector tiles drawn as geometry, models, custom layers; then the viewsheds and the swipe.',
     files: [
-      'legacy/crates/scene/src/',
+      'crates/domain/layers/src/',
       'crates/technique/graphic-engine/src/renderer/material.rs',
       'legacy/crates/renderers/wgpu/src/render/layers/',
     ],
@@ -217,11 +206,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'The 3D Tiles tree and the COPC octree traversed each frame: what is drawn, what is wanted by priority, what is dropped over the budgets.',
-    files: [
-      'crates/domain/layers/src/city/tiles3d/',
-      'legacy/crates/engine/src/tiles3d.rs',
-      'crates/domain/layers/src/lidar/layer.rs',
-    ],
+    files: ['crates/domain/layers/src/city/tiles3d/', 'crates/domain/layers/src/lidar/layer.rs'],
   },
   {
     id: 'labels',
@@ -233,7 +218,7 @@ const PARTS: Part[] = [
     h: 64,
     info: 'Text and icons at points and along lines, placed without overlap (greedy, by priority), drawn from signed distance field glyphs.',
     files: [
-      'legacy/crates/engine/src/symbols.rs',
+      'crates/domain/layers/src/labels/placing.rs',
       'crates/domain/layers/src/labels/layer.rs',
       'crates/technique/graphic-engine/src/renderer/collisions.rs',
     ],
@@ -246,10 +231,10 @@ const PARTS: Part[] = [
     y: 612,
     w: 740,
     h: 50,
-    info: 'In a page, the canvas the engine draws into through wgpu: WebGPU. Natively, a window drawn through wgpu (Metal, Vulkan, DirectX 12) or on Metal without wgpu (isard-metal), the same frame from the same WGSL. Nothing is drawn while nothing changes.',
+    info: 'In a page, the canvas the engine draws into through wgpu: WebGPU. Natively, a window drawn through wgpu (Metal, Vulkan, DirectX 12) or on Metal without wgpu (isard-rhi’s Metal backend), the same frame from the same WGSL. Nothing is drawn while nothing changes.',
     files: [
       'crates/systems/rhi/src/wgpu/device.rs',
-      'legacy/crates/renderers/metal/src/draw.rs',
+      'crates/systems/rhi/src/metal/frame.rs',
       'apps/native/src/app/metal.rs',
     ],
   },
@@ -387,7 +372,7 @@ const ARROWS: Arrow[] = [
     ],
   },
   {
-    id: 'geomap-bworker',
+    id: 'geomap-dworker',
     points: [
       [100, 204],
       [100, 300],
@@ -395,19 +380,11 @@ const ARROWS: Arrow[] = [
     ],
   },
   {
-    id: 'bworker-geomap',
+    id: 'dworker-geomap',
     points: [
       [420, 316],
       [145, 316],
       [145, 204],
-    ],
-  },
-  {
-    id: 'bworker-net',
-    points: [
-      [525, 276],
-      [525, 244],
-      [1010, 244],
     ],
   },
   {
@@ -523,18 +500,18 @@ const SCENARIOS: Record<string, { label: string; steps: Step[] }> = {
     label: 'A vector basemap tile',
     steps: [
       {
-        arrows: ['geomap-bworker'],
-        parts: ['geomap', 'bworker'],
-        text: "The page asks the basemap worker for the tiles of the vector basemap in view (for vectors(), down to level 18: a tile past the source's deepest level goes to the worker holding its tile there).",
+        arrows: ['geomap-dworker'],
+        parts: ['geomap', 'dworker'],
+        text: "The page asks the worker for the tiles of the vector basemap in view (for vectors(), down to level 18: a tile past the source's deepest level goes to the worker holding its tile there).",
       },
       {
-        arrows: ['bworker-net'],
+        arrows: ['dworker-net'],
         parts: ['net'],
         text: 'The worker fetches the vector tiles (MVT, PMTiles) and keeps them for the tiles that share them.',
       },
       {
-        arrows: ['bworker-geomap'],
-        parts: ['bworker', 'geomap'],
+        arrows: ['dworker-geomap'],
+        parts: ['dworker', 'geomap'],
         text: "It lists their label candidates; for vectors(), it cuts their fills, lines and buildings to the tile (no wall along its edges), styles each feature at the tile's level and makes them ready for the GPU (the vector tiles module).",
       },
       {

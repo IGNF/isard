@@ -1,18 +1,20 @@
 //! What the application's layers (its vector layer, the labels) ask of the map, whatever draws it: wgpu's engine
 //! (`isard_wgpu::Engine`, its methods as they are) or the map on Metal (`metal::Drawing`, through `isard-engine`'s API).
 //! The same signatures as the engine's, so that the layers are written once. The vector tile layers are reached
-//! through the map itself (`vector_tiles`: `isard_engine::vector_tiles::VectorTileMap`, one implementation); only
+//! through the map itself (`vector_tiles`: `isard_layers::vector_tiles::loading::VectorTileLoading`, one implementation); only
 //! their layer is the host's to make (`add_vector_tiles`)
 
-use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::picking::Hit;
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_layers::city::models::Glow;
 use isard_layers::feature_layers::style::FeatureStyle;
 use isard_layers::labels::features::{FeatureLabels, Labelling};
 use isard_layers::labels::placement::SymbolStyle;
+use isard_layers::maplibre_style::sprites::Sprites;
+use isard_layers::vector_tiles::loading::VectorTileLoading;
 use isard_map::camera::Camera;
 use isard_map::camera::Pose;
+use isard_map::map::layers::Layers;
 use isard_map::navigation::Movement;
 use isard_system::Tasks;
 use isard_wgpu::Engine;
@@ -28,11 +30,18 @@ pub enum Picked {
 
 /// The map the application's layers feed
 pub trait MapTarget {
-    /// An empty layer of vector tiles, made as this backend draws it (`VectorTileMap::add_vector_tiles`); its id
+    /// What this backend holds a layer of its map as
+    type Layer: isard_map::map::layer::Layer;
+
+    /// An empty layer of vector tiles, made as this backend draws it and loaded by the map's `vector_tiles`; its id
     fn add_vector_tiles(&mut self) -> Result<u32, String>;
 
-    /// The map's vector tile layers: their tasks, style, loading and picked features
-    fn vector_tiles(&mut self) -> &mut impl VectorTileMap;
+    /// The loading of the map's vector tile layers (their tasks, style, source) and the map's layers it reaches them
+    /// in
+    fn vector_tiles(&mut self) -> (&mut VectorTileLoading, &mut Layers<Self::Layer>);
+
+    /// The images of the vector styles' sprites
+    fn sprites(&mut self) -> &mut Sprites;
 
     /// The camera as set or moved
     fn camera_as_moved(&self) -> Camera;
@@ -149,12 +158,18 @@ pub fn label_features(
 }
 
 impl MapTarget for Engine {
+    type Layer = Box<dyn isard_wgpu::Layer>;
+
     fn add_vector_tiles(&mut self) -> Result<u32, String> {
         Engine::add_vector_tiles(self)
     }
 
-    fn vector_tiles(&mut self) -> &mut impl VectorTileMap {
+    fn vector_tiles(&mut self) -> (&mut VectorTileLoading, &mut Layers<Self::Layer>) {
         Engine::vector_tiles(self)
+    }
+
+    fn sprites(&mut self) -> &mut Sprites {
+        Engine::sprites(self)
     }
 
     fn camera_as_moved(&self) -> Camera {

@@ -14,9 +14,9 @@
 //!   latitudes and attitudes against the true north
 //! - `proj-check`: the reference points of the projections (`tests/fixtures/crs.json`) and of the geoid
 //!   (`tests/fixtures/geoid.json`) made again with PROJ and compared
-//! - `splat-tiles`: a file of Gaussian splats cut into 3D Tiles with levels of detail (`isard-tiles3d`'s decoders)
+//! - `splat-tiles`: a file of Gaussian splats cut into 3D Tiles with levels of detail (`isard-layers`'s decoders)
 //! - `inspect`: a file read by the crate that owns its format, found by its first bytes (`isard-layers`' LAS, LAZ and
-//!   COPC, `isard-layers`' GRIB2 and NetCDF, `isard-tiles3d`'s tiles), and what it understands of it
+//!   COPC, `isard-layers`' GRIB2 and NetCDF, `isard-layers`'s tiles), and what it understands of it
 //! - `tiles`: the tiles a camera chooses (`isard-map`'s camera, the tiles `isard-layers`' ground streams), on the plane or the globe
 //! - `assets`: the files isard loads from third-party hosts by default (web-ifc, fonts, styles and sprites) gathered
 //!   into a folder for a closed network
@@ -75,7 +75,7 @@ Each crate on its own, without the map nor a GPU:
   isard inspect <file> [--page <file>] [--chunk <file>]
       A file read by the crate that owns its format, found by its first bytes: LAS, LAZ and COPC (isard-layers' lidar: the
       header, the CRS, the octree, points decoded), GRIB2 and classic NetCDF (isard-layers' fields: each grid), a 3D tile's
-      glb, b3dm, i3dm, pnts or cmpt (isard-tiles3d: meshes, points, images, features). A COPC file's head alone takes
+      glb, b3dm, i3dm, pnts or cmpt (isard-layers: meshes, points, images, features). A COPC file's head alone takes
       its hierarchy page (--page) and a chunk of it (--chunk) apart
   isard tiles [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--globe]
       The tiles the camera chooses (isard-layers' ground, streamed): how many at each level, the most wanted first,

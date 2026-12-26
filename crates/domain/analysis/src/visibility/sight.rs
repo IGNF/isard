@@ -3,7 +3,10 @@
 //! middle pixel is that of the first surface along the line, read back as a fraction of it (`fraction`). What the page
 //! gives and gets is read and built here: a line's ends (`LineOfSightEnds`), what it measured with the relief's
 //! profile under it (`LineOfSightResult`), a line drawn (`LineOfSightOptions`, kept as a `SightLine`). The relief's
-//! altitude comes from a function the engine gives: this crate does not know the layers
+//! altitude comes from a function the engine gives: this crate does not know the layers. The lines a map
+//! draws are `drawn::SightLines`
+
+pub mod drawn;
 
 use super::viewshed::Reach;
 use glam::{DVec2, DVec3, DVec4};

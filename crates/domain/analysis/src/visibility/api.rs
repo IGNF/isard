@@ -28,7 +28,7 @@ impl VisibilityMethods {
     /// any of them sees is seen, what is hidden from all those that reach it is hidden, in the colors and opacity of
     /// the first. Undefined or none removes it; an observer without a `position` as `[longitude, latitude]` or a
     /// color that is not a CSS color throws, the viewshed left as it was
-    #[api(engine = "setViewshed", kept = "viewshed")]
+    #[api(engine = "setViewshed", kept = "viewshed", component = "Viewshed", collected)]
     fn set_viewshed(
         #[api(ts = "ViewshedOptions | readonly ViewshedOptions[] | undefined")] observers: ViewshedOptions,
     ) {

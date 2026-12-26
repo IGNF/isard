@@ -6,7 +6,7 @@ macOS, Vulkan on Linux, DirectX 12 on Windows), or on Metal without wgpu (`--bac
 ## Why it exists
 
 Since [#500](https://github.com/IGNF/isard/issues/500) the engine's host is behind ports
-(`legacy/crates/engine/src/host.rs`) and `isard-wgpu` builds natively, but only a headless test showed it. This
+(`crates/domain/layers/src/xyz/host.rs`) and `isard-wgpu` builds natively, but only a headless test showed it. This
 application shows a real map drawn natively ([#528](https://github.com/IGNF/isard/issues/528)): the proof that the
 renderer stands without the browser, a base for a desktop or embedded host, and a way to compare the engine's frames
 natively with the same map in Chrome. It depends on the crates only; the SDK is not involved.
@@ -114,7 +114,8 @@ cargo run --release -p isard-native -- --basemap plan --center 4.35,49.11 --zoom
 ```
 
 On macOS, `--backend metal` draws the map on Metal without wgpu (#528): the engine without a GPU (`isard-engine`'s
-`Map`, its frame prepared there) drawn by `isard-metal` from the frame's graph into the window's `CAMetalLayer`: the
+`Map`, its frame prepared there) drawn by the graphic engine's renderer
+(`renderer::frame::nodes`, on `isard-rhi`'s Metal backend) from the frame's graph into the window's `CAMetalLayer`: the
 same map as through wgpu (the basemap over the relief, the sky and the globe, the buildings, the sun and its shadows,
 the night, the labels, 3D Tiles), the same gestures; `--screenshot`, `--profile` and `--fly` work there too.
 
@@ -164,7 +165,7 @@ Public data, no key:
 - **the sun of a summer evening** casting their shadows (N: the night, its blue tint, the labels light on dark);
 - **the places named**: Liberty's place labels (cities, towns, villages, neighbourhoods; its fonts, sizes, colors and
   halos), OpenFreeMap's glyphs, placed and faded by the engine's symbol layer;
-- **3D Tiles** on demand (`--tiles3d URL`, again for more): a tileset loaded by the engine (`isard_engine::tiles3d`:
+- **3D Tiles** on demand (`--tiles3d URL`, again for more): a tileset loaded by the engine (`isard_layers::city::tiles3d::layer`:
   fetched through the application's network, decoded here, Draco, KTX2 and splats included), drawn the same on wgpu
   and on Metal (Lille's photomesh 0.00 % of the pixels apart):
   `cargo run -p isard-native --release -- --backend metal --center 3.0635,50.6366 --zoom 17 --pitch 55
@@ -184,8 +185,8 @@ Public data, no key:
 | the profile | `src/app/profile.rs` |
 
 It is a host, not a layer ([rule 2](../../docs/contribute/domain.md#2-the-crates-follow-the-layers)): it depends on
-`isard-core` and `isard-wgpu` (never on `isard-tools`), nothing depends on it, and what it would compute (a tile's
-polygons cut, a name shaped, the tiles in view, where a style's floats lie) is the core's, tested there. It keeps its
+`isard-map` and `isard-wgpu` (never on `isard-tools`), nothing depends on it, and what it would compute (a tile's
+polygons cut, a name shaped, the tiles in view, where a style's floats lie) is in the crates of `crates/`, tested there. It keeps its
 window, its requests, its sources and Liberty's layers written by hand. Its layout is a crate's (`src/`, the unit
 tests at the end of their module): `cargo test -p isard-native`.
 
@@ -234,6 +235,12 @@ What the application does not do that the SDK does (the SDK's code, in TypeScrip
 - the trees, street lamps and furniture of `vectorTiles()`, generated roofs, Bâtiments 3D, the streets' wind;
 
 The MVT reader is the browser's workers' too (`isard-layers::vector_tiles::mvt`, through the vector tiles module), and
-so is the cut of the polygons. The glyph reader and the shaping of a text are Rust versions of the SDK's
-(`cartography/glyphs.ts`), in the core: the browser's workers still run the TypeScript ones, until the labels' slice
-of the target ports them.
+so is the cut of the polygons. The glyph reader and the shaping of a text are the page's too
+(`isard-layers::labels`).
+
+## Its tests
+
+`tests/wgpu.rs` draws the native scenes headless through `isard-wgpu` and compares them with `data/pictures/`
+(`ISARD_NATIVE_UPDATE=1` writes them); `tests/metal.rs` draws the same scenes on Metal without wgpu, held to the same
+pictures; `tests/polar_caps.rs` the poles' images. The scenes are written once, in `tests/scenes/`. Without a GPU, they
+say so and pass.

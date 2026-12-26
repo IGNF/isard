@@ -1,169 +1,14 @@
-//! The map's API without a GPU nor a page: what a host hands the map's layers (a vector tile come from its task, a
-//! vector layer's style layers, a feature layer's style) from flat arrays, as the page and the native application give them, and
-//! what the map tells back (the WFS tiles a view wants). Any backend's engine calls it on its map (wgpu's JavaScript
-//! API, the native application on Metal); the layers are reached as the scene's (`Layers::scene_layer_mut`)
+//! What a picking answers on the map, whatever draws it: the layers a picking pass draws and how the last frame
+//! numbered their features, the feature the pass's pixels show or, failing that, the one picked on the CPU on the
+//! ground. Any backend's engine calls it on its map (wgpu's JavaScript API, the native application on Metal).
 
-use crate::map::LayerSlots;
-use crate::map::{Map, Slot};
+use crate::map::Map;
 use glam::DVec2;
-use isard_data::style::layer::LayerRule;
-use isard_graphic_engine::renderer::feature_tables::FeatureTables;
-use isard_graphic_engine::renderer::feature_texels_of_floats;
 use isard_graphic_engine::renderer::picking::{Drawn, Hit, Nodes};
-use isard_graphic_engine::renderer::tiles::UploadedTile;
-use isard_graphic_engine::scene::shapes::Polygons;
-use isard_layers::city::extrusion::Roofs;
-use isard_layers::feature_layers::follow::{Follow, FollowWork};
-use isard_layers::feature_layers::sources::wfs::GetFeature;
-use isard_layers::vector_tiles::mesh::TileFills;
-use isard_layers::vector_tiles::packed::Packed;
+use isard_layers::xyz::host::RasterHost;
 use isard_map::map::layer::Layer;
-use isard_rhi::memory::Gpu;
-use isard_scene::cartography::vectors::VectorLayer;
-use isard_scene::cartography::vectors::tile::Tile;
 
-/// A vector tile come from its task (the page's workers, the native application's threads), waiting for its upload
-/// at a frame's upload step, in its budget (`upload_next_vector_tile`)
-#[derive(Debug)]
-pub struct ArrivedTile {
-    /// The tile prepared and packed (`isard_layers::vector_tiles::packed`)
-    pub packed: Box<[u64]>,
-    /// The source tile it was cut from (level, column, row) and its MVT bytes (None: those another tile of the same
-    /// source tile keeps), which the picking reads a feature's properties from
-    pub source: ([u32; 3], Option<std::sync::Arc<[u8]>>),
-    /// Where its patterns are in the icon atlas, five numbers each (x, y, width, height in texels, pixels per CSS
-    /// pixel; zeros for one the atlas lacks); none natively
-    pub places: Vec<f32>,
-    /// Its features' styles evaluated again while it waited (a style changed), in place of its packed ones
-    pub restyled: Option<Vec<f32>>,
-}
-
-/// What became of a tile handed to `upload_vector_tile`
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Installed {
-    /// On the GPU, drawn from now on
-    Yes,
-    /// Dropped: no longer wanted (cancelled meanwhile)
-    Dropped,
-    /// To ask for again: cut without its source tile's bytes, which the layer let go meanwhile
-    Again,
-}
-
-impl<L: Layer + ?Sized, C> Map<L, C> {
-    /// The rules of the style layers of vector tile layer `id`, in drawing order (`isard_layers::vector_tiles::rules`)
-    pub fn set_vector_style_layers(&mut self, id: u32, rules: Vec<LayerRule>) {
-        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
-            layer.set_rules(rules);
-        }
-    }
-
-    /// Whether vector tile layer `id` is shown at all (the application's toggle)
-    pub fn set_vector_layer_shown(&mut self, id: u32, shown: bool) {
-        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
-            layer.shown = shown;
-        }
-    }
-
-    /// The opacity of vector tile layer `id` as a whole (its fills and lines: the ground's pages they are drawn into)
-    pub fn set_vector_layer_opacity(&mut self, id: u32, opacity: f32) {
-        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
-            layer.opacity = opacity.clamp(0.0, 1.0);
-        }
-    }
-
-    /// The first `under` style layers of vector tile layer `id`, its fills among them, are drawn under the raster
-    /// layers of the ground's pages (the style's backgrounds before its `raster` layers)
-    pub fn set_vector_layer_under(&mut self, id: u32, under: usize) {
-        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
-            layer.under = under;
-        }
-    }
-
-    /// Whether the picking answers the features of vector tile layer `id` (not a basemap's)
-    pub fn set_vector_layer_pickable(&mut self, id: u32, pickable: bool) {
-        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
-            layer.pickable = pickable;
-        }
-    }
-
-    /// Uploads `tile`, tile `key` of vector tile layer `id` (`isard_graphic_engine::renderer::tiles`), and makes it
-    /// its node's content with its features' styles, its polygons and what the picking reads of it; nothing uploaded
-    /// when the layer no longer waits for it (cancelled meanwhile) or neither the tile nor another of its source tile
-    /// brings the source's bytes (let go meanwhile: to ask for again)
-    ///
-    /// # Errors
-    ///
-    /// The tile is malformed, or a buffer past the GPU's limits
-    pub(crate) fn upload_vector_tile(
-        &mut self,
-        gpu: &dyn Gpu,
-        (id, key): (u32, u32),
-        tile: ArrivedTile,
-    ) -> Result<Installed, String> {
-        let packed = Packed::read(&tile.packed)?;
-
-        // Its styles alone (a restyle task's): the tile drawn takes them, if it is still there
-        if packed.restyled {
-            let Some(texels) = feature_texels_of_floats(packed.styles, tile.places.as_chunks::<5>().0) else {
-                return Err("a vector tile's styles are malformed".to_owned());
-            };
-
-            self.set_vector_tile_texels(gpu, (id, key), &texels);
-
-            return Ok(Installed::Yes);
-        }
-        if !self.awaits_vector_tile(id, key) {
-            return Ok(Installed::Dropped);
-        }
-
-        let layer_names = packed.layer_names()?;
-        let styles = tile.restyled.as_deref().unwrap_or(packed.styles);
-        let Some(texels) = feature_texels_of_floats(styles, tile.places.as_chunks::<5>().0) else {
-            return Err("a vector tile's styles are malformed".to_owned());
-        };
-        let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) else {
-            return Ok(Installed::Dropped);
-        };
-        let (source_tile, source) = tile.source;
-        let Some(source) = source.or_else(|| layer.source_tile(source_tile)) else {
-            return Ok(Installed::Again);
-        };
-        let ready = packed.ready()?;
-        let points = isard_graphic_engine::scene::points(packed.fill_points);
-        let fills = TileFills {
-            polygons: Polygons {
-                points: &points,
-                ring_start: packed.ring_start,
-                polygon_start: packed.polygon_start,
-            },
-            feature: packed.fill_feature,
-            start: packed.fill_start,
-            raised: &[],
-            // Its blocks already made
-            tile: None,
-            roofs: Roofs::default(),
-        };
-        let uploaded = UploadedTile::upload(gpu, &ready)?;
-        let mut content = Tile::new(gpu, uploaded, (&fills, packed.sublayer), ready.extent())?;
-
-        content.features_read = Some(isard_layers::vector_tiles::pick::TileFeatures {
-            source_tile,
-            source,
-            layer_names,
-            features: packed.features.to_vec(),
-        });
-
-        let bytes = content.bytes();
-
-        // Its node's content from now on; dropped if no longer wanted
-        if layer.streaming.loaded(key, content, bytes).is_err() {
-            return Ok(Installed::Dropped);
-        }
-        self.set_vector_tile_texels(gpu, (id, key), &texels);
-
-        Ok(Installed::Yes)
-    }
-
+impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
     /// The layers a picking pass draws (those of `only`, if given; with `ids`, those drawing the features' ids the
     /// effects read): their ids and places among the layers, in the frame's order; None without one or past 255 (their
     /// ordinal goes in the alpha channel)
@@ -174,8 +19,7 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
             .iter()
             .enumerate()
             .filter(|(_, (id, slot))| {
-                only.is_none_or(|o| o.contains(id))
-                    && matches!(slot, Slot::Layer(layer) if if ids { layer.has_ids() } else { layer.pickable() })
+                only.is_none_or(|o| o.contains(id)) && if ids { slot.has_ids() } else { slot.pickable() }
             })
             .map(|(i, (id, _))| (*id, i))
             .collect();
@@ -190,10 +34,7 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
         slots
             .iter()
             .map(|&(id, slot)| {
-                let nodes = match self.layers.get(slot) {
-                    Some((_, Slot::Layer(layer))) => layer.pick_nodes(),
-                    _ => None,
-                };
+                let nodes = self.layers.get(slot).and_then(|(_, layer)| layer.pick_nodes());
 
                 (id, nodes)
             })
@@ -215,94 +56,16 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
     fn picked_on_the_ground(&self, m: DVec2, only: Option<&[u32]>) -> Option<Hit> {
         let zoom = self.nav.camera.zoom;
 
-        self.layers.iter().rev().find_map(|(id, slot)| match slot {
-            Slot::Layer(layer) if only.is_none_or(|o| o.contains(id)) => {
+        self.layers
+            .iter()
+            .rev()
+            .filter(|(id, _)| only.is_none_or(|o| o.contains(id)))
+            .find_map(|(id, layer)| {
                 layer.pick_ground(m, zoom).map(|(node, index)| Hit {
                     layer: *id,
                     node,
                     index,
                 })
-            }
-            Slot::Layer(_) | Slot::Raster(_) => None,
-        })
-    }
-
-    /// Runs `f` on the features of feature layer `id` (lines, circles, fills, volumes: theirs; extrusions and vector
-    /// tiles: those of batch or tile `key`, every one's without), `gpu` writing what they hold
-    pub fn with_features(&mut self, id: u32, key: Option<u32>, mut f: impl FnMut(&mut FeatureTables)) {
-        use isard_layers::city::extrusion::ExtrusionLayer;
-        use isard_layers::city::volumes::VolumeLayer;
-        use isard_layers::feature_layers::{circles::CircleLayer, fills::FillLayer, lines::LineLayer};
-
-        let Some((_, Slot::Layer(layer))) = self.layers.iter_mut().find(|(i, _)| *i == id) else {
-            return;
-        };
-        let Some(scene) = layer.scene_mut() else {
-            return;
-        };
-
-        if let Some(layer) = scene.downcast_mut::<LineLayer>() {
-            f(&mut layer.features);
-        } else if let Some(layer) = scene.downcast_mut::<CircleLayer>() {
-            f(&mut layer.features);
-        } else if let Some(layer) = scene.downcast_mut::<FillLayer>() {
-            f(&mut layer.features);
-        } else if let Some(layer) = scene.downcast_mut::<VolumeLayer>() {
-            f(&mut layer.features);
-        } else if let Some(layer) = scene.downcast_mut::<ExtrusionLayer>() {
-            layer.features(key).into_iter().for_each(&mut f);
-        } else if let Some(layer) = scene.downcast_mut::<VectorLayer>() {
-            layer.features(key).into_iter().for_each(&mut f);
-        }
-    }
-
-    /// The style of feature layer `id`'s features (`FeatureTables::set_style`)
-    pub fn set_feature_style(&mut self, gpu: &dyn Gpu, (id, key): (u32, Option<u32>), style: &[f32]) {
-        self.with_features(id, key, |features| features.set_style(gpu, style));
-    }
-
-    /// The texels of the features of tile `key` of vector tile layer `id`, as `isard_graphic_engine::renderer` packs
-    /// their styles; ignored if they are not the tile's features
-    pub fn set_vector_tile_texels(&mut self, gpu: &dyn Gpu, (id, key): (u32, u32), texels: &[[f32; 4]]) {
-        self.with_features(id, Some(key), |features| features.set_texels(gpu, texels));
-    }
-
-    /// Follows the WFS features `request` asks for, by tiles of level `zoom`, `kept` tiles kept out of view
-    /// (`isard_layers::feature_layers::follow`): its id
-    pub fn add_follow(&mut self, request: GetFeature, zoom: u8, kept: usize) -> u32 {
-        let id = self.follows.keys().next_back().map_or(0, |id| id + 1);
-
-        self.follows.insert(id, Follow::new(request, zoom, kept));
-
-        id
-    }
-
-    /// Brings follow `id`'s tiles to the view of the last frame (or the camera's) at `now` (ms): what the page
-    /// downloads, cancels and drops; None for a follow stopped
-    pub fn update_follow(&mut self, id: u32, now: f64) -> Option<FollowWork> {
-        let view = self.nav.drawn.clone().unwrap_or_else(|| self.nav.camera.view());
-        let follow = self.follows.get_mut(&id)?;
-
-        Some(follow.update(&view, &self.nav.relief_tops, now))
-    }
-
-    /// Follow `id`'s tiles shown, loaded, when the layer's features are to be set again (`Follow::take_shown`)
-    pub fn follow_shown(&mut self, id: u32) -> Option<Vec<u32>> {
-        self.follows.get_mut(&id)?.take_shown()
-    }
-
-    /// Follow `id`'s tile `node` arrived (`arrived`) or failed at `now` (ms); true when it arrived and is still wanted,
-    /// false for the page to drop its features
-    pub fn follow_answered(&mut self, id: u32, node: u32, arrived: bool, now: f64) -> bool {
-        let Some(follow) = self.follows.get_mut(&id) else {
-            return false;
-        };
-
-        if arrived {
-            return follow.loaded(node);
-        }
-        follow.failed(node, now);
-
-        false
+            })
     }
 }

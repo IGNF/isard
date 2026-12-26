@@ -1,6 +1,6 @@
 //! A frame's draw list: what a layer draws, with which material, in which of the frame's passes, said in plain types
 //! (handles of the GPU's memory, ranges, no GPU object: `isard_rhi::memory`). The layer makes its list when it prepares
-//! the frame; a backend (`isard-wgpu`'s `render::draw`, `isard-metal`'s `draw`) encodes it into each pass the list
+//! the frame; the renderer (`frame::nodes`; `isard-wgpu`'s `render::draw`) encodes it into each pass the list
 //! takes part in, with the pipelines of its materials (`material`) and the GPU objects its handles name. The passes
 //! and what each reads and writes: `graph`.
 //!
@@ -114,6 +114,9 @@ pub enum Material {
     Atmosphere,
     /// The globe's plain sphere under the tiles (instances of the grid, a patch of the sphere each)
     Globe,
+    /// The poles' images over the globe's sphere, past Web Mercator's last latitude (`polar_caps`; instances of the grid
+    /// as the sphere's patches)
+    Caps,
     /// The sun's shadows and the night: over the screen, each pixel put back in the local frame from the camera's
     /// depth and darkened where the sun's map holds something nearer the sun, the night tinting all of it
     Shade,
@@ -288,6 +291,7 @@ impl Material {
             | Self::Space
             | Self::Atmosphere
             | Self::Globe
+            | Self::Caps
             | Self::Shade
             | Self::ViewshedTint
             | Self::ViewshedVolume
@@ -767,6 +771,13 @@ pub enum Bindings<'a> {
         /// Its uniforms and what else it binds
         group: Group<'a>,
     },
+    /// A draw of the poles' images (`Material::Caps`), which reads no view
+    Caps {
+        /// The globe's uniforms, its sphere's
+        globe: Group<'a>,
+        /// The images' opacity and saturation, the images
+        caps: Group<'a>,
+    },
 }
 
 impl<'a> Bindings<'a> {
@@ -828,6 +839,7 @@ impl<'a> Bindings<'a> {
             } => vec![overlay, features, circles],
             Bindings::Ground { ground } => vec![ground],
             Bindings::Own { group } | Bindings::Shade { shade: group } => vec![group],
+            Bindings::Caps { globe, caps } => vec![globe, caps],
             Bindings::None => Vec::new(),
         }
     }

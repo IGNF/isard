@@ -577,7 +577,7 @@ pub fn page_zoom(zoom: f64) -> f64 {
 }
 
 /// The zoom a vector style is drawn at in the page of `tile`: the level before the tile's own, the middle of the zooms
-/// the ground draws the tile over (a tile is refined once wider than `isard_layers::xyz::source::RASTER_PIXELS`, 362
+/// the ground draws the tile over (a tile is refined once wider than `isard_map::ground::pyramid::RASTER_PIXELS`, 362
 /// CSS pixels; it is 256 wide at that zoom, the world 512 at zoom 0). Each page has its own, as MapLibre's terrain and
 /// Cesium's imagery choose the level of a draped tile from its own size on the screen: in a tilted view the ground
 /// near the eye has finer tiles and its lines are drawn for them, as wide and as sharp as the style says there. A

@@ -17,7 +17,7 @@ bytemuck = { version = "1", features = ["derive"] }
 # The buildings' roofs triangulated (`city::extrusion`)
 earcut = "0.4"
 # The source tiles of a vector tile in another grid downloaded together (`vector_tiles::task`)
-futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # A network's nodes read as points where they came, no copy (`networks::layer`)
 glam = { workspace = true, features = ["bytemuck"] }
 isard-data = { path = "../../technique/data" }
@@ -44,6 +44,9 @@ laz = { version = "0.14", default-features = false, optional = true }
 tiny-skia = { version = "0.11", default-features = false, features = ["std"], optional = true }
 
 [features]
+# isard's own host of a raster natively (`xyz::native`: the application's network, images decoded on threads) and a
+# city's files' images decoded the same way (`city::native`); the native applications' and tests'
+native = ["isard-system/native", "isard-graphic-engine/ktx2"]
 # The military symbols drawn from their code (`defense::symbols`): the symbols module's (`bindings/military-symbols`)
 # and the native applications'
 military-symbols = ["dep:tiny-skia"]
@@ -85,6 +88,8 @@ isard-graphic-engine = { path = "../../technique/graphic-engine", features = ["k
 # The point clouds' unit tests: LAZ chunks compressed (point formats 7 and 8, malformed chunks), BROTLI nodes decoded
 laz = { version = "0.14", default-features = false }
 brotli-decompressor = "6"
+# The recorded orthophoto tiles decoded as the native application decodes them (`tests/raster_blank.rs`)
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 # The military symbols' reference images (`tests/defense_symbols.rs`)
 png = "0.18"
 
@@ -99,6 +104,10 @@ required-features = ["military-symbols"]
 
 [[bench]]
 name = "mvt"
+harness = false
+
+[[bench]]
+name = "vector_tiles"
 harness = false
 
 [[bench]]

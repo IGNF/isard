@@ -6,18 +6,21 @@
 use super::layer::Layer;
 use super::layers::Layers;
 use crate::camera::View;
+use crate::camera::tiles::ReliefTops;
 use isard_graphic_engine::streaming::budgets::{LoadingProfile, Memory, over_budget};
 
 /// What a layer loading its own tiles reads besides the frame (`Layer::update`): the frame's number, the camera's
-/// motion and the destination of its flight, how tiles load, what the layers' tiles hold on the GPU and their budget
+/// motion and the destination of its flight, how tiles load, what the layers' tiles hold on the GPU and their budget,
+/// the relief's tops
 #[derive(Clone, Copy)]
 pub struct FrameLoading<'a> {
     /// The frame's number
     pub number: u64,
     /// The camera moved during the last frames
     pub moving: bool,
-    /// The destination of a camera flight, while it flies there
-    pub flight: Option<&'a View>,
+    /// The destination of a camera flight, from its start to its end, with its generation (another number for each
+    /// destination): what a layer loads in advance, its tiles chosen once per generation
+    pub flight: Option<(u64, &'a View)>,
     /// How tiles load and show
     pub loading: LoadingProfile,
     /// What the layers' tiles hold on the GPU, and their budget
@@ -25,6 +28,8 @@ pub struct FrameLoading<'a> {
     /// When the frame's uploads to the GPU stop (ms, the host's clock): one time shared by every layer, each still
     /// uploading one tile past it so that none stops loading
     pub uploads_until: f64,
+    /// The highest ground of the relief under each tile (`Navigation::relief_tops`); `ReliefTops::flat` without relief
+    pub relief_tops: &'a ReliefTops,
 }
 
 impl FrameLoading<'_> {
@@ -39,6 +44,7 @@ impl FrameLoading<'_> {
             loading: LoadingProfile::IMMEDIATE,
             memory: Memory::UNLIMITED,
             uploads_until: now + LoadingProfile::IMMEDIATE.upload_budget_ms,
+            relief_tops: ReliefTops::flat(),
         }
     }
 }
@@ -77,8 +83,6 @@ mod tests {
     struct Tiles(Vec<u64>);
 
     impl Layer for Tiles {
-        type Altitudes = ();
-
         fn held(&self) -> usize {
             10 * self.0.iter().filter(|&&last| last != u64::MAX).count()
         }

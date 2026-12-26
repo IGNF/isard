@@ -1,9 +1,9 @@
 //! What a module's WGSL declares, read once: each resource with its group, its binding and what it holds, and which
 //! entry points read it. A backend makes its groups' layouts from it (`wgpu::encode`).
 //!
-//! Reading the WGSL needs naga, too big to ship in the web's engine: the core's modules are read when the code is
-//! written, into a file versioned with it (`isard-graphic-engine`'s `shaders/reflected.rs`, checked by its tests), and
-//! naga reads a module at run time only with the `reflect` feature (the tests, the tools).
+//! Reading the WGSL needs naga, too big to ship in the web's engine: the graphic engine's modules are read when the
+//! code is written, into a file versioned with it (`isard-graphic-engine`'s `shaders/reflected.rs`, checked by its
+//! tests), and naga reads a module at run time only with the `reflect` feature (the tests, the tools).
 //!
 //! Systems level: no GPU API, no layer.
 
@@ -79,7 +79,7 @@ pub struct Reflected {
 }
 
 impl Reflected {
-    /// The Rust expression that makes it again, as the versioned file of the core's modules writes it
+    /// The Rust expression that makes it again, as the versioned file of the graphic engine's modules writes it
     #[cfg(feature = "reflect")]
     #[must_use]
     pub fn to_rust(&self) -> String {

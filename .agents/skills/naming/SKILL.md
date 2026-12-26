@@ -15,8 +15,8 @@ description: isard's naming rules for a type, a class, a function, a module, a f
 3. **One name for a single type** in the whole repository. Today `Grid` designates 7, `Memory` 3, `Node` 3, `Frame` 2:
    before creating a type, `grep` its name; if it exists, take a more precise one (`GeoidGrid`, `TileGrid`).
 4. **The name says the content, not a vague role.** To avoid: `utils`, `common`, `core`, `helpers`, `manager`,
-   `context`, `state`, `data` alone. The worker's `Renderer` (`decoding/basemap/tiles.ts`) is a style key with its
-   layers, not a renderer: a misleading name costs more than a long name.
+   `context`, `state`, `data` alone. A `Renderer` that is a style key with its layers is not
+   a renderer: a misleading name costs more than a long name.
 5. **The unit in the name** of a numeric constant or field when the type does not carry it: `UPLOAD_MS`,
    `cachedMegabytes`, `heightMetres`.
 6. **Pairs**: `setX` and `getX` (or a property `x`), `add` and `remove`, `on` that returns `off`. A boolean reads as a
@@ -24,7 +24,7 @@ description: isard's naming rules for a type, a class, a function, a module, a f
 7. **MapLibre's names** when imitating MapLibre: `setPaintProperty`, `source-layer`, `fill-extrusion`. A MapLibre user
    must find them again.
 8. **A file is named after its main notion**, singular or plural like the notion: `vectors.ts` for the vectors layer,
-   `workerpool.ts` for the pool.
+   `task-pool.ts` for the pool.
 
 ## Renaming
 

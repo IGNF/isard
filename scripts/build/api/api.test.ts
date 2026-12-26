@@ -432,6 +432,146 @@ test("a module's function taking and returning bytes: a Uint8Array in, a Uint8Ar
   expect(written).toContain('  return mapWasm.photoModel(image) as Uint8Array<ArrayBuffer>;');
 });
 
+describe("a class of the page's own WGSL", () => {
+  const page = structuredClone(api);
+  const param = (name: string, type: string, said = {}) => ({ name, type, api: said });
+  const method = { export: '', returns: null, async: false, flags: [] };
+  const field = (name: string, type: string, said = {}) => ({ name, type, doc: '', api: said });
+
+  page.calls.addPaint = { doc: '', params: ['code', 'x', 'y'].map((name) => ({ name, type: 'f64' })) };
+  page.calls.addVeil = { doc: '', params: ['code', 'order'].map((name) => ({ name, type: 'f64' })) };
+  page.calls.removeVeil = { doc: '', params: [{ name: 'id', type: 'u32' }] };
+  page.items.push(
+    {
+      kind: 'struct',
+      name: 'PaintOptions',
+      doc: 'A paint',
+      api: { options: true },
+      fields: [
+        field('code', 'String', { required: true }),
+        field('place', '[f64; 2]', { required: true }),
+        field('height', 'Option<f64>'),
+        field('inks', 'Option<BTreeMap<String, f64>>'),
+        field('rows', 'Option<u32>'),
+        field('columns', 'Option<u32>'),
+      ],
+    },
+    {
+      kind: 'class',
+      name: 'PaintLayer',
+      doc: 'A paint',
+      deps: [{ name: 'map', type: 'GeoMap' }],
+      api: {
+        map_layer: true,
+        method: 'addPaint',
+        description: 'paint',
+        options: 'PaintOptions',
+        engine_add: 'addPaint',
+        creation: 'paintCreation',
+        file: 'city/paint.api.ts',
+        converters: './paint.ts',
+      },
+      methods: [
+        {
+          ...method,
+          name: 'set_ink',
+          doc: 'An ink',
+          api: { entries: 'inks', convert: 'sendInk', declared: true },
+          params: [param('name', 'String'), param('ink', 'f64')],
+        },
+        {
+          ...method,
+          name: 'set_place',
+          doc: 'Its place',
+          api: { setting: 'place', engine: 'setPaintPlace', args: 'paintPlace', created: 'x, y' },
+          params: [param('place', '[f64; 2]'), param('height', 'f64', { default: '0' })],
+        },
+        {
+          ...method,
+          name: 'set_size',
+          doc: 'Its size',
+          api: { setting: 'size', convert: 'sendPaintSize', fields: 'rows, columns' },
+          params: [param('size', 'Page', { ts: '{ rows?: number; columns?: number }' })],
+        },
+        { ...method, name: 'dry', doc: 'Dries it', api: { call: 'dryPaint' }, params: [param('time', 'f64')] },
+      ],
+    },
+    {
+      kind: 'struct',
+      name: 'VeilOptions',
+      doc: 'A veil',
+      api: { options: true },
+      fields: [
+        field('code', 'String', { required: true }),
+        field('order', 'Option<f64>', { default: '0' }),
+        field('shown', 'Option<bool>'),
+      ],
+    },
+    {
+      kind: 'class',
+      name: 'Veil',
+      doc: 'A veil over the map',
+      api: {
+        scene_object: true,
+        method: 'addVeil',
+        options: 'VeilOptions',
+        engine_add: 'addVeil',
+        engine_remove: 'removeVeil',
+        file: 'map/veil.api.ts',
+        converters: './veil.ts',
+        component: 'Veil',
+      },
+      methods: [
+        {
+          ...method,
+          name: 'set_shown',
+          doc: 'Whether it is drawn',
+          api: { setting: 'shown', engine: 'setVeilShown', default: 'true' },
+          params: [param('shown', 'bool')],
+        },
+      ],
+    },
+  );
+
+  const outputs = [typescript, react].flatMap((target) =>
+    target.outputs({ api: checkedApi(page), config, options: {} }),
+  );
+  const file = (end: string): string => outputs.find((o) => o.path.endsWith(end))?.text ?? '';
+
+  test('its dictionaries entry by entry, a place its creation takes, a change nothing keeps', () => {
+    const paint = file('city/paint.api.ts');
+
+    expect(paint).toContain('setInk(name: string, ink: number): void {');
+    expect(paint).toMatch(/isard: no ink .* declared for this paint layer/);
+    expect(paint).toContain('engine.addPaint(this.creation.code, ...paintPlace(this.place, this.height))');
+    expect(paint).toContain('setPlace(place: [number, number], height = 0): void {');
+    expect(paint).toContain('this.size = { rows: options.rows, columns: options.columns };');
+    expect(paint).toContain('dryPaint(this.map.engine, this.id, time)');
+    // Its place is given by its creation alone
+    expect(paint.match(/setPaintPlace/g)?.length).toBe(1);
+  });
+
+  test('the keys of its description its setters take: entry by entry, or several at once', () => {
+    const descriptions = file('map/layer-descriptions.api.ts');
+
+    expect(descriptions).toContain("inks: { each: 'setInk' }");
+    expect(descriptions).toContain("height: { setter: 'setPlace', given: (spec) => [spec.place, spec.height] }");
+    expect(descriptions).toContain(
+      "rows: { setter: 'setSize', given: (spec) => [{ rows: spec.rows, columns: spec.columns }] }",
+    );
+  });
+
+  test('a scene object: given again to a new engine, its component made anew by its creation alone', () => {
+    const veil = file('map/veil.api.ts');
+
+    expect(veil).toContain('this.#id = engine.addVeil(this.options.code, this.options.order ?? 0);');
+    expect(veil).toContain('this.#engine?.removeVeil(this.#id);');
+    expect(file('map.api.ts')).toContain('return this.addToScene(new Veil(this.scene, options));');
+    expect(file('react/components.api.tsx')).toContain('}, [map, code, order]);');
+    expect(file('react/components.api.tsx')).toContain('added?.setShown(shown);');
+  });
+});
+
 describe.each([typescript, react, element, python])('target', (target) => {
   test(`${target.name} writes what it wrote`, () => {
     const path = join(fixtures, `${target.name}.expected`);

@@ -30,7 +30,7 @@ still proposed.
 
 A **functional core in an imperative shell**, close to a hexagonal architecture (ports and adapters):
 
-- **The core, pure**: `crates/domain/geodesy`, `crates/domain/map` (the camera and its views; the map's time: dates, steps, clock, sun), `legacy/crates/core`, `crates/domain/analysis`. No
+- **The core, pure**: `crates/domain/geodesy`, `crates/domain/map` (the camera and its views; the map's time: dates, steps, clock, sun), `crates/domain/layers`, `crates/domain/analysis`. No
   GPU, no browser, no I/O: they read no file, make no request and read no clock; what they need of the outside world
   is handed to them as arguments, and what they decide is handed back. Their functions take inputs and return
   outputs, and some keep state in memory (a tree's traversal, a raster's cache, a label's fade), updated by the
@@ -39,14 +39,14 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
   the geometry the GPU gets; `crates/domain/geodesy` holds the domain computations
   they place things by (the bodies' ellipsoids, the geoid, the projections, the meridians' convergence). Tested
   natively (`cargo test`).
-- **The engine without a GPU**: `legacy/crates/scene` and `legacy/crates/engine`. The layers' draw lists and the
-  frame's walk (`legacy/crates/scene`, on the renderer's draw lists, materials and graph:
+- **The engine without a GPU**: `crates/domain/layers` and `legacy/crates/engine`. The layers' draw lists
+  (`crates/domain/layers`, on the renderer's draw lists, materials and graph:
   `isard_graphic_engine::renderer`); the map itself (`legacy/crates/engine`): its camera and how it moves, its layers and their loading
   within its budgets, the frame prepared in its order, the API a host feeds it with (vector tiles, styles, labels).
   What it asks of a GPU goes through a port (`isard_rhi::memory`: buffers, images, read back) any renderer
   implements.
 - **The GPU's adapters**: `legacy/crates/renderers/wgpu` (the browser's WebGPU, and Vulkan, DirectX 12 or Metal
-  natively) and `legacy/crates/renderers/metal` (Metal without wgpu), on the backends of `isard-rhi`
+  natively), and the graphic engine's renderer (`renderer::frame::nodes`) on Metal without wgpu, both on the backends of `isard-rhi`
   (`crates/systems/rhi`: each API's device, memory, pipelines and render pass's commands, `encode`). Each turns the draw lists and the frame's graph
   into its API's buffers, textures, pipelines and passes, from the same WGSL; they alone hold GPU objects, and draw the
   same frame (the native scenes compared image by image).
@@ -57,8 +57,8 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
   ([data prepared before the map](./guide/prepare)).
 - **A native window's side**: `apps/native`, the application `isard-native`. The engine driven without a browser
   through its native host's ports (below): a window and its gestures (winit), the requests and the image decoding on
-  threads of its own, OpenFreeMap's tiles read there by the one MVT reader (`isard_layers::vector_tiles::mvt`) and cut with the core's
-  code (`cartography::vector_tiles`), as the page's workers do theirs. Drawn through wgpu or on Metal without it
+  threads of its own, OpenFreeMap's tiles read there by the one MVT reader (`isard_layers::vector_tiles::mvt`) and cut by
+  the same task as the page's workers run (`isard_layers::vector_tiles::task`). Drawn through wgpu or on Metal without it
   (`--backend metal`), and on iOS on Metal (`bun run native:ios`) ([its README](https://github.com/IGNF/isard/tree/main/apps/native)).
 
 **The dependency rule**: dependencies point inwards. `crates/domain/geodesy` depends on none of the others, and the others
@@ -66,8 +66,8 @@ on it for the domain (`core`, `scene`, `engine`, `lidar`, `renderers/wgpu`, `too
 `core`; `scene` on `core`, `geodesy`, `weather` (the flows), `isard-layers` (the models and the 3D Tiles' meshes, read by
 its `city::tiles3d`) and `lidar` (the point clouds' style and points); `engine` on `core`, `scene`, `geodesy` and
 `isard-layers`;
-`renderers/wgpu` on the engine and the pure crates, `renderers/metal` on `core` and `engine`; only the native
-application (`apps/native`) depends on the renderers, nothing on `tools` or the application, and no
+`renderers/wgpu` on the engine and the pure crates; only the native
+application (`apps/native`) depends on it, nothing on `tools` or the application, and no
 pure crate on wgpu or the browser: neither wgpu, naga, web-sys, js-sys nor wasm-bindgen but behind the features that
 build their WebAssembly module (`module`, `js`), which `bun run lint` checks (`scripts/lint/dependency-rule.ts`). The TypeScript reaches the Rust only through the modules' generated bindings
 (`src/wasm/`). What can be computed without a GPU belongs in a pure crate, where it is tested without a browser; a
@@ -75,14 +75,14 @@ domain computation the map and the data prepared for it share, in `crates/domain
 
 **The ports.** Explicit where the halves meet: the wasm-bindgen API, the `#[wasm_bindgen] impl Engine` blocks of
 `legacy/crates/renderers/wgpu/src` and each format module's `module.rs` (`bindings/tiles3d`, `bindings/points`, `bindings/fields`,
-and `legacy/crates/core` for the vector tiles module), typed in the generated declarations. Inside the engine:
+and `crates/domain/layers` for the vector tiles module), typed in the generated declarations. Inside the engine:
 
 - **its host**: what the engine asks of a browser or of a native app. The clock, the tasks of the frame's thread
   and the warnings are `isard-system`'s (`Clock`, `native::local`, `web::console`, `native::console`), called through
-  `isard_engine::host`; a raster source's requests and decoded images are still `isard_engine::host`'s own trait,
-  implemented by `host::web` and `host::native`
+  `isard_system::platform`; a raster source's requests and decoded images are `isard_layers::xyz::host`'s trait
+  (`RasterHost`), implemented by the page's engine (`render/layers/raster/page.rs`) and by `isard_layers::xyz::native`
   ([the engine's host](#the-engine-s-host) below; [#500](https://github.com/IGNF/isard/issues/500), done): the rasters
-  fetched by `legacy/crates/engine/src/raster/fetch.rs`, the same engine built for the web and natively;
+  fetched by `crates/domain/layers/src/xyz/attempt.rs`, the same engine built for the web and natively;
 - **its GPU**: the layers' draws in the renderer's lists (`isard_graphic_engine::renderer::draw`), their memory by
   handle through the GPU interface's port (`isard_rhi::memory`), drawn by wgpu and by Metal alike ([the host contract](./contribute/host-contract));
   some layers still keep their own wgpu pipelines behind the `Layer` trait (`legacy/crates/renderers/wgpu/src/layer.rs`), a
@@ -103,7 +103,7 @@ are behind ports of the same kind ([the engine's host](#the-engine-s-host)).
 ### Layers and trades
 
 The code is cut two ways ([the rules, and why](./contribute/domain#the-rules)). **By layer** into crates, the
-boundaries Cargo enforces: the core, pure; the scene and the engine, without a GPU; the renderers, the only code that
+boundaries Cargo enforces: the domain, the graphic engine and the data, pure; the renderers, the only code that
 knows the GPU; the tools, the command line; and the SDK in TypeScript. **By trade** inside each layer, a folder per trade under the same English name in
 every layer, so that a geodesist, a cartographer or someone who knows lidar finds their trade in one place:
 
@@ -111,10 +111,9 @@ every layer, so that a geodesist, a cartographer or someone who knows lidar find
                     geodesy  data  networks  relief  weather  lidar  city  cartography  imagery  defense  analysis
 the SDK             packages/typescript/src/<trade>/ and test/<trade>/       + its base: map/, layers/, ui/, react/,
                                                                                bind/, workers/, style/, util/…
-the scene           legacy/crates/scene/src/<trade>/                                + the frame, its graph, the ground
 the renderers       legacy/crates/renderers/wgpu/src/render/<trade>/ (after #501)  + the passes, picking, the GPU's objects
-the core (pure)     legacy/crates/core/src/<trade>/                                 + the view, the draw list
-crates of a trade   geodesy (owned apart), lidar, weather (loaded apart: their own WebAssembly modules)
+the layers (pure)   crates/domain/layers/src/<module>/                    + backdrop, custom, maplibre_style
+crates of a trade   geodesy (owned apart), analysis, services
 the tools           the command line isard
 ```
 
@@ -124,24 +123,20 @@ buildings, the trees), city uses data (its features), every trade geodesy and th
 
 ## The engines
 
-The core is built from eleven crates: six pure (no GPU, no I/O, tested natively: `geodesy`, `core`, `scene`, `tiles3d`,
-`lidar`, `weather`), the engine without a GPU (`engine`), two renderers (`renderers/wgpu`, `renderers/metal`) and their
-shared test scenes (`renderers/scenes`), and the command line (`tools`). Crates follow the layers (the pure
-computation, the scene and the map, the renderers, the command line);
-within `legacy/crates/core`, each trade has a folder (`cartography/`, `relief/`, `city/`, `imagery/`) beside
-the base every trade uses. A trade has a crate of its own only when its WebAssembly module is loaded apart (`lidar`,
-`weather`, `tiles3d`) or when another team owns it (`geodesy`): [where the domain code lives](./contribute/domain).
+The Rust is cut in three levels: the domain (`geodesy`, `map`, `layers`, `analysis`, `services`, `widgets`), the
+technique (`graphic-engine`, `data`) and the systems (`rhi`, `system`), the first two pure (no GPU, no I/O, tested
+natively). Two crates of the former base are left: the engine without a GPU (`engine`) and the renderer on wgpu
+(`renderers/wgpu`). Within `crates/domain/layers`, each kind of data has a folder (`xyz/`, `vector_tiles/`, `relief/`,
+`city/`, `imagery/`…). The WebAssembly modules loaded apart are crates of `bindings/`; another team may own a crate
+(`geodesy`): [where the domain code lives](./contribute/domain).
 
 | Crate                            | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `crates/domain/geodesy`          | the domain computations: the bodies (Earth, Moon, Mars) and their ECEF and east-north-up frames, the French geoid (mainland and overseas), the built-in projections (Lambert-93, the CC zones, UTM, the overseas and polar grids) forward and inverse with their meridians' convergence and scale factor, attitudes turned to true north; the SDK's built-in CRSs as its module (built by `bindings/geodesy`); the geoid's grids described by a manifest read at build time; checked against PROJ (`tests/fixtures/crs.json`, `geoid.json`)                                                                                                                                                                                                     |
 | `crates/domain/map`              | the map's state: the camera (`camera`: its `Pose`, the globe and flat views, framing, the tiles in view, the uniforms) and how it moves (`navigation`: the gestures, keys and wheel in `controls`, `easeTo` and `flyTo` in `flight`, the application's requests, the camera methods the SDKs are generated from), the ground the eye is kept above, the map's time (dates, steps, clock, sun) and its `map` module (the layers' order, the clock, the sun, the keys of a map's description); one implementation for the web, the native app and the Metal window                                                                                                                                                                                |
-| `legacy/crates/core`             | the base: the selection of tiles in view and their loading state, the raster tiles' pool the ground's imagery, the relief and the draped layers share (`raster`), a frame's draw list and its passes (`draw`), polygons, lines and points made ready for the GPU (`mesh`), the styles; the trades, a folder each: `cartography` (the vector tiles made ready for the GPU, exported to the basemap workers as the vector tiles module, feature `module`; label placement; a raster in a projected CRS's own grid), `relief` (the altitudes cleaned and raised to the ellipsoid), `city` (extruded buildings and their roofs, models), `analysis` (viewsheds, lines of sight, the clipping volume), `imagery` (panoramas, projectors) |
-| `legacy/crates/engine`           | the engine without a GPU, which both renderers drive (#538): its host behind ports (`host`: the clock, the tasks, the warnings, the network, the decoded images; in a browser and natively), the map's layers in their order within its budgets (`map`, holding `isard_map::navigation`), the raster sources (`raster`), the 3D Tiles layers' loading, natively through the host's network (`tiles3d`), the labels' atlases and placement (`symbols`), the model layers held beside their model on the GPU (`models`), what the map measures by drawing (`probe`), the API a host hands the layers' data through (`api`)                                                                                                                        |
+| `crates/domain/layers` | the data the map displays, a module each: `xyz` (raster tiles: their sources, grids, archives and requests), `vector_tiles` (read, styled, cut and made ready for the GPU in one task, streamed by the view), `labels` (what to label, glyphs, placement), `maplibre_style` (a style's expressions and rules), `relief` (the altitudes, their sources composed), `city` (extrusions, models, 3D Tiles, splats, trees and lamps, volumes), `lidar` (point clouds), `fields` (weather and ocean grids, flows), `feature_layers` (lines, fills and circles), `networks`, `imagery` (panoramas, projected photos), `defense`, `coordinate_grids`, `backdrop` (sky and body), `custom` (an application's WGSL); each layer's state and its draw list, without a GPU |
+| `legacy/crates/engine` | what is left of the former engine, without a GPU, which both renderers drive (#538): the map's layers and the steps of its frame (`map`), a renderer's layer as the map holds it (`layer`), the calls a host hands the layers' data through (`api`), the areas where 3D Tiles hide the vector tiles' buildings (`vector_masks`) |
 | `legacy/crates/renderers/wgpu`   | the renderer on wgpu, its engine exported to JavaScript and built natively too (its host the engine's, below): the scene's lists and the frame's graph encoded (`render::draw`, `engine/frame.rs`), the layers' page API (`render/`), what it still draws with its own pipelines (parts of the ground's and the backdrop's passes: the polar caps, the relief's depth round the viewsheds; the effects, viewsheds, panoramas and projectors, the page's custom layers, the immersive sessions), picking                                                                                                                                                                                                                                         |
-| `legacy/crates/scene`            | the scene without a GPU (#529), being filled: the layers' state and what they prepare each frame, drawn by any backend from the core's draw lists; cut by trade as the core: the vector tiles (`cartography::vectors`), the circles, lines and fills (`data::*`), an application's WGSL layer (`custom`); at the base the frame (`backdrop`, `shadows`, `effects`, `graph`: the frame walked from its graph), the ground's draws and a raster source's tiles (`ground`, `raster`), the overlay, feature tables and fills over the relief they share                                                                                                                                                          |
-| `legacy/crates/renderers/metal`  | the second renderer (#529), Metal without wgpu: the WGSL modules translated to MSL by naga, each material's pipelines made from its description; the scene's whole frame drawn from its lists (the ground, the vector tiles, the layers, 3D Tiles, point clouds, splats, picking, probes) and compared with wgpu's pictures of the same scenes; the native app's `--backend metal`                                                                                                                                                                                                                                                                                                                                                              |
-| `legacy/crates/renderers/scenes` | the scenes both renderers' tests draw alike (their data, how two pictures are compared): a dev-dependency of the renderers, named `isard-test-scenes`, beside them since only they draw it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `apps/tools`                     | the command line `isard`, native: GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes to true north, the projections checked against PROJ; each crate played on its own (`inspect`, `tiles`, `draws`); built and run in the checks (`bun run test:tools`)                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 It ships as one WebAssembly module per `bindings/` crate, each loaded only when needed (sizes near their budgets in `scripts/build/size.ts`, which `bun run lint` holds them to; `bun run build` prints today's):
@@ -158,11 +153,11 @@ It ships as one WebAssembly module per `bindings/` crate, each loaded only when 
 | `isard_collada_bg.wasm` | ~86 KB      | in the decoding workers, with the first COLLADA model (`addModels({ format: 'collada' })`): its textures downloaded, the document read by `quick-xml` and `isard-graphic-engine::formats::collada` (`bindings/collada`, the native engine's task too), its images decoded |
 | `isard_grid_bg.wasm`    | ~90 KB      | in the decoding workers, with the first GRIB2 or NetCDF file `map.readGrids` reads (its grids to the page) or the first square of `map.addStreetWind` (the potential flow round the buildings)                                                                                        |
 | `isard_geodesy_bg.wasm` | ~42 KB      | with the package itself, embedded in it (base64) and compiled the first time a CRS needs it (a map without one never pays for it): the CRSs' projections and their names (`crates/domain/geodesy`, `geodesy/geodesy.api.ts` generated over it), reading no text; the page alone loads it |
-| `isard_vector_tiles_bg.wasm`    | ~247 KB     | in the basemap workers, with the first vector tile: the tiles downloaded (`isard_layers::xyz::download`, HTTP, through `isard-system`'s `Fetch` port), read (`isard_layers::vector_tiles::mvt`, the one MVT reader), and those of `vectors()` prepared for the engine in one call (`isard_layers::vector_tiles::prepare`: their features styled by the MapLibre style, cut to the tile, their fills triangulated and their lines in pieces), the main thread only uploading them; a basemap's labels made there too (`isard_layers::labels`: texts shaped, icons laid out, glyph ranges fetched); the trees, lamps and street furniture of a tile placed (`isard_layers::city::placed`) |
-| `isard_archives_bg.wasm`        | ~194 KB     | in the page or a basemap worker, with the first `pmtiles://` or `mbtiles://` file: its tiles read in place by range requests and decompressed (`isard_layers::xyz::archive`: PMTiles directories, MBTiles and GeoPackages, their features too, on `graphic-engine`'s SQLite reader), out of the vector tiles module so that a vector map never loads them; the layer of an archive described from its header and its basic style too |
-| `isard_nitf_bg.wasm`            | ~105 KB     | in the page or a basemap worker, with the first NITF file (`addNitf`): its images described as raster layers and their tiles made from their blocks (`isard_layers::xyz::nitf` on `graphic-engine`'s `formats::nitf`, the JPEG blocks by `zune-jpeg`), out of the archives module so that a PMTiles or MBTiles file never loads the JPEG decoder |
+| `isard_vector_tiles_bg.wasm`    | ~263 KB     | in the workers, with the first vector tile: the tiles downloaded (`isard_layers::xyz::download`, HTTP, through `isard-system`'s `Fetch` port), read (`isard_layers::vector_tiles::mvt`, the one MVT reader), and those of `vectors()` prepared for the engine in one call (`isard_layers::vector_tiles::prepare`: their features styled by the MapLibre style, cut to the tile, their fills triangulated and their lines in pieces), the main thread only uploading them; a basemap's labels made there too (`isard_layers::labels`: texts shaped, icons laid out, glyph ranges fetched); the trees, lamps and street furniture of a tile placed (`isard_layers::city::placed`) |
+| `isard_archives_bg.wasm`        | ~194 KB     | in the page or a worker, with the first `pmtiles://` or `mbtiles://` file: its tiles read in place by range requests and decompressed (`isard_layers::xyz::archive`: PMTiles directories, MBTiles and GeoPackages, their features too, on `graphic-engine`'s SQLite reader), out of the vector tiles module so that a vector map never loads them; the layer of an archive described from its header and its basic style too |
+| `isard_nitf_bg.wasm`            | ~105 KB     | in the page or a worker, with the first NITF file (`addNitf`): its images described as raster layers and their tiles made from their blocks (`isard_layers::xyz::nitf` on `graphic-engine`'s `formats::nitf`, the JPEG blocks by `zune-jpeg`), out of the archives module so that a PMTiles or MBTiles file never loads the JPEG decoder |
 | `isard_military_symbols_bg.wasm` | ~553 KB | not loaded yet (the SDK's military symbols still ask milsymbol): a symbol of MIL-STD-2525 or APP-6 drawn as an image from its code (`isard_layers::defense::symbols`: the frames, icons and modifiers in tables written from milsymbol, its fields written around the frame, filled and stroked by `tiny-skia`), for the applications without JavaScript and, on the web, behind the « SIDC → image » contract |
-| `isard_regrid_bg.wasm`          | ~87 KB      | in a basemap worker, with the first tile of a vector source in another grid (`ogcSource` with a `tileMatrixSet`): each Web Mercator tile made from the source's tiles (`isard_layers::vector_tiles::regrid`, the projections `isard-geodesy`'s), out of the vector tiles module so that no other map loads the projections |
+| `isard_regrid_bg.wasm`          | ~87 KB      | in a worker, with the first tile of a vector source in another grid (`ogcSource` with a `tileMatrixSet`): each Web Mercator tile made from the source's tiles (`isard_layers::vector_tiles::regrid`, the projections `isard-geodesy`'s), out of the vector tiles module so that no other map loads the projections |
 | `isard_geodesy_texts_bg.wasm` | ~56 KB | with the package itself, embedded in it (base64) and compiled at the first MGRS, `.prj` or proj4 call: UTM and MGRS, a `.prj`'s CRS, a proj4 definition's parameters (`crates/domain/geodesy`, through `bindings/geodesy-texts`) |
 | `isard_imagery_bg.wasm` | ~119 KB | with the package itself, embedded in it (base64) and compiled at the first `parseKlv`, `klvCamera` or panoramas' walk: a video's KLV metadata read and its cameras (a drone video's packets are read by the engine itself), a calibrated panorama set's files read and turned to true north (the page converts the positions through the geodesy module), the walk from panorama to panorama (`crates/domain/layers`, `imagery`, through `bindings/imagery`), apart from the map module so that the first map does not compile them |
 | `isard_panoramax_bg.wasm` | ~97 KB | with the package itself, embedded in it (base64) and compiled at the first `panoramaxPicture`, `panoramaxSequence`, `panoramaxPhoto` or `panoramaxPanoramas`: Panoramax's photos and sequences read from its STAC API through the page's `fetch`, with the page's request rules (`crates/domain/layers`, `imagery::panoramax`, through `bindings/panoramax`), apart from the imagery module so that a panorama set, a drone video or a photo does not compile the web fetch and these readers; `panoramaxStyle()` is a text the page builds, no module |
@@ -178,8 +173,7 @@ back at once: picking, what is under a point and the GPU timings come a frame or
 ### The engine's host
 
 What the engine asks of its host goes through ports: `isard-system`'s for the clock, the tasks and the messages
-(`crates/systems/system`), the legacy engine's own for a raster source (`legacy/crates/engine/src/host.rs`, until the
-raster sources are `isard_layers::xyz`'s), implemented
+(`crates/systems/system`), the raster layers' own for a raster source (`crates/domain/layers/src/xyz/host.rs`), implemented
 by each host and chosen when the crate is built, so that calls go straight to it (nothing dynamic on a frame's paths
 nor in the WebAssembly module):
 
@@ -199,14 +193,14 @@ page's workers. The exports are the engine's methods: their `#[wasm_bindgen]` an
 where they are plain Rust; those taking or returning JavaScript values (objects, the page's images and videos, the
 immersive sessions) are the web adapter's, built in WebAssembly only, over the engine's own (`take_pick` under
 `pollPick`, `screen_point` under `project`). Natively the engine is built for Vulkan, Metal or DirectX 12 through
-wgpu, and drawn on Metal without it by `isard-metal`; 3D Tiles, models, point clouds (COPC, EPT, Potree) and the
+wgpu, and drawn on Metal without it by the renderer on `isard-rhi`'s Metal backend; 3D Tiles, models, point clouds (COPC, EPT, Potree) and the
 WGSL shader layers are built there, their files fetched through the host's network and decoded by the workers' code
 (a point cloud's nodes on threads of their own, `host::native::off_thread`; a 3D tile's images by
 `isard_system::native::images`). Still web-only: the immersive sessions (WebXR), the page's raw
 WebGPU custom layers (on its own `GPUDevice`) and the page's images and videos (projectors, quads, panoramas fed from a
-video or a canvas) ([#516](https://github.com/IGNF/isard/issues/516)). `legacy/crates/renderers/wgpu/tests/native.rs` draws
+video or a canvas) ([#516](https://github.com/IGNF/isard/issues/516)). `apps/native/tests/wgpu.rs` draws
 frames headless and compares them as the visual tests compare theirs (lavapipe's software Vulkan in the checks;
-skipped without an adapter), and `legacy/crates/renderers/metal/tests/pictures.rs` draws the same scenes on Metal against
+skipped without an adapter), and `apps/native/tests/metal.rs` draws the same scenes on Metal against
 wgpu's pictures. `apps/native` opens a map in a window (`Engine::windowed`, or on Metal with `--backend metal`): its
 `Network` a pool of threads making HTTPS requests with a cache on disk, its `Images` (`isard_system::native::images`) another decoding JPEG and PNG,
 each answer waking the event loop, which runs the engine's tasks and asks for a frame; one frame at most per display
@@ -233,10 +227,8 @@ ships no shader parser. The view's uniforms are the renderer's too (`isard_graph
 | `description-state.ts`            | what changes from one map description to the next (`setSpec`), found and applied on the page (an exception of the target: `docs/contribute/target.md`)  |
 | `overlay-host.ts`                 | markers, popups, panels and controls positioned over the canvas after each frame                                                                        |
 | `hover-pick.ts`                   | what is under the pointer, read back a frame or two later without stalling the GPU                                                                      |
-| `workers.ts`                      | the shared pools of workers                                                                                                                             |
 | `events.ts`                       | the map's listeners and the events they hear                                                                                                            |
 | `canvas.ts`                       | the canvas, its pixel ratio, the label canvas                                                                                                           |
-| `workerpool.ts`                   | the basemap workers the vector tiles, the relief and the files of tiles share                                                                          |
 | `layer-spec.ts`                   | a described layer loaded: its data downloaded, an archive or a file read, then added                                                                    |
 | `layer-descriptions.api.ts`       | generated: `map.add({ type, … })` by type, the keys `setStyle` and each setter take (`.hand-written.ts`: ground, shader, trees)                         |
 | `credits.ts`                      | the credits of the layers shown                                                                                                                         |
@@ -287,26 +279,25 @@ and tells the clicks and where the camera stops. isard itself comes from jsDeliv
 
 ## The workers
 
-Two workers keep the heavy work off the main thread:
+One worker script, `decoder.worker.js`, keeps the heavy work off the main thread: a pool of workers runs the
+tasks the engine and the page start, each by its name (`src/decoding/task-runner.ts`), with the wasm module of its trade
+loaded with the first task that needs it. The page computes nothing of them (`src/decoding/task-pool.ts`): it sends each
+task to a worker, follows its replies by its number and cancels it. A map runs two pools of that script
+(`src/map/engines.ts`):
 
-- **`basemap.worker.js`** draws the vector basemaps: it fetches and decodes the vector tiles (MVT, PMTiles), cuts
-  their fills, lines and buildings into geometry (`vectors()`), styled per feature and made ready for the GPU by the
-  vector tiles module, scatters the trees of their woods (`trees()`), and lists the labels for the page to shape and place. It also decodes
-  the relief's PNG tiles, reads the tiles of a COG and of a NITF file, makes the Web Mercator tiles of a vector source
-  in another grid, and reads a model's GRIB2 and
-  NetCDF files into grids with the grid module (`map.readGrids`). Its entry answers the page's messages, each work run by its job (a
-  table by type); each job lives in its trade's `worker/` folder (`src/cartography/worker/`: the labels and the
-  images; `src/city/worker/`: the trees, lamps and furniture), what they
-  share in the base's `src/decoding/basemap/` (their messages, the state they share, the geometry, the points along
-  lines). On the page, `src/map/workerpool.ts` shares the workers
-  among the vector tiles: a vector tile always goes to the same worker, which keeps it decoded.
-- **`decoder.worker.js`** decodes 3D Tiles content with the 3D Tiles module (loaded by each worker with its first
-  tile), Draco geometry and KTX2 textures with isard's Draco and KTX2 modules (loaded on first use), its opaque JPEG and PNG
-  textures compressed for the GPU (BC1 or ETC1, `crates/technique/graphic-engine/src/formats/texture.rs`), and the point clouds' tasks
-  with the point cloud module (`isard-layers::lidar::task`: heads, hierarchy pages, files, nodes). It transfers GPU-ready arrays back: the main thread only uploads them.
+- **the decoding pool**: the 3D Tiles, glTF, COLLADA and IFC models, the point clouds' nodes, the files of grids and the
+  streets' wind, the images and the relief's pixels, the feature layers' files. A task goes to the least busy worker.
+- **the tiles' pool** (`MapEngines.tileTasks`): the vector tiles of `vectors()` (`src/cartography/worker/vectors.ts`), the
+  trees, lamps and street furniture placed in them (`src/city/worker/placed.ts`), the tiles of a COG and of a NITF
+  file. The tasks of one source tile, or of one file, always go to the same worker (`affinity`), which keeps the source
+  tile for them, within its share of the memory the map's quality allows. Each vector tile's task takes a turn of the
+  worker's event loop of its own once its source tile is there: the tiles cut from it are shown as each is ready.
 
-Their messages are typed in `src/decoding/basemap/protocol.ts` and `src/decoding/tasks.ts`; the request headers of
-the page's request rules (`src/util/requests.ts`) are sent to them, and to the engine: the headers by URL prefix
+The results are arrays ready for the GPU, transferred: the main thread only uploads them. Without workers
+(`workers: false`) the decoding pool's tasks run in the page, from `decoder.page.js`.
+
+The messages are typed in `src/decoding/tasks.ts`; the request headers of
+the page's request rules (`src/util/requests.ts`) are sent to the workers, and to the engine: the headers by URL prefix
 (`setRequestHeaders`) that every request carries, and on a closed network the origins allowed (`setAllowedOrigins`):
 a request elsewhere is refused before it goes out, the workers reporting theirs to the page on a `BroadcastChannel`,
 the engine asking the page's check before each of its own.
@@ -326,10 +317,9 @@ and returns whether tiles are still loading; the engine asks for the next frames
 given to `Engine.create`. What the GPU must read back is asked in one call and collected in another on a later frame:
 `requestPick` returns an id, `pollPick(id)` the answer once the GPU is done (`src/map/hover-pick.ts`).
 
-**The SDK and the workers.** Typed messages: the requests and their answers in `src/decoding/basemap/protocol.ts` and
-`src/decoding/tasks.ts` (the task workers' one protocol: `start`, `cancel`, `forget`, `broadcast`, and a result in
+**The SDK and the workers.** Typed messages: the task workers' one protocol, `src/decoding/tasks.ts` (`start`, `cancel`, `forget`, `broadcast`, and a result in
 8-byte words). Each request carries an id, its answer comes back with it, and the page follows it
-by that id (`src/decoding/task-pool.ts`, `src/map/workerpool.ts`). A request no longer wanted is cancelled (a message
+by that id (`src/decoding/task-pool.ts`). A request no longer wanted is cancelled (a message
 with its id: the worker stops its download). The answers' buffers and bitmaps are transferred, not copied:
 the decoded vertices, indices and textures change thread without a copy, and the main thread only uploads them. The
 engine's build is downloaded and compiled once per page (`src/engine-loader.ts`) and shared by every map of the page;
@@ -339,9 +329,9 @@ of work.
 **The engine and the GPU.** Writes, then one submit a frame. Each frame writes its uniforms and the data that changed
 (`queue.write_buffer`, `write_texture`), encodes its passes into one command encoder and submits it at the end
 (`legacy/crates/renderers/wgpu/src/engine/frame.rs`); the custom layers split it in two, the page submitting its own work
-between, and some uploads (a 3D Tiles tile's, a model's) submit an encoder of their own. On Metal, `isard-metal` does
+between, and some uploads (a 3D Tiles tile's, a model's) submit an encoder of their own. On Metal, the renderer does
 the same with command buffers: the memory's copies committed first, then the frame's commands
-(`crates/systems/rhi/src/metal/memory.rs`, `legacy/crates/renderers/metal/src/draw.rs`). Nothing is read back within the frame: a readback is copied into a
+(`crates/systems/rhi/src/metal/memory.rs`, `crates/systems/rhi/src/metal/frame.rs`). Nothing is read back within the frame: a readback is copied into a
 buffer, mapped asynchronously (`map_async`) and read a frame or two later, so the CPU never waits for the GPU.
 
 **A 3D Tiles tile through all of them.**
@@ -361,7 +351,7 @@ buffer, mapped asynchronously (`map_async`) and read a frame or two later, so th
    words and images back, transferred. A tile that falls out of view while it loads is given up: the engine cancels its task, the worker
    aborts its download.
 4. The page hands them to the engine (`engine.taskArrived('tiles3d', request, words, images, true)`), which asks for a frame (`redraw`).
-5. On the next frames the engine uploads the arrived tiles within the frame's budget (`legacy/crates/engine/src/tiles3d/load.rs`,
+5. On the next frames the engine uploads the arrived tiles within the frame's budget (`crates/domain/layers/src/city/tiles3d/layer/load.rs`,
    raising them by the geoid if the layer's heights are altitudes), then draws them; `render()` returns true while
    tiles are still loading, and once none is, the map sends `idle`.
 
@@ -374,7 +364,7 @@ buffer, mapped asynchronously (`map_async`) and read a frame or two later, so th
                  ├─ the flight stepped and the controls (keys, wheel, inertia) applied (isard_map::navigation);
                  │  camera settled on the relief; tiles in view walked (isard_map::camera::tiles, by isard_graphic_engine::streaming)
                  ├─ labels placed, the top layer first, in one collision grid (isard_graphic_engine::renderer::collisions)
-                 ├─ the layers prepared (legacy/crates/scene): each its draw list in the core's types, its memory by handle;
+                 ├─ the layers prepared (crates/domain/layers): each its draw list, its memory by handle;
                  │  the dispatches run (a 3D tile's splats sorted and projected)
                  ├─ the frame's graph walked (isard_graphic_engine::renderer::frame::walk over isard_graphic_engine::renderer::graph::FRAME),
                  │  each node encoded by the backend, wgpu or Metal alike, in its order:
@@ -409,8 +399,8 @@ reads), keeping its opacity when a tile brings it again.
 - **Rasters** (basemaps, WMTS, XYZ, the relief): the engine downloads the images itself and decodes them with the
   browser (`createImageBitmap`); a raster in another grid (Lambert-93) too: the engine plans each Web Mercator tile,
   downloads its source tiles and the GPU draws it from them. The tiles drawn by code (a vector basemap, your `loader`)
-  come from the page and its basemap worker.
-- **Vector basemaps**: the page asks the basemap worker for the tiles in view; it returns label candidates, which the page
+  come from the page and its worker.
+- **Vector basemaps**: the page asks the worker for the tiles in view; it returns label candidates, which the page
   shapes (glyphs) and the engine places. Drawn by `vectors()`, a tile
   comes back cut, styled per feature and made ready for the GPU (triangles, line pieces): the engine uploads it and
   draws the style's layers in order over every tile, each tile's fills over the relief held to the ground under it
@@ -429,18 +419,18 @@ A vector basemap drawn as geometry (`tiles.vectors()`), followed through the cod
 
 | #   | Step                                                                                                                                                                                                                                                                                                                                       | Where                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1   | The application asks for vector tiles; the map makes a `VectorTiles` and its workers                                                                                                                                                                                                                                                       | `map.ts:1682` (`vectorTiles`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| 2   | The style is fetched and its sources resolved (its TileJSON fetched) in Rust through the `Fetch` port, in one engine call; archived sources (PMTiles, MBTiles) read by the page                                                                                                                                                            | `cartography/vectortiles.ts:120`, `cartography/vectortiles/style.ts` (`loadVectorStyle`, `archiveTiles`), `legacy/crates/renderers/wgpu/src/render/layers/vectors/style.rs` (`loadVectorStyle`), `crates/domain/layers/src/maplibre_style/load.rs` (`load_style`)                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| 3   | The geometry layer is made: its style handed to the engine (`isard_layers::vector_tiles::layer`), which reads its style layers into rules whose values of the zoom are curves; the page's side of its tasks given to the engine, which broadcasts the style its tiles are cut under to every worker once (a version bumped by each change) | `cartography/vectortiles.ts:407` (`vectors`), `cartography/vectortiles/companions.ts` (`vectors`, `host`), `cartography/vectors.ts` (`setVectorStyle`, `setLoading`), `legacy/crates/renderers/wgpu/src/render/layers/vectors/bindings.rs` (`setVectorTileLayer`, `setVectorTileTasks`, `setVectorTileLoading`), `legacy/crates/engine/src/vector_tiles.rs` (`set_vector_tile_layer`), `crates/domain/layers/src/vector_tiles/layer.rs` (`VectorTileLayer`), `crates/domain/layers/src/vector_tiles/rules.rs` (`rules`, `is_street`), `crates/domain/layers/src/maplibre_style/rule.rs` (`rule`), `crates/technique/data/src/style/layer.rs` (`LayerRule`)                                                               |
-| 4   | At each frame where the view or the tree changed, the engine traverses the tree of the source's tiles by error on screen: the tiles wanted, those drawn while others load, the requests to make or cancel, the tiles to let go                                                                                                             | `legacy/crates/renderers/wgpu/src/engine/frame.rs` (`stream_vector_tiles`), `legacy/crates/engine/src/vector_tiles.rs` (`VectorTileStream`), `crates/technique/graphic-engine/src/streaming.rs` (`Streaming::update`), `crates/technique/graphic-engine/src/spatial.rs` (`SpatialTree`), `crates/domain/layers/src/vector_tiles/source.rs` (`VectorTileSource`), the camera's measure of a tile `crates/domain/map/src/camera/tiles.rs` (`TileMeasure`, `StreamedTiles`)                                                                                                                                                                                                                                                 |
-| 5   | After the draw, the engine starts a task per tile wanted (its input: the style's version, the tile, how it is cut), cancels those no longer wanted, lets go of the others, through the `Tasks` port; its affinity, the source tile                                                                                                         | `legacy/crates/engine/src/vector_tiles.rs` (`dispatch_vector_tile_tasks`: each layer's work, its nodes' keys, its source tiles held), `crates/domain/layers/src/vector_tiles/layer.rs` (`VectorTileTasks::dispatch`), `crates/domain/layers/src/vector_tiles/task.rs` (`VectorTileTask`), `crates/systems/system/src/ports/tasks.rs` (`Tasks`)                                                                                                                                                                                                                                                                                                                                                                           |
-| 6   | The page's side of the tasks runs each on the worker that keeps its source tile                                                                                                                                                                                                                                                            | `cartography/vectortiles/companions.ts` (`host`, `run`), `cartography/vectortiles.ts` (`request`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| 7   | The worker runs its `vectors` job under the style broadcast to it (`vectorStyle`)                                                                                                                                                                                                                                                          | `workers/basemap.worker.ts` (`vectorTask`), `decoding/basemap/geometry.ts` (`setTaskStyle`, `tileVectors`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| 8   | The tile is downloaded once by the vector tiles module through the `Fetch` port (the worker's `fetch`, its timeouts and its retries in Rust) (a tile of a `pmtiles://` or `mbtiles://` file read by the archives module instead) and read (MVT) into columns, kept for the tiles that share it                                             | `decoding/basemap/tiles.ts` (`tile`: the cache shared by the worker's jobs), `bindings/vector-tiles/src/vector_tiles.rs` (`downloadVectorTile`), `crates/domain/layers/src/xyz/download.rs` (`download`), `crates/systems/system/src/web.rs` (`Browser`), `data/mvt.ts:130` (`decode`), `bindings/vector-tiles/src/vector_tiles.rs` (`readVectorTile`), `crates/domain/layers/src/vector_tiles/mvt.rs` (`decode`)                                                                                                                                                                                                                                                                                                        |
-| 9   | In one call of the vector tiles module, its features are styled per feature (the style's expressions and filters compiled once and evaluated as MapLibre evaluates them), cut to the tile in the same order and made ready for the GPU (triangles, line pieces, blocks), copied out into one buffer handed over to the page                | `decoding/basemap/geometry.ts` (`tileVectors`, `compiledStyle`), `bindings/vector-tiles/src/vector_tiles.rs` (`runVectorTileTask`), `crates/domain/layers/src/vector_tiles/task.rs` (`run`: the same function the native threads run), `prepare.rs` (`prepare`), `styles.rs` (`style_tile`), `cut.rs` (`cut_tile`), `mesh.rs` (`tessellate`), `crates/domain/layers/src/maplibre_style/paint.rs` (`feature_style`), `crates/technique/graphic-engine/src/scene/` (clip, simplification, triangulation, pieces)                                                                                                                                                                                                           |
-| 10  | Restyled (`setPaintProperty`, `setLayoutProperty`): the engine's layer says what the change asks (rules alone, its tiles' styles alone, a new cut), broadcasts the style's next version and starts a task of its styles alone per tile drawn or waiting (a tile in flight under the former version restyled once there)                    | `cartography/vectors.api.ts` (`setPaintProperty`, generated from `crates/domain/layers/src/vector_tiles/api.rs`), `legacy/crates/engine/src/vector_tiles.rs` (`VectorTileMap::set_vector_property`, `dispatch_vector_tile_tasks`), `crates/domain/layers/src/vector_tiles/layer.rs` (`VectorTileTasks::set_property`, `VectorTileTasks::arrived`, `Restyle`), `crates/domain/layers/src/vector_tiles/task.rs` (`run` with `restyle`), `crates/domain/layers/src/vector_tiles/packed.rs` (`pack_styles`)                                                                                                                                                                                                                  |
-| 11  | Back on the page, the tile is handed to the engine in one call; step 4 of the next frame uploads it within the frame's budget and makes it its node's content, drawn by that frame                                                                                                                                                         | `cartography/vectors.ts` (`setTile`), `legacy/crates/renderers/wgpu/src/render/layers/vectors/bindings.rs` (`vectorTileArrived`), `crates/technique/graphic-engine/src/renderer/frame.rs` (`upload`, `FrameSource::upload_next`), `legacy/crates/engine/src/vector_tiles.rs` (`upload_next_vector_tile`), `legacy/crates/engine/src/api.rs` (`upload_vector_tile`), `crates/domain/layers/src/vector_tiles/packed.rs` (`Packed::ready`), `crates/technique/graphic-engine/src/renderer/tiles.rs` (`UploadedTile::upload`), `legacy/crates/scene/src/cartography/vectors/tile.rs` (`Tile::new`), its styles packed into the texels its shaders read: `crates/technique/graphic-engine/src/renderer.rs` (`feature_texels`) |
-| 12  | Each frame, the layer evaluates its rules at the frame's zoom (`sublayer_at`), the graphic engine makes its draw list over the tiles in view and its sublayers' uniforms from the camera's values, and the backend encodes it with the vector shaders                                                                                      | `legacy/crates/renderers/wgpu/src/render/layers/vectors.rs:122` (`prepare`), `legacy/crates/scene/src/cartography/vectors.rs:288` (`prepare`), `crates/technique/graphic-engine/src/renderer/tiles.rs` (`list_draws`, `own_slots`, `TileFrame`), `crates/domain/layers/src/vector_tiles/style_layers.rs` (`ground_translation`, `pattern_origin`), `legacy/crates/renderers/wgpu/src/render/draw.rs:29` (`encode`), `crates/technique/graphic-engine/src/shaders/layers/vectors/fills.wgsl` and `lines.wgsl`                                                                                                                                                                                                             |
+| 1   | The application asks for vector tiles; the map makes a `VectorTiles` and its workers                                                                                                                                                                                                                                                       | `map.ts` (`vectorTiles`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 2   | The style is fetched and its sources resolved (its TileJSON fetched) in Rust through the `Fetch` port, in one engine call; archived sources (PMTiles, MBTiles) read by the page                                                                                                                                                            | `cartography/vectortiles.ts`, `cartography/vectortiles/style.ts` (`loadVectorStyle`, `archiveTiles`), `legacy/crates/renderers/wgpu/src/render/layers/vectors/style.rs` (`loadVectorStyle`), `crates/domain/layers/src/maplibre_style/load.rs` (`load_style`)                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| 3   | The geometry layer is made: its style handed to the engine (`isard_layers::vector_tiles::layer`), which reads its style layers into rules whose values of the zoom are curves; the page's side of its tasks given to the engine, which broadcasts the style its tiles are cut under to every worker once (a version bumped by each change) | `cartography/vectortiles.ts` (`vectors`), `cartography/vectortiles/companions.ts` (`vectors`, `host`), `cartography/vectors.ts` (`setVectorStyle`, `setLoading`), `legacy/crates/renderers/wgpu/src/render/layers/vectors/bindings.rs` (`setVectorTileLayer`, `setVectorTileTasks`, `setVectorTileLoading`), `crates/domain/layers/src/vector_tiles/loading.rs` (`set_vector_tile_layer`), `crates/domain/layers/src/vector_tiles/layer.rs` (`VectorTileLayer`), `crates/domain/layers/src/vector_tiles/rules.rs` (`rules`, `is_street`), `crates/domain/layers/src/maplibre_style/rule.rs` (`rule`), `crates/technique/data/src/style/layer.rs` (`LayerRule`)                                                               |
+| 4   | At each frame where the view or the tree changed, the engine traverses the tree of the source's tiles by error on screen: the tiles wanted, those drawn while others load, the requests to make or cancel, the tiles to let go                                                                                                             | `legacy/crates/renderers/wgpu/src/engine/frame.rs` (`stream_vector_tiles`), `crates/domain/layers/src/vector_tiles/loading.rs` (`VectorTileStream`), `crates/technique/graphic-engine/src/streaming.rs` (`Streaming::update`), `crates/technique/graphic-engine/src/spatial.rs` (`SpatialTree`), `crates/domain/layers/src/vector_tiles/source.rs` (`VectorTileSource`), the camera's measure of a tile `crates/domain/map/src/camera/tiles.rs` (`TileMeasure`, `StreamedTiles`)                                                                                                                                                                                                                                                 |
+| 5   | After the draw, the engine starts a task per tile wanted (its input: the style's version, the tile, how it is cut), cancels those no longer wanted, lets go of the others, through the `Tasks` port; its affinity, the source tile                                                                                                         | `crates/domain/layers/src/vector_tiles/loading.rs` (`dispatch_vector_tile_tasks`: each layer's work, its nodes' keys, its source tiles held), `crates/domain/layers/src/vector_tiles/layer.rs` (`VectorTileTasks::dispatch`), `crates/domain/layers/src/vector_tiles/task.rs` (`VectorTileTask`), `crates/systems/system/src/ports/tasks.rs` (`Tasks`)                                                                                                                                                                                                                                                                                                                                                                           |
+| 6   | The page's side of the tasks runs each on the worker that keeps its source tile                                                                                                                                                                                                                                                            | `cartography/vectortiles/companions.ts` (`tasks`, `run`), `decoding/task-pool.ts` (`run`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| 7   | The worker runs its `vectors` task under the style broadcast to it                                                                                                                                                                                                                                                          | `decoding/task-runner.ts` (`run`), `cartography/worker/vectors.ts` (`setVectorStyle`, `runVectors`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| 8   | The tile is downloaded once by the vector tiles module through the `Fetch` port (the worker's `fetch`, its timeouts and its retries in Rust) (a tile of a `pmtiles://` or `mbtiles://` file read by the archives module instead) and read (MVT) into columns; its bytes are kept for the tiles that share it                                             | `bindings/vector-tiles/src/source.rs` (`tile`: the source tiles the worker's tasks share), `crates/domain/layers/src/xyz/download.rs` (`download`), `crates/systems/system/src/web.rs` (`Browser`), `crates/domain/layers/src/vector_tiles/mvt.rs` (`decode`)                                                                                                                                                                                                                                                                                                        |
+| 9   | In one call of the vector tiles module, its features are styled per feature (the style's expressions and filters compiled once and evaluated as MapLibre evaluates them), cut to the tile in the same order and made ready for the GPU (triangles, line pieces, blocks), copied out into one buffer handed over to the page                | `cartography/worker/vectors.ts` (`runVectors`, `compiledStyle`), `bindings/vector-tiles/src/vector_tiles.rs` (`runVectorTileTask`), `crates/domain/layers/src/vector_tiles/task.rs` (`run`: the same function the native threads run), `prepare.rs` (`prepare`), `styles.rs` (`style_tile`), `cut.rs` (`cut_tile`), `mesh.rs` (`tessellate`), `crates/domain/layers/src/maplibre_style/paint.rs` (`feature_style`), `crates/technique/graphic-engine/src/scene/` (clip, simplification, triangulation, pieces)                                                                                                                                                                                                           |
+| 10  | Restyled (`setPaintProperty`, `setLayoutProperty`): the engine's layer says what the change asks (rules alone, its tiles' styles alone, a new cut), broadcasts the style's next version and starts a task of its styles alone per tile drawn or waiting (a tile in flight under the former version restyled once there)                    | `cartography/vectors.api.ts` (`setPaintProperty`, generated from `crates/domain/layers/src/vector_tiles/api.rs`), `crates/domain/layers/src/vector_tiles/loading.rs` (`VectorTileMap::set_vector_property`, `dispatch_vector_tile_tasks`), `crates/domain/layers/src/vector_tiles/layer.rs` (`VectorTileTasks::set_property`, `VectorTileTasks::arrived`, `Restyle`), `crates/domain/layers/src/vector_tiles/task.rs` (`run` with `restyle`), `crates/domain/layers/src/vector_tiles/packed.rs` (`pack_styles`)                                                                                                                                                                                                                  |
+| 11  | Back on the page, the tile is handed to the engine in one call; step 4 of the next frame uploads it within the frame's budget and makes it its node's content, drawn by that frame                                                                                                                                                         | `cartography/vectors.ts` (`setTile`), `legacy/crates/renderers/wgpu/src/render/layers/vectors/bindings.rs` (`vectorTileArrived`), `crates/technique/graphic-engine/src/renderer/frame.rs` (`upload`, `FrameSource::upload_next`), `crates/domain/layers/src/vector_tiles/loading.rs` (`upload_next_vector_tile`), `legacy/crates/engine/src/api.rs` (`upload_vector_tile`), `crates/domain/layers/src/vector_tiles/packed.rs` (`Packed::ready`), `crates/technique/graphic-engine/src/renderer/tiles.rs` (`UploadedTile::upload`), `crates/domain/layers/src/vector_tiles/drawn/tile.rs` (`Tile::new`), its styles packed into the texels its shaders read: `crates/technique/graphic-engine/src/renderer.rs` (`feature_texels`) |
+| 12  | Each frame, the layer evaluates its rules at the frame's zoom (`sublayer_at`), the graphic engine makes its draw list over the tiles in view and its sublayers' uniforms from the camera's values, and the backend encodes it with the vector shaders                                                                                      | `legacy/crates/renderers/wgpu/src/render/layers/vectors.rs` (`prepare`), `crates/domain/layers/src/vector_tiles/drawn.rs` (`prepare`), `crates/technique/graphic-engine/src/renderer/tiles.rs` (`list_draws`, `own_slots`, `TileFrame`), `crates/domain/layers/src/vector_tiles/style_layers.rs` (`ground_translation`, `pattern_origin`), `legacy/crates/renderers/wgpu/src/render/draw.rs` (`encode`), `crates/technique/graphic-engine/src/shaders/layers/vectors/fills.wgsl` and `lines.wgsl`                                                                                                                                                                                                             |
 
 Two things a reader meets on this path:
 
@@ -450,8 +440,7 @@ Two things a reader meets on this path:
   sublayers and their styles.
 - **One MVT reader, in the target's crates.** The workers, the native app and the LiDAR HD index read their vector
   tiles with `isard-layers::vector_tiles::mvt` (on the protobuf reader of `isard-graphic-engine::formats`), the first
-  step of the `isard-layers::vector_tiles` slice; `data/mvt.ts` only shows its columns to the workers' jobs. The cut,
-  the style and the rest of the path are still the former base's and the SDK's.
+  step of the `isard-layers::vector_tiles` task; its styles and its cut follow in the same task.
 
 ## Directions
 
@@ -462,7 +451,7 @@ it is today, where it goes, and why.
 - **Domain tools in one crate** ([#499](https://github.com/IGNF/isard/issues/499)), _done_. `crates/domain/geodesy`
   holds the domain computations (ellipsoids, geoids, projections forward and inverse on any ellipsoid, the meridians'
   convergence and the scale factor, the ECEF and east-north-up frames, attitudes to true north), moved out of
-  `legacy/crates/core`: the engine runs them in the map, the SDK's built-in CRSs through its WebAssembly module (embedded in
+  `crates/domain/layers`: the engine runs them in the map, the SDK's built-in CRSs through its WebAssembly module (embedded in
   the package, compiled the first time a CRS needs it, its calls synchronous, the bulk paths one call for all their points), the
   native command line `apps/tools` before the map. The geoid's grids are described by a manifest read when the crate is
   built. _Why_: one source of truth per domain, kept by people who need not know the engine
@@ -470,7 +459,7 @@ it is today, where it goes, and why.
   against PROJ (`isard proj-check`, [#497](https://github.com/IGNF/isard/issues/497)).
 - **The engine's I/O behind ports** ([#500](https://github.com/IGNF/isard/issues/500)), _done_. What the engine asks
   of its host (the clock, the tasks, the warnings, the network, the decoded images) goes through
-  `isard_engine::host`, the browser's and a native app's implementations behind it; `renderers/wgpu` built natively
+  `isard_system::platform` and `isard_layers::xyz::host`, the browser's and a native app's implementations behind them; `renderers/wgpu` built natively
   (wgpu's Vulkan, Metal, DirectX 12), the native scenes drawn headless in its tests, the native app (`apps/native`)
   its first native host. _Why_: the engine tested without a
   browser and usable from a native host, the web modules within their size budgets and their pictures unchanged.
@@ -482,10 +471,10 @@ it is today, where it goes, and why.
   ([feature layers in columns](#feature-layers-in-columns)); the vector tiles and 3D Tiles keep their direct path.
   _Why_: one representation of the data for drawing it, exporting it and analysing it.
 - **A frame's draw list from the pure core** ([#501](https://github.com/IGNF/isard/issues/501)). _Today_: most layers
-  live in `legacy/crates/scene`, their `prepare` making a draw list in the core's types (`isard_core::draw`: a draw per batch,
+  live in `isard-layers`, their `prepare` making a draw list in the renderer's types (`isard_graphic_engine::renderer::draw`: a draw per batch,
   or per tile, in view, its material, its mesh and bindings by handle, its ranges of indices, the passes it takes part
   in), which each backend encodes (`render::draw` on wgpu: the material's pipelines, the handles resolved by the
-  layer), at no cost measured. What a layer keeps on the GPU goes through a port of the core
+  layer), at no cost measured. What a layer keeps on the GPU goes through a port
   (`isard_rhi::memory`): buffers, tables and images made and written from the bytes the layer already has, held
   by owned handles that go back to the backend when dropped (freed at the next frame, once no list names them), the
   groups binding them made and kept by the backend (`render::draw::memory`). The frame's passes, what each reads and
@@ -496,14 +485,14 @@ it is today, where it goes, and why.
   _Target_: those parts described by the scene too, every pass of `render/passes` a node of the graph; the
   specialised materials kept. _Why_: what a frame draws tested without a GPU, the renderer one backend of it, at no
   cost per frame (`bun run perf` unchanged against `main`).
-- **A second renderer** ([#529](https://github.com/IGNF/isard/issues/529)), on #501. _Today_: `isard-metal` (Metal
+- **A second renderer** ([#529](https://github.com/IGNF/isard/issues/529)), on #501. _Today_: `renderer::frame::nodes` on `isard-rhi`'s Metal backend (Metal
   without wgpu, the same WGSL translated to MSL by naga) draws the scene's lists and walks the same graph; the native
-  scenes are compared image by image with wgpu's (`legacy/crates/renderers/metal/tests/pictures.rs`), and the native app
+  scenes are compared image by image with wgpu's (`apps/native/tests/metal.rs`), and the native app
   draws the whole map on it (`--backend metal`: the ground, the buildings, the sun and the night, the labels, 3D
   Tiles). _Target_: every part of the frame on it, none left to wgpu's own pipelines (#501). _Why_: the proof that
   replacing the renderer in ten years means writing one backend, and a check now that nothing of wgpu leaks into the
   scene. Native backends for Linux (Vulkan) and Windows (DirectX 12) follow the same way, so what the backends share
-  stays in the core and names no API: the lists, the memory port, the WGSL (naga writes MSL, SPIR-V and HLSL alike),
+  stays in `crates/technique` and names no API: the lists, the memory port, the WGSL (naga writes MSL, SPIR-V and HLSL alike),
   the view's uniforms.
 - **Virtual texturing** ([#503](https://github.com/IGNF/isard/issues/503)). _Today_: a texture array per raster source,
   least recently used first (`render/layers/raster.rs`), page tables (`crates/technique/graphic-engine/src/renderer/pages.rs`,
@@ -519,9 +508,9 @@ it is today, where it goes, and why.
 ## Building and packaging
 
 `bun run build` (`scripts/build/build.ts`) compiles the crates to their modules, generates their bindings
-(wasm-bindgen), optimises them (wasm-opt), compiles the package's TypeScript, bundles the two workers on their own, and
+(wasm-bindgen), optimises them (wasm-opt), compiles the package's TypeScript, bundles the worker on its own, and
 checks the gzipped sizes against their budgets (`scripts/build/size.ts`): a build over budget fails. The npm package
-ships the modules, the workers and the ES modules side by side; `engine-loader.ts` finds them next to itself, at the
+ships the modules, the worker and the ES modules side by side; `engine-loader.ts` finds them next to itself, at the
 `assetsUrl` given, or where the [Vite plugin](./guide/getting-started#with-a-bundler) copied them.
 
 The [develop guide](./guide/develop) has the commands, the tests (Rust natively, TypeScript with `bun test`, the examples

@@ -10,7 +10,7 @@
 //! in flight (the hover's and a click's). A feature whose data lies on the GPU alone (a point cloud's point:
 //! `Layer::pick_bytes`) is read back too before the answer, which `pointCloudFeature` then gives at once.
 
-use crate::engine::{Engine, Slot};
+use crate::engine::Engine;
 use crate::layer::{Encode, PickDetail};
 use crate::render::shared::view;
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Hit, Requests};
@@ -119,7 +119,8 @@ impl Engine {
             f64::from(size.0) / self.pixel_ratio,
             f64::from(size.1) / self.pixel_ratio,
         );
-        let Some(view) = crate::engine::xr::ray_view(&self.map.nav.camera.view(), ray, placement, (width, height))
+        let Some(view) =
+            isard_map::camera::eyes::ray_view(&self.map.nav.camera.view(), ray, placement, (width, height))
         else {
             return 0;
         };
@@ -239,10 +240,7 @@ impl Engine {
         let Some(hit) = hit else {
             return true;
         };
-        let Some(layer) = self.map.layers.iter().find_map(|(i, slot)| match slot {
-            Slot::Layer(layer) if *i == hit.layer => Some(layer),
-            _ => None,
-        }) else {
+        let Some((_, layer)) = self.map.layers.iter().find(|(i, _)| *i == hit.layer) else {
             return true;
         };
 
@@ -390,7 +388,7 @@ impl Engine {
 
         // A pass not drawn is told, the request then answered from the ground alone
         let read = read
-            .inspect_err(|e| crate::host::warn(&format!("isard: the picking pass: {e}")))
+            .inspect_err(|e| isard_system::platform::warn(&format!("isard: the picking pass: {e}")))
             .ok()?;
 
         self.shared.memory.encode_reads(&mut encoder);
@@ -454,7 +452,7 @@ impl Engine {
                 );
             }
             for (g, (_, slot)) in slots.iter().enumerate() {
-                if let Some((_, Slot::Layer(layer))) = self.map.layers.get(*slot)
+                if let Some((_, layer)) = self.map.layers.get(*slot)
                     && (v == 0 || layer.repeats())
                 {
                     let encode = encode_with(g);

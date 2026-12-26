@@ -8,6 +8,7 @@
 
 use super::update::FrameLoading;
 use crate::camera::View;
+use crate::ground::kept::KeptAltitudes;
 use glam::DVec2;
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
 use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid};
@@ -20,14 +21,10 @@ use std::any::Any;
 
 /// A layer of the map
 pub trait Layer {
-    /// The relief's altitudes kept on the CPU, as the layers read them in a frame (`isard-layers`' own type: the map
-    /// does not import it)
-    type Altitudes: ?Sized;
-
     /// Before a frame: loads what the view needs, writes its buffers through the GPU's memory (`frame.gpu`) and lists
     /// its draws, within the map's budgets (`loading`). Whether it asks for another frame (still loading, still
     /// fading, a clip playing)
-    fn update(&mut self, _frame: &LayerFrame<'_, View, Self::Altitudes>, _loading: &FrameLoading<'_>) -> bool {
+    fn update(&mut self, _frame: &LayerFrame<'_, View, KeptAltitudes>, _loading: &FrameLoading<'_>) -> bool {
         false
     }
 
@@ -124,6 +121,14 @@ pub trait Layer {
     /// Unloads one of its tiles (`unloadable`'s)
     fn unload(&mut self, _tile: usize) {}
 
+    /// Shows it in these columns of the canvas only (device pixels: its side of a swipe); a layer the swipe does not
+    /// cut by itself keeps none
+    fn set_columns(&mut self, _columns: [f32; 2]) {}
+
+    /// The frame is submitted: what it copied into the GPU's memory this frame is let go (a raster's decoded images,
+    /// kept outside the wasm heap until then)
+    fn frame_drawn(&mut self) {}
+
     /// Whether it draws into the features' ids the effects read
     fn has_ids(&self) -> bool {
         self.pickable()
@@ -163,5 +168,129 @@ pub trait Layer {
     /// The layer of `isard-layers` it is or wraps, to read
     fn scene(&self) -> Option<&dyn Any> {
         None
+    }
+}
+
+/// A layer held in a box is a layer: a map whose layers are of several types holds them as `Box<dyn Layer>`. Every
+/// method is passed on to the layer inside, none left to its default
+impl<T: Layer + ?Sized> Layer for Box<T> {
+    fn update(&mut self, frame: &LayerFrame<'_, View, KeptAltitudes>, loading: &FrameLoading<'_>) -> bool {
+        (**self).update(frame, loading)
+    }
+
+    fn dispatches(&self) -> Option<(&DispatchList, &dyn Dispatched)> {
+        (**self).dispatches()
+    }
+
+    fn stages(&self) -> Vec<(&DrawList, &dyn Resources)> {
+        (**self).stages()
+    }
+
+    fn list(&self) -> Option<(&DrawList, &dyn Resources)> {
+        (**self).list()
+    }
+
+    fn forget(&mut self, id: u32) {
+        (**self).forget(id);
+    }
+
+    fn drape(&self) -> Option<u32> {
+        (**self).drape()
+    }
+
+    fn set_drape(&mut self, drape: Option<DrapeStyle>) {
+        (**self).set_drape(drape);
+    }
+
+    fn pickable(&self) -> bool {
+        (**self).pickable()
+    }
+
+    fn commit_placement(&mut self) {
+        (**self).commit_placement();
+    }
+
+    fn forget_placement(&mut self) {
+        (**self).forget_placement();
+    }
+
+    fn above_shadows(&self) -> bool {
+        (**self).above_shadows()
+    }
+
+    fn solid(&self) -> bool {
+        (**self).solid()
+    }
+
+    fn draws_page(&self) -> bool {
+        (**self).draws_page()
+    }
+
+    fn carries_ground(&self) -> bool {
+        (**self).carries_ground()
+    }
+
+    fn wants_ground_depth(&self, zoom: f64) -> bool {
+        (**self).wants_ground_depth(zoom)
+    }
+
+    fn overlaid(&self, zoom: f64, bearing: f64, relief: bool) -> Option<Overlaid> {
+        (**self).overlaid(zoom, bearing, relief)
+    }
+
+    fn take_pages(&mut self, pages: Option<&ComposedPages>) {
+        (**self).take_pages(pages);
+    }
+
+    fn wants_scene_depth(&self) -> bool {
+        (**self).wants_scene_depth()
+    }
+
+    fn held(&self) -> usize {
+        (**self).held()
+    }
+
+    fn unloadable(&self, frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
+        (**self).unloadable(frame, layer, out);
+    }
+
+    fn unload(&mut self, tile: usize) {
+        (**self).unload(tile);
+    }
+
+    fn set_columns(&mut self, columns: [f32; 2]) {
+        (**self).set_columns(columns);
+    }
+
+    fn frame_drawn(&mut self) {
+        (**self).frame_drawn();
+    }
+
+    fn has_ids(&self) -> bool {
+        (**self).has_ids()
+    }
+
+    fn pick_ground(&self, m: DVec2, zoom: f64) -> Option<(Option<u32>, u32)> {
+        (**self).pick_ground(m, zoom)
+    }
+
+    fn pick_nodes(&self) -> Option<Nodes> {
+        (**self).pick_nodes()
+    }
+
+    fn repeats(&self) -> bool {
+        (**self).repeats()
+    }
+
+    fn draws_on_ground(&self) -> bool {
+        (**self).draws_on_ground()
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn Any> {
+        (**self).scene_mut()
+    }
+
+    fn scene(&self) -> Option<&dyn Any> {
+        (**self).scene()
     }
 }

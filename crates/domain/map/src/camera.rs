@@ -28,7 +28,9 @@
 //! - `interactions`: pan, zoom at a point, settling on finer relief.
 //! - `fit`: the camera framing a box on the ground or in space.
 //! - `scale`: the round length a scale bar or a grid's spacing takes.
+//! - `sunlight`: the sun over the local frame, its view for the shadows.
 //! - `clearance`: the eye kept above the ground.
+//! - `eyes`: the view of an eye of an immersive session, of a controller's ray.
 //! - `tiles`: how a view sees the Web Mercator tiles (`TileMeasure`), what the tiles' streaming traverses with.
 //! - `volumes`: how a view sees the bounding volumes of a 3D Tiles tileset (`StreamedVolumes`), what its streaming
 //!   traverses with.
@@ -37,6 +39,7 @@
 mod clearance;
 mod conic;
 pub mod cube;
+pub mod eyes;
 mod first_person;
 mod fit;
 mod frames;
@@ -47,6 +50,7 @@ pub mod observer;
 mod plane;
 mod pose;
 pub mod scale;
+pub mod sunlight;
 pub mod tiles;
 mod transverse;
 mod uniforms;
@@ -61,7 +65,6 @@ pub use globe::Globe;
 pub use plane::{PlaneFrame, reaches};
 pub use pose::Pose;
 pub use transverse::TransverseFrame;
-pub use uniforms::view_uniforms;
 
 use glam::{DMat4, DVec2, DVec3};
 use isard_geodesy::body::Body;

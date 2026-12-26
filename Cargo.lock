@@ -839,6 +839,7 @@ dependencies = [
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-map",
+ "isard-rhi",
  "serde",
  "serde_json",
 ]
@@ -1088,20 +1089,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "isard-core"
-version = "2.38.1"
-dependencies = [
- "bytemuck",
- "criterion",
- "glam",
- "isard-geodesy",
- "isard-graphic-engine",
- "isard-layers",
- "isard-map",
- "isard-rhi",
-]
-
-[[package]]
 name = "isard-data"
 version = "2.38.1"
 dependencies = [
@@ -1115,22 +1102,17 @@ dependencies = [
 name = "isard-engine"
 version = "2.38.1"
 dependencies = [
- "criterion",
  "futures-util",
  "glam",
- "image",
  "isard-analysis",
- "isard-core",
  "isard-data",
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-layers",
  "isard-map",
  "isard-rhi",
- "isard-scene",
  "isard-system",
  "js-sys",
- "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -1181,6 +1163,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "glam",
+ "image",
  "image-webp",
  "isard-analysis",
  "isard-data",
@@ -1201,33 +1184,11 @@ name = "isard-map"
 version = "2.38.1"
 dependencies = [
  "bytemuck",
+ "criterion",
  "glam",
  "isard-geodesy",
  "isard-graphic-engine",
  "serde_json",
-]
-
-[[package]]
-name = "isard-metal"
-version = "2.38.1"
-dependencies = [
- "bytemuck",
- "glam",
- "isard-analysis",
- "isard-core",
- "isard-data",
- "isard-engine",
- "isard-graphic-engine",
- "isard-layers",
- "isard-map",
- "isard-rhi",
- "isard-scene",
- "isard-test-scenes",
- "naga",
- "objc2 0.6.5",
- "objc2-foundation 0.3.2",
- "objc2-metal 0.3.2",
- "png",
 ]
 
 [[package]]
@@ -1239,25 +1200,24 @@ dependencies = [
  "glam",
  "image",
  "isard-analysis",
- "isard-core",
  "isard-data",
  "isard-engine",
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-layers",
  "isard-map",
- "isard-metal",
  "isard-rhi",
- "isard-scene",
  "isard-system",
- "isard-test-scenes",
  "isard-wgpu",
+ "laz",
  "objc2 0.6.5",
  "objc2-core-foundation",
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
+ "png",
  "serde",
  "serde_json",
+ "wgpu",
  "winit",
 ]
 
@@ -1271,24 +1231,6 @@ dependencies = [
  "objc2-metal 0.3.2",
  "web-sys",
  "wgpu",
-]
-
-[[package]]
-name = "isard-scene"
-version = "2.38.1"
-dependencies = [
- "bytemuck",
- "flate2",
- "glam",
- "isard-core",
- "isard-data",
- "isard-geodesy",
- "isard-graphic-engine",
- "isard-layers",
- "isard-map",
- "isard-rhi",
- "isard-test-scenes",
- "serde_json",
 ]
 
 [[package]]
@@ -1322,22 +1264,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "isard-test-scenes"
-version = "2.38.1"
-dependencies = [
- "bytemuck",
- "glam",
- "isard-analysis",
- "isard-core",
- "isard-data",
- "isard-geodesy",
- "isard-graphic-engine",
- "isard-layers",
- "isard-rhi",
- "laz",
-]
-
-[[package]]
 name = "isard-tools"
 version = "2.38.1"
 dependencies = [
@@ -1359,9 +1285,9 @@ name = "isard-wgpu"
 version = "2.38.1"
 dependencies = [
  "bytemuck",
+ "futures-util",
  "glam",
  "isard-analysis",
- "isard-core",
  "isard-data",
  "isard-engine",
  "isard-geodesy",
@@ -1369,12 +1295,9 @@ dependencies = [
  "isard-layers",
  "isard-map",
  "isard-rhi",
- "isard-scene",
  "isard-system",
- "isard-test-scenes",
  "js-sys",
  "naga",
- "png",
  "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",

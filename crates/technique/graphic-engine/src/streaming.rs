@@ -12,14 +12,14 @@
 //!
 //! What streaming knows of a node is only what the tree and the view say: its key (opaque), its children, its error on
 //! screen. It never knows what a tile, a level or a style is: the source's adapter does (`vector_tiles::source`,
-//! `xyz::source`).
+//! `isard_map::ground::pyramid`).
 //!
 //! A node with nothing there (`missing`: a 404) is never asked again until the source changes, its nearest ancestor
 //! that can load asked for in its place and standing in for good (MapLibre's `findLoadedParent`). A source asks for
 //! fewer requests than `MAX_REQUESTS` with `max_requests`.
 //!
 //! What a source may ask besides the defaults is its `Policy`, each part off by default (the rasters set them all,
-//! `isard_scene::raster`):
+//! `isard_layers::xyz::tiles`):
 //! - the loaded descendants of a node still loading stand in for it where they tile it whole, or where no ancestor is
 //!   loaded (`replacing_levels`, `REPLACING_LEVELS` for the rasters: MapLibre's `_retainLoadedChildren`), its nearest
 //!   loaded ancestor first otherwise, as Cesium and the former raster cache; without it, those drawn before inside it
@@ -85,7 +85,6 @@ use std::collections::BinaryHeap;
 /// How much under the refinement threshold a node split by the last traversal must measure before it is whole again
 /// (its children go back to it under `max_error / HYSTERESIS`): a camera resting near the size where a node splits does
 /// not make its level go back and forth from frame to frame. The value of the former tile selection
-/// (`legacy/crates/core/src/view/tiles.rs`)
 pub const HYSTERESIS: f64 = 1.15;
 /// Most nodes a traversal selects: past it, the nodes left are drawn as they are, not refined (a tilted view over the
 /// horizon). The value of the former tile selection

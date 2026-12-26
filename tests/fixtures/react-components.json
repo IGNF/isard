@@ -176,7 +176,7 @@
         ]
       ]
     ],
-    [["map", "setViewshed", []]]
+    [["map", "setViewshed", null]]
   ],
   "Effect": [
     [
@@ -185,9 +185,9 @@
         "addEffect",
         {
           "wgsl": "fn effect() {}",
+          "order": 0,
           "depth": false,
-          "ids": false,
-          "order": 0
+          "ids": false
         }
       ],
       ["effect#1", "setValues", [1]],
@@ -201,9 +201,9 @@
         "addEffect",
         {
           "wgsl": "fn effect() {}",
+          "order": 0,
           "depth": true,
-          "ids": false,
-          "order": 0
+          "ids": false
         }
       ],
       ["effect#1", "setValues", []],

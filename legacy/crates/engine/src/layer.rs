@@ -1,9 +1,5 @@
 //! The layers as the engine's hosts hold them: a host's layer wrapping a scene's layer forwards what the map asks of
-//! it (`delegate_state`), a host without a renderer of its own holds the map's layers as they are (`DynLayer`). The
-//! contract itself is the map's (`isard_map::map::layer::Layer`).
-
-/// A layer of the map as a host drawing through the GPU's memory alone holds it (natively: Metal)
-pub type DynLayer = dyn isard_map::map::layer::Layer<Altitudes = isard_layers::relief::kept::KeptAltitudes>;
+//! it (`delegate_state`). The contract itself is the map's (`isard_map::map::layer::Layer`).
 
 /// A host's layer wrapping a scene's layer (`$field`: its field holding it) with what its host adds (a renderer's
 /// sorting, a page's callback, a loading): what it tells of itself the scene layer's (`isard_map::map::layer::Layer`, its update and its lists apart: its
@@ -12,8 +8,6 @@ pub type DynLayer = dyn isard_map::map::layer::Layer<Altitudes = isard_layers::r
 macro_rules! delegate_state {
     ($wrapper:ty, $field:tt) => {
         impl isard_map::map::layer::Layer for $wrapper {
-            type Altitudes = isard_layers::relief::kept::KeptAltitudes;
-
             fn commit_placement(&mut self) {
                 self.$field.commit_placement();
             }
@@ -122,4 +116,40 @@ macro_rules! delegate_state {
             }
         }
     };
+}
+
+/// The engine's side of a layer loading its own data: its clock, its console, a frame asked for now or later (`redraw`)
+pub struct EngineHost {
+    /// Asks for a frame
+    pub redraw: std::rc::Rc<dyn Fn()>,
+}
+
+impl isard_map::map::host::LayerHost for EngineHost {
+    fn now(&self) -> f64 {
+        isard_system::platform::now()
+    }
+
+    fn redraw(&self) {
+        (self.redraw)();
+    }
+
+    fn redraw_at(&self, at: f64) {
+        let redraw = self.redraw.clone();
+        let delay = at - isard_system::platform::now();
+
+        isard_system::platform::spawn(async move {
+            if delay > 0.0 {
+                isard_system::platform::sleep(delay).await;
+            }
+            redraw();
+        });
+    }
+
+    fn error(&self, message: &str) {
+        isard_system::platform::error(message);
+    }
+
+    fn warn(&self, message: &str) {
+        isard_system::platform::warn(message);
+    }
 }

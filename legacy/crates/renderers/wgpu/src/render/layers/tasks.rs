@@ -20,7 +20,8 @@ const STREET_WIND: &str = "streetWind";
 
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r"
-/** The page's side of the engine's tasks (`setTasks`): its pool of workers, or the page itself without them. `task`
+/** The page's side of the engine's tasks (`setTasks`, and per layer `setVectorTileTasks` with tasks named `'vectors'`
+ * and `addPlaced` with tasks named `'place'`): its pool of workers, or the page itself without them. `task`
  * names the kind of task (`'tiles3d'`, `'pointCloud'`, a model's `'glb'`, `'collada'` or `'ifc'`, `'grids'`,
  * `'streetWind'`), `id` one task of that
  * kind; a result is given back by `taskArrived`, a failure by `taskFailed` */
@@ -29,8 +30,9 @@ export interface TaskHost {
    * during the call only) */
   broadcast(task: string, version: number, state: Uint8Array<ArrayBuffer>): void;
   /** Runs task `id` (`input`: a view of the engine's memory valid during the call only: copied to be kept or posted);
-   * the tasks of one `affinity` run on the same worker */
-  start(task: string, id: number, input: Uint8Array<ArrayBuffer>, affinity?: bigint): void;
+   * the tasks of one `affinity` run on the same worker, the `urgent` ones (among the first the view wants) are
+   * downloaded before the others */
+  start(task: string, id: number, input: Uint8Array<ArrayBuffer>, affinity: bigint | undefined, urgent: boolean): void;
   /** Task `id` is no longer wanted: aborted, nothing given back */
   cancel(task: string, id: number): void;
   /** The result of task `id` is let go: what a worker kept for it goes too (an IFC file kept open) */
@@ -68,16 +70,16 @@ impl Engine {
         #[wasm_bindgen(
             unchecked_param_type = "(ImageBitmap | import('./isard_ktx2.js').CompressedTexture | null)[] | { storey: number; summary?: string } | undefined"
         )]
-        attached: JsValue,
+        attached: &JsValue,
         last: bool,
     ) {
         match task {
-            TILES3D => self.tiles3d_arrived(id, words, attached.unchecked_into()),
+            TILES3D => self.tiles3d_arrived(id, words, attached.unchecked_ref()),
             POINT_CLOUD => self.map.point_cloud_tasks.borrow_mut().arrived(id, Ok(words)),
             GRIDS => self.grid_reads.borrow_mut().settle(id, Ok(words)),
             STREET_WIND => self.map.street_wind_tasks.arrived(id, Ok(words)),
             GLB | COLLADA | IFC => self.model_task_arrived(id, &words, attached, last),
-            _ => crate::host::error(&format!("a result of a task the engine did not start: {task}")),
+            _ => isard_system::platform::error(&format!("a result of a task the engine did not start: {task}")),
         }
         // A file of grids settles the page's promise: nothing of the map changed
         if task != GRIDS {
@@ -95,7 +97,7 @@ impl Engine {
             GRIDS => self.grid_reads.borrow_mut().settle(id, Err(error)),
             STREET_WIND => self.map.street_wind_tasks.arrived(id, Err(error)),
             GLB | COLLADA | IFC => self.model_failed(id, &error),
-            _ => crate::host::error(&format!("a failure of a task the engine did not start: {task}")),
+            _ => isard_system::platform::error(&format!("a failure of a task the engine did not start: {task}")),
         }
         if task != GRIDS {
             (self.redraw)();
@@ -105,15 +107,15 @@ impl Engine {
 
 impl Engine {
     /// A model task's result: an IFC file's storey when `attached` names one, else the whole model with its images
-    fn model_task_arrived(&mut self, layer: u32, words: &[u64], attached: JsValue, last: bool) {
-        let storey = js_sys::Reflect::get(&attached, &"storey".into())
+    fn model_task_arrived(&mut self, layer: u32, words: &[u64], attached: &JsValue, last: bool) {
+        let storey = js_sys::Reflect::get(attached, &"storey".into())
             .ok()
             .and_then(|storey| storey.as_f64());
         let Some(storey) = storey else {
-            return self.model_arrived(layer, words, attached.dyn_into().ok());
+            return self.model_arrived(layer, words, attached.dyn_ref());
         };
         // The summary comes as the JSON the IFC module wrote; one that does not parse is the module's fault, said
-        let summary = js_sys::Reflect::get(&attached, &"summary".into())
+        let summary = js_sys::Reflect::get(attached, &"summary".into())
             .ok()
             .and_then(|summary| summary.as_string())
             .map_or(Ok(JsValue::UNDEFINED), |json| js_sys::JSON::parse(&json));
@@ -158,7 +160,7 @@ impl Tasks for ModelTasks {
     fn start(&mut self, task: Task) {
         // Written by `ModelFiles::load`: never refused
         let Ok((format, url)) = ModelFormat::read_task_input(&task.input) else {
-            return crate::host::error("a model task without a format and a URL");
+            return isard_system::platform::error("a model task without a format and a URL");
         };
         let tasks = match format {
             ModelFormat::Glb => &mut self.glb,

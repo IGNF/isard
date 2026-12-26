@@ -210,11 +210,15 @@ export const LAYER_CREATION_KEYS: Partial<Record<LayerSpec['type'], ReadonlySet<
   dots: new Set(['lifted']),
 };
 
-/** @internal The keys a layer takes by a setter of its own, by type: the setter, and the value it is given for
- * undefined (a hand-written layer's: `HAND_WRITTEN_OWN_KEYS`) */
-export const LAYER_OWN_SETTERS: Partial<
-  Record<LayerSpec['type'], Readonly<Record<string, readonly [setter: string, fallback?: unknown]>>>
-> = {
+/** @internal How the setter a layer has for a key of its description is called: with its value (`fallback` for
+ * undefined), with several values of the description (`given`), or for each entry of a dictionary (`each`) */
+export type OwnSetter =
+  | readonly [setter: string, fallback?: unknown]
+  | { readonly setter: string; readonly given: (spec: Record<string, unknown>) => unknown[] }
+  | { readonly each: string };
+
+/** @internal The keys a layer takes by a setter of its own, by type */
+export const LAYER_OWN_SETTERS: Partial<Record<LayerSpec['type'], Readonly<Record<string, OwnSetter>>>> = {
   dots: { data: ['setData'], filter: ['setFilter'], values: ['setValues'] },
   marks: { data: ['setData'], filter: ['setFilter'] },
   pins: { size: ['setSize'] },

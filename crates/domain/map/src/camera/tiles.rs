@@ -30,10 +30,19 @@ pub const FOVEA: f64 = isard_graphic_engine::renderer::view::FOV * 0.3;
 pub struct ReliefTops(std::sync::Arc<HashMap<TileId, f32>>);
 
 impl ReliefTops {
-    /// Of each tile's top (`isard_layers::relief::kept::KeptAltitudes::tops`)
+    /// Of each tile's top (`isard_map::ground::kept::KeptAltitudes::tops`)
     #[must_use]
     pub fn new(tops: HashMap<TileId, f32>) -> Self {
         Self(tops.into())
+    }
+
+    /// The tops of flat ground: no tile has one. Lent to what reads tops where there is no relief (a layer updated on
+    /// its own), made once
+    #[must_use]
+    pub fn flat() -> &'static Self {
+        static FLAT: std::sync::OnceLock<ReliefTops> = std::sync::OnceLock::new();
+
+        FLAT.get_or_init(Self::default)
     }
 
     /// Whether no tile has a top (no relief loaded)

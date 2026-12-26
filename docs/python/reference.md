@@ -4,7 +4,7 @@
 
 The `isard-map` package (2.38.1): what it defines itself. Every other method of isard's map and of the objects it gives is called as [the whole API](./api) says, by its name in snake_case.
 
-## `Map(center=(2.35, 46.6), zoom=5, pitch=0, bearing=0, min_zoom=unset, max_zoom=unset, max_pitch=unset, background=unset, orthographic=unset, sky=unset, atmosphere=unset, loading=unset, collisions=unset, projection=unset, terrain=unset, time=unset, sun=unset, body=unset, basemap=unset, hillshade=unset, quality=unset, target_frame_rate=unset, memory=unset, antialias=unset, interactive=unset, gestures=unset, aria_label=unset, preset=unset, assets_url=unset, webgpu_wasm_url=unset, points_wasm_url=unset, tiles3d_wasm_url=unset, vector_tiles_wasm_url=unset, grid_wasm_url=unset, basemap_worker_url=unset, glyphs=unset, workers=unset, worker_url=unset, attribution_control=unset, layers=unset, controls=unset, height='500px', **more)`
+## `Map(center=(2.35, 46.6), zoom=5, pitch=0, bearing=0, min_zoom=unset, max_zoom=unset, max_pitch=unset, background=unset, orthographic=unset, sky=unset, atmosphere=unset, loading=unset, collisions=unset, projection=unset, terrain=unset, time=unset, sun=unset, body=unset, basemap=unset, hillshade=unset, quality=unset, target_frame_rate=unset, memory=unset, antialias=unset, interactive=unset, gestures=unset, aria_label=unset, preset=unset, assets_url=unset, webgpu_wasm_url=unset, points_wasm_url=unset, tiles3d_wasm_url=unset, vector_tiles_wasm_url=unset, grid_wasm_url=unset, glyphs=unset, workers=unset, worker_url=unset, attribution_control=unset, layers=unset, controls=unset, height='500px', **more)`
 
 The map made with the options of `GeoMap.create` (its camera, its settings, what is set at creation only),
 all of France when no camera is given; `height`: the map's in the notebook (CSS); `more`: another
@@ -74,9 +74,8 @@ assets_url: The folder isard's files are served from (its engine, `isard_webgpu_
     `isard_points_bg.wasm`, `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`,
     `isard_draco_bg.wasm`, `isard_ktx2_bg.wasm`, `isard_collada_bg.wasm`, `isard_ifc_bg.wasm`,
     `isard_vector_tiles_bg.wasm`, `isard_archives_bg.wasm`, `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm`,
-    `isard_grid_bg.wasm`, and its workers, `decoder.worker.js`, `basemap.worker.js`): one option for a bundler
-    that moves them, the `…Url` options below for each one. `isard/vite` sets it for the whole page; default
-    next to the module
+    `isard_grid_bg.wasm`, and its worker, `decoder.worker.js`): one option for a bundler that moves them, the
+    `…Url` options below for each one. `isard/vite` sets it for the whole page; default next to the module
 webgpu_wasm_url: Where to load the engine on WebGPU from (`isard_webgpu_bg.wasm`), when a bundler does not
     resolve the default URL
 points_wasm_url: Where the decoding workers load the point cloud module from (`isard_points_bg.wasm`, the LAZ
@@ -84,22 +83,20 @@ points_wasm_url: Where the decoding workers load the point cloud module from (`i
 tiles3d_wasm_url: Where the decoding workers (or the page, without workers) load the 3D Tiles module from
     (`isard_tiles3d_bg.wasm`: a tile's content or a model's file decoded for the GPU), when a bundler does not
     resolve the default URL. Loaded with the first tile or model
-vector_tiles_wasm_url: Where the basemap workers load the vector tiles module from
-    (`isard_vector_tiles_bg.wasm`: the vector tiles read, and those drawn as geometry,
-    `vectorTiles().vectors()`, made ready for the GPU off the main thread), when a bundler does not resolve
-    the default URL. Loaded with the first vector tile; without it, no vector tile is read. The archives
-    module (`isard_archives_bg.wasm`: the tiles of `pmtiles://` and `mbtiles://` files) and the NITF module
-    (`isard_nitf_bg.wasm`: a NITF file's images) are loaded from beside it
+vector_tiles_wasm_url: Where the workers load the vector tiles module from (`isard_vector_tiles_bg.wasm`: the
+    vector tiles read, and those drawn as geometry, `vectorTiles().vectors()`, made ready for the GPU off the
+    main thread), when a bundler does not resolve the default URL. Loaded with the first vector tile; without
+    it, no vector tile is read. The archives module (`isard_archives_bg.wasm`: the tiles of `pmtiles://` and
+    `mbtiles://` files) and the NITF module (`isard_nitf_bg.wasm`: a NITF file's images) are loaded from
+    beside it
 grid_wasm_url: Where the workers load the grid module from (`isard_grid_bg.wasm`: GRIB2 and NetCDF files read
     by `map.readGrids`), when a bundler does not resolve the default URL. Loaded with the first file
-basemap_worker_url: Where to load the vector basemap worker from, when a bundler does not resolve the default
-    URL
 glyphs: Glyphs of the symbol layers: a URL with `{fontstack}` and `{range}` (MapLibre's glyph format; default
     OpenFreeMap's fonts, Noto Sans). A vector basemap's labels take the glyphs of its style
 workers: Workers decoding 3D Tiles and the model layers' files off the main thread: a count, or false to
     decode on the main thread (default: cores - 1, 1 to 4; without workers a model's file is decoded by the
     same jobs in the page, loaded with the first model). False (or 0) also decodes the PNG relief and
-    reprojects the equirectangular rasters on the main thread, else done by the vector basemap's workers
+    reprojects the equirectangular rasters on the main thread, else done by the vector tiles' workers
 worker_url: Where to load the decoding worker from, when a bundler does not resolve the default URL
 attribution_control: Credits at the bottom right: false for none, or its options (default true: the credits of
     the basemap, hillshade and relief in use, compact on maps narrower than 640 px)
@@ -332,6 +329,22 @@ speed: Speed on screen: pixels a second for 10 m/s, whatever the zoom (default 6
 density: Particles moving for each 100 × 100 CSS pixels of the view, the screen as dense at any zoom (default
     60; at most `particles`)
 
+### `add_ground(options=unset, code=unset, anchor=unset, bounds=unset, textures=unset, uniforms=unset, then=None, **more)`
+
+The application's fragment shader run over the ground, draped on the relief (water depth, heat maps…: see
+`GroundOptions`); under `before` if given: its handle (`then=` gives it as plain data)
+
+code: WGSL defining `fn ground(offset: vec2f) -> vec4f`: the color of the ground (premultiplied alpha, 0 for
+    nothing) at `offset`, the Mercator offset of the pixel from `anchor` (times `ISARD_CIRCUMFERENCE`: metres
+    of EPSG:3857), exact to the millimetre at any zoom. Its uniforms (`uniforms`) are read as `u.<name>`, its
+    textures (`textures`) by their names; also there: `isard.zoom`, `isard.pixel_ratio`. Derivatives
+    (`fwidth`, `texture_sample`) before any branch that depends on the pixel (WGSL's uniformity)
+anchor: Where the offsets are taken from
+bounds: Box it shows in, `[west, south, east, north]` (default the world): only the ground there is drawn
+    again
+textures: The textures the code reads, by their names in it: `set_texture` creates or replaces one
+uniforms: Declared once, with their types: `set_uniform` changes their values
+
 ### `add_models(options=unset, url=unset, built_in=unset, colors=unset, data=unset, images=unset, format=unset, web_ifc=unset, altitude_reference=unset, instances=unset, storeys=unset, glow=unset, highlight=unset, drape=unset, animation=unset, then=None, **more)`
 
 A model (glTF, COLLADA, IFC) drawn at positions, in one instanced draw; `pick_feature` gives the feature's
@@ -521,6 +534,38 @@ mask: Shown within polygons only, or outside them: on the ground and on what it 
     default everywhere)
 time: Follows the map's time (`set_time`, `play`): `{time}` in `url` replaced by the time it shows, its tiles
     of the time before drawn until those of the new one replace them
+
+### `add_shader_layer(options=unset, code=unset, anchor=unset, altitude=unset, attributes=unset, indices=unset, vertices=unset, instances=unset, topology=unset, blend=unset, solid=unset, cull=unset, pickable=unset, uniforms=unset, textures=unset, then=None, **more)`
+
+The page's geometry drawn with its own WGSL among the layers (see `ShaderLayerOptions`); under `before` if
+given: its handle (`then=` gives it as plain data)
+
+code: WGSL defining `@vertex fn vertex(v: Vertex) -> …` and `@fragment fn fragment(…) -> @location(0) vec4f`.
+    Before it come:  - `struct Vertex`: the `attributes` by their names, in their order, then `vertex_index`
+    and `instance_index`; - `isard_clip(p: vec3f) -> vec4f`: the clip position of a point of the frame at
+    `anchor` (metres east, north,   up), exact at any zoom, in the view drawn (the camera's, or the sun's for
+    the shadows of a `solid` layer);   `isard.size` the canvas (device pixels), `isard.time` (seconds),
+    `isard.pixel_ratio`, `isard.zoom`; - `isard_color(color: vec4f, feature: u32) -> vec4f`: what `fragment`
+    returns, the color (alpha not   premultiplied), or in the picking pass its feature's (a hit's `index`); -
+    the `uniforms` (`u.<name>`) and `textures` (globals by their names, `isard_linear` and `isard_nearest`) as
+    a   ground layer's; the view's WGSL (`view`).  Names starting with `isard_` are the engine's. Errors are
+    reported in the console and the layer left out.
+anchor: The origin of the local frame
+altitude: Its altitude, metres above the ellipsoid as the relief is drawn (times its exaggeration; default 0)
+attributes: The vertices' attributes (8 at most)
+indices: The vertices of each primitive by their index; none: in their order
+vertices: Vertices drawn when no attribute or index gives them (made in `vertex` from `vertex_index`)
+instances: Instances drawn (default as many as the instanced attributes hold, else one)
+topology: Default `'triangles'`
+blend: Over what is behind by their alpha (`'alpha'`, the default), added to it (`'additive'`), or replacing
+    it (`'opaque'`)
+solid: Solid: hides what is drawn after it, casts the sun's shadows, hides the labels behind it, stands under
+    the pointer (`surface_at`) and in the viewshed (default: opaque only). Always hidden by what stands before
+    it
+cull: Its back faces left out: the triangles clockwise on screen (default false)
+pickable: Picked (`pick_feature`, the hover), as its feature `isard_color` gives (default false)
+uniforms: Declared once, with their types: `set_uniform` changes their values
+textures: The textures the code reads, by their names in it: `set_texture` creates or replaces one
 
 ### `add_street_wind(options=unset, style_url=unset, layers=unset, wind=unset, size=unset, cell=unset, iterations=unset, min_zoom=unset, particles=unset, trail=unset, playing=unset, colors=unset, width=unset, opacity=unset, height=unset, speed=unset, density=unset, then=None, **more)`
 

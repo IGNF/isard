@@ -5,8 +5,8 @@
 
 use super::target::{MapTarget, Picked};
 use isard_data::features::PropertyValue;
-use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::picking::Hit;
+use isard_layers::vector_tiles::drawn::VectorLayer;
 
 /// Polls a picking waits for its answer at most (usually one or two), as the page's frames
 const MAX_POLLS: u32 = 30;
@@ -140,7 +140,12 @@ fn describe(map: &mut impl MapTarget, hit: Hit) -> String {
         return format!("layer {layer}, feature {index}");
     };
 
-    match map.vector_tiles().vector_feature(layer, (node, index)) {
+    let (_, layers) = map.vector_tiles();
+    let feature = layers
+        .scene_layer::<VectorLayer>(layer)
+        .map_or(Ok(None), |vectors| vectors.feature(node, index));
+
+    match feature {
         Ok(Some((sublayer, feature))) => {
             let properties: Vec<String> = feature
                 .properties

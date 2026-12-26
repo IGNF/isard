@@ -7,7 +7,7 @@
 import { request } from '../util/fetch.ts';
 import { type RequestRules, type RulesTaker, requestRules, sendRules, setRequestRules } from '../util/requests.ts';
 import type { TextureFormats } from '../wasm/isard_tiles3d.js';
-import type { TaskModules, TaskResult } from './tasks.ts';
+import { LEAST_KEPT_BYTES, type TaskModules, type TaskResult } from './tasks.ts';
 
 /** A task running: its number, the signal its cancellation aborts, and `more` to answer before its end (an IFC
  * file's storeys before its last) */
@@ -22,19 +22,25 @@ export interface Running {
 export type Answer = [result: TaskResult & { kept?: true }, transfer: Transferable[]];
 
 /** A wasm-bindgen module's `init` */
-type Init = (input: { module_or_path: Promise<Response> }) => Promise<unknown>;
+type Init = (input: { module_or_path: Promise<Response | WebAssembly.Module> }) => Promise<unknown>;
 
 const urls: Partial<TaskModules> = {};
 let gpuFormats: TextureFormats = { astc: false, bptc: false, etc: false, s3tc: false };
+/** The bytes of source tiles this worker keeps for its vector tiles' tasks; the least a worker keeps until told */
+let kept = LEAST_KEPT_BYTES;
 /** The modules loaded or loading, and those among them whose downloads follow the page's request rules */
 const loading = new Map<keyof TaskModules, Promise<unknown>>();
 const takers = new Map<keyof TaskModules, RulesTaker>();
 
 /** Where the modules are and what the GPU reads (the `modules` message) */
-export const setModules = (modules: Partial<TaskModules>, formats?: TextureFormats): void => {
+export const setModules = (modules: Partial<TaskModules>, formats?: TextureFormats, keptBytes?: number): void => {
   Object.assign(urls, modules);
   gpuFormats = formats ?? gpuFormats;
+  kept = keptBytes ?? kept;
 };
+
+/** The bytes of source tiles this worker keeps */
+export const keptBytes = (): number => kept;
 
 /** The compressed texture formats the GPU reads */
 export const textureFormats = (): TextureFormats => gpuFormats;
@@ -43,13 +49,20 @@ export const textureFormats = (): TextureFormats => gpuFormats;
 export const moduleUrl = (name: keyof TaskModules): string => urls[name] ?? '';
 
 /** Module `name` loaded by `init`, once (a failure is tried again by the next task); `rules`: its exports that take
- * the page's request rules, given now and each time they change */
-export const moduleReady = (name: keyof TaskModules, init: Init, rules?: RulesTaker): Promise<unknown> => {
+ * the page's request rules, given now and each time they change; `fromPage`: the module compiled by the page, waited
+ * for, loaded here if it gives none */
+export const moduleReady = (
+  name: keyof TaskModules,
+  init: Init,
+  rules?: RulesTaker,
+  fromPage?: Promise<WebAssembly.Module | undefined>,
+): Promise<unknown> => {
   const known = loading.get(name);
 
   if (known) return known;
 
-  const loaded = init({ module_or_path: request(moduleUrl(name)) }).then(() => {
+  const module = async () => (await fromPage) ?? request(moduleUrl(name));
+  const loaded = init({ module_or_path: module() }).then(() => {
     if (rules) sendRules(rules, requestRules());
   });
 

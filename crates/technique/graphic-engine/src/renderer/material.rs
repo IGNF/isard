@@ -45,7 +45,7 @@ pub enum ModelPart {
 /// (1) in the elevation pool
 pub const INSTANCE: usize = 8 + 11 + 4;
 
-/// The blocks' vertex (`city::extrusion::Block`, its size checked where both are known: `isard-scene`): offset,
+/// The blocks' vertex (`isard_layers::city::extrusion::Block`): offset,
 /// centroid, feature, level, shade, along, roof
 const BLOCK_ATTRIBUTES: [Attribute; 7] = [
     Attribute {
@@ -1153,6 +1153,8 @@ const SPACE: [Step; 1] = [backdrop(("screen", "space_color"))];
 const ATMOSPHERE: [Step; 1] = [backdrop(("screen", "atmosphere_color"))];
 /// The globe's base under the tiles
 const GLOBE: [Step; 1] = [backdrop(("vertex", "fragment"))];
+/// The poles' images over it
+const CAPS: [Step; 1] = [backdrop(("vertex_cap", "fragment_cap"))];
 
 /// The sun's shadows and the night, multiplied into the frame from the camera's depth and the sun's map
 const SHADE: [Step; 1] = [Step {
@@ -1240,7 +1242,7 @@ const POINT_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
 }];
 
 impl Material {
-    /// What its module declares (`isard_rhi::reflect`): the core's read when the code was written
+    /// What its module declares (`isard_rhi::reflect`): isard's own read when the code was written
     /// (`shaders::reflected`), a custom material's from its description (`custom::reflected`)
     #[must_use]
     pub fn reflected(self) -> isard_rhi::reflect::Reflected {
@@ -1271,7 +1273,7 @@ impl Material {
             Self::Atmosphere => Shader::Atmosphere {
                 field_of_view: super::view::FOV,
             },
-            Self::Globe => Shader::Globe,
+            Self::Globe | Self::Caps => Shader::Globe,
             Self::Shade => Shader::Scene,
             Self::Circles => Shader::Circles,
             Self::Lines { .. } => Shader::Lines,
@@ -1367,6 +1369,7 @@ impl Material {
             Self::Space
                 | Self::Atmosphere
                 | Self::Globe
+                | Self::Caps
                 | Self::Shade
                 | Self::ViewshedCompare
                 | Self::ViewshedTint
@@ -1476,7 +1479,7 @@ impl Material {
                 cull: false,
             },
             // Its far side culled
-            Self::Globe => Vertices {
+            Self::Globe | Self::Caps => Vertices {
                 buffers: &GLOBE_BUFFERS,
                 topology: Topology::Triangles,
                 front: Winding::Clockwise,
@@ -1535,6 +1538,7 @@ impl Material {
                 Self::Space
                 | Self::Atmosphere
                 | Self::Globe
+                | Self::Caps
                 | Self::Shade
                 | Self::ViewshedCompare
                 | Self::ViewshedTint
@@ -1586,6 +1590,7 @@ const fn screen_steps(material: Material, pass: Pass) -> &'static [Step] {
         (Material::Space, Pass::Color) => &SPACE,
         (Material::Atmosphere, Pass::Color) => &ATMOSPHERE,
         (Material::Globe, Pass::Color) => &GLOBE,
+        (Material::Caps, Pass::Color) => &CAPS,
         (Material::Shade, Pass::Color) => &SHADE,
         (Material::Edl, Pass::Color) => &EDL,
         (Material::Splats, Pass::Color) => &SPLAT_STEPS,
@@ -1699,6 +1704,7 @@ mod tests {
             Material::Space,
             Material::Atmosphere,
             Material::Globe,
+            Material::Caps,
             Material::Shade,
             Material::Circles,
             Material::Lines {
