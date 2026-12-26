@@ -5,7 +5,7 @@ use super::{
     Placed, beside_line, hash, in_tile, is, kept, layer_named, line_anchors, lon_lat, text_of, thinned, tile_metres,
 };
 use crate::maplibre_style::Style;
-use crate::vector_tiles::mvt::{GeometryType, TileLayer};
+use crate::mvt::{GeometryType, TileLayer};
 use isard_map::camera::tiles::TileId;
 use std::collections::HashSet;
 

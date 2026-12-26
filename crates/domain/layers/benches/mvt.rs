@@ -3,7 +3,7 @@
 //! at level 1. `cargo bench -p isard-layers`.
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use isard_layers::vector_tiles::mvt;
+use isard_layers::mvt;
 use std::hint::black_box;
 use std::io::Read as _;
 

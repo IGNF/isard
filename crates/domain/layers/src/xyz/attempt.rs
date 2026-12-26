@@ -1,44 +1,55 @@
 //! One attempt at a raster's tile, through its host (`host::RasterHost`): an image fetched, then decoded by the
 //! `ImageDecode` port, a tile drawn by the application's loader, a tile of another grid as the mosaic of its source
-//! images; a relief's altitudes as its source reads them (`crate::relief::source`), downloaded here. Where
+//! images, altitudes as their source gives them (`AltitudeSource`). Where
 //! `super::download` is a tile's bytes through the `Fetch` port for the layers that decode them themselves, this is
 //! a raster's tile ready for its pool, its image kept where the host holds it.
 
 use super::blank::Blank;
 use super::file_grid::FileGrid;
-use super::host::{Aborts, DecodedImage, DrawsTiles, Fetch, Mosaic, RasterHost, TileRequest};
+use super::host::{DecodedImage, DrawsTiles, FetchFailure, Mosaic, RasterHost, TileRequest};
 use super::reprojection::Plan;
 use super::source_images::SourceImages;
-use crate::relief::altitudes::{mark_no_data, to_ellipsoid};
-use crate::relief::source::Downloads;
 use isard_map::camera::tiles::TileId;
-use isard_map::ground::kept::SIDE;
 use std::cell::Cell;
 use std::rc::Rc;
 
-/// A relief's source (`crate::relief::source`) and the application's loaders it reads some sources with (a COG)
-pub struct Relief<H: RasterHost> {
-    /// Its options, as given (their exaggeration aside)
-    pub options: crate::relief::presets::TerrainOptions,
-    /// Where its altitudes come from
-    pub source: Rc<crate::relief::source::ReliefSource>,
-    /// The application's loaders, by the index its options give them
-    pub loaders: Rc<[H::TileLoader]>,
-    /// The grids of its COGs, each read with its first tile, by the index its options give them
-    pub cogs: Rc<[Rc<FileGrid<H>>]>,
-    /// The credits of its models
-    pub credits: Vec<String>,
+/// Where a raster whose tiles are altitudes takes them from, in place of images (the relief, `crate::relief::downloads`)
+pub trait AltitudeSource<H: RasterHost>: Clone + 'static {
+    /// The altitudes of `tile` made ready for its pool (256 × 256, rows from the north, NaN where there is none),
+    /// downloaded as `request` asks (its URL aside: the source has its own); None where there is no tile
+    ///
+    /// # Errors
+    ///
+    /// A failure worth a retry, or a server asking for fewer requests
+    fn altitudes(
+        &self,
+        tile: TileId,
+        request: &TileRequest<'_, H::Abort>,
+        decoders: &H::Decoders,
+    ) -> impl Future<Output = Result<Option<Vec<f32>>, FetchFailure>>;
+
+    /// Fills the altitudes a tile has none for, as it enters the pool; `ancestor`: its nearest ancestor loaded and the
+    /// coarse copy of its altitudes
+    fn fill(&self, heights: &mut [f32], tile: TileId, ancestor: Option<(TileId, &[f32])>);
 }
 
-impl<H: RasterHost> Clone for Relief<H> {
-    fn clone(&self) -> Self {
-        Self {
-            options: self.options.clone(),
-            source: Rc::clone(&self.source),
-            loaders: Rc::clone(&self.loaders),
-            cogs: Rc::clone(&self.cogs),
-            credits: self.credits.clone(),
-        }
+/// The altitudes of a raster of images: none, and no value of this type
+#[derive(Clone, Copy)]
+pub enum ImagesOnly {}
+
+impl<H: RasterHost> AltitudeSource<H> for ImagesOnly {
+    #[expect(clippy::unused_async_trait_impl, reason = "no value to call it on")]
+    async fn altitudes(
+        &self,
+        _: TileId,
+        _: &TileRequest<'_, H::Abort>,
+        _: &H::Decoders,
+    ) -> Result<Option<Vec<f32>>, FetchFailure> {
+        match *self {}
+    }
+
+    fn fill(&self, _: &mut [f32], _: TileId, _: Option<(TileId, &[f32])>) {
+        match *self {}
     }
 }
 
@@ -66,7 +77,7 @@ impl<H: RasterHost> Pixels<H> {
 }
 
 /// What a tile's attempt asks for
-pub struct Attempt<'a, H: RasterHost> {
+pub struct Attempt<'a, H: RasterHost, A: AltitudeSource<H>> {
     /// The tile
     pub tile: TileId,
     /// Its URL (`super::template::tile_url`), unless the application's loader draws it
@@ -75,9 +86,8 @@ pub struct Attempt<'a, H: RasterHost> {
     pub loader: Option<&'a H::TileLoader>,
     /// A tile of another grid: its plan, or nothing there (`RasterOptions::grid`)
     pub grid: GridTile<'a, H>,
-    /// Altitudes rather than an image: the relief's source, its altitudes raised by the geoid height or not, and the
-    /// no-data under which they are none
-    pub relief: Option<(&'a Relief<H>, bool, f32)>,
+    /// Altitudes rather than an image: where they come from
+    pub relief: Option<&'a A>,
     /// Side of an image (pixels) and the source's blank tiles
     pub image: (u32, &'a Blank),
     /// What reads an image's edges off the page's main thread, for a source padded with white (`Blank::reads_edges`)
@@ -108,8 +118,10 @@ pub enum GridTile<'a, H: RasterHost> {
 ///
 /// # Errors
 ///
-/// No tile there (`Fetch::Missing`), a failure worth a retry, or a server asking for fewer requests
-pub async fn attempt<H: RasterHost>(attempt: &Attempt<'_, H>) -> Result<Pixels<H>, Fetch> {
+/// No tile there (`FetchFailure::Missing`), a failure worth a retry, or a server asking for fewer requests
+pub async fn attempt<H: RasterHost, A: AltitudeSource<H>>(
+    attempt: &Attempt<'_, H, A>,
+) -> Result<Pixels<H>, FetchFailure> {
     let (size, blank) = attempt.image;
     let request = || TileRequest {
         url: attempt.url,
@@ -119,13 +131,12 @@ pub async fn attempt<H: RasterHost>(attempt: &Attempt<'_, H>) -> Result<Pixels<H
         urgent: attempt.urgent,
     };
 
-    if let Some((relief, geoid, no_data)) = attempt.relief {
-        let downloads = HostDownloads { attempt, relief };
-        let heights = relief.source.altitudes(attempt.tile, &downloads).await?;
-
-        return heights
-            .map(|heights| Pixels::Heights(prepared(heights, attempt.tile, (geoid, no_data))))
-            .ok_or(Fetch::Missing);
+    if let Some(relief) = attempt.relief {
+        return relief
+            .altitudes(attempt.tile, &request(), attempt.decoders)
+            .await?
+            .map(Pixels::Heights)
+            .ok_or(FetchFailure::Missing);
     }
 
     match attempt.grid {
@@ -138,13 +149,13 @@ pub async fn attempt<H: RasterHost>(attempt: &Attempt<'_, H>) -> Result<Pixels<H
         GridTile::File(file, url) => {
             let grid = file.grid(url).await?;
             let template = super::cog::template(url);
-            let plan = grid.plan(&template, attempt.tile, size).ok_or(Fetch::Missing)?;
+            let plan = grid.plan(&template, attempt.tile, size).ok_or(FetchFailure::Missing)?;
 
             return mosaic(&plan, &grid.sources, &blank.tiles, &request())
                 .await
                 .map(Pixels::Mosaic);
         }
-        GridTile::Outside => return Err(Fetch::Missing),
+        GridTile::Outside => return Err(FetchFailure::Missing),
     }
 
     if let Some(loader) = attempt.loader {
@@ -159,7 +170,7 @@ pub async fn attempt<H: RasterHost>(attempt: &Attempt<'_, H>) -> Result<Pixels<H
     // Partly blank (an orthophoto's border crosses it): its ancestor stands in for all of it
     if edges.is_some_and(|edges| blank.padded(z, &edges, size as usize)) {
         image.close();
-        return Err(Fetch::Missing);
+        return Err(FetchFailure::Missing);
     }
 
     Ok(Pixels::Image(image))
@@ -172,13 +183,13 @@ pub async fn attempt<H: RasterHost>(attempt: &Attempt<'_, H>) -> Result<Pixels<H
 ///
 /// # Errors
 ///
-/// `Fetch::Missing` when none of its source tiles is found, else the failure of one of them
+/// `FetchFailure::Missing` when none of its source tiles is found, else the failure of one of them
 pub async fn mosaic<H: RasterHost>(
     plan: &Plan,
     sources: &SourceImages<H>,
     blank: &Rc<[(u32, u64)]>,
     request: &TileRequest<'_, H::Abort>,
-) -> Result<Mosaic<H::Image>, Fetch> {
+) -> Result<Mosaic<H::Image>, FetchFailure> {
     request.responded.set(true);
     let decoded = futures_util::future::join_all(plan.sources.iter().map(|source| {
         let size = (source.w.round() as u32, source.h.round() as u32);
@@ -196,114 +207,13 @@ pub async fn mosaic<H: RasterHost>(
         match image {
             // Whole pixels of the mosaic: the plan places its tiles there
             Ok(image) => mosaic.sources.push((image, (source.x as u32, source.y as u32))),
-            Err(Fetch::Missing) => {}
+            Err(FetchFailure::Missing) => {}
             Err(error) => return Err(error),
         }
     }
     if mosaic.sources.is_empty() {
-        return Err(Fetch::Missing);
+        return Err(FetchFailure::Missing);
     }
 
     Ok(mosaic)
-}
-
-/// A tile's altitudes made ready: no-data (outside the coverage, under `no_data`) marked, filled at the upload
-/// (`relief::fill_no_data`), raised by the geoid height when `geoid`
-fn prepared(mut heights: Vec<f32>, tile: TileId, (geoid, no_data): (bool, f32)) -> Vec<f32> {
-    mark_no_data(&mut heights, no_data);
-    if geoid {
-        to_ellipsoid(tile, &mut heights);
-    }
-
-    heights
-}
-
-/// What a relief's source downloads with: the host, with the attempt's abort, or a request of its own for what several
-/// tiles wait for (a tile its finer ones are cut from, a DTED cell)
-struct HostDownloads<'a, H: RasterHost> {
-    attempt: &'a Attempt<'a, H>,
-    relief: &'a Relief<H>,
-}
-
-impl<H: RasterHost> HostDownloads<'_, H> {
-    /// The abort of a download: the attempt's, unless several tiles wait for it
-    fn abort(&self, shared: bool) -> H::Abort {
-        shared
-            .then(<H::Abort as Aborts>::start)
-            .flatten()
-            .unwrap_or_else(|| self.attempt.abort.clone())
-    }
-
-    /// No tile there is none, the others are errors
-    fn found<T>(answer: Result<T, Fetch>) -> Result<Option<T>, Fetch> {
-        match answer {
-            Ok(value) => Ok(Some(value)),
-            Err(Fetch::Missing) => Ok(None),
-            Err(error) => Err(error),
-        }
-    }
-}
-
-impl<H: RasterHost> Downloads for HostDownloads<'_, H> {
-    type Error = Fetch;
-
-    async fn bytes(&self, url: &str, shared: bool) -> Result<Option<Vec<u8>>, Fetch> {
-        let abort = self.abort(shared);
-        let request = TileRequest {
-            url,
-            abort: &abort,
-            responded: self.attempt.responded,
-            reload: self.attempt.reload,
-            urgent: self.attempt.urgent,
-        };
-
-        Self::found(H::fetch_bytes(&request).await)
-    }
-
-    async fn pixels(&self, url: &str, shared: bool) -> Result<Option<Vec<u8>>, Fetch> {
-        let abort = self.abort(shared);
-        let request = TileRequest {
-            url,
-            abort: &abort,
-            responded: self.attempt.responded,
-            reload: self.attempt.reload,
-            urgent: self.attempt.urgent,
-        };
-        let Some(encoded) = Self::found(H::fetch_encoded_image(&request, &[]).await)? else {
-            return Ok(None);
-        };
-
-        H::decode_pixels(encoded, SIDE as u32, self.attempt.decoders, &abort)
-            .await
-            .map(Some)
-    }
-
-    async fn loader(&self, loader: usize, tile: TileId, shared: bool) -> Result<Option<Vec<f32>>, Fetch> {
-        let Some(loader) = self.relief.loaders.get(loader) else {
-            return Err(self.unreadable(format!("no loader {loader} given with the relief")));
-        };
-
-        Self::found(loader.heights(tile, &self.abort(shared)).await)
-    }
-
-    async fn cog(&self, cog: usize, url: &str, tile: TileId, shared: bool) -> Result<Option<Vec<f32>>, Fetch> {
-        let Some(grid) = self.relief.cogs.get(cog) else {
-            return Err(self.unreadable(format!("no COG {cog} given with the relief")));
-        };
-        let abort = self.abort(shared);
-        let request = TileRequest {
-            url,
-            abort: &abort,
-            responded: self.attempt.responded,
-            reload: self.attempt.reload,
-            urgent: self.attempt.urgent,
-        };
-
-        Self::found(grid.heights(url, tile, &request).await)
-    }
-
-    fn unreadable(&self, why: String) -> Fetch {
-        H::warn(&format!("isard: the relief: {why}"));
-        Fetch::Transient
-    }
 }

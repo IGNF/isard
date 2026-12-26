@@ -1,6 +1,6 @@
 //! The protobuf wire format read field by field, bounds-checked: a truncated or malformed message ends the reading
 //! with an error, never a panic or an allocation past its bytes. What the fields mean is the caller's: the vector
-//! tiles (`isard-layers::vector_tiles::mvt`) and the glyph ranges read their own messages with it.
+//! tiles (`isard-layers::mvt`) and the glyph ranges read their own messages with it.
 
 use std::fmt;
 

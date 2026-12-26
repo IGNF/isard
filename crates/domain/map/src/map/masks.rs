@@ -11,14 +11,13 @@
 use super::Map;
 use super::layer::Layer;
 use super::layers::Layers;
-use super::update::{FrameHooks, FrameInputs, Step};
+use super::update::{FrameHooks, FrameInputs, PagesAt, Step};
 use crate::camera::tiles::TileId;
 use crate::ground::{Raster, Relief};
 use glam::DVec2;
 use isard_graphic_engine::renderer::draping::MaskPages;
 use isard_graphic_engine::renderer::ground::OVERLAID_SIDE;
 use isard_graphic_engine::renderer::pages::{Tile, bounds};
-use isard_rhi::memory::Gpu;
 use std::collections::HashMap;
 
 /// The raster layer of this id
@@ -125,13 +124,12 @@ fn cuts_with_polygons<L: Layer + ?Sized>(layers: &Layers<Box<L>>, id: u32) -> bo
 /// Draws the polygons of each vector layer that cuts a raster layer into their pages, their steps the first of the
 /// frame, and gives the pages to the raster layers they cut. These vector layers are moved to the bottom of
 /// `layers`. No page is drawn where a vector tile is still to come: the raster layer waits there, rather than show
-/// whole outside a mask not known yet. `frame`: the frame's inputs, then the camera's zoom and bearing and whether
-/// the map has a relief
+/// whole outside a mask not known yet
 pub(super) fn draw_polygon_masks<L: Layer + ?Sized, R: Relief + 'static>(
     map: &mut Map<L, R>,
-    memory: &dyn Gpu,
     layers: &mut Layers<Box<L>>,
-    frame: (&FrameInputs<'_>, (f64, f64, bool)),
+    inputs: &FrameInputs<'_>,
+    at: PagesAt,
     hooks: &mut impl FrameHooks<L, R>,
     steps: &mut Vec<Step>,
 ) -> PolygonMasks {
@@ -150,10 +148,9 @@ pub(super) fn draw_polygon_masks<L: Layer + ?Sized, R: Relief + 'static>(
     }
 
     let mut masks = PolygonMasks::default();
-    let (_, (zoom, bearing, relief)) = frame;
 
     for (i, id) in ids.into_iter().enumerate() {
-        let asked = tiles_cut_by(map, layers, id, frame, hooks);
+        let asked = tiles_cut_by(map, layers, id, inputs, at, hooks);
         let Some((_, vector)) = layers.iter().find(|(layer, _)| *layer == id) else {
             continue;
         };
@@ -168,10 +165,10 @@ pub(super) fn draw_polygon_masks<L: Layer + ?Sized, R: Relief + 'static>(
                     .is_some_and(|to_come| !to_come.iter().any(|&area| meet(area, bounds(tile))))
             })
             .collect();
-        let overlaid = vector.overlaid(zoom, bearing, relief).unwrap_or_default();
+        let overlaid = vector.overlaid(at.zoom, at.bearing, at.over_relief).unwrap_or_default();
         let draw = map
             .ground
-            .draw_mask(memory, OVERLAID_SIDE, &tiles, &overlaid, map.frame);
+            .draw_mask(inputs.frame.gpu, OVERLAID_SIDE, &tiles, &overlaid, map.frame);
         let pages = draw.and_then(|draw| map.ground.pages(draw));
 
         if let Some(layer) = layers.get_mut(i) {
@@ -202,13 +199,14 @@ fn tiles_cut_by<L: Layer + ?Sized, R: Relief + 'static>(
     map: &mut Map<L, R>,
     layers: &Layers<Box<L>>,
     mask: u32,
-    frame: (&FrameInputs<'_>, (f64, f64, bool)),
+    inputs: &FrameInputs<'_>,
+    at: PagesAt,
     hooks: &impl FrameHooks<L, R>,
 ) -> Vec<Tile> {
     let mut tiles = Vec::new();
 
-    for (i, (id, slot)) in layers.iter().enumerate() {
-        let Some(source) = slot.ground_source() else {
+    for (i, (id, layer)) in layers.iter().enumerate() {
+        let Some(source) = layer.ground_source() else {
             continue;
         };
 
@@ -216,7 +214,7 @@ fn tiles_cut_by<L: Layer + ?Sized, R: Relief + 'static>(
             continue;
         }
         if source.on_ground() {
-            tiles.extend(map.tiles_under(layers, i, frame, hooks));
+            tiles.extend(map.tiles_under(layers, i, inputs, at, hooks));
         }
         if is_draped(layers, *id) {
             tiles.extend_from_slice(source.tiles());

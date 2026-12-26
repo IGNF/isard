@@ -16,6 +16,11 @@ pub const MIN_TILES_BUDGET: usize = 64 << 20;
 pub fn tiles_budget(budget: usize, pools: usize) -> usize {
     budget.saturating_sub(pools).max(MIN_TILES_BUDGET)
 }
+/// The main thread's time a frame gives its uploads to the GPU (ms): one total shared by every layer, each still
+/// uploading one tile past it so that none stops loading (`docs/contribute/target.md`, "Budgets"; Cesium gives its
+/// whole load queue one time slice). Each raster, 3D Tiles or point cloud layer took 8 ms before, three layers up to
+/// 24 ms of a 16.7 ms frame
+pub const UPLOAD_MS: f64 = 4.0;
 /// Past its budget, the GPU memory is brought back under this share of it (in tenths)
 const UNLOAD_TENTHS: usize = 9;
 
@@ -99,7 +104,7 @@ impl LoadingProfile {
         fade_ms: 0.0,
         skip_levels_in_flight: false,
         defer_off_center: false,
-        upload_budget_ms: crate::renderer::frame::UPLOAD_MS,
+        upload_budget_ms: UPLOAD_MS,
         raster_requests: 24,
         mesh_requests: 20,
     };

@@ -5,7 +5,7 @@
 
 use super::{Engine, as_raster, as_raster_mut, scene};
 use crate::layer::{Encode, Frame, OwnLayer, own, own_mut};
-use crate::render::layers::raster::RasterLayer;
+use crate::render::layers::raster::{RasterLayer, ReliefLayer};
 use isard_graphic_engine::renderer::draw::Pass;
 use isard_graphic_engine::renderer::effects::EffectFrame;
 use isard_graphic_engine::renderer::encode::{HostParts, takes_ordinal};
@@ -15,7 +15,8 @@ use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_graphic_engine::streaming::budgets::Memory;
 use isard_layers::layered_map::frame_scene::{Listing, page_nodes};
 use isard_layers::lidar::layer::{PointCloudLayer as Cloud, upload_next_node};
-use isard_layers::vector_tiles::loading::labels::LabelImages;
+use isard_layers::vector_tiles::loading::StreamAt;
+use isard_layers::vector_tiles::loading::labels::{LabelImages, LabelsAt};
 use isard_layers::xyz::host::DecodedImage;
 use isard_layers::xyz::layer::UNCLIPPED;
 use isard_map::map::layer::Layer;
@@ -115,7 +116,10 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
         let shown = self.map.vector_tiles.show_labels(
             &*shared.memory,
             &mut self.map.map.layers,
-            (zoom, isard_system::platform::now()),
+            LabelsAt {
+                zoom,
+                now: isard_system::platform::now(),
+            },
         );
 
         if let Err(error) = shown {
@@ -165,7 +169,11 @@ impl Engine {
         map.vector_tiles.stream(
             &mut map.map.layers,
             (view, &map.map.nav.relief_tops),
-            (map.map.frame, moving, now),
+            StreamAt {
+                frame: map.map.frame,
+                moving,
+                now,
+            },
         )
     }
 
@@ -303,7 +311,7 @@ impl Engine {
             }
         }
         if let Some((terrain, _)) = &mut self.map.map.terrain {
-            terrain.release_all();
+            Layer::frame_drawn(terrain);
         }
         // After the draw, the vector tiles' tasks started (as Cesium sends its requests)
         self.map.vector_tiles.dispatch_tasks(&self.map.map.layers);
@@ -767,7 +775,7 @@ fn swipe_columns(swipe: Option<&super::Swipe>, id: u32, pixel_ratio: f64) -> Opt
 }
 
 /// The map of this frame (`isard_map::map::Map`), its relief a raster layer of the page
-type Map = isard_map::map::Map<dyn Layer, crate::render::layers::raster::RasterLayer>;
+type Map = isard_map::map::Map<dyn Layer, ReliefLayer>;
 
 /// What the map's preparation asks of the engine (`isard_map::map::update::FrameHooks`): the labels placed, a layer prepared
 /// with the engine's frame, a raster source's polar caps, the columns of the swipe, the atmosphere's fog
@@ -777,7 +785,7 @@ struct Hooks<'a, 'b> {
     placing: Placing,
 }
 
-impl isard_map::map::update::FrameHooks<dyn Layer, RasterLayer> for Hooks<'_, '_> {
+impl isard_map::map::update::FrameHooks<dyn Layer, ReliefLayer> for Hooks<'_, '_> {
     fn redraw(&self) {
         (self.engine.redraw)();
     }

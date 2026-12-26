@@ -2,7 +2,7 @@
 //! Mercator tiles are drawn from the same source tiles, each downloaded and decoded once while it is kept, a download
 //! shared by the tiles that wait for it. `OpenLayers`' reprojection keeps its source tiles in its tile cache the same way.
 
-use super::host::{Fetch, RasterHost, SourceImage, TileRequest, with_timeouts};
+use super::host::{FetchFailure, RasterHost, SourceImage, TileRequest, with_timeouts};
 use futures_util::FutureExt;
 use futures_util::future::{LocalBoxFuture, Shared};
 use std::cell::{Cell, RefCell};
@@ -15,11 +15,11 @@ use std::rc::Rc;
 /// (`a_view_decodes_each_source_once`); the rest leaves room for the tiles a pan or a zoom adds
 pub const SOURCE_IMAGES: usize = 96;
 
-/// A source image as its tiles wait for it: decoded, or nothing there (`Fetch::Missing`, kept too)
-pub type Decoded<I> = Result<Rc<SourceImage<I>>, Fetch>;
+/// A source image as its tiles wait for it: decoded, or nothing there (`FetchFailure::Missing`, kept too)
+pub type Decoded<I> = Result<Rc<SourceImage<I>>, FetchFailure>;
 
 /// A source tile on its way or arrived, shared by the tiles that wait for it
-type Loading<T> = Shared<LocalBoxFuture<'static, Result<T, Fetch>>>;
+type Loading<T> = Shared<LocalBoxFuture<'static, Result<T, FetchFailure>>>;
 
 /// A source image's URL and the size it is decoded at (pixels)
 type Key = (String, (u32, u32));
@@ -65,7 +65,7 @@ impl<H: RasterHost> SourceImages<H> {
     ///
     /// # Errors
     ///
-    /// No image there (`Fetch::Missing`), or its download's or its decoding's failure
+    /// No image there (`FetchFailure::Missing`), or its download's or its decoding's failure
     pub async fn image(
         &self,
         url: &str,
@@ -86,7 +86,7 @@ impl<H: RasterHost> SourceImages<H> {
 
 impl<T: Clone> Kept<T> {
     /// The source tile of `key` (its URL, and the size an image is decoded at) kept, else loaded by `load` and kept,
-    /// the least recently used let go past `SOURCE_IMAGES`; its failure (other than `Fetch::Missing`) let go
+    /// the least recently used let go past `SOURCE_IMAGES`; its failure (other than `FetchFailure::Missing`) let go
     ///
     /// # Errors
     ///
@@ -94,8 +94,8 @@ impl<T: Clone> Kept<T> {
     pub async fn kept(
         &self,
         key: Key,
-        load: impl FnOnce() -> LocalBoxFuture<'static, Result<T, Fetch>>,
-    ) -> Result<T, Fetch> {
+        load: impl FnOnce() -> LocalBoxFuture<'static, Result<T, FetchFailure>>,
+    ) -> Result<T, FetchFailure> {
         let use_number = self.uses.get() + 1;
 
         self.uses.set(use_number);
@@ -122,7 +122,7 @@ impl<T: Clone> Kept<T> {
         };
         let decoded = loading.clone().await;
 
-        if matches!(decoded, Err(Fetch::Transient | Fetch::Throttled)) {
+        if matches!(decoded, Err(FetchFailure::Transient | FetchFailure::Throttled)) {
             let mut kept = self.kept.borrow_mut();
 
             if kept.get(&key).is_some_and(|(kept, _)| kept.ptr_eq(&loading)) {

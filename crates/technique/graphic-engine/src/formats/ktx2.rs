@@ -3,7 +3,7 @@
 //! (`basisu` is its port, byte for byte), its mip levels as the file holds them.
 
 use super::texture::Level;
-use isard_rhi::memory::BlockFormat;
+use basisu::TargetFormat;
 
 /// The compressed formats a GPU reads (the page's `TextureFormats`, the device's features natively)
 #[derive(Clone, Copy, Debug, Default)]
@@ -25,34 +25,32 @@ pub struct Formats {
 /// A transcoded image: its format and its mip levels
 #[derive(Debug)]
 pub struct Transcoded {
-    /// The block format of its levels
-    pub format: BlockFormat,
+    /// The block format of its levels, as Basis Universal names it (`renderer::images` says it to the GPU)
+    pub format: TargetFormat,
     /// From the largest
     pub levels: Vec<Level>,
 }
 
-/// The format a GPU of `formats` best reads an image in (`alpha`: with transparent texels), and Basis's own for it
-const fn target(formats: Formats, alpha: bool) -> (basisu::TargetFormat, BlockFormat) {
-    use basisu::TargetFormat;
-
+/// The format a GPU of `formats` best reads an image in (`alpha`: with transparent texels)
+const fn target(formats: Formats, alpha: bool) -> TargetFormat {
     if formats.astc {
-        (TargetFormat::Astc4x4Rgba, BlockFormat::Astc4x4)
+        TargetFormat::Astc4x4Rgba
     } else if formats.bptc {
-        (TargetFormat::Bc7Rgba, BlockFormat::Bc7)
+        TargetFormat::Bc7Rgba
     } else if formats.etc {
         if alpha {
-            (TargetFormat::Etc2Rgba, BlockFormat::Etc2Rgba)
+            TargetFormat::Etc2Rgba
         } else {
-            (TargetFormat::Etc1Rgb, BlockFormat::Etc2Rgb)
+            TargetFormat::Etc1Rgb
         }
     } else if formats.s3tc {
         if alpha {
-            (TargetFormat::Bc3Rgba, BlockFormat::Bc3)
+            TargetFormat::Bc3Rgba
         } else {
-            (TargetFormat::Bc1Rgb, BlockFormat::Bc1)
+            TargetFormat::Bc1Rgb
         }
     } else {
-        (TargetFormat::Rgba32, BlockFormat::Rgba8)
+        TargetFormat::Rgba32
     }
 }
 
@@ -64,11 +62,11 @@ const fn target(formats: Formats, alpha: bool) -> (basisu::TargetFormat, BlockFo
 pub fn transcode(bytes: &[u8], formats: Formats) -> Result<Transcoded, String> {
     let ktx2 = |e: basisu::Error| format!("KTX2: {e:?}");
     let file = basisu::Transcoder::new(bytes).map_err(ktx2)?;
-    let (target, format) = target(formats, file.has_alpha());
+    let format = target(formats, file.has_alpha());
     let levels = (0..file.level_count())
         .map(|level| {
             let info = file.image_level_info(level).map_err(ktx2)?;
-            let data = file.transcode(level, target, basisu::DecodeFlags::NONE).map_err(ktx2)?;
+            let data = file.transcode(level, format, basisu::DecodeFlags::NONE).map_err(ktx2)?;
 
             Ok(Level {
                 width: info.width,

@@ -126,7 +126,8 @@ impl EffectUniforms {
 /// An effect of a frame, as a backend draws it: its WGSL, its uniforms written, what it reads besides its input
 #[derive(Clone, Copy, Debug)]
 pub struct EffectDraw<'a> {
-    /// Its number, its module's key
+    /// Its number among the page's effects, never given twice: the renderer keeps its pipeline under it, made once and
+    /// let go with the effect (`frame::nodes::Renderer::{make_effect, forget_effect}`)
     pub id: u32,
     /// The page's WGSL (its `effect` function)
     pub source: &'a str,

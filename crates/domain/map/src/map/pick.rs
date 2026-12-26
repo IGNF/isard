@@ -11,28 +11,28 @@ impl<L: Layer + ?Sized, R> Map<L, R> {
     /// effects read): their ids and places among the layers, in the frame's order; None without one or past 255 (their
     /// ordinal goes in the alpha channel)
     #[must_use]
-    pub fn pick_slots(&self, only: Option<&[u32]>, ids: bool) -> Option<Vec<(u32, usize)>> {
-        let slots: Vec<(u32, usize)> = self
+    pub fn pick_layers(&self, only: Option<&[u32]>, ids: bool) -> Option<Vec<(u32, usize)>> {
+        let picked: Vec<(u32, usize)> = self
             .layers
             .iter()
             .enumerate()
-            .filter(|(_, (id, slot))| {
-                only.is_none_or(|o| o.contains(id)) && if ids { slot.has_ids() } else { slot.pickable() }
+            .filter(|(_, (id, layer))| {
+                only.is_none_or(|o| o.contains(id)) && if ids { layer.has_ids() } else { layer.pickable() }
             })
             .map(|(i, (id, _))| (*id, i))
             .collect();
 
-        (!slots.is_empty() && slots.len() <= 255).then_some(slots)
+        (!picked.is_empty() && picked.len() <= 255).then_some(picked)
     }
 
-    /// The layers of `slots` (`pick_slots`') with how the last frame numbered their features: what a picking pass
+    /// The layers of `picked` (`pick_layers`') with how the last frame numbered their features: what a picking pass
     /// drawn keeps until its answer (`picking::Drawn::layers`)
     #[must_use]
-    pub fn pick_numbering(&self, slots: &[(u32, usize)]) -> Vec<(u32, Option<Nodes>)> {
-        slots
+    pub fn pick_numbering(&self, picked: &[(u32, usize)]) -> Vec<(u32, Option<Nodes>)> {
+        picked
             .iter()
-            .map(|&(id, slot)| {
-                let nodes = self.layers.get(slot).and_then(|(_, layer)| layer.pick_nodes());
+            .map(|&(id, place)| {
+                let nodes = self.layers.get(place).and_then(|(_, layer)| layer.pick_nodes());
 
                 (id, nodes)
             })

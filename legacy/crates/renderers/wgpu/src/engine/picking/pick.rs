@@ -342,7 +342,7 @@ impl Engine {
         radius: f64,
         only: Option<&[u32]>,
     ) -> Option<Drawn> {
-        let slots = self.map.map.pick_slots(only, false)?;
+        let slots = self.map.map.pick_layers(only, false)?;
 
         if !x.is_finite() || !y.is_finite() {
             return None;

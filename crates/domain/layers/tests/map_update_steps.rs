@@ -6,7 +6,8 @@ use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid};
 use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::ground::{Look, UNIFORM_STRIDE};
 use isard_graphic_engine::renderer::pages::SourcePages;
-use isard_layers::xyz::host::Fetch;
+use isard_layers::relief::layer::ReliefLayer;
+use isard_layers::xyz::host::FetchFailure;
 use isard_layers::xyz::layer::{RasterLayer, RasterOptions, UNCLIPPED};
 use isard_layers::xyz::native::{Abort, Image, Native, TileLoader, Tiles};
 use isard_map::camera::tiles::{ReliefTops, TileId};
@@ -50,24 +51,24 @@ impl Layer for TestLayer {
 struct WhiteTiles;
 
 impl Tiles for WhiteTiles {
-    fn image(&self, _tile: TileId, size: u32, _abort: &Abort) -> LocalFuture<Result<Image, Fetch>> {
-        let image = Image::new(size, size, vec![255; (size * size * 4) as usize]).ok_or(Fetch::Missing);
+    fn image(&self, _tile: TileId, size: u32, _abort: &Abort) -> LocalFuture<Result<Image, FetchFailure>> {
+        let image = Image::new(size, size, vec![255; (size * size * 4) as usize]).ok_or(FetchFailure::Missing);
 
         Box::pin(std::future::ready(image))
     }
 
-    fn heights(&self, _tile: TileId, _abort: &Abort) -> LocalFuture<Result<Vec<f32>, Fetch>> {
-        Box::pin(std::future::ready(Err(Fetch::Missing)))
+    fn heights(&self, _tile: TileId, _abort: &Abort) -> LocalFuture<Result<Vec<f32>, FetchFailure>> {
+        Box::pin(std::future::ready(Err(FetchFailure::Missing)))
     }
 }
 
-type TestMap = Map<dyn Layer, RasterLayer<Native>>;
+type TestMap = Map<dyn Layer, ReliefLayer<Native>>;
 
 /// The backend's part of a frame: the columns of the canvas its layers show in, by id (the others: all of it)
 #[derive(Default)]
 struct Swipe(Vec<(u32, [f32; 2])>);
 
-impl FrameHooks<dyn Layer, RasterLayer<Native>> for Swipe {
+impl FrameHooks<dyn Layer, ReliefLayer<Native>> for Swipe {
     fn redraw(&self) {}
 
     fn place_labels(&mut self, _map: &TestMap, _layers: &mut Layers<Box<dyn Layer>>) {}
@@ -106,7 +107,6 @@ fn add_raster(map: &mut TestMap, ground: bool) -> u32 {
         ground,
         relief: None,
         body: isard_geodesy::body::Body::EARTH,
-        geoid: false,
         size: 256,
         loader: Some(TileLoader(Rc::new(WhiteTiles))),
         grid: None,

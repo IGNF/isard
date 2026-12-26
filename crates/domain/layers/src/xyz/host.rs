@@ -20,7 +20,7 @@ pub const BODY_TIMEOUT_MS: f64 = super::download::BODY_TIMEOUT.as_millis() as f6
 
 /// Why a tile could not be had
 #[derive(Clone, Copy)]
-pub enum Fetch {
+pub enum FetchFailure {
     /// No tile at this place (404, 204): final
     Missing,
     /// Network error, server error, decoding error: worth a retry
@@ -65,7 +65,7 @@ pub trait RasterHost: Sized + 'static {
     fn fetch_encoded_image(
         request: &TileRequest<'_, Self::Abort>,
         blank: &[(u32, u64)],
-    ) -> impl Future<Output = Result<Self::Encoded, Fetch>>;
+    ) -> impl Future<Output = Result<Self::Encoded, FetchFailure>>;
 
     /// An encoded image decoded off the frame's thread at `size` × `size` (another size resized), through the
     /// `ImageDecode` port of `isard_system`; `edges`: its four edges' pixels read too, through these decoders
@@ -76,7 +76,7 @@ pub trait RasterHost: Sized + 'static {
         size: u32,
         edges: Option<&Self::Decoders>,
         abort: &Self::Abort,
-    ) -> impl Future<Output = Result<(Self::Image, Option<Vec<u8>>), Fetch>>;
+    ) -> impl Future<Output = Result<(Self::Image, Option<Vec<u8>>), FetchFailure>>;
 
     /// An encoded image decoded off the frame's thread at `width` × `height` (another size resized): a source tile of
     /// another grid, laid into the mosaic its Web Mercator tile is drawn from (`Mosaic`) at the size its plan gives it.
@@ -85,7 +85,7 @@ pub trait RasterHost: Sized + 'static {
         encoded: Self::Encoded,
         size: (u32, u32),
         abort: &Self::Abort,
-    ) -> impl Future<Output = Result<Self::Image, Fetch>>;
+    ) -> impl Future<Output = Result<Self::Image, FetchFailure>>;
 
     /// An encoded image decoded into `side` × `side` RGBA8 pixels in the module's memory, read as data (a relief's
     /// altitudes in their colors, `ImageDecode::decode_pixels`): by the page's decoding workers when there are some
@@ -94,10 +94,10 @@ pub trait RasterHost: Sized + 'static {
         side: u32,
         decoders: &Self::Decoders,
         abort: &Self::Abort,
-    ) -> impl Future<Output = Result<Vec<u8>, Fetch>>;
+    ) -> impl Future<Output = Result<Vec<u8>, FetchFailure>>;
 
     /// A body in the module's memory: a relief's raw grid of altitudes, a DTED cell
-    fn fetch_bytes(request: &TileRequest<'_, Self::Abort>) -> impl Future<Output = Result<Vec<u8>, Fetch>>;
+    fn fetch_bytes(request: &TileRequest<'_, Self::Abort>) -> impl Future<Output = Result<Vec<u8>, FetchFailure>>;
 
     /// The tile of a Cloud-Optimized `GeoTIFF` at the request's URL (`cog://<file>/<level>/<column>/<row>`) as an
     /// image of its pixels within the file's image, one sample colored by `colors` (else grey): read and decoded by
@@ -105,12 +105,12 @@ pub trait RasterHost: Sized + 'static {
     fn cog_image(
         request: &TileRequest<'_, Self::Abort>,
         colors: Option<&super::cog::Colors>,
-    ) -> impl Future<Output = Result<Self::Image, Fetch>>;
+    ) -> impl Future<Output = Result<Self::Image, FetchFailure>>;
 
     /// The values of the same tile (its first sample, NaN where there is no data) and their width and height
     fn cog_values(
         request: &TileRequest<'_, Self::Abort>,
-    ) -> impl Future<Output = Result<(Vec<f32>, (u32, u32)), Fetch>>;
+    ) -> impl Future<Output = Result<(Vec<f32>, (u32, u32)), FetchFailure>>;
 
     /// Milliseconds on a monotonic, sub-millisecond clock: for time budgets within a frame, the tiles' ages, the fades
     fn now() -> f64;
@@ -196,13 +196,13 @@ impl<I: DecodedImage> Mosaic<I> {
 }
 
 /// Draws an application's raster tiles: an image of `size` × `size` (another size resized), altitudes as a fetched
-/// grid's; `Fetch::Missing` for no tile here
+/// grid's; `FetchFailure::Missing` for no tile here
 pub trait DrawsTiles<I: DecodedImage, A>: Clone + PartialEq + 'static {
     /// A tile's image
-    fn image(&self, tile: TileId, size: u32, abort: &A) -> impl Future<Output = Result<I, Fetch>>;
+    fn image(&self, tile: TileId, size: u32, abort: &A) -> impl Future<Output = Result<I, FetchFailure>>;
 
     /// A tile's 256 × 256 altitudes, rows from the north
-    fn heights(&self, tile: TileId, abort: &A) -> impl Future<Output = Result<Vec<f32>, Fetch>>;
+    fn heights(&self, tile: TileId, abort: &A) -> impl Future<Output = Result<Vec<f32>, FetchFailure>>;
 }
 
 /// Gives a raster's grid to plan its tiles from (`super::grid::Grid`)
@@ -238,14 +238,14 @@ pub fn give_up_after<H: RasterHost>(
 ///
 /// # Errors
 ///
-/// What `load` fails with, or `Fetch::Transient` when no request can start
+/// What `load` fails with, or `FetchFailure::Transient` when no request can start
 pub async fn with_timeouts<H: RasterHost, T>(
     url: &str,
     reload: bool,
     urgent: bool,
-    load: impl AsyncFnOnce(&TileRequest<'_, H::Abort>) -> Result<T, Fetch>,
-) -> Result<T, Fetch> {
-    let abort = H::Abort::start().ok_or(Fetch::Transient)?;
+    load: impl AsyncFnOnce(&TileRequest<'_, H::Abort>) -> Result<T, FetchFailure>,
+) -> Result<T, FetchFailure> {
+    let abort = H::Abort::start().ok_or(FetchFailure::Transient)?;
     let (responded, done, timed_out) = (Rc::default(), Rc::default(), Rc::default());
 
     give_up_after::<H>(ANSWER_TIMEOUT_MS, &abort, (Some(&responded), &done, &timed_out));
@@ -270,11 +270,11 @@ pub async fn with_timeouts<H: RasterHost, T>(
 /// # Errors
 ///
 /// The status is not a success
-pub fn status(code: u16) -> Result<(), Fetch> {
+pub fn status(code: u16) -> Result<(), FetchFailure> {
     match isard_system::ports::fetch::has_body(code) {
         Ok(true) => Ok(()),
-        Ok(false) => Err(Fetch::Missing),
-        Err(error) if error.is_throttled() => Err(Fetch::Throttled),
-        Err(_) => Err(Fetch::Transient),
+        Ok(false) => Err(FetchFailure::Missing),
+        Err(error) if error.is_throttled() => Err(FetchFailure::Throttled),
+        Err(_) => Err(FetchFailure::Transient),
     }
 }

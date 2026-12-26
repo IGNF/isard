@@ -1,7 +1,9 @@
 //! The data types the map displays and their sources, each in its module: what to show and by which rules. The
 //! engine (`isard-graphic-engine`) draws them; a module here sets its parameters and does not rewrite it.
 //!
-//! - `vector_tiles`: vector tiles, their reading (MVT 2.1) into columns and the styles of their features
+//! - `mvt`: a Mapbox Vector Tile (MVT 2.1) read into columns, and written; a format alone, which the styles, the
+//!   vector tiles, the labels, the trees and the `LiDAR` HD index read
+//! - `vector_tiles`: vector tiles, the styles of their features, their cut and their drawing
 //! - `maplibre_style`: a MapLibre style, its expressions and filters, translated into the style of each feature the
 //!   engine draws (`isard-data::style`)
 //! - `backdrop`: the space, the sky and the sphere of the body, behind and under the tiles
@@ -39,6 +41,7 @@ pub mod layered_map;
 #[cfg(feature = "lidar")]
 pub mod lidar;
 pub mod maplibre_style;
+pub mod mvt;
 pub mod networks;
 pub mod relief;
 pub mod vector_tiles;

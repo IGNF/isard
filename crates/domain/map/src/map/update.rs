@@ -20,7 +20,6 @@ use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::ground::{Look, tiles_drawn};
 use isard_graphic_engine::renderer::pages::{SourcePages, Tile};
 use isard_graphic_engine::streaming::budgets::{LoadingProfile, Memory, over_budget};
-use isard_rhi::memory::Gpu;
 
 /// What a layer loading its own tiles reads besides the frame (`Layer::update`): the frame's number, the camera's
 /// motion and the destination of its flight, how tiles load, what the layers' tiles hold on the GPU and their budget,
@@ -98,6 +97,17 @@ pub struct FrameInputs<'a> {
     pub loading: &'a FrameLoading<'a>,
 }
 
+/// Where the ground's pages are composed for the layers drawing into them (`Layer::overlaid`)
+#[derive(Clone, Copy)]
+pub(super) struct PagesAt {
+    /// The camera's zoom
+    pub zoom: f64,
+    /// The camera's bearing
+    pub bearing: f64,
+    /// Over a relief, rather than flat ground
+    pub over_relief: bool,
+}
+
 /// A step of a frame's draw, in the layers' order: a group of raster layers (or the relief alone), by its draw in the
 /// map's ground; a layer, by its place among the layers
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,7 +157,6 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
         (around, heights): (&[TileId], Vec<TileId>),
         hooks: &mut impl FrameHooks<L, R>,
     ) -> (Vec<Step>, bool) {
-        let memory = inputs.frame.gpu;
         let mut loading = false;
         let mut steps = Vec::new();
 
@@ -167,13 +176,17 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
 
         // The layers that cut a raster layer with their polygons (a vector tile layer): their pages drawn first, off
         // the frame, these layers at the bottom of the stack and out of what follows
-        let at = (self.nav.camera.zoom, self.nav.camera.bearing, self.terrain.is_some());
-        let masks = draw_polygon_masks(self, memory, &mut layers, (inputs, at), hooks, &mut steps);
+        let at = PagesAt {
+            zoom: self.nav.camera.zoom,
+            bearing: self.nav.camera.bearing,
+            over_relief: self.terrain.is_some(),
+        };
+        let masks = draw_polygon_masks(self, &mut layers, inputs, at, hooks, &mut steps);
 
         loading |= masks.loading;
 
         // The rasters cut by a mask of data and draped on a 3D layer: their pages cut before a layer reads them
-        let cut = self.draw_cut_rasters(memory, &mut layers, inputs, &mut steps);
+        let cut = self.draw_cut_rasters(&mut layers, inputs, &mut steps);
 
         // The relief's ground under everything even when no raster layer draws it first: the ground layers draw its
         // tiles again
@@ -185,24 +198,20 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
         let mut paged_to = first.as_ref().map_or(0, |run| run.end);
         let mut paged = false;
 
-        if (at.2 || on_ground || first.is_some()) && !first_rasters_on_ground(&layers[masks.count..]) {
-            let fog = hooks.fog(inputs.frame.view);
+        if (at.over_relief || on_ground || first.is_some()) && !first_rasters_on_ground(&layers[masks.count..]) {
             // Their pages are the ground's own draw when they show as the ground does (opaque, on the whole canvas):
             // else the ground alone first, their pages over it
-            let whole = first.as_ref().filter(|run| run.overlaid.whole());
-            let own = whole.and_then(|run| self.draw_overlaid(memory, inputs, &run.overlaid, fog));
+            let whole = first.as_ref().is_some_and(|run| run.overlaid.whole());
 
-            paged = own.is_some();
-            if whole.is_some() || first.is_none() || at.2 || on_ground {
-                let draw = own.unwrap_or_else(|| self.draw_ground_alone(inputs));
-
-                steps.push(Step::Rasters(draw));
+            if !whole && (first.is_none() || at.over_relief || on_ground) {
+                steps.push(Step::Rasters(self.draw_ground_alone(inputs)));
             }
-            if let Some(run) = first.as_ref().filter(|run| !run.overlaid.whole()) {
-                let over = self.draw_overlaid(memory, inputs, &run.overlaid, fog);
-
-                paged = over.is_some();
-                steps.extend(over.map(Step::Rasters));
+            if let Some(run) = &first {
+                paged = self.draw_overlaid(inputs, &run.overlaid, hooks, &mut steps);
+            }
+            // No page: the ground alone all the same
+            if whole && !paged {
+                steps.push(Step::Rasters(self.draw_ground_alone(inputs)));
             }
         }
 
@@ -214,12 +223,8 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
             if i >= paged_to
                 && let Some(run) = overlaid_run(&layers, i, at, None, |id| hooks.columns(id))
             {
-                let fog = hooks.fog(inputs.frame.view);
-                let over = self.draw_overlaid(memory, inputs, &run.overlaid, fog);
-
-                paged = over.is_some();
+                paged = self.draw_overlaid(inputs, &run.overlaid, hooks, &mut steps);
                 paged_to = run.end;
-                steps.extend(over.map(Step::Rasters));
             }
             if let Some((layer, drape)) = layer_and_drape(&mut layers, i) {
                 layer.take_pages(self.ground.overlaid_pages().filter(|_| paged && i < paged_to));
@@ -251,17 +256,13 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
             let run = overlaid_run(&layers, j, at, under, |id| hooks.columns(id));
             let overlaid = run.as_ref().map(|run| &run.overlaid);
             let rasters = layers.iter_mut().skip(i).take(j - i);
-            let draws = self.draw_rasters(memory, rasters, (inputs, overlaid), hooks);
+            let draws = self.draw_rasters(rasters, inputs, overlaid, hooks);
 
             paged = !draws.is_empty();
             // No raster layer of theirs on the ground: the pages of the layers after them alone
             if let (true, Some(overlaid)) = (draws.is_empty(), overlaid) {
-                let fog = hooks.fog(inputs.frame.view);
-                let over = self.draw_overlaid(memory, inputs, overlaid, fog);
-
-                paged = over.is_some();
-                steps.extend(over.map(Step::Rasters));
-            } else if draws.is_empty() && (at.2 || on_ground) && self.ground.ground_drawn().is_none() {
+                paged = self.draw_overlaid(inputs, overlaid, hooks, &mut steps);
+            } else if draws.is_empty() && (at.over_relief || on_ground) && self.ground.ground_drawn().is_none() {
                 // First on the ground and nothing of them to show (their tiles missing): the relief's ground alone,
                 // as when no raster layer draws it first
                 steps.push(Step::Rasters(self.draw_ground_alone(inputs)));
@@ -319,27 +320,31 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
     }
 
     /// Records the ground's draw over its own tiles with the pages of what the layers draw into them (`overlaid`), no
-    /// raster layer under them, flat or over the relief: its index, none when there is no tile to draw or no page
+    /// raster layer under them, flat or over the relief, the next of `steps`; false when there is no tile to draw or no
+    /// page
     fn draw_overlaid(
         &mut self,
-        memory: &dyn Gpu,
         inputs: &FrameInputs<'_>,
         overlaid: &Overlaid,
-        fog: Option<([f32; 3], [f32; 2])>,
-    ) -> Option<usize> {
+        hooks: &impl FrameHooks<L, R>,
+        steps: &mut Vec<Step>,
+    ) -> bool {
         let clock = self.clock(inputs.frame.now);
         let tiles = self.ground_tiles.update(inputs.frame.view, inputs.loading.relief_tops);
         let terrain = self.terrain.as_mut().map(|(source, e)| (source, *e));
-
-        self.ground.draw(
-            memory,
+        let draw = self.ground.draw(
+            inputs.frame.gpu,
             &ground_view(inputs.frame.view),
             &mut [],
             terrain,
             clock,
-            fog,
+            hooks.fog(inputs.frame.view),
             Some((overlaid, tiles)),
-        )
+        );
+
+        steps.extend(draw.map(Step::Rasters));
+
+        draw.is_some()
     }
 
     /// The relief round the viewshed's observers and the projectors as one list (`Ground::relief_list(true)`, the
@@ -355,7 +360,6 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
     /// their steps before any layer's: its id and its draw (none where the GPU makes no such pages)
     fn draw_cut_rasters(
         &mut self,
-        memory: &dyn Gpu,
         layers: &mut Layers<Box<L>>,
         inputs: &FrameInputs<'_>,
         steps: &mut Vec<Step>,
@@ -369,7 +373,7 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
 
         ids.into_iter()
             .filter_map(|id| {
-                let draw = self.ground.draw_cut(memory, raster_mut(layers, id)?, clock);
+                let draw = self.ground.draw_cut(inputs.frame.gpu, raster_mut(layers, id)?, clock);
 
                 steps.extend(draw.map(Step::Rasters));
 
@@ -380,11 +384,12 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
 
     /// The tiles of the ground raster layer `i` of `layers` is drawn over in this frame, with the consecutive raster
     /// layers shown in the same columns (`draw_rasters`), prepared already
-    pub fn tiles_under(
+    pub(super) fn tiles_under(
         &mut self,
         layers: &Layers<Box<L>>,
         i: usize,
-        (inputs, at): (&FrameInputs<'_>, (f64, f64, bool)),
+        inputs: &FrameInputs<'_>,
+        at: PagesAt,
         hooks: &impl FrameHooks<L, R>,
     ) -> Vec<Tile> {
         let is_layer = |(_, layer): &(u32, Box<L>)| layer.ground_source().is_none();
@@ -425,9 +430,9 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
     /// pass
     fn draw_rasters<'a>(
         &mut self,
-        memory: &dyn Gpu,
         rasters: impl Iterator<Item = (u32, &'a mut Box<L>)>,
-        (inputs, overlaid): (&FrameInputs<'_>, Option<&Overlaid>),
+        inputs: &FrameInputs<'_>,
+        overlaid: Option<&Overlaid>,
         hooks: &mut impl FrameHooks<L, R>,
     ) -> Vec<usize>
     where
@@ -471,7 +476,10 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
             // The layers after the rasters draw into the pages of the last group, the one under them
             let overlaid = overlaid.filter(|_| g == last).map(|overlaid| (overlaid, own));
 
-            draws.extend(self.ground.draw(memory, &view, group, terrain, clock, fog, overlaid));
+            draws.extend(
+                self.ground
+                    .draw(inputs.frame.gpu, &view, group, terrain, clock, fog, overlaid),
+            );
         }
         drop(groups);
         for source in &stack {
@@ -523,8 +531,7 @@ struct Run {
     end: usize,
 }
 
-/// The layers from `from` on that draw into the same pages of the ground at `zoom` and `bearing`, over the `relief` or not
-/// (`Layer::overlaid`), as one; none when the first of them draws into none. The run ends at the next raster
+/// The layers from `from` on that draw into the same pages of the ground, composed `at` this zoom, as one; none when the first of them draws into none. The run ends at the next raster
 /// layer, at a layer drawn into the frame (the layers after it are over it: pages of their own, drawn after it) and at
 /// a layer shown otherwise (`columns`: its columns of the canvas by its id; an opacity of its own is the ground's
 /// draw's, so such a layer is alone in its pages). The labels (`above_shadows`) are over the pages and end no run.
@@ -533,7 +540,7 @@ struct Run {
 fn overlaid_run<L: Layer + ?Sized>(
     layers: &[(u32, Box<L>)],
     from: usize,
-    (zoom, bearing, relief): (f64, f64, bool),
+    at: PagesAt,
     under: Option<[f32; 2]>,
     columns: impl Fn(u32) -> [f32; 2],
 ) -> Option<Run> {
@@ -544,7 +551,7 @@ fn overlaid_run<L: Layer + ?Sized>(
         if layer.ground_source().is_some() {
             break;
         }
-        let Some(overlaid) = layer.overlaid(zoom, bearing, relief) else {
+        let Some(overlaid) = layer.overlaid(at.zoom, at.bearing, at.over_relief) else {
             if layer.above_shadows() {
                 continue;
             }
@@ -679,6 +686,13 @@ mod tests {
         assert_eq!(layers[0].1.0, vec![1, 2]);
     }
 
+    /// Pages at zoom 10, north up, on flat ground
+    const AT: PagesAt = PagesAt {
+        zoom: 10.0,
+        bearing: 0.0,
+        over_relief: false,
+    };
+
     /// The whole canvas
     const UNCLIPPED: [f32; 2] = NO_COLUMNS;
 
@@ -735,7 +749,7 @@ mod tests {
     ) -> Option<usize> {
         let place = |id: u32| layers.iter().position(|(i, _)| *i == id).unwrap_or(0);
 
-        overlaid_run(layers, from, (10.0, 0.0, false), under, |id| columns[place(id)]).map(|run| run.end)
+        overlaid_run(layers, from, AT, under, |id| columns[place(id)]).map(|run| run.end)
     }
 
     #[test]
@@ -781,7 +795,7 @@ mod tests {
         assert_eq!(run_end(&layers, 0, Some(UNCLIPPED), &[left, left]), None);
         assert_eq!(run_end(&layers, 0, Some(left), &[left, left]), Some(2));
 
-        let run = overlaid_run(&layers, 0, (10.0, 0.0, false), None, |_| left).map(|run| run.overlaid.clip);
+        let run = overlaid_run(&layers, 0, AT, None, |_| left).map(|run| run.overlaid.clip);
 
         assert_eq!(run, Some(left));
     }
@@ -796,7 +810,7 @@ mod tests {
         // Its opacity is its ground's draw's, not the raster layers' under it
         assert_eq!(run_end(&layers, 1, Some(UNCLIPPED), &all), None);
 
-        let opacity = overlaid_run(&layers, 1, (10.0, 0.0, false), None, |_| UNCLIPPED).map(|run| run.overlaid.opacity);
+        let opacity = overlaid_run(&layers, 1, AT, None, |_| UNCLIPPED).map(|run| run.overlaid.opacity);
 
         assert_eq!(opacity, Some(0.5));
     }

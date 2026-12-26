@@ -27,7 +27,7 @@
     "data": {
       "about": "Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers",
       "ts": "data",
-      "rust": ["crates/domain/layers/src/feature_layers"],
+      "rust": ["crates/domain/layers/src/feature_layers", "crates/domain/layers/src/mvt"],
       "uses": ["geodesy"]
     },
     "networks": {
@@ -90,26 +90,5 @@
       "uses": ["geodesy"]
     }
   },
-  "cyclesLeft": [
-    {
-      "from": "maplibre_style",
-      "to": "vector_tiles",
-      "why": "an expression reads the kind of geometry of a feature (`mvt::GeometryType`), and a tile is styled by the expressions"
-    },
-    {
-      "from": "vector_tiles",
-      "to": "city",
-      "why": "a vector tile extrudes its buildings, and the trees and lamps are placed from its source tiles"
-    },
-    {
-      "from": "vector_tiles",
-      "to": "labels",
-      "why": "a vector tile's task lays out its labels, which are read from its layers"
-    },
-    {
-      "from": "xyz",
-      "to": "relief",
-      "why": "the relief is a raster layer, whose tiles are read by the relief's sources (`xyz::attempt::Relief`)"
-    }
-  ]
+  "cyclesLeft": []
 }

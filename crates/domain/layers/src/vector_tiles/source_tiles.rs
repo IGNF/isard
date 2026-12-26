@@ -5,7 +5,7 @@
 //! downloading it again: the pool sends the tasks of one source tile to the same worker (`Task::affinity`). The least
 //! recently used tiles go once the tiles kept weigh more than the worker's share.
 
-use super::mvt::{self, TileLayer};
+use crate::mvt::{self, TileLayer};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;

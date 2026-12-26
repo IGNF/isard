@@ -11,7 +11,7 @@ use isard_layers::defense::symbols::DrawnSymbols;
 use isard_layers::maplibre_style::expression::{Compiler, Context, Expression};
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::value::Value;
-use isard_layers::vector_tiles::mvt::GeometryType;
+use isard_layers::mvt::GeometryType;
 use serde_json::{Map as JsonObject, Value as JsonValue, json};
 
 /// The military symbols of `options` (`addMilitarySymbols`' options as JSON: `data` a GeoJSON feature collection or a

@@ -1,5 +1,5 @@
 //! A raster source's blank tiles: what a server answers, as a 200, where it has no data. Such a tile counts as no tile
-//! (`Fetch::Missing`), its ancestor standing in, rather than a flat white area on the map.
+//! (`FetchFailure::Missing`), its ancestor standing in, rather than a flat white area on the map.
 //!
 //! Two rules. The whole blank images a source lists (byte length and FNV-1a 64 of their bytes) are recognized from
 //! their bytes, before any decoding, everywhere. The tiles a coverage's edge crosses, partly blank, are recognized

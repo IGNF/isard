@@ -1,9 +1,9 @@
-//! A Mapbox Vector Tile (MVT 2.1) written: a tile made from others (a source in another grid, `super::regrid`) becomes
-//! bytes again, read like any tile by isard's one reader (`super::mvt`), kept for its picks and restyled from them.
+//! A Mapbox Vector Tile (MVT 2.1) written: a tile made from others (a source in another grid, `crate::vector_tiles::regrid`) becomes
+//! bytes again, read like any tile by isard's one reader (`crate::mvt`), kept for its picks and restyled from them.
 //! A layer is written feature after feature (`LayerWriter::feature`), its keys and values numbered as they come, then
 //! added to the tile's bytes (`LayerWriter::finish`).
 
-use super::mvt::{GeometryType, Value};
+use super::{GeometryType, Value};
 use std::collections::HashMap;
 
 /// A value as a layer's table of values tells two of them apart: a number by its bits
@@ -197,8 +197,8 @@ fn bytes_field(out: &mut Vec<u8>, field: u64, bytes: &[u8]) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::mvt;
     use super::*;
+    use crate::mvt;
 
     #[test]
     fn a_tile_written_reads_back_the_same() {
