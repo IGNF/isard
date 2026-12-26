@@ -4,8 +4,16 @@
  * loads the engine (`../src/wasm/isard_webgpu.js`).
  */
 import { mock } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import type { LineOfSightResult } from '../../src/types.api.ts';
-import type { Camera, FirstPersonView, PickResult } from '../../src/wasm/isard_webgpu.js';
+import {
+  type Camera,
+  FeatureExpressions,
+  type FirstPersonView,
+  initSync,
+  type PickResult,
+  rampColors,
+} from '../../src/wasm/isard_webgpu.js';
 import { fakeAtlases } from '../cartography/fake-atlases.ts';
 
 type Call = [name: string, args: unknown[]];
@@ -129,6 +137,8 @@ export class FakeEngine {
       tiles3dCoverage: () => this.tilesetCoverage,
       lineOfSight: () => this.sight,
       elevationAt: () => this.elevation,
+      // Every point outside: a zero count, then no feature
+      volumesAt: () => new Uint32Array(1),
       memory: () => this.memoryValue,
       // A device without `timestamp-query`: no GPU timing
       setGpuTiming: () => false,
@@ -271,9 +281,48 @@ export const tiles3dWasm = {
   setUrlCheck: mock((_check?: ((url: string) => boolean) | null) => undefined),
 };
 
+/** The engine's reader of a style's raster layers (`isard_layers::maplibre_style::rasters`, tested there): each opaque
+ * before its `maxzoom` */
+export class FakeStyleRasters {
+  /** The operators `unsupported` answers */
+  static unsupportedOperators: string[] = [];
+  private readonly rasters: { type: string; source: string; maxzoom?: number }[];
+
+  constructor(layers: string, sources: string[]) {
+    const given: FakeStyleRasters['rasters'] = JSON.parse(layers);
+
+    this.rasters = given.filter((layer) => layer.type === 'raster' && sources.includes(layer.source));
+  }
+
+  sources(): string[] {
+    return this.rasters.map((layer) => layer.source);
+  }
+
+  unsupported(): string[] {
+    return FakeStyleRasters.unsupportedOperators;
+  }
+
+  under(): number {
+    return 0;
+  }
+
+  opacities(zoom: number): Float64Array {
+    return Float64Array.from(this.rasters, ({ maxzoom = 24 }) => (zoom < maxzoom ? 1 : 0));
+  }
+
+  free(): void {}
+}
+
+/** What the engine's module computes without a GPU, the real one: the expressions of a style, the colors of a ramp */
+const computed = { FeatureExpressions, rampColors };
+
+initSync({ module: readFileSync(new URL('../../src/wasm/isard_webgpu_bg.wasm', import.meta.url)) });
+
 const bindings = (Engine: typeof FakeEngine) => () => ({
+  ...computed,
   default: (input?: unknown) => wasm.init(input),
   Engine,
+  StyleRasters: FakeStyleRasters,
 });
 mock.module('../../src/wasm/isard_tiles3d.js', () => ({
   default: (input?: unknown) => tiles3dWasm.init(input),

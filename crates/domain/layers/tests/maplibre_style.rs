@@ -1,7 +1,6 @@
 //! The contract of the MapLibre style's evaluation with MapLibre's own (`tests/fixtures/maplibre-style.json`, made by
 //! `scripts/test/maplibre-style-fixture.ts` from `@maplibre/maplibre-gl-style-spec`): the fixture's expressions and
-//! filters, then the values and filters of recorded styles on features of recorded tiles. The TypeScript evaluation the
-//! SDK's other jobs still run reads the same fixture (`packages/typescript/test/style/vectorstyle.test.ts`).
+//! filters, then the values and filters of recorded styles on features of recorded tiles.
 
 use isard_layers::maplibre_style::expression::{Compiler, Context, Name, Properties};
 use isard_layers::maplibre_style::filter::Filter;

@@ -93,13 +93,13 @@ export type {
 } from './map/layer-spec.ts';
 export type { MapXRSession, XROptions, XRPlacement, XRSelectEvent } from './map/xr.ts';
 export { GeoMap } from './map.ts';
-export { interpolate } from './style/feature-values.ts';
 export type {
   Json,
   RasterSource,
   Style,
   StyleLayer,
-} from './style/vectorstyle.ts';
+} from './style/style.ts';
+export { interpolate } from './style/values.ts';
 export type {
   Drape,
   FeatureHit,

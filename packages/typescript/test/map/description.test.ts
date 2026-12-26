@@ -1,10 +1,17 @@
 /** A description as JSON holds it: the feature layers' styles and filters as expressions, their data by URL, the
  * layers read from a file waited for, the layers of `create` in their order */
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import type { Filter, Styled } from '../../src/data/features.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { GeoMap, create, fetchMock } = await mapHarness();
-const { evaluate, passes } = await import('../../src/style/feature-values.ts');
+const { styleValues } = await import('../../src/style/values.ts');
+
+/** A value of a style for one feature, and whether a filter keeps it */
+const evaluate = <T, P>(value: Styled<T, P>, properties: P, i: number): T =>
+  styleValues({ value }, [properties], undefined, i).of(value, 0);
+const passes = <P>(filter: Filter<P>, properties: P, i: number): boolean =>
+  styleValues({}, [properties], filter, i).keeps(0);
 const { Layer } = await import('../../src/layers/layers.ts');
 
 /** The harness's answers (the engine's files), kept under the routes of a test */
@@ -169,5 +176,24 @@ describe('GeoMap.create with data by URL', () => {
     });
 
     expect(calledInOrder(spies)).toEqual(['addLines', 'addRaster', 'addCircles']);
+  });
+
+  test('only the properties an expression names are read, all of them where it computes a name', () => {
+    const read: string[] = [];
+    const named = {
+      which: 'color',
+      other: 1,
+      get color() {
+        read.push('color');
+
+        return 'red';
+      },
+    };
+
+    expect(evaluate<unknown, typeof named>(['coalesce', ['get', 'missing'], ['get', 'other']], named, 0)).toBe(1);
+    expect(evaluate<unknown, typeof named>(['get', 'missing'], named, 0)).toBeNull();
+    expect(read).toEqual([]);
+    expect(evaluate<string, typeof named>(['get', ['get', 'which']], named, 0)).toBe('red');
+    expect(read).toEqual(['color']);
   });
 });

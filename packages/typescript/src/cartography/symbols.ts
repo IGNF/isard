@@ -1,9 +1,9 @@
 /**
- * Text labels and icons from GeoJSON: at points, at the middle of lines, at the center of polygons. Their style
- * evaluated on the page, shaped by the engine (`isard_layers::labels::features`), placed by it every frame with
- * collisions shared by all symbol layers (the top layer first, each layer in data order), drawn with a halo, standing
- * on the relief. The icons are the map's images (`map.addImage`, a vector
- * basemap's sprite), beside their text or stretched around it.
+ * Text labels and icons from GeoJSON: at points, at the middle of lines, at the center of polygons. Their style read
+ * for each feature (`style/values.ts`), shaped by the engine (`isard_layers::labels::features`), placed by it every
+ * frame with collisions shared by all symbol layers (the top layer first, each layer in data order), drawn with a
+ * halo, standing on the relief. The icons are the map's images (`map.addImage`, a vector basemap's sprite), beside
+ * their text or stretched around it.
  */
 
 import {
@@ -13,13 +13,14 @@ import {
   type Geometry,
   type Position,
   type Properties,
-  parseColor,
   type Size,
+  type Styled,
 } from '../data/features.ts';
 import { Layer } from '../layers/layers.ts';
-import { evaluate, passes, stops } from '../style/feature-values.ts';
+import { stops, styleValues } from '../style/values.ts';
 import type { Overlap } from '../types.api.ts';
 import type { LayerHost } from '../types.ts';
+import { isRecord } from '../util/guards.ts';
 import type { Engine, FeatureLabels } from '../wasm/isard_webgpu.js';
 import type { Glyphs } from './glyphs.ts';
 import type { Icon, Icons } from './icons.ts';
@@ -85,8 +86,9 @@ interface FeatureLabel {
   font: string;
   size: Size;
   alongLine: boolean;
-  color: [number, number, number, number];
-  haloColor: [number, number, number, number];
+  /** CSS colors, black for null */
+  color: string | null;
+  haloColor: string | null;
   haloWidth: number;
   anchor: string;
   offset: [number, number];
@@ -108,7 +110,7 @@ interface FeatureLabel {
         optional: boolean;
         fit: string;
         padding: [number, number, number, number];
-        color: [number, number, number, number];
+        color: string | null;
         opacity: number;
       }
     | undefined;
@@ -316,57 +318,64 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
     from: number,
     to: number,
   ): { labels: FeatureLabel[]; images: Record<string, Icon> } {
-    const st = this.style;
+    const { filter, ...st } = this.style;
     const labels: FeatureLabel[] = [];
     const images: Record<string, Icon> = {};
 
-    features.slice(from, to).forEach((f, j) => {
-      const i = from + j;
-      const p = f.properties;
+    const slice = features.slice(from, to);
+    const values = styleValues(
+      st,
+      slice.map((f) => f.properties),
+      filter,
+      from,
+    );
 
-      if (st.filter && !passes(st.filter, p, i)) return;
+    slice.forEach((f, i) => {
+      if (!values.keeps(i)) return;
 
-      const text = evaluate(st.text, p, i);
-      const font = evaluate(st.font, p, i);
+      const read = <T>(value: Styled<T, P>): T => values.of(value, i);
+      const text = read(st.text);
+      const font = read(st.font);
+      const runs = Array.isArray(text) ? text.filter(isRecord) : [{ text: String(text ?? '') }];
       // Each run in its font, the feature's by default
-      const parts = (typeof text === 'string' ? [{ text }] : text).map((t) => ({ ...t, font: t.font ?? font }));
-      const iconName = evaluate(st.icon, p, i);
+      const parts = runs.map((run) => ({ ...run, font: run.font ?? font }));
+      const iconName = read(st.icon);
       const icon = iconName ? this.host.icons.get(iconName) : undefined;
 
       if (!parts.some((t) => t.text) && !icon) return;
       if (icon) images[iconName] = icon;
 
-      const alongLine = evaluate(st.placement, p, i) === 'line';
-      const alignment = evaluate(st.iconRotationAlignment, p, i);
+      const alongLine = read(st.placement) === 'line';
+      const alignment = read(st.iconRotationAlignment);
       const label: Omit<FeatureLabel, 'points' | 'lines'> = {
         parts,
         font,
-        size: evaluate(st.size, p, i),
+        size: read(st.size),
         alongLine,
-        color: parseColor(evaluate(st.color, p, i)),
-        haloColor: parseColor(evaluate(st.haloColor, p, i)),
-        haloWidth: evaluate(st.haloWidth, p, i),
-        anchor: evaluate(st.anchor, p, i),
-        offset: evaluate(st.offset, p, i),
-        maxWidth: evaluate(st.maxWidth, p, i),
-        lineHeight: evaluate(st.lineHeight, p, i),
-        overlap: evaluate(st.overlap, p, i),
-        textOptional: evaluate(st.textOptional, p, i),
-        height: Number(evaluate(st.height, p, i)) || 0,
+        color: read(st.color) ?? null,
+        haloColor: read(st.haloColor) ?? null,
+        haloWidth: read(st.haloWidth),
+        anchor: read(st.anchor),
+        offset: read(st.offset),
+        maxWidth: read(st.maxWidth),
+        lineHeight: read(st.lineHeight),
+        overlap: read(st.overlap),
+        textOptional: read(st.textOptional),
+        height: Number(read(st.height)) || 0,
         icon: icon && {
           image: iconName,
-          size: evaluate(st.iconSize, p, i),
-          anchor: evaluate(st.iconAnchor, p, i),
-          offset: evaluate(st.iconOffset, p, i),
-          rotate: evaluate(st.iconRotate, p, i),
+          size: read(st.iconSize),
+          anchor: read(st.iconAnchor),
+          offset: read(st.iconOffset),
+          rotate: read(st.iconRotate),
           // Turned with the map: along its line, or with the east at a point
           withMap: alignment === 'map' || (alignment === 'auto' && alongLine),
-          overlap: evaluate(st.iconOverlap, p, i),
-          optional: evaluate(st.iconOptional, p, i),
-          fit: evaluate(st.iconTextFit, p, i),
-          padding: evaluate(st.iconTextFitPadding, p, i),
-          color: parseColor(evaluate(st.iconColor, p, i)),
-          opacity: evaluate(st.iconOpacity, p, i),
+          overlap: read(st.iconOverlap),
+          optional: read(st.iconOptional),
+          fit: read(st.iconTextFit),
+          padding: read(st.iconTextFitPadding),
+          color: read(st.iconColor) ?? null,
+          opacity: read(st.iconOpacity),
         },
       };
 
@@ -387,15 +396,7 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
     const { opacity, minZoom, maxZoom, visible, occluded } = this.style;
 
     // The sizes are per label; the layer's own scale stays 1
-    engine.setSymbolLayer(
-      id,
-      Float32Array.from(stops(1)),
-      Float32Array.from(stops(opacity)),
-      minZoom,
-      maxZoom,
-      visible,
-      occluded,
-    );
+    engine.setSymbolLayer(id, stops(1), stops(opacity), minZoom, maxZoom, visible, occluded);
   }
 
   /** @internal */

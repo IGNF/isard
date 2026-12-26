@@ -18,7 +18,7 @@ import { newLayerKey, type TaskPool } from '../decoding/task-pool.ts';
 import type { TaskAsked } from '../decoding/tasks.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
-import { flatExtrusion, type Style, type StyleLayer } from '../style/vectorstyle.ts';
+import type { Style, StyleLayer } from '../style/style.ts';
 import { GLYPHS_URL } from './glyphs.ts';
 import { type LoadedSprite, loadSprites, spriteSources } from './icons.ts';
 import type { SymbolLayer } from './symbols.api.ts';
@@ -35,7 +35,7 @@ import {
   trees,
 } from './vectortiles/models.ts';
 import type { TileRequests } from './vectortiles/requests.ts';
-import { type LoadedStyle, loadVectorStyle } from './vectortiles/style.ts';
+import { flatExtrusion, type LoadedStyle, loadVectorStyle } from './vectortiles/style.ts';
 import { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS } from './vectortiles/styles.api.ts';
 
 /** Milliseconds between two updates of the tiles of a layer while the camera moves */

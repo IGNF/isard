@@ -1,7 +1,7 @@
 /** The Géoplateforme's styles: LiDAR HD's footprints */
 import { describe, expect, test } from 'bun:test';
 import { geoplateformeWms, geoplateformeWmts, LIDAR_HD_FOOTPRINTS } from '../../src/cartography/geoplateforme.ts';
-import { isStyle } from '../../src/style/vectorstyle.ts';
+import { isStyle } from '../../src/style/style.ts';
 
 describe('LIDAR_HD_FOOTPRINTS', () => {
   test('a style for each vector tiles of LiDAR HD: one vector source each, its layers on it', () => {

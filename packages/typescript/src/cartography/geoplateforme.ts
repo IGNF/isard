@@ -13,7 +13,7 @@ import {
   geoplateformeWmtsTemplate,
 } from '../map/module.api.ts';
 import { geoplateformeWfs } from '../services/services.api.ts';
-import type { Style } from '../style/vectorstyle.ts';
+import type { Style } from '../style/style.ts';
 import type { GeoMapOptions } from '../types.ts';
 import type { RasterOptions } from './raster.api.ts';
 import { IGN_ATTRIBUTION } from './vectortiles/styles.api.ts';

@@ -130,9 +130,16 @@ impl fmt::Display for Json {
     }
 }
 
-/// A text between quotes, its quotes, backslashes and control characters escaped (the runs between them written whole)
 fn write_string(f: &mut fmt::Formatter<'_>, text: &str) -> fmt::Result {
-    f.write_str("\"")?;
+    let mut quoted = String::with_capacity(text.len() + 2);
+
+    push_string(&mut quoted, text);
+    f.write_str(&quoted)
+}
+
+/// A text written between quotes, its quotes, backslashes and control characters escaped (the runs between them whole)
+pub(crate) fn push_string(out: &mut String, text: &str) {
+    out.push('"');
 
     let mut run = 0;
 
@@ -143,20 +150,16 @@ fn write_string(f: &mut fmt::Formatter<'_>, text: &str) -> fmt::Result {
             b'\n' => "\\n",
             b'\r' => "\\r",
             b'\t' => "\\t",
-            byte if byte < 0x20 => "",
+            byte if byte < 0x20 => &format!("\\u{byte:04x}"),
             _ => continue,
         };
 
-        f.write_str(&text[run..at])?;
-        if escaped.is_empty() {
-            write!(f, "\\u{byte:04x}")?;
-        } else {
-            f.write_str(escaped)?;
-        }
+        *out += &text[run..at];
+        *out += escaped;
         run = at + 1;
     }
-    f.write_str(&text[run..])?;
-    f.write_str("\"")
+    *out += &text[run..];
+    out.push('"');
 }
 
 /// Where the reading is in the text

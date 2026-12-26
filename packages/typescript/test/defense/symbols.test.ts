@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { SymbolOptions } from '../../src/cartography/symbols.api.ts';
 import type { Feature } from '../../src/data/features.ts';
 import { addMilitarySymbols, type MilitarySymbolProvider, milsymbolProvider } from '../../src/military.ts';
+import '../shared/loaded-engine.ts';
 
 /** A provider drawing 80 × 100 pixel images anchored at (40, 60), none for the code `unknown`, recording what it is
  * asked */

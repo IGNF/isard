@@ -190,11 +190,10 @@ pub fn parse_css_color(text: &str) -> Option<Color> {
     if c == "transparent" {
         return Some(Color([0.0; 4]));
     }
-    if let Some(digits) = named(&c) {
-        return hex(digits);
-    }
 
-    let (function, inside) = c.strip_suffix(')')?.split_once('(')?;
+    let Some((function, inside)) = c.strip_suffix(')').and_then(|c| c.split_once('(')) else {
+        return named(&c).and_then(hex);
+    };
     let parts: Vec<&str> = inside
         .split(|ch: char| ch.is_whitespace() || ch == ',' || ch == '/')
         .filter(|p| !p.is_empty())
@@ -240,23 +239,20 @@ fn named(name: &str) -> Option<&'static str> {
 }
 
 fn hex(digits: &str) -> Option<Color> {
-    if !digits.bytes().all(|b| b.is_ascii_hexdigit()) || ![3, 4, 6, 8].contains(&digits.len()) {
-        return None;
-    }
-
-    let full: String = if digits.len() <= 4 {
-        digits.chars().flat_map(|h| [h, h]).collect()
-    } else {
-        digits.to_owned()
+    let digits: Vec<u32> = digits.chars().map(|h| h.to_digit(16)).collect::<Option<_>>()?;
+    let bytes: Vec<u32> = match digits.len() {
+        3 | 4 => digits.iter().map(|d| d * 17).collect(),
+        6 | 8 => digits
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|[high, low]| high * 16 + low)
+            .collect(),
+        _ => return None,
     };
-    let byte = |i: usize| f64::from(u8::from_str_radix(&full[i..i + 2], 16).unwrap_or(0)) / 255.0;
+    let channel = |i: usize| bytes.get(i).map_or(1.0, |&byte| f64::from(byte) / 255.0);
 
-    Some(Color([
-        byte(0),
-        byte(2),
-        byte(4),
-        if full.len() == 8 { byte(6) } else { 1.0 },
-    ]))
+    Some(Color([0, 1, 2, 3].map(channel)))
 }
 
 /// A channel in [0, 1], 0 if not a number
@@ -273,17 +269,50 @@ fn fraction(p: &str, whole: f64) -> f64 {
     }
 }
 
-/// The number a text starts with, as JavaScript's `parseFloat` reads it (`12%` is 12); NaN without one
-fn leading_number(p: &str) -> f64 {
-    let end = p
-        .char_indices()
-        .take_while(|&(i, ch)| ch.is_ascii_digit() || ch == '.' || ((ch == '-' || ch == '+') && i == 0) || ch == 'e')
-        .map(|(i, ch)| i + ch.len_utf8())
-        .last()
-        .unwrap_or(0);
+/// The number a text starts with, as JavaScript's `parseFloat` reads it (`12%` is 12), exact to 15 digits; NaN without
+/// one. Not the standard library's `parse`: its tables add 14 KB to the map module, which every page downloads before
+/// its first image
+fn leading_number(text: &str) -> f64 {
+    let (sign, text) = signed(text);
+    let (whole, whole_digits, text) = digits(text);
+    let (decimals, decimal_digits, text) = text.strip_prefix('.').map_or((0.0, 0, text), digits);
 
-    // The longest start that reads (an exponent without its digits left out)
-    (1..=end).rev().find_map(|n| p[..n].parse().ok()).unwrap_or(f64::NAN)
+    if whole_digits + decimal_digits == 0 {
+        return f64::NAN;
+    }
+
+    let (exponent_sign, exponent) = text.strip_prefix('e').map_or((1.0, ""), signed);
+    // Past 400, more than any f64 has
+    let exponent = (exponent_sign * digits(exponent).0).clamp(-400.0, 400.0) as i32;
+    let power = exponent - decimal_digits;
+    let number = whole * 10f64.powi(decimal_digits) + decimals;
+
+    // Divided by a whole power of ten, which is exact, rather than multiplied by a tenth, which is not
+    sign * if power < 0 {
+        number / 10f64.powi(-power)
+    } else {
+        number * 10f64.powi(power)
+    }
+}
+
+/// The sign a text starts with, 1 or -1, and what follows it
+fn signed(text: &str) -> (f64, &str) {
+    match text.strip_prefix('-') {
+        Some(rest) => (-1.0, rest),
+        None => (1.0, text.strip_prefix('+').unwrap_or(text)),
+    }
+}
+
+/// The whole number a text starts with, how many digits it has, and what follows it
+fn digits(text: &str) -> (f64, i32, &str) {
+    let rest = text.trim_start_matches(|c: char| c.is_ascii_digit());
+    let count = text.len() - rest.len();
+    let number = text
+        .bytes()
+        .take(count)
+        .fold(0.0, |n, d| n * 10.0 + f64::from(d - b'0'));
+
+    (number, count as i32, rest)
 }
 
 fn hsl(h: f64, s: f64, l: f64) -> [f64; 3] {
@@ -324,6 +353,11 @@ mod tests {
             Some(Color([1.0, 0.0, 0.0, 0.25]))
         );
         assert_eq!(parse_css_color("transparent"), Some(Color([0.0; 4])));
+        assert_eq!(
+            parse_css_color("#1a2b3c80"),
+            Some(Color([26.0, 43.0, 60.0, 128.0].map(|c| c / 255.0)))
+        );
+        assert_eq!(parse_css_color("#8421"), parse_css_color("#88442211"));
 
         let [r, g, b, _] = parse_css_color("hsl(35, 8%, 85%)").expect("a color").0;
 
@@ -331,5 +365,35 @@ mod tests {
         assert_eq!(parse_css_color("not a color"), None);
         assert_eq!(parse_css_color("#12345"), None);
         assert_eq!(parse_css_color("rgb(1, 2)"), None);
+    }
+
+    #[test]
+    fn a_number_is_read_as_parse_float_reads_it() {
+        for (text, number) in [
+            ("12%", 12.0),
+            ("-.5", -0.5),
+            ("+3.", 3.0),
+            ("0.123456789", 0.123_456_789),
+            ("1.2.3", 1.2),
+            ("2e1%", 20.0),
+            ("2em", 2.0),
+            ("1e5px", 1e5),
+            ("0.30196078431372", 0.301_960_784_313_72),
+            ("1e2deg", 100.0),
+            ("1d2e3", 1.0),
+            ("1e-7", 1e-7),
+        ] {
+            assert_eq!(leading_number(text), number, "{text}");
+        }
+        assert!((leading_number("1e-7") - 1e-7).abs() < 1e-20);
+        // As the standard library reads the channels and alphas of a color
+        for thousandths in 0..=1000 {
+            let text = format!("{}", f64::from(thousandths) / 1000.0);
+
+            assert_eq!(Ok(leading_number(&text)), text.parse(), "{text}");
+        }
+        for text in ["", "-", ".", "e2", "none"] {
+            assert!(leading_number(text).is_nan(), "{text}");
+        }
     }
 }

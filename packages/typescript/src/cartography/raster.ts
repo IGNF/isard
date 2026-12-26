@@ -15,7 +15,8 @@ import type { TileMatrixSet } from '../services/services.api.ts';
 import type { RasterStyle, RasterTime } from '../types.api.ts';
 import type { RasterMask } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
-import { absoluteUrl, cogGrid, isArchiveUrl, isCog } from './archives.ts';
+import { absoluteUrl, isArchiveUrl, isCog } from './archives.ts';
+import { cogGrid } from './cog-grid.ts';
 import type { RasterOptions } from './raster.api.ts';
 import type { VectorLayer } from './vectors.api.ts';
 
