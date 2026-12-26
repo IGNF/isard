@@ -273,9 +273,42 @@ export const tiles3dWasm = {
   setUrlCheck: mock((_check?: ((url: string) => boolean) | null) => undefined),
 };
 
+/** The engine's reader of a style's raster layers (`isard_layers::maplibre_style::rasters`, tested there): each opaque
+ * before its `maxzoom` */
+export class FakeStyleRasters {
+  /** The operators `unsupported` answers */
+  static unsupportedOperators: string[] = [];
+  private readonly rasters: { type: string; source: string; maxzoom?: number }[];
+
+  constructor(layers: string, sources: string[]) {
+    const given: FakeStyleRasters['rasters'] = JSON.parse(layers);
+
+    this.rasters = given.filter((layer) => layer.type === 'raster' && sources.includes(layer.source));
+  }
+
+  sources(): string[] {
+    return this.rasters.map((layer) => layer.source);
+  }
+
+  unsupported(): string[] {
+    return FakeStyleRasters.unsupportedOperators;
+  }
+
+  under(): number {
+    return 0;
+  }
+
+  opacities(zoom: number): Float64Array {
+    return Float64Array.from(this.rasters, ({ maxzoom = 24 }) => (zoom < maxzoom ? 1 : 0));
+  }
+
+  free(): void {}
+}
+
 const bindings = (Engine: typeof FakeEngine) => () => ({
   default: (input?: unknown) => wasm.init(input),
   Engine,
+  StyleRasters: FakeStyleRasters,
 });
 mock.module('../../src/wasm/isard_tiles3d.js', () => ({
   default: (input?: unknown) => tiles3dWasm.init(input),

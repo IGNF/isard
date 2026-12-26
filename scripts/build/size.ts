@@ -411,9 +411,9 @@ export const BUDGETS = {
   //      exports, the page's TypeScript readers gone (slice 17.2): 195.1 KB measured (its WebAssembly 337 KB raw)  +144
   // 220  a WFS followed's tiles kept and gathered (`FollowedTiles`, isard-data's `gather`, slice 17.5): 209.4 KB
   //      measured                                                                                             +15
-  // 310  a style's expressions, filters and raster layers for the features the page lists (slice 27.8,
-  //      `isard_layers::feature_layers::values`, `maplibre_style::rasters`), the page's evaluator gone: 299.2 KB
-  //      measured                                                                                             +90
+  // 310  a style's expressions and filters for the features the page lists (slice 27.8,
+  //      `isard_layers::feature_layers::values`), the page's evaluator gone: 299.2 KB measured, with a style's
+  //      raster layers, in the engine since                                                                   +90
   isard_features: 310,
   /** The map module (bindings/map on crates/domain/map: the layers' drawing order, the map's clock, its series of
    * steps, the sun's position), embedded in base64 in a module of the package and compiled with the first map, with

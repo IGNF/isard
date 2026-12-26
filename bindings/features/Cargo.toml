@@ -15,7 +15,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 isard-data = { path = "../../crates/technique/data" }
-# The expressions of a style, its raster layers (`style`)
+# The expressions of a style (`style`)
 isard-layers = { path = "../../crates/domain/layers" }
 js-sys.workspace = true
 serde_json.workspace = true

@@ -1,12 +1,10 @@
 //! What the page asks of a style (`isard_layers`): the MapLibre expressions of the layers whose features it lists
-//! itself (labels, volumes, roofs, military symbols) evaluated for a list of features, their properties a column each,
-//! and the raster layers of a vector style, their opacity following the zoom. Read by the SDK's `style/values.ts` and
-//! `cartography/vectortiles/companions.ts`.
+//! itself (labels, volumes, roofs, military symbols) evaluated for a list of features, their properties a column each.
+//! Read by the SDK's `style/values.ts`.
 
 use isard_layers::feature_layers::values::{self, Column, Values};
 use isard_layers::maplibre_style::expression::{NumberFormat, plain_number};
 use isard_layers::maplibre_style::json::Json;
-use isard_layers::maplibre_style::rasters;
 use js_sys::{Float64Array, Object};
 use std::cell::RefCell;
 use wasm_bindgen::prelude::*;
@@ -168,43 +166,5 @@ impl FeatureExpressions {
     #[must_use]
     pub fn kept(&self, count: usize) -> Vec<u8> {
         self.0.kept(count)
-    }
-}
-
-/// The raster layers of a vector style (`isard_layers::maplibre_style::rasters`)
-#[wasm_bindgen]
-pub struct StyleRasters(rasters::StyleRasters);
-
-#[wasm_bindgen]
-impl StyleRasters {
-    /// Those of a style's `layers` (a JSON list) whose source is among `sources`
-    ///
-    /// # Errors
-    /// Layers that are not a JSON list
-    #[wasm_bindgen(constructor)]
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "wasm-bindgen takes a list of texts by value"
-    )]
-    pub fn new(layers: &str, sources: Vec<String>) -> Result<StyleRasters, JsError> {
-        Ok(Self(rasters::StyleRasters::of(&list(layers)?, &sources)))
-    }
-
-    /// The source of each
-    #[must_use]
-    pub fn sources(&self) -> Vec<String> {
-        self.0.sources()
-    }
-
-    /// How many backgrounds of the vector layer are drawn under them
-    #[must_use]
-    pub fn under(&self) -> usize {
-        self.0.under()
-    }
-
-    /// The opacity of each at a zoom, 0 out of its zooms
-    #[must_use]
-    pub fn opacities(&self, zoom: f64) -> Vec<f64> {
-        self.0.opacities(zoom)
     }
 }

@@ -8,13 +8,12 @@
  */
 
 import type { Tiles3dLayer } from '../../city/tiles3d.api.ts';
-import { featuresModule } from '../../data/files.ts';
 import { loadedEngine } from '../../engine-loader.ts';
 import { isDrawnAsVectors } from '../../map/module.api.ts';
 import type { StyleLayer } from '../../style/style.ts';
+import { warnOfUnsupported } from '../../style/unsupported.ts';
 import type { Drape } from '../../types.ts';
 import { latitude, longitude } from '../../util/geo.ts';
-import { StyleRasters } from '../../wasm/isard_features.js';
 import type { Engine, TaskHost } from '../../wasm/isard_webgpu.js';
 import type { RasterLayer } from '../raster.api.ts';
 import { VectorLayerCompanionsApi, type VectorsOptions } from '../vectors.api.ts';
@@ -142,12 +141,15 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
     const { context, vector } = this;
 
     if (!layers.some((l) => l.type === 'raster') || context.destroyed() || !context.map.hasLayer(vector)) return;
-    featuresModule();
 
     // The other layers by their type alone
     const given = layers.map((l) => (l.type === 'raster' ? l : { type: l.type }));
+    // Read by the engine, which loaded the style: no module more is compiled
+    const { StyleRasters } = loadedEngine();
     const styled = new StyleRasters(JSON.stringify(given), Object.keys(sources));
     const rasters = styled.sources().flatMap((name) => sources[name] ?? []);
+
+    warnOfUnsupported(styled.unsupported());
 
     if (rasters.length === 0) {
       styled.free();

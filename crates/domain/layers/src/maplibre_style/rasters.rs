@@ -22,6 +22,7 @@ struct RasterLayer {
 pub struct StyleRasters {
     layers: Vec<RasterLayer>,
     under: usize,
+    unsupported: Vec<String>,
 }
 
 impl StyleRasters {
@@ -55,7 +56,17 @@ impl StyleRasters {
             0
         };
 
-        Self { layers: shown, under }
+        Self {
+            layers: shown,
+            under,
+            unsupported: compiler.unsupported.into_iter().collect(),
+        }
+    }
+
+    /// The operators of their opacities isard does not know (they give no value)
+    #[must_use]
+    pub fn unsupported(&self) -> &[String] {
+        &self.unsupported
     }
 
     /// The source of each
@@ -156,5 +167,14 @@ mod tests {
             assert_eq!(rasters.sources(), [] as [String; 0]);
             assert_eq!(rasters.under(), 0);
         }
+    }
+
+    #[test]
+    fn an_opacity_isard_cannot_evaluate_is_1_and_its_operator_named() {
+        let relief = r#"{"type": "raster", "source": "shade", "paint": {"raster-opacity": ["distance", {}]}}"#;
+        let rasters = rasters(&[relief], &["shade"]);
+
+        assert_eq!(rasters.opacities(0.0), [1.0]);
+        assert_eq!(rasters.unsupported(), ["distance"]);
     }
 }

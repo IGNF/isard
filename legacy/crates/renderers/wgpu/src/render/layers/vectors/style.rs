@@ -1,7 +1,10 @@
 //! A vector basemap's style loaded for the page (`isard_layers::maplibre_style::load`, as the native application loads
-//! it): fetched through the browser's `Fetch`, its archived sources read by the page's archive readers
+//! it): fetched through the browser's `Fetch`, its archived sources read by the page's archive readers; and its raster
+//! layers (`isard_layers::maplibre_style::rasters`), which the page shows as raster layers of the map
 
+use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::load::{Archives, LoadedStyle, SourceTiles, StyleInput, load_style};
+use isard_layers::maplibre_style::rasters;
 use isard_system::web::Browser;
 use js_sys::{Array, Function, Promise, Reflect};
 use wasm_bindgen::prelude::*;
@@ -110,4 +113,55 @@ fn message(thrown: &JsValue) -> String {
         .map(|e| String::from(e.message()))
         .or_else(|| thrown.as_string())
         .unwrap_or_else(|| "the page's archive reader failed".to_owned())
+}
+
+/// The raster layers of a vector style (`isard_layers::maplibre_style::rasters`), read by the SDK's
+/// `cartography/vectortiles/companions.ts`: here, the engine being loaded where a style is
+#[wasm_bindgen]
+pub struct StyleRasters(rasters::StyleRasters);
+
+#[wasm_bindgen]
+impl StyleRasters {
+    /// Those of a style's `layers` (a JSON list) whose source is among `sources`
+    ///
+    /// # Errors
+    /// Layers that are not a JSON list
+    #[wasm_bindgen(constructor)]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "wasm-bindgen takes a list of texts by value"
+    )]
+    pub fn new(layers: &str, sources: Vec<String>) -> Result<StyleRasters, JsError> {
+        let layers = Json::parse(layers)
+            .map_err(|e| JsError::new(&format!("isard: a style's layers are not JSON (at byte {})", e.at)))?;
+        let layers = layers
+            .as_array()
+            .ok_or_else(|| JsError::new("isard: a style's layers are not a list"))?;
+
+        Ok(Self(rasters::StyleRasters::of(layers, &sources)))
+    }
+
+    /// The source of each
+    #[must_use]
+    pub fn sources(&self) -> Vec<String> {
+        self.0.sources()
+    }
+
+    /// The operators of their opacities isard does not know, which give no value
+    #[must_use]
+    pub fn unsupported(&self) -> Vec<String> {
+        self.0.unsupported().to_vec()
+    }
+
+    /// How many backgrounds of the vector layer are drawn under them
+    #[must_use]
+    pub fn under(&self) -> usize {
+        self.0.under()
+    }
+
+    /// The opacity of each at a zoom, 0 out of its zooms
+    #[must_use]
+    pub fn opacities(&self, zoom: f64) -> Vec<f64> {
+        self.0.opacities(zoom)
+    }
 }

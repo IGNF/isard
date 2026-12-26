@@ -2,8 +2,8 @@
 //! columns (`isard_data::features::formats::geoarrow`), from the buffers the SDK lists (`data/geoarrow.ts`), handed
 //! back as flat arrays; and a file's features (GeoJSON, KML, GPX, CSV, TopoJSON, Shapefile) read into the same
 //! columns (`readFile`, `readShapefile`), in the decoding worker. And what the page asks of a style (`style`): the
-//! MapLibre expressions of the features it lists itself, a vector style's raster layers. Embedded in the package and
-//! compiled with the first of these the page needs, the compiled module sent to the worker for the files.
+//! MapLibre expressions of the features it lists itself. Embedded in the package and compiled with the first of these
+//! the page needs, the compiled module sent to the worker for the files.
 
 mod style;
 
