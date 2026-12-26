@@ -1776,6 +1776,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Natively, the labels of a style without `glyphs` are drawn, with OpenFreeMap's glyphs, as on the page.
+
 - Natively, a view tilted toward the horizon shows the buildings of its distant tiles, as the page does: vector tiles
   of every level are streamed, a style layer's `minzoom` judged by the map's zoom alone.
 
