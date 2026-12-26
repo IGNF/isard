@@ -181,8 +181,8 @@ impl VectorLayer {
         }
     }
 
-    /// Loads the sprites of `style` on a thread (none for a style that could not be loaded, or without an icon), the `@2x` ones on a
-    /// `high_density` screen, then wakes the window's thread
+    /// Loads the sprites of `style` on a thread (none for a style that could not be loaded, or whose labels show no
+    /// icon), the `@2x` ones on a `high_density` screen, then wakes the window's thread
     fn load_style_sprites(&self, style: Option<&LoadedStyle>, high_density: bool) {
         let sprite = style
             .filter(|loaded| shows_icons(loaded))

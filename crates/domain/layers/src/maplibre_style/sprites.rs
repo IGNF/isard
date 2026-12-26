@@ -86,9 +86,9 @@ pub struct Sprite {
     pub sheet: Arc<Sheet>,
 }
 
-/// Loads a style's sprites (its `sprite` value) through `fetch`, all at once, each sheet decoded by the host's `decode`
-/// (PNG bytes to pixels): the `@2x` files on a `high_density` screen, the plain ones if a server has none. A sprite
-/// that fails is left out
+/// Loads a style's sprites (its `sprite` value) through `fetch`, all at once (one after the other natively, where a
+/// request blocks its thread), each sheet decoded by the host's `decode` (PNG bytes to pixels): the `@2x` files on a
+/// `high_density` screen, the plain ones if a server has none. A sprite that fails is left out
 pub async fn load_sprites<F: Fetch<Body: IntoBytes>>(
     fetch: &F,
     sprite: &Json,

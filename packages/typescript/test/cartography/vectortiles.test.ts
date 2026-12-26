@@ -1,15 +1,16 @@
 /** VectorTiles: its style resolved (TileJSON, raster sources), its layers and workers, its tiles drawn as geometry */
-import { afterAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { VectorLayer } from '../../src/cartography/vectors.api.ts';
 import { patternPlaces } from '../../src/cartography/vectortiles/companions.ts';
 import { VectorTiles } from '../../src/cartography/vectortiles.ts';
 import type { TaskPlace } from '../../src/decoding/task-pool.ts';
 import type { TaskAsked, TaskName, TaskResult, TileVectors } from '../../src/decoding/tasks.ts';
+import { forgetEngines } from '../../src/engine-loader.ts';
 import type { GeoMap } from '../../src/map.ts';
 import type { Style } from '../../src/style/style.ts';
 import type { Engine, TaskHost } from '../../src/wasm/isard_webgpu.js';
 import { setGlobals } from '../shared/fakes.ts';
-import '../shared/loaded-engine.ts';
+import { loadFakeEngine } from '../shared/loaded-engine.ts';
 import { inputTile, taskInput } from '../shared/vector-tile-task.ts';
 
 /** What the tests' pool was asked, as the messages of its one worker */
@@ -71,6 +72,11 @@ const restore = setGlobals({
   requestAnimationFrame: (callback: (now: number) => void) => setTimeout(() => callback(performance.now()), 0),
 });
 afterAll(restore);
+// The styles are loaded by the engine's module
+beforeAll(async () => {
+  await loadFakeEngine();
+});
+afterAll(forgetEngines);
 
 describe('vectors', () => {
   /** A prepared tile, packed (its content the engine's to read: opaque here) */

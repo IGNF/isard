@@ -1786,8 +1786,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The sprites of a style of which one failed to load, loaded again by a later layer of the same `VectorTiles`: its images
   are given to the map too. Its labels named them, but their icons stayed missing.
 
-- Natively, a style's sprites are loaded all at once, and as on the page: only for labels that show icons, the plain files
-  asked at once when a server has not the `@2x` ones.
+- Natively, a style's sprites are loaded as on the page: only for labels that show icons, the plain files asked at once,
+  without retries first, when a server has not the `@2x` ones.
 
 - Natively, the labels of a style without `glyphs` are drawn, with OpenFreeMap's glyphs, as on the page.
 
