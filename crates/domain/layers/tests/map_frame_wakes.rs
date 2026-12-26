@@ -5,12 +5,13 @@
 use isard_analysis::visibility::viewshed::Reach;
 use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::renderer::frame::{LayerFrame, SceneImages, frame};
-use isard_graphic_engine::renderer::ground::{Grid, Ground};
+use isard_graphic_engine::renderer::ground::{Grid, Ground, Look};
 use isard_layers::backdrop::Backdrop;
 use isard_layers::layered_map::LayeredMap;
 use isard_layers::layered_map::frame::{FrameNodes, HostReads, ViewFrame, ViewHost};
 use isard_layers::layered_map::view::MapView;
 use isard_layers::xyz::host::FetchFailure;
+use isard_layers::xyz::layer::{RasterLayer, RasterOptions, UNCLIPPED};
 use isard_layers::xyz::native::{Abort, Image, Native, TileLoader, Tiles};
 use isard_map::camera::View;
 use isard_map::camera::tiles::TileId;
@@ -359,6 +360,74 @@ fn a_loading_waiting_for_the_camera_to_rest_gets_the_frame_that_finds_it_still()
     assert!(
         host.frame_at(rests).is_empty(),
         "the camera still, nothing asked for any more"
+    );
+}
+
+/// White tiles, there at once, counted as they are asked for
+struct CountedTiles(Rc<Cell<usize>>);
+
+impl Tiles for CountedTiles {
+    fn image(&self, _: TileId, size: u32, _: &Abort) -> LocalFuture<Result<Image, FetchFailure>> {
+        self.0.set(self.0.get() + 1);
+
+        let image = Image::new(size, size, vec![255; (size * size * 4) as usize]).ok_or(FetchFailure::Missing);
+
+        Box::pin(std::future::ready(image))
+    }
+
+    fn heights(&self, _: TileId, _: &Abort) -> LocalFuture<Result<Vec<f32>, FetchFailure>> {
+        Box::pin(std::future::ready(Err(FetchFailure::Missing)))
+    }
+}
+
+#[test]
+fn a_raster_whose_answers_all_come_between_two_frames_asks_for_its_other_tiles() {
+    let mut host = TestHost::new();
+    let asked = Rc::new(Cell::new(0));
+    let options = RasterOptions {
+        url: String::new(),
+        min_z: 0,
+        max_z: 19,
+        ground: true,
+        relief: None,
+        body: isard_geodesy::body::Body::EARTH,
+        size: 256,
+        loader: Some(TileLoader(Rc::new(CountedTiles(asked.clone())))),
+        grid: None,
+        cog: None,
+        blank: Rc::from([]),
+    };
+    let look = Look {
+        opacity: 1.0,
+        saturation: 1.0,
+        clip: UNCLIPPED,
+    };
+    let raster = RasterLayer::<Native>::new(&host.backend.0, options, look, host.map_view.redraw.clone());
+    let map = &mut host.map_view.layered.map;
+
+    map.layers.add(Box::new(raster));
+    map.loading.raster_requests = 2;
+
+    // Drawn only when asked, every request answered between two frames
+    let mut frames = 0;
+
+    host.redrawn.set(true);
+    while host.redrawn.get() {
+        host.frame_at(STILL + f64::from(frames) * 16.0);
+        run_tasks();
+        frames += 1;
+        assert!(frames < 200, "frames asked for without end");
+    }
+
+    let loaded = asked.get();
+
+    assert!(loaded > 2, "{loaded} tiles asked for, no more than at once");
+    host.frame_at(STILL + f64::from(frames) * 16.0);
+    run_tasks();
+    assert_eq!(
+        asked.get(),
+        loaded,
+        "a frame nobody asked for finds no tile left to ask"
     );
 }
 

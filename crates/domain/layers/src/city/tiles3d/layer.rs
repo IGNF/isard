@@ -630,7 +630,7 @@ impl Tiles3dLayer {
     /// Whether tiles the view wants wait for their request as the camera moves (wanted for too short a while,
     /// `streaming::REQUEST_AFTER_MS`): still loading. At a still view every tile due is asked at once, the others in
     /// flight. Not past the budget (nothing is asked then), nor after a failure (asked again after a pause, the layer
-    /// does not hold the map back meanwhile)
+    /// does not hold the map back meanwhile, except while the camera moves: the frame that finds it still asks for it)
     fn waiting(&self) -> bool {
         let streaming = &self.streaming;
         let tree = streaming.tree();

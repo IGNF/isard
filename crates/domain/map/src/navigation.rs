@@ -663,7 +663,7 @@ impl Navigation {
     }
 
     /// When (ms) a frame finds the camera no longer `moving` if it does not change again: a millisecond past the limit,
-    /// as a browser's timer drops the fraction of its delay
+    /// so that no rounding of the clock finds it still moving
     #[must_use]
     pub const fn moving_until(&self) -> f64 {
         self.moved_at + MOVING_MS + 1.0
