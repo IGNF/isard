@@ -1656,6 +1656,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- A 3D Tiles layer whose root tileset is not at its URL (404, 410, 204) says so in the console and asks for it again
+  after a growing pause, as for any other failure; it stayed empty without a message. Gaussian splats of a tile that
+  the GPU cannot hold are said in the console too.
+
 - The camera a map starts with is no longer a move: the first frame counted as one, so the vector tiles' requests
   waited the camera still (`MOVING_MS`, 100 ms) at the map's start, and for ever under a clock that does not go on (the visual
   tests' frozen cases: `models` drew no ground under its vector basemap).
