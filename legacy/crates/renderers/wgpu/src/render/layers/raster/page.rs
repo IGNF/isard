@@ -1,6 +1,7 @@
 //! The browser as a raster source's host (`Browser`, an `isard_layers::xyz::host::RasterHost`): `fetch` with the page's rules (`setRequestHeaders`, `setAllowedOrigins`:
 //! `isard_system::web::rules`), images decoded by `createImageBitmap` off the main thread
-//! (`isard_system::web::images`), the page's loaders (functions returning promises).
+//! (`isard_system::web::images`), the page's loaders (functions returning promises). The clock, the timers and the
+//! console are `isard_system::web`'s.
 
 use isard_layers::xyz::archive::ArchivedTile;
 use isard_layers::xyz::blank::{is_blank, may_be_blank};
@@ -10,9 +11,10 @@ use isard_layers::xyz::host::{Aborts, DecodedImage, DrawsTiles, FetchFailure, Gi
 use isard_layers::xyz::nitf::NitfTile;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::kept::SIDE;
+use isard_system::platform;
 use isard_system::web::images::{Images, bitmap_options};
 use isard_system::web::rules::{self, allowed_url, fetch_priority};
-use isard_system::{DecodeSize, Decoded, ImageDecode, Priority};
+use isard_system::{Clock, DecodeSize, Decoded, ImageDecode, Priority};
 use std::cell::RefCell;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -222,6 +224,26 @@ impl RasterHost for Browser {
     type TileLoader = PageTiles;
     type SourceGrid = PageGrid;
     type Decoders = Option<JsValue>;
+
+    fn now() -> f64 {
+        platform::now()
+    }
+
+    async fn sleep(ms: f64) {
+        platform::sleep(ms).await;
+    }
+
+    fn spawn(task: impl Future<Output = ()> + 'static) {
+        platform::spawn(task);
+    }
+
+    fn warn(message: &str) {
+        platform::warn(message);
+    }
+
+    fn error(message: &str) {
+        platform::error(message);
+    }
 
     async fn fetch_encoded_image(
         request: &TileRequest<'_>,

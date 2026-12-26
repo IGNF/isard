@@ -1,7 +1,8 @@
 //! The native host of a raster source (`Native`, the `RasterHost` of isard's own platform code): the network the application gives (`set_network`: an
 //! `isard_system::native::local::LocalNetwork`, which answers later), the images decoded on isard's decoding threads
 //! (`isard_system::native::images`, given with the application's wake by `set_images`), the tiles it draws itself
-//! (`Tiles`), the files read in place through the network (archives, NITF, COG).
+//! (`Tiles`), the files read in place through the network (archives, NITF, COG). The tasks, the clock and
+//! the console are `isard_system`'s (`native::local`, `native::console`).
 
 use super::archive::{self, ArchivedTile};
 use super::blank::is_blank;
@@ -15,8 +16,9 @@ use isard_map::camera::tiles::TileId;
 use isard_map::ground::kept::SIDE;
 pub use isard_system::native::images::{Image, Images};
 pub use isard_system::native::local::Abort;
-use isard_system::native::local::{LocalFetch, LocalFuture, LocalNetwork};
-use isard_system::{Answer, DecodeSize, Decoded, ImageDecode};
+use isard_system::native::local::{Local, LocalFetch, LocalFuture, LocalNetwork};
+use isard_system::platform;
+use isard_system::{Answer, Clock, DecodeSize, Decoded, ImageDecode};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -249,6 +251,26 @@ impl RasterHost for Native {
     type TileLoader = TileLoader;
     type SourceGrid = GridSource<Self>;
     type Decoders = ();
+
+    fn now() -> f64 {
+        platform::now()
+    }
+
+    async fn sleep(ms: f64) {
+        platform::sleep(ms).await;
+    }
+
+    fn spawn(task: impl Future<Output = ()> + 'static) {
+        platform::spawn(task);
+    }
+
+    fn warn(message: &str) {
+        platform::warn(message);
+    }
+
+    fn error(message: &str) {
+        platform::error(message);
+    }
 
     async fn fetch_encoded_image(
         request: &TileRequest<'_, Abort>,

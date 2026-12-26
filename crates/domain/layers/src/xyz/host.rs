@@ -1,8 +1,8 @@
 //! What loading a raster's tiles asks of the application holding the map (`RasterHost`): the tiles a request brings
 //! (`fetch_encoded_image`, decoded by `isard_system`'s `ImageDecode` port through `decode_image` and
 //! `decode_pixels`; `fetch_bytes`), the tiles an application draws itself (`DrawsTiles`), a raster's grid as it gives
-//! it (`GivesGrid`), the images copied into textures (`DecodedImage`). The clock, the tasks on the frame's thread and
-//! the console are the platform's (`isard_system::platform`). A request's timeouts are here too (`give_up_after`, `with_timeouts`).
+//! it (`GivesGrid`), the images copied into textures (`DecodedImage`), its clock, its tasks on the frame's thread and
+//! its console. A request's timeouts are here too (`give_up_after`, `with_timeouts`).
 //!
 //! Each host implements `RasterHost` once: the browser in the page's engine, the native one in `super::native`. A
 //! raster is generic over it, so that calls go straight to the host: nothing dynamic on a frame's paths nor for a
@@ -10,7 +10,6 @@
 
 use super::grid::GridSource;
 use isard_map::camera::tiles::TileId;
-use isard_system::platform;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -112,6 +111,21 @@ pub trait RasterHost: Sized + 'static {
     fn cog_values(
         request: &TileRequest<'_, Self::Abort>,
     ) -> impl Future<Output = Result<(Vec<f32>, (u32, u32)), FetchFailure>>;
+
+    /// Milliseconds on a monotonic, sub-millisecond clock: for time budgets within a frame, the tiles' ages, the fades
+    fn now() -> f64;
+
+    /// Resolves after `ms` milliseconds (at once for a time that is not one)
+    fn sleep(ms: f64) -> impl Future<Output = ()>;
+
+    /// Runs a task to its end, on the frame's thread
+    fn spawn(task: impl Future<Output = ()> + 'static);
+
+    /// Says a warning in the application's console
+    fn warn(message: &str);
+
+    /// Says an error in the application's console (a file that cannot be read)
+    fn error(message: &str);
 }
 
 /// A decoded image of the host, copied into textures
@@ -210,8 +224,8 @@ pub fn give_up_after<H: RasterHost>(
 ) {
     let (abort, responded, done, timed_out) = (abort.clone(), responded.cloned(), done.clone(), timed_out.clone());
 
-    platform::spawn(async move {
-        platform::sleep(ms).await;
+    H::spawn(async move {
+        H::sleep(ms).await;
         if !done.get() && !responded.is_some_and(|r| r.get()) {
             timed_out.set(true);
             abort.abort();

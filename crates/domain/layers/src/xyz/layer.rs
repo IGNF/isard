@@ -41,7 +41,6 @@ use isard_map::ground::pyramid::TILE;
 use isard_map::map::layer::Layer;
 use isard_map::map::update::FrameLoading;
 use isard_rhi::memory::Gpu;
-use isard_system::platform;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
@@ -149,7 +148,7 @@ pub struct RasterLayer<H: RasterHost, A: AltitudeSource<H> = ImagesOnly> {
     uploaded: Vec<Pixels<H>>,
     /// Asks its host for a frame: a tile arrived, a deferred request due, tiles still fading in
     redraw: Rc<dyn Fn()>,
-    /// When a frame is asked for (ms, `isard_system::platform::now`'s clock), `f64::INFINITY` when none: a request due, a retry
+    /// When a frame is asked for (ms, `host::now`'s clock), `f64::INFINITY` when none: a request due, a retry
     wake: Rc<Cell<f64>>,
     /// The flight destination kept loaded (its generation, 0: none), and the tiles kept round a viewshed's observers
     destination: u64,
@@ -301,7 +300,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
         }
     }
 
-    /// Uploads queued tiles until `until` (`isard_system::platform::now`'s clock, the frame's budget; at least one), the rest waits for
+    /// Uploads queued tiles until `until` (`host::now`'s clock, the frame's budget; at least one), the rest waits for
     /// the next frames; those no request waits for any more (cancelled meanwhile) are let go. The tiles copied in are
     /// drawn in this frame
     fn upload_queued(&mut self, memory: &dyn Gpu, now: f64, until: f64) {
@@ -319,7 +318,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
 
         let mut uploaded = 0;
 
-        while uploaded == 0 || platform::now() < until {
+        while uploaded == 0 || H::now() < until {
             let Some((node, tile, mut pixels)) = self.queue.pop_front() else {
                 break;
             };
@@ -357,7 +356,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
                     // Every tile of every raster would fail alike: said once, the slot cleared rather than left blank
                     static REPORTED: std::sync::Once = std::sync::Once::new();
 
-                    REPORTED.call_once(|| platform::warn(&format!("isard: a raster tile not copied ({error})")));
+                    REPORTED.call_once(|| H::warn(&format!("isard: a raster tile not copied ({error})")));
                     self.tiles.masks_mut().push(Job::Clear(slot));
                     return;
                 }
@@ -373,8 +372,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
                     Err(error) => {
                         static REPORTED: std::sync::Once = std::sync::Once::new();
 
-                        REPORTED
-                            .call_once(|| platform::warn(&format!("isard: a reprojected tile not drawn ({error})")));
+                        REPORTED.call_once(|| H::warn(&format!("isard: a reprojected tile not drawn ({error})")));
                         self.tiles.masks_mut().push(Job::Clear(slot));
                         return;
                     }
@@ -435,7 +433,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
         self.requests.insert(node, (number, abort.clone()));
         give_up_after::<H>(ANSWER_TIMEOUT_MS, &abort, (Some(&responded), &done, &timed_out));
         give_up_after::<H>(BODY_TIMEOUT_MS, &abort, (None, &done, &timed_out));
-        platform::spawn(async move {
+        H::spawn(async move {
             // Transient errors (network, server) are retried; "no tile here" and "fewer requests" are final
             let mut pixels = Err(FetchFailure::Transient);
 
@@ -462,7 +460,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
 
                 match fetched {
                     Err(FetchFailure::Transient) if attempt + 1 < RETRY_PAUSES_MS.len() && !abort.aborted() => {
-                        platform::sleep(*pause).await;
+                        H::sleep(*pause).await;
                     }
                     answer => {
                         pixels = answer;
@@ -493,7 +491,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
         });
     }
 
-    /// Asks for a frame at `at` (ms, `isard_system::platform::now`'s clock), unless one is asked for sooner already
+    /// Asks for a frame at `at` (ms, `host::now`'s clock), unless one is asked for sooner already
     fn wake_at(&self, at: f64, now: f64) {
         if at >= self.wake.get() {
             return;
@@ -502,8 +500,8 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
         let (wake, redraw) = (self.wake.clone(), self.redraw.clone());
 
         wake.set(at);
-        platform::spawn(async move {
-            platform::sleep((at - now).max(0.0)).await;
+        H::spawn(async move {
+            H::sleep((at - now).max(0.0)).await;
             if wake.get().to_bits() == at.to_bits() {
                 wake.set(f64::INFINITY);
             }
@@ -607,7 +605,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
     /// Its counters now, for diagnostics
     #[must_use]
     pub fn stats(&self) -> RasterStats {
-        let counts = self.tiles.counts(platform::now());
+        let counts = self.tiles.counts(H::now());
 
         RasterStats {
             drawn: self.tiles.tiles().len(),
