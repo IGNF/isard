@@ -21,9 +21,9 @@ Rules for writing it:
 - Start from the public call the application makes (`map.vectorTiles({ style }).vectors()`), end at the draw.
 - Every step names a real function at a real line (`grep`, read): nothing from memory.
 - Keep it high level: 8 to 12 steps. A step that needs sub-steps to be understood is a sign of a module that mixes.
-- On code not yet ported, the column "Family · module" says where the step is today, as "Legacy · <crate>::<module>",
+- On code not yet ported, the column "Family · module" says where the step is today, as "TypeScript · <folder>/<file>",
   and, after an arrow, the family and module it belongs to in the target (`docs/contribute/target.md`), for example
-  "Legacy · isard-bindings-engine::cartography::vectors → Engine · graphic-engine::renderer". The gap is the finding.
+  "TypeScript · cartography/vectors.ts → Domain · layers::vector_tiles". The gap is the finding.
 
 ## The reference shape: every tiled source goes through the same stages
 

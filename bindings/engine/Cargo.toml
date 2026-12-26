@@ -30,12 +30,12 @@ isard-data = { path = "../../crates/technique/data" }
 # The `Tasks` port the vector tiles are prepared through (the page's workers, the native application's threads)
 isard-system = { path = "../../crates/systems/system" }
 glam = { workspace = true, features = ["bytemuck"] }
-# A projector's camera and a drone video's packets, given by the page as JSON (`engine::imagery`)
+# A projector's camera and a drone video's packets, given by the page as JSON (`imagery`)
 serde_json.workspace = true
 wasm-bindgen.workspace = true
 wgpu = { version = "=30.0.2", default-features = false, features = ["wgsl"] }
 
-# The browser: its host (`host::web`), and the layers whose tiles the page's decoding workers load (3D Tiles, models,
+# The browser: its host (`cartography::page`), and the layers whose tiles the page's decoding workers load (3D Tiles, models,
 # point clouds)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # The page's request rules (`setRequestHeaders`, `setAllowedOrigins`)
@@ -44,7 +44,7 @@ js-sys.workspace = true
 # The browser's WebGPU
 wgpu = { version = "=30.0.2", default-features = false, features = ["webgpu", "wgsl"] }
 wasm-bindgen-futures = "0.4"
-# The grid of a raster's file opened by the page, a future the tiles that wait share (`raster::page`)
+# The grid of a raster's file opened by the page, a future the tiles that wait share (`cartography::page`)
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 web-sys = { version = "0.3.106", features = [
   "AbortController",
@@ -68,7 +68,7 @@ web-sys = { version = "0.3.106", features = [
   "console",
 ] }
 
-# Natively: Vulkan, Metal or DirectX 12 (`host::native`)
+# Natively: Vulkan, Metal or DirectX 12 (`engine::native`)
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }
 # The tiles decoded here, as the page's workers decode them in a browser: Draco, SPZ, instanced, composite, SOG; the

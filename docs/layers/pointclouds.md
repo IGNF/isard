@@ -62,7 +62,7 @@ once; the Géoplateforme, which allows 10 requests a second, is asked 8 times a 
 Natively (the Rust engine, `isard-bindings-engine` without a browser: the [native application](https://github.com/IGNF/isard/tree/main/apps/native)),
 a cloud is read the same way, COPC, EPT and Potree (2.0, 1.x) alike: its head, its hierarchy pages and its nodes by
 range requests through the application's
-network (`host::native::Network`, which answers a range with `206` and gives a `429`'s `Retry-After`), its nodes
+network (`isard_system::native::Network`, which answers a range with `206` and gives a `429`'s `Retry-After`), its nodes
 decoded off the frame's thread by decoding threads standing for the workers, with the workers' code
 (`isard_layers::lidar::points`). Its CRS is read from the file as in a browser, the one built in
 (`add_point_cloud(urls, (resolve, crs))`: `resolve` the application's own when it is not built in, its inverse and

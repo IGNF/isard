@@ -19,7 +19,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
 const root = join(import.meta.dir, '../..');
-/** The folders gathering crates: the target's and the former base's */
+/** The folder gathering the crates */
 const crateRoots = [join(root, 'crates')];
 /** The folders of entry points, a crate in some of their folders: the applications and the WebAssembly modules */
 const entryPoints = [join(root, 'apps'), join(root, 'bindings')];

@@ -7,7 +7,7 @@
 pub enum Target {
     /// A canvas or a window, presented after each frame
     Surface(wgpu::Surface<'static>),
-    /// A texture of the engine's own (headless), its pixels read back (`host::native::Headless`)
+    /// A texture of the engine's own (headless), its pixels read back (`Device::read_target`)
     Texture(wgpu::Texture),
 }
 

@@ -22,9 +22,9 @@ world (network, files, clock, threads, GPU, browser), behind ports.
 
 | Decision | What it means |
 |---|---|
-| **Same repository, two places** | The target's crates are in `crates/`. The former base moved to `legacy/crates/` (`core`, `engine`, `scene`, `renderers/*`, `tiles3d`, `lidar`, `weather`, `tools`). `isard-geodesy` stays in `crates/` (`crates/domain/geodesy`), unchanged in the target. |
+| **Same repository, two places** | The target's crates are in `crates/`. The former base moved to `legacy/crates/`, deleted on 26 December 2026 (`core`, `engine`, `scene`, `renderers/*`, `tiles3d`, `lidar`, `weather`, `tools`). `isard-geodesy` stays in `crates/` (`crates/domain/geodesy`), unchanged in the target. |
 | **One folder per level** | `crates/domain/`, `crates/technique/`, `crates/systems/`: a crate's level is its folder, chosen when it is created (skill `place-the-code`). A level depends only on its own and on those below it, domain → technique → systems, checked by path in `scripts/lint/dependency-rule.ts`; a crate of `crates/` outside these folders fails the lint (decided 27 November 2026). |
-| **The new never imports the legacy** | No crate of `crates/` depends on a crate of `legacy/`, not even for its tests (`scripts/lint/dependency-rule.ts`). The legacy may call the new, so that a ported notion replaces its old version at once. The entry points (`apps/`, `packages/`) may use both during the transition. |
+| **The new never imports the legacy** | While `legacy/` lived, no crate of `crates/` depended on one of its crates, not even for its tests; the legacy called the new, so that a ported notion replaced its old version at once. What `scripts/lint/dependency-rule.ts` still keeps: no crate of `crates/` depends on `bindings/` or `apps/`, tests included, and no other binding on the page's engine. |
 | **Vertical slices** | A notion is ported end to end (data, computation, boundary, drawing), measured against the old version, and its legacy part is deleted in the same pull request. Never a file at a time, never ten notions half ported. |
 | **Legacy frozen** | `legacy/` takes fixes only, no new notion. It is deleted once nothing uses it: done on 26 December 2026, its last crate, the page's engine, now the binding `bindings/engine`. |
 | **One `SpatialTree`** | COPC, EPT, Potree, 3D Tiles, vector tiles, terrain and rasters are all quadtrees or octrees. Each layer instantiates a common `SpatialTree` instead of having a crate and a traversal per format (below). |
@@ -617,11 +617,12 @@ through js-sys): three times slower.
 
 ## The transition rule
 
-**Decided (26 November 2026).** While `legacy/` and `crates/` live side by side, a change goes to one place:
+**Decided (26 November 2026), `legacy/` deleted since (26 December 2026).** While part of the code is still in the
+TypeScript package, a change goes to one place:
 
-- **A fix** goes to the legacy code (or the TypeScript package) where the bug is.
-- **A new feature** goes to the target when its crate and module exist in `crates/`. Otherwise it goes to the legacy
-  code or the TypeScript package, as the rules of [the domain page](./domain) say, and its pull request says in one
+- **A fix** goes where the bug is.
+- **A new feature** goes to the target when its crate and module exist in `crates/`. Otherwise it goes to the
+  TypeScript package, as the rules of [the domain page](./domain) say, and its pull request says in one
   line which vertical slice will port it (for example: "a new raster format: ported with the `isard-layers::xyz`
   slice").
 

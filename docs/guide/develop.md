@@ -142,10 +142,10 @@ A layer crosses four parts, the same way each time; `addCircles` as an example:
    (`packages/typescript/src/data/features.ts`), the handle the page keeps: it reads the GeoJSON, turns the options into
    the engine's numbers (`circleStyle`), and calls the engine.
 2. **The bindings**: the engine's methods are Rust functions exported by `#[wasm_bindgen]`, under their JavaScript name
-   (`#[wasm_bindgen(js_name = addCircles)]` in `bindings/engine/src/cartography/features/circles.rs`); the build makes
+   (`#[wasm_bindgen(js_name = addCircles)]` in `bindings/engine/src/data/features/circles.rs`); the build makes
    their TypeScript types (`packages/typescript/src/wasm/isard_webgpu.d.ts`).
 3. **The engine**: the layer itself, its state and draw list without a GPU (`CircleLayer` in
-   `crates/domain/layers/src/feature_layers/circles.rs`, re-exported by `cartography/features/circles.rs`), drawn each frame among the
+   `crates/domain/layers/src/feature_layers/circles.rs`, re-exported by `data/features/circles.rs`), drawn each frame among the
    others (`engine/frame.rs`) by wgpu or Metal, its WGSL in the graphic engine, one source for every renderer (`crates/technique/graphic-engine/src/shaders/layers/features/circles.wgsl`). What does not need the GPU (geometry,
    tile selection, label placement) lives in `crates/domain/layers`, the domain computations (projections, the geoid, the
    convergence) in `crates/domain/geodesy`, tested natively (`cargo test`).
