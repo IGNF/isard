@@ -37,8 +37,8 @@ pub fn civil(millis: f64) -> (i64, u32, u32, f64) {
     (year, month as u32, day as u32, of_day)
 }
 
-/// A CF time's units (`hours since 2026-10-22 00:00:00`, `days since 1970-01-01T00:00Z`…): milliseconds a unit and
-/// the epoch (milliseconds since 1970); None if they are not a time's
+/// A CF time's units (`hours since 2026-10-22 00:00:00`, `days since 1970-01-01T00:00Z`, `days since 19700101`…):
+/// milliseconds a unit and the epoch (milliseconds since 1970); None if they are not a time's
 #[must_use]
 pub fn units(text: &str) -> Option<(f64, f64)> {
     let (unit, since) = text.trim().split_once(" since ")?;
@@ -49,48 +49,64 @@ pub fn units(text: &str) -> Option<(f64, f64)> {
         "days" | "day" | "d" => 86_400_000.0,
         _ => return None,
     };
-    Some((scale, date(since)?))
+    let since = since.trim();
+    let epoch = match since.split_at_checked(8) {
+        // `19700101`, as UDUNITS reads it
+        Some((digits, time)) if all_digits(digits) => {
+            date(&format!("{}-{}-{}{time}", &digits[..4], &digits[4..6], &digits[6..]))
+        }
+        _ => date(since),
+    };
+
+    Some((scale, epoch?))
 }
 
-/// A date in text, milliseconds since 1970: `2026-10-22`, `2026-10`, `2026`, a time of day after it (`T12:00`,
-/// ` 12:00:00`) and its zone (`Z`, `UTC`, `+02:00`; UTC without one); None if it is not one. A CF time's epoch, a
-/// feature's date (`of_property`)
-#[must_use]
-pub fn date(text: &str) -> Option<f64> {
-    // The date and the time of day apart (`1970-01-01T00:00`), the T of a zone's name (UTC) left
-    let since = text.trim();
-    let since = match since
-        .find('T')
-        .filter(|&i| since[..i].ends_with(|c: char| c.is_ascii_digit()))
-    {
-        Some(i) => format!("{} {}", &since[..i], &since[i + 1..]),
-        None => since.to_string(),
+/// A date in text, its year first, milliseconds since 1970: `2026-10-22`, `2026/10/22`, `2026-10`, `2026`, a time of day
+/// after it (`T12:00`, ` 12:00:00`) and its zone (`Z`, `UTC`, `GMT`, `+02:00`, `+0200`; UTC without one); None for any
+/// other text, never a date guessed. A year has four digits at most, or a sign and the six of ISO 8601
+/// (`+012026-10-22`, `-000044-03-15`)
+fn date(text: &str) -> Option<f64> {
+    let text = without_utc(text.trim());
+    let (day, time) = match text.split_once(|c: char| c.is_whitespace() || c == 'T' || c == 't') {
+        Some((day, time)) => (day, Some(time)),
+        None => (text, None),
     };
-    let mut parts = since.split_whitespace();
-    let date = parts.next()?;
-    let mut fields = date.split('-');
-    let year: i64 = fields.next()?.parse().ok()?;
-    let month: u32 = fields.next().map_or(Some(1), |m| m.parse().ok())?;
-    let day: u32 = fields.next().map_or(Some(1), |d| d.parse().ok())?;
-    // The time of day, its zone (Z, UTC or ±hh:mm) after it or stuck to it
-    let rest: String = parts.collect::<Vec<_>>().join(" ");
-    let (clock, zone) = split_zone(&rest);
-    let seconds = clock
-        .split(':')
-        .zip([3600.0, 60.0, 1.0])
-        .map(|(v, s)| v.trim().parse::<f64>().map(|v| v * s))
-        .sum::<Result<f64, _>>()
-        .ok()?;
+    let (sign, unsigned) = match day.strip_prefix(['+', '-']) {
+        Some(unsigned) => (if day.starts_with('-') { -1 } else { 1 }, unsigned),
+        None => (1, day),
+    };
+    // The same separator all along: the other one stays in a field, then no number
+    let mut fields = unsigned.split(if unsigned.contains('/') { '/' } else { '-' });
+    let (year, month, day_of_month) = (fields.next()?, fields.next(), fields.next());
+    let signed = unsigned.len() < day.len();
 
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+    if !all_digits(year)
+        || !(year.len() <= 4 || signed && year.len() == 6)
+        || fields.next().is_some()
+        || (time.is_some() && month.is_none())
+    {
         return None;
     }
 
-    Some(millis(year, month, day, seconds - zone))
+    let year = sign * year.parse::<i64>().ok()?;
+    let month = month.map_or(Some(1), two_digits)?;
+    let day_of_month = day_of_month.map_or(Some(1), two_digits)?;
+
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day_of_month) {
+        return None;
+    }
+
+    Some(millis(
+        year,
+        month,
+        day_of_month,
+        time.map_or(Some(0.0), seconds_in_utc)?,
+    ))
 }
 
 /// A date read from a feature's property, milliseconds since 1970: a year (up to 9999) or milliseconds for a number,
-/// a year or a date (`date`) for a text; None for anything else (the feature then stands from always, or for ever)
+/// a year or a date with its year in four digits or signed (`date`) for a text; None for anything else (the feature then
+/// stands from always, or for ever)
 #[must_use]
 pub fn of_property(number: Option<f64>, text: Option<&str>) -> Option<f64> {
     let year = |y: f64| millis(y as i64, 1, 1, 0.0);
@@ -101,34 +117,79 @@ pub fn of_property(number: Option<f64>, text: Option<&str>) -> Option<f64> {
 
     let text = text?.trim();
 
-    match text.parse::<f64>() {
-        Ok(n) if n.fract() == 0.0 && n.abs() <= 9999.0 => Some(year(n)),
-        _ => date(text),
+    if let Ok(n) = text.parse::<f64>()
+        && n.fract() == 0.0
+        && n.abs() <= 9999.0
+    {
+        return Some(year(n));
     }
+
+    // Fewer than four digits before a month may be a day or a month (`07/03/20`)
+    let digits = text.trim_start_matches(['+', '-']);
+
+    digits.get(..4).filter(|year| all_digits(year)).and_then(|_| date(text))
 }
 
-/// A time of day and its zone's offset (seconds east of UTC): `12:00:00Z`, `12:00 +02:00`, `00:00:00 UTC`
-fn split_zone(text: &str) -> (&str, f64) {
-    let text = text.trim();
-    let text = text
-        .strip_suffix("UTC")
-        .or_else(|| text.strip_suffix('Z'))
+/// `text` without the name of UTC at its end (`Z`, `UTC`, `GMT`, in either case)
+fn without_utc(text: &str) -> &str {
+    ["UTC", "GMT", "Z"]
+        .iter()
+        .find_map(|name| {
+            let (before, end) = text.split_at_checked(text.len().checked_sub(name.len())?)?;
+
+            end.eq_ignore_ascii_case(name).then(|| before.trim_end())
+        })
         .unwrap_or(text)
-        .trim();
-    // A sign after the clock's first character (the clock's own digits have none)
-    let sign = text.char_indices().skip(1).find(|&(_, c)| c == '+' || c == '-');
+}
 
-    match sign {
-        Some((i, c)) => {
-            let (clock, zone) = (&text[..i], &text[i + 1..]);
-            let mut hm = zone.split(':').map(|v| v.trim().parse::<f64>().unwrap_or(0.0));
-            let offset = hm.next().unwrap_or(0.0) * 3600.0 + hm.next().unwrap_or(0.0) * 60.0;
+/// The seconds into the day in UTC of a time of day and its zone's offset (`12:00:00`, `12:00 +02:00`, `06-0330`), negative
+/// or past the day's end where UTC's day is another; None if it is not one
+fn seconds_in_utc(text: &str) -> Option<f64> {
+    let (clock, zone) = text.split_at(text.find(['+', '-']).unwrap_or(text.len()));
+    let mut fields = clock.trim().split(':');
+    let hours = two_digits(fields.next()?)?;
+    let minutes = fields.next().map_or(Some(0), two_digits)?;
+    let seconds = fields.next().map_or(Some(0.0), decimal)?;
+    let of_day = f64::from(hours * 3600 + minutes * 60) + seconds;
 
-            (clock.trim(), if c == '-' { -offset } else { offset })
-        }
-        None if text.is_empty() => ("0", 0.0),
-        None => (text, 0.0),
+    if fields.next().is_some() || minutes >= 60 || seconds >= 60.0 || of_day > 86_400.0 {
+        return None;
     }
+
+    Some(of_day - zone_offset(zone)?)
+}
+
+/// A zone's offset, seconds east of UTC: `+02:00`, `-0330`, `+2`, 0 for none
+fn zone_offset(zone: &str) -> Option<f64> {
+    let Some(offset) = zone.strip_prefix(['+', '-']).map(str::trim) else {
+        return Some(0.0);
+    };
+    let (hours, minutes) = match offset.split_once(':') {
+        Some(fields) => fields,
+        // `0200`: its hours and minutes stuck together
+        None if offset.len() == 4 => offset.split_at_checked(2)?,
+        None => (offset, "0"),
+    };
+    let (hours, minutes) = (two_digits(hours)?, two_digits(minutes)?);
+    let seconds = f64::from(hours * 3600 + minutes * 60);
+
+    (hours < 24 && minutes < 60).then_some(if zone.starts_with('-') { -seconds } else { seconds })
+}
+
+fn all_digits(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// A number of one or two digits (a month, a day, an hour, a minute)
+fn two_digits(text: &str) -> Option<u32> {
+    (text.len() <= 2 && all_digits(text)).then(|| text.parse().ok())?
+}
+
+/// Seconds and their decimals (`30`, `30.125`)
+fn decimal(text: &str) -> Option<f64> {
+    text.bytes()
+        .all(|byte| byte.is_ascii_digit() || byte == b'.')
+        .then(|| text.parse().ok())?
 }
 
 #[cfg(test)]

@@ -320,25 +320,6 @@ impl Engine {
             (self.map_view.redraw)();
         }
     }
-
-    /// The map's time (ms since 1970): the instances of every model layer placed where their paths are then, a clip
-    /// following the clock moved there; kept for the model layers added after. One call a change of the time for all
-    /// of them
-    #[wasm_bindgen(js_name = setMapTime)]
-    pub fn set_map_time(&mut self, time: f64) {
-        let mut moved = false;
-
-        self.map_view.layered.map.time = time;
-        self.flows_at_map_time(time);
-        for (_, slot) in self.map_view.layered.map.layers.iter_mut() {
-            if let Some(models) = slot.as_any_mut().and_then(|layer| layer.downcast_mut::<HeldModels>()) {
-                moved |= models.models.place_at(time);
-            }
-        }
-        if moved {
-            (self.map_view.redraw)();
-        }
-    }
 }
 
 #[cfg(target_arch = "wasm32")]

@@ -1,33 +1,20 @@
 /**
  * The 3D Tiles layer's base, under its class generated from the Rust declaration (`city/tiles3d.api.ts`): its error
- * scaled by the map's quality, its features' colors at the map's time; and the converters of its settings and of the
- * engine's answers.
+ * scaled by the map's quality, its features' colors; and the converters of its settings and of the engine's answers.
  */
 
 import type { Feature } from '../data/features.ts';
 import { Layer } from '../layers/layers.ts';
 import { rgb } from '../settings.ts';
 import type { Tiles3dStyle } from '../types.api.ts';
-import type { FeatureColor, FeatureTime, FitBox, LayerHost } from '../types.ts';
+import type { FeatureColor, FitBox, LayerHost } from '../types.ts';
 import { parseColor } from '../util/color.ts';
-import { spansOf, standsAt } from '../util/feature-time.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import type { SplatsOptions, Tiles3dOptions } from './tiles3d.api.ts';
 
-/** The color of a feature hidden, not standing at the map's time (its alpha 1/255, as the engine reads it) */
-const HIDDEN = [0, 0, 0, 1];
-
-/**
- * The engine's colors of a tile's features from a `featureColor` and a `time`: RGBA bytes for each (alpha 0: the
- * layer's color; alpha 1: hidden, not standing at `now()`), the CSS colors parsed once each. The dates its features
- * start or end at are told to `dates`
- */
-const featureColors = (
-  color: FeatureColor | undefined,
-  time: FeatureTime | undefined,
-  now: () => number,
-  dates: (spans: Float64Array) => void,
-) => {
+/** The engine's colors of a tile's features from a `featureColor`: RGBA bytes for each (alpha 0: the layer's color),
+ * the CSS colors parsed once each */
+const featureColors = (color: FeatureColor) => {
   const parsed = new Map<string, number[]>();
   const bytesOf = (css: string) => {
     const known = parsed.get(css);
@@ -44,33 +31,21 @@ const featureColors = (
 
   return (properties: Record<string, unknown>[] | undefined, count: number): Uint8Array => {
     const rgba = new Uint8Array(count * 4);
-    const all = Array.from({ length: count }, (_, i) => properties?.[i] ?? {});
 
-    if (color)
-      all.forEach((p, i) => {
-        const css = color(p, i);
+    for (let i = 0; i < count; i += 1) {
+      const css = color(properties?.[i] ?? {}, i);
 
-        if (css) rgba.set(bytesOf(css), i * 4);
-      });
-    if (time) {
-      const spans = spansOf(all, time);
-      const at = now();
-
-      dates(spans);
-      all.forEach((_, i) => {
-        if (!standsAt(spans, i, at)) rgba.set(HIDDEN, i * 4);
-      });
+      if (css) rgba.set(bytesOf(css), i * 4);
     }
 
     return rgba;
   };
 };
 
-/** What the features' colors were last made from, in which engine */
+/** The function the features' colors were last asked of, in which engine */
 interface Colored {
   engine: Engine;
   featureColor: FeatureColor | undefined;
-  time: FeatureTime | undefined;
 }
 
 /** For `map.addSplats`: the layer's URL is a file of splats placed so, not a tileset */
@@ -87,9 +62,6 @@ export const splatsOptions = (options: SplatsOptions): Tiles3dOptions & PlacedSp
 
 /** The 3D Tiles layer's base: what its generated class sends with what the layer knows besides its settings */
 export abstract class Tiles3dLayerBase extends Layer {
-  /** The dates the features seen so far start or end at (`style.time`), and the time the colors were made at */
-  #dates = new Set<number>();
-  #coloredAt = Number.NaN;
   #colored: Colored | undefined;
 
   /** @internal */
@@ -98,7 +70,6 @@ export abstract class Tiles3dLayerBase extends Layer {
     private readonly options: Tiles3dOptions & PlacedSplats,
   ) {
     super(map);
-    this.whenRemoved.push(map.clock.watch((now) => this.timeChanged(now)));
   }
 
   abstract getStyle(): Tiles3dStyle;
@@ -127,51 +98,22 @@ export abstract class Tiles3dLayerBase extends Layer {
   }
 
   /** @internal Its style sent to layer `id` of `engine`: its error coarser far away at a lower quality; its features
-   * colored again only when their function or time changed, or in a new engine */
+   * colored again only when their function changed, or in a new engine */
   protected sendStyle(engine: Engine, id: number, style: Tiles3dStyle): void {
     const { maxScreenSpaceError, opacity, pointSize, color, featureColor, time } = style;
     const error = maxScreenSpaceError * this.map.quality.errorScale;
     const colored = this.#colored;
 
     engine.setTiles3dStyle(id, error, opacity, pointSize, new Float32Array(color ? rgb(color) : []));
-    if (colored?.engine === engine && colored.featureColor === featureColor && colored.time === time) return;
-    this.sendFeatureColors(engine, id);
+    engine.setTiles3dTime(id, time?.start, time?.end);
+    if (colored?.engine === engine && colored.featureColor === featureColor) return;
+    this.#colored = { engine, featureColor };
+    engine.setTiles3dFeatureColors(id, featureColor ? featureColors(featureColor) : null);
   }
 
   /** @internal */
   override qualityChanged(): void {
     if (this.id >= 0) this.sendStyle(this.map.engine, this.id, this.getStyle());
-  }
-
-  /** The map's time changed: the tiles' colors made again when it crossed a date of their features */
-  private timeChanged(now: number): void {
-    if (this.id < 0 || !this.getStyle().time) return;
-
-    const [lo, hi] = [Math.min(this.#coloredAt, now), Math.max(this.#coloredAt, now)];
-    // A feature starts at a date between the two times (included at the later), or ends there
-    const crossed = Number.isNaN(this.#coloredAt) || [...this.#dates].some((d) => lo < d && d <= hi);
-
-    if (!crossed) return;
-    this.sendFeatureColors(this.map.engine, this.id);
-    this.map.requestRender();
-  }
-
-  /** Each feature's color sent, from `featureColor` and `time` at the map's time: every tile asks for its colors */
-  private sendFeatureColors(engine: Engine, id: number): void {
-    const { featureColor, time } = this.getStyle();
-    const now = this.map.clock.time;
-    const remember = (spans: Float64Array) => {
-      spans.forEach((d) => {
-        if (Number.isFinite(d)) this.#dates.add(d);
-      });
-    };
-
-    this.#coloredAt = now;
-    this.#colored = { engine, featureColor, time };
-    engine.setTiles3dFeatureColors(
-      id,
-      featureColor || time ? featureColors(featureColor, time, () => now, remember) : null,
-    );
   }
 }
 

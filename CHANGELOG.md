@@ -1179,6 +1179,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   basemap, the sprites loaded. The page only runs the application's functions (`layers`, `streets`) and decodes the
   sprites' sheets. `loadVectorStyle` gives the engine's style (`LoadedVectorStyle`), which `Engine.addSprites` takes in
   place of `addSprite`; `new VectorTiles` no longer takes the function that loaded its style, meant for the SDK's tests.
+- 3D Tiles' features shown by their dates (`Tiles3dOptions.time`) are chosen by the engine, from the properties its tiles
+  hold: without a `featureColor`, no JavaScript runs for a tile any more, and only the tiles whose features come or go at
+  the map's time are colored again. Their dates are read as those of the other layers (`isard_map::time::dates`), no
+  longer by `Date.parse`: a text that is not a date with its year first in four digits (`March 7, 2020`, `07/03/2020`,
+  `07/03/20`, `c. 1900`), a date with dots (`2020.03.07`) or a time on twelve hours (`2020-03-07 10:20 PM`) is no date, a
+  time without a zone is in UTC, a year before 100 is that year.
 
 ### Added
 
@@ -1988,6 +1994,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   sprites still missing are said.
 - A `layers` or `streets` function of `tiles.vectors()` that throws is reported in the console, and the layer asks for
   no tile. It was silent, and with `streets` the layer's tiles were still asked for.
+- A feature's date (`time`) in text is read with slashes (`2020/03/07`), a signed year (`-000044-03-15`) and a zone
+  without a colon (`+0200`, read as 200 hours before), `GMT` or `z`; digits past four without a separator (`20200307`,
+  `-631152000000`: milliseconds in text) are no year any more, which hid the feature until then, nor two dates (an
+  interval, `1900-05-10/1950-05-10`) their first one.
+- 3D Tiles whose `featureColor` throws, or answers for too few features, show again the features their dates hid once
+  `time` is removed; and many tiles crossing a date at every frame are each colored again in turn, not the first ones
+  only.
+- `setTime` ignores an invalid `Date` and a number that is not finite, as the clock's range and steps do: the map's time
+  became `NaN`, for every layer that follows it. A map created with one starts at the present time.
+- The times of a NetCDF file in units since a date of digits alone (`days since 19700101`) are read, as UDUNITS reads
+  them: they were in the year 19,700,101.
 
 ### Removed
 

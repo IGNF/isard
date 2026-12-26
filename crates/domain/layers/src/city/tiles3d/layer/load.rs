@@ -277,7 +277,7 @@ impl Tiles3dLayer {
 const REFUSED: &str = "outside the allowed origins (`setAllowedOrigins`)";
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::city::tiles3d::layer::{Tiles3dHost, Tiles3dOptions};
     use isard_map::camera::Camera;
@@ -309,8 +309,8 @@ mod tests {
 
     /// An application with a clock set by hand and the errors its console was told
     #[derive(Default)]
-    struct Console {
-        now: Cell<f64>,
+    pub(in crate::city::tiles3d::layer) struct Console {
+        pub(in crate::city::tiles3d::layer) now: Cell<f64>,
         errors: RefCell<Vec<String>>,
     }
 

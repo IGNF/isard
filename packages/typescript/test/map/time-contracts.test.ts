@@ -1,11 +1,9 @@
-/** The map's time against its references (tests/fixtures/sun.json, dates.json, written by
- * scripts/test/time-fixture.ts): the same cases isard-map's tests read in Rust (clock.json, the clock recorded when it
- * ran in TypeScript, is replayed there only: the page's clock is now the map module's) */
+/** The sun against its reference (tests/fixtures/sun.json, written by scripts/test/time-fixture.ts): the same cases
+ * isard-map's tests read in Rust (dates.json and clock.json are read there only: the dates and the clock are Rust's) */
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sunPosition } from '../../src/map/module.api.ts';
-import { dateOf } from '../../src/util/feature-time.ts';
 
 const fixture = (name: string) =>
   JSON.parse(readFileSync(join(import.meta.dir, '../../../../tests/fixtures', name), 'utf8'));
@@ -34,19 +32,5 @@ describe('the sun against NREL’s Solar Position Algorithm', () => {
       .filter((p: { degrees: number }) => p.degrees > tolerances.degrees);
 
     expect(off).toEqual([]);
-  });
-});
-
-describe('the dates of a feature’s properties against Date.parse', () => {
-  const { dates } = fixture('dates.json');
-  /** A date and time without a zone: `Date.parse` reads it in the zone of the machine, the fixture in UTC */
-  const local = (value: unknown) => typeof value === 'string' && /T\d\d:\d\d(:\d\d(\.\d+)?)?$/.test(value);
-
-  test('each value read as the JavaScript engine reads it', () => {
-    dates
-      .filter((d: { value: unknown }) => new Date(0).getTimezoneOffset() === 0 || !local(d.value))
-      .forEach((d: { value: string | number; millis: number | null }) => {
-        expect([d.value, dateOf(d.value) ?? null]).toEqual([d.value, d.millis]);
-      });
   });
 });

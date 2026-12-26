@@ -167,6 +167,11 @@ impl Tile {
         true
     }
 
+    /// Its features in the layer's color again, their table let go
+    pub fn clear_feature_colors(&mut self) {
+        self.colors = None;
+    }
+
     /// The version of the layer's colors its features hold (0: none)
     #[must_use]
     pub fn colors_version(&self) -> u32 {

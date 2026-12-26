@@ -113,7 +113,7 @@ impl Tiles3dLayer {
             opacity: self.opacity,
             facades: self.facades,
             point_size: self.point_size,
-            colored: self.feature_colors.is_some(),
+            colored: self.feature_colors.is_some() || self.feature_time.is_some(),
             drape: drape.map(|(source, style)| DrapeLook {
                 strength: style.strength(source, self.opacity),
                 all_faces: style.all_faces,
