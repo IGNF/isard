@@ -90,6 +90,25 @@ describe('volume layers', () => {
     expect(Array.from(engine.last('volumesAt')?.[3] as Uint8Array)).toEqual([0, 1]);
   });
 
+  test('an expression without a value for one volume: that one not drawn, the others at their heights', async () => {
+    const { map, engine } = await create();
+
+    const data: Feature<{ name: string; levels?: number }>[] = [
+      AREA,
+      { ...ZONE, properties: { ...ZONE.properties, levels: 2 } },
+    ];
+
+    map.addVolumes({
+      data,
+      floor: 0,
+      ceiling: ['*', ['get', 'levels'], 100],
+    });
+
+    const heights = Array.from(engine.last('setVolumeHeights')?.[1] as Float32Array);
+
+    expect([heights[1], heights[5]]).toEqual([Number.NaN, 200]);
+  });
+
   test('a filter function is asked again at each point tested: what it reads may have changed', async () => {
     const { map, engine } = await create();
     let shown = 'CTR';

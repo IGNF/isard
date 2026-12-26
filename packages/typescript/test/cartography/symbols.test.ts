@@ -247,6 +247,15 @@ describe('labels asked of the engine', () => {
     expect(Object.keys(asked[0]?.images ?? {})).toEqual(['pin']);
   });
 
+  test('an expression without a value for one label: null, for the default of the engine', async () => {
+    const ranked = { ...point('b', 2), properties: { text: 'b', rank: 3 } };
+    const { symbols, asked, labelled } = await layer({ text: ['get', 'text'], size: ['*', ['get', 'rank'], 10] });
+
+    await after(labelled(), () => symbols.setData([point('a', 1), ranked]));
+
+    expect(asked[0]?.features.map((l) => l.size)).toEqual([null, 30]);
+  });
+
   test("a label's runs in a property or in a literal, a run that is not one left out", async () => {
     const runs = [{ text: 'A6' }, null, { text: 'north', scale: 0.5 }];
     const parts = [

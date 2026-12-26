@@ -209,7 +209,12 @@ export const styleValues = <P>(
 
       const given = values.get(value);
 
-      return (given ? given[given.length === 1 ? 0 : (places[i] ?? i)] : value) as T;
+      if (!given) return value as T;
+
+      const ofFeature = given[given.length === 1 ? 0 : (places[i] ?? i)];
+
+      // Among the numbers Rust gives, not a number is a feature without a value
+      return (Number.isNaN(ofFeature) ? null : ofFeature) as T;
     },
     keeps: (i) => !kept || Boolean(kept[i]),
   };

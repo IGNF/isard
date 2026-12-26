@@ -56,9 +56,10 @@ impl Column {
 /// The values of an expression, one a feature; a single one if the expression reads nothing of the features
 #[derive(Clone, Debug, PartialEq)]
 pub enum Values {
-    /// Each a finite number
+    /// Each a finite number, or NaN for a feature without a value (null, or a number that is not finite)
     Numbers(Vec<f64>),
-    /// A JSON list: a color as CSS, null for none or for a number JSON has no text for (NaN, an infinity)
+    /// Where a value is neither a number nor null, a JSON list: a color as CSS, null for none or for a number JSON has
+    /// no text for (NaN, an infinity)
     Json(String),
 }
 
@@ -142,7 +143,9 @@ impl FeatureExpressions {
         for index in 0..count {
             match expression.evaluate(&context(&Feature { of: self, index })) {
                 Value::Number(n) if n.is_finite() => numbers.push(n),
-                // Not all numbers: written as JSON, from the first
+                // No value (a property the feature does not have) leaves the others numbers
+                Value::Null | Value::Number(_) => numbers.push(f64::NAN),
+                // A text, a color, a list: all written as JSON, from the first
                 _ => return Values::Json(self.json(expression, count)),
             }
         }
@@ -267,6 +270,28 @@ mod tests {
         Values::Json(text.to_owned())
     }
 
+    /// The numbers given, None for a feature without a value
+    fn numbers(values: &Values) -> Vec<Option<f64>> {
+        let Values::Numbers(numbers) = values else {
+            panic!("{values:?} are not numbers");
+        };
+
+        numbers.iter().map(|&n| (!n.is_nan()).then_some(n)).collect()
+    }
+
+    #[test]
+    fn features_without_a_value_leave_the_others_numbers() {
+        let compiled = with_features(
+            r#"[["*", ["get", "floor"], 100], ["get", "floor"], ["to-string", ["get", "floor"]]]"#,
+            None,
+            r#"[{}, {"floor": 2}, {"floor": null}]"#,
+        );
+
+        assert_eq!(numbers(&compiled.values(0, 3)), [None, Some(200.0), None]);
+        assert_eq!(numbers(&compiled.values(1, 3)), [None, Some(2.0), None]);
+        assert_eq!(compiled.values(2, 3), json(r#"["","2",""]"#));
+    }
+
     #[test]
     fn numbers_are_given_as_numbers_the_rest_as_json_and_the_filter_says_the_features_kept() {
         let compiled = with_features(
@@ -277,8 +302,8 @@ mod tests {
 
         assert_eq!(compiled.values(0, 2), json(r#"["A6\"","\""]"#));
         assert_eq!(compiled.values(1, 2), Values::Numbers(vec![6.0, 0.0]));
-        // A number JSON has no text for is null
-        assert_eq!(compiled.values(2, 2), json("[0.3333333333333333,null]"));
+        // A number that is not finite is no value
+        assert_eq!(numbers(&compiled.values(2, 2)), [Some(1.0 / 3.0), None]);
         assert_eq!(compiled.kept(2), [1, 0]);
     }
 
@@ -341,7 +366,7 @@ mod tests {
     fn an_operator_isard_does_not_know_gives_no_value_and_is_named() {
         let compiled = with_features(r#"[["distance", {}]]"#, None, "[{}]");
 
-        assert_eq!(compiled.values(0, 1), json("[null]"));
+        assert_eq!(numbers(&compiled.values(0, 1)), [None]);
         assert_eq!(compiled.unsupported(), ["distance"]);
     }
 }
