@@ -186,7 +186,7 @@ Public data, no key:
 
 It is a host, not a layer ([rule 2](../../docs/contribute/domain.md#2-the-crates-follow-the-layers)): it depends on
 `isard-map` and `isard-wgpu` (never on `isard-tools`), nothing depends on it, and what it would compute (a tile's
-polygons cut, a name shaped, the tiles in view, where a style's floats lie) is the core's, tested there. It keeps its
+polygons cut, a name shaped, the tiles in view, where a style's floats lie) is in the crates of `crates/`, tested there. It keeps its
 window, its requests, its sources and Liberty's layers written by hand. Its layout is a crate's (`src/`, the unit
 tests at the end of their module): `cargo test -p isard-native`.
 

@@ -196,7 +196,7 @@ Built to be kept up for ten years by many trades, so each finds its own code in 
   replacing WebGPU one day rewrites one crate; the tools, the command line. A trade has a crate of its own only when
   it is loaded apart (lidar, weather, 3D Tiles: maps without them do not download them) or owned apart (geodesy).
 - **Folders by trade**, the same English names in every layer: geodesy, data, networks, relief, weather, lidar, city,
-  cartography, imagery, defense, analysis (`packages/typescript/src/<trade>/`, `test/<trade>/`, the core's
+  cartography, imagery, defense, analysis (`packages/typescript/src/<trade>/`, `test/<trade>/`, the layers'
   `src/<trade>/`). The base holds only what every trade uses.
 - **Checked by `bun run lint`**: the dependencies between trades as `scripts/lint/trades.json` declares them, without cycles
   (`scripts/lint/trades.ts`); no GPU or browser in a pure crate (`scripts/lint/dependency-rule.ts`); unit tests inline at the end

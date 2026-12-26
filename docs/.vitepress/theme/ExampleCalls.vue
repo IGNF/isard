@@ -105,12 +105,12 @@ const STEPS: Record<string, [Who, string, string?][]> = {
     [
       'engine',
       'reads the tileset and picks the tiles the view needs, coarser far away',
-      'isard-tiles3d in isard_webgpu_bg.wasm',
+      'isard-layers in isard_webgpu_bg.wasm',
     ],
     [
       'decoding',
       'downloads each tile and unpacks it: meshes, compressed geometry and textures',
-      'decoder.worker.js · isard-tiles3d · isard_tiles3d_bg.wasm',
+      'decoder.worker.js · isard-layers · isard_tiles3d_bg.wasm',
     ],
     ['gpu', 'draws the tiles, the finer ones replacing the coarser'],
   ],
@@ -118,7 +118,7 @@ const STEPS: Record<string, [Who, string, string?][]> = {
     [
       'decoding',
       'downloads the SOG file and decodes its images into millions of splats',
-      'decoder.worker.js · isard-tiles3d (sog) · isard_sog_bg.wasm',
+      'decoder.worker.js · isard-layers (sog) · isard_sog_bg.wasm',
     ],
     ['gpu', 'sorts the splats back to front and blends them'],
   ],
@@ -139,7 +139,7 @@ const STEPS: Record<string, [Who, string, string?][]> = {
     [
       'decoding',
       'downloads the 3D models and unpacks them',
-      'decoder.worker.js · isard-tiles3d · isard_tiles3d_bg.wasm',
+      'decoder.worker.js · isard-layers · isard_tiles3d_bg.wasm',
     ],
     ['gpu', 'draws each copy where it is placed'],
   ],
@@ -147,7 +147,7 @@ const STEPS: Record<string, [Who, string, string?][]> = {
     [
       'decoding',
       'reads the weather files (GRIB2, NetCDF) into grids of values',
-      'decoder.worker.js · isard-weather · isard_grid_bg.wasm',
+      'decoder.worker.js · isard-layers · isard_grid_bg.wasm',
     ],
     ['gpu', 'colors the map from them'],
   ],

@@ -10,8 +10,9 @@ Rust, `biome.json` (format and lint) and `tsconfig.base.json` for TypeScript.
 crates/domain/geodesy/                 the domain computations: the bodies' ellipsoids (WGS 84, Moon, Mars), ECEF and east-north-up, the
                                 French geoid, the built-in projections with their convergence and scale factor, attitudes to true
                                 north; run by the engine and by the command line
-                                folders (cartography, city, networks, analysis, imagery); the vector tiles module of the basemap
-                                workers (its `module` feature)
+crates/domain/layers/           the data the map displays, a folder per kind (raster and vector tiles, labels, relief, city, lidar,
+                                fields, imagery…), without a GPU
+bindings/                       the WebAssembly modules loaded apart from the engine, one crate each
 legacy/crates/engine/           the map without a GPU: its camera's moves, its layers and their loading within budgets, its host
                                 behind ports (a browser's, a native app's)
 legacy/crates/renderers/wgpu/   the engine exported to JavaScript, on wgpu: the ground, the layers' page API (render/), picking,
@@ -133,7 +134,7 @@ cargo run -q -p isard-tools -- inspect crates/domain/layers/data/tiles3d/lille_L
 cargo run -q -p isard-tools -- inspect crates/domain/layers/data/lidar/paris_header.bin \
   --page crates/domain/layers/data/lidar/paris_page.bin --chunk crates/domain/layers/data/lidar/paris_4-4-10-1.laz  # isard-layers: COPC
 cargo run -q -p isard-tools -- tiles --zoom 15 --pitch 60     # isard-map: the tiles the camera chooses
-cargo run -q -p isard-tools -- draws                          # isard-scene: the draw lists, the frame's passes
+cargo run -q -p isard-tools -- draws                          # isard-layers: the draw lists, the frame's passes
 ```
 
 ## A layer from end to end

@@ -31,6 +31,7 @@ cargo test -p isard-map     # the unit tests, and the references (tests/: PROJ, 
 |---|---|
 | `map` | the map kept across a page's engines (`Map`): its layers, its clock, its sun; `map::api` declares its settings (the background), its methods of time (`setTime`, `play`, `setSun`…) and its description's keys (`DescriptionKey`: the SDK's `MapDescription` and its JSON Schema) the SDKs are generated from; what changes from one description to the next stays in the SDK's TypeScript (`map/description-state.ts`) until the layers' and the scene's options are held here: read from the page's objects through js-sys, it made `setSpec` three times slower |
 | `map::layers` | the layers in their drawing order, each with its id (`Layers`), the application's labels over all and a basemap's kept on top of the layers added after them (`Rank`), what a layer removed tells the others (`Layer::forget`); the page keeps one across its engines (`MapModel`), the legacy engine's map holds one; what a layer is to the map (`Layer`: `forget`, `drape`, `pickable`) |
+| `map::host` | what a layer loading its own data asks of the application holding the map (`LayerHost`): its clock, a frame, its console |
 | `camera` | the camera as the page sets it (`MapLibre`'s center, zoom, pitch, bearing; viewport, zoom bounds, globe, flat view, orthographic, body, elevation) and `clamp`, its limits; `TILE_SIZE`, `MAX_PITCH`, the globe's zooms |
 | `camera::frames` | the view of a frame (`View`): its matrices, the local frame in pixels round the center, ECEF and east-north-up frames placed in it, what the horizon hides, the world's copies |
 | `camera::globe` | the sphere of a view, its blend into the Mercator plane between zooms 5 and 7, put off under a tilted camera |
@@ -38,6 +39,8 @@ cargo test -p isard-map     # the unit tests, and the references (tests/: PROJ, 
 | `camera::first_person` | the view from an eye standing above the center (a street-level view) |
 | `camera::tiles` | the tiles in view the camera measures (`TileMeasure`, `StreamedTiles`), a tile's key in a streaming tree (`tile_key`, `key_tile`) and the relief's tops (`ReliefTops`) |
 | `camera::volumes` | the bounding volumes of a tree that is not one of Web Mercator tiles (a 3D Tiles tileset, a point cloud's octrees) as a view sees them: sphere and oriented box kept in the frustum and before the horizon, error on screen, order of loading (`View::measure_volume`, `StreamedVolumes`, a volume read by key from the source, borrowed or measured by value); the nodes near the middle of the screen first (`foveal`, as Potree orders a point cloud's nodes); a focus box refined to the finest, first (`Focus`) |
+| `camera::eyes` | the map in an immersive session (`WebXR`): the view of each eye, the view along a controller's ray, and the rays drawn over an eye |
+| `camera::sunlight` | the sun as a frame's shadows and night take it: its direction, the colors of its light and of the shadows, the view along its rays the shadows' depth is drawn with |
 | `camera::ground` | rays through screen points, where they meet the surface, the ground a point stands over, the screen's footprint |
 | `camera::pose` | `Pose`: where the camera stands (center, zoom, pitch, bearing), the value flights and requests carry |
 | `camera::interactions` | the effect of a pan, of a zoom at a point, of settling on finer relief |
@@ -66,8 +69,8 @@ boundary, a tenth of a microsecond of precision.
 `isard-map` is of the domain level: it may import the technique and the systems. It imports `isard-geodesy` (Web
 Mercator, the bodies, the projections of the flat views) and `isard-graphic-engine` (the uniforms' layout, the field
 of view), `serde_json` in its tests. It is pure like the other domain crates (`scripts/lint/dependency-rule.ts`),
-so the same code runs in the page, in the native app and in the command line. It is imported by the legacy core, engine, scene, lidar and tiles3d crates and the renderers (the camera and its views, the navigation),
-by `isard-layers` (`fields`) and `isard-tools` (the CF dates of a file's times, the camera), by the map module `isard-bindings-map` (`bindings/map`, which exposes
+so the same code runs in the page, in the native app and in the command line. It is imported by `isard-layers` and `isard-analysis` (the camera, its views, the tiles in view), by the legacy engine and
+renderer (the camera, the navigation), by `isard-tools` (the CF dates of a file's times, the camera), by the map module `isard-bindings-map` (`bindings/map`, which exposes
 it to JavaScript) and by the native app (its sun, its camera and its keys). Nothing of the engine or the renderer is imported here: they ask the
 map for the time and the sun, the map never asks them for anything.
 
