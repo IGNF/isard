@@ -626,6 +626,14 @@ pub enum Bindings<'a> {
         /// Its slot of the frame's uniforms, the sampler, the pages it reads, the relief's
         ground: Group<'a>,
     },
+    /// A draw of the ground's tiles again with an application's fragment (a `custom::GroundMaterial`)
+    GroundLayer {
+        /// The group of the ground's draw it draws again (as `Ground::ground`)
+        ground: Group<'a>,
+        /// The layer's own: the engine's uniforms (`isard`, binding 0), the application's (binding 1, the group's
+        /// first object: a buffer), its textures (2 and up), the samplers (`custom::SAMPLERS`: the backend's)
+        layer: Group<'a>,
+    },
     /// A circle layer's draw (`Material::Circles`)
     Circles {
         /// Its anchor over the ground (`overlay`), as an extrusion batch's
@@ -851,6 +859,7 @@ impl<'a> Bindings<'a> {
                 circles,
             } => vec![overlay, features, circles],
             Bindings::Ground { ground } => vec![ground],
+            Bindings::GroundLayer { ground, layer } => vec![ground, layer],
             Bindings::Own { group } | Bindings::Shade { shade: group } => vec![group],
             Bindings::Caps { globe, caps } => vec![globe, caps],
             Bindings::None => Vec::new(),

@@ -12,6 +12,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   layer's. It is the opacity of the ground's draw of the layer's pages, so changing it draws no page again; the
   layer's buildings and circles keep their own. `addPmtiles` and `addMbtiles` apply their `opacity` through it.
 
+- Natively, ground layers are drawn as on the web, on wgpu and on Metal: `isard_layers::relief::ground_layer::GroundLayer`
+  runs an application's WGSL `ground(offset)` over the ground's tiles, drawn again by the common renderer (a custom
+  material of the ground, `isard_graphic_engine::renderer::custom::GroundMaterial`) where the page's engine drew them
+  with a pipeline of its own.
+
 - Natively, tactical graphics are drawn as on the web: `isard-native --tactical JSON` takes `addTacticalGraphics`'
   options (`width`, `fillOpacity`, `textSize`) with the graphics the page gives `tacticalGraphic` (`sidc`, `points`,
   `options`), made by the same `defense::tactical` and drawn as the page's four layers (filled arrows, solid and dashed
@@ -141,6 +146,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   probe is on its way back, and while labels fade.
 
 ### Changed
+
+- A ground layer's errors are worded as a shader layer's: an unknown texture format lists the formats there are, a
+  region out of a texture's bounds and too few bytes are told apart, each starts with "ground layer:". A ground
+  shader that does not compile is reported by WebGPU itself, as a shader layer's.
 
 - The page's engine is a binding: the crate `isard-wgpu` of `legacy/crates/renderers/wgpu` is `isard-bindings-engine`
   in `bindings/engine`, its exports to JavaScript grouped a module a trade (`cartography`, `relief`, `city`, `lidar`,

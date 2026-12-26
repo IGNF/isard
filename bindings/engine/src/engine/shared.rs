@@ -5,9 +5,6 @@ use std::rc::Rc;
 /// What the layers over the ground share, made once per engine: the layouts of their groups, the textures bound where
 /// there is nothing to read, their pipelines (made with the first layer of each kind)
 pub struct Shared {
-    /// The canvas's format, which the pipelines draw into, and the samples a pixel of the frame
-    pub format: wgpu::TextureFormat,
-    pub samples: u32,
     /// Half floats can be drawn into, blended and filtered
     pub float_targets: bool,
     /// The view's group (0)
@@ -16,12 +13,6 @@ pub struct Shared {
         expect(dead_code, reason = "read on the web only: by the layers the page draws itself")
     )]
     pub view_layout: wgpu::BindGroupLayout,
-    /// Linear, clamped: the ramps, the atlases
-    pub linear: wgpu::Sampler,
-    /// An empty pool of altitudes: bound without relief
-    pub empty_heights: wgpu::TextureView,
-    /// An empty pool of a raster's tiles: bound without a raster draped (`draped`)
-    pub empty_pool: wgpu::TextureView,
     /// wgpu's pipelines, the renderer's own (`Wgpu::shared`)
     #[cfg_attr(
         not(target_arch = "wasm32"),
@@ -33,37 +24,21 @@ pub struct Shared {
 }
 
 impl Shared {
-    /// For a canvas of `format` drawn with `samples` a pixel, half floats drawn into or not (`float_targets`)
+    /// Half floats drawn into or not (`float_targets`)
     pub fn new(
-        device: &wgpu::Device,
         (memory, backend): (
             Rc<isard_rhi::wgpu::memory::Memory>,
             Rc<isard_rhi::wgpu::encode::WgpuPipelines>,
         ),
-        ((format, samples), float_targets): ((wgpu::TextureFormat, u32), bool),
+        float_targets: bool,
         view_layout: &wgpu::BindGroupLayout,
     ) -> Self {
         Self {
-            format,
-            samples,
             float_targets,
             view_layout: view_layout.clone(),
-            linear: device.create_sampler(&wgpu::SamplerDescriptor {
-                label: Some("linear"),
-                mag_filter: wgpu::FilterMode::Linear,
-                min_filter: wgpu::FilterMode::Linear,
-                ..Default::default()
-            }),
-            empty_heights: crate::cartography::raster::empty(device, wgpu::TextureFormat::R32Float),
-            empty_pool: crate::cartography::raster::empty(device, wgpu::TextureFormat::Rgba8Unorm),
             backend,
             memory,
         }
-    }
-
-    /// What the pipelines of the frame draw into: the canvas's format and the samples a pixel
-    pub fn target(&self) -> (wgpu::TextureFormat, u32) {
-        (self.format, self.samples)
     }
 }
 
@@ -72,6 +47,7 @@ impl Shared {
 pub const PICK_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// Drawn with `samples` a pixel (the frame's, or 1 off it)
+#[cfg(target_arch = "wasm32")]
 pub fn multisample(samples: u32) -> wgpu::MultisampleState {
     wgpu::MultisampleState {
         count: samples,
@@ -102,6 +78,7 @@ pub fn uniform_layout(device: &wgpu::Device, label: &str, size: Option<u64>) -> 
 }
 
 /// The depth of a pipeline drawn in the frame's pass that neither tests nor writes it
+#[cfg(target_arch = "wasm32")]
 pub fn no_depth() -> wgpu::DepthStencilState {
     wgpu::DepthStencilState {
         format: isard_rhi::wgpu::device::DEPTH,
@@ -112,8 +89,9 @@ pub fn no_depth() -> wgpu::DepthStencilState {
     }
 }
 
-/// The module of a shader the page's own drawing is laid with (a raw WebGPU layer's blit, a ground layer's WGSL):
+/// The module of a shader the page's own drawing is laid with (a raw WebGPU layer's blit):
 /// made on wgpu directly, past the renderer, which draws everything else from its materials
+#[cfg(target_arch = "wasm32")]
 pub fn page_module(device: &wgpu::Device, shader: &isard_graphic_engine::shaders::Shader) -> wgpu::ShaderModule {
     device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(shader.label()),

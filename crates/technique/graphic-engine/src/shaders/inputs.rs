@@ -116,16 +116,6 @@ pub struct UniformLayout {
     pub size: usize,
 }
 
-/// The declarations of a layer's inputs in its shader, in `group`: the uniforms of `layout` (`u`), the samplers, then
-/// the textures' (`textures`)
-#[must_use]
-pub fn declarations(layout: &UniformLayout, textures: &str, group: u32) -> String {
-    format!(
-        "{}@group({group}) @binding(2) var isard_linear: sampler;\n@group({group}) @binding(3) var isard_nearest: sampler;\n{textures}",
-        layout.wgsl(group)
-    )
-}
-
 impl UniformLayout {
     /// The layout of `declarations` (each a name and its WGSL type, in order), laid out as WGSL does
     ///

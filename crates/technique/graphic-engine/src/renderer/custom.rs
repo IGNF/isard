@@ -3,15 +3,19 @@
 //! backends ask its shader, its vertices and its steps as they ask one of isard's materials, through its id.
 //! Descriptions alike share one id, so that a layer made again with the same shader makes no new pipeline.
 //!
-//! What a layer drawing one holds and lists is `draws`'.
+//! Two kinds: geometry of the application's own (`CustomMaterial`: a shader layer), and the ground's tiles drawn again
+//! with the application's fragment (`GroundMaterial`: a ground layer). What a layer drawing one holds and lists is
+//! `draws`' and `ground`'s, their uniforms and textures `inputs`'.
 //!
 //! What a description costs is the backends' (its module, its pipelines): the layers drawing it hold it
 //! (`CustomRef`, counted), and once none does (`in_use`) the backends let theirs go, made again if it comes back. The
 //! description itself (some kilobytes of text) stays interned, bounded by the shaders an application writes.
 
 pub mod draws;
+pub mod ground;
+pub mod inputs;
 
-use super::draw::Pass;
+use super::draw::{Material, Pass};
 use crate::shaders::reflected::{LAYER_ENTRIES, LAYER_UNIFORMS, VIEW_UNIFORMS};
 use isard_rhi::pipeline::{
     Attribute, Blend, Compare, Format, Rate, Stencil, Step, Topology, VertexBuffer, Vertices, Winding,
@@ -133,13 +137,53 @@ impl CustomMaterial {
     }
 }
 
+/// A material an application describes for the ground: its WGSL (`fn ground(offset: vec2f) -> vec4f`, the color of the
+/// ground at a Mercator offset from the layer's anchor, premultiplied), run as the fragment of the ground's own tiles
+/// drawn again (`Shader::Ground`), so that it lies on the relief exactly as the ground does
+#[derive(Clone, Debug, PartialEq)]
+pub struct GroundMaterial {
+    /// The application's WGSL
+    pub code: String,
+    /// Its own uniforms, each a name and its WGSL type, read as `u.<name>` (group 2, binding 1)
+    pub uniforms: Vec<(String, String)>,
+    /// Its textures, from binding 2
+    pub textures: Vec<CustomTexture>,
+    /// The body's circumference in metres (`ISARD_CIRCUMFERENCE` in its WGSL)
+    pub circumference: f64,
+    /// Over a ground in relief: its depth tested against the ground's, drawn just before (flat, drawn over it all)
+    pub lifted: bool,
+}
+
+/// The bytes of a ground material's engine uniforms (`isard` in its WGSL, group 2 binding 0: `Shader::Ground`)
+pub const GROUND_ISARD_UNIFORMS: u64 = 64;
+
+/// What an application described, of either kind
+#[derive(Clone, Debug, PartialEq)]
+enum Described {
+    /// Geometry of its own (a shader layer)
+    Geometry(CustomMaterial),
+    /// The ground's tiles drawn again (a ground layer)
+    Ground(GroundMaterial),
+}
+
+impl Described {
+    /// Its own uniforms and its textures, and the group they are bound in (after the view's, and for the ground after
+    /// the ground's own)
+    fn inputs(&self) -> (&[(String, String)], &[CustomTexture], u32) {
+        match self {
+            Self::Geometry(material) => (&material.uniforms, &material.textures, 1),
+            Self::Ground(material) => (&material.uniforms, &material.textures, 2),
+        }
+    }
+}
+
 /// A custom material's id, once interned (`intern`): what `Material::Custom` holds
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CustomId(u32);
 
 /// What the backends ask of an interned material, made once: its whole WGSL, its vertices, its steps per pass
 pub(crate) struct Interned {
-    material: CustomMaterial,
+    material: Described,
     pub(crate) source: &'static str,
     pub(crate) vertices: Vertices,
     pub(crate) color: &'static [Step],
@@ -164,8 +208,8 @@ impl CustomRef {
 
     /// Its material, as the layer's draws name it
     #[must_use]
-    pub fn material(&self) -> super::draw::Material {
-        super::draw::Material::Custom(self.0)
+    pub fn material(&self) -> Material {
+        Material::Custom(self.0)
     }
 }
 
@@ -181,12 +225,6 @@ impl Drop for CustomRef {
     fn drop(&mut self) {
         get(self.0).users.fetch_sub(1, Ordering::Relaxed);
     }
-}
-
-/// The description interned as `id` (a backend lays its group out from its textures)
-#[must_use]
-pub fn described(id: CustomId) -> &'static CustomMaterial {
-    &get(id).material
 }
 
 /// Whether a layer still holds the custom material `id`: else a backend lets what it made of it go (its module, its
@@ -211,7 +249,6 @@ fn registry() -> &'static Mutex<Vec<&'static Interned>> {
 /// Its uniforms not laid out (a name not WGSL's, a type it does not take), a texture's name not WGSL's, more textures
 /// than `MAX_TEXTURES`
 pub fn intern(material: CustomMaterial) -> Result<CustomRef, String> {
-    crate::shaders::inputs::UniformLayout::new(&material.uniforms)?;
     if let Some(attribute) = material.attributes.iter().find(|a| !attribute_name(&a.name)) {
         return Err(format!("attribute {:?}: not a name it takes", attribute.name));
     }
@@ -224,23 +261,42 @@ pub fn intern(material: CustomMaterial) -> Result<CustomRef, String> {
     if material.attributes.len() > MAX_ATTRIBUTES {
         return Err(format!("too many attributes ({MAX_ATTRIBUTES} at most)"));
     }
-    if let Some(texture) = material
-        .textures
-        .iter()
-        .find(|t| !crate::shaders::inputs::is_wgsl_name(&t.name))
-    {
+
+    intern_described(&Described::Geometry(material))
+}
+
+/// The same of a ground material
+///
+/// # Errors
+///
+/// Its uniforms not laid out, a texture's name not WGSL's, more textures than `MAX_TEXTURES`
+pub fn intern_ground(material: GroundMaterial) -> Result<CustomRef, String> {
+    intern_described(&Described::Ground(material))
+}
+
+/// A hold on `described`, its inputs checked: interned when no alike description was
+fn intern_described(described: &Described) -> Result<CustomRef, String> {
+    let (uniforms, textures, _) = described.inputs();
+
+    crate::shaders::inputs::UniformLayout::new(uniforms)?;
+    if let Some(texture) = textures.iter().find(|t| !crate::shaders::inputs::is_wgsl_name(&t.name)) {
         return Err(format!("texture {:?}: not a WGSL name", texture.name));
     }
-    if material.textures.len() > MAX_TEXTURES {
-        return Err(format!("{} textures: {MAX_TEXTURES} at most", material.textures.len()));
+    if textures.len() > MAX_TEXTURES {
+        return Err(format!("{} textures: {MAX_TEXTURES} at most", textures.len()));
     }
 
     let mut registry = registry().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let k = registry
         .iter()
-        .position(|interned| interned.material == material)
+        .position(|interned| interned.material == *described)
         .unwrap_or_else(|| {
-            registry.push(Box::leak(Box::new(made(material))));
+            let interned = match described {
+                Described::Geometry(material) => made(material),
+                Described::Ground(material) => made_ground(material),
+            };
+
+            registry.push(Box::leak(Box::new(interned)));
             registry.len() - 1
         });
     let id = CustomId(k as u32);
@@ -274,12 +330,16 @@ impl CustomTopology {
 }
 
 /// What the module of custom material `id` declares (`isard_rhi::reflect`), from its description rather than read from
-/// its WGSL (naga is not in the web's engine): the view (group 0, as every module reads it), the layer's own uniforms (binding 0 of group 1), its
-/// uniforms (`u`, binding 1), its textures (2 and up), the samplers (`SAMPLERS`), each read by the page's entry points, the engine's reading what they read (`LAYER_ENTRIES`). Its
-/// resources are those naga reads of its module (`tests/shaders.rs`)
+/// its WGSL (naga is not in the web's engine): the view (group 0, as every module reads it); for a ground material the
+/// ground's own group (1: its draw's uniforms, the relief's heights, as the ground's vertex reads them); then the
+/// material's group (1, or 2 over the ground): the engine's uniforms (binding 0), the application's (`u`, binding 1),
+/// its textures (2 and up), the samplers (`SAMPLERS`). The application's entry points read all of it, the engine's
+/// what they read (`LAYER_ENTRIES`, the ground's vertex). Its resources are those naga reads of its module
+/// (`tests/shaders.rs`)
 pub(crate) fn reflected(id: CustomId) -> Reflected {
     let interned = get(id);
-    let textures = interned.material.textures.iter().enumerate().map(|(k, t)| {
+    let (uniforms, described, group) = interned.material.inputs();
+    let textures = described.iter().enumerate().map(|(k, t)| {
         let sample = match t.format.sample() {
             "u32" => Sample::Uint,
             "i32" => Sample::Sint,
@@ -289,21 +349,22 @@ pub(crate) fn reflected(id: CustomId) -> Reflected {
         };
         let dimension = if t.array { Dimension::D2Array } else { Dimension::D2 };
 
-        (1, 2 + k as u32, Binding::Texture(sample, dimension))
+        (group, 2 + k as u32, Binding::Texture(sample, dimension))
     });
-    let resources: Vec<(u32, u32, Binding)> = [
-        (0, 0, Binding::Uniforms(VIEW_UNIFORMS)),
-        (1, 0, Binding::Uniforms(LAYER_UNIFORMS)),
-    ]
-    .into_iter()
-    // Its uniforms when it declares some: else `u` is a placeholder no code reads, and its draws bind no buffer there
-    .chain((!interned.material.uniforms.is_empty()).then_some((1, 1, Binding::Uniform)))
-    .chain(textures)
-    .chain([
-        (1, SAMPLERS.0, Binding::Sampler(Sampling::Linear)),
-        (1, SAMPLERS.1, Binding::Sampler(Sampling::Nearest)),
-    ])
-    .collect();
+    let (engine, entries, unread): EngineReads = match &interned.material {
+        Described::Geometry(_) => (&LAYER_RESOURCES, LAYER_ENTRIES, &[]),
+        Described::Ground(_) => (&GROUND_RESOURCES, GROUND_ENTRIES, &GROUND_FRAGMENT_UNREAD),
+    };
+    let resources: Vec<(u32, u32, Binding)> = std::iter::once((0, 0, Binding::Uniforms(VIEW_UNIFORMS)))
+        .chain(engine.iter().copied())
+        // Its uniforms when it declares some: else `u` is a placeholder no code reads, and its draws bind no buffer there
+        .chain((!uniforms.is_empty()).then_some((group, 1, Binding::Uniform)))
+        .chain(textures)
+        .chain([
+            (group, SAMPLERS.0, Binding::Sampler(Sampling::Linear)),
+            (group, SAMPLERS.1, Binding::Sampler(Sampling::Nearest)),
+        ])
+        .collect();
     let mut names: Vec<&str> = [interned.color, interned.depth, interned.pick]
         .iter()
         .flat_map(|steps| steps.iter().flat_map(|step| [step.vertex, step.fragment]))
@@ -313,15 +374,19 @@ pub(crate) fn reflected(id: CustomId) -> Reflected {
     names.dedup();
 
     // The engine's entry points read what they read in every custom module; the page's code is not read: all of it
+    // but what its stage cannot (`unread`)
     let uses = names
         .into_iter()
         .map(|name| {
-            let used = match LAYER_ENTRIES.iter().find(|(entry, _)| *entry == name) {
+            let used = match entries.iter().find(|(entry, _)| *entry == name) {
                 Some((_, read)) => resources
                     .iter()
                     .map(|(group, at, _)| read.contains(&(*group, *at)))
                     .collect(),
-                None => vec![true; resources.len()],
+                None => resources
+                    .iter()
+                    .map(|(group, at, _)| !unread.contains(&(*group, *at)))
+                    .collect(),
             };
 
             (name.to_owned(), used)
@@ -330,6 +395,36 @@ pub(crate) fn reflected(id: CustomId) -> Reflected {
 
     Reflected { uses, resources }
 }
+
+/// Of a kind of custom material: the engine's own resources in its module, the engine's entry points with what each
+/// reads, and what the application's entry points cannot read
+type EngineReads = (
+    &'static [(u32, u32, Binding)],
+    &'static [(&'static str, &'static [(u32, u32)])],
+    &'static [(u32, u32)],
+);
+
+/// What a shader layer's module declares besides the view and the application's inputs: the engine's uniforms of the
+/// layer
+const LAYER_RESOURCES: [(u32, u32, Binding); 1] = [(1, 0, Binding::Uniforms(LAYER_UNIFORMS))];
+
+/// What a ground material's module declares besides the view and the application's inputs: the ground's own group (its
+/// draw's uniforms and the relief's heights: `shaders/layers/raster/vertex.wgsl`), the engine's uniforms of the layer
+const GROUND_RESOURCES: [(u32, u32, Binding); 3] = [
+    (1, 0, Binding::Uniforms(crate::renderer::ground::GROUND_UNIFORMS)),
+    (
+        1,
+        3,
+        Binding::Texture(Sample::Float { filterable: false }, Dimension::D2Array),
+    ),
+    (2, 0, Binding::Uniforms(GROUND_ISARD_UNIFORMS)),
+];
+
+/// The engine's entry point in a ground material's module: the ground's vertex, with the resources it reads
+const GROUND_ENTRIES: &[(&str, &[(u32, u32)])] = &[("vertex", &[(0, 0), (1, 0), (1, 3)])];
+
+/// What a ground material's fragment does not read: the relief's heights, the vertex's alone
+const GROUND_FRAGMENT_UNREAD: [(u32, u32); 1] = [(1, 3)];
 
 /// Whether an attribute can be named so: a WGSL name, not the engine's (`isard…`) nor `Vertex`'s own
 fn attribute_name(name: &str) -> bool {
@@ -340,39 +435,74 @@ fn attribute_name(name: &str) -> bool {
         && name != "instance_index"
 }
 
-/// The declarations of `material`'s inputs in group 1: its uniforms (`u`, binding 1), its textures (2 and up), the
+/// The declarations of a material's inputs in `group`: its uniforms (`u`, binding 1), its textures (2 and up), the
 /// samplers (`SAMPLERS`)
-fn inputs(material: &CustomMaterial) -> String {
-    let layout = crate::shaders::inputs::UniformLayout::new(&material.uniforms)
+fn inputs(uniforms: &[(String, String)], textures: &[CustomTexture], group: u32) -> String {
+    let layout = crate::shaders::inputs::UniformLayout::new(uniforms)
         .unwrap_or_else(|e| unreachable!("uniforms checked by intern: {e}"));
-    let textures = material
-        .textures
-        .iter()
-        .enumerate()
-        .fold(String::new(), |mut out, (k, t)| {
-            let kind = if t.array { "texture_2d_array" } else { "texture_2d" };
-            let _ = writeln!(
-                out,
-                "@group(1) @binding({}) var {}: {kind}<{}>;",
-                2 + k,
-                t.name,
-                t.format.sample()
-            );
+    let textures = textures.iter().enumerate().fold(String::new(), |mut out, (k, t)| {
+        let kind = if t.array { "texture_2d_array" } else { "texture_2d" };
+        let _ = writeln!(
+            out,
+            "@group({group}) @binding({}) var {}: {kind}<{}>;",
+            2 + k,
+            t.name,
+            t.format.sample()
+        );
 
-            out
-        });
+        out
+    });
 
     format!(
-        "{}{textures}@group(1) @binding({}) var isard_linear: sampler;\n@group(1) @binding({}) var isard_nearest: sampler;\n",
-        layout.wgsl(1),
+        "{}{textures}@group({group}) @binding({}) var isard_linear: sampler;\n@group({group}) @binding({}) var isard_nearest: sampler;\n",
+        layout.wgsl(group),
         SAMPLERS.0,
         SAMPLERS.1
     )
 }
 
+/// A ground material's interned form: the ground's module with its fragment the application's (`Shader::Ground`), the
+/// ground's own vertices, one step in the frame's colors: premultiplied over the ground, its depth never written; in
+/// relief tested against the ground's (the same depth: the vertex is the ground's, `@invariant`)
+fn made_ground(material: &GroundMaterial) -> Interned {
+    let source = crate::shaders::Shader::Ground {
+        inputs: &inputs(&material.uniforms, &material.textures, 2),
+        circumference: material.circumference,
+        code: &material.code,
+    }
+    .source();
+    let step = Step {
+        vertex: "vertex",
+        fragment: "isard_fragment",
+        depth_write: false,
+        compare: if material.lifted {
+            Compare::LessEqual
+        } else {
+            Compare::Always
+        },
+        stencil: Stencil::None,
+        colors: true,
+        blend: Blend::Premultiplied,
+    };
+
+    Interned {
+        material: Described::Ground(material.clone()),
+        source: Box::leak(source.into_boxed_str()),
+        vertices: Material::Ground {
+            lifted: material.lifted,
+        }
+        .vertices(),
+        color: Box::leak(Box::new([step])),
+        depth: &[],
+        pick: &[],
+        passes: super::draw::Passes::NONE.with(Pass::Color),
+        users: AtomicUsize::new(0),
+    }
+}
+
 /// Its interned form: the WGSL whole (the view's, `struct Vertex` of its attributes, the prelude, its own), a vertex
 /// buffer an attribute, its steps by pass
-fn made(material: CustomMaterial) -> Interned {
+fn made(material: &CustomMaterial) -> Interned {
     let fields = material
         .attributes
         .iter()
@@ -384,7 +514,7 @@ fn made(material: CustomMaterial) -> Interned {
     let vertex = format!(
         "struct Vertex {{\n{fields}  @builtin(vertex_index) vertex_index: u32,\n  @builtin(instance_index) instance_index: u32,\n}}\n"
     );
-    let inputs = inputs(&material);
+    let inputs = inputs(&material.uniforms, &material.textures, 1);
     let source = crate::shaders::Shader::PageGeometry {
         vertex: &vertex,
         inputs: &inputs,
@@ -473,7 +603,7 @@ fn made(material: CustomMaterial) -> Interned {
         color,
         depth,
         pick,
-        material,
+        material: Described::Geometry(material.clone()),
         users: AtomicUsize::new(0),
     }
 }

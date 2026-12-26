@@ -47,7 +47,7 @@ flowchart TB
   - One module a trade, the page's API of its layers (`addFills`, `setPointCloudStyle`…: its exports to JavaScript, the
     page's values read) over the layers of `isard-layers`, which hold their state and write their draw lists:
     `cartography` (`raster` and its `page`, `features`, `vectors`, `symbols`), `relief` (a ground layer's WGSL over the
-    ground's tiles, bound by `cartography/raster/pass.rs`), `city` (`extrusions`, `tiles3d`, `models`, `placed`),
+    ground's tiles: the exports of `isard_layers::relief::ground_layer`), `city` (`extrusions`, `tiles3d`, `models`, `placed`),
     `lidar`, `imagery`, `weather` (`flow`, `street_wind`, `grids`), `networks`, `analysis` (the clipping volume, the
     viewshed, the lines of sight), `xr` (an immersive session's eyes).
   - `custom/`: what the page draws itself: `page_layers` (its own WebGPU drawing), `shader` (its geometry and WGSL

@@ -14,7 +14,7 @@
 
 use crate::engine::Engine;
 use crate::js;
-use crate::layer::{Encode, Frame, OwnLayer};
+use crate::layer::{Frame, OwnLayer};
 use isard_graphic_engine::shaders::Shader;
 use isard_map::camera::Pose;
 use isard_map::camera::View;
@@ -450,7 +450,7 @@ impl OwnLayer for CustomLayer {
         VIEW.set(None);
     }
 
-    fn encode(&self, pass: &mut wgpu::RenderPass<'_>, _encode: &Encode) {
+    fn encode(&self, pass: &mut wgpu::RenderPass<'_>, _view_group: &wgpu::BindGroup) {
         let Some(targets) = &self.targets else {
             return;
         };
@@ -460,14 +460,14 @@ impl OwnLayer for CustomLayer {
         pass.draw(0..3, 0..1);
     }
 
-    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, view_group: &wgpu::BindGroup) {
         let (Some((pipeline, _)), Some(group)) = (&self.pick, self.targets.as_ref().and_then(|t| t.pick.as_ref()))
         else {
             return;
         };
 
         pass.set_pipeline(pipeline);
-        pass.set_bind_group(0, encode.view_group, &[]);
+        pass.set_bind_group(0, view_group, &[]);
         pass.set_bind_group(1, group, &[]);
         pass.draw(0..3, 0..1);
     }
@@ -689,7 +689,7 @@ impl OwnLayer for CanvasLayer {
         }
     }
 
-    fn encode(&self, pass: &mut wgpu::RenderPass<'_>, _encode: &Encode) {
+    fn encode(&self, pass: &mut wgpu::RenderPass<'_>, _view_group: &wgpu::BindGroup) {
         let drawn = self.drawn.borrow();
         let Some(drawn) = drawn.as_ref() else {
             return;
@@ -700,13 +700,13 @@ impl OwnLayer for CanvasLayer {
         pass.draw(0..3, 0..1);
     }
 
-    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, view_group: &wgpu::BindGroup) {
         let (Some(pipeline), Some(drawn)) = (&self.pick, self.drawn.borrow().as_ref().map(|d| d.group.clone())) else {
             return;
         };
 
         pass.set_pipeline(pipeline);
-        pass.set_bind_group(0, encode.view_group, &[]);
+        pass.set_bind_group(0, view_group, &[]);
         pass.set_bind_group(1, &drawn, &[]);
         pass.draw(0..3, 0..1);
     }

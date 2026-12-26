@@ -1,10 +1,10 @@
 //! The page's part of the frame. The frame itself is the map's view's (`isard_layers::layered_map::frame::ViewFrame`),
 //! the same on every host: here what the page alone knows (`ViewHost for Engine`): the canvas or an eye's texture
 //! it is drawn into, the page's effects over it, and the layers the engine still draws through wgpu itself (the
-//! page's own WebGPU layers laid over the frame, a ground layer's WGSL over the ground's tiles).
+//! page's own WebGPU layers laid over the frame).
 
 use super::{Engine, scene};
-use crate::layer::{Encode, Frame, OwnLayer, own, own_mut};
+use crate::layer::{Frame, OwnLayer, own, own_mut};
 use isard_analysis::visibility::viewshed::Reach;
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Passes};
 use isard_graphic_engine::renderer::effects::EffectFrame;
@@ -41,9 +41,6 @@ impl ViewHost for Engine {
     fn parts(&mut self) -> (&mut MapView<Wgpu, crate::host::Platform>, &Wgpu, OwnPreparation<'_>) {
         let own = OwnPreparation {
             wgpu: &self.wgpu,
-            view_layout: &self.view_binding.layout,
-            raster_pass: &self.raster_pass,
-            shared: &self.shared,
             #[cfg(target_arch = "wasm32")]
             scene_depth: self.scene_depth.as_ref(),
         };
@@ -112,11 +109,6 @@ impl ViewHost for Engine {
         self.projector_observers().map(Reach::from)
     }
 
-    fn ground_uploaded(&mut self) {
-        self.raster_pass
-            .make_groups(&self.map_view.layered.map.ground, &self.shared);
-    }
-
     fn prepare_images(&mut self, view: &View, size: (u32, u32)) -> Result<(), String> {
         self.prepare_imagery(view, size, self.scene_depth.as_ref().map(|depth| depth.image));
 
@@ -154,11 +146,7 @@ impl ViewHost for Engine {
     fn draw(&self, frame: &FrameNodes<'_, '_>, into: Option<&wgpu::TextureView>) -> Result<(), String> {
         let effects = self.effect_draws(frame.layers, frame.view, frame.now);
         let [r, g, b] = self.background.map(f64::from);
-        let own = OwnDraws {
-            engine: self,
-            view: frame.view,
-            worlds: frame.worlds,
-        };
+        let own = OwnDraws { engine: self };
 
         self.map_view
             .renderer
@@ -297,23 +285,16 @@ impl Engine {
     }
 }
 
-/// The layers the engine still draws through wgpu itself (the page's own WebGPU layers laid over the frame, a ground
-/// layer's WGSL over the ground's tiles), each at its place in the frame's pass: the renderer calls it where the scene
+/// The layers the engine still draws through wgpu itself (the page's own WebGPU layers laid over the frame), each at
+/// its place in the frame's pass: the renderer calls it where the scene
 /// has a host's part for the layer (`MapView::frame_parts`)
 pub(in crate::engine) struct OwnDraws<'a> {
     pub engine: &'a Engine,
-    /// The camera's view, then the copies of the world's
-    pub view: &'a View,
-    pub worlds: &'a [View],
 }
 
 impl HostParts<WgpuPass<'_, '_>> for OwnDraws<'_> {
-    fn draw(&self, pass: &mut WgpuPass<'_, '_>, part: u32, kind: Pass, (uniforms, copy): (&Buffer, usize)) {
+    fn draw(&self, pass: &mut WgpuPass<'_, '_>, part: u32, kind: Pass, (uniforms, _copy): (&Buffer, usize)) {
         let engine = self.engine;
-        let view = match copy.checked_sub(1) {
-            None => Some(self.view),
-            Some(world) => self.worlds.get(world),
-        };
         let layer = engine
             .map_view
             .layered
@@ -321,7 +302,7 @@ impl HostParts<WgpuPass<'_, '_>> for OwnDraws<'_> {
             .layers
             .get(part as usize)
             .and_then(|(_, layer)| own(&**layer));
-        let (Some(layer), Some(view)) = (layer, view) else {
+        let Some(layer) = layer else {
             return;
         };
         // Over the frame, or into the features' ids an effect reads (the view's uniforms then carry its ordinal)
@@ -331,17 +312,7 @@ impl HostParts<WgpuPass<'_, '_>> for OwnDraws<'_> {
             _ => return,
         };
 
-        draw(
-            layer,
-            pass.raw(),
-            &Encode {
-                view,
-                view_group: &engine.own_view_group(uniforms),
-                ground: &engine.raster_pass,
-                ground_drawn: &engine.map_view.layered.map.ground,
-                grid: &engine.grid,
-            },
-        );
+        draw(layer, pass.raw(), &engine.own_view_group(uniforms));
     }
 }
 
@@ -360,10 +331,6 @@ impl Engine {
 /// update hands over: the engine's port to its map's update (`isard_layers::layered_map::view::OwnLayers`)
 pub struct OwnPreparation<'a> {
     wgpu: &'a isard_rhi::wgpu::frame::Wgpu,
-    /// The layout of the view's group (0)
-    view_layout: &'a wgpu::BindGroupLayout,
-    raster_pass: &'a crate::cartography::raster::RasterPass,
-    shared: &'a crate::engine::shared::Shared,
     /// The solid scene's depth from the camera, as a layer of the page binds it
     #[cfg(target_arch = "wasm32")]
     scene_depth: Option<&'a scene::SceneDepth>,
@@ -372,18 +339,11 @@ pub struct OwnPreparation<'a> {
 impl OwnLayers<crate::host::Platform> for OwnPreparation<'_> {
     fn update(&mut self, layer: &mut dyn Layer, own: &OwnUpdate<'_, crate::host::Platform>) -> Option<bool> {
         let layer = own_mut(layer)?;
-        let (map, frame) = (own.map, own.frame);
 
         Some(layer.prepare(&Frame {
             device: &self.wgpu.device.device,
-            queue: &self.wgpu.device.queue,
-            view_layout: self.view_layout,
-            camera: &map.nav.camera,
-            pixel_ratio: frame.pixel_ratio,
-            ground: self.raster_pass,
-            ground_drawn: &map.ground,
-            shared: self.shared,
-            fog: own.fog,
+            camera: &own.map.nav.camera,
+            pixel_ratio: own.frame.pixel_ratio,
             #[cfg(target_arch = "wasm32")]
             scene_depth: self.scene_depth.map(|depth| &depth.color),
         }))

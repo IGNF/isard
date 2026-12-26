@@ -3171,6 +3171,107 @@ fn relief(gpu: &dyn Gpu, camera: &mut Camera) -> RasterTiles {
     relief
 }
 
+/// `isard-bindings-engine`'s `ground_layer_over_relief`: a ground layer (the application's WGSL `ground(offset)` over the
+/// ground's tiles drawn again) over a raster on the hill, Metal's slots for the ground's group and the layer's own
+#[test]
+fn ground_layer_over_relief() {
+    ground_layer(true, "ground-layer-over-relief");
+}
+
+/// `isard-bindings-engine`'s `ground_layer_flat`: the same on flat ground, drawn over everything there
+#[test]
+fn ground_layer_flat() {
+    ground_layer(false, "ground-layer-flat");
+}
+
+/// A raster, over the hill when `lifted`, and the ground layer of `GROUND_LAYER` over it, compared with picture `name`
+fn ground_layer(lifted: bool, name: &str) {
+    use isard_layers::relief::ground_layer::{GroundLayer, Over};
+
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut camera = Camera::new(CENTER.0, CENTER.1, 10.0);
+
+    camera.set_view(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let mut relief = lifted.then(|| relief(gpu, &mut camera));
+    let view = camera.view();
+    let tops = relief.as_ref().map_or_else(ReliefTops::default, |relief| {
+        ReliefTops::new(relief.kept_altitudes().expect("altitudes").tops(1.0))
+    });
+    let mut raster = raster(gpu, &view, &tops);
+    let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
+    let clock = Clock {
+        frame: LOADING_FRAMES + 1,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+    let index = ground
+        .draw(
+            gpu,
+            &ground_view(&view),
+            &mut [&mut raster],
+            relief.as_mut().map(|relief| (relief, 1.0)),
+            clock,
+            None,
+            None,
+        )
+        .expect("tiles to draw");
+    let (center, half) = (mercator_center(), glam::DVec2::splat(GROUND_LAYER_SPAN / 2.0));
+    let uniforms = [
+        ("tint".to_owned(), "vec4f".to_owned()),
+        ("span".to_owned(), "f32".to_owned()),
+    ];
+    let mut layer = GroundLayer::new(
+        gpu,
+        (GROUND_LAYER, &uniforms),
+        camera.body.circumference(),
+        center,
+        (center - half, center + half),
+    )
+    .expect("a ground layer well described");
+
+    layer
+        .draws
+        .set_uniform(gpu, "tint", &GROUND_LAYER_TINT)
+        .expect("its tint declared");
+    layer
+        .draws
+        .set_uniform(gpu, "span", &[GROUND_LAYER_SPAN])
+        .expect("its span declared");
+    layer
+        .draws
+        .set_texture(
+            gpu,
+            "checker",
+            isard_rhi::memory::ArrayFormat::Rgba8,
+            (2, 2, 0),
+            Some(&CUSTOM_CHECKER),
+        )
+        .expect("its checker made");
+    layer.prepare(
+        &frame(gpu, (&camera, &view)),
+        &ground,
+        &Over {
+            center: camera.center,
+            zoom: camera.zoom,
+            fog: None,
+        },
+    );
+    ground.upload(gpu);
+
+    let list = ground.list(index, &ground_view(&view));
+    let over = layer.draws.over(&ground);
+
+    compare(&renderer, &view, &[(&list, &ground), (layer.draws.list(), &over)], name);
+}
+
 /// `isard-bindings-engine`'s `raster_over_relief`: a raster layer over the hill's relief, the camera tilted (zoom 10, pitch 70°,
 /// bearing 30°), the ground lifted and drawn with its depth by the scene's ground from its relief and raster
 #[test]
