@@ -192,6 +192,7 @@ pub fn place_labels<H: RasterHost>(
         relief,
         (inputs.frame.now, inputs.loading.moving),
         placing,
-        &isard_system::platform::now,
+        // The clock itself, not the frame's time: it bounds the time the placement takes
+        &H::now,
     )
 }

@@ -660,8 +660,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
     }
 
     fn draw(&mut self, output: Output<'_>) -> Result<bool, String> {
-        self.map_view
-            .show_labels(self.metal.memory(), isard_system::platform::now())?;
+        self.map_view.show_labels(self.metal.memory(), self.now)?;
         play_videos(self)?;
         self.draw_frame(output)
     }

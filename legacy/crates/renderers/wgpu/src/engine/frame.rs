@@ -253,7 +253,7 @@ impl Engine {
         }
         // The next probe the camera or the page asked for, drawn after the frame. A pipeline wgpu does not make is the
         // engine's own fault: its errors on the device are reported by wgpu
-        if let Err(error) = self.map_view.run_probe(&self.wgpu, isard_system::platform::now()) {
+        if let Err(error) = self.map_view.run_probe(&self.wgpu, now) {
             panic!("a probe's depth: {error}");
         }
         self.map_view.frame_drawn();

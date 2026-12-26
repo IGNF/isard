@@ -252,7 +252,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
             .vector_tiles
             .show_labels(gpu, &mut map.map.layers, LabelsAt { zoom, now })
         {
-            isard_system::platform::warn(&format!("isard: the vector tiles' labels not shown: {error}"));
+            H::warn(&format!("isard: the vector tiles' labels not shown: {error}"));
         }
 
         Ok(())
@@ -695,7 +695,7 @@ impl<H: RasterHost, O: OwnLayers<H>> FrameHooks<dyn Layer, ReliefLayer<H>> for H
             night: self.night,
             canvas: self.host.canvas,
             effect_ids: self.host.effect_ids,
-            now: isard_system::platform::now(),
+            now: self.host.now,
             float_targets: self.host.float_targets,
             images: FrameImages {
                 icons: map.atlases.icons.bound(),
