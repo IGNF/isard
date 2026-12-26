@@ -38,10 +38,10 @@ export interface VectorLayerStyle {
   readonly layers: readonly StyleLayer[];
 }
 
-/** How the engine streams the layer's tiles (`setVectorTileLoading`): the
- * source's deepest level `maxzoom` (the engine cuts its tiles further, down to its overzoom level), how far toward the horizon (the quality's reach), where its tasks run (the page's side of its `Tasks`:
- * the workers), and what aborts every task in flight (an engine made anew numbers its tiles anew: an answer for a former number would be taken
- * for another tile) */
+/** How the engine streams the layer's tiles (`setVectorTileLoading`): the source's deepest level `maxzoom` (the engine
+ * cuts its tiles further, down to its overzoom level), how far toward the horizon (the quality's reach), where its tasks
+ * run (the page's side of its `Tasks`: the workers), and what aborts every task in flight (an engine made anew numbers
+ * its tiles anew: an answer for a former number would be taken for another tile) */
 export interface VectorTileLoading {
   maxzoom: number;
   reach: number;

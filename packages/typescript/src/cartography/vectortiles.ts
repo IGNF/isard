@@ -154,8 +154,8 @@ export class VectorTiles {
   /** One of the sprites failed: they are asked for again by the next layer */
   private spritesMissing = false;
 
-  /** Loads the style's sprites and gives them to the map's icons (under `iconPrefix`), once: the engine cuts the labels'
-   * icons and the fills' patterns from them */
+  /** Loads the style's sprites and gives them to the map's icons (under `iconPrefix`), once: the engine cuts the
+   * labels' icons and the fills' patterns from them */
   private addSprites(): Promise<void> {
     if (!this.sprites || this.spritesMissing) {
       this.spritesMissing = false;
@@ -429,7 +429,7 @@ export class VectorTiles {
     this.layers.length = 0;
     this.map.dropVectorTiles(this);
     if (this.sprites) this.map.icons.removeSprites(this.iconPrefix);
-    // The engine's copy of the style, its sprites with it
+    // The engine's copy of the style, its sprites with it; a style that did not load is reported by the constructor
     this.context.ready.then(({ engineStyle }) => engineStyle.free()).catch(() => undefined);
     this.layerStates.forEach(({ task, key }) => {
       this.pool.forgetLayerState(task, key);
