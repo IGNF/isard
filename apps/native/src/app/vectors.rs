@@ -1,7 +1,7 @@
 //! The application's vector layer, as a page writes `map.vectorTiles({ style }).vectors({ layers, roofs })`: a basemap
 //! known by name (`vector_tiles::known_styles`), its style loaded once as the page loads it (`maplibre_style::load`),
-//! the style layers its options keep drawn by the layer the page draws them with (`vector_tiles::layer`, its first
-//! level and deepest level as there). The map streams its tiles and hands them to its tasks: threads
+//! the style layers its options keep drawn by the layer the page draws them with (`vector_tiles::layer`, its
+//! levels as there). The map streams its tiles and hands them to its tasks: threads
 //! (`isard_system::native::threads`) running `vector_tiles::task::download_and_run`, the steps the page's workers run
 //! (the source tile downloaded, read, styled, cut, made ready for the GPU and packed), under the style the map
 //! broadcast to them; the frame's thread only uploads what comes out, within its budget. Its labels, as a page writes
@@ -204,11 +204,11 @@ impl VectorLayer {
         }
     }
 
-    /// The style layers its options keep given to the map with its threads, its tiles streamed from their first
-    /// level (as the page's layer: its tasks, its style, then its loading)
+    /// The style layers its options keep given to the map with its threads, its tiles streamed (as
+    /// the page's layer: its tasks, its style, then its loading)
     fn set_style(&mut self, map: &mut NativeMap<impl NativeBackend>, loaded: &LoadedStyle) -> Result<(), String> {
         let layer = VectorTileLayer::of_style(loaded, self.options.layers, self.options.roofs)?;
-        let source = VectorTileSource::new(layer.first_level(), loaded.max_zoom);
+        let source = VectorTileSource::new(loaded.max_zoom);
         let (vector_tiles, layers) = map.vector_tiles();
 
         if let Some(tasks) = self.tasks.take() {

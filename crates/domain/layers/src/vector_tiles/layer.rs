@@ -168,21 +168,6 @@ impl VectorTileLayer {
         self.labels.as_deref()
     }
 
-    /// The first level whose tiles hold something it draws: the least `minzoom` of its style layers (0 if one has none)
-    #[must_use]
-    pub fn first_level(&self) -> u8 {
-        self.layers
-            .iter()
-            .map(|layer| {
-                layer
-                    .get("minzoom")
-                    .and_then(Json::as_f64)
-                    .map_or(0, |zoom| zoom.floor().clamp(0.0, 24.0) as u8)
-            })
-            .min()
-            .unwrap_or(0)
-    }
-
     /// The source's deepest level: a tile past it is cut from its tile there
     #[must_use]
     pub fn max_zoom(&self) -> u8 {
@@ -590,13 +575,6 @@ mod tests {
         let buildings = VectorTileLayer::of_style(&loaded, raised, RoofMode::Data).expect("a layer");
 
         assert_eq!(buildings.layers.len(), 2);
-        assert_eq!(buildings.first_level(), 13);
-        assert_eq!(
-            VectorTileLayer::of_style(&loaded, |_| true, RoofMode::Data)
-                .unwrap()
-                .first_level(),
-            0
-        );
     }
 
     /// The tasks a fake host was given: (node, its input read back)

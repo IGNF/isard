@@ -95,7 +95,7 @@ fn cut_raster(gpu: &Numbers, ground: bool) -> (Vectors, u32, u32) {
 
     let raster = map.layers.add(Box::new(raster));
 
-    vector_tiles.set_source(&mut map.layers, mask, VectorTileSource::new(0, 14), f64::INFINITY);
+    vector_tiles.set_source(&mut map.layers, mask, VectorTileSource::new(14), f64::INFINITY);
 
     ((map, vector_tiles), raster, mask)
 }

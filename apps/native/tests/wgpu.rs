@@ -2719,7 +2719,7 @@ fn asked_vector_tiles(engine: &mut WgpuMap, id: u32, (zoom, pitch, bearing): (f6
 
     set_camera(engine, CENTER.0, CENTER.1, zoom, pitch, bearing);
     engine.vector_tiles().0.set_tasks(id, Box::new(tasks.clone()));
-    engine.set_vector_tile_loading(id, 0, 18, f64::INFINITY);
+    engine.set_vector_tile_loading(id, 18, f64::INFINITY);
 
     let start = std::time::Instant::now();
 
@@ -4199,7 +4199,7 @@ fn vector_tile_tasks() {
 
     engine.vector_tiles().0.set_tasks(id, Box::new(tasks.clone()));
     set_vector_tile_layer(&mut engine, id, layer).expect("its style");
-    engine.set_vector_tile_loading(id, 0, 14, f64::INFINITY);
+    engine.set_vector_tile_loading(id, 14, f64::INFINITY);
     set_camera(&mut engine, CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
 
     // The frames start the tasks of the tiles they want after their draw, once the streaming's pause has passed
@@ -4326,7 +4326,7 @@ fn a_vector_tile_layer_s_labels_come_after_its_tiles() {
 
     engine.vector_tiles().0.set_tasks(id, Box::new(tasks.clone()));
     set_vector_tile_layer(&mut engine, id, layer).expect("its style");
-    engine.set_vector_tile_loading(id, 0, 14, f64::INFINITY);
+    engine.set_vector_tile_loading(id, 14, f64::INFINITY);
     set_camera(&mut engine, CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
 
     let start = std::time::Instant::now();
@@ -4430,7 +4430,7 @@ fn a_vector_tile_in_flight_during_a_restyle_is_restyled_on_arrival() {
 
     engine.vector_tiles().0.set_tasks(id, Box::new(tasks.clone()));
     set_vector_tile_layer(&mut engine, id, layer).expect("its style");
-    engine.set_vector_tile_loading(id, 0, 14, f64::INFINITY);
+    engine.set_vector_tile_loading(id, 14, f64::INFINITY);
     set_camera(&mut engine, CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
 
     let start = std::time::Instant::now();

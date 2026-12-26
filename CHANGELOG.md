@@ -1776,6 +1776,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Natively, a view tilted toward the horizon shows the buildings of its distant tiles, as the page does: vector tiles
+  of every level are streamed, a style layer's `minzoom` judged by the map's zoom alone.
+
 - Raster and vector tiles left unasked: when the answers to the last requests allowed at once all came between two
   frames (from a cache), or all failed, the map said it was loaded and the rest was asked at the next gesture only. The
   streaming now says that it is to be updated again (`Streaming::needs_update`) and a frame is asked for.

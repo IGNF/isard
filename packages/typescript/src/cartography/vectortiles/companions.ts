@@ -205,7 +205,6 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
       .then(({ maxzoom }) => {
         if (this.context.destroyed()) return;
         this.vector.setLoading({
-          firstLevel: 0,
           maxzoom,
           reach: this.context.map.quality.reach,
           tasks: this.tasks,
