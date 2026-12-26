@@ -127,6 +127,8 @@ pub struct Engine {
     /// The page's effects over the frame (`addEffect`), and whether the WGSL of each compiled, by its id
     effects: isard_graphic_engine::renderer::effects::Effects,
     effects_compiled: Vec<(u32, Rc<Cell<bool>>)>,
+    /// It was told that the map has too many layers for the effects to read their features' ids
+    told_effects_without_ids: Cell<bool>,
     /// What the layers over the ground share: their groups' layouts, their pipelines
     pub(crate) shared: Rc<Shared>,
     raster_pass: RasterPass,
@@ -213,6 +215,7 @@ impl Engine {
             grid,
             effects: isard_graphic_engine::renderer::effects::Effects::new(&*shared.memory),
             effects_compiled: Vec::new(),
+            told_effects_without_ids: Cell::new(false),
             shared,
             view_binding,
             #[cfg(target_arch = "wasm32")]

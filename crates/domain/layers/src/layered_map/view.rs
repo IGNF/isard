@@ -569,7 +569,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         P: for<'p> HostParts<<B::Commands<'f> as Commands<B::Pipelines>>::Pass<'p>>,
     {
         let map = &self.map.map;
-        let Some(pickable) = map.pick_layers(only, false) else {
+        let Some(pickable) = map.pick_layers(only) else {
             return Ok(None);
         };
         let size = (canvas.0 as i32, canvas.1 as i32);

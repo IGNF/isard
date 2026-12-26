@@ -8,9 +8,10 @@ use crate::layer::{Encode, Frame, OwnLayer, own, own_mut};
 use isard_analysis::visibility::viewshed::Reach;
 use isard_graphic_engine::renderer::draw::Pass;
 use isard_graphic_engine::renderer::effects::EffectFrame;
-use isard_graphic_engine::renderer::encode::{HostParts, takes_ordinal};
-use isard_graphic_engine::renderer::frame::takes_part_in;
+use isard_graphic_engine::renderer::encode::HostParts;
+use isard_graphic_engine::renderer::frame::numbered_in_ids;
 use isard_graphic_engine::renderer::graph::{Counted, Drawn, Id, Listed};
+use isard_graphic_engine::renderer::picking::LAYERS_PICKED;
 use isard_layers::layered_map::frame_scene::page_nodes;
 use isard_layers::layered_map::view::{HostFrame, OwnLayers, OwnUpdate, Updated};
 use isard_layers::vector_tiles::loading::StreamAt;
@@ -392,10 +393,17 @@ impl Engine {
     ) -> Vec<isard_graphic_engine::renderer::effects::EffectDraw<'_>> {
         let memory = &*self.shared.memory;
 
-        if self.effects.wants_ids() {
-            let ids: Vec<u32> = layers
+        // Past the ordinals there are, the walk draws no ids: the effects are drawn without them, told once
+        let numbered = self.effects.wants_ids().then(|| numbered_in_ids(layers)).flatten();
+
+        if self.effects.wants_ids() && numbered.is_none() && !self.told_effects_without_ids.replace(true) {
+            isard_system::platform::warn(&format!(
+                "isard: more than {LAYERS_PICKED} layers have features' ids: the effects are drawn without them"
+            ));
+        }
+        if let Some(numbered) = &numbered {
+            let ids: Vec<u32> = numbered
                 .iter()
-                .filter(|listed| takes_part_in(listed, Pass::Pick) && takes_ordinal(listed))
                 // A layer's list and the placeholder of one the engine draws itself are counted to their layer
                 .filter_map(|listed| match listed.layering.counted {
                     Counted::Layer(id) => Some(id),
@@ -406,7 +414,10 @@ impl Engine {
             self.effects.set_layers(memory, &ids);
         }
 
-        let read = (self.map_view.targets.camera_depth(), self.map_view.targets.ids());
+        let read = (
+            self.map_view.targets.camera_depth(),
+            self.map_view.targets.ids().filter(|_| numbered.is_some()),
+        );
 
         self.effects.prepare(
             memory,

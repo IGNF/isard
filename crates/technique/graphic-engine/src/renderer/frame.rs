@@ -22,8 +22,10 @@
 pub mod nodes;
 
 use super::draw::Pass;
+use super::encode::takes_ordinal;
 use super::graph::{Drawn, FRAME, Id, Listed, Part, Target};
 use super::pages::SourcePages;
+use super::picking::LAYERS_PICKED;
 use super::view::{Clip, NO_CLIP};
 use crate::shaders::SHADOW_MAP;
 use glam::DVec2;
@@ -472,6 +474,18 @@ pub fn takes_part_in(listed: &Listed<'_>, pass: Pass) -> bool {
     listed.list.draws_in(pass) || (listed.list.passes.has(pass) && listed.resources.backend().is_some())
 }
 
+/// The lists of `layers` numbered in the features' ids an effect reads, in the order of their ordinals (from 1); None
+/// past those a picking pass tells apart (`LAYERS_PICKED`): the frame is then drawn without the ids
+#[must_use]
+pub fn numbered_in_ids<'s, 'a>(layers: &'s [Listed<'a>]) -> Option<Vec<&'s Listed<'a>>> {
+    let numbered: Vec<_> = layers
+        .iter()
+        .filter(|listed| takes_part_in(listed, Pass::Pick) && takes_ordinal(listed))
+        .collect();
+
+    (numbered.len() <= LAYERS_PICKED).then_some(numbered)
+}
+
 /// The nodes of `scene`'s frame, in the graph's order, drawn into `targets` (`Targets::prepare`)
 #[must_use]
 pub fn walk<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets) -> Vec<Drawn<'a, View>> {
@@ -565,9 +579,11 @@ pub fn walk<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets) -> Vec<Draw
                 }
             }
             // The features' ids the effects read: the picking pass over the canvas, each layer's ordinal in turn (the
-            // backend's: the lists drawing colors in it), the relief's depth first
+            // backend's: the lists drawing colors in it), the relief's depth first; none past the ordinals there are
             Id::Ids => {
-                if let Some((ids, _)) = &targets.ids {
+                if let Some((ids, _)) = &targets.ids
+                    && numbered_in_ids(&scene.layers).is_some()
+                {
                     nodes.push(Drawn {
                         view: scene.view,
                         off_camera: false,
@@ -1241,6 +1257,37 @@ mod tests {
 
         assert_eq!(ids.lists.len(), 1);
         assert_eq!(ids.copies.len(), 2);
+    }
+
+    #[test]
+    fn past_the_ordinals_of_the_alpha_channel_the_frame_is_drawn_without_the_features_ids() {
+        let gpu = Numbers::default();
+        let picked = Layer::new(Material::Points { lit: false }, None);
+        let mut scene = Scene::of(&View);
+        let mut targets = Targets::default();
+
+        targets
+            .prepare(&gpu, (8, 8), (false, false, true))
+            .expect("the targets");
+        scene.layers = vec![(&picked.list, &picked as &dyn Resources).into(); 255];
+
+        let passes = |scene: &Scene<'_, View>| {
+            walk(scene, &targets)
+                .iter()
+                .flat_map(|node| &node.parts)
+                .map(|part| (part.pass, part.lists.len()))
+                .collect::<Vec<_>>()
+        };
+
+        assert!(passes(&scene).contains(&(Pass::Pick, 255)));
+
+        // The 256th layer
+        scene.layers.push((&picked.list, &picked as &dyn Resources).into());
+
+        let drawn = passes(&scene);
+
+        assert!(drawn.contains(&(Pass::Color, 256)));
+        assert!(!drawn.iter().any(|(pass, _)| *pass == Pass::Pick));
     }
 
     #[test]

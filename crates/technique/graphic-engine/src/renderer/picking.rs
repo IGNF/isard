@@ -16,6 +16,9 @@
 use isard_rhi::encode::{Commands, DepthOps, PassInto, Pipelines, RenderPass};
 use isard_rhi::memory::{Gpu, Image, Read, TargetFormat};
 
+/// How many layers a picking pass tells apart: a layer's ordinal, from 1, goes in the alpha of its pixels
+pub const LAYERS_PICKED: usize = 255;
+
 /// The pixels read back around the cursor: the block (x0, y0, width, height), the cursor and the radius
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Block {

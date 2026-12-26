@@ -4,25 +4,22 @@
 use super::Map;
 use super::layer::Layer;
 use glam::DVec2;
-use isard_graphic_engine::renderer::picking::{Drawn, Hit, Nodes};
+use isard_graphic_engine::renderer::picking::{Drawn, Hit, LAYERS_PICKED, Nodes};
 
 impl<L: Layer + ?Sized, R> Map<L, R> {
-    /// The layers a picking pass draws (those of `only`, if given; with `ids`, those drawing the features' ids the
-    /// effects read): their ids and places among the layers, in the frame's order; None without one or past 255 (their
-    /// ordinal goes in the alpha channel)
+    /// The layers a picking pass draws (those of `only`, if given): their ids and places among the layers, in the
+    /// frame's order; None without one or past those the pass tells apart (`LAYERS_PICKED`)
     #[must_use]
-    pub fn pick_layers(&self, only: Option<&[u32]>, ids: bool) -> Option<Vec<(u32, usize)>> {
+    pub fn pick_layers(&self, only: Option<&[u32]>) -> Option<Vec<(u32, usize)>> {
         let picked: Vec<(u32, usize)> = self
             .layers
             .iter()
             .enumerate()
-            .filter(|(_, (id, layer))| {
-                only.is_none_or(|o| o.contains(id)) && if ids { layer.has_ids() } else { layer.pickable() }
-            })
+            .filter(|(_, (id, layer))| only.is_none_or(|o| o.contains(id)) && layer.pickable())
             .map(|(i, (id, _))| (*id, i))
             .collect();
 
-        (!picked.is_empty() && picked.len() <= 255).then_some(picked)
+        (!picked.is_empty() && picked.len() <= LAYERS_PICKED).then_some(picked)
     }
 
     /// The layers of `picked` (`pick_layers`') with how the last frame numbered their features: what a picking pass
