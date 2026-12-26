@@ -2,7 +2,7 @@
 //! itself and what every trade's exports share: the frame loop in `frame`, the sun's shadows and the night in `scene`,
 //! what is under the pointer in `picking`, what the pipelines share in `shared` and `view`, the page's task
 //! host in `tasks`. The exports of each trade are in the crate's module of its name (`crate::cartography`,
-//! `crate::city`…), the camera's in `crate::camera`, the settings' in `crate::settings`.
+//! `crate::city`…), the camera's in `crate::camera`, the settings' in `crate::settings`, the map's time in `crate::time`.
 
 mod frame;
 pub(crate) mod picking;

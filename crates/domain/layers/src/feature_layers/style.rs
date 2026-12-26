@@ -20,7 +20,7 @@ use isard_data::style::layer::LayerStyle;
 use isard_data::style::{Rgba, ramp_texels};
 use isard_graphic_engine::renderer::feature_tables::{COLOR, FLOATS, RAMP_TEXELS, SECOND_COLOR, SIZE, SIZE2};
 use isard_map::time::dates;
-use isard_map::time::feature_time::{FeatureTime, stands_at};
+use isard_map::time::feature_time::{FeatureTime, span, stands_at};
 
 /// A size following the zoom: four zooms, then the value at each, linear between them (the shaders' `stops`)
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -658,11 +658,11 @@ impl StyledFeatures {
         {
             self.spans = (0..self.count)
                 .map(|i| {
-                    time.span(|key| {
-                        let value = self.properties.get(i)?.get(key)?;
+                    span(time.properties().map(|key| {
+                        let value = self.properties.get(i)?.get(key?)?;
 
                         dates::of_property(value.as_f64(), value.as_str())
-                    })
+                    }))
                 })
                 .collect();
         }

@@ -45,19 +45,6 @@ impl Engine {
         }
     }
 
-    /// The flow layers that follow the map's clock shown at its `time`
-    pub(crate) fn flows_at_map_time(&mut self, time: f64) {
-        for (_, layer) in self.map_view.layered.map.layers.iter_mut() {
-            let Some(layer) = layer.as_any_mut() else {
-                continue;
-            };
-
-            if let Some(flow) = layer.downcast_mut::<FlowLayer>() {
-                flow.set_map_time(time);
-            }
-        }
-    }
-
     /// The flow layer `id`, or the street wind layer `id`'s (the native application's)
     pub fn flow_mut(&mut self, id: u32) -> Option<&mut FlowLayer> {
         let (_, layer) = self.map_view.layered.map.layers.iter_mut().find(|(i, _)| *i == id)?;

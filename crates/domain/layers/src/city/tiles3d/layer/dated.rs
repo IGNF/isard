@@ -4,41 +4,50 @@
 use crate::city::tiles3d::metadata::Properties;
 use isard_data::features::PropertyValue;
 use isard_map::time::dates;
-use isard_map::time::feature_time::{FeatureTime, stands_at};
+use isard_map::time::feature_time::{FeatureTime, span, stands_at};
 
 /// The color of a feature that is hidden (an alpha of 1/255, as `tiles3d.wgsl` reads it)
 const HIDDEN: [u8; 4] = [0, 0, 0, 1];
 
-/// Hides in `rgba` (four bytes a feature) the features that do not stand at `now` (ms since 1970). Returns the times
-/// around `now` between which the same features stand: from the last of their dates passed (included) until the next
-/// one (excluded), infinite where there is none
-pub(super) fn hide_absent(rgba: &mut [u8], properties: &Properties, time: &FeatureTime, now: f64) -> [f64; 2] {
-    let mut same = [f64::NEG_INFINITY, f64::INFINITY];
+/// When each feature of a tile stands (`span`), by the dates `time` names in its properties
+pub(super) fn feature_spans(properties: &Properties, time: &FeatureTime) -> Vec<[f64; 2]> {
+    let columns = time
+        .properties()
+        .map(|property| properties.names.iter().position(|name| Some(name.as_str()) == property));
 
-    for (color, feature) in rgba.as_chunks_mut::<4>().0.iter_mut().zip(&properties.features) {
-        let span = time.span(|property| {
-            let column = properties.names.iter().position(|name| name == property)?;
-
-            match feature.get(column)? {
+    properties
+        .features
+        .iter()
+        .map(|feature| {
+            span(columns.map(|column| match feature.get(column?)? {
                 PropertyValue::Number(number) => dates::of_property(Some(*number), None),
                 PropertyValue::Text(text) => dates::of_property(None, Some(text)),
                 PropertyValue::Null | PropertyValue::Bool(_) => None,
-            }
-        });
+            }))
+        })
+        .collect()
+}
 
+/// Hides in `rgba` (four bytes a feature) the features that do not stand at `now` (ms since 1970) by their `spans`
+/// (`feature_spans`). Returns the times around `now` between which the same features stand: from the last of their
+/// dates passed (included) until the next one (excluded), infinite where there is none
+pub(super) fn hide_absent(rgba: &mut [u8], spans: &[[f64; 2]], now: f64) -> [f64; 2] {
+    let (mut last_passed, mut next) = (f64::NEG_INFINITY, f64::INFINITY);
+
+    for (color, &span) in rgba.as_chunks_mut::<4>().0.iter_mut().zip(spans) {
         if !stands_at(span, now) {
             *color = HIDDEN;
         }
         for date in span {
             if date <= now {
-                same[0] = same[0].max(date);
+                last_passed = last_passed.max(date);
             } else {
-                same[1] = same[1].min(date);
+                next = next.min(date);
             }
         }
     }
 
-    same
+    [last_passed, next]
 }
 
 #[cfg(test)]
@@ -69,9 +78,9 @@ mod tests {
             end: Some("gone".to_owned()),
         };
         let mut colors = [LAYER_COLOR; 3];
-        let same = hide_absent(colors.as_flattened_mut(), &properties, &time, now);
+        let held = hide_absent(colors.as_flattened_mut(), &feature_spans(&properties, &time), now);
 
-        (colors, same)
+        (colors, held)
     }
 
     #[test]
@@ -103,7 +112,7 @@ mod tests {
         let mut color = LAYER_COLOR;
 
         assert_eq!(
-            hide_absent(&mut color, &properties, &time, 0.0),
+            hide_absent(&mut color, &feature_spans(&properties, &time), 0.0),
             [f64::NEG_INFINITY, f64::INFINITY]
         );
         assert_eq!(color, LAYER_COLOR);

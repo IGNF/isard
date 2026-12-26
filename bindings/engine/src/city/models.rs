@@ -14,7 +14,6 @@ use isard_layers::city::models::layer::HeldModels;
 use isard_layers::city::models::paths::Path;
 use isard_layers::city::models::{Animation, Glow, Highlight, Instance, ModelLayer};
 use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
-use isard_layers::city::tiles3d::layer::Tiles3dLayer;
 use isard_rhi::memory::Gpu;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -319,31 +318,6 @@ impl Engine {
                 clock,
                 since,
             }));
-            (self.map_view.redraw)();
-        }
-    }
-
-    /// The map's time (ms since 1970): the instances of every model layer placed where their paths are then, a clip
-    /// following the clock moved there; the tiles of 3D Tiles layers shown by their dates colored again where other
-    /// features stand; kept for the layers added after. One call a change of the time for all of them
-    #[wasm_bindgen(js_name = setMapTime)]
-    pub fn set_map_time(&mut self, time: f64) {
-        let mut changed = false;
-
-        self.map_view.layered.map.time = time;
-        self.flows_at_map_time(time);
-        for (_, slot) in self.map_view.layered.map.layers.iter_mut() {
-            let Some(layer) = slot.as_any_mut() else {
-                continue;
-            };
-
-            if let Some(models) = layer.downcast_mut::<HeldModels>() {
-                changed |= models.models.place_at(time);
-            } else if let Some(tiles) = layer.downcast_mut::<Tiles3dLayer>() {
-                changed |= tiles.set_time(time);
-            }
-        }
-        if changed {
             (self.map_view.redraw)();
         }
     }

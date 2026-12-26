@@ -1,7 +1,6 @@
 /**
  * The 3D Tiles layer's base, under its class generated from the Rust declaration (`city/tiles3d.api.ts`): its error
- * scaled by the map's quality, its features' colors; and the converters of its settings and of the
- * engine's answers.
+ * scaled by the map's quality, its features' colors; and the converters of its settings and of the engine's answers.
  */
 
 import type { Feature } from '../data/features.ts';

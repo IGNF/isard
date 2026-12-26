@@ -1788,6 +1788,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `-631152000000`: milliseconds in text) are no year any more, which hid the feature until then, nor two dates (an
   interval, `1900-05-10/1950-05-10`) their first one.
 
+- 3D Tiles whose `featureColor` throws, or answers for too few features, show again the features their dates hid once
+  `time` is removed; and many tiles crossing a date at every frame are each colored again in turn, not the first ones
+  only.
+
 - `setTime` ignores an invalid `Date` and a number that is not finite, as the clock's range and steps do: the map's time
   became `NaN`, for every layer that follows it. A map created with one starts at the present time.
 

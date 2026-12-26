@@ -25,6 +25,9 @@ pub(super) struct TileContent {
     /// The times between which its colors hold: the same features stand (`dated::hide_absent`; from the first,
     /// included, until the second), infinite without dates
     pub(super) colored_for: [f64; 2],
+    /// When each of its features stands (`dated::feature_spans`), read the first time they are hidden by their dates; none
+    /// before, and again once the layer reads other properties (`Tiles3dLayer::set_feature_time`)
+    pub(super) feature_spans: Option<Vec<[f64; 2]>>,
     /// Its splats' bytes on the GPU (its mesh's counted by the mesh)
     bytes: usize,
     used: u64,
@@ -38,6 +41,7 @@ impl TileContent {
             properties: None,
             colors_asked: 0,
             colored_for: [f64::NEG_INFINITY, f64::INFINITY],
+            feature_spans: None,
             bytes: 0,
             used: frame,
         }

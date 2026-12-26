@@ -14,19 +14,21 @@ pub struct FeatureTime {
 }
 
 impl FeatureTime {
-    /// When a feature stands (ms): from the date of its `start` property (always without one) until that of its `end`
-    /// (excluded; for ever without one). `date` reads the date in one of its properties (`dates::of_property`)
-    pub fn span(&self, date: impl Fn(&str) -> Option<f64>) -> [f64; 2] {
-        let date_in = |property: &Option<String>| date(property.as_deref()?);
-
-        [
-            date_in(&self.start).unwrap_or(f64::NEG_INFINITY),
-            date_in(&self.end).unwrap_or(f64::INFINITY),
-        ]
+    /// The properties of the two dates, `start` and `end`
+    #[must_use]
+    pub fn properties(&self) -> [Option<&str>; 2] {
+        [self.start.as_deref(), self.end.as_deref()]
     }
 }
 
-/// Whether a feature standing from a date until another (`FeatureTime::span`) stands at `now` (ms)
+/// When a feature stands (ms) by its two dates (`dates::of_property`, in the properties `FeatureTime::properties` names):
+/// from the first (always without one) until the second (excluded; for ever without one)
+#[must_use]
+pub fn span([start, end]: [Option<f64>; 2]) -> [f64; 2] {
+    [start.unwrap_or(f64::NEG_INFINITY), end.unwrap_or(f64::INFINITY)]
+}
+
+/// Whether a feature standing from a date until another (`span`) stands at `now` (ms)
 #[must_use]
 pub fn stands_at([from, until]: [f64; 2], now: f64) -> bool {
     from <= now && now < until
