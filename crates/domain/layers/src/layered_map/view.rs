@@ -294,9 +294,9 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
     }
 
     /// Copies the camera's depth this frame when a copy is due (the frame's targets prepared first): `canvas` in
-    /// device pixels, `pixel_ratio` device pixels per CSS pixel, the camera `moving` or not at `now` (ms). The time
-    /// after which the host is to ask for a frame (ms), when the camera may stop meanwhile; without the camera's
-    /// depth, the last copy is forgotten
+    /// device pixels, `pixel_ratio` device pixels per CSS pixel, the camera `moving` or not at `now` (ms). While it
+    /// moves, when the host is to draw a frame though nothing changes by then (ms, `now`'s clock), as the camera may
+    /// stop meanwhile; without the camera's depth, the last copy is forgotten
     pub fn prepare_depth_copy(
         &mut self,
         gpu: &dyn Gpu,
@@ -313,7 +313,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         let copy = self.depth_copy.get_mut().get_or_insert_with(|| DepthCopy::new(gpu));
 
         match copy.prepare(gpu, (depth, canvas), (view, pixel_ratio), (now, moving)) {
-            Ok(Due::Later(ms)) => Some(ms),
+            Ok(Due::Later(at)) => Some(at),
             // A copy's pipelines are made as it is first drawn, by the renderer, which reports what it cannot make
             Ok(Due::Copy | Due::No) | Err(_) => None,
         }

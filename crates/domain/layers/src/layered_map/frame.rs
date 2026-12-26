@@ -320,17 +320,18 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         map_view.prepare_targets(gpu, size, (reads.depth, reads.ids))?;
         self.0.targets_prepared();
 
-        // The camera's depth copied when due; the camera may stop before the next copy: a frame asked for then
+        // The camera's depth copied when due; the camera may stop before the next copy: a frame asked for then, by
+        // every frame of a move, as a host may keep only the earliest wake
         let (map_view, backend, _) = self.0.parts();
         let gpu = backend.memory();
-        let later = map_view.prepare_depth_copy(gpu, canvas, (view, pixel_ratio), (now, moving));
+        let copy_wake = map_view.prepare_depth_copy(gpu, canvas, (view, pixel_ratio), (now, moving));
         // The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon
         // at the horizon shows the halo beyond, not the base)
         let depth = backdrop::depth(view, map_view.layered.map.terrain.as_ref().map(|(_, e)| *e));
 
         map_view.backdrop.prepare(gpu, view, depth);
-        if let Some(ms) = later {
-            self.0.wake_at(now + ms);
+        if let Some(at) = copy_wake {
+            self.0.wake_at(at);
         }
 
         // An immersive session's first eye selects the vector tiles its view wants (its second draws what the first

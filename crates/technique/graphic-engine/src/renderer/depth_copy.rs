@@ -41,7 +41,8 @@ type Copied<View> = (View, (u32, u32), u32);
 pub enum Due {
     /// It copies the camera's depth: its list drawn (the graph's node), read back
     Copy,
-    /// Nothing; a frame wanted this long after (ms): the camera may stop meanwhile, its view to copy
+    /// Nothing; a frame wanted at this time (ms, the clock of the frame's `now`): the camera may stop meanwhile, its
+    /// view to copy
     Later(f64),
     /// Nothing
     No,
@@ -184,7 +185,7 @@ impl<View: Clone> DepthCopy<View> {
 }
 
 /// When the copies are made: when the last was (ms), whether the camera has moved since (one more is made when it
-/// stops), until when a frame is asked for (`Due::Later`: asked again once that time is past, as long as it moves)
+/// stops), when the frame asked for is due (`Due::Later`: a later one once that time is past, as long as it moves)
 struct Timing {
     copied: (f64, bool),
     asked: f64,
@@ -201,9 +202,10 @@ impl Default for Timing {
 
 impl Timing {
     /// Whether this frame copies: none while the camera moves, the first frame it is still, then every `COPY_MS` at
-    /// most. A frame of a move asks for one `STOPPED_MS` later, again at every move once the last asked is past: the
-    /// frame that finds the camera still copies the view it stopped on (a still map draws no frame of its own), however
-    /// long the move (a throw's glide outlasting a first frame asked for)
+    /// most. A frame of a move asks for one `STOPPED_MS` later, the time asked for moved on once it is past: the frame
+    /// that finds the camera still copies the view it stopped on (a still map draws no frame of its own), however long
+    /// the move (a throw's glide outlasting a first frame asked for). Every frame of the move asks, for the same time
+    /// until it is past: a host may keep only the earliest of the frames asked of it, and an earlier one drops this one
     fn due(&mut self, now: f64, moving: bool) -> Due {
         let (at, moved) = self.copied;
 
@@ -216,12 +218,11 @@ impl Timing {
             return Due::No;
         }
         self.copied.1 = true;
-        if now < self.asked {
-            return Due::No;
+        if now >= self.asked {
+            self.asked = now + STOPPED_MS;
         }
-        self.asked = now + STOPPED_MS;
 
-        Due::Later(STOPPED_MS)
+        Due::Later(self.asked)
     }
 }
 
@@ -275,14 +276,40 @@ mod tests {
         assert_eq!(copy.due(0.0, false), Due::Copy);
         assert_eq!(copy.due(100.0, false), Due::No);
         assert_eq!(copy.due(600.0, false), Due::Copy);
-        // Moving: a frame asked for, asked again at every move once it is past (a glide outlasting it), then the
-        // first still frame copies
-        assert_eq!(copy.due(700.0, true), Due::Later(super::STOPPED_MS));
-        assert_eq!(copy.due(710.0, true), Due::No);
-        assert_eq!(copy.due(860.0, true), Due::Later(super::STOPPED_MS));
-        assert_eq!(copy.due(1000.0, true), Due::No);
-        assert_eq!(copy.due(1020.0, true), Due::Later(super::STOPPED_MS));
+        // Moving: a frame asked for, at the same time by every move until it is past, then at a later one (a glide
+        // outlasting it); the first still frame copies
+        assert_eq!(copy.due(700.0, true), Due::Later(850.0));
+        assert_eq!(copy.due(710.0, true), Due::Later(850.0));
+        assert_eq!(copy.due(860.0, true), Due::Later(1010.0));
+        assert_eq!(copy.due(1000.0, true), Due::Later(1010.0));
+        assert_eq!(copy.due(1020.0, true), Due::Later(1170.0));
         assert_eq!(copy.due(1030.0, false), Due::Copy);
         assert_eq!(copy.due(1040.0, false), Due::No);
+    }
+
+    #[test]
+    fn the_stopped_view_is_copied_by_a_host_keeping_its_earliest_wake_alone() {
+        let mut copy = Timing::default();
+        // Another wake (a vector tile's request) is due before the one the camera's last move asks for
+        let mut pending = Some(80.0);
+        let keep_earliest = |pending: Option<f64>, due: Due| match (pending, due) {
+            (Some(wake), Due::Later(at)) => Some(f64::min(wake, at)),
+            (None, Due::Later(at)) => Some(at),
+            (pending, _) => pending,
+        };
+
+        assert_eq!(copy.due(-600.0, false), Due::Copy);
+        // The last move is at 0: the camera counts as moving until 100
+        pending = keep_earliest(pending, copy.due(0.0, true));
+
+        let mut copied = false;
+
+        while let Some(now) = pending.take() {
+            let due = copy.due(now, now < 100.0);
+
+            copied |= due == Due::Copy;
+            pending = keep_earliest(pending, due);
+        }
+        assert!(copied, "no frame left to copy the view the camera stopped on");
     }
 }
