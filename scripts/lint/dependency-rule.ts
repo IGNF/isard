@@ -1,6 +1,6 @@
 /**
  * The dependency rule (docs/architecture.md, "The pattern"), checked in `bun run lint`: the pure crates (the domain's,
- * the core, the formats') depend on no GPU and no browser. Neither wgpu, naga, web-sys, js-sys nor wasm-bindgen in their
+ * the graphic engine) depend on no GPU and no browser. Neither wgpu, naga, web-sys, js-sys nor wasm-bindgen in their
  * dependencies, but optional ones behind the features that build the former base's WebAssembly modules (`module`,
  * `js`; the target's crates have none, their module is a crate of `bindings/`); none of the engine's or the command
  * line's crates. Each pure crate's tree is read by `cargo tree` with every feature but those, for every target. The
@@ -19,7 +19,7 @@ import { $ } from 'bun';
 
 const root = join(import.meta.dir, '../..');
 
-/** The crates without GPU, browser or I/O: the domain's, the core, the scene (its layers, drawn by any backend) */
+/** The crates without GPU, browser or I/O: the domain's and the graphic engine, drawn by any backend */
 const PURE = [
   'isard-geodesy',
   'isard-map',

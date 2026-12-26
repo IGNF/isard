@@ -4229,7 +4229,7 @@ fn custom_layer() {
     compare("custom-layer", &frame);
 }
 
-/// A custom layer reading its inputs: a uniform (`tint`) and a texture sampled nearest (`checker`), the core's
+/// A custom layer reading its inputs: a uniform (`tint`) and a texture sampled nearest (`checker`), the graphic engine's
 /// declarations (`isard_graphic_engine::shaders::inputs`) and wgpu's group of the material
 #[test]
 fn custom_layer_inputs() {
@@ -4782,7 +4782,7 @@ fn blocks_draped() {
 
 /// `blocks_draped`'s raster cut by a mask of data, on every face of the blocks: draped where another raster layer's
 /// altitudes are at sea level or above, the eastern five eighths of each tile, the blocks' own colors in the west
-/// (`Ground::draw_cut`); none of it left outside the other layer's alpha, opaque everywhere. `isard-metal` draws the
+/// (`Ground::draw_cut`); none of it left outside the other layer's alpha, opaque everywhere. Metal draws the
 /// same (its `blocks_draped_cut`)
 #[test]
 fn blocks_draped_cut() {

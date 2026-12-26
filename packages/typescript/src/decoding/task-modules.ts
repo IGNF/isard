@@ -7,7 +7,7 @@
 import { request } from '../util/fetch.ts';
 import { type RequestRules, type RulesTaker, requestRules, sendRules, setRequestRules } from '../util/requests.ts';
 import type { TextureFormats } from '../wasm/isard_tiles3d.js';
-import { keptShare, type TaskModules, type TaskResult } from './tasks.ts';
+import { LEAST_KEPT_BYTES, type TaskModules, type TaskResult } from './tasks.ts';
 
 /** A task running: its number, the signal its cancellation aborts, and `more` to answer before its end (an IFC
  * file's storeys before its last) */
@@ -27,7 +27,7 @@ type Init = (input: { module_or_path: Promise<Response> }) => Promise<unknown>;
 const urls: Partial<TaskModules> = {};
 let gpuFormats: TextureFormats = { astc: false, bptc: false, etc: false, s3tc: false };
 /** The bytes of source tiles this worker keeps for its vector tiles' tasks; the least a worker keeps until told */
-let kept = keptShare(Number.POSITIVE_INFINITY);
+let kept = LEAST_KEPT_BYTES;
 /** The modules loaded or loading, and those among them whose downloads follow the page's request rules */
 const loading = new Map<keyof TaskModules, Promise<unknown>>();
 const takers = new Map<keyof TaskModules, RulesTaker>();

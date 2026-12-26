@@ -198,7 +198,7 @@ impl Engine {
         (self.redraw)();
     }
 
-    /// Tile `key` of a vector tile layer as its task prepared it (`isard_layers::vector_tiles::task::run`, the basemap
+    /// Tile `key` of a vector tile layer as its task prepared it (`isard_layers::vector_tiles::task::run`, the page's
     /// workers' `packed`, with its source tile's MVT bytes if the task asked for them), uploaded by a coming frame
     /// within its budget; where its patterns are in the icon atlas (five numbers per pattern of the tile, by its index:
     /// x, y, width, height in texels, pixels per CSS pixel; zeros for one the atlas lacks: `patternPlaces`). False,

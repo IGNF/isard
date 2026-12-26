@@ -115,18 +115,6 @@ impl VectorTileTaskStyle {
     pub fn unsupported(&self) -> Vec<String> {
         self.style.style.unsupported.clone()
     }
-
-    /// The URL of the source tile of the task `input` (`task::VectorTileTask`)
-    ///
-    /// # Errors
-    ///
-    /// `input` is not a vector tile task's
-    #[wasm_bindgen(js_name = sourceUrl)]
-    pub fn source_url(&self, input: &[u8]) -> Result<String, JsError> {
-        let task = task::VectorTileTask::from_bytes(input).map_err(|e| JsError::new(&e))?;
-
-        Ok(self.style.source_url(&task))
-    }
 }
 
 /// Resolves in a turn of the worker's event loop of its own (a message's, posted on a channel of its own). The tasks of

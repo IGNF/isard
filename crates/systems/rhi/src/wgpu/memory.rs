@@ -109,7 +109,7 @@ pub const fn target_format(format: TargetFormat) -> wgpu::TextureFormat {
     }
 }
 
-/// The objects behind the handles, by number (the core's slots: a number given back is not given again before
+/// The objects behind the handles, by number (`memory::Slots`: a number given back is not given again before
 /// `release`)
 #[derive(Default)]
 pub struct Objects {
@@ -1033,7 +1033,7 @@ const fn block_format(format: BlockFormat) -> wgpu::TextureFormat {
     }
 }
 
-/// wgpu's format of an array's texels (`ArrayFormat`, the core's: the page's names and checks are its)
+/// wgpu's format of an array's texels (`memory::ArrayFormat`: the page's names and checks are its)
 #[must_use]
 pub const fn texture_format(format: ArrayFormat) -> wgpu::TextureFormat {
     match format {

@@ -1,5 +1,5 @@
 {
-  "$comment": "Made by `bun scripts/test/mvt-fixture.ts` from the reference reader; never edited by hand. What each summary holds: packages/typescript/test/data/mvt-fingerprint.ts",
+  "$comment": "Made by `bun scripts/test/mvt-fixture.ts` from the reference reader; never edited by hand. What each summary holds: scripts/test/mvt-fingerprint.ts",
   "reference": "@mapbox/vector-tile 3.0.0 on pbf 5.2.1",
   "tolerance": {
     "relative": 1e-15,

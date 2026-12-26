@@ -217,7 +217,7 @@ impl Tiles3dLayer {
         };
         let mut streaming = Streaming::new(glam::DVec3::ZERO, max_error, usize::MAX);
 
-        // No hysteresis, as the former traversal, Cesium and 3DTilesRendererJS: the error doubles while splats move
+        // No hysteresis, as Cesium and 3DTilesRendererJS: the error doubles while splats move
         // (`MOVING_SPLATS_ERROR`), and tiles held split past it would draw a quarter more of them
         streaming.hysteresis = 1.0;
         // Each tile refined on the way asked too (its content stands in while its children load), the siblings out of
@@ -457,9 +457,8 @@ impl Tiles3dLayer {
         };
         streaming.siblings_room = memory.held < memory.budget / 10 * SIBLINGS_TENTHS;
 
-        // Kept again at each frame of the flight: the tree grows toward the destination as its tilesets are read (as
-        // the former traversal selected the destination at each frame)
-        // The destination while the camera flies there only: once arrived, the view's own tiles
+        // While the camera flies, the destination's tiles are kept loading, chosen again at each frame: the tree grows
+        // toward it as its tilesets are read. Once arrived, only the view's own tiles
         let flight = loading
             .flight
             .filter(|_| loading.moving)

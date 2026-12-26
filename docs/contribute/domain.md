@@ -31,16 +31,18 @@ when a WebAssembly module, the package's modules or a worker grows past its budg
 
 ### 2. The crates follow the layers
 
-Rust's crates are cut by layer, not by trade: **`isard-core`**, the computations, pure (no GPU, no browser, no I/O);
-**`isard-layers`** (`crates/domain/layers`), the layers' state and what they prepare each frame, without a GPU (their
-draws in the renderer's lists, their GPU memory by handle); **`isard-map`** (`crates/domain/map`), the map both renderers drive, without a GPU: its camera, its layers in their order, the frame's loop, its host (a
-browser's or the application's: the clock, the tasks, the network, the images) behind the layers' ports
+Rust's crates are cut by layer, not by trade: **`isard-geodesy`**, **`isard-map`** (`crates/domain/map`: the camera, the
+map's time, the order of its layers) and **`isard-layers`** (`crates/domain/layers`: the data the map displays, their
+state and what they prepare each frame), pure (no GPU, no browser, no I/O: their draws are lists, their GPU memory
+handles); **`isard-graphic-engine`** and **`isard-data`** (`crates/technique/`), which draw and hold features without
+knowing the trades. The map both renderers drive is `isard-map`'s, its host (a browser's or the application's: the
+clock, the tasks, the network, the images) behind the layers' ports
 ([#538](https://github.com/IGNF/isard/issues/538)); **the renderers**, the only crates that know the GPU, `isard-wgpu` (`legacy/crates/renderers/wgpu`)
 and the backends of `isard-rhi` (`crates/systems/rhi`), on which the graphic engine's renderer draws the same lists and
 WGSL on Metal, never depending on wgpu ([#529](https://github.com/IGNF/isard/issues/529)); the next backends
 (Linux, Windows) join them there; **`isard-tools`** (`apps/tools`), the command line `isard`: an application like `isard-native`, the one that reads and writes files. A trade
 gets a crate of its own only when it is **loaded separately**, for performance (its WebAssembly module fetched only by
-the maps that use it: `lidar`, `weather`, `tiles3d`), or **owned separately** and kept pure and self-contained
+the maps that use it; today a crate of `bindings/` over `isard-layers`, not a crate of the trade), or **owned separately** and kept pure and self-contained
 (`geodesy`). Otherwise it is a folder of its layer's crate: there are no small crates such as an `isard-networks`.
 
 The layers and the map are pure (no I/O either: their state and draws given what arrived, tested in milliseconds);
@@ -50,7 +52,7 @@ native application's tests (`apps/native/tests/`).
 
 An **application** (`apps/<name>`, `isard-native`) is a host, not a layer: it may depend on the layers, nothing
 depends on it, and it holds no computation a layer could test. What it would compute (a tile's polygons cut, a
-label's text shaped, the tiles in view) goes to the core, beside the SDK's version of it, and the application keeps
+label's text shaped, the tiles in view) goes to the crates of `crates/`, and the application keeps
 its window, its requests and its choices (the sources, a style written by hand).
 
 **Why.** Cargo enforces dependencies between crates only, so the boundaries that must hold for years are crate
@@ -72,7 +74,7 @@ the applications; the size budgets, which fail the build when a module loaded on
 ### 3. The folders follow the trades, with the same names everywhere
 
 Inside each layer, the code is cut by trade, in a folder named after it, the same English name in every layer: the
-core's `crates/domain/layers/src/<trade>/` (the layers without a GPU with them, #529), the engine's `render/<trade>/` (once the draw list of
+layers' `crates/domain/layers/src/<trade>/` (without a GPU), the engine's `render/<trade>/` (once the draw list of
 [#501](https://github.com/IGNF/isard/issues/501) is in), the SDK's `packages/typescript/src/<trade>/` and its tests'
 `packages/typescript/test/<trade>/`. The trades are geodesy, data, networks, relief, weather, lidar, city,
 cartography, imagery, defense and analysis ([the table](#the-trades)).
@@ -85,8 +87,8 @@ the parts of the map that serve it, with its tests in the folder of the same nam
 which a code owners' file, a review or a workshop can name. The tests in the same folders as the code do not drift
 into a tree of their own, as a mirror of an older layout would.
 
-**What keeps it true.** `scripts/lint/trades.ts`, in `bun run lint`: every folder of `src/` and `test/`, and of the core's
-`crates/domain/layers/src/`, is a trade of `scripts/lint/trades.json` or a folder of the base, and every trade's folder exists.
+**What keeps it true.** `scripts/lint/trades.ts`, in `bun run lint`: every folder of `src/` and `test/`, and every module of
+`crates/domain/layers/src/`, is a trade of `scripts/lint/trades.json` or of the base, and every trade's folder exists.
 
 ### 4. The base holds only what every trade uses
 
@@ -99,9 +101,11 @@ plumbing (`decoding/`: the tasks' protocol, the page's pool, the worker's runner
 (`style/`), the helpers (`util/`), the entry points at the root of `src/`. One more folder is the base because it
 belongs to no trade:
 `wasm/`, the bindings the build generates for every module. A file used by several trades goes to the base, or to
-`data/` when it is a format. The core's base is its top level: the tiles in view (`view/`; the camera and its views are in `crates/domain/map`),
-their loading (`loading`), the raster tiles' pool and its page tables (`raster/`: the ground's imagery, the relief and
-the draped layers share it), the draw list (`draw/`), picking (`pick`) and the styles (`style`).
+`data/` when it is a format. In Rust, what every trade uses is mostly in crates of its own: the camera and the tiles in
+view (`crates/domain/map/src/camera/`), and in `crates/technique/graphic-engine/src/` the tiles' loading (`streaming`),
+the raster tiles' pool and its page tables (`renderer/pages`: the ground's imagery, the relief and the draped layers
+share it), the draw list (`renderer/frame`) and picking (`renderer/picking`). In `isard-layers`, the base is
+`backdrop` (the sky and the body), `custom` (an application's own layer) and `maplibre_style` (the style expressions).
 
 **Why.** A base that takes what does not fit elsewhere becomes the catch-all that `isard-core` had become ("camera and
 its views, tile selection, labels and geometry"), where every trade depends on everything and no one owns anything.
@@ -122,16 +126,16 @@ can reach, which a newcomer can ignore, and what a trade needs to be loaded or m
 the trades can be read, built and tested from the bottom up.
 
 **What keeps it true.** `scripts/lint/trades.ts` reads every import between the trades' folders of `src/` and fails on an
-undeclared one or a cycle, naming the file; in the core, the same of its `crate::<trade>` paths (the base never uses
-a trade); between the trades' crates, the same of their `Cargo.toml` dependencies (a crate is a trade's when it is
-among the trade's Rust places, the core is the base). The engine's `render/<trade>/` will be checked the same way once its layers
-are grouped. A helper or fixture of the tests' `shared/` used by one folder only fails too: its place is there.
+undeclared one or a cycle, naming the file; between the trades' crates, the same of their `Cargo.toml` dependencies (a
+crate is a trade's when it is among the trade's Rust places). In `crates/domain/layers/src/`, it reads the
+`crate::<module>` paths (the tests' left out) and fails on a cycle between modules; the four imports that close one
+today are listed in `trades.json` (`cyclesLeft`), and one no longer needed fails too, so that the list only shrinks. A helper or fixture of the tests' `shared/` used by one folder only fails too: its place is there.
 
 ### 6. Each crate in Cargo's layout, the tests beside their trade
 
 A crate holds `src/`, its unit tests inline at the end of the module they test (`#[cfg(test)] mod tests { … }`),
 `tests/` for the integration and acceptance tests through its public API (those that read the repository's shared
-fixtures, `tests/fixtures/crs.json` and `geoid.json`, or an example's data: the geodesy's and the core's against
+fixtures, `tests/fixtures/crs.json` and `geoid.json`, or an example's data: the geodesy's against
 PROJ), `benches/`, and `data/` for the crate's own data and fixtures (the geoid's grids, the tiles and point cloud
 chunks its tests decode, the native frames' pictures). A characterization fixture recorded for a legacy-to-target
 port stays in `tests/fixtures/` until its test leaves legacy, then moves with it into the target crate's `data/` (as
@@ -153,8 +157,8 @@ data file in a crate's `src/`, a crate folder other than `src/`,
 
 ### 7. The pure crates never depend on the GPU or the browser
 
-The core, the scene and the crates of the formats and of geodesy depend on neither wgpu, naga, web-sys, js-sys nor wasm-bindgen,
-but behind the features that build their WebAssembly module (`module`, `js`).
+The domain's crates and the graphic engine depend on neither wgpu, naga, web-sys, js-sys nor wasm-bindgen. Their
+WebAssembly modules are crates of their own, in `bindings/`.
 
 **Why.** What has no GPU and no browser is tested natively, in milliseconds, by `cargo test`, and runs in the command
 line and in a native application as in the page; one such dependency, even indirect, would pull the GPU or the
@@ -196,11 +200,11 @@ the trade when it has one there.
 | **weather** | A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow | `src/weather/` | `crates/domain/layers/src/fields` | analysis, geodesy |
 | **lidar** | Point clouds (COPC, LAZ, EPT, Potree): their formats, their layer, a point picked | `src/lidar/` | `crates/domain/layers/src/lidar` | data, geodesy |
 | **city** | Buildings and the 3D city: extrusions and roofs, 3D Tiles, IFC, glTF and COLLADA models, trees, volumes | `src/city/` | `crates/domain/layers/src/city` | data, geodesy, networks |
-| **cartography** | Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map | `src/cartography/` | `crates/domain/layers/src/xyz` | city, data, geodesy, relief, services, weather |
+| **cartography** | Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map | `src/cartography/` | `crates/domain/layers/src/coordinate_grids`, `crates/domain/layers/src/labels`, `crates/domain/layers/src/vector_tiles`, `crates/domain/layers/src/xyz` | city, data, geodesy, relief, services, weather |
 | **imagery** | Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken | `src/imagery/` | `crates/domain/layers/src/imagery` | city, geodesy |
 | **defense** | Military symbols and tactical graphics (isard/military) | `src/defense/` | `crates/domain/layers/src/defense` | cartography, data |
 | **analysis** | Lines of sight, viewsheds, clipping volumes, the wind through a city's streets | `src/analysis/` | `crates/domain/analysis` | geodesy |
-| *base* | What every trade uses: the map's shell, the layers' base, the overlays and controls, the bindings, the workers, the style expressions, the decoding plumbing, the helpers | `src/bind/`, `src/decoding/`, `src/layers/`, `src/map/`, `src/react/`, `src/style/`, `src/ui/`, `src/util/`, `src/wasm/`, `src/workers/`, the files at the root of `src/` | — | |
+| *base* | What every trade uses: the map's shell, the layers' base, the overlays and controls, the bindings, the workers, the style expressions, the decoding plumbing, the helpers | `src/bind/`, `src/decoding/`, `src/layers/`, `src/map/`, `src/react/`, `src/style/`, `src/ui/`, `src/util/`, `src/wasm/`, `src/workers/`, the files at the root of `src/` | `crates/domain/layers/src/backdrop.rs`, `crates/domain/layers/src/custom`, `crates/domain/layers/src/maplibre_style` | |
 
 <!-- trades: end -->
 
@@ -281,7 +285,7 @@ format added now follows [the transition rule](./target#the-transition-rule).
 |              | Files                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Computation  | `crates/technique/graphic-engine/src/scene/` (`shapes`: polygons triangulated and cut along a grid; `pieces`, `polylines`: lines; `prisms`: how high a square's prisms reach over the relief; `clip`: rings and lines cut to a tile; `simplify`), `crates/domain/map/src/camera/visible.rs` (the squares in view of a layer over the ground, its look), `crates/domain/layers/src/city/extrusion.rs` (extruded, their roofs), `crates/domain/layers/src/networks/` (a network's levels of detail, its style), `crates/domain/layers/src/vector_tiles/` (a vector tile read, styled, cut and made ready for the GPU in one task, `prepare.rs`, for the workers and a native host alike)                                                                                                                                                                                                                                                      |
-| Drawing      | `crates/technique/graphic-engine/src/renderer/tiles.rs` (the vector tiles' buffers made at the upload step, the draw list each frame); `crates/domain/layers/src/city/extrusion/layer.rs`, `city/volumes.rs` (the extruded blocks, the volumes); `crates/domain/layers/src/networks/layer.rs`, `cartography/vectors.rs` and `cartography/vectors/` (the network without a GPU: their state, draw lists and resources; the vector tile's state: `tile.rs`, `pixels.rs`); `crates/technique/graphic-engine/src/renderer/overlay.rs` (the anchor of a layer over the ground and its page tables over the relief and a draped raster), `renderer/frame.rs` (`LayerFrame`: what a layer reads to prepare a frame); `legacy/crates/renderers/wgpu/src/render/layers/features/` (fills, lines, circles, volumes), `render/layers/extrusions.rs`, `render/layers/network.rs`, `render/layers/vectors.rs` and `vectors/` (the page API and the passes only wgpu has over the scene's layers) |
+| Drawing      | `crates/technique/graphic-engine/src/renderer/tiles.rs` (the vector tiles' buffers made at the upload step, the draw list each frame); `crates/domain/layers/src/city/extrusion/layer.rs`, `city/volumes.rs` (the extruded blocks, the volumes); `crates/domain/layers/src/networks/layer.rs` (the network), `vector_tiles/drawn.rs` and `vector_tiles/drawn/` (the vector tiles): their state, draw lists and resources; `crates/technique/graphic-engine/src/renderer/overlay.rs` (the anchor of a layer over the ground and its page tables over the relief and a draped raster), `renderer/frame.rs` (`LayerFrame`: what a layer reads to prepare a frame); `legacy/crates/renderers/wgpu/src/render/layers/features/` (fills, lines, circles, volumes), `render/layers/extrusions.rs`, `render/layers/network.rs`, `render/layers/vectors.rs` and `vectors/` (the page API and the passes only wgpu has over the scene's layers) |
 | API and data | `data/features.ts` and `data/features.api.ts` (from `isard_layers::feature_layers::api`, over `FeatureLayerBase`), `data/files.api.ts` (a file's options, a module of its own: the decoding workers read it), `city/extrusions.api.ts` and `city/volumes.api.ts` (from `isard_layers::city::{extrusion,volumes}::api`, over their bases `city/extrusions.ts`, `city/volumes.ts`), `networks/network.api.ts` (from `isard_layers::networks::api`; `networks/network.ts` projects its nodes), `cartography/vectors.ts`, `cartography/vectors.api.ts` (from `isard_layers::vector_tiles::api`), `cartography/vectortiles/styles.api.ts` (from `crates/domain/layers/data/vector-styles.json`), `cartography/worker/vectors.ts` (a vector tile prepared by the vector tiles module, copied out to the page), the formats of `data/` (`columns.ts`, `geoarrow.ts`, `shapefile.ts`, `kml.ts`, `gpx.ts`, `mvt.ts`…)                                                                                                                                                             |
 | From the CLI | `apps/tools/src/draws.rs` (`isard draws`: the scene's draw lists and the frame's walk, without a GPU)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 

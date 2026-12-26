@@ -16,10 +16,10 @@ goes from the setup to a first pull request, editors and visual tests included.
 
 ## Where new code goes
 
-The repository is cut by layer into crates (the core, pure; the renderer, the only code that knows the GPU; the tools)
+The repository is cut by layer into crates (the domain and the graphic engine, pure; the renderer, the only code that knows the GPU; the tools)
 and by trade into folders, the same English names in every layer: geodesy, data, networks, relief, weather, lidar,
 city, cartography, imagery, defense, analysis. New code goes to its trade's folder (`packages/typescript/src/<trade>/`,
-its tests in `packages/typescript/test/<trade>/`, the core's `src/<trade>/`); the base (`map/`, `layers/`, `ui/`,
+its tests in `packages/typescript/test/<trade>/`, the Rust layers' `crates/domain/layers/src/<module>/`); the base (`map/`, `layers/`, `ui/`,
 `util/`…) takes only what every trade uses. A trade imports another only as `scripts/lint/trades.json` declares, without
 cycles: a new dependency is added there and said in the pull request. `bun run lint` checks it (`scripts/lint/trades.ts`),
 as it checks that the pure crates depend on no GPU and no browser (`scripts/lint/dependency-rule.ts`). The Rust crates

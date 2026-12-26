@@ -3,7 +3,7 @@
 //!
 //! - `LASF` (LAS, LAZ, the head of a COPC file): `isard-layers`' `lidar` (`inspect::lidar`)
 //! - `GRIB`, `CDF` (GRIB2, classic NetCDF): `isard-layers`' `fields` (`inspect::weather`)
-//! - `glTF`, `b3dm`, `i3dm`, `pnts`, `cmpt`, a zip (SOG splats): `isard-tiles3d` (`inspect::tiles3d`)
+//! - `glTF`, `b3dm`, `i3dm`, `pnts`, `cmpt`, a zip (SOG splats): `isard-layers` (`inspect::tiles3d`)
 //!
 //! ```sh
 //! isard inspect crates/domain/layers/data/lidar/paris_header.bin --page crates/domain/layers/data/lidar/paris_page.bin \
@@ -26,7 +26,7 @@ enum Format {
     Las,
     /// GRIB2, classic NetCDF: `isard-layers`' `fields`
     Grid,
-    /// A 3D tile's content (glb, b3dm, i3dm, pnts, cmpt) or SOG splats: `isard-tiles3d`
+    /// A 3D tile's content (glb, b3dm, i3dm, pnts, cmpt) or SOG splats: `isard-layers`
     Tile,
 }
 

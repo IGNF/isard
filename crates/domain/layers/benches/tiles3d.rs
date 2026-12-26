@@ -4,8 +4,7 @@
 //! the root of the IGN's Bâtiments 3D, the Lille photomesh, `CesiumGS`'s sparse implicit quadtree expanded from its
 //! subtree files; and of a traversal of a tileset by the streaming (`graphic-engine::streaming` over
 //! `city::tiles3d::source`, measured by `map::camera::volumes`), every content loaded: a quadtree of 5,461 tiles over
-//! Lille seen from above and tilted, the Lille photomesh tilted (the former `tileset::select` of `isard-tiles3d`'s
-//! bench, on the same trees). `cargo bench -p isard-layers --features instanced,sog --bench tiles3d`. The JSON is read
+//! Lille seen from above and tilted, the Lille photomesh tilted (the same trees since the first traversal). `cargo bench -p isard-layers --features instanced,sog --bench tiles3d`. The JSON is read
 //! here with serde's `float_roundtrip` (a dev-dependency of the crate), slower than the engines' reading.
 
 #[path = "../tests/tiles3d/sog_file.rs"]

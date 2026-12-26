@@ -50,7 +50,14 @@ class FakePool {
     else task?.resolve({ task: 'vectors', words: data.vectors.packed, attached: data.vectors.patterns });
   }
 
-  unshare(): void {}
+  /** The modules it was asked to load ahead of its first task */
+  readonly ahead: string[] = [];
+
+  startAhead(module: string): void {
+    this.ahead.push(module);
+  }
+
+  forgetLayerState(): void {}
   destroy(): void {}
 }
 
@@ -293,6 +300,14 @@ describe('vectors', () => {
     expect(vector.getStyle().layers[1]?.layout).toEqual({});
     expect(vector.getLayoutProperty('roads', 'visibility')).toBeUndefined();
     tiles.remove();
+  });
+
+  test('its workers start and load the vector tiles module as it is made, while its style downloads', () => {
+    const { pool } = harness();
+
+    // Before the style is there: nothing else was asked of the workers yet
+    expect(pool.ahead).toEqual(['vectorTiles']);
+    expect(pool.messages).toEqual([]);
   });
 
   test('a property changed before the style is loaded: sent once the style is, and again to an engine made anew', async () => {

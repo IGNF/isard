@@ -112,9 +112,17 @@ fn start(url: &str, priority: FetchPriority, other: &js_sys::Function) -> Result
     let abort = web_sys::AbortController::new()?;
     let (signal, other, url) = (abort.signal(), other.clone(), url.to_owned());
     let download = future_to_promise(async move {
-        let body = read(&url, priority, signal, &other).await;
+        let body = read(&url, priority, signal.clone(), &other).await;
 
-        LOADING.with_borrow_mut(|loading| loading.remove(&url));
+        // Its own entry only: once aborted, the entry of this URL may be the download that replaced it
+        LOADING.with_borrow_mut(|loading| {
+            if loading
+                .get(&url)
+                .is_some_and(|entry| js_sys::Object::is(&entry.abort.signal(), &signal))
+            {
+                loading.remove(&url);
+            }
+        });
 
         let tile = Rc::new(SourceTile::new(body?.unwrap_or_default()));
 

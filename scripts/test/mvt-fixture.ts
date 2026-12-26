@@ -21,7 +21,6 @@ import { gunzipSync } from 'node:zlib';
 import { VectorTile } from '@mapbox/vector-tile';
 import { $ } from 'bun';
 import { PbfReader } from 'pbf';
-import { type ReadFeature, summary } from '../../packages/typescript/test/data/mvt-fingerprint.ts';
 import {
   bytes,
   command,
@@ -31,7 +30,8 @@ import {
   uint,
   varint,
   zigzag,
-} from '../../packages/typescript/test/data/mvt-writer.ts';
+} from '../../packages/typescript/test/workers/mvt-writer.ts';
+import { type ReadFeature, summary } from './mvt-fingerprint.ts';
 
 const root = join(import.meta.dir, '../..');
 const version = (name: string) =>
@@ -302,7 +302,7 @@ const reference = (data: Uint8Array) =>
 
 const fixture = {
   $comment:
-    'Made by `bun scripts/test/mvt-fixture.ts` from the reference reader; never edited by hand. What each summary holds: packages/typescript/test/data/mvt-fingerprint.ts',
+    'Made by `bun scripts/test/mvt-fixture.ts` from the reference reader; never edited by hand. What each summary holds: scripts/test/mvt-fingerprint.ts',
   reference: `@mapbox/vector-tile ${version('@mapbox/vector-tile')} on pbf ${version('pbf')}`,
   tolerance: {
     relative: 1e-15,

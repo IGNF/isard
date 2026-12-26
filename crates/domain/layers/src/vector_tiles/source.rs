@@ -4,8 +4,8 @@
 //!   `graphic_engine::streaming` traverses: the quadtree of `isard_map::ground::pyramid` (its keys, its nodes), down to the deepest
 //!   level drawn.
 //! - `Deeper`: a tile past the source's deepest level (overzoom, as MapLibre does) is cut from its tile of the deepest
-//!   level, its features' points scaled into its units. The one place of that arithmetic: the styles of a tile
-//!   (`styles`), and the former base's cut of the native application (`isard_core::cartography::vector_tiles::cut`).
+//!   level, its features' points scaled into its units. The one place of that arithmetic, for the styles of a tile
+//!   (`styles`) and its cut (`cut`).
 
 use glam::DVec2;
 use isard_graphic_engine::spatial::Node;

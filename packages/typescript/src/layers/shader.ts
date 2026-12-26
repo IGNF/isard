@@ -1,15 +1,15 @@
 /** The page's values of a shader layer (`layers/shader.api.ts`) as the engine takes them */
 
-import { bytesOf, numbersOf, uniformTypes } from '../relief/ground.ts';
 import type { GroundTexture, GroundUniform, ShaderAttribute } from '../types.api.ts';
 import type { LonLat } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import type { ShaderLayerOptions } from './shader.api.ts';
+import { bytesOf, numbersOf, regionValues, type TextureRegion, textureValues, uniformTypes } from './wgsl-values.ts';
 
 /** What a shader layer is made with and keeps: its code, its uniforms' types, how it is drawn */
 export const shaderCreation = ({ code, uniforms, topology, blend = 'alpha', ...options }: ShaderLayerOptions) => ({
   code,
-  ...uniformTypes(uniforms),
+  ...uniformTypes(uniforms, 'shader'),
   topologyName: topology ?? 'triangles',
   blendName: blend,
   solid: options.solid ?? blend === 'opaque',
@@ -49,7 +49,7 @@ export const sendShaderUniform = (engine: Engine, id: number, name: string, unif
 };
 
 export const sendShaderTexture = (engine: Engine, id: number, name: string, t: GroundTexture): void => {
-  engine.setShaderTexture(id, name, t.format, t.width, t.height, t.depth ?? 0, t.data && bytesOf(t.data));
+  engine.setShaderTexture(id, name, ...textureValues(t));
 };
 
 export const updateShaderTexture = (
@@ -57,7 +57,7 @@ export const updateShaderTexture = (
   id: number,
   name: string,
   data: ArrayBufferView,
-  { x = 0, y = 0, layer = 0, width, height }: { x?: number; y?: number; layer?: number; width: number; height: number },
+  region: TextureRegion,
 ): void => {
-  engine.updateShaderTexture(id, name, x, y, layer, width, height, bytesOf(data));
+  engine.updateShaderTexture(id, name, ...regionValues(region), bytesOf(data));
 };

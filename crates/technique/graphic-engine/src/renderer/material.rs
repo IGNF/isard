@@ -46,7 +46,7 @@ pub enum ModelPart {
 /// (1) in the elevation pool
 pub const INSTANCE: usize = 8 + 11 + 4;
 
-/// The blocks' vertex (`city::extrusion::Block`, its size checked where both are known: `isard-scene`): offset,
+/// The blocks' vertex (`isard_layers::city::extrusion::Block`): offset,
 /// centroid, feature, level, shade, along, roof
 const BLOCK_ATTRIBUTES: [Attribute; 7] = [
     Attribute {
@@ -1291,7 +1291,7 @@ const POINT_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
 }];
 
 impl Material {
-    /// What its module declares (`isard_rhi::reflect`): the core's read when the code was written
+    /// What its module declares (`isard_rhi::reflect`): isard's own read when the code was written
     /// (`shaders::reflected`), a custom material's from its description (`custom::reflected`)
     #[must_use]
     pub fn reflected(self) -> isard_rhi::reflect::Reflected {

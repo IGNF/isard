@@ -22,7 +22,7 @@ architecture in the same repository:
 
   A level depends only on its own and on those below it, domain → technique → systems (`bun run lint`). Each notion
   arrives in its level's folder as it is ported.
-- **[`legacy/crates/`](../legacy/crates/README.md)**: the former base (`core`, `scene`, `engine`, `renderers/*`),
+- **[`legacy/crates/`](../legacy/crates/README.md)**: what is left of the former base (`engine`, `renderers/wgpu`),
   which the npm package and the native app still build on. Frozen: fixes
   only. Its rules are those of [where the domain code lives](../docs/contribute/domain.md).
 
@@ -53,7 +53,7 @@ then, a fix goes to today's place, and a new feature follows [the transition rul
 | change the camera, a flat view, the tiles in view | `crates/domain/map/src/camera.rs`, `camera/tiles.rs` | `isard-map::camera`; the tiles in view in the `SpatialTree` (`isard-graphic-engine::spatial`, `streaming`) |
 | draw a new layer over the ground | its state and draw lists in `crates/domain/layers/src/<trade>/`, its material in `crates/technique/graphic-engine/src/renderer/material.rs`, its WGSL in `crates/technique/graphic-engine/src/shaders/`, its page API in `legacy/crates/renderers/wgpu/src/render/layers/` | its data type in `isard-layers`; its drawing in `isard-graphic-engine::scene` and `renderer` |
 | add a public option, setter or getter | declared in Rust and generated (`bun run api`; the skill `generated-api`) | the same |
-| move work off the main thread | a worker's job (`packages/typescript/src/workers/`, the skill `add-a-worker-message`) or a module behind a `module` feature | the `Tasks` port of `isard-system` |
+| move work off the main thread | a worker's job (`packages/typescript/src/workers/`, the skill `add-a-worker-message`) or a module of `bindings/` | the `Tasks` port of `isard-system` |
 
-The former base's crates, one by one, and its own table of where to start:
+The former base's two crates and the rules they follow:
 [`legacy/crates/README.md`](../legacy/crates/README.md).

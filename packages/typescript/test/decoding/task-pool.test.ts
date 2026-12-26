@@ -81,6 +81,7 @@ const words = BigUint64Array.of(1n);
 const input = () => new Uint8Array([1]);
 
 const pool = (size = 2) => new TaskPool('decoder.js', size, 'decoder.page.js', modules, formats);
+const signal = () => new AbortController().signal;
 const worker = (i: number) => FakeWorker.all[i] as FakeWorker;
 /** A taker that keeps what it is given */
 const taker = () => {
@@ -174,6 +175,165 @@ describe('workers', () => {
         .got('broadcast')
         .map((m) => m.version),
     ).toEqual([3, 4]);
+  });
+});
+
+describe('workers started ahead', () => {
+  test('start at once and load the module asked for, after they are told where the modules are', () => {
+    const tasks = pool(2);
+
+    tasks.startAhead('vectorTiles');
+    expect(FakeWorker.all).toHaveLength(2);
+    FakeWorker.all.forEach((w) => {
+      expect(w.messages.map((m) => m.type)).toEqual(['modules', 'load']);
+      expect(w.got('load')).toEqual([{ type: 'load', module: 'vectorTiles' }]);
+    });
+    // The first task starts no other worker
+    tasks.start({ task: 'tiles3d', input: input() }, nobody);
+    expect(FakeWorker.all).toHaveLength(2);
+  });
+
+  test('nothing is loaded ahead in the page, nor once every worker failed', () => {
+    const inPage = pool(0);
+
+    inPage.startAhead('vectorTiles');
+    expect(FakeWorker.all).toHaveLength(0);
+
+    const tasks = pool(1);
+
+    tasks.start({ task: 'tiles3d', input: input() }, nobody);
+    worker(0).crash();
+    tasks.startAhead('vectorTiles');
+    expect(FakeWorker.all).toHaveLength(1);
+    expect(worker(0).got('load')).toEqual([]);
+  });
+});
+
+describe('the state of one layer', () => {
+  const state = Uint8Array.of(9);
+
+  test('broadcast under its key goes to every worker, and to those that start later, each layer its own', () => {
+    const tasks = pool(2);
+
+    tasks.broadcast('vectors', 1, state, 7);
+    tasks.broadcast('vectors', 2, state, 7);
+    tasks.broadcast('vectors', 5, state, 8);
+    expect(FakeWorker.all).toHaveLength(0);
+    tasks.start({ task: 'tiles3d', input: input() }, nobody);
+    FakeWorker.all.forEach((w) => {
+      // The last state of each layer, not the ones it replaced
+      expect(w.got('broadcast')).toEqual([
+        { type: 'broadcast', task: 'vectors', version: 2, state, key: 7 },
+        { type: 'broadcast', task: 'vectors', version: 5, state, key: 8 },
+      ]);
+    });
+  });
+
+  test('forgotten: by every worker, once, and not given to those that start later', () => {
+    const tasks = pool(1);
+
+    tasks.broadcast('place', 1, state, 3);
+    tasks.start({ task: 'tiles3d', input: input() }, nobody);
+    tasks.forgetLayerState('place', 3);
+    tasks.forgetLayerState('place', 3);
+    expect(worker(0).got('broadcast').slice(1)).toEqual([
+      { type: 'broadcast', task: 'place', key: 3, version: 0, state: null },
+    ]);
+
+    const late = pool(1);
+
+    late.broadcast('place', 1, state, 4);
+    late.forgetLayerState('place', 4);
+    late.start({ task: 'tiles3d', input: input() }, nobody);
+    expect(worker(1).got('broadcast')).toEqual([]);
+  });
+});
+
+describe("a vector tile's task", () => {
+  test('transfers its input and the tiles covering it', () => {
+    const tasks = pool(1);
+    const bytes = input();
+    const covered = Float64Array.of(1, 2, 3);
+
+    tasks.start({ task: 'vectors', key: 1, input: bytes, covered, priority: 'low' }, nobody);
+    expect(worker(0).transfers.at(-1)).toEqual([bytes.buffer, covered.buffer]);
+    tasks.start({ task: 'vectors', key: 1, input: bytes, priority: 'low' }, nobody);
+    expect(worker(0).transfers.at(-1)).toEqual([bytes.buffer]);
+  });
+});
+
+describe('the tiles of files', () => {
+  /** The worker a task went to, and the task */
+  const lastStarted = () =>
+    FakeWorker.all
+      .flatMap((w, index) => w.got('start').map((asked) => ({ index, asked })))
+      .sort((a, b) => b.asked.id - a.asked.id)[0] ?? { index: -1, asked: { id: -1 } };
+
+  test("a COG's tile: an image or its values, undefined where the file has none", async () => {
+    const tasks = pool(1);
+    const image = bitmap();
+    const values = { values: new Float32Array(4), width: 2, height: 2 };
+    const answers = [image, values, undefined].map(async (attached) => {
+      const tile = tasks.cogTile('cog://https://example.org/a.tif/3/5/6', { min: 0 }, signal());
+      const { asked } = lastStarted();
+
+      expect(asked).toMatchObject({ task: 'cog', url: 'cog://https://example.org/a.tif/3/5/6', read: { min: 0 } });
+      worker(0).reply({ type: 'result', id: asked.id, task: 'cog', attached });
+
+      return tile;
+    });
+
+    expect(await Promise.all(answers)).toEqual([image, values, undefined]);
+  });
+
+  test("a COG's tiles go by blocks of 4 × 4 of a level to the same worker", () => {
+    const tasks = pool(3);
+    const workerOf = (level: number, column: number, row: number) => {
+      void tasks.cogTile(`cog://https://example.org/a.tif/${level}/${column}/${row}`, {}, signal());
+
+      return lastStarted().index;
+    };
+    const block = [workerOf(5, 8, 4), workerOf(5, 11, 7), workerOf(5, 9, 6)];
+
+    expect(new Set(block).size).toBe(1);
+    // Some other blocks go elsewhere: not everything on one worker
+    expect(new Set([0, 4, 8, 12, 16, 20].map((column) => workerOf(5, column, 4))).size).toBeGreaterThan(1);
+  });
+
+  test("a NITF image's tiles all go to the worker of their file, its picture resolved, undefined past the image", async () => {
+    const tasks = pool(3);
+    const file = 'nitf://https://example.org/a.ntf/0';
+    const first = tasks.nitfTile(`${file}/2/1/1`, 'high', signal());
+    const { index, asked } = lastStarted();
+    const picture = new Uint8Array(4);
+
+    expect(asked).toMatchObject({ task: 'nitfTile', url: `${file}/2/1/1`, priority: 'high' });
+    worker(index).reply({ type: 'result', id: asked.id, task: 'nitfTile', attached: picture });
+    expect(await first).toBe(picture);
+
+    const past = tasks.nitfTile(`${file}/9/300/7`, 'auto', signal());
+    const other = lastStarted();
+
+    expect(other.index).toBe(index);
+    worker(index).reply({ type: 'result', id: other.asked.id, task: 'nitfTile', attached: undefined });
+    expect(await past).toBeUndefined();
+  });
+
+  test('a signal aborted already: rejected as cancelled, no worker started', async () => {
+    const tasks = pool(1);
+    const controller = new AbortController();
+
+    controller.abort();
+    expect(await tasks.cogTile('cog://a.tif/0/0/0', {}, controller.signal).catch((e: Error) => e.name)).toBe(
+      'AbortError',
+    );
+    expect(await tasks.nitfTile('nitf://a.ntf/0/0/0/0', 'auto', controller.signal).catch((e: Error) => e.name)).toBe(
+      'AbortError',
+    );
+    expect(await tasks.run({ task: 'tiles3d', input: input() }, controller.signal).catch((e: Error) => e.name)).toBe(
+      'AbortError',
+    );
+    expect(FakeWorker.all).toHaveLength(0);
   });
 });
 
@@ -276,6 +436,28 @@ describe('failures', () => {
     expect(worker(1).started()).toContain(next);
   });
 
+  test('a worker that answered once and then errs is kept: the tasks it was running fail, the next ones run', () => {
+    const tasks = pool(1);
+    const first = tasks.start({ task: 'tiles3d', input: input() }, nobody);
+
+    worker(0).reply({ type: 'result', id: first, task: 'tiles3d', words, attached: [] });
+
+    const running = taker();
+
+    tasks.start({ task: 'tiles3d', input: input() }, running.take);
+    expect(worker(0).crash('unreachable')).toBe(true);
+    expect(running.taken.errors[0]?.message).toContain('decoder.js failed: unreachable');
+    expect(worker(0).terminated).toBe(false);
+
+    const next = taker();
+    const request = tasks.start({ task: 'tiles3d', input: input() }, next.take);
+
+    expect(worker(0).started()).toContain(request);
+    worker(0).reply({ type: 'result', id: request, task: 'tiles3d', words, attached: [] });
+    expect(next.taken.results).toHaveLength(1);
+    expect(FakeWorker.all).toHaveLength(1);
+  });
+
   test('an unreadable message fails the worker too', () => {
     const tasks = pool(1);
     const { taken, take } = taker();
@@ -302,14 +484,19 @@ describe('failures', () => {
 });
 
 describe('destroy', () => {
-  test('terminates the workers and fails the tasks in flight', () => {
+  test('terminates the workers; the tasks in flight end as cancelled, not as failures to report', async () => {
     const tasks = pool(2);
     const { taken, take } = taker();
 
     tasks.start({ task: 'tiles3d', input: input() }, take);
+
+    const run = tasks.run({ task: 'tiles3d', input: input() });
+
     tasks.destroy();
     expect(FakeWorker.all.every((w) => w.terminated)).toBe(true);
     expect(taken.errors[0]?.message).toContain('destroyed');
+    expect(taken.errors[0]?.name).toBe('AbortError');
+    expect(await run.catch((error: unknown) => error instanceof DOMException && error.name)).toBe('AbortError');
   });
 });
 
@@ -379,5 +566,26 @@ describe('without workers', () => {
       await tasks.readFeatures({ url: 'a.geojson', format: 'geojson' }, 'points', {} as WebAssembly.Module),
     ).toBeNull();
     expect(FakeWorker.all).toHaveLength(0);
+  });
+
+  test('a task goes to the page, which is told what a worker is told, and its result comes back', async () => {
+    const runner = new URL('./page-runner-stand-in.ts', import.meta.url).href;
+    const { messages } = await import('./page-runner-stand-in.ts');
+    const tasks = new TaskPool('decoder.js', 0, runner, modules, formats);
+    const state = Uint8Array.of(9);
+
+    tasks.broadcast('tiles3d', 2, state);
+
+    const result = await tasks.run({ task: 'pointCloud', input: new Uint8Array(8) });
+
+    expect(result).toMatchObject({ task: 'pointCloud', words: new BigUint64Array(1) });
+    expect(messages.map((m) => m.type)).toEqual(['modules', 'broadcast', 'start']);
+    expect(FakeWorker.all).toHaveLength(0);
+  });
+
+  test('a file of the tasks that does not load fails the task that asked for it', async () => {
+    const tasks = new TaskPool('decoder.js', 0, 'file:///nowhere/no-such-runner.js', modules, formats);
+
+    expect(await tasks.run({ task: 'pointCloud', input: input() }).catch(() => 'failed')).toBe('failed');
   });
 });
