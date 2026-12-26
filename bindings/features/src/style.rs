@@ -73,14 +73,20 @@ impl FeatureExpressions {
         self.0.set_column(name, Column::numbers(numbers, absent));
     }
 
-    /// The property `name` of each feature, of any type, as a JSON list; `absent`: the features without it, whatever
-    /// their value
+    /// The property `name` of each feature, of any type: its distinct `values` as a JSON list, and each feature's place
+    /// among them (`values::ABSENT` for one without it)
     ///
     /// # Errors
     /// A text that is not a JSON list
     #[wasm_bindgen(js_name = setValues)]
-    pub fn set_values(&mut self, name: &str, values: &str, absent: &[u32]) -> Result<(), JsError> {
-        self.0.set_column(name, Column::values(list(values)?, absent));
+    pub fn set_values(&mut self, name: &str, values: &str, places: Vec<u32>) -> Result<(), JsError> {
+        self.0.set_column(
+            name,
+            Column::Values {
+                values: list(values)?,
+                places,
+            },
+        );
 
         Ok(())
     }

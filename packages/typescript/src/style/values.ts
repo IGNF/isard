@@ -95,20 +95,38 @@ const valueGiven = (value: unknown): unknown => {
   return typeof value === 'string' || typeof value === 'boolean' ? value : null;
 };
 
-/** The property `name` of the features given to the expressions: numbers as they are, values of any type as JSON */
+/** A place no value has: the feature does not have the property (`isard_layers::feature_layers::values::ABSENT`) */
+const ABSENT = 0xffffffff;
+
+/** The property `name` of the features given to the expressions: numbers as they are, else each distinct value once as
+ * JSON, and the place of each feature's among them (many features share a few texts). Typed arrays filled in a loop:
+ * `from` goes through an iterator, twice slower on thousands of features */
 const giveColumn = (module: FeatureExpressions, name: string, column: readonly unknown[]): void => {
-  const absent: number[] = [];
-  const numbers = new Float64Array(column.length);
-  let onlyNumbers = true;
+  if (column.every((value) => typeof value === 'number' || value === undefined)) {
+    const numbers = new Float64Array(column.length);
+    const absent: number[] = [];
+
+    column.forEach((value, i) => {
+      if (typeof value === 'number') numbers[i] = value;
+      else absent.push(i);
+    });
+    module.setNumbers(name, numbers, new Uint32Array(absent));
+
+    return;
+  }
+
+  const places = new Map<unknown, number>();
+  const ofFeatures = new Uint32Array(column.length).fill(ABSENT);
 
   column.forEach((value, i) => {
-    if (typeof value === 'number') numbers[i] = value;
-    else if (value === undefined) absent.push(i);
-    else onlyNumbers = false;
-  });
+    if (value === undefined) return;
 
-  if (onlyNumbers) module.setNumbers(name, numbers, Uint32Array.from(absent));
-  else module.setValues(name, JSON.stringify(column), Uint32Array.from(absent));
+    const known = places.get(value);
+
+    ofFeatures[i] = known ?? places.size;
+    if (known === undefined) places.set(value, places.size);
+  });
+  module.setValues(name, JSON.stringify([...places.keys()]), ofFeatures);
 };
 
 /** The expressions and the filter compiled, the properties they read of the features given to them, what `ask` asks of

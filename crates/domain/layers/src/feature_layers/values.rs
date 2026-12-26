@@ -12,40 +12,45 @@ use crate::maplibre_style::json::{self, Json};
 use crate::maplibre_style::value::Value;
 use crate::vector_tiles::mvt::GeometryType;
 
-/// A property of every feature, None where a feature does not have it
+/// The place of the value of a feature that does not have the property (`Column::Values`)
+pub const ABSENT: u32 = u32::MAX;
+
+/// A property of every feature
 #[derive(Clone, Debug, PartialEq)]
 pub enum Column {
-    /// Numbers only
+    /// Numbers only, None where a feature does not have the property
     Numbers(Vec<Option<f64>>),
     /// Values of any type
-    Values(Vec<Option<Json>>),
+    Values {
+        /// The distinct values: many features share a few
+        values: Vec<Json>,
+        /// The place of each feature's value among them, `ABSENT` where it does not have the property
+        places: Vec<u32>,
+    },
 }
 
 impl Column {
     /// Numbers, one a feature: those numbered `absent` without one
     #[must_use]
     pub fn numbers(numbers: &[f64], absent: &[u32]) -> Self {
-        Self::Numbers(without(numbers.iter().copied(), absent))
+        let mut numbers: Vec<Option<f64>> = numbers.iter().copied().map(Some).collect();
+
+        for &index in absent {
+            if let Some(number) = numbers.get_mut(index as usize) {
+                *number = None;
+            }
+        }
+
+        Self::Numbers(numbers)
     }
 
-    /// Values, one a feature: those numbered `absent` without one
-    #[must_use]
-    pub fn values(values: Vec<Json>, absent: &[u32]) -> Self {
-        Self::Values(without(values.into_iter(), absent))
-    }
-}
-
-/// Each value of a feature, None for the features numbered `absent`
-fn without<T>(values: impl Iterator<Item = T>, absent: &[u32]) -> Vec<Option<T>> {
-    let mut values: Vec<Option<T>> = values.map(Some).collect();
-
-    for &index in absent {
-        if let Some(value) = values.get_mut(index as usize) {
-            *value = None;
+    /// The value of a feature, None where it does not have the property
+    fn value(&self, index: usize) -> Option<Value<'_>> {
+        match self {
+            Self::Numbers(numbers) => numbers.get(index)?.map(Value::Number),
+            Self::Values { values, places } => values.get(*places.get(index)? as usize).map(value_of),
         }
     }
-
-    values
 }
 
 /// The values of an expression, one a feature; a single one if the expression reads nothing of the features
@@ -179,10 +184,7 @@ struct Feature<'a> {
 
 impl Feature<'_> {
     fn value(&self, column: usize) -> Option<Value<'_>> {
-        match self.of.columns.get(column)?.as_ref()? {
-            Column::Numbers(numbers) => numbers.get(self.index)?.map(Value::Number),
-            Column::Values(values) => values.get(self.index)?.as_ref().map(value_of),
-        }
+        self.of.columns.get(column)?.as_ref()?.value(self.index)
     }
 }
 
@@ -245,17 +247,16 @@ mod tests {
         let features = list(features);
 
         for name in compiled.names().to_vec() {
-            let absent: Vec<u32> = (0..)
+            let places = (0..)
                 .zip(&features)
-                .filter(|(_, f)| f.get(&name).is_none())
-                .map(|(i, _)| i)
+                .map(|(i, f)| if f.get(&name).is_some() { i } else { ABSENT })
                 .collect();
             let values = features
                 .iter()
                 .map(|f| f.get(&name).cloned().unwrap_or(Json::Null))
                 .collect();
 
-            compiled.set_column(&name, Column::values(values, &absent));
+            compiled.set_column(&name, Column::Values { values, places });
         }
 
         compiled
@@ -300,7 +301,10 @@ mod tests {
 
         compiled.set_column(
             "a",
-            Column::values(vec![Json::Null, Json::Null, Json::Bool(false)], &[1]),
+            Column::Values {
+                values: vec![Json::Null, Json::Bool(false)],
+                places: vec![0, ABSENT, 1],
+            },
         );
         assert_eq!(compiled.values(0, 3), json("[true,false,true]"));
         assert_eq!(compiled.values(1, 3), json("[7,7,false]"));
@@ -322,7 +326,10 @@ mod tests {
         assert_eq!(compiled.names(), ["unit"]);
         compiled.set_column(
             "unit",
-            Column::values(vec![Json::String("m".into()), Json::String("ft".into())], &[]),
+            Column::Values {
+                values: vec![Json::String("m".into()), Json::String("ft".into())],
+                places: vec![0, 1],
+            },
         );
         compiled.set_column("height_m", Column::numbers(&[3.0, 0.0], &[1]));
         compiled.set_column("height_ft", Column::numbers(&[0.0, 9.0], &[0]));

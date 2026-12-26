@@ -190,11 +190,10 @@ pub fn parse_css_color(text: &str) -> Option<Color> {
     if c == "transparent" {
         return Some(Color([0.0; 4]));
     }
-    if let Some(digits) = named(&c) {
-        return hex(digits);
-    }
 
-    let (function, inside) = c.strip_suffix(')')?.split_once('(')?;
+    let Some((function, inside)) = c.strip_suffix(')').and_then(|c| c.split_once('(')) else {
+        return named(&c).and_then(hex);
+    };
     let parts: Vec<&str> = inside
         .split(|ch: char| ch.is_whitespace() || ch == ',' || ch == '/')
         .filter(|p| !p.is_empty())

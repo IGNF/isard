@@ -137,7 +137,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   in Rust (`isard_layers::feature_layers::values`), as those of the feature layers and of the vector tiles: MapLibre's
   own semantics and all of the operators isard knows. An unknown operator is warned about once and gives no value
   (its list was the value before); a label whose expression gives no text shows none (it threw). The properties they
-  read cross to Rust a column each: 1.2 to 3 times faster than the TypeScript evaluator from a hundred features on.
+  read cross to Rust a column each: as fast as the TypeScript evaluator or up to twice faster, from a hundred features
+  on.
 
 - Natively, a camera flight's destination is loaded in advance as on the web: the raster layers and the relief keep
   its tiles, the 3D Tiles layers load its tiles while the camera flies there. The native app gave its layers no
