@@ -7,10 +7,18 @@
 
 import { type GeoJsonRows, geoJsonRows, geometries } from '../data/columns.ts';
 import { FeatureLayer } from '../data/features.api.ts';
-import { type Feature, type FeatureData, featuresOf, type Position, type Properties } from '../data/features.ts';
+import {
+  type Feature,
+  type FeatureData,
+  featuresOf,
+  isExpression,
+  type Position,
+  type Properties,
+  type Styled,
+} from '../data/features.ts';
 import { loadedEngine } from '../engine-loader.ts';
 import type { GeoMap } from '../map.ts';
-import { styleValues } from '../style/values.ts';
+import { type StyleValues, styleValues } from '../style/values.ts';
 import type { LonLat } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import type { VolumeStyle } from './volumes.api.ts';
@@ -39,6 +47,14 @@ export const circleRing = ([lon, lat]: LonLat, radius: number, points = CIRCLE):
   positions(loadedEngine().circleRing(lon, lat, radius, points));
 
 const propertiesOf = <P>(features: readonly Feature<P>[]): P[] => features.map((f) => f.properties);
+
+/** Metres of feature `i`; not a number where an expression gives none (a property the feature does not have): the
+ * engine makes no volume of it, where 0 would be one on the ground */
+const metres = <P>(values: StyleValues<P>, value: Styled<number, P>, i: number): number => {
+  const given: number | null = values.of(value, i);
+
+  return given === null && isExpression(value) ? Number.NaN : given;
+};
 
 /** The features' geometry as the engine takes it (`addVolumes`), in longitudes and latitudes: their polygons, their
  * points and lines (made circles and corridors there), and per feature its circles' radius and its corridors' width */
@@ -100,8 +116,8 @@ const volumeArrays = <P>(features: readonly Feature<P>[], { radius, width }: Vol
     Float64Array.from(lines),
     Uint32Array.from(lineStart),
     Uint32Array.from(lineFeature),
-    Float64Array.from(features, (_, i) => values.of(radius, i)),
-    Float64Array.from(features, (_, i) => values.of(width, i)),
+    Float64Array.from(features, (_, i) => metres(values, radius, i)),
+    Float64Array.from(features, (_, i) => metres(values, width, i)),
   ] as const;
 };
 
@@ -192,8 +208,8 @@ export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
 
     return Float32Array.from(
       features.flatMap((_, i) => [
-        values.of(floor, i),
-        values.of(ceiling, i),
+        metres(values, floor, i),
+        metres(values, ceiling, i),
         values.of(floorReference, i) === 'sea' ? 1 : 0,
         values.of(ceilingReference, i) === 'sea' ? 1 : 0,
       ]),

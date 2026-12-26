@@ -225,17 +225,15 @@ fn pair(json: &Json, key: &str) -> [f64; 2] {
 
 /// A CSS color, or its red, green, blue and alpha from 0 to 1; transparent if absent, black for what is not a color
 fn color(json: &Json, key: &str) -> Color {
-    if let Some(css @ (Json::String(_) | Json::Null)) = json.get(key) {
-        return css
-            .as_str()
-            .and_then(parse_css_color)
-            .unwrap_or(Color([0.0, 0.0, 0.0, 1.0]));
-    }
+    let Some(value) = json.get(key) else {
+        return Color([0.0; 4]);
+    };
+    let known = match numbers(json, key).as_slice() {
+        &[r, g, b, a] => Some(Color([r, g, b, a])),
+        _ => value.as_str().and_then(parse_css_color),
+    };
 
-    match numbers(json, key).as_slice() {
-        &[r, g, b, a] => Color([r, g, b, a]),
-        _ => Color([0.0; 4]),
-    }
+    known.unwrap_or(Color([0.0, 0.0, 0.0, 1.0]))
 }
 
 /// A number, or zoom stops (`[[zoom, value], …]`)
@@ -360,13 +358,18 @@ mod tests {
     const LABEL: usize = crate::labels::placement::LABEL_FLOATS;
 
     #[test]
-    fn a_color_is_css_or_its_numbers_black_for_another_text_transparent_if_absent() {
-        let label = Json::parse(r##"{"a": "#f00", "b": [1, 0, 0, 1], "c": "no color", "d": null}"##).expect("JSON");
+    fn a_color_is_css_or_its_numbers_black_for_anything_else_transparent_if_absent() {
+        let label = Json::parse(
+            r##"{"css": "#f00", "numbers": [1, 0, 0, 1], "text": "no color", "null": null, "number": 5, "boolean": true,
+                 "three numbers": [1, 0, 0]}"##,
+        )
+        .expect("JSON");
 
-        assert_eq!(color(&label, "a"), color(&label, "b"));
-        assert_eq!(color(&label, "c"), Color([0.0, 0.0, 0.0, 1.0]));
-        assert_eq!(color(&label, "d"), Color([0.0, 0.0, 0.0, 1.0]));
-        assert_eq!(color(&label, "e"), Color([0.0; 4]));
+        assert_eq!(color(&label, "css"), color(&label, "numbers"));
+        for other in ["text", "null", "number", "boolean", "three numbers"] {
+            assert_eq!(color(&label, other), Color([0.0, 0.0, 0.0, 1.0]), "{other}");
+        }
+        assert_eq!(color(&label, "absent"), Color([0.0; 4]));
     }
 
     #[test]

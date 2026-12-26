@@ -229,4 +229,12 @@ mod tests {
         assert!(between(&heights, 1, 2150.0, 2000.0));
         assert!(!between(&heights, 2, 1000.0, 0.0), "no such feature");
     }
+
+    #[test]
+    fn no_point_is_in_a_volume_without_a_floor_or_a_ceiling() {
+        let heights = [f32::NAN, 3000.0, 0.0, 1.0, 0.0, f32::NAN, 0.0, 1.0];
+
+        assert!(!between(&heights, 0, 1000.0, 0.0));
+        assert!(!between(&heights, 1, 1000.0, 0.0));
+    }
 }

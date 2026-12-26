@@ -102,6 +102,34 @@ describe('volume layers', () => {
     expect(Array.from(engine.last('volumesAt')?.[3] as Uint8Array)).toEqual([0, 1]);
   });
 
+  test('a filter expression is asked again of the features given by `setData`', async () => {
+    const { map, engine } = await create();
+    const layer = map.addVolumes({ data: [AREA, ZONE], ceiling: 1000, filter: ['==', ['get', 'name'], 'R'] });
+    const tested = () => {
+      layer.at([7, 45, 100]);
+
+      return Array.from(engine.last('volumesAt')?.[3] as Uint8Array);
+    };
+
+    expect(tested()).toEqual([0, 1]);
+    layer.setData([ZONE, AREA, ZONE]);
+    expect(tested()).toEqual([1, 0, 1]);
+  });
+
+  test('an expression that gives no floor or no ceiling: not a number, so no volume; a function giving null: 0', async () => {
+    const { map, engine } = await create();
+    const data = [AREA, { ...ZONE, properties: { name: 'R', low: 100, high: 900 } }];
+    const heights = () => Array.from(engine.last('setVolumeHeights')?.[1] as Float32Array);
+    const layer = map.addVolumes({ data, floor: ['get', 'low'], ceiling: 1000 });
+
+    expect(heights()).toEqual([Number.NaN, 1000, 0, 1, 100, 1000, 0, 1]);
+    layer.setStyle({ floor: 0, ceiling: ['coalesce', ['get', 'high'], ['get', 'low']] });
+    expect(heights()).toEqual([0, Number.NaN, 0, 1, 0, 900, 0, 1]);
+    // A null of the data's
+    layer.setStyle({ floor: () => null as unknown as number, ceiling: 1000 });
+    expect(heights()).toEqual([0, 1000, 0, 1, 0, 1000, 0, 1]);
+  });
+
   test("the buildings' roofs and their heights, by function and by expression", async () => {
     const { map, engine } = await create();
     const layer = map.addExtrusions({
