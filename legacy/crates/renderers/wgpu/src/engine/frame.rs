@@ -12,8 +12,8 @@ use isard_graphic_engine::renderer::encode::{HostParts, takes_ordinal};
 use isard_graphic_engine::renderer::frame::{LayerFrame, takes_part_in};
 use isard_graphic_engine::renderer::graph::{Counted, Drawn, Id, Listed};
 use isard_graphic_engine::renderer::pages::SourcePages;
-use isard_graphic_engine::renderer::pages::slots::Masking;
 use isard_graphic_engine::streaming::budgets::Memory;
+use isard_layers::layered_map::frame_scene::{Listing, page_nodes};
 use isard_layers::lidar::layer::{PointCloudLayer as Cloud, upload_next_node};
 use isard_layers::vector_tiles::loading::labels::LabelImages;
 use isard_layers::xyz::host::DecodedImage;
@@ -24,15 +24,6 @@ use isard_rhi::memory::Buffer;
 use isard_rhi::wgpu::encode::WgpuPass;
 use isard_rhi::wgpu::frame::Output;
 
-/// An entry of the frame's scene (`Engine::placeholders`): the backend's part in its place, a layer writing its own
-/// lists (`Layer::lists`) by its index, or the ground's list
-enum Walked {
-    Part(isard_graphic_engine::renderer::draw::Placeholder),
-    Layer(usize),
-    /// A group of raster layers (or the relief's ground alone), its draw in the raster pass and its list (`Ground::list`):
-    /// in the frame, its relief in the depths
-    Ground(usize, isard_graphic_engine::renderer::draw::DrawList),
-}
 use isard_map::camera::View;
 use wasm_bindgen::prelude::*;
 
@@ -373,32 +364,6 @@ impl Engine {
         prepared
     }
 
-    /// Places the labels before the layers are prepared, from the top layer down (`isard_layers::labels::placing::Placement`):
-    /// a label shows only where none placed before it does; a frame asked for while a layer waits for it or a
-    /// placement goes on over the next frames
-    fn place_labels(
-        &mut self,
-        map: &Map,
-        layers: &mut isard_layers::layered_map::Layers<dyn Layer>,
-        (inputs, placing): (&FrameInputs<'_>, Placing),
-    ) {
-        let relief = map
-            .terrain
-            .as_ref()
-            .and_then(|(source, e)| isard_map::ground::frame_relief(source, *e));
-
-        if self.placement.place(
-            &mut isard_layers::labels::layer::symbol_layers_mut(layers),
-            (&map.nav.camera, inputs.frame.view),
-            relief,
-            (inputs.frame.now, inputs.loading.moving),
-            placing,
-            &isard_system::platform::now,
-        ) {
-            (self.redraw)();
-        }
-    }
-
     /// What a layer gets to prepare this frame
     fn frame_state<'a>(&'a self, map: &'a Map, inputs: &FrameInputs<'a>) -> Frame<'a> {
         let view = inputs.frame.view;
@@ -447,23 +412,6 @@ impl Engine {
         }
     }
 
-    /// What the raster layers draw into their pools' slots this frame: their reprojected tiles and masks, their polar
-    /// caps (`isard_graphic_engine::renderer::pages::slots`); none on a frame without a tile arrived
-    fn maskings(&self) -> Vec<Masking<'_>> {
-        self.map
-            .map
-            .layers
-            .iter()
-            .filter_map(|(_, slot)| as_raster(&**slot))
-            .flat_map(|source| {
-                let caps = source.caps.as_ref().map(isard_layers::xyz::caps::Caps::drawing);
-
-                std::iter::once(source.masking()).chain(caps)
-            })
-            .filter(|masking| masking.jobs.stages().next().is_some())
-            .collect()
-    }
-
     /// Asks one more frame when relief came in during this one: the camera followed the relief before this frame's
     /// uploads, else that frame would stay, drawn from the former altitude. By the relief's generation, not by the
     /// altitude under the center: a settle moves the center (`Camera::settle_elevation`), the ground there differs on
@@ -487,7 +435,7 @@ impl Engine {
     /// they read is sent (the scene's depth), then laid over the frame at their places (`OwnDraws`).
     /// `now`: the frame's time (ms), as the effects read it
     fn draw_frame(&self, view: &View, steps: &[Step], now: f64, into: Option<&wgpu::TextureView>) {
-        let placeholders = self.placeholders(steps, view);
+        let listings = self.listings(steps, view);
         // The view, then the copies of the world it reaches besides (`View::copies`): the ground and the layers drawn
         // again a world over, but those laying over the frame what they drew off it (`Layering::repeats`)
         let worlds: Vec<View> = view.copies().into_iter().map(|k| view.copy(k)).collect();
@@ -512,10 +460,10 @@ impl Engine {
             layers,
             copies: &worlds,
             // The relief's ground: its groups' lists
-            ground: placeholders
+            ground: listings
                 .iter()
-                .filter_map(|w| match w {
-                    Walked::Ground(_, list) => Some(
+                .filter_map(|listing| match listing {
+                    Listing::Ground(_, list) => Some(
                         (
                             list,
                             &self.map.map.ground as &dyn isard_graphic_engine::renderer::draw::Resources,
@@ -531,13 +479,7 @@ impl Engine {
                 .map(scene::Scene::shadows)
                 .zip(self.sun_view.as_ref())
                 .map(|(shadows, sun)| shadows.drawn(sun)),
-            analyses: isard_graphic_engine::renderer::frame::SceneAnalyses {
-                observer_depths: self.map.viewshed.observer_depths(),
-                comparisons: self.map.viewshed.comparisons(),
-                // The lines of sight, then the viewshed's cones
-                outlines: [self.map.sights.lists(), self.map.viewshed.outlines()].concat(),
-                tints: self.map.viewshed.tints(),
-            },
+            analyses: self.map.analyses(),
             depth_copy: depth_copy
                 .as_ref()
                 .map(isard_graphic_engine::renderer::depth_copy::DepthCopy::listed),
@@ -545,11 +487,15 @@ impl Engine {
             images: self.scene_images(observed_relief.as_ref()),
         };
 
-        self.write_lists(&placeholders, &mut scene);
+        self.map.write_lists(
+            &listings,
+            |id| swipe_columns(self.swipe.as_ref(), id, self.pixel_ratio),
+            &mut scene,
+        );
 
         let effects = self.effect_draws(&scene.layers, view, now);
-        let maskings = self.maskings();
-        let mut nodes = slot_nodes(&maskings, view);
+        let maskings = self.map.maskings();
+        let mut nodes = page_nodes(&maskings, view);
 
         nodes.extend(isard_graphic_engine::renderer::frame::walk(&scene, &self.targets));
 
@@ -620,13 +566,7 @@ impl Engine {
         into: Option<&wgpu::TextureView>,
     ) -> Result<(), String> {
         let mut renderer = self.renderer.borrow_mut();
-        let dispatches: Vec<_> = self
-            .map
-            .map
-            .layers
-            .iter()
-            .filter_map(|(_, layer)| layer.dispatches())
-            .collect();
+        let dispatches = self.map.dispatches();
 
         renderer.dispatch(&self.wgpu, (view, clip), &dispatches)?;
 
@@ -710,34 +650,9 @@ impl Engine {
     }
 }
 
-/// A node for each list `maskings` draw into their pools' slots, off the frame, from `view`
-fn slot_nodes<'a>(maskings: &'a [Masking<'a>], view: &'a View) -> Vec<Drawn<'a, View>> {
-    maskings
-        .iter()
-        .flat_map(|masking| {
-            masking.jobs.stages().filter_map(move |list| {
-                Some(Drawn {
-                    view,
-                    off_camera: false,
-                    clip: isard_graphic_engine::renderer::view::NO_CLIP,
-                    target: Some(isard_graphic_engine::renderer::draw::Resources::offscreen(
-                        masking, list,
-                    )?),
-                    parts: vec![isard_graphic_engine::renderer::graph::Part {
-                        node: "raster slots",
-                        pass: Pass::Offscreen,
-                        lists: vec![(list, masking as &dyn isard_graphic_engine::renderer::draw::Resources).into()],
-                        copies: &[],
-                    }],
-                })
-            })
-        })
-        .collect()
-}
-
 /// The layers the engine still draws through wgpu itself (the page's own WebGPU layers laid over the frame, a ground
 /// layer's WGSL over the ground's tiles), each at its place in the frame's pass: the renderer calls it where the scene
-/// has a placeholder for the layer (`Engine::placeholders`)
+/// has a host's part for the layer (`Engine::listings`)
 pub(in crate::engine) struct OwnDraws<'a> {
     pub engine: &'a Engine,
     /// The camera's view, then the copies of the world's
@@ -814,80 +729,24 @@ impl Engine {
             .map(|images| scene::SceneDepth::of(&self.shared.memory, images));
     }
 
-    /// The frame's `steps` as the frame graph walks them, in their order: a group of raster layers by its list (`Ground::list`,
-    /// `view` choosing its indices: in the frame, its relief in the depths), a layer by its index in the scene's place
-    /// (`Placeholder`), the engine drawing it itself in the frame's pass (`OwnDraws`); any other layer writes its
-    /// own lists there instead (`Walked::Layer`)
-    fn placeholders(&self, steps: &[Step], view: &View) -> Vec<Walked> {
-        use isard_graphic_engine::renderer::draw::{Pass, Passes, Placeholder};
+    /// What each of the frame's `steps` lists seen from `view` (`LayeredMap::listings`): a layer the engine draws
+    /// itself through wgpu (`OwnLayer`) is a host's part in the frame's pass (`OwnDraws`), nothing of it in the depths;
+    /// one the page picks is also in the features' ids while an effect reads them
+    fn listings(&self, steps: &[Step], view: &View) -> Vec<Listing> {
+        use isard_graphic_engine::renderer::draw::Passes;
 
-        // What the engine draws itself is laid over the frame: nothing of it in the depths. One the page picks is also
-        // in the features' ids while an effect reads them
-        let layer = Passes::NONE.with(Pass::Color);
+        let over_frame = Passes::NONE.with(Pass::Color);
         let with_ids = self.effects.wants_ids();
 
-        steps
-            .iter()
-            .filter_map(|step| match *step {
-                Step::Rasters(draw) => Some(Walked::Ground(
-                    draw,
-                    self.map
-                        .map
-                        .ground
-                        .list(draw, &isard_map::ground::tiles::ground_view(view)),
-                )),
-                Step::Layer(i) => match self.map.map.layers.get(i) {
-                    Some((_, l)) if own(&**l).is_none() => Some(Walked::Layer(i)),
-                    Some((_, l)) if with_ids && l.has_ids() => {
-                        Some(Walked::Part(Placeholder::new(i as u32, layer.with(Pass::Pick))))
-                    }
-                    Some((_, _)) => Some(Walked::Part(Placeholder::new(i as u32, layer))),
-                    _ => None,
-                },
+        self.map.listings(steps, view, |_, layer| {
+            own(layer)?;
+
+            Some(if with_ids && layer.has_ids() {
+                over_frame.with(Pass::Pick)
+            } else {
+                over_frame
             })
-            .collect()
-    }
-
-    /// Writes into `scene.layers` the lists of `walked` (`placeholders`), in their order: a placeholder, a draw of
-    /// the ground after its pages composed off the frame, or what a layer writes itself (`Layer::lists`)
-    fn write_lists<'a>(&'a self, walked: &'a [Walked], scene: &mut isard_graphic_engine::renderer::frame::Scene<'a, View>) {
-        use isard_graphic_engine::renderer::draw::Resources;
-        use isard_graphic_engine::renderer::graph::Layering;
-
-        let layers = &self.map.map.layers;
-        let ground = &self.map.map.ground;
-        // How a layer is laid in the frame: on the copies of the world, above the shadows, in its columns of the swipe
-        let layering = |id: u32, layer: &dyn Layer| Layering {
-            repeats: layer.repeats(),
-            above_shadows: layer.above_shadows(),
-            columns: swipe_columns(self.swipe.as_ref(), id, self.pixel_ratio),
-            counted: Counted::Layer(id),
-        };
-
-        for entry in walked {
-            match entry {
-                Walked::Part(placeholder) => {
-                    let Some((id, layer)) = placeholder.backend().and_then(|i| layers.get(i as usize)) else {
-                        continue;
-                    };
-
-                    scene.layers.push(Listed {
-                        list: &placeholder.list,
-                        resources: placeholder,
-                        layering: layering(*id, &**layer),
-                    });
-                }
-                Walked::Ground(draw, list) => {
-                    scene.layers.extend(ground.compositions(*draw).into_iter().map(Listed::from));
-                    scene.layers.push((list, ground as &dyn Resources).into());
-                }
-                Walked::Layer(i) => {
-                    if let Some((id, layer)) = layers.get(*i) {
-                        layer.lists(scene, layering(*id, &**layer));
-                    }
-                }
-            }
-        }
+        })
     }
 }
 
@@ -924,7 +783,17 @@ impl isard_map::map::update::FrameHooks<dyn Layer, RasterLayer> for Hooks<'_, '_
     }
 
     fn place_labels(&mut self, map: &Map, layers: &mut isard_layers::layered_map::Layers<dyn Layer>) {
-        self.engine.place_labels(map, layers, (self.inputs, self.placing));
+        let engine = &mut *self.engine;
+
+        if isard_layers::layered_map::frame_scene::place_labels(
+            &mut engine.placement,
+            map,
+            layers,
+            self.inputs,
+            self.placing,
+        ) {
+            (engine.redraw)();
+        }
     }
 
     fn prepare_layer(&mut self, map: &Map, layer: &mut (dyn Layer + 'static), drape: Option<SourcePages<'_>>) -> bool {
