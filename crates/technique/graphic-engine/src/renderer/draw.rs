@@ -99,7 +99,7 @@ pub enum Material {
     TilePickedLines,
     /// A lit street's glow at night (its lines' pieces, added in the lights' pass)
     TileGlow,
-    /// A vector style's circles (`renderer::material::Point` instances), facing the screen
+    /// A vector style's circles (`scene::sorted_points::Point` instances), facing the screen
     TileCircles,
     /// The ground: a group of raster layers over the tiles of the finest (instances of the grid, `scene::tile_grid`),
     /// each tile reading one page (the layer's own, or the group's composed: `draping`), over the plane, the globe or
@@ -120,7 +120,7 @@ pub enum Material {
     /// The sun's shadows and the night: over the screen, each pixel put back in the local frame from the camera's
     /// depth and darkened where the sun's map holds something nearer the sun, the night tinting all of it
     Shade,
-    /// A circle layer's points (`renderer::material::Point` instances), as discs with a stroke facing the screen or lying on
+    /// A circle layer's points (`scene::sorted_points::Point` instances), as discs with a stroke facing the screen or lying on
     /// the ground
     Circles,
     /// A line layer's pieces (`scene::pieces::Piece` instances), a strip each built on screen with its round caps and

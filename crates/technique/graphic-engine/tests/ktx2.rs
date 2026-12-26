@@ -2,9 +2,9 @@
 
 #![cfg(feature = "ktx2")]
 
+use basisu::TargetFormat;
 use isard_graphic_engine::formats::gltf;
 use isard_graphic_engine::formats::ktx2::{Formats, transcode};
-use isard_rhi::memory::BlockFormat;
 
 /// The KTX2 image of the Lille tile (`data/lille_ktx2.glb`), as `gltf::decode` lists it
 fn image() -> Vec<u8> {
@@ -27,7 +27,7 @@ fn each_gpu_gets_its_format_and_every_level() {
                 astc: true,
                 ..Formats::default()
             },
-            BlockFormat::Astc4x4,
+            TargetFormat::Astc4x4Rgba,
             16,
         ),
         (
@@ -35,7 +35,7 @@ fn each_gpu_gets_its_format_and_every_level() {
                 bptc: true,
                 ..Formats::default()
             },
-            BlockFormat::Bc7,
+            TargetFormat::Bc7Rgba,
             16,
         ),
         (
@@ -43,7 +43,7 @@ fn each_gpu_gets_its_format_and_every_level() {
                 etc: true,
                 ..Formats::default()
             },
-            BlockFormat::Etc2Rgb,
+            TargetFormat::Etc1Rgb,
             8,
         ),
         (
@@ -51,7 +51,7 @@ fn each_gpu_gets_its_format_and_every_level() {
                 s3tc: true,
                 ..Formats::default()
             },
-            BlockFormat::Bc1,
+            TargetFormat::Bc1Rgb,
             8,
         ),
     ] {
@@ -70,7 +70,7 @@ fn each_gpu_gets_its_format_and_every_level() {
     let rgba = transcode(&image, Formats::default()).unwrap();
     let first = &rgba.levels[0];
 
-    assert_eq!(rgba.format, BlockFormat::Rgba8);
+    assert_eq!(rgba.format, TargetFormat::Rgba32);
     assert_eq!(first.data.len(), (first.width * first.height * 4) as usize);
 }
 

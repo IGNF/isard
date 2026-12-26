@@ -9,6 +9,7 @@
 
 use super::draw::{Blocks, Material, Pass};
 use crate::scene::shapes::Vertex;
+use crate::scene::sorted_points::Point;
 use crate::shaders::Shader;
 use isard_rhi::encode::ColorFormat;
 use isard_rhi::memory::TargetFormat;
@@ -168,33 +169,6 @@ const PIECE_ATTRIBUTES: [Attribute; 4] = [
         offset: 28,
     },
 ];
-
-/// A circle as uploaded (a vector tile's, a circle layer's): its offset from its layer's or tile's origin (Mercator) in
-/// two parts (`scene::split`), its feature
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct Point {
-    /// Its offset (Mercator), f32
-    pub offset: [f32; 2],
-    /// What `offset` leaves of it
-    pub offset_lo: [f32; 2],
-    /// Its feature
-    pub feature: u32,
-}
-
-impl Point {
-    /// A point at `offset` from the origin
-    #[must_use]
-    pub fn new(offset: glam::DVec2, feature: u32) -> Self {
-        let ((x, x_lo), (y, y_lo)) = (crate::scene::split(offset.x), crate::scene::split(offset.y));
-
-        Self {
-            offset: [x, y],
-            offset_lo: [x_lo, y_lo],
-            feature,
-        }
-    }
-}
 
 /// A circle's bytes (`Point`): its offset, what the offset leaves, its feature
 pub const POINT_BYTES: u32 = size_of::<Point>() as u32;

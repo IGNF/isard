@@ -226,7 +226,7 @@ raster or 3D Tiles layer 8 or 3 ms, so three layers can take 12 to 24 ms. Cesium
 time slice. The profiles `IMMEDIATE` and `SMOOTH` stay, as two values of that one total *(29 November 2026)*.
 Label placement takes 2 ms a step while the camera moves, and is redone in full at most every 300 ms, as MapLibre
 does. Both constants are in `renderer`. Whether uploads and placement share one budget or keep two is decided by a
-measurement. Done for the uploads that are Rust's (2 December 2026): `renderer::frame::UPLOAD_MS` is the frame's
+measurement. Done for the uploads that are Rust's (2 December 2026): `streaming::budgets::UPLOAD_MS` is the frame's
 total (`Map::start_uploads`) for the rasters, the relief, 3D Tiles and point clouds, still spent in the host's draw;
 the vector tiles keep the page's own 4 ms until their arrival is Rust's. The deadline is the legacy `Map`'s (`uploads_until`) until the
 uploads are the frame function's own step 4; it goes with it. The labels' placement is one version for both hosts

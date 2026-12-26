@@ -29,12 +29,6 @@ use crate::shaders::SHADOW_MAP;
 use glam::DVec2;
 use isard_rhi::memory::{Gpu, Image, Object, TargetFormat};
 
-/// The main thread's time a frame gives its uploads to the GPU (ms): one total shared by every layer, each still
-/// uploading one tile past it so that none stops loading (`docs/contribute/target.md`, "Budgets"; Cesium gives its
-/// whole load queue one time slice). Each raster, 3D Tiles or point cloud layer took 8 ms before, three layers up to
-/// 24 ms of a 16.7 ms frame
-pub const UPLOAD_MS: f64 = 4.0;
-
 /// The main thread's time a frame gives a placement of the labels worked out over several frames while the camera
 /// moves (ms; `docs/contribute/target.md`, "Budgets"): a city's thousands of candidates take 3 to 14 ms at once
 /// (`vector-3d`), a frame's worth on a phone
@@ -183,7 +177,7 @@ pub trait FrameSource {
     /// The host's clock (ms)
     fn now(&self) -> f64;
 
-    /// Opens the frame's time for its uploads to the GPU, one budget shared by every layer (`UPLOAD_MS`, or the
+    /// Opens the frame's time for its uploads to the GPU, one budget shared by every layer (`streaming::budgets::UPLOAD_MS`, or the
     /// host's loading profile's): when it ends (ms, `now`'s clock)
     fn start_uploads(&mut self) -> f64;
 
@@ -887,7 +881,7 @@ mod tests {
 
         fn start_uploads(&mut self) -> f64 {
             self.0.push("uploads");
-            UPLOAD_MS
+            crate::streaming::budgets::UPLOAD_MS
         }
 
         fn upload_next(&mut self) -> bool {

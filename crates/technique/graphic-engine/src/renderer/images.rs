@@ -103,6 +103,28 @@ pub fn decoded(
     ))
 }
 
+/// The format the GPU reads an image in that Basis Universal transcoded to `target` (`formats::ktx2`)
+///
+/// # Errors
+///
+/// A format `formats::ktx2` transcodes nothing to
+#[cfg(feature = "ktx2")]
+pub fn block_format(target: basisu::TargetFormat) -> Result<BlockFormat, String> {
+    use basisu::TargetFormat;
+
+    match target {
+        TargetFormat::Astc4x4Rgba => Ok(BlockFormat::Astc4x4),
+        TargetFormat::Bc7Rgba => Ok(BlockFormat::Bc7),
+        TargetFormat::Etc2Rgba => Ok(BlockFormat::Etc2Rgba),
+        // ETC1 is read as ETC2
+        TargetFormat::Etc1Rgb => Ok(BlockFormat::Etc2Rgb),
+        TargetFormat::Bc3Rgba => Ok(BlockFormat::Bc3),
+        TargetFormat::Bc1Rgb => Ok(BlockFormat::Bc1),
+        TargetFormat::Rgba32 => Ok(BlockFormat::Rgba8),
+        other => Err(format!("KTX2: no block format of the GPU for {other:?}")),
+    }
+}
+
 /// A KTX2 image (`bytes`) in `gpu`'s memory, transcoded to the best format it reads, its levels as the file holds
 /// them; and its bytes there
 ///
@@ -124,5 +146,5 @@ pub fn ktx2(gpu: &dyn Gpu, bytes: &[u8]) -> Result<(Image, usize), String> {
         },
     )?;
 
-    compressed(gpu, transcoded.format, &given(&transcoded.levels))
+    compressed(gpu, block_format(transcoded.format)?, &given(&transcoded.levels))
 }
