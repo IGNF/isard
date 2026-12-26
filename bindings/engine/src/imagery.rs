@@ -7,14 +7,13 @@
 use crate::engine::Engine;
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::SceneImages;
-use isard_graphic_engine::renderer::projections::projectors::SIDE;
 use isard_layers::imagery::klv;
-use isard_layers::imagery::layer::{ImageryFrame, NewPlace, PanoramaSet, SceneImage};
+use isard_layers::imagery::layer::{NewPlace, PanoramaSet, SceneImage};
 use isard_layers::imagery::read::CameraCalibration;
 use isard_layers::xyz::host::DecodedImage;
 use isard_map::camera::View;
 use isard_map::camera::observer::Observer;
-use isard_rhi::memory::{Gpu as _, Image, Object, TargetFormat};
+use isard_rhi::memory::{Image, Object};
 use wasm_bindgen::prelude::*;
 
 /// The depth the projectors' depths of the scene are drawn with in turn
@@ -95,51 +94,30 @@ impl Engine {
         (self.map_view.redraw)();
     }
 
-    /// The images' frame seen from `view` on a canvas of `size` (device pixels), with the camera's depth of the solid
-    /// scene (`camera_depth`): `isard_layers::imagery::layer`'s, each image on the ground under it; the projectors' views
-    /// written for their depths
-    pub(crate) fn prepare_imagery(&mut self, view: &View, size: (u32, u32), camera_depth: Option<Object>) {
-        // The ground under each image, read before the images are changed
-        let grounds: Vec<Option<f64>> = self
-            .layers_of::<SceneImage>()
-            .map(|image| {
-                let at = image.position();
+    /// The images' part of the frame seen from `view` on a canvas of `size` (device pixels), with the camera's depth of
+    /// the solid scene (`isard_layers::imagery::layer::prepare_images`, the same on every host)
+    ///
+    /// # Errors
+    ///
+    /// The projectors' depth, when the GPU does not make it
+    pub(crate) fn prepare_imagery(
+        &mut self,
+        view: &View,
+        size: (u32, u32),
+        camera_depth: Option<Object>,
+    ) -> Result<(), String> {
+        let map = &mut self.map_view.layered.map;
 
-                self.relief_at(isard_geodesy::crs::mercator(at.x, at.y))
-            })
-            .collect();
-        let frame = ImageryFrame {
-            view,
-            canvas: size,
-            flat: self.map_view.layered.map.terrain.is_none() && view.globe.factor <= 0.0,
-            street: self.map_view.layered.map.nav.camera.first_person.is_some(),
-            camera_depth,
-        };
-        let memory = &*self.shared.memory;
-        let mut grounds = grounds.into_iter();
-
-        for (_, layer) in self.map_view.layered.map.layers.iter_mut() {
-            let Some(layer) = layer.as_any_mut() else {
-                continue;
-            };
-
-            if let Some(set) = layer.downcast_mut::<PanoramaSet>() {
-                set.prepare(memory, &frame);
-            } else if let Some(image) = layer.downcast_mut::<SceneImage>() {
-                image.prepare(memory, &frame, grounds.next().flatten());
-            }
-        }
-
-        // The projectors' shared depth, made once one throws an image
-        let throws = self
-            .layers_of::<SceneImage>()
-            .any(|image| image.projector_view().is_some());
-
-        if throws && self.imagery.projector_depth.is_none() {
-            self.imagery.projector_depth = memory.target(TargetFormat::Depth, (SIDE, SIDE)).ok();
-        }
+        isard_layers::imagery::layer::prepare_images(
+            &*self.shared.memory,
+            (view, size, camera_depth),
+            (&map.terrain, &map.nav),
+            map.layers.iter_mut().map(|(_, layer)| &mut **layer),
+            &mut self.imagery.projector_depth,
+        )
     }
 }
+
 #[wasm_bindgen]
 impl Engine {
     /// A set of panoramas, a layer of the map: none shown until `setPanorama`, opaque; its id, removed by `removeLayer`

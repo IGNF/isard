@@ -22,7 +22,6 @@ use isard_graphic_engine::renderer::frame::SceneImages;
 use isard_graphic_engine::renderer::ground::{Grid, Look};
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::picking::{self, Drawn, Requests};
-use isard_graphic_engine::renderer::projections::projectors::SIDE as PROJECTOR_SIDE;
 use isard_graphic_engine::renderer::shadows::{Shadows, Sun};
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
@@ -36,7 +35,7 @@ use isard_layers::feature_layers::lines::LineLayer;
 use isard_layers::feature_layers::style::{FeatureStyle, StyledFeatures};
 use isard_layers::feature_layers::tables::with_features;
 use isard_layers::imagery::klv;
-use isard_layers::imagery::layer::{ImageryFrame, NewPlace, PanoramaSet, SceneImage};
+use isard_layers::imagery::layer::{NewPlace, PanoramaSet, SceneImage};
 use isard_layers::labels::features::{FeatureLabels, Labelling, label_features};
 use isard_layers::labels::glyphs;
 use isard_layers::labels::layer::SymbolLayer;
@@ -59,7 +58,7 @@ use isard_map::map::layer::Layer;
 use isard_map::navigation::controls::{Finger, Key, Scroll};
 use isard_map::navigation::{Movement, Navigation, Surfaces};
 use isard_rhi::encode::Backend as _;
-use isard_rhi::memory::{Gpu, Image, ImageSource, TargetFormat};
+use isard_rhi::memory::{Gpu, Image, ImageSource};
 use isard_rhi::metal::frame::{Metal, Output as MetalOutput};
 use isard_system::native::local::run_tasks;
 use isard_system::native::{Network, cache_folder};
@@ -674,16 +673,16 @@ impl ViewHost for Drawing {
     }
 
     fn prepare_images(&mut self, view: &CameraView, size: (u32, u32)) -> Result<(), String> {
-        let images = (
-            &mut self.scene_images[..],
-            &mut self.panoramas[..],
-            &mut self.projector_depth,
-        );
+        let map = &self.map_view.layered.map;
+        let panoramas = self.panoramas.iter_mut().map(|set| set as &mut dyn Layer);
+        let images = self.scene_images.iter_mut().map(|image| image as &mut dyn Layer);
 
-        prepare_images(
-            images,
-            (self.metal.memory(), &self.map_view.layered),
+        isard_layers::imagery::layer::prepare_images(
+            self.metal.memory(),
             (view, size, self.map_view.targets.camera_depth()),
+            (&map.terrain, &map.nav),
+            panoramas.chain(images),
+            &mut self.projector_depth,
         )
     }
 
@@ -1029,36 +1028,6 @@ fn images_of<'a>(
             observed_relief.map(|list| (list, &map.map.ground as &dyn Resources).into()),
         ),
     )
-}
-
-/// The images in the scene's frame from `view` on a canvas of `canvas` (device pixels) with the camera's depth, each
-/// on the relief under it, and the projectors' shared depth made once one throws an image
-fn prepare_images(
-    (images, panoramas, projector_depth): (&mut [SceneImage], &mut [PanoramaSet], &mut Option<Image>),
-    (gpu, map): (&dyn Gpu, &MetalMap),
-    (view, canvas, camera_depth): (&CameraView, (u32, u32), Option<isard_rhi::memory::Object>),
-) -> Result<(), String> {
-    let imagery = &ImageryFrame {
-        view,
-        canvas,
-        flat: map.map.terrain.is_none() && view.globe.factor <= 0.0,
-        street: map.map.nav.camera.first_person.is_some(),
-        camera_depth,
-    };
-
-    for set in panoramas {
-        set.prepare(gpu, imagery);
-    }
-    for image in images.iter_mut() {
-        let at = image.position();
-
-        image.prepare(gpu, imagery, map.map.elevation_at(at.x, at.y));
-    }
-    if projector_depth.is_none() && images.iter().any(SceneImage::throws) {
-        *projector_depth = Some(gpu.target(TargetFormat::Depth, (PROJECTOR_SIDE, PROJECTOR_SIDE))?);
-    }
-
-    Ok(())
 }
 
 /// The panorama asked for shown, once the relief under it is known (as on wgpu: `super::map::Map::update`)

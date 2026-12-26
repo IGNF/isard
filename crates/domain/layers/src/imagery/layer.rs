@@ -2,10 +2,10 @@
 //! (`PanoramaSet`), and a photo or a video's frames thrown from a camera or laid on a quad (`SceneImage`). What they
 //! are and where they stand is `crate::imagery` (a panorama's settings and cameras, a projector's eye and view,
 //! a drone video's camera at its time); their drawing is `isard_graphic_engine::renderer::projections`, through the
-//! GPU's memory port. Here: their state, the frame's numbers handed over (`prepare`), and what the frame's walk draws of
+//! GPU's memory port. Here: their state, their part of a frame prepared (`prepare_images`), and what the frame's walk draws of
 //! them (`scene_images`: each projector's depth of the solid scene, the images laid over the frame).
 //!
-//! The web engine (`isard-bindings-engine`'s `engine::imagery`) holds them as layers of the map, the page's calls on them; the
+//! The web engine (`isard-bindings-engine`'s `imagery`) holds them as layers of the map, the page's calls on them; the
 //! native application on Metal holds those its options ask for.
 
 use crate::imagery::klv::{self, KlvFrame};
@@ -16,11 +16,14 @@ use glam::{DVec2, DVec3};
 use isard_graphic_engine::renderer::frame::SceneImages;
 use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::projections::panorama::PanoramaImages;
-use isard_graphic_engine::renderer::projections::projectors::ProjectorImage;
+use isard_graphic_engine::renderer::projections::projectors::{ProjectorImage, SIDE};
 use isard_graphic_engine::renderer::projections::quads::QuadImage;
 use isard_map::camera::View;
 use isard_map::camera::observer::Observer;
-use isard_rhi::memory::{Gpu, Image, ImageSource, Object};
+use isard_map::ground::{Ground as _, Relief, relief_ground};
+use isard_map::map::layer::Layer;
+use isard_map::navigation::Navigation;
+use isard_rhi::memory::{Gpu, Image, ImageSource, Object, TargetFormat};
 
 /// A photo or a video's frames in the scene: where it stands (thrown from a camera, or laid on a quad) and its opacity
 pub struct SceneImage {
@@ -379,6 +382,48 @@ impl PanoramaSet {
     }
 }
 
+/// Prepares the images in the scene among `layers` (the others left as they are) for the frame seen from `view` on a
+/// canvas of `canvas` device pixels, with the camera's depth of the solid scene (none: the panoramas and the projectors
+/// not drawn): each image on the relief of `terrain` under it. The depth the projectors draw in turn
+/// (`projector_depth`) is made the first time an image is thrown
+///
+/// # Errors
+///
+/// The projectors' depth, when the GPU does not make it
+pub fn prepare_images<'a, R: Relief>(
+    gpu: &dyn Gpu,
+    (view, canvas, camera_depth): (&View, (u32, u32), Option<Object>),
+    (terrain, nav): (&Option<(R, f32)>, &Navigation),
+    layers: impl Iterator<Item = &'a mut (dyn Layer + 'static)>,
+    projector_depth: &mut Option<Image>,
+) -> Result<(), String> {
+    let frame = ImageryFrame {
+        view,
+        canvas,
+        flat: terrain.is_none() && view.globe.factor <= 0.0,
+        street: nav.camera.first_person.is_some(),
+        camera_depth,
+    };
+    let relief = relief_ground(terrain);
+    let mut throws = false;
+
+    for layer in layers.filter_map(Layer::as_any_mut) {
+        if let Some(set) = layer.downcast_mut::<PanoramaSet>() {
+            set.prepare(gpu, &frame);
+        } else if let Some(image) = layer.downcast_mut::<SceneImage>() {
+            let at = image.position();
+
+            image.prepare(gpu, &frame, relief.relief_at(isard_geodesy::crs::mercator(at.x, at.y)));
+            throws |= image.projector_view().is_some();
+        }
+    }
+    if throws && projector_depth.is_none() {
+        *projector_depth = Some(gpu.target(TargetFormat::Depth, (SIDE, SIDE))?);
+    }
+
+    Ok(())
+}
+
 /// What the frame's walk draws of the images in the scene (`frame::SceneImages`): each projector throwing an image,
 /// its depth of the solid scene drawn from its view with `depth` (the projectors' shared depth, `TargetFormat::Depth`,
 /// `projectors::SIDE` a side), the relief round them `observed_relief` (`Ground::relief_list(true)`); the quads'
@@ -423,7 +468,7 @@ pub fn scene_images<'a>(
 }
 
 /// Drawn by the frame's walk over the frame, on the camera's view alone
-impl isard_map::map::layer::Layer for SceneImage {
+impl Layer for SceneImage {
     fn repeats(&self) -> bool {
         false
     }
@@ -438,7 +483,7 @@ impl isard_map::map::layer::Layer for SceneImage {
 }
 
 /// Drawn by the frame's walk over the frame, on the camera's view alone
-impl isard_map::map::layer::Layer for PanoramaSet {
+impl Layer for PanoramaSet {
     fn repeats(&self) -> bool {
         false
     }

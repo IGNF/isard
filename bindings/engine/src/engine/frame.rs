@@ -118,9 +118,7 @@ impl ViewHost for Engine {
     }
 
     fn prepare_images(&mut self, view: &View, size: (u32, u32)) -> Result<(), String> {
-        self.prepare_imagery(view, size, self.scene_depth.as_ref().map(|depth| depth.image));
-
-        Ok(())
+        self.prepare_imagery(view, size, self.scene_depth.as_ref().map(|depth| depth.image))
     }
 
     fn scene_images<'a>(&'a self, observed_relief: Option<&'a DrawList>) -> SceneImages<'a, View> {
