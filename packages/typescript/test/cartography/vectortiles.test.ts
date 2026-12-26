@@ -243,7 +243,7 @@ describe('vectors', () => {
     expect(JSON.parse(String(layer?.[1])).map((l: { id: string }) => l.id)).toEqual(['water', 'roads']);
     expect(layer?.slice(2)).toEqual([new Uint8Array(), 'https://t/{z}/{x}/{y}.pbf', 14, 'data']);
     // The engine streams the tiles: levels 0 to 18 (the source stops at 14), as far as the quality reaches
-    expect(calls.find(([n]) => n === 'setVectorTileLoading')?.[1]).toEqual([7, 0, 14, Number.POSITIVE_INFINITY]);
+    expect(calls.find(([n]) => n === 'setVectorTileLoading')?.[1]).toEqual([7, 14, Number.POSITIVE_INFINITY]);
 
     // The engine asks for two tiles, the first urgent: the other's request at a lower fetch priority, so that it
     // never takes a connection before the urgent one
@@ -500,7 +500,7 @@ describe('vectors', () => {
     map.quality.reach = 3;
     vector.qualityChanged();
     await flush();
-    expect(calls.filter(([n]) => n === 'setVectorTileLoading').at(-1)?.[1]).toEqual([7, 0, 14, 3]);
+    expect(calls.filter(([n]) => n === 'setVectorTileLoading').at(-1)?.[1]).toEqual([7, 14, 3]);
     tiles.remove();
   });
 

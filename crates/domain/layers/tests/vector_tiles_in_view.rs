@@ -48,10 +48,7 @@ fn the_traversal_wants_the_tiles_recorded() {
         env!("CARGO_MANIFEST_DIR")
     );
     let fixture: Json = serde_json::from_str(&std::fs::read_to_string(path).expect("the fixture")).expect("JSON");
-    let source = VectorTileSource {
-        first_level: 0,
-        deepest: 18,
-    };
+    let source = VectorTileSource { deepest: 18 };
     let mut streaming = Streaming::<()>::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES);
 
     for view in fixture["views"].as_array().expect("views") {

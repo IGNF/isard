@@ -1,0 +1,2123 @@
+{
+  "layers": [
+    {
+      "name": "all of them: those it can draw, in the order of the style",
+      "style": {
+        "version": 8,
+        "sources": {
+          "planet": {
+            "type": "vector",
+            "tiles": ["https://t/{z}/{x}/{y}.pbf"],
+            "maxzoom": 14
+          },
+          "shade": {
+            "type": "raster",
+            "tiles": ["https://r/{z}/{x}/{y}.png"],
+            "maxzoom": 6,
+            "tileSize": 256
+          }
+        },
+        "layers": [
+          {
+            "id": "background",
+            "type": "background",
+            "paint": {
+              "background-color": "#eee"
+            }
+          },
+          {
+            "id": "relief",
+            "type": "raster",
+            "source": "shade",
+            "maxzoom": 7
+          },
+          {
+            "id": "water",
+            "type": "fill",
+            "source": "planet",
+            "source-layer": "water",
+            "filter": ["!=", ["get", "brunnel"], "tunnel"],
+            "paint": {
+              "fill-color": "#acf"
+            }
+          },
+          {
+            "id": "density",
+            "type": "heatmap",
+            "source": "planet",
+            "source-layer": "place"
+          },
+          {
+            "id": "roads",
+            "type": "line",
+            "source": "planet",
+            "source-layer": "transportation",
+            "minzoom": 4,
+            "layout": {
+              "line-cap": "round"
+            },
+            "paint": {
+              "line-width": ["interpolate", ["exponential", 1.2], ["zoom"], 5, 0.5, 18, 20]
+            }
+          },
+          {
+            "id": "trees",
+            "type": "circle",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 16.5
+          },
+          {
+            "id": "building-3d",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building",
+            "minzoom": 14,
+            "layout": {
+              "visibility": "visible"
+            },
+            "paint": {
+              "fill-extrusion-color": "#d9d0c9",
+              "fill-extrusion-opacity": 0.8,
+              "fill-extrusion-height": ["get", "render_height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-pattern": "dots",
+              "fill-extrusion-translate": [1, 2],
+              "fill-extrusion-translate-anchor": "viewport",
+              "fill-extrusion-vertical-gradient": false
+            }
+          },
+          {
+            "id": "shell",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building"
+          },
+          {
+            "id": "places",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "place",
+            "layout": {
+              "text-field": "{name}",
+              "text-font": ["Noto Sans Regular"]
+            }
+          },
+          {
+            "id": "shops",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 15,
+            "layout": {
+              "icon-image": "shop",
+              "text-field": ["get", "name"]
+            }
+          }
+        ]
+      },
+      "keep": null,
+      "extraLayers": [],
+      "flatBuildings": false,
+      "drawn": [
+        {
+          "id": "background",
+          "type": "background",
+          "paint": {
+            "background-color": "#eee"
+          }
+        },
+        {
+          "id": "water",
+          "type": "fill",
+          "source": "planet",
+          "source-layer": "water",
+          "filter": ["!=", ["get", "brunnel"], "tunnel"],
+          "paint": {
+            "fill-color": "#acf"
+          }
+        },
+        {
+          "id": "roads",
+          "type": "line",
+          "source": "planet",
+          "source-layer": "transportation",
+          "minzoom": 4,
+          "layout": {
+            "line-cap": "round"
+          },
+          "paint": {
+            "line-width": ["interpolate", ["exponential", 1.2], ["zoom"], 5, 0.5, 18, 20]
+          }
+        },
+        {
+          "id": "trees",
+          "type": "circle",
+          "source": "planet",
+          "source-layer": "poi",
+          "minzoom": 16.5
+        },
+        {
+          "id": "building-3d",
+          "type": "fill-extrusion",
+          "source": "planet",
+          "source-layer": "building",
+          "minzoom": 14,
+          "layout": {
+            "visibility": "visible"
+          },
+          "paint": {
+            "fill-extrusion-color": "#d9d0c9",
+            "fill-extrusion-opacity": 0.8,
+            "fill-extrusion-height": ["get", "render_height"],
+            "fill-extrusion-base": 0,
+            "fill-extrusion-pattern": "dots",
+            "fill-extrusion-translate": [1, 2],
+            "fill-extrusion-translate-anchor": "viewport",
+            "fill-extrusion-vertical-gradient": false
+          }
+        },
+        {
+          "id": "shell",
+          "type": "fill-extrusion",
+          "source": "planet",
+          "source-layer": "building"
+        }
+      ]
+    },
+    {
+      "name": "those the application keeps, the others of no kind it draws left out",
+      "style": {
+        "version": 8,
+        "sources": {
+          "planet": {
+            "type": "vector",
+            "tiles": ["https://t/{z}/{x}/{y}.pbf"],
+            "maxzoom": 14
+          },
+          "shade": {
+            "type": "raster",
+            "tiles": ["https://r/{z}/{x}/{y}.png"],
+            "maxzoom": 6,
+            "tileSize": 256
+          }
+        },
+        "layers": [
+          {
+            "id": "background",
+            "type": "background",
+            "paint": {
+              "background-color": "#eee"
+            }
+          },
+          {
+            "id": "relief",
+            "type": "raster",
+            "source": "shade",
+            "maxzoom": 7
+          },
+          {
+            "id": "water",
+            "type": "fill",
+            "source": "planet",
+            "source-layer": "water",
+            "filter": ["!=", ["get", "brunnel"], "tunnel"],
+            "paint": {
+              "fill-color": "#acf"
+            }
+          },
+          {
+            "id": "density",
+            "type": "heatmap",
+            "source": "planet",
+            "source-layer": "place"
+          },
+          {
+            "id": "roads",
+            "type": "line",
+            "source": "planet",
+            "source-layer": "transportation",
+            "minzoom": 4,
+            "layout": {
+              "line-cap": "round"
+            },
+            "paint": {
+              "line-width": ["interpolate", ["exponential", 1.2], ["zoom"], 5, 0.5, 18, 20]
+            }
+          },
+          {
+            "id": "trees",
+            "type": "circle",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 16.5
+          },
+          {
+            "id": "building-3d",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building",
+            "minzoom": 14,
+            "layout": {
+              "visibility": "visible"
+            },
+            "paint": {
+              "fill-extrusion-color": "#d9d0c9",
+              "fill-extrusion-opacity": 0.8,
+              "fill-extrusion-height": ["get", "render_height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-pattern": "dots",
+              "fill-extrusion-translate": [1, 2],
+              "fill-extrusion-translate-anchor": "viewport",
+              "fill-extrusion-vertical-gradient": false
+            }
+          },
+          {
+            "id": "shell",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building"
+          },
+          {
+            "id": "places",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "place",
+            "layout": {
+              "text-field": "{name}",
+              "text-font": ["Noto Sans Regular"]
+            }
+          },
+          {
+            "id": "shops",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 15,
+            "layout": {
+              "icon-image": "shop",
+              "text-field": ["get", "name"]
+            }
+          }
+        ]
+      },
+      "keep": ["water", "relief", "density", "places", "roads"],
+      "extraLayers": [],
+      "flatBuildings": false,
+      "drawn": [
+        {
+          "id": "water",
+          "type": "fill",
+          "source": "planet",
+          "source-layer": "water",
+          "filter": ["!=", ["get", "brunnel"], "tunnel"],
+          "paint": {
+            "fill-color": "#acf"
+          }
+        },
+        {
+          "id": "roads",
+          "type": "line",
+          "source": "planet",
+          "source-layer": "transportation",
+          "minzoom": 4,
+          "layout": {
+            "line-cap": "round"
+          },
+          "paint": {
+            "line-width": ["interpolate", ["exponential", 1.2], ["zoom"], 5, 0.5, 18, 20]
+          }
+        }
+      ]
+    },
+    {
+      "name": "none kept",
+      "style": {
+        "version": 8,
+        "sources": {
+          "planet": {
+            "type": "vector",
+            "tiles": ["https://t/{z}/{x}/{y}.pbf"],
+            "maxzoom": 14
+          },
+          "shade": {
+            "type": "raster",
+            "tiles": ["https://r/{z}/{x}/{y}.png"],
+            "maxzoom": 6,
+            "tileSize": 256
+          }
+        },
+        "layers": [
+          {
+            "id": "background",
+            "type": "background",
+            "paint": {
+              "background-color": "#eee"
+            }
+          },
+          {
+            "id": "relief",
+            "type": "raster",
+            "source": "shade",
+            "maxzoom": 7
+          },
+          {
+            "id": "water",
+            "type": "fill",
+            "source": "planet",
+            "source-layer": "water",
+            "filter": ["!=", ["get", "brunnel"], "tunnel"],
+            "paint": {
+              "fill-color": "#acf"
+            }
+          },
+          {
+            "id": "density",
+            "type": "heatmap",
+            "source": "planet",
+            "source-layer": "place"
+          },
+          {
+            "id": "roads",
+            "type": "line",
+            "source": "planet",
+            "source-layer": "transportation",
+            "minzoom": 4,
+            "layout": {
+              "line-cap": "round"
+            },
+            "paint": {
+              "line-width": ["interpolate", ["exponential", 1.2], ["zoom"], 5, 0.5, 18, 20]
+            }
+          },
+          {
+            "id": "trees",
+            "type": "circle",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 16.5
+          },
+          {
+            "id": "building-3d",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building",
+            "minzoom": 14,
+            "layout": {
+              "visibility": "visible"
+            },
+            "paint": {
+              "fill-extrusion-color": "#d9d0c9",
+              "fill-extrusion-opacity": 0.8,
+              "fill-extrusion-height": ["get", "render_height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-pattern": "dots",
+              "fill-extrusion-translate": [1, 2],
+              "fill-extrusion-translate-anchor": "viewport",
+              "fill-extrusion-vertical-gradient": false
+            }
+          },
+          {
+            "id": "shell",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building"
+          },
+          {
+            "id": "places",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "place",
+            "layout": {
+              "text-field": "{name}",
+              "text-font": ["Noto Sans Regular"]
+            }
+          },
+          {
+            "id": "shops",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 15,
+            "layout": {
+              "icon-image": "shop",
+              "text-field": ["get", "name"]
+            }
+          }
+        ]
+      },
+      "keep": [],
+      "extraLayers": [],
+      "flatBuildings": false,
+      "drawn": []
+    },
+    {
+      "name": "the application's own after them, a kind it does not draw left out",
+      "style": {
+        "version": 8,
+        "sources": {
+          "planet": {
+            "type": "vector",
+            "tiles": ["https://t/{z}/{x}/{y}.pbf"],
+            "maxzoom": 14
+          },
+          "shade": {
+            "type": "raster",
+            "tiles": ["https://r/{z}/{x}/{y}.png"],
+            "maxzoom": 6,
+            "tileSize": 256
+          }
+        },
+        "layers": [
+          {
+            "id": "background",
+            "type": "background",
+            "paint": {
+              "background-color": "#eee"
+            }
+          },
+          {
+            "id": "relief",
+            "type": "raster",
+            "source": "shade",
+            "maxzoom": 7
+          },
+          {
+            "id": "water",
+            "type": "fill",
+            "source": "planet",
+            "source-layer": "water",
+            "filter": ["!=", ["get", "brunnel"], "tunnel"],
+            "paint": {
+              "fill-color": "#acf"
+            }
+          },
+          {
+            "id": "density",
+            "type": "heatmap",
+            "source": "planet",
+            "source-layer": "place"
+          },
+          {
+            "id": "roads",
+            "type": "line",
+            "source": "planet",
+            "source-layer": "transportation",
+            "minzoom": 4,
+            "layout": {
+              "line-cap": "round"
+            },
+            "paint": {
+              "line-width": ["interpolate", ["exponential", 1.2], ["zoom"], 5, 0.5, 18, 20]
+            }
+          },
+          {
+            "id": "trees",
+            "type": "circle",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 16.5
+          },
+          {
+            "id": "building-3d",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building",
+            "minzoom": 14,
+            "layout": {
+              "visibility": "visible"
+            },
+            "paint": {
+              "fill-extrusion-color": "#d9d0c9",
+              "fill-extrusion-opacity": 0.8,
+              "fill-extrusion-height": ["get", "render_height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-pattern": "dots",
+              "fill-extrusion-translate": [1, 2],
+              "fill-extrusion-translate-anchor": "viewport",
+              "fill-extrusion-vertical-gradient": false
+            }
+          },
+          {
+            "id": "shell",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building"
+          },
+          {
+            "id": "places",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "place",
+            "layout": {
+              "text-field": "{name}",
+              "text-font": ["Noto Sans Regular"]
+            }
+          },
+          {
+            "id": "shops",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 15,
+            "layout": {
+              "icon-image": "shop",
+              "text-field": ["get", "name"]
+            }
+          }
+        ]
+      },
+      "keep": ["roads"],
+      "extraLayers": [
+        {
+          "id": "bati",
+          "type": "fill-extrusion",
+          "source": "planet",
+          "source-layer": "bati_surf",
+          "paint": {
+            "fill-extrusion-height": 12
+          }
+        },
+        {
+          "id": "more",
+          "type": "symbol",
+          "source": "planet",
+          "source-layer": "poi"
+        }
+      ],
+      "flatBuildings": false,
+      "drawn": [
+        {
+          "id": "roads",
+          "type": "line",
+          "source": "planet",
+          "source-layer": "transportation",
+          "minzoom": 4,
+          "layout": {
+            "line-cap": "round"
+          },
+          "paint": {
+            "line-width": ["interpolate", ["exponential", 1.2], ["zoom"], 5, 0.5, 18, 20]
+          }
+        },
+        {
+          "id": "bati",
+          "type": "fill-extrusion",
+          "source": "planet",
+          "source-layer": "bati_surf",
+          "paint": {
+            "fill-extrusion-height": 12
+          }
+        }
+      ]
+    },
+    {
+      "name": "a backdrop: its raised buildings as flat fills of their color",
+      "style": {
+        "version": 8,
+        "sources": {
+          "planet": {
+            "type": "vector",
+            "tiles": ["https://t/{z}/{x}/{y}.pbf"],
+            "maxzoom": 14
+          },
+          "shade": {
+            "type": "raster",
+            "tiles": ["https://r/{z}/{x}/{y}.png"],
+            "maxzoom": 6,
+            "tileSize": 256
+          }
+        },
+        "layers": [
+          {
+            "id": "background",
+            "type": "background",
+            "paint": {
+              "background-color": "#eee"
+            }
+          },
+          {
+            "id": "relief",
+            "type": "raster",
+            "source": "shade",
+            "maxzoom": 7
+          },
+          {
+            "id": "water",
+            "type": "fill",
+            "source": "planet",
+            "source-layer": "water",
+            "filter": ["!=", ["get", "brunnel"], "tunnel"],
+            "paint": {
+              "fill-color": "#acf"
+            }
+          },
+          {
+            "id": "density",
+            "type": "heatmap",
+            "source": "planet",
+            "source-layer": "place"
+          },
+          {
+            "id": "roads",
+            "type": "line",
+            "source": "planet",
+            "source-layer": "transportation",
+            "minzoom": 4,
+            "layout": {
+              "line-cap": "round"
+            },
+            "paint": {
+              "line-width": ["interpolate", ["exponential", 1.2], ["zoom"], 5, 0.5, 18, 20]
+            }
+          },
+          {
+            "id": "trees",
+            "type": "circle",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 16.5
+          },
+          {
+            "id": "building-3d",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building",
+            "minzoom": 14,
+            "layout": {
+              "visibility": "visible"
+            },
+            "paint": {
+              "fill-extrusion-color": "#d9d0c9",
+              "fill-extrusion-opacity": 0.8,
+              "fill-extrusion-height": ["get", "render_height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-pattern": "dots",
+              "fill-extrusion-translate": [1, 2],
+              "fill-extrusion-translate-anchor": "viewport",
+              "fill-extrusion-vertical-gradient": false
+            }
+          },
+          {
+            "id": "shell",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building"
+          },
+          {
+            "id": "places",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "place",
+            "layout": {
+              "text-field": "{name}",
+              "text-font": ["Noto Sans Regular"]
+            }
+          },
+          {
+            "id": "shops",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 15,
+            "layout": {
+              "icon-image": "shop",
+              "text-field": ["get", "name"]
+            }
+          }
+        ]
+      },
+      "keep": null,
+      "extraLayers": [
+        {
+          "id": "bati",
+          "type": "fill-extrusion",
+          "source": "planet",
+          "source-layer": "bati_surf",
+          "paint": {
+            "fill-extrusion-height": 12
+          }
+        }
+      ],
+      "flatBuildings": true,
+      "drawn": [
+        {
+          "id": "background",
+          "type": "background",
+          "paint": {
+            "background-color": "#eee"
+          }
+        },
+        {
+          "id": "water",
+          "type": "fill",
+          "source": "planet",
+          "source-layer": "water",
+          "filter": ["!=", ["get", "brunnel"], "tunnel"],
+          "paint": {
+            "fill-color": "#acf"
+          }
+        },
+        {
+          "id": "roads",
+          "type": "line",
+          "source": "planet",
+          "source-layer": "transportation",
+          "minzoom": 4,
+          "layout": {
+            "line-cap": "round"
+          },
+          "paint": {
+            "line-width": ["interpolate", ["exponential", 1.2], ["zoom"], 5, 0.5, 18, 20]
+          }
+        },
+        {
+          "id": "trees",
+          "type": "circle",
+          "source": "planet",
+          "source-layer": "poi",
+          "minzoom": 16.5
+        },
+        {
+          "id": "building-3d",
+          "type": "fill",
+          "source": "planet",
+          "source-layer": "building",
+          "minzoom": 14,
+          "layout": {
+            "visibility": "visible"
+          },
+          "paint": {
+            "fill-color": "#d9d0c9",
+            "fill-opacity": 0.8,
+            "fill-pattern": "dots",
+            "fill-translate": [1, 2],
+            "fill-translate-anchor": "viewport"
+          }
+        },
+        {
+          "id": "shell",
+          "type": "fill",
+          "source": "planet",
+          "source-layer": "building",
+          "paint": {}
+        },
+        {
+          "id": "bati",
+          "type": "fill-extrusion",
+          "source": "planet",
+          "source-layer": "bati_surf",
+          "paint": {
+            "fill-extrusion-height": 12
+          }
+        }
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "name": "the symbol layers and the raised buildings, OpenFreeMap’s glyphs for a style without its own, no sprite asked without an icon",
+      "keep": null,
+      "roofs": false,
+      "files": {},
+      "highDensity": false,
+      "asked": [],
+      "labels": {
+        "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+        "layers": [
+          {
+            "id": "building-3d",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building",
+            "minzoom": 14,
+            "layout": {
+              "visibility": "visible"
+            },
+            "paint": {
+              "fill-extrusion-color": "#d9d0c9",
+              "fill-extrusion-opacity": 0.8,
+              "fill-extrusion-height": ["get", "render_height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-pattern": "dots",
+              "fill-extrusion-translate": [1, 2],
+              "fill-extrusion-translate-anchor": "viewport",
+              "fill-extrusion-vertical-gradient": false
+            }
+          },
+          {
+            "id": "shell",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building"
+          },
+          {
+            "id": "places",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "place",
+            "layout": {
+              "text-field": "{name}",
+              "text-font": ["Noto Sans Regular"]
+            }
+          }
+        ],
+        "sprites": [],
+        "roofs": false
+      },
+      "style": {
+        "version": 8,
+        "sources": {
+          "planet": {
+            "type": "vector",
+            "tiles": ["https://t/{z}/{x}/{y}.pbf"],
+            "maxzoom": 14
+          },
+          "shade": {
+            "type": "raster",
+            "tiles": ["https://r/{z}/{x}/{y}.png"],
+            "maxzoom": 6,
+            "tileSize": 256
+          }
+        },
+        "layers": [
+          {
+            "id": "background",
+            "type": "background",
+            "paint": {
+              "background-color": "#eee"
+            }
+          },
+          {
+            "id": "relief",
+            "type": "raster",
+            "source": "shade",
+            "maxzoom": 7
+          },
+          {
+            "id": "water",
+            "type": "fill",
+            "source": "planet",
+            "source-layer": "water",
+            "filter": ["!=", ["get", "brunnel"], "tunnel"],
+            "paint": {
+              "fill-color": "#acf"
+            }
+          },
+          {
+            "id": "density",
+            "type": "heatmap",
+            "source": "planet",
+            "source-layer": "place"
+          },
+          {
+            "id": "roads",
+            "type": "line",
+            "source": "planet",
+            "source-layer": "transportation",
+            "minzoom": 4,
+            "layout": {
+              "line-cap": "round"
+            },
+            "paint": {
+              "line-width": ["interpolate", ["exponential", 1.2], ["zoom"], 5, 0.5, 18, 20]
+            }
+          },
+          {
+            "id": "trees",
+            "type": "circle",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 16.5
+          },
+          {
+            "id": "building-3d",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building",
+            "minzoom": 14,
+            "layout": {
+              "visibility": "visible"
+            },
+            "paint": {
+              "fill-extrusion-color": "#d9d0c9",
+              "fill-extrusion-opacity": 0.8,
+              "fill-extrusion-height": ["get", "render_height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-pattern": "dots",
+              "fill-extrusion-translate": [1, 2],
+              "fill-extrusion-translate-anchor": "viewport",
+              "fill-extrusion-vertical-gradient": false
+            }
+          },
+          {
+            "id": "shell",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building"
+          },
+          {
+            "id": "places",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "place",
+            "layout": {
+              "text-field": "{name}",
+              "text-font": ["Noto Sans Regular"]
+            }
+          }
+        ],
+        "sprite": "https://s/sprite"
+      }
+    },
+    {
+      "name": "a null glyphs URL is none",
+      "keep": null,
+      "roofs": false,
+      "files": {},
+      "highDensity": false,
+      "asked": [],
+      "labels": {
+        "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+        "layers": [
+          {
+            "id": "building-3d",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building",
+            "minzoom": 14,
+            "layout": {
+              "visibility": "visible"
+            },
+            "paint": {
+              "fill-extrusion-color": "#d9d0c9",
+              "fill-extrusion-opacity": 0.8,
+              "fill-extrusion-height": ["get", "render_height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-pattern": "dots",
+              "fill-extrusion-translate": [1, 2],
+              "fill-extrusion-translate-anchor": "viewport",
+              "fill-extrusion-vertical-gradient": false
+            }
+          },
+          {
+            "id": "shell",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building"
+          },
+          {
+            "id": "places",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "place",
+            "layout": {
+              "text-field": "{name}",
+              "text-font": ["Noto Sans Regular"]
+            }
+          }
+        ],
+        "sprites": [],
+        "roofs": false
+      },
+      "style": {
+        "version": 8,
+        "sources": {
+          "planet": {
+            "type": "vector",
+            "tiles": ["https://t/{z}/{x}/{y}.pbf"],
+            "maxzoom": 14
+          },
+          "shade": {
+            "type": "raster",
+            "tiles": ["https://r/{z}/{x}/{y}.png"],
+            "maxzoom": 6,
+            "tileSize": 256
+          }
+        },
+        "layers": [
+          {
+            "id": "background",
+            "type": "background",
+            "paint": {
+              "background-color": "#eee"
+            }
+          },
+          {
+            "id": "relief",
+            "type": "raster",
+            "source": "shade",
+            "maxzoom": 7
+          },
+          {
+            "id": "water",
+            "type": "fill",
+            "source": "planet",
+            "source-layer": "water",
+            "filter": ["!=", ["get", "brunnel"], "tunnel"],
+            "paint": {
+              "fill-color": "#acf"
+            }
+          },
+          {
+            "id": "density",
+            "type": "heatmap",
+            "source": "planet",
+            "source-layer": "place"
+          },
+          {
+            "id": "roads",
+            "type": "line",
+            "source": "planet",
+            "source-layer": "transportation",
+            "minzoom": 4,
+            "layout": {
+              "line-cap": "round"
+            },
+            "paint": {
+              "line-width": ["interpolate", ["exponential", 1.2], ["zoom"], 5, 0.5, 18, 20]
+            }
+          },
+          {
+            "id": "trees",
+            "type": "circle",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 16.5
+          },
+          {
+            "id": "building-3d",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building",
+            "minzoom": 14,
+            "layout": {
+              "visibility": "visible"
+            },
+            "paint": {
+              "fill-extrusion-color": "#d9d0c9",
+              "fill-extrusion-opacity": 0.8,
+              "fill-extrusion-height": ["get", "render_height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-pattern": "dots",
+              "fill-extrusion-translate": [1, 2],
+              "fill-extrusion-translate-anchor": "viewport",
+              "fill-extrusion-vertical-gradient": false
+            }
+          },
+          {
+            "id": "shell",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building"
+          },
+          {
+            "id": "places",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "place",
+            "layout": {
+              "text-field": "{name}",
+              "text-font": ["Noto Sans Regular"]
+            }
+          }
+        ],
+        "glyphs": null
+      }
+    },
+    {
+      "name": "those kept, on the roofs, with the style's glyphs",
+      "keep": ["places"],
+      "roofs": true,
+      "files": {},
+      "highDensity": false,
+      "asked": [],
+      "labels": {
+        "glyphs": "https://g/{fontstack}/{range}.pbf",
+        "layers": [
+          {
+            "id": "building-3d",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building",
+            "minzoom": 14,
+            "layout": {
+              "visibility": "visible"
+            },
+            "paint": {
+              "fill-extrusion-color": "#d9d0c9",
+              "fill-extrusion-opacity": 0.8,
+              "fill-extrusion-height": ["get", "render_height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-pattern": "dots",
+              "fill-extrusion-translate": [1, 2],
+              "fill-extrusion-translate-anchor": "viewport",
+              "fill-extrusion-vertical-gradient": false
+            }
+          },
+          {
+            "id": "shell",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building"
+          },
+          {
+            "id": "places",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "place",
+            "layout": {
+              "text-field": "{name}",
+              "text-font": ["Noto Sans Regular"]
+            }
+          }
+        ],
+        "sprites": [],
+        "roofs": true
+      },
+      "style": {
+        "version": 8,
+        "sources": {
+          "planet": {
+            "type": "vector",
+            "tiles": ["https://t/{z}/{x}/{y}.pbf"],
+            "maxzoom": 14
+          },
+          "shade": {
+            "type": "raster",
+            "tiles": ["https://r/{z}/{x}/{y}.png"],
+            "maxzoom": 6,
+            "tileSize": 256
+          }
+        },
+        "layers": [
+          {
+            "id": "background",
+            "type": "background",
+            "paint": {
+              "background-color": "#eee"
+            }
+          },
+          {
+            "id": "relief",
+            "type": "raster",
+            "source": "shade",
+            "maxzoom": 7
+          },
+          {
+            "id": "water",
+            "type": "fill",
+            "source": "planet",
+            "source-layer": "water",
+            "filter": ["!=", ["get", "brunnel"], "tunnel"],
+            "paint": {
+              "fill-color": "#acf"
+            }
+          },
+          {
+            "id": "density",
+            "type": "heatmap",
+            "source": "planet",
+            "source-layer": "place"
+          },
+          {
+            "id": "roads",
+            "type": "line",
+            "source": "planet",
+            "source-layer": "transportation",
+            "minzoom": 4,
+            "layout": {
+              "line-cap": "round"
+            },
+            "paint": {
+              "line-width": ["interpolate", ["exponential", 1.2], ["zoom"], 5, 0.5, 18, 20]
+            }
+          },
+          {
+            "id": "trees",
+            "type": "circle",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 16.5
+          },
+          {
+            "id": "building-3d",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building",
+            "minzoom": 14,
+            "layout": {
+              "visibility": "visible"
+            },
+            "paint": {
+              "fill-extrusion-color": "#d9d0c9",
+              "fill-extrusion-opacity": 0.8,
+              "fill-extrusion-height": ["get", "render_height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-pattern": "dots",
+              "fill-extrusion-translate": [1, 2],
+              "fill-extrusion-translate-anchor": "viewport",
+              "fill-extrusion-vertical-gradient": false
+            }
+          },
+          {
+            "id": "shell",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building"
+          },
+          {
+            "id": "places",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "place",
+            "layout": {
+              "text-field": "{name}",
+              "text-font": ["Noto Sans Regular"]
+            }
+          },
+          {
+            "id": "shops",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 15,
+            "layout": {
+              "icon-image": "shop",
+              "text-field": ["get", "name"]
+            }
+          }
+        ],
+        "glyphs": "https://g/{fontstack}/{range}.pbf"
+      }
+    },
+    {
+      "name": "its sprite, at the density of the screen",
+      "keep": null,
+      "roofs": false,
+      "files": {
+        "https://s/sprite@2x.json?key=k": {
+          "shop": {
+            "x": 0,
+            "y": 0,
+            "width": 1,
+            "height": 1,
+            "pixelRatio": 1
+          }
+        },
+        "https://s/sprite@2x.png?key=k": "png"
+      },
+      "highDensity": true,
+      "asked": ["https://s/sprite@2x.json?key=k", "https://s/sprite@2x.png?key=k"],
+      "labels": {
+        "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+        "layers": [
+          {
+            "id": "building-3d",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building",
+            "minzoom": 14,
+            "layout": {
+              "visibility": "visible"
+            },
+            "paint": {
+              "fill-extrusion-color": "#d9d0c9",
+              "fill-extrusion-opacity": 0.8,
+              "fill-extrusion-height": ["get", "render_height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-pattern": "dots",
+              "fill-extrusion-translate": [1, 2],
+              "fill-extrusion-translate-anchor": "viewport",
+              "fill-extrusion-vertical-gradient": false
+            }
+          },
+          {
+            "id": "shell",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building"
+          },
+          {
+            "id": "places",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "place",
+            "layout": {
+              "text-field": "{name}",
+              "text-font": ["Noto Sans Regular"]
+            }
+          },
+          {
+            "id": "shops",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 15,
+            "layout": {
+              "icon-image": "shop",
+              "text-field": ["get", "name"]
+            }
+          }
+        ],
+        "sprites": [
+          {
+            "id": "default",
+            "index": {
+              "shop": {
+                "x": 0,
+                "y": 0,
+                "width": 1,
+                "height": 1,
+                "pixelRatio": 1
+              }
+            }
+          }
+        ],
+        "roofs": false
+      },
+      "style": {
+        "version": 8,
+        "sources": {
+          "planet": {
+            "type": "vector",
+            "tiles": ["https://t/{z}/{x}/{y}.pbf"],
+            "maxzoom": 14
+          },
+          "shade": {
+            "type": "raster",
+            "tiles": ["https://r/{z}/{x}/{y}.png"],
+            "maxzoom": 6,
+            "tileSize": 256
+          }
+        },
+        "layers": [
+          {
+            "id": "background",
+            "type": "background",
+            "paint": {
+              "background-color": "#eee"
+            }
+          },
+          {
+            "id": "relief",
+            "type": "raster",
+            "source": "shade",
+            "maxzoom": 7
+          },
+          {
+            "id": "water",
+            "type": "fill",
+            "source": "planet",
+            "source-layer": "water",
+            "filter": ["!=", ["get", "brunnel"], "tunnel"],
+            "paint": {
+              "fill-color": "#acf"
+            }
+          },
+          {
+            "id": "density",
+            "type": "heatmap",
+            "source": "planet",
+            "source-layer": "place"
+          },
+          {
+            "id": "roads",
+            "type": "line",
+            "source": "planet",
+            "source-layer": "transportation",
+            "minzoom": 4,
+            "layout": {
+              "line-cap": "round"
+            },
+            "paint": {
+              "line-width": ["interpolate", ["exponential", 1.2], ["zoom"], 5, 0.5, 18, 20]
+            }
+          },
+          {
+            "id": "trees",
+            "type": "circle",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 16.5
+          },
+          {
+            "id": "building-3d",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building",
+            "minzoom": 14,
+            "layout": {
+              "visibility": "visible"
+            },
+            "paint": {
+              "fill-extrusion-color": "#d9d0c9",
+              "fill-extrusion-opacity": 0.8,
+              "fill-extrusion-height": ["get", "render_height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-pattern": "dots",
+              "fill-extrusion-translate": [1, 2],
+              "fill-extrusion-translate-anchor": "viewport",
+              "fill-extrusion-vertical-gradient": false
+            }
+          },
+          {
+            "id": "shell",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building"
+          },
+          {
+            "id": "places",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "place",
+            "layout": {
+              "text-field": "{name}",
+              "text-font": ["Noto Sans Regular"]
+            }
+          },
+          {
+            "id": "shops",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 15,
+            "layout": {
+              "icon-image": "shop",
+              "text-field": ["get", "name"]
+            }
+          }
+        ],
+        "sprite": "https://s/sprite?key=k"
+      }
+    },
+    {
+      "name": "the plain files of a server without those of a high-density screen",
+      "keep": null,
+      "roofs": false,
+      "files": {
+        "https://s/sprite.json": {
+          "shop": {
+            "x": 0,
+            "y": 0,
+            "width": 1,
+            "height": 1,
+            "pixelRatio": 1
+          }
+        },
+        "https://s/sprite.png": "png"
+      },
+      "highDensity": true,
+      "asked": ["https://s/sprite.json", "https://s/sprite.png", "https://s/sprite@2x.json", "https://s/sprite@2x.png"],
+      "labels": {
+        "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+        "layers": [
+          {
+            "id": "building-3d",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building",
+            "minzoom": 14,
+            "layout": {
+              "visibility": "visible"
+            },
+            "paint": {
+              "fill-extrusion-color": "#d9d0c9",
+              "fill-extrusion-opacity": 0.8,
+              "fill-extrusion-height": ["get", "render_height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-pattern": "dots",
+              "fill-extrusion-translate": [1, 2],
+              "fill-extrusion-translate-anchor": "viewport",
+              "fill-extrusion-vertical-gradient": false
+            }
+          },
+          {
+            "id": "shell",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building"
+          },
+          {
+            "id": "places",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "place",
+            "layout": {
+              "text-field": "{name}",
+              "text-font": ["Noto Sans Regular"]
+            }
+          },
+          {
+            "id": "shops",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 15,
+            "layout": {
+              "icon-image": "shop",
+              "text-field": ["get", "name"]
+            }
+          }
+        ],
+        "sprites": [
+          {
+            "id": "default",
+            "index": {
+              "shop": {
+                "x": 0,
+                "y": 0,
+                "width": 1,
+                "height": 1,
+                "pixelRatio": 1
+              }
+            }
+          }
+        ],
+        "roofs": false
+      },
+      "style": {
+        "version": 8,
+        "sources": {
+          "planet": {
+            "type": "vector",
+            "tiles": ["https://t/{z}/{x}/{y}.pbf"],
+            "maxzoom": 14
+          },
+          "shade": {
+            "type": "raster",
+            "tiles": ["https://r/{z}/{x}/{y}.png"],
+            "maxzoom": 6,
+            "tileSize": 256
+          }
+        },
+        "layers": [
+          {
+            "id": "background",
+            "type": "background",
+            "paint": {
+              "background-color": "#eee"
+            }
+          },
+          {
+            "id": "relief",
+            "type": "raster",
+            "source": "shade",
+            "maxzoom": 7
+          },
+          {
+            "id": "water",
+            "type": "fill",
+            "source": "planet",
+            "source-layer": "water",
+            "filter": ["!=", ["get", "brunnel"], "tunnel"],
+            "paint": {
+              "fill-color": "#acf"
+            }
+          },
+          {
+            "id": "density",
+            "type": "heatmap",
+            "source": "planet",
+            "source-layer": "place"
+          },
+          {
+            "id": "roads",
+            "type": "line",
+            "source": "planet",
+            "source-layer": "transportation",
+            "minzoom": 4,
+            "layout": {
+              "line-cap": "round"
+            },
+            "paint": {
+              "line-width": ["interpolate", ["exponential", 1.2], ["zoom"], 5, 0.5, 18, 20]
+            }
+          },
+          {
+            "id": "trees",
+            "type": "circle",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 16.5
+          },
+          {
+            "id": "building-3d",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building",
+            "minzoom": 14,
+            "layout": {
+              "visibility": "visible"
+            },
+            "paint": {
+              "fill-extrusion-color": "#d9d0c9",
+              "fill-extrusion-opacity": 0.8,
+              "fill-extrusion-height": ["get", "render_height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-pattern": "dots",
+              "fill-extrusion-translate": [1, 2],
+              "fill-extrusion-translate-anchor": "viewport",
+              "fill-extrusion-vertical-gradient": false
+            }
+          },
+          {
+            "id": "shell",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building"
+          },
+          {
+            "id": "places",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "place",
+            "layout": {
+              "text-field": "{name}",
+              "text-font": ["Noto Sans Regular"]
+            }
+          },
+          {
+            "id": "shops",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 15,
+            "layout": {
+              "icon-image": "shop",
+              "text-field": ["get", "name"]
+            }
+          }
+        ],
+        "sprite": "https://s/sprite"
+      }
+    },
+    {
+      "name": "several sprites with their ids, one that fails left out",
+      "keep": null,
+      "roofs": false,
+      "files": {
+        "https://s/a.json": {
+          "shop": {
+            "x": 0,
+            "y": 0,
+            "width": 1,
+            "height": 1,
+            "pixelRatio": 1
+          }
+        },
+        "https://s/a.png": "png",
+        "https://s/b.json": {
+          "A6": {
+            "x": 0,
+            "y": 0,
+            "width": 1,
+            "height": 1,
+            "pixelRatio": 1
+          }
+        },
+        "https://s/b.png": "png"
+      },
+      "highDensity": false,
+      "asked": [
+        "https://s/a.json",
+        "https://s/a.png",
+        "https://s/b.json",
+        "https://s/b.png",
+        "https://s/gone.json",
+        "https://s/gone.png"
+      ],
+      "labels": {
+        "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+        "layers": [
+          {
+            "id": "building-3d",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building",
+            "minzoom": 14,
+            "layout": {
+              "visibility": "visible"
+            },
+            "paint": {
+              "fill-extrusion-color": "#d9d0c9",
+              "fill-extrusion-opacity": 0.8,
+              "fill-extrusion-height": ["get", "render_height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-pattern": "dots",
+              "fill-extrusion-translate": [1, 2],
+              "fill-extrusion-translate-anchor": "viewport",
+              "fill-extrusion-vertical-gradient": false
+            }
+          },
+          {
+            "id": "shell",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building"
+          },
+          {
+            "id": "places",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "place",
+            "layout": {
+              "text-field": "{name}",
+              "text-font": ["Noto Sans Regular"]
+            }
+          },
+          {
+            "id": "shops",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 15,
+            "layout": {
+              "icon-image": "shop",
+              "text-field": ["get", "name"]
+            }
+          }
+        ],
+        "sprites": [
+          {
+            "id": "default",
+            "index": {
+              "shop": {
+                "x": 0,
+                "y": 0,
+                "width": 1,
+                "height": 1,
+                "pixelRatio": 1
+              }
+            }
+          },
+          {
+            "id": "shields",
+            "index": {
+              "A6": {
+                "x": 0,
+                "y": 0,
+                "width": 1,
+                "height": 1,
+                "pixelRatio": 1
+              }
+            }
+          }
+        ],
+        "roofs": false
+      },
+      "style": {
+        "version": 8,
+        "sources": {
+          "planet": {
+            "type": "vector",
+            "tiles": ["https://t/{z}/{x}/{y}.pbf"],
+            "maxzoom": 14
+          },
+          "shade": {
+            "type": "raster",
+            "tiles": ["https://r/{z}/{x}/{y}.png"],
+            "maxzoom": 6,
+            "tileSize": 256
+          }
+        },
+        "layers": [
+          {
+            "id": "background",
+            "type": "background",
+            "paint": {
+              "background-color": "#eee"
+            }
+          },
+          {
+            "id": "relief",
+            "type": "raster",
+            "source": "shade",
+            "maxzoom": 7
+          },
+          {
+            "id": "water",
+            "type": "fill",
+            "source": "planet",
+            "source-layer": "water",
+            "filter": ["!=", ["get", "brunnel"], "tunnel"],
+            "paint": {
+              "fill-color": "#acf"
+            }
+          },
+          {
+            "id": "density",
+            "type": "heatmap",
+            "source": "planet",
+            "source-layer": "place"
+          },
+          {
+            "id": "roads",
+            "type": "line",
+            "source": "planet",
+            "source-layer": "transportation",
+            "minzoom": 4,
+            "layout": {
+              "line-cap": "round"
+            },
+            "paint": {
+              "line-width": ["interpolate", ["exponential", 1.2], ["zoom"], 5, 0.5, 18, 20]
+            }
+          },
+          {
+            "id": "trees",
+            "type": "circle",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 16.5
+          },
+          {
+            "id": "building-3d",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building",
+            "minzoom": 14,
+            "layout": {
+              "visibility": "visible"
+            },
+            "paint": {
+              "fill-extrusion-color": "#d9d0c9",
+              "fill-extrusion-opacity": 0.8,
+              "fill-extrusion-height": ["get", "render_height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-pattern": "dots",
+              "fill-extrusion-translate": [1, 2],
+              "fill-extrusion-translate-anchor": "viewport",
+              "fill-extrusion-vertical-gradient": false
+            }
+          },
+          {
+            "id": "shell",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building"
+          },
+          {
+            "id": "places",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "place",
+            "layout": {
+              "text-field": "{name}",
+              "text-font": ["Noto Sans Regular"]
+            }
+          },
+          {
+            "id": "shops",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 15,
+            "layout": {
+              "icon-image": "shop",
+              "text-field": ["get", "name"]
+            }
+          }
+        ],
+        "sprite": [
+          {
+            "id": "default",
+            "url": "https://s/a"
+          },
+          {
+            "id": "gone",
+            "url": "https://s/gone"
+          },
+          {
+            "id": "no url"
+          },
+          {
+            "id": "shields",
+            "url": "https://s/b"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an index that is not one: its sprite left out",
+      "keep": null,
+      "roofs": false,
+      "files": {
+        "https://s/sprite.json": [1],
+        "https://s/sprite.png": "png"
+      },
+      "highDensity": false,
+      "asked": ["https://s/sprite.json", "https://s/sprite.png"],
+      "labels": {
+        "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+        "layers": [
+          {
+            "id": "building-3d",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building",
+            "minzoom": 14,
+            "layout": {
+              "visibility": "visible"
+            },
+            "paint": {
+              "fill-extrusion-color": "#d9d0c9",
+              "fill-extrusion-opacity": 0.8,
+              "fill-extrusion-height": ["get", "render_height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-pattern": "dots",
+              "fill-extrusion-translate": [1, 2],
+              "fill-extrusion-translate-anchor": "viewport",
+              "fill-extrusion-vertical-gradient": false
+            }
+          },
+          {
+            "id": "shell",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building"
+          },
+          {
+            "id": "places",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "place",
+            "layout": {
+              "text-field": "{name}",
+              "text-font": ["Noto Sans Regular"]
+            }
+          },
+          {
+            "id": "shops",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 15,
+            "layout": {
+              "icon-image": "shop",
+              "text-field": ["get", "name"]
+            }
+          }
+        ],
+        "sprites": [],
+        "roofs": false
+      },
+      "style": {
+        "version": 8,
+        "sources": {
+          "planet": {
+            "type": "vector",
+            "tiles": ["https://t/{z}/{x}/{y}.pbf"],
+            "maxzoom": 14
+          },
+          "shade": {
+            "type": "raster",
+            "tiles": ["https://r/{z}/{x}/{y}.png"],
+            "maxzoom": 6,
+            "tileSize": 256
+          }
+        },
+        "layers": [
+          {
+            "id": "background",
+            "type": "background",
+            "paint": {
+              "background-color": "#eee"
+            }
+          },
+          {
+            "id": "relief",
+            "type": "raster",
+            "source": "shade",
+            "maxzoom": 7
+          },
+          {
+            "id": "water",
+            "type": "fill",
+            "source": "planet",
+            "source-layer": "water",
+            "filter": ["!=", ["get", "brunnel"], "tunnel"],
+            "paint": {
+              "fill-color": "#acf"
+            }
+          },
+          {
+            "id": "density",
+            "type": "heatmap",
+            "source": "planet",
+            "source-layer": "place"
+          },
+          {
+            "id": "roads",
+            "type": "line",
+            "source": "planet",
+            "source-layer": "transportation",
+            "minzoom": 4,
+            "layout": {
+              "line-cap": "round"
+            },
+            "paint": {
+              "line-width": ["interpolate", ["exponential", 1.2], ["zoom"], 5, 0.5, 18, 20]
+            }
+          },
+          {
+            "id": "trees",
+            "type": "circle",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 16.5
+          },
+          {
+            "id": "building-3d",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building",
+            "minzoom": 14,
+            "layout": {
+              "visibility": "visible"
+            },
+            "paint": {
+              "fill-extrusion-color": "#d9d0c9",
+              "fill-extrusion-opacity": 0.8,
+              "fill-extrusion-height": ["get", "render_height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-pattern": "dots",
+              "fill-extrusion-translate": [1, 2],
+              "fill-extrusion-translate-anchor": "viewport",
+              "fill-extrusion-vertical-gradient": false
+            }
+          },
+          {
+            "id": "shell",
+            "type": "fill-extrusion",
+            "source": "planet",
+            "source-layer": "building"
+          },
+          {
+            "id": "places",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "place",
+            "layout": {
+              "text-field": "{name}",
+              "text-font": ["Noto Sans Regular"]
+            }
+          },
+          {
+            "id": "shops",
+            "type": "symbol",
+            "source": "planet",
+            "source-layer": "poi",
+            "minzoom": 15,
+            "layout": {
+              "icon-image": "shop",
+              "text-field": ["get", "name"]
+            }
+          }
+        ],
+        "sprite": "https://s/sprite"
+      }
+    }
+  ]
+}

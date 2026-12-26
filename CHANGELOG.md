@@ -1961,6 +1961,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   taken for one inside the texture.
 - 3D Tiles over a raster basemap with a small memory budget (a phone's 256 MB) settle: the tiles were unloaded and asked
   again without end, some 80 requests a second, the layer being told a larger budget than the one the map enforces.
+- Natively, the labels of a style without `glyphs` are drawn, with OpenFreeMap's glyphs, as on the page.
+- Natively, a view tilted toward the horizon shows the buildings of its distant tiles, as the page does: vector tiles
+  of every level are streamed, a style layer's `minzoom` judged by the map's zoom alone.
 
 ### Removed
 

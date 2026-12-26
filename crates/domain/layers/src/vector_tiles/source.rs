@@ -31,36 +31,32 @@ pub fn source_tile(key: u64, max_zoom: u8) -> [u32; 3] {
 }
 
 /// A source's tiles as a quadtree: from level 0 down to `deepest` (past the source's own deepest level, cut from its
-/// tiles), with content from `first_level` (above it the source has nothing to draw: no tile is downloaded)
+/// tiles). Every level has content, whatever the `minzoom` of the style layers drawn: those are judged by the map's
+/// zoom, so a view tilted toward the horizon shows them in its distant tiles, coarser than their `minzoom`
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VectorTileSource {
-    /// The first level whose tiles have content
-    pub first_level: u8,
     /// The deepest level of the tiles drawn
     pub deepest: u8,
 }
 
 impl VectorTileSource {
-    /// The tiles of a source whose deepest level is `max_zoom`, with content from `first_level`: cut down to
-    /// `OVERZOOM_LEVEL` past it
+    /// The tiles of a source whose deepest level is `max_zoom`: cut down to `OVERZOOM_LEVEL` past it
     #[must_use]
-    pub fn new(first_level: u8, max_zoom: u8) -> Self {
+    pub fn new(max_zoom: u8) -> Self {
         Self {
-            first_level,
             deepest: max_zoom.max(OVERZOOM_LEVEL),
         }
     }
 
-    /// Tile `z/x/y` as a node (`isard_map::ground::pyramid::tile_node`), refined past `REFINE_PIXELS`, with content from the first
-    /// level
-    fn node(self, z: u8, x: u32, y: u32) -> Node {
-        tile_node((z, x, y), REFINE_PIXELS, z >= self.first_level)
+    /// Tile `z/x/y` as a node (`isard_map::ground::pyramid::tile_node`), refined past `REFINE_PIXELS`
+    fn node(z: u8, x: u32, y: u32) -> Node {
+        tile_node((z, x, y), REFINE_PIXELS, true)
     }
 }
 
 impl Source for VectorTileSource {
     fn roots(&self, out: &mut Vec<Node>) {
-        out.push(self.node(0, 0, 0));
+        out.push(Self::node(0, 0, 0));
     }
 
     /// Its four children, north-west, north-east, south-west, south-east; none at the deepest level
@@ -72,7 +68,7 @@ impl Source for VectorTileSource {
         }
 
         for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-            out.push(self.node(z + 1, 2 * x + dx, 2 * y + dy));
+            out.push(Self::node(z + 1, 2 * x + dx, 2 * y + dy));
         }
     }
 }
@@ -121,16 +117,13 @@ mod tests {
     use isard_map::camera::tiles::tile_key;
 
     #[test]
-    fn the_tree_goes_four_children_per_tile_down_to_the_deepest_level_with_content_from_the_first() {
-        let source = VectorTileSource {
-            first_level: 2,
-            deepest: 18,
-        };
+    fn the_tree_goes_four_children_per_tile_down_to_the_deepest_level_each_with_content() {
+        let source = VectorTileSource { deepest: 18 };
         let mut nodes = Vec::new();
 
         source.roots(&mut nodes);
         assert_eq!(nodes.len(), 1);
-        assert_eq!(nodes[0].flags & HAS_CONTENT, 0);
+        assert!(nodes[0].flags & HAS_CONTENT != 0);
 
         nodes.clear();
         source.children(tile_key(1, 1, 0), &mut nodes);

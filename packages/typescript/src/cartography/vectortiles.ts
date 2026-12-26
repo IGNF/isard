@@ -280,7 +280,7 @@ export class VectorTiles {
     return this.map.placeLayer(new VectorLayer(this.map, this, options), options.before, this.attribution);
   }
 
-  /** @internal What it does for vector layer `layer` until the slices of 3D Tiles and labels */
+  /** @internal What it does for vector layer `layer`: its tasks, its 3D buildings, its sprites */
   vectorCompanions(layer: VectorLayerBase, options: VectorsOptions): VectorLayerCompanions {
     return new VectorLayerCompanions(this.context, layer, options);
   }

@@ -12187,7 +12187,6 @@
         },
         {
           "api": {
-            "companion": "restyled",
             "engine": "setVectorPaintProperty",
             "keyed": "paint"
           },
@@ -12217,7 +12216,6 @@
         },
         {
           "api": {
-            "companion": "restyled",
             "engine": "setVectorLayoutProperty",
             "keyed": "layout"
           },
@@ -12252,7 +12250,7 @@
       "api": {
         "host": "VectorLayerCompanions"
       },
-      "doc": "What a vector layer's companions do, written by hand in TypeScript until their slices take them (draping, 3D\nTiles, labels): its 3D buildings, its patterns' places in the icon atlas, the page's side of its tiles' tasks",
+      "doc": "What a vector layer's companions do, written by hand in TypeScript: its 3D buildings, its patterns' places in the icon atlas, the page's side of its tiles' tasks",
       "kind": "host",
       "methods": [
         {
@@ -12262,16 +12260,6 @@
           "export": "styled",
           "flags": [],
           "name": "styled",
-          "params": [],
-          "returns": null
-        },
-        {
-          "api": {},
-          "async": false,
-          "doc": "A style layer's property changed",
-          "export": "restyled",
-          "flags": [],
-          "name": "restyled",
           "params": [],
           "returns": null
         },

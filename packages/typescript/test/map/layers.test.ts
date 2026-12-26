@@ -197,7 +197,6 @@ describe('layers', () => {
     const tiles = {
       vectorCompanions: () => ({
         styled: () => Promise.resolve(),
-        restyled: () => undefined,
         refresh: () => undefined,
         setFacades: () => undefined,
         setDrape: (drape?: Drape) => told.push(drape),

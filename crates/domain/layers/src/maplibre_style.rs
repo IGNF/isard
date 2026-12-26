@@ -15,8 +15,8 @@
 //! - `rasters`: a style's raster layers, shown under its vectors by raster layers of the map
 //! - `sprites`: a style's sprites, their index read and their images cut into the icon atlas
 //!
-//! Its glyphs and archived sources (`PMTiles`, `MBTiles`) stay in the SDK until their slices
-//! (`docs/contribute/target.md`).
+//! Its glyphs are read by `crate::labels::glyphs`, its archived sources (`PMTiles`, `MBTiles`) by the host
+//! (`load::Archives`).
 
 pub mod color;
 pub mod expression;

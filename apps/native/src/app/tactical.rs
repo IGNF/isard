@@ -12,15 +12,13 @@ use isard_graphic_engine::scene::polylines::Polylines;
 use isard_layers::defense::tactical::{self, FeatureCollection, TacticalGraphic, TacticalOptions};
 use isard_layers::feature_layers::read;
 use isard_layers::labels::candidates::DEFAULT_FONT;
+use isard_layers::labels::glyphs::GLYPHS_URL;
 use isard_layers::labels::placement::SymbolStyle;
 use isard_layers::maplibre_style::color::parse_css_color;
 use isard_system::Request;
 use isard_system::native::Network;
 use serde::Deserialize;
 use serde_json::{Value as JsonValue, json};
-
-/// The glyph files the labels' texts are shaped with: `OpenFreeMap`'s, the SDK's by default (`GLYPHS_URL`)
-const GLYPHS_URL: &str = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
 
 /// Code points per glyph file
 const RANGE: u32 = 256;

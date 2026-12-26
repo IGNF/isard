@@ -535,8 +535,8 @@ impl WgpuMap {
         Ok(taken)
     }
 
-    pub fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, max_zoom: u8, reach: f64) {
-        let source = VectorTileSource::new(first_level, max_zoom);
+    pub fn set_vector_tile_loading(&mut self, id: u32, max_zoom: u8, reach: f64) {
+        let source = VectorTileSource::new(max_zoom);
 
         let (vector_tiles, layers) = self.vector_tiles();
 

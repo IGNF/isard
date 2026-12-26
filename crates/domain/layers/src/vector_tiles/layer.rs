@@ -8,6 +8,7 @@ use super::rules::rules;
 use super::source::source_tile;
 use super::task::{TaskStyle, VectorTileTask};
 use crate::city::RoofMode;
+use crate::labels::glyphs::GLYPHS_URL;
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::load::LoadedStyle;
 use crate::maplibre_style::sprites::{Sprite, sprites_json};
@@ -130,8 +131,8 @@ impl VectorTileLayer {
         }
     }
 
-    /// The labels, as `with_labels` takes them, of `loaded`'s `symbol` layers that `keep` keeps, from its glyphs and
-    /// its `sprites` as the host loaded them (`maplibre_style::sprites::load_sprites`), a label in a building on its
+    /// The labels, as `with_labels` takes them, of `loaded`'s `symbol` layers that `keep` keeps, from its glyphs
+    /// (`GLYPHS_URL` without) and its `sprites` as the host loaded them (`maplibre_style::sprites::load_sprites`), a label in a building on its
     /// roof when `roofs`
     #[must_use]
     pub fn labels_of_style(
@@ -153,7 +154,10 @@ impl VectorTileLayer {
             })
             .map(Json::to_string)
             .collect();
-        let glyphs = loaded.style.get("glyphs").cloned().unwrap_or(Json::Null);
+        let glyphs = match loaded.style.get("glyphs") {
+            None | Some(Json::Null) => Json::String(GLYPHS_URL.to_owned()),
+            Some(url) => url.clone(),
+        };
 
         format!(
             r#"{{"glyphs":{glyphs},"roofs":{roofs},"layers":[{}],"sprites":{}}}"#,
@@ -166,21 +170,6 @@ impl VectorTileLayer {
     #[must_use]
     pub fn labels(&self) -> Option<&str> {
         self.labels.as_deref()
-    }
-
-    /// The first level whose tiles hold something it draws: the least `minzoom` of its style layers (0 if one has none)
-    #[must_use]
-    pub fn first_level(&self) -> u8 {
-        self.layers
-            .iter()
-            .map(|layer| {
-                layer
-                    .get("minzoom")
-                    .and_then(Json::as_f64)
-                    .map_or(0, |zoom| zoom.floor().clamp(0.0, 24.0) as u8)
-            })
-            .min()
-            .unwrap_or(0)
     }
 
     /// The source's deepest level: a tile past it is cut from its tile there
@@ -590,13 +579,6 @@ mod tests {
         let buildings = VectorTileLayer::of_style(&loaded, raised, RoofMode::Data).expect("a layer");
 
         assert_eq!(buildings.layers.len(), 2);
-        assert_eq!(buildings.first_level(), 13);
-        assert_eq!(
-            VectorTileLayer::of_style(&loaded, |_| true, RoofMode::Data)
-                .unwrap()
-                .first_level(),
-            0
-        );
     }
 
     /// The tasks a fake host was given: (node, its input read back)

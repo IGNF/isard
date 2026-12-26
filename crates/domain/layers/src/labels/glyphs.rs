@@ -6,6 +6,9 @@
 use isard_graphic_engine::formats::protobuf::{Reader, Wire, zigzag};
 use isard_graphic_engine::scene::text::{BUFFER, Placed};
 
+/// The glyph files of a style without its own (`glyphs`): `OpenFreeMap`'s, as the SDK's `GLYPHS_URL`
+pub const GLYPHS_URL: &str = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
+
 /// A glyph: its metrics (pixels at `EM`) and signed distances
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Glyph {
