@@ -5,7 +5,8 @@
 //! images missing are asked of the provider once each and their offsets kept (`defense::symbol_images::SymbolImages`),
 //! the images packed into the map's icons, and the points labelled by a symbol layer of their own with those icons.
 
-use super::target::{MapTarget, label_features};
+use super::backend::NativeBackend;
+use super::native_map::NativeMap;
 use isard_layers::defense::symbol_images::{Symbol, SymbolImages};
 use isard_layers::defense::symbols::DrawnSymbols;
 use isard_layers::maplibre_style::expression::{Compiler, Context, Expression};
@@ -16,12 +17,12 @@ use serde_json::{Map as JsonObject, Value as JsonValue, json};
 
 /// The military symbols of `options` (`addMilitarySymbols`' options as JSON: `data` a GeoJSON feature collection or a
 /// file's path, `sidc` and each field of `symbol` an expression, `size`, `height`, `overlap`) in a new symbol layer
-/// of `engine`; its id
+/// of `map`; its id
 ///
 /// # Errors
 ///
 /// When the options are not JSON, their data not a feature collection, or the labels not made
-pub fn add_military_symbols(engine: &mut impl MapTarget, options: &str) -> Result<u32, String> {
+pub fn add_military_symbols(map: &mut NativeMap<impl NativeBackend>, options: &str) -> Result<u32, String> {
     let read = |text: &str| Json::parse(text).map_err(|e| format!("--military: JSON malformed at {}", e.at));
     let options = read(options)?;
     let data = match options.get("data") {
@@ -82,7 +83,7 @@ pub fn add_military_symbols(engine: &mut impl MapTarget, options: &str) -> Resul
     // The images missing asked of the provider and packed into the map's icons, as the page's `addImage` adds them
     let mut index = JsonObject::new();
     let icons = SymbolImages::default().resolve(&symbols, size, Some(&mut DrawnSymbols), &mut |request, image| {
-        if let Some((x, y)) = engine.add_icon(image.width, image.height, &image.rgba) {
+        if let Some((x, y)) = map.add_icon(image.width, image.height, &image.rgba) {
             index.insert(
                 request.key.clone(),
                 json!({ "x": x, "y": y, "width": image.width, "height": image.height, "pixelRatio": request.pixel_ratio }),
@@ -112,10 +113,9 @@ pub fn add_military_symbols(engine: &mut impl MapTarget, options: &str) -> Resul
         })
         .collect();
 
-    let id = engine.add_symbols()?;
+    let id = map.add_symbols()?;
     // No text: no glyph range to read
-    let made = label_features(
-        engine,
+    let made = map.label_features(
         (
             &JsonValue::Array(labels).to_string(),
             &JsonValue::Object(index).to_string(),
@@ -123,8 +123,8 @@ pub fn add_military_symbols(engine: &mut impl MapTarget, options: &str) -> Resul
         &mut |_, _| None,
     )?;
 
-    engine.set_symbol_style(id, &isard_layers::labels::placement::SymbolStyle::default());
-    engine.set_symbols(id, &made)?;
+    map.set_symbol_style(id, &isard_layers::labels::placement::SymbolStyle::default());
+    map.set_symbols(id, &made)?;
 
     Ok(id)
 }
@@ -169,11 +169,10 @@ fn json_of_style(value: &Json) -> JsonValue {
 pub(crate) mod tests {
     use super::*;
     use crate::app::comparison::{CENTER, HEIGHT, MAX_DIFF, THRESHOLD, WIDTH, color_delta};
-    use isard_bindings_engine::Engine;
     use isard_map::camera::Pose;
     use isard_map::navigation::Movement;
+    use isard_rhi::wgpu::frame::Wgpu;
     use std::path::PathBuf;
-    use std::rc::Rc;
     use std::time::{Duration, Instant};
 
     /// The web example's units (`examples/shared/military.ts`) moved round the scenes' center: friendly in both
@@ -217,39 +216,56 @@ pub(crate) mod tests {
     };
 
     /// How long the frames are drawn: until loaded, then through the symbols' fade in, on the clock
-    pub(crate) const DRAWN: Duration = Duration::from_millis(800);
+    const DRAWN: Duration = Duration::from_millis(800);
     /// The least frames drawn in that time: a machine with no GPU draws two or three, the symbols not all there
     const FRAMES: u32 = 20;
     /// The longest they are drawn
     const SLOWEST: Duration = Duration::from_secs(60);
 
-    /// Draws `engine`'s frames until all is loaded, then for `DRAWN` and `FRAMES`
-    pub(crate) fn draw_loaded(engine: &mut Engine) {
+    /// The picture of what `add` puts on a map of the backend `B`, seen from `view`: frames drawn until all is loaded,
+    /// then for `DRAWN` and `FRAMES`, compared with `name` of `data/` past `max_diff` of its pixels apart. Without a GPU
+    /// the test says so and passes
+    pub(crate) fn check_picture<B: NativeBackend>(
+        add: impl FnOnce(&mut NativeMap<B>),
+        view: Pose,
+        (name, max_diff): (&str, f64),
+    ) {
+        let mut map = match NativeMap::<B>::headless((WIDTH, HEIGHT), 1.0) {
+            Ok(map) => map,
+            Err(error) => return eprintln!("skipped: nothing to draw natively with ({error})"),
+        };
+
+        add(&mut map);
+        map.move_to(view, Movement::Jump);
+
         let start = Instant::now();
         let mut loaded = start;
         let mut frames = 0;
 
         while loaded.elapsed() < DRAWN || frames < FRAMES {
             assert!(start.elapsed() < SLOWEST, "still drawing after {SLOWEST:?}");
-            if engine.render() {
+            if map.draw_frame(None).expect("a frame") {
                 loaded = Instant::now();
                 frames = 0;
             } else {
                 frames += 1;
             }
         }
+
+        let frame = map.read_frame().expect("the frame read back");
+
+        compare(frame.pixels(), name, (&map.backend.name(), max_diff));
     }
 
-    /// Compares a frame (`WIDTH` × `HEIGHT` RGBA pixels) with `data/military.png` as the engine's native pictures are
-    /// (pixelmatch's color distance, the same threshold and share of pixels)
-    pub(crate) fn compare(pixels: &[u8], backend: &str) {
-        compare_with(pixels, "military.png", backend, MAX_DIFF);
-    }
-
-    /// Compares a frame (`WIDTH` × `HEIGHT` RGBA pixels) with the picture `name` of `data/`, as `compare` does, past
-    /// `max_diff` of its pixels apart
-    pub(crate) fn compare_with(pixels: &[u8], name: &str, backend: &str, max_diff: f64) {
+    /// Compares a frame (`WIDTH` × `HEIGHT` RGBA pixels) with the picture `name` of `data/`, by
+    /// pixelmatch's color distance, past `max_diff` of its pixels apart; `ISARD_NATIVE_UPDATE=1` writes it
+    fn compare(pixels: &[u8], name: &str, (backend, max_diff): (&str, f64)) {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data").join(name);
+
+        if std::env::var_os("ISARD_NATIVE_UPDATE").is_some() {
+            return image::save_buffer(&path, pixels, WIDTH, HEIGHT, image::ColorType::Rgba8).expect("written");
+        }
+
         let baseline = image::open(&path)
             .unwrap_or_else(|_| panic!("data/{name} (ISARD_NATIVE_UPDATE=1)"))
             .into_rgba8();
@@ -270,29 +286,25 @@ pub(crate) mod tests {
         );
     }
 
-    /// The units drawn headless through wgpu as the application draws them (`--military`), compared with
-    /// `data/military.png`; `ISARD_NATIVE_UPDATE=1` writes it. Without an adapter the test says so and passes
     #[test]
-    fn military_symbols_drawn_by_isard() {
-        let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
-            Ok(engine) => engine,
-            Err(error) => return eprintln!("skipped: no adapter to draw natively ({error})"),
-        };
+    fn military_symbols_on_wgpu() {
+        military_symbols::<Wgpu>();
+    }
 
-        add_military_symbols(&mut engine, &options()).expect("the symbols");
-        engine.move_to(VIEW, Movement::Jump);
+    #[cfg(target_vendor = "apple")]
+    #[test]
+    fn military_symbols_on_metal() {
+        military_symbols::<isard_rhi::metal::frame::Metal>();
+    }
 
-        draw_loaded(&mut engine);
-
-        let frame = engine.read_frame().expect("a headless frame read back");
-
-        if std::env::var_os("ISARD_NATIVE_UPDATE").is_some() {
-            let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/military.png");
-
-            image::save_buffer(&path, frame.pixels(), WIDTH, HEIGHT, image::ColorType::Rgba8).expect("written");
-
-            return;
-        }
-        compare(frame.pixels(), "wgpu");
+    /// The units drawn as the application draws them (`--military`), compared with `data/military.png`
+    fn military_symbols<B: NativeBackend>() {
+        check_picture::<B>(
+            |map| {
+                add_military_symbols(map, &options()).expect("the symbols");
+            },
+            VIEW,
+            ("military.png", MAX_DIFF),
+        );
     }
 }

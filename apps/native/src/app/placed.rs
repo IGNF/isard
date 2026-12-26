@@ -1,11 +1,12 @@
 //! The things the application places in its basemap's tiles around the view, as a page writes
 //! `map.vectorTiles({ style }).trees()`, `.lamps()`, `.furniture()`: built-in models (`placed::models::BuiltInModel`)
-//! in model layers, filled by the engine's layer of placed things (`isard_layers::city::placed::layer`, one
+//! in model layers, filled by the map's layer of placed things (`isard_layers::city::placed::layer`, one
 //! implementation for the page and the application). Its tasks run on threads here where the page runs them on its
 //! workers: the source tile downloaded, read (`mvt::decode`) and placed on (`placed::layer::run`).
 
+use super::backend::NativeBackend;
+use super::native_map::NativeMap;
 use super::network::{Shared, Wake};
-use super::target::MapTarget;
 use super::vectors::SharedStyle;
 use isard_layers::city::models::Glow;
 use isard_layers::city::placed::layer::{self, PlacingTask};
@@ -92,7 +93,7 @@ impl Things {
     }
 }
 
-/// The kinds of things asked for, given to the engine once the basemap's style is loaded
+/// The kinds of things asked for, given to the map once the basemap's style is loaded
 pub struct PlacedThings {
     kinds: Vec<Things>,
     http: Arc<Shared>,
@@ -111,9 +112,9 @@ impl PlacedThings {
         }
     }
 
-    /// Once a frame, before it is drawn: once the style is loaded, the model layers and the engine's layers of placed
+    /// Once a frame, before it is drawn: once the style is loaded, the model layers and the map's layers of placed
     /// things made, then nothing more
-    pub fn update(&mut self, engine: &mut impl MapTarget) {
+    pub fn update(&mut self, map: &mut NativeMap<impl NativeBackend>) {
         if self.kinds.is_empty() {
             return;
         }
@@ -123,7 +124,7 @@ impl PlacedThings {
 
         for kind in std::mem::take(&mut self.kinds) {
             if let Some(loaded) = loaded.as_ref()
-                && let Err(error) = self.add(engine, kind, loaded)
+                && let Err(error) = self.add(map, kind, loaded)
             {
                 eprintln!("isard-native: the {kind:?}: {error}");
             }
@@ -131,7 +132,7 @@ impl PlacedThings {
     }
 
     /// The model layers of `kind` and the engine's layer filling them, its tasks on threads
-    fn add(&self, engine: &mut impl MapTarget, kind: Things, loaded: &LoadedStyle) -> Result<(), String> {
+    fn add(&self, map: &mut NativeMap<impl NativeBackend>, kind: Things, loaded: &LoadedStyle) -> Result<(), String> {
         let layers = loaded
             .style
             .get("layers")
@@ -161,10 +162,10 @@ impl PlacedThings {
         let (names, glow) = kind.models();
         let models = names
             .iter()
-            .map(|name| engine.add_built_in_models(name, glow))
-            .collect();
+            .map(|name| map.add_built_in_models(name, glow))
+            .collect::<Result<_, _>>()?;
 
-        engine.add_placed(models, &kind.options(&placed_on, loaded.max_zoom), Box::new(threads))
+        map.add_placed(models, &kind.options(&placed_on, loaded.max_zoom), Box::new(threads))
     }
 }
 
@@ -179,7 +180,7 @@ struct PlaceTask {
 }
 
 impl PlaceTask {
-    /// The things placed in the tile of the task `input` (`PlacingTask::to_bytes`), as the engine takes them
+    /// The things placed in the tile of the task `input` (`PlacingTask::to_bytes`), as the map takes them
     /// (`placed::layer::to_words`); nothing in a tile the source does not have
     async fn run(&self, input: &[u8]) -> isard_system::Output {
         let task = PlacingTask::from_bytes(input)?;

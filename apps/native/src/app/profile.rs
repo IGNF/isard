@@ -7,7 +7,8 @@
 //! not wall time: the frame waits for the display's next image in `render` (vsync), which costs the thread nothing.
 //! Printed, then the application quits.
 
-use super::target::MapTarget;
+use super::backend::NativeBackend;
+use super::native_map::NativeMap;
 use isard_geodesy::crs::lon_lat;
 use isard_map::camera::Pose;
 use isard_map::navigation::Movement;
@@ -108,24 +109,24 @@ impl Profile {
     }
 
     /// Before a frame: the camera where the moves put it at `now`. Whether the profile goes on (a frame asked for)
-    pub fn step(&mut self, engine: &mut impl MapTarget, now: f64, size: (f64, f64)) -> bool {
+    pub fn step(&mut self, map: &mut NativeMap<impl NativeBackend>, now: f64, size: (f64, f64)) -> bool {
         // Timed while the map loads already: the first frames of the moves have their times
         if self.gpu.is_none() {
-            self.gpu = Some(engine.set_gpu_timing(true));
+            self.gpu = Some(map.backend.set_measured(true));
         }
         if now < self.start_at {
             return true;
         }
 
         let start = *self.start.get_or_insert_with(|| {
-            let camera = Pose::of(&engine.camera_as_moved());
+            let camera = Pose::of(&map.camera_as_moved());
 
             self.camera = camera;
             camera
         });
 
         if self.last.is_none() {
-            self.begin(engine, now, start, size);
+            self.begin(map, now, start, size);
         }
 
         let (_, _, duration) = MOVES[self.phase];
@@ -137,21 +138,21 @@ impl Profile {
             if self.phase == MOVES.len() {
                 return false;
             }
-            self.begin(engine, now, start, size);
+            self.begin(map, now, start, size);
         }
 
         true
     }
 
     /// A phase starts: its camera's target
-    fn begin(&mut self, engine: &mut impl MapTarget, now: f64, start: Pose, (width, height): (f64, f64)) {
-        let across = engine
+    fn begin(&mut self, map: &mut NativeMap<impl NativeBackend>, now: f64, start: Pose, (width, height): (f64, f64)) {
+        let across = map
             .ground_mercator(width * 0.66, height * 0.5)
             .map(|m| lon_lat(m).to_array());
         let (_, change, duration) = MOVES[self.phase];
         self.camera = change(start, self.camera, across);
         // Eased by the navigation, as the page's `easeTo`
-        engine.move_to(
+        map.move_to(
             self.camera,
             Movement::Ease {
                 duration,
@@ -163,11 +164,11 @@ impl Profile {
     }
 
     /// After a frame: its CPU times (ms)
-    pub fn frame(&mut self, engine: &impl MapTarget, now: f64, render: f64, whole: f64) {
+    pub fn frame(&mut self, map: &NativeMap<impl NativeBackend>, now: f64, render: f64, whole: f64) {
         let Some(last) = self.last.replace(now) else {
             return;
         };
-        let timings = engine.gpu_timings();
+        let timings = map.backend.measured();
         let gpu = timings
             .first()
             .map(|&f| f as u64)
