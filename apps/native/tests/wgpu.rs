@@ -1695,11 +1695,92 @@ fn tiles3d() {
     tileset_picture("tiles3d", 1, false, false);
 }
 
-/// Two 3D Tiles layers of the same tileset draw the picture of one: in the frame as in the solid scene's depth, each
-/// layer marks the stencil with its tiles' levels, cleared before the next one's
+/// Two 3D Tiles layers in the solid scene's depth, which a probe of the surface reads from above (`surface_at`): the
+/// first draws its one tile, the finest it has (`half_tileset_json`: the models at half their size); the second draws
+/// a coarse tile standing in for a finer one still loading (`waiting_tileset_json`: the models at their size, so above
+/// the first's). Each layer marks the stencil with its tiles' levels, a stand-in below the finest, and the stencil is
+/// cleared before the next layer: were it left as the first layer marked it, the stand-in would not be drawn where
+/// the first drew, and the probe would measure the first layer's top, half as high
 #[test]
 fn two_tiles3d_layers() {
-    tileset_picture("tiles3d", 2, false, false);
+    // Dropped after the engines, whose threads wait for the finer tile
+    let _let_go = LetFinerTileGo;
+    // The top measured at the center with the tilesets of `urls` as layers, in this order; none without an adapter
+    let top_of = |urls: &[&str]| -> Option<f64> {
+        let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+            Ok(engine) => engine,
+            Err(error) => {
+                let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+                return None;
+            }
+        };
+
+        serve(Rc::new(Server));
+        // A thread waits for the finer tile, the other loads the rest
+        engine.set_tiles3d_tasks(Box::new(tiles3d_threads_of(2)));
+
+        let ids: Vec<u32> = urls
+            .iter()
+            .map(|url| {
+                engine
+                    .add_tiles3d((*url).to_owned(), 16.0, None, None, None)
+                    .expect("a 3D Tiles layer")
+            })
+            .collect();
+
+        set_camera(&mut engine, TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
+
+        // Each draws its tile; the finer one never arrives, so the map never says it is loaded
+        let drawn = |engine: &Engine| -> usize {
+            ids.iter()
+                .map(|&id| engine.tiles3d_stats(id).expect("its counters").drawn as usize)
+                .sum()
+        };
+        let start = std::time::Instant::now();
+
+        while drawn(&engine) < ids.len() {
+            assert!(
+                start.elapsed().as_secs_f64() < ANSWER_SECONDS,
+                "each layer's tile drawn: {} of {}",
+                drawn(&engine),
+                ids.len()
+            );
+            run_tasks();
+            engine.render();
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+
+        let mut top = None;
+
+        for _ in 0..120 {
+            run_tasks();
+            engine.render();
+            top = engine.surface_at(CENTER.0, CENTER.1);
+            if top.is_some() {
+                break;
+            }
+        }
+
+        Some(top.expect("the models' top measured"))
+    };
+    let (Some(finest), Some(stand_in), Some(both)) = (
+        top_of(&[HALF_TILESET_URL]),
+        top_of(&[WAITING_TILESET_URL]),
+        top_of(&[HALF_TILESET_URL, WAITING_TILESET_URL]),
+    ) else {
+        return;
+    };
+
+    // The scene is the one meant: the first layer's models stand lower than the stand-in's
+    assert!(
+        finest > 1.0 && finest < 0.75 * stand_in,
+        "the half models' top at {finest} m, the stand-in's at {stand_in} m"
+    );
+    assert!(
+        (both - stand_in).abs() < 0.5,
+        "the stand-in's top measured over the first layer's: {both} m, not {stand_in} m (the first's: {finest} m)"
+    );
 }
 
 /// Two 3D Tiles layers: the first draws its one tile, the finest it has (`half_tileset_json`: the models at half their
