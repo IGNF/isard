@@ -26,7 +26,7 @@ isard-geodesy = { path = "../../crates/domain/geodesy" }
 isard-analysis = { path = "../../crates/domain/analysis" }
 # The vector tiles read: the buildings and the place labels; the 3D Tiles' contents decoded on its threads, their
 # Draco geometry and SOG splats included; the military symbols drawn from their codes (`defense::symbols`)
-isard-layers = { path = "../../crates/domain/layers", features = ["draco", "sog", "laz", "brotli", "fields", "military-symbols", "native"] }
+isard-layers = { path = "../../crates/domain/layers", features = ["draco", "sog", "laz", "brotli", "fields", "layered_map", "military-symbols", "native"] }
 # The sun where it stands at a date over the map (`isard_map::time::sun`)
 isard-map = { path = "../../crates/domain/map" }
 # A vector tile's features' styles (`isard_data::style::TileStyles`), as `isard-layers` evaluates them

@@ -36,7 +36,7 @@ pub mod feature_layers;
 pub mod fields;
 pub mod imagery;
 pub mod labels;
-#[cfg(feature = "analysis")]
+#[cfg(feature = "layered_map")]
 pub mod layered_map;
 #[cfg(feature = "lidar")]
 pub mod lidar;
