@@ -993,25 +993,37 @@ describe('downloads', () => {
     tiles.set('https://t/9/1/3.pbf', 'hang');
 
     const key = vectorLayer(fill);
+    const aborted = () => requestsOf('https://t/9/1/3.pbf').map((init) => init?.signal?.aborted);
+    // Whole turns of the event loop, which a task takes before it downloads
+    const turns = async () => {
+      for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    // The first download, once aborted, ends when the test says: a browser's ends a while after
+    const firstDownload = Promise.withResolvers<Response>();
+
+    server.mockImplementationOnce(() => firstDownload.promise);
+
     const first = start(vectorWork(key, [9, 1, 3]));
 
-    await settle();
-    // Asked again before the aborted download has ended
+    await turns();
     send({ type: 'cancel', id: first.id });
+    await turns();
+    expect(aborted()).toEqual([true]);
 
     const second = start(vectorWork(key, [9, 1, 3]));
 
-    await first.run;
-    await settle();
+    await turns();
+    firstDownload.reject(new DOMException('aborted', 'AbortError'));
+    await turns();
 
     const third = start(vectorWork(key, [9, 1, 3]));
 
-    await settle();
-    expect(requestsOf('https://t/9/1/3.pbf').map((init) => init?.signal?.aborted)).toEqual([true, false]);
+    await turns();
+    expect(aborted()).toEqual([true, false]);
     send({ type: 'cancel', id: second.id });
     send({ type: 'cancel', id: third.id });
-    await Promise.all([second.run, third.run]);
-    expect(requestsOf('https://t/9/1/3.pbf').map((init) => init?.signal?.aborted)).toEqual([true, true]);
+    await Promise.all([first.run, second.run, third.run]);
+    expect(aborted()).toEqual([true, true]);
   });
 });
 
