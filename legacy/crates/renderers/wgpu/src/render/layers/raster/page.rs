@@ -14,7 +14,7 @@ use isard_map::ground::kept::SIDE;
 use isard_system::platform;
 use isard_system::web::images::{Images, bitmap_options};
 use isard_system::web::rules::{self, allowed_url, fetch_priority};
-use isard_system::{Clock, DecodeSize, Decoded, ImageDecode, Priority};
+use isard_system::{DecodeSize, Decoded, ImageDecode, Priority};
 use std::cell::RefCell;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
