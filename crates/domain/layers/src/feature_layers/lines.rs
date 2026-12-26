@@ -297,7 +297,6 @@ impl LineLayer {
 
     /// The lists it draws off the frame, before it: over the relief, one into each page of the ground composed this
     /// frame (`Resources::offscreen`)
-    #[must_use]
     pub fn stages(&self) -> impl Iterator<Item = &DrawList> {
         self.pages.lists()
     }

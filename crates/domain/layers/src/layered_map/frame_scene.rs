@@ -87,7 +87,7 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
                     scene.layers.push(Listed {
                         list: &placeholder.list,
                         resources: placeholder,
-                        layering: layering(*id, &**layer),
+                        layering: layering(*id, layer),
                     });
                 }
                 Listing::Ground(draw, list) => {
@@ -98,7 +98,7 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
                 }
                 Listing::Layer(index) => {
                     if let Some((id, layer)) = layers.get(*index) {
-                        layer.lists(scene, layering(*id, &**layer));
+                        layer.lists(scene, layering(*id, layer));
                     }
                 }
             }

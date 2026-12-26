@@ -602,7 +602,6 @@ impl VectorLayer {
 
     /// Its lists off the frame, before its own: its fills and lines into the ground's pages, each into
     /// its page (`Resources::offscreen`)
-    #[must_use]
     pub fn stages(&self) -> impl Iterator<Item = &DrawList> {
         self.pages.lists()
     }

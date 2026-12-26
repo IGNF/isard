@@ -466,7 +466,6 @@ impl NetworkLayer {
 
     /// Its lists off the frame, in order, before its own (`list`): the heat map's lines, its blur across and down,
     /// each into its target (`Resources::offscreen`); none without a heat map
-    #[must_use]
     pub fn stages(&self) -> impl Iterator<Item = &DrawList> {
         self.heat
             .as_ref()
