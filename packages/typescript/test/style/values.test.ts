@@ -61,10 +61,17 @@ test.each([['numbers only', 2] as const, ['a text among them', 'a'] as const])(
   },
 );
 
+test('a BigInt is no value, and leaves the other features theirs', () => {
+  const features = [{ a: 1n }, { a: 2 }, { a: 'b' }];
+
+  expect(valuesOf(['get', 'a'], features)).toEqual([null, 2, 'b']);
+  expect(valuesOf(['coalesce', ['get', 'a'], 'none'], features)).toEqual(['none', 2, 'b']);
+});
+
 test('nothing is left of features one of whose values could not be sent', () => {
   const expression = ['get', ['concat', 'height_', ['get', 'unit']]];
 
-  // A BigInt has no JSON
+  // A list holding a BigInt has no JSON
   expect(() => valuesOf(expression, [{ unit: 'm', height_m: 3, id: [1n] }])).toThrow();
   expect(valuesOf(expression, [{ unit: 'm' }])).toEqual([null]);
 });

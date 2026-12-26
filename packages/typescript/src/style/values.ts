@@ -11,6 +11,7 @@ import { valueAtZoom, zoomStops } from '../map/module.api.ts';
 import { isRecord } from '../util/guards.ts';
 import { Lru } from '../util/lru.ts';
 import { FeatureExpressions } from '../wasm/isard_features.js';
+import { warnOfUnsupported } from './unsupported.ts';
 
 /** The values of a style for a list of features */
 export interface StyleValues<P> {
@@ -20,18 +21,6 @@ export interface StyleValues<P> {
   /** Whether the filter keeps feature `i` of the list */
   keeps(i: number): boolean;
 }
-
-/** Operators already warned about */
-const warned = new Set<string>();
-
-const warnOf = (operators: readonly string[]): void => {
-  operators
-    .filter((op) => !warned.has(op))
-    .forEach((op) => {
-      warned.add(op);
-      console.warn(`isard: the style expression "${op}" is not supported`);
-    });
-};
 
 /** Expressions compiled, and what Rust says of them */
 interface Compiled {
@@ -64,7 +53,7 @@ const compile = (written: readonly unknown[], filter: unknown): Compiled => {
   );
   const made = { module, names: module.names(), computesNames: module.computesNames() };
 
-  warnOf(module.unsupported());
+  warnOfUnsupported(module.unsupported());
   compiled.set(key, made);
 
   return made;
@@ -74,8 +63,8 @@ const compile = (written: readonly unknown[], filter: unknown): Compiled => {
 const columnOf = (properties: readonly unknown[], name: string): unknown[] =>
   properties.map((p) => (isRecord(p) ? p[name] : undefined));
 
-/** A property's value as Rust gives it: a date as its text, null for none, an object, or a number that is not finite. A
- * list is the page's own: the runs of a label's text are objects, which no value of an expression is */
+/** A property's value as Rust gives it: a date as its text, null for none, an object, a BigInt, or a number that is not
+ * finite. A list is the page's own: the runs of a label's text are objects, which no value of an expression is */
 const valueGiven = (value: unknown): unknown => {
   if (value instanceof Date) return value.toJSON();
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
@@ -100,7 +89,7 @@ const valuesOnPage = (expression: readonly unknown[], properties: readonly unkno
 const ABSENT = 0xffffffff;
 
 /** The property `name` of the features given to the expressions: finite numbers as they are, else each distinct value
- * once as JSON (a number that is not finite is null there), and the place of each feature's among them (many features
+ * once as JSON (`valueGiven`), and the place of each feature's among them (many features
  * share a few texts). Typed arrays filled in a loop: `from` goes through an iterator, twice slower on thousands of
  * features */
 const giveColumn = (module: FeatureExpressions, name: string, column: readonly unknown[]): void => {
@@ -128,7 +117,7 @@ const giveColumn = (module: FeatureExpressions, name: string, column: readonly u
     ofFeatures[i] = known ?? places.size;
     if (known === undefined) places.set(value, places.size);
   });
-  module.setValues(name, JSON.stringify([...places.keys()]), ofFeatures);
+  module.setValues(name, JSON.stringify([...places.keys()].map(valueGiven)), ofFeatures);
 };
 
 /** The expressions and the filter compiled, the properties they read of the features given to them, what `ask` asks of

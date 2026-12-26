@@ -179,10 +179,21 @@ describe('GeoMap.create with data by URL', () => {
   });
 
   test('only the properties an expression names are read, all of them where it computes a name', () => {
-    const named = { color: 'red', which: 'color', other: 1 };
+    const read: string[] = [];
+    const named = {
+      which: 'color',
+      other: 1,
+      get color() {
+        read.push('color');
 
-    expect(evaluate<string, typeof named>(['get', ['get', 'which']], named, 0)).toBe('red');
+        return 'red';
+      },
+    };
+
     expect(evaluate<unknown, typeof named>(['coalesce', ['get', 'missing'], ['get', 'other']], named, 0)).toBe(1);
     expect(evaluate<unknown, typeof named>(['get', 'missing'], named, 0)).toBeNull();
+    expect(read).toEqual([]);
+    expect(evaluate<string, typeof named>(['get', ['get', 'which']], named, 0)).toBe('red');
+    expect(read).toEqual(['color']);
   });
 });
