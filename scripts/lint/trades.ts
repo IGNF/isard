@@ -328,7 +328,7 @@ const ASSEMBLY = 'layered_map';
 
 /** The modules of its own crate a Rust source uses (`crate::<module>`), its comments and its unit tests left out */
 export const cratePaths = (source: string): string[] => {
-  const code = source.split(/^#\[cfg\((?:all\()?test\b.*\n(?:#\[.*\n)*mod tests\b/m)[0] ?? '';
+  const code = source.split(/^#\[cfg\((?:all\()?test\b.*\n(?:#\[.*\n)*(?:pub(?:\([^)]*\))? )?mod tests\b/m)[0] ?? '';
   const paths = code.replace(/\/\/.*$/gm, '').matchAll(/\bcrate::([a-z]\w*)/g);
 
   return [...new Set([...paths].flatMap((match) => match[1] ?? []))];
