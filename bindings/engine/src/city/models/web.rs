@@ -1,7 +1,7 @@
 //! What a model layer does in a browser alone: the images of a COLLADA document decoded by the browser, an IFC model's
 //! summary read
 
-use crate::imagery::prepared_image::PreparedImage;
+use crate::city::prepared_image::PreparedImage;
 use isard_graphic_engine::renderer::images::MeshImage;
 use isard_system::{DecodeSize, ImageDecode as _};
 use wasm_bindgen::JsValue;

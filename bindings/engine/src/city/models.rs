@@ -7,7 +7,7 @@
 
 use crate::engine::Engine;
 #[cfg(target_arch = "wasm32")]
-use crate::imagery::prepared_image::prepared_images;
+use crate::city::prepared_image::prepared_images;
 use isard_graphic_engine::formats::gltf::Mesh;
 use isard_graphic_engine::renderer::images::{MeshImages, upload_images};
 use isard_graphic_engine::renderer::meshes::UploadedMesh;

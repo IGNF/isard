@@ -18,7 +18,6 @@ mod bindings;
 pub mod circles;
 pub mod fills;
 pub mod lines;
-pub mod volumes;
 
 use crate::engine::Engine;
 pub use isard_graphic_engine::renderer::feature_tables::FeatureTables;

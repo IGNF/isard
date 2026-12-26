@@ -5,7 +5,7 @@
 
 use crate::engine::Engine;
 #[cfg(target_arch = "wasm32")]
-use crate::imagery::prepared_image::prepared_images;
+use crate::city::prepared_image::prepared_images;
 #[cfg(target_arch = "wasm32")]
 use crate::js;
 #[cfg(not(target_arch = "wasm32"))]

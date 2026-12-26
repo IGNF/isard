@@ -8,6 +8,7 @@ mod camera;
 mod cartography;
 mod city;
 mod custom;
+mod data;
 pub(crate) mod engine;
 pub mod host;
 mod imagery;
@@ -16,7 +17,6 @@ mod js;
 mod layer;
 mod lidar;
 mod networks;
-mod relief;
 mod settings;
 mod weather;
 #[cfg(target_arch = "wasm32")]

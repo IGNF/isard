@@ -4,9 +4,6 @@
 //! at its time) or laid on a quad. Their state and their frame are `isard_layers::imagery::layer`'s (the same on Metal); what
 //! the frame draws of them comes from the frame's walk (`frame::SceneImages`). Here only the page's calls read.
 
-#[cfg(target_arch = "wasm32")]
-pub mod prepared_image;
-
 use crate::engine::Engine;
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::SceneImages;

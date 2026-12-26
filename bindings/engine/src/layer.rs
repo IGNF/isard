@@ -1,9 +1,9 @@
 //! What the layers share: how tiles load and show, what they get to prepare and encode a frame, what they do
 
 use crate::cartography::raster::RasterPass;
+use crate::custom::ground::GroundLayer;
 use crate::engine::grid::Grid;
 use crate::engine::shared::Shared;
-use crate::relief::GroundLayer;
 use isard_map::camera::{Camera, View};
 use isard_map::map::layer::Layer as MapLayer;
 
