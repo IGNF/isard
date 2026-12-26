@@ -23,7 +23,7 @@ use objc2_metal::{
     MTLComputeCommandEncoder, MTLComputePipelineState, MTLCullMode, MTLDevice, MTLIndexType, MTLLibrary, MTLLoadAction,
     MTLPixelFormat, MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLSamplerDescriptor, MTLSamplerMinMagFilter,
     MTLSamplerMipFilter, MTLSamplerState, MTLScissorRect, MTLSize, MTLStorageMode, MTLStoreAction, MTLTexture,
-    MTLTextureDescriptor, MTLTextureType, MTLTextureUsage, MTLWinding,
+    MTLTextureDescriptor, MTLTextureType, MTLTextureUsage, MTLViewport, MTLWinding,
 };
 
 /// The frame's color, as wgpu's backend draws a headless frame
@@ -776,7 +776,20 @@ impl Commands<MetalPipelines> for MetalCommands<'_> {
             .or(depth.map(|(depth, _)| depth))
             .map_or((1, 1), |texture| (texture.width() as u32, texture.height() as u32));
         let pass = target_pass((&colors, into.layer, (into.load, into.keep_colors)), depth);
-        let drawn = self.draw(pass, size, draw)?;
+        let drawn = self.draw(pass, size, |pass| {
+            if let Some([x, y, width, height]) = into.viewport {
+                pass.encoder.setViewport(MTLViewport {
+                    originX: f64::from(x),
+                    originY: f64::from(y),
+                    width: f64::from(width),
+                    height: f64::from(height),
+                    znear: 0.0,
+                    zfar: 1.0,
+                });
+            }
+
+            draw(pass)
+        })?;
 
         if !into.mips.is_empty() {
             self.make_mips(&colors, into.mips)?;

@@ -147,6 +147,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- An immersive session's eyes are laid into the session's layer by the renderer (a pass off the frame with a
+  viewport), no longer by a pass of the page's engine: the layer's texels outside the eyes' viewports are cleared
+  transparent, where they were opaque black.
+
 - A ground layer's errors are worded as a shader layer's: an unknown texture format lists the formats there are, a
   region out of a texture's bounds and too few bytes are told apart, each starts with "ground layer:". A ground
   shader that does not compile is reported by WebGPU itself, as a shader layer's.

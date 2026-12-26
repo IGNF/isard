@@ -1,6 +1,7 @@
 //! Immersive sessions (`WebXR`, #185). Each eye's view is the frame's drawn as the camera's is (`ViewFrame::draw_view`),
 //! into a texture of the eye's size, then laid at the eye's place in the session's target (`renderXrTexture`): the
-//! texture of the session's projection layer (`XRGPUBinding`), a layer of its array an eye, wrapped as a wgpu texture.
+//! texture of the session's projection layer (`XRGPUBinding`), a layer of its array an eye, kept in the GPU's memory
+//! as a target the renderer draws into (`Renderer::draw_off_frame`). Nothing is encoded here.
 //!
 //! The map stands in the session's reference space (metres, y up, the viewer looking down -z) as `placement` sets it:
 //! a point of the map (longitude, latitude, altitude) at the space's origin, `lift` metres above the floor, its north
@@ -10,15 +11,19 @@ use crate::engine::Engine;
 use crate::engine::shared::Shared;
 use glam::DMat4;
 use isard_graphic_engine::renderer::draw::Pass;
-use isard_graphic_engine::renderer::encode::{Encoding, MaterialPipelines, StencilUse, encode_list};
+use isard_graphic_engine::renderer::frame::nodes::Renderer;
+use isard_graphic_engine::renderer::graph::{Drawn, Part, Target};
 use isard_graphic_engine::renderer::immersive::LaidEye;
 use isard_graphic_engine::renderer::material::EyeLayer;
+use isard_graphic_engine::renderer::view::NO_CLIP;
 use isard_layers::labels::placing::Placing;
 use isard_layers::layered_map::frame::ViewFrame;
 use isard_layers::layered_map::host::LayersHost;
+use isard_map::camera::View;
 use isard_map::camera::eyes::{eye_view, ray_vertices};
-use isard_rhi::memory::{Buffer, Gpu, Image};
-use isard_rhi::wgpu::encode::WgpuPass;
+use isard_rhi::encode::Backend;
+use isard_rhi::memory::Image;
+use isard_rhi::wgpu::frame::Wgpu;
 use wasm_bindgen::prelude::*;
 
 /// Numbers an eye takes in `renderXrTexture`: its viewport (x, y, width, height, device pixels of the
@@ -27,25 +32,14 @@ const EYE_NUMBERS: usize = 4 + 16 + 16;
 
 /// What an immersive session draws with: the draws laying an eye into the session's layer, the eye's texture (made
 /// again at another size)
+#[derive(Default)]
 pub struct Xr {
     laid: LaidEye,
-    /// What a list is encoded with for the materials reading a view: the eye's and its rays' read none
-    view: Buffer,
-    /// The pipelines of the eye's two materials, which no frame draws: made with the first eye laid
-    pipelines: MaterialPipelines<isard_rhi::wgpu::encode::WgpuPipelines>,
+    /// Its size, its view as the frame is drawn into it, its handle as the eye is laid from it
     eye: Option<((u32, u32), wgpu::TextureView, Image)>,
 }
 
 impl Xr {
-    fn new(memory: &dyn Gpu) -> Self {
-        Self {
-            laid: LaidEye::default(),
-            view: memory.uniforms(16),
-            pipelines: MaterialPipelines::default(),
-            eye: None,
-        }
-    }
-
     /// The eye's texture at `size`, in the canvas's format (the frame's pipelines draw into it)
     fn eye(
         &mut self,
@@ -82,79 +76,58 @@ impl Xr {
         view
     }
 
-    /// Lays the eye drawn at `viewport` (x, y from the target's top left, width, height) of the target, cleared first
-    /// with `clear`, the controllers' `rays` over it
+    /// Lays the eye drawn at `viewport` (x, y from the target's top left, width, height) of the layer `into.layer` of
+    /// the session's `layers`, cleared first when `into.clear`, the controllers' `rays` over it: a pass of the
+    /// renderer's off the frame (`view`: the eye's, which neither material reads)
     fn lay(
         &mut self,
-        (shared, encoder): (&Shared, &mut wgpu::CommandEncoder),
-        target: &Target,
-        [x, y, w, h]: [f32; 4],
+        (renderer, backend): (&mut Renderer<Wgpu>, &Wgpu),
+        (layers, into): (&Image, &EyeTarget),
+        (view, viewport): (&View, [f32; 4]),
         rays: &[f32],
     ) -> Result<(), String> {
-        let (size, _, image) = self.eye.as_ref().ok_or("no eye drawn")?;
+        let (_, _, image) = self.eye.as_ref().ok_or("no eye drawn")?;
 
-        self.laid.prepare(&*shared.memory, image, target.format, rays);
-
-        let listed = self.laid.listed();
-        let pipelines = &mut self.pipelines;
-
-        for (material, _) in listed.list.runs() {
-            pipelines.make(&*shared.backend, (material, Pass::Offscreen), (1, false))?;
-        }
-
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("xr layer"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &target.view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: if target.clear {
-                        wgpu::LoadOp::Clear(wgpu::Color::BLACK)
-                    } else {
-                        wgpu::LoadOp::Load
-                    },
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            ..Default::default()
-        });
-
-        pass.set_viewport(x, y, w, h, 0.0, 1.0);
-
-        encode_list(
-            &mut WgpuPass::new(&mut pass, None, (&*shared.memory, &*shared.backend), *size),
-            &mut StencilUse::default(),
-            (listed.list, listed.resources),
-            (
-                Pass::Offscreen,
-                &Encoding {
-                    pipelines,
-                    samples: 1,
-                    clipped: false,
-                    view: &self.view,
-                },
-            ),
+        self.laid.prepare(backend.memory(), image, into.format, rays);
+        renderer.draw_off_frame(
+            backend,
+            &[Drawn {
+                view,
+                off_camera: false,
+                clip: NO_CLIP,
+                target: Some(Target {
+                    layer: into.layer,
+                    load_colors: !into.clear,
+                    viewport: Some(viewport),
+                    ..Target::new(vec![layers], None)
+                }),
+                parts: vec![Part {
+                    node: "eye",
+                    pass: Pass::Offscreen,
+                    lists: vec![self.laid.listed()],
+                    copies: &[],
+                }],
+            }],
         )
     }
 }
 
-/// Where an eye is laid: a view of the session's target, its format, whether the pass clears it first
-struct Target {
-    view: wgpu::TextureView,
+/// Where an eye is laid in the session's texture: its layer, the layer's format, whether the pass clears it first
+struct EyeTarget {
+    layer: u32,
     format: EyeLayer,
     clear: bool,
 }
 
 impl Engine {
-    /// Draws each eye of `eyes` (`EYE_NUMBERS` each) into a texture of its size, then lays it into its target
-    /// (`target`: of the eye's index, its viewport from the top left, and the eye's numbers), the controllers' `rays`
+    /// Draws each eye of `eyes` (`EYE_NUMBERS` each) into a texture of its size, then lays it at its viewport (from
+    /// the top left) of its layer of the session's `layers` (`target`: of the eye's index), the controllers' `rays`
     /// over it. Whether tiles are still loading
     fn draw_eyes(
         &mut self,
         xr: &mut Xr,
         (eyes, placement, rays): (&[f64], [f64; 6], &[f64]),
-        target: impl Fn(usize, [f64; 4]) -> Option<(Target, [f64; 4])>,
+        (layers, target): (&Image, impl Fn(usize) -> Option<EyeTarget>),
     ) -> bool {
         // The objects the layers gave back freed since the page's last frame, before the eyes are drawn: no list
         // names them once the layers make their lists again
@@ -178,9 +151,10 @@ impl Engine {
             &host,
         );
         for (k, eye) in eyes.as_chunks::<EYE_NUMBERS>().0.iter().enumerate() {
-            let Some((target, [x, y, w, h])) = target(k, [eye[0], eye[1], eye[2], eye[3]]) else {
+            let Some(target) = target(k) else {
                 continue;
             };
+            let [x, y, w, h] = [eye[0], eye[1], eye[2], eye[3]];
             let matrix = |at: usize| DMat4::from_cols_slice(&eye[at..at + 16]);
             let size = (w.max(1.0) as u32, h.max(1.0) as u32);
             let eye_texture = xr.eye((&device, &self.shared), size, self.wgpu.device.config.format);
@@ -205,19 +179,16 @@ impl Engine {
                 )
                 .unwrap_or_else(|e| unreachable!("wgpu reports its errors itself: {e}"));
 
-            let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-
             let laid = xr.lay(
-                (&self.shared, &mut encoder),
-                &target,
-                [x as f32, y as f32, w as f32, h as f32],
+                (&mut self.map_view.renderer.borrow_mut(), &self.wgpu),
+                (layers, &target),
+                (&view, [x as f32, y as f32, w as f32, h as f32]),
                 &rays,
             );
 
             if let Err(error) = laid {
                 isard_system::platform::error(&format!("an eye not laid into the session's layer: {error}"));
             }
-            self.wgpu.device.queue.submit([encoder.finish()]);
         }
         (
             self.map_view.layered.map.nav.camera.width,
@@ -288,28 +259,20 @@ impl Engine {
             },
             None,
         );
-        let mut xr = self.xr.take().unwrap_or_else(|| Xr::new(&*self.shared.memory));
+        // Kept in the memory while its eyes are laid: let go with its handle, at the next frame
+        let layers = self.shared.memory.keep_image(texture);
+        let mut xr = self.xr.take().unwrap_or_default();
         // Each eye into its layer, cleared by the first eye laid in it
-        let target = |k: usize, viewport: [f64; 4]| {
+        let target = |k: usize| {
             let layer = *eye_layers.get(k)?;
-            let view = texture.create_view(&wgpu::TextureViewDescriptor {
-                label: Some("xr eye layer"),
-                dimension: Some(wgpu::TextureViewDimension::D2),
-                base_array_layer: layer,
-                array_layer_count: Some(1),
-                ..Default::default()
-            });
 
-            Some((
-                Target {
-                    view,
-                    format: eye_layer,
-                    clear: !eye_layers[..k].contains(&layer),
-                },
-                viewport,
-            ))
+            Some(EyeTarget {
+                layer,
+                format: eye_layer,
+                clear: !eye_layers[..k].contains(&layer),
+            })
         };
-        let loading = self.draw_eyes(&mut xr, (eyes, placement, rays), target);
+        let loading = self.draw_eyes(&mut xr, (eyes, placement, rays), (&layers, target));
 
         self.xr = Some(xr);
 

@@ -930,6 +930,11 @@ impl<E: BorrowMut<wgpu::CommandEncoder>> Commands<WgpuPipelines> for WgpuCommand
             self.timestamps.take(),
         )
         .forget_lifetime();
+
+        if let Some([x, y, width, height]) = into.viewport {
+            render.set_viewport(x, y, width, height, 0.0, 1.0);
+        }
+
         let mut pass = WgpuPass::new(&mut render, None, (self.memory, self.pipelines), size);
 
         // One color over a depth with a stencil: two layers may mark it in turn (two 3D Tiles layers' levels)

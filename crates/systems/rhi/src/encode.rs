@@ -48,6 +48,9 @@ pub struct PassInto<'a> {
     pub load: bool,
     /// The colors kept after the pass, else let go (what no pass after reads)
     pub keep_colors: bool,
+    /// The part of the colors drawn into (x and y from the top left, width, height, in texels), clip space mapped onto
+    /// it: an eye of an immersive session in its part of the session's layer. None: all of them
+    pub viewport: Option<[f32; 4]>,
     /// Its depth and stencil, and what the pass does with them
     pub depth: Option<(&'a Image, DepthOps)>,
     /// The layers of its colors whose mipmaps are made after the pass, each from its first level, all at once: the

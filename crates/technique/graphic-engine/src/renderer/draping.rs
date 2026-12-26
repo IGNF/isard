@@ -711,6 +711,7 @@ impl OverlaidPages {
         Some(Target {
             layer: self.slots[k],
             load_colors: true,
+            viewport: None,
             mips: if the_frames_last { &self.slots } else { &[] },
             ..Target::new(
                 vec![self.image.as_deref()?],

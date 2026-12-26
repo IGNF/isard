@@ -68,6 +68,7 @@ pub const fn pass_into<'a>(image: &'a [&'a Image; 1]) -> PassInto<'a> {
         layer: 0,
         load: false,
         keep_colors: true,
+        viewport: None,
         depth: None,
         mips: &[],
     }

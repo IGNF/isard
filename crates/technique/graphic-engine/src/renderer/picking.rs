@@ -175,6 +175,7 @@ pub fn draw_pass<P: Pipelines, C: Commands<P>>(
         layer: 0,
         load: false,
         keep_colors: true,
+        viewport: None,
         depth: Some((
             &target.depth,
             DepthOps {

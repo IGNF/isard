@@ -1,9 +1,10 @@
-//! What the layers over the ground share on wgpu (`Shared`), and the states of the pipelines made past the renderer
+//! What the page's engine shares on wgpu beside the renderer (`Shared`), and the states of the pipelines the page's
+//! own layers are laid with, past the renderer
 
 use std::rc::Rc;
 
-/// What the layers over the ground share, made once per engine: the layouts of their groups, the textures bound where
-/// there is nothing to read, their pipelines (made with the first layer of each kind)
+/// What the engine's modules share, made once per engine: the GPU's memory and what the page's own layers are bound
+/// with
 pub struct Shared {
     /// Half floats can be drawn into, blended and filtered
     pub float_targets: bool,
@@ -13,12 +14,6 @@ pub struct Shared {
         expect(dead_code, reason = "read on the web only: by the layers the page draws itself")
     )]
     pub view_layout: wgpu::BindGroupLayout,
-    /// wgpu's pipelines, the renderer's own (`Wgpu::shared`)
-    #[cfg_attr(
-        not(target_arch = "wasm32"),
-        expect(dead_code, reason = "read on the web only: by an immersive session's eyes")
-    )]
-    pub backend: Rc<isard_rhi::wgpu::encode::WgpuPipelines>,
     /// The buffers and tables the layers hold by handle (`isard_rhi::memory`), the renderer's own (`Wgpu::shared`)
     pub memory: Rc<isard_rhi::wgpu::memory::Memory>,
 }
@@ -26,17 +21,13 @@ pub struct Shared {
 impl Shared {
     /// Half floats drawn into or not (`float_targets`)
     pub fn new(
-        (memory, backend): (
-            Rc<isard_rhi::wgpu::memory::Memory>,
-            Rc<isard_rhi::wgpu::encode::WgpuPipelines>,
-        ),
+        memory: Rc<isard_rhi::wgpu::memory::Memory>,
         float_targets: bool,
         view_layout: &wgpu::BindGroupLayout,
     ) -> Self {
         Self {
             float_targets,
             view_layout: view_layout.clone(),
-            backend,
             memory,
         }
     }
