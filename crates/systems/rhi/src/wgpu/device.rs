@@ -7,7 +7,7 @@
 pub enum Target {
     /// A canvas or a window, presented after each frame
     Surface(wgpu::Surface<'static>),
-    /// A texture of the engine's own (headless), its pixels read back (`host::native::Headless`)
+    /// A texture of the engine's own (headless), its pixels read back (`Device::read_target`)
     Texture(wgpu::Texture),
 }
 
@@ -292,6 +292,86 @@ impl Device {
             }),
         }
     }
+}
+
+/// Natively: a device for a window or without one, on the first adapter of Vulkan, Metal or DirectX 12, and the GPU
+/// waited for
+#[cfg(not(target_arch = "wasm32"))]
+impl Device {
+    /// The device drawing into `window`, `size` device pixels; `antialias`: the 3D multisampled; `report`: as `new`'s
+    ///
+    /// # Errors
+    ///
+    /// No adapter for the window, or the device or its surface refused
+    pub async fn windowed<W>(
+        window: std::sync::Arc<W>,
+        size: (u32, u32),
+        antialias: bool,
+        report: fn(&str),
+    ) -> Result<Self, String>
+    where
+        W: wgpu::WindowHandle + wgpu::rwh::HasDisplayHandle + std::fmt::Debug + 'static,
+    {
+        let instance = native_instance(wgpu::InstanceDescriptor::new_with_display_handle(Box::new(
+            window.clone(),
+        )));
+        let surface = instance.create_surface(window).map_err(|e| e.to_string())?;
+        let limits = wgpu::Limits::downlevel_defaults();
+
+        Self::new(&instance, Some(surface), size, (antialias, limits), report).await
+    }
+
+    /// The device drawing into a texture of its own, `size` pixels, read back by `read_target`; `antialias`: the 3D
+    /// multisampled; `report`: as `new`'s
+    ///
+    /// # Errors
+    ///
+    /// No adapter (no GPU nor software renderer), or the device refused
+    pub async fn headless(size: (u32, u32), antialias: bool, report: fn(&str)) -> Result<Self, String> {
+        let instance = native_instance(wgpu::InstanceDescriptor::new_without_display_handle());
+
+        Self::new(
+            &instance,
+            None,
+            size,
+            (antialias, wgpu::Limits::downlevel_defaults()),
+            report,
+        )
+        .await
+    }
+
+    /// Answers what the device has done since the last call (buffers mapped for reading: the GPU's timings, the
+    /// picking, the depth's copies), without waiting: a browser does it between its tasks, an application once a frame
+    ///
+    /// # Errors
+    ///
+    /// When the device is lost
+    pub fn poll(&self) -> Result<(), String> {
+        self.device
+            .poll(wgpu::PollType::Poll)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
+    /// Waits until the GPU is done with the frames sent
+    ///
+    /// # Errors
+    ///
+    /// When the device is lost
+    pub fn finish(&self) -> Result<(), String> {
+        self.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// An instance of the native graphics APIs: Vulkan, Metal and DirectX 12
+#[cfg(not(target_arch = "wasm32"))]
+fn native_instance(mut descriptor: wgpu::InstanceDescriptor) -> wgpu::Instance {
+    descriptor.backends = wgpu::Backends::PRIMARY;
+
+    wgpu::Instance::new(descriptor)
 }
 
 /// A headless target at a size: drawn into, its pixels copied out

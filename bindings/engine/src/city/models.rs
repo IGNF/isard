@@ -10,7 +10,6 @@ use crate::engine::Engine;
 use crate::imagery::prepared_image::prepared_images;
 use isard_graphic_engine::formats::gltf::Mesh;
 use isard_graphic_engine::renderer::images::{MeshImages, upload_images};
-use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_layers::city::models::layer::HeldModels;
 use isard_layers::city::models::paths::Path;
 use isard_layers::city::models::{Animation, Glow, Highlight, Instance, ModelLayer};
@@ -94,13 +93,7 @@ impl ModelSource {
         let images = upload_images(gpu, images, false, |e| {
             isard_system::platform::warn(&format!("Model {}: a texture not read: {e}", self.url));
         });
-        let reach = isard_layers::city::models::reach(
-            mesh.anchor,
-            mesh.primitives
-                .iter()
-                .flat_map(|p| p.positions.as_chunks::<3>().0.iter().copied()),
-        );
-        let uploaded = UploadedMesh::of_primitives(gpu, (mesh.anchor, &mesh.primitives), images, mesh.listed_features);
+        let (uploaded, reach) = isard_layers::city::models::layer::upload(gpu, &mesh, images);
 
         if let Some(storey) = storey {
             held.models.add_primitive_storeys(storey, uploaded.primitives.len());

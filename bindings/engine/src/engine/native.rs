@@ -23,17 +23,10 @@ impl Engine {
     where
         W: wgpu::WindowHandle + wgpu::rwh::HasDisplayHandle + std::fmt::Debug + 'static,
     {
-        let mut descriptor = wgpu::InstanceDescriptor::new_with_display_handle(Box::new(window.clone()));
-
-        descriptor.backends = wgpu::Backends::PRIMARY;
-
-        let instance = wgpu::Instance::new(descriptor);
-        let surface = instance.create_surface(window).map_err(|e| e.to_string())?;
-        let gpu = block_on(isard_rhi::wgpu::device::Device::new(
-            &instance,
-            Some(surface),
+        let gpu = block_on(isard_rhi::wgpu::device::Device::windowed(
+            window,
             (width, height),
-            (antialias, wgpu::Limits::downlevel_defaults()),
+            antialias,
             isard_system::platform::error,
         ))?;
 
@@ -59,16 +52,9 @@ impl Engine {
     ///
     /// No adapter (no GPU nor software renderer), or the device refused
     pub fn headless(width: u32, height: u32, antialias: bool, redraw: Rc<dyn Fn()>) -> Result<Self, String> {
-        let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
-
-        descriptor.backends = wgpu::Backends::PRIMARY;
-
-        let instance = wgpu::Instance::new(descriptor);
-        let gpu = block_on(isard_rhi::wgpu::device::Device::new(
-            &instance,
-            None,
+        let gpu = block_on(isard_rhi::wgpu::device::Device::headless(
             (width, height),
-            (antialias, wgpu::Limits::downlevel_defaults()),
+            antialias,
             isard_system::platform::error,
         ))?;
         let mut engine = Self::with_gpu(gpu, redraw);
