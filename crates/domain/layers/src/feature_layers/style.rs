@@ -20,6 +20,7 @@ use isard_data::style::layer::LayerStyle;
 use isard_data::style::{Rgba, ramp_texels};
 use isard_graphic_engine::renderer::feature_tables::{COLOR, FLOATS, RAMP_TEXELS, SECOND_COLOR, SIZE, SIZE2};
 use isard_map::time::dates;
+use isard_map::time::feature_time::{FeatureTime, stands_at};
 
 /// A size following the zoom: four zooms, then the value at each, linear between them (the shaders' `stops`)
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -397,19 +398,6 @@ enum Keep {
     PerFeature(Vec<bool>),
 }
 
-/// When a feature stands, by its properties (`time` of the feature layers, the extrusions and 3D Tiles): from the date
-/// in `start` on, until the one in `end` (excluded); shown at the map's time only (`setTime`, `play`). A date is a year
-/// (up to 9999), milliseconds since 1970 or a date in text (`'1889-03-31'`); a feature without one stands from always,
-/// or for ever
-#[derive(Debug, Default, PartialEq, Eq)]
-#[cfg_attr(isard_api, api(interface))]
-struct FeatureTime {
-    /// The property of the date it stands from: a building's construction
-    start: Option<String>,
-    /// The property of the date it stands until: its demolition
-    end: Option<String>,
-}
-
 /// Colors of the values `setValues` gives: 256 RGBA texels over a range of values
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ramp {
@@ -668,7 +656,15 @@ impl StyledFeatures {
         if let Some(time) = self.style.as_ref().and_then(|s| s.time.as_ref())
             && self.spans.len() != self.count
         {
-            self.spans = (0..self.count).map(|i| self.span(i, time)).collect();
+            self.spans = (0..self.count)
+                .map(|i| {
+                    time.span(|key| {
+                        let value = self.properties.get(i)?.get(key)?;
+
+                        dates::of_property(value.as_f64(), value.as_str())
+                    })
+                })
+                .collect();
         }
 
         let mut mask = vec![255; self.count];
@@ -691,28 +687,13 @@ impl StyledFeatures {
             }),
         }
         if style.time.is_some() {
-            mask.iter_mut().zip(&self.spans).for_each(|(m, &[from, until])| {
-                if !(from <= self.now && self.now < until) {
+            mask.iter_mut().zip(&self.spans).for_each(|(m, &span)| {
+                if !stands_at(span, self.now) {
                     *m = 0;
                 }
             });
         }
 
         mask
-    }
-
-    /// When feature `index` stands: from the date of its `start` property (always without one) until that of its
-    /// `end` (excluded; for ever without one)
-    fn span(&self, index: usize, time: &FeatureTime) -> [f64; 2] {
-        let date = |key: &Option<String>| {
-            let value = self.properties.get(index)?.get(key.as_deref()?)?;
-
-            dates::of_property(value.as_f64(), value.as_str())
-        };
-
-        [
-            date(&time.start).unwrap_or(f64::NEG_INFINITY),
-            date(&time.end).unwrap_or(f64::INFINITY),
-        ]
     }
 }

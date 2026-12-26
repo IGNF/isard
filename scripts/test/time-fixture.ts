@@ -1,7 +1,7 @@
 /**
  * Writes the map's time contracts, read by isard-map's tests (crates/domain/map/tests/), the weather crate's
- * (crates/domain/layers/tests/fields_cf_dates.rs) and the SDK's (packages/typescript/test/map/time-contracts.test.ts), from
- * references outside isard:
+ * (crates/domain/layers/tests/fields_cf_dates.rs) and, for the sun, the SDK's
+ * (packages/typescript/test/map/time-contracts.test.ts), from references outside isard:
  *
  * - `tests/fixtures/cf-dates.json`: each GRIB2 message's validity time of `crates/domain/layers/data/fields/` as ecCodes
  *   reads it (`validityDate`, `validityTime`), the NetCDF file's times and CF units as cftime reads them
@@ -183,20 +183,46 @@ const VALUES: (string | number)[] = [
   '2020-03-07T10:20:30Z',
   '2020-03-07T10:20:30.123+02:00',
   '2020-03-07T10:20:30-05:30',
+  '2020-03-07T10:20:30+0200',
   '2020-03-07T10:20',
   '2020-03-07T10:20:30',
   '2020-03-07 10:20:30Z',
   '+002020-03-07T00:00:00Z',
   '-000044-03-15T00:00:00Z',
+  '-000044-03-15',
+  '0044',
+  '20200307',
+  '1583576430000',
   '2020-02-30',
   '2020-13-01',
   'March 7, 2020',
   '2020/03/07',
+  '07/03/2020',
+  '7 March 2020',
+  'Mar 2020',
+  'c. 1900',
   'Sat, 07 Mar 2020 10:20:30 GMT',
   'soon',
   '',
   '   ',
 ];
+
+/** The first of January of the year 44 (`Date.UTC` takes a year before 100 as one of the 1900s) */
+const YEAR_44 = new Date(Date.UTC(2000, 0, 1)).setUTCFullYear(44);
+
+/** What isard reads otherwise, in milliseconds (null: no date). A year before 100 is that year, not one of the 1900s; a
+ * date with its month in letters, or its day or month first, is none: what `Date.parse` reads there depends on the
+ * browser, and `07/03/2020` on the country */
+const READ_OTHERWISE = new Map<string | number, number | null>([
+  [44, YEAR_44],
+  ['0044', YEAR_44],
+  ['March 7, 2020', null],
+  ['07/03/2020', null],
+  ['7 March 2020', null],
+  ['Mar 2020', null],
+  ['c. 1900', null],
+  ['Sat, 07 Mar 2020 10:20:30 GMT', null],
+]);
 
 /** A number as a feature's property gives it: a year up to 9999, else milliseconds since 1970 */
 const yearOrMillis = (value: number): number => (Math.abs(value) <= 9999 ? Date.UTC(value, 0, 1) : value);
@@ -212,11 +238,13 @@ const yearOrParsed = (value: string): number => {
 
 write('dates.json', {
   generator:
-    "scripts/test/time-fixture.ts: Bun's `Date.parse` in UTC, so that a date and time without a zone (read by `Date.parse` in the page's zone) reads in UTC (a number up to 9999 and a text of a whole year are a year, `Date.UTC(year, 0, 1)`; another number is milliseconds since 1970), null where it reads nothing",
+    "scripts/test/time-fixture.ts: Bun's `Date.parse` in UTC, so that a date and time without a zone (read by `Date.parse` in the page's zone) reads in UTC (a number up to 9999 and a text of a whole year are a year, `Date.UTC(year, 0, 1)`; another number is milliseconds since 1970), null where it reads nothing; `isard`: what isard reads where it differs",
   dates: VALUES.map((value) => {
     const parsed = typeof value === 'number' ? yearOrMillis(value) : yearOrParsed(value);
     const millis = Number.isNaN(parsed) ? null : parsed;
 
-    return { value, millis };
+    const otherwise = READ_OTHERWISE.get(value);
+
+    return otherwise === undefined ? { value, millis } : { value, millis, isard: otherwise };
   }),
 });

@@ -52,9 +52,10 @@ pub fn units(text: &str) -> Option<(f64, f64)> {
     Some((scale, date(since)?))
 }
 
-/// A date in text, milliseconds since 1970: `2026-10-22`, `2026-10`, `2026`, a time of day after it (`T12:00`,
-/// ` 12:00:00`) and its zone (`Z`, `UTC`, `+02:00`; UTC without one); None if it is not one. A CF time's epoch, a
-/// feature's date (`of_property`)
+/// A date in text, milliseconds since 1970: `2026-10-22`, `2026/10/22`, `2026-10`, `2026`, a time of day after it
+/// (`T12:00`, ` 12:00:00`) and its zone (`Z`, `UTC`, `+02:00`, `+0200`; UTC without one); None if it is not one. A year
+/// of more than four digits has a sign, as in ISO 8601 (`+012026-10-22`), a year before our era too (`-000044-03-15`).
+/// A CF time's epoch, a feature's date (`of_property`)
 #[must_use]
 pub fn date(text: &str) -> Option<f64> {
     // The date and the time of day apart (`1970-01-01T00:00`), the T of a zone's name (UTC) left
@@ -68,8 +69,19 @@ pub fn date(text: &str) -> Option<f64> {
     };
     let mut parts = since.split_whitespace();
     let date = parts.next()?;
-    let mut fields = date.split('-');
-    let year: i64 = fields.next()?.parse().ok()?;
+    let (sign, unsigned) = match date.strip_prefix('-') {
+        Some(rest) => (-1, rest),
+        None => (1, date),
+    };
+    let mut fields = unsigned.split(['-', '/']);
+    let year = fields.next()?;
+
+    // Digits without a separator are no year: a compact date (`20261022`), milliseconds
+    if year.len() > 4 && !date.starts_with(['+', '-']) {
+        return None;
+    }
+
+    let year = sign * year.parse::<i64>().ok()?;
     let month: u32 = fields.next().map_or(Some(1), |m| m.parse().ok())?;
     let day: u32 = fields.next().map_or(Some(1), |d| d.parse().ok())?;
     // The time of day, its zone (Z, UTC or ±hh:mm) after it or stuck to it
@@ -121,8 +133,14 @@ fn split_zone(text: &str) -> (&str, f64) {
     match sign {
         Some((i, c)) => {
             let (clock, zone) = (&text[..i], &text[i + 1..]);
-            let mut hm = zone.split(':').map(|v| v.trim().parse::<f64>().unwrap_or(0.0));
-            let offset = hm.next().unwrap_or(0.0) * 3600.0 + hm.next().unwrap_or(0.0) * 60.0;
+            let (hours, minutes) = match zone.split_once(':') {
+                Some(parts) => parts,
+                // `0200`: its hours and minutes stuck together
+                None if zone.len() == 4 && zone.is_ascii() => zone.split_at(2),
+                None => (zone, "0"),
+            };
+            let number = |v: &str| v.trim().parse::<f64>().unwrap_or(0.0);
+            let offset = number(hours) * 3600.0 + number(minutes) * 60.0;
 
             (clock.trim(), if c == '-' { -offset } else { offset })
         }

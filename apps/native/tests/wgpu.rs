@@ -33,6 +33,7 @@ use isard_layers::xyz::native::{Image, Images, TileLoader, Tiles, cog_grid, set_
 use isard_map::camera::Pose;
 use isard_map::camera::tiles::TileId;
 use isard_map::navigation::Movement;
+use isard_map::time::feature_time::FeatureTime;
 use isard_native::{NativeBackend as _, PickAnswer};
 use isard_system::Answer;
 use isard_system::native::local::{Abort, LocalFuture, LocalNetwork, run_tasks};
@@ -1929,6 +1930,59 @@ fn tiles3d_features() {
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("tiles3d_features", &frame);
+}
+
+/// A 3D Tiles layer's features shown by the date in their properties (their batch table's `Height`, 20: the year 20):
+/// none drawn before it, all from it on, without the layer asked for anything but the map's time
+#[test]
+fn tiles3d_features_stand_from_their_date() {
+    let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let (lon, lat) = features_view();
+    let year = |year: i64| isard_map::time::dates::millis(year, 1, 1, 0.0);
+
+    serve(Rc::new(Server));
+    engine.set_tiles3d_tasks(Box::new(tiles3d_threads()));
+    set_camera(&mut engine, lon, lat, FEATURES_ZOOM, 55.0, 0.0);
+
+    // The tiles faded in
+    let settle = |engine: &mut WgpuMap| {
+        draw_loaded(engine);
+
+        let start = std::time::Instant::now();
+
+        while start.elapsed() < std::time::Duration::from_millis(800) {
+            engine.render();
+        }
+
+        engine.read_frame().expect("a headless frame read back")
+    };
+    let empty = settle(&mut engine);
+    let layer = engine
+        .add_tiles3d(FEATURES_TILESET_URL.to_owned(), 16.0, None, None, None)
+        .expect("a 3D Tiles layer");
+    let undated = settle(&mut engine);
+
+    assert!(undated != empty, "the tile drawn");
+
+    engine.set_tiles3d_time(layer, year(10));
+    engine.set_tiles3d_feature_time(
+        layer,
+        Some(FeatureTime {
+            start: Some("Height".to_owned()),
+            end: None,
+        }),
+    );
+    assert!(settle(&mut engine) == empty, "none before the year 20");
+    assert!(!engine.set_tiles3d_time(layer, year(15)), "the same features stand");
+    assert!(engine.set_tiles3d_time(layer, year(30)), "others stand");
+    assert!(settle(&mut engine) == undated, "all from the year 20 on");
 }
 
 /// A 3D Tiles layer of Gaussian splats natively: 36 splats at their own depths, sorted and projected by compute, drawn

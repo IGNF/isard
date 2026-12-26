@@ -82,5 +82,4 @@ map for the time and the sun, the map never asks them for anything.
 layers' order later), so that a team changes the clock or the sun without reading the rest. Inside `camera/`, `navigation/` and `time/` one file
 holds one notion (`dates`, `steps`, `clock`, `sun`; `globe`, `fit`, `ground`…), its unit tests inline at the end. The tests that compare with an
 external reference are in `tests/` and go through the public API only; their reference cases are the repository's
-(`tests/fixtures/`), shared with the SDK's tests. The feature-dates reading (`util/feature-time.ts`) is not here yet:
-it stays in TypeScript until the features' columns (slice 20).
+(`tests/fixtures/`), shared with the SDK's tests.

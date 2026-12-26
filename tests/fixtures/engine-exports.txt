@@ -174,6 +174,7 @@ Engine.setTiles3dFacades
 Engine.setTiles3dFeatureColors
 Engine.setTiles3dFocus
 Engine.setTiles3dStyle
+Engine.setTiles3dTime
 Engine.setUrlCheck
 Engine.setVectorLayerOpacity
 Engine.setVectorLayerPickable

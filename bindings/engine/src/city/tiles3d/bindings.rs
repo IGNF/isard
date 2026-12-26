@@ -13,6 +13,7 @@ use isard_layers::city::tiles3d::layer::FeatureColors;
 use isard_layers::city::tiles3d::layer::{Tiles3dHost, Tiles3dLayer, Tiles3dOptions};
 #[cfg(target_arch = "wasm32")]
 use isard_layers::city::tiles3d::metadata::Properties;
+use isard_map::time::feature_time::FeatureTime;
 use std::rc::Rc;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
@@ -133,7 +134,7 @@ impl Engine {
             compress_textures: compress_textures.unwrap_or(true),
             splats: placement,
         };
-        let layer = Tiles3dLayer::new(
+        let mut layer = Tiles3dLayer::new(
             options,
             Tiles3dHost {
                 tasks: self.map_view.layered.tiles3d_tasks.clone(),
@@ -149,6 +150,8 @@ impl Engine {
                 ),
             },
         );
+
+        layer.set_time(self.map_view.layered.map.time);
 
         Ok(self.add_layer(Box::new(layer)))
     }
@@ -170,8 +173,8 @@ impl Engine {
     /// Each feature of a 3D Tiles layer its color (null: the layer's)
     // `colors(properties, count) → Uint8Array`: called once a tile with its properties (one object per feature,
     // undefined without) and its count of features, answering RGBA bytes for each (alpha 0: the layer's color, 1:
-    // hidden); called again for every tile when set again. (A `//` comment: the `///` ones are copied into the
-    // JavaScript bindings)
+    // hidden); called again for every tile when set again, and for a tile whose features standing change with the
+    // map's time (`setTiles3dTime`). (A `//` comment: the `///` ones are copied into the JavaScript bindings)
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setTiles3dFeatureColors)]
     pub fn set_tiles3d_feature_colors(
@@ -184,6 +187,17 @@ impl Engine {
     ) {
         if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
             layer.set_feature_colors(colors.dyn_into().ok().map(feature_colors));
+        }
+    }
+
+    /// The features of a 3D Tiles layer shown at the map's time only (`setMapTime`), by the dates in their properties
+    /// `start` and `end` (a date by one of them alone; without either, all are shown)
+    #[wasm_bindgen(js_name = setTiles3dTime)]
+    pub fn set_tiles3d_time(&mut self, id: u32, start: Option<String>, end: Option<String>) {
+        if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
+            let dated = start.is_some() || end.is_some();
+
+            layer.set_feature_time(dated.then_some(FeatureTime { start, end }));
         }
     }
 

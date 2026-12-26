@@ -51,7 +51,8 @@ const placesOf = (geometry: Geometry | null): { points: Position[]; lines: Posit
   }
 };
 
-/** The centroid of the largest of polygons (their outer rings, in degrees) */
+/** The centroid of the largest of polygons (their outer rings, in degrees). Computed on the page: the features are the
+ * application's objects, and copying their rings out for the engine would already read every position, as this does */
 const largestCenter = (polygons: Position[][][]): Position | undefined => {
   let best: Position | undefined;
   let bestArea = 0;

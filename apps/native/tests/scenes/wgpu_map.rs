@@ -50,6 +50,7 @@ use isard_layers::xyz::layer::{RasterLayer, RasterOptions, UNCLIPPED, raster_mut
 use isard_layers::xyz::mask::{DataMask, Mask};
 use isard_layers::xyz::native::{Image, Native, TileLoader};
 use isard_map::camera::sunlight;
+use isard_map::time::feature_time::FeatureTime;
 use isard_native::{NativeBackend as _, NativeMap, PickAnswer};
 use isard_rhi::encode::Backend as _;
 use isard_rhi::memory::{Gpu, ImageSource};
@@ -620,6 +621,18 @@ impl WgpuMap {
         if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
             layer.set_feature_colors(colors);
         }
+    }
+
+    pub fn set_tiles3d_feature_time(&mut self, id: u32, time: Option<FeatureTime>) {
+        if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
+            layer.set_feature_time(time);
+        }
+    }
+
+    /// Whether other features of the 3D Tiles layer stand at `now` than those drawn
+    pub fn set_tiles3d_time(&mut self, id: u32, now: f64) -> bool {
+        self.layer_mut::<Tiles3dLayer>(id)
+            .is_some_and(|layer| layer.set_time(now))
     }
 
     pub fn tiles3d_stats(&self, id: u32) -> Option<Tiles3dStats> {

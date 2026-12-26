@@ -1,5 +1,5 @@
 {
-  "generator": "scripts/test/time-fixture.ts: Bun's `Date.parse` in UTC, so that a date and time without a zone (read by `Date.parse` in the page's zone) reads in UTC (a number up to 9999 and a text of a whole year are a year, `Date.UTC(year, 0, 1)`; another number is milliseconds since 1970), null where it reads nothing",
+  "generator": "scripts/test/time-fixture.ts: Bun's `Date.parse` in UTC, so that a date and time without a zone (read by `Date.parse` in the page's zone) reads in UTC (a number up to 9999 and a text of a whole year are a year, `Date.UTC(year, 0, 1)`; another number is milliseconds since 1970), null where it reads nothing; `isard`: what isard reads where it differs",
   "dates": [
     {
       "value": 1950,
@@ -19,7 +19,8 @@
     },
     {
       "value": 44,
-      "millis": -820540800000
+      "millis": -820540800000,
+      "isard": -60778684800000
     },
     {
       "value": 1700000000000,
@@ -58,6 +59,10 @@
       "millis": 1583596230000
     },
     {
+      "value": "2020-03-07T10:20:30+0200",
+      "millis": 1583569230000
+    },
+    {
       "value": "2020-03-07T10:20",
       "millis": 1583576400000
     },
@@ -78,6 +83,23 @@
       "millis": -63549360000000
     },
     {
+      "value": "-000044-03-15",
+      "millis": -63549360000000
+    },
+    {
+      "value": "0044",
+      "millis": -820540800000,
+      "isard": -60778684800000
+    },
+    {
+      "value": "20200307",
+      "millis": null
+    },
+    {
+      "value": "1583576430000",
+      "millis": null
+    },
+    {
       "value": "2020-02-30",
       "millis": 1583020800000
     },
@@ -87,15 +109,37 @@
     },
     {
       "value": "March 7, 2020",
-      "millis": 1583539200000
+      "millis": 1583539200000,
+      "isard": null
     },
     {
       "value": "2020/03/07",
       "millis": 1583539200000
     },
     {
+      "value": "07/03/2020",
+      "millis": 1593734400000,
+      "isard": null
+    },
+    {
+      "value": "7 March 2020",
+      "millis": 1583539200000,
+      "isard": null
+    },
+    {
+      "value": "Mar 2020",
+      "millis": 1583020800000,
+      "isard": null
+    },
+    {
+      "value": "c. 1900",
+      "millis": -2208988800000,
+      "isard": null
+    },
+    {
       "value": "Sat, 07 Mar 2020 10:20:30 GMT",
-      "millis": 1583576430000
+      "millis": 1583576430000,
+      "isard": null
     },
     {
       "value": "soon",

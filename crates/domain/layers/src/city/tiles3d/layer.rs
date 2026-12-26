@@ -12,12 +12,14 @@
 //!
 //! - `load`: the tiles' and tilesets' tasks, their arrivals received and uploaded
 //! - `tile`: a tile's content in the GPU's memory
+//! - `dated`: its features standing at the map's time only
 //! - `draws`: the frame's draws: each tile's place and drape, its splats sorted
 //!
 //! The root tileset is the content of the streaming's first node: one that cannot be loaded is asked again after a
 //! growing pause, with an error in the console each time; meanwhile the layer does not count as loading (the map can
 //! go idle).
 
+mod dated;
 mod draws;
 mod load;
 mod tile;
@@ -46,6 +48,7 @@ use isard_map::camera::volumes::{Focus, StreamedVolumes, Volume};
 use isard_map::map::host::LayerHost;
 use isard_map::map::layer::Layer;
 use isard_map::map::update::FrameLoading;
+use isard_map::time::feature_time::{FeatureTime, stands_at};
 use isard_rhi::memory::Gpu;
 use isard_system::HostedTasks;
 use std::cell::RefCell;
@@ -178,7 +181,11 @@ pub struct Tiles3dLayer {
     color: Option<[f32; 3]>,
     /// The application's colors of its tiles' features (`setTiles3dFeatureColors`); none: the layer's color for all
     feature_colors: Option<FeatureColors>,
-    /// Raised with each new `feature_colors`: the tiles holding an older version ask for theirs again
+    /// The properties of the dates its features stand between, those not standing at `now` hidden; none: all shown
+    feature_time: Option<FeatureTime>,
+    /// The map's time (ms since 1970)
+    now: f64,
+    /// Raised with each new `feature_colors` or `feature_time`: the tiles holding an older version ask for theirs again
     colors_version: u32,
     /// Its heights are altitudes (NGF-IGN69): each tile raised by the French geoid onto the relief
     geoid: bool,
@@ -254,6 +261,8 @@ impl Tiles3dLayer {
             opacity: 1.0,
             color: None,
             feature_colors: None,
+            feature_time: None,
+            now: 0.0,
             colors_version: 0,
             geoid,
             point_size: 2.0,
@@ -369,6 +378,33 @@ impl Tiles3dLayer {
     /// Each feature's color from now on (none: the layer's): every tile asks for its colors again
     pub fn set_feature_colors(&mut self, colors: Option<FeatureColors>) {
         self.feature_colors = colors;
+        self.renew_colors();
+    }
+
+    /// Its features shown at the map's time only from now on, by the dates of their properties (none: all shown)
+    pub fn set_feature_time(&mut self, time: Option<FeatureTime>) {
+        if self.feature_time != time {
+            self.feature_time = time;
+            self.renew_colors();
+        }
+    }
+
+    /// The map's time changed (ms since 1970). Whether a tile drawn has other features standing then: the next frame
+    /// colors it again
+    pub fn set_time(&mut self, now: f64) -> bool {
+        self.now = now;
+
+        self.feature_time.is_some()
+            && self
+                .draw
+                .iter()
+                .chain(&self.backfill)
+                .filter_map(|&tile| self.content(tile))
+                .any(|mesh| !stands_at(mesh.colored_for, now))
+    }
+
+    /// Every tile asks for its features' colors again
+    fn renew_colors(&mut self) {
         self.colors_version = self.colors_version.wrapping_add(1).max(1);
     }
 
@@ -400,14 +436,16 @@ impl Tiles3dLayer {
         }
     }
 
-    /// The colors of the features of `tiles` that hold none of the current version (`feature_colors`): asked of the
-    /// application's function with the tile's properties (one call a tile), uploaded as the tile's table. The tiles never
+    /// The colors of the features of `tiles` that hold none of the current version, or whose features standing have
+    /// changed with the map's time: asked of the application's function with the tile's properties (`feature_colors`, one
+    /// call a tile), the features not standing hidden (`feature_time`), uploaded as the tile's table. The tiles never
     /// colored all; the others at most `recolored` (`COLORS_PER_FRAME` a frame, counted down: a city's colors changed
     /// at once, the old ones kept meanwhile): whether some are left for the next frames
     fn color_features(&mut self, gpu: &dyn Gpu, tiles: &[usize], recolored: &mut usize) -> bool {
-        let Some(colors) = &self.feature_colors else {
+        if self.feature_colors.is_none() && self.feature_time.is_none() {
             return false;
-        };
+        }
+
         let mut left = false;
 
         for &tile in tiles {
@@ -415,7 +453,7 @@ impl Tiles3dLayer {
                 continue;
             };
 
-            if mesh.colors_asked == self.colors_version {
+            if mesh.colors_asked == self.colors_version && stands_at(mesh.colored_for, self.now) {
                 continue;
             }
             if mesh.colors_asked > 0 {
@@ -426,12 +464,24 @@ impl Tiles3dLayer {
                 *recolored -= 1;
             }
             mesh.colors_asked = self.colors_version;
+            mesh.colored_for = [f64::NEG_INFINITY, f64::INFINITY];
 
+            let (properties, count) = (mesh.properties.as_deref(), mesh.tile.mesh.feature_count);
             // A function that fails or answers something else leaves the tile in the layer's color
-            let Some(rgba) = colors(mesh.properties.as_deref(), mesh.tile.mesh.feature_count) else {
-                continue;
-            };
+            let answer = self
+                .feature_colors
+                .as_ref()
+                .and_then(|colors| colors(properties, count));
 
+            if answer.is_none() && self.feature_time.is_none() {
+                continue;
+            }
+
+            let mut rgba = answer.unwrap_or_else(|| vec![0; count as usize * 4]);
+
+            if let (Some(time), Some(properties)) = (&self.feature_time, properties) {
+                mesh.colored_for = dated::hide_absent(&mut rgba, properties, time, self.now);
+            }
             mesh.tile.color_features(gpu, &rgba, self.colors_version);
         }
 

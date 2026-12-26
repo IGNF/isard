@@ -146,6 +146,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- 3D Tiles' features shown by their dates (`Tiles3dOptions.time`) are chosen by the engine, from the properties its tiles
+  hold: without a `featureColor`, no JavaScript runs for a tile any more, and only the tiles whose features come or go at
+  the map's time are colored again. Their dates are read as those of the other layers (`isard_map::time::dates`), no
+  longer by `Date.parse`: a text that is not a date with its year first (`March 7, 2020`, `07/03/2020`, `c. 1900`) is no
+  date, a time without a zone is in UTC, a year before 100 is that year.
+
 - The page's engine is a binding: the crate `isard-wgpu` of `legacy/crates/renderers/wgpu` is `isard-bindings-engine` in
   `bindings/engine`, its exports to JavaScript each in the module of its trade (`cartography`, `data`, `relief`,
   `geodesy`, `city`, `lidar`, `imagery`, `weather`, `networks`, `analysis`, their names checked by
@@ -1775,6 +1781,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   is the camera of the frame.
 
 ### Fixed
+
+- A feature's date (`time`) in text is read with slashes (`2020/03/07`), a signed year (`-000044-03-15`) and a zone
+  without a colon (`+0200`, read as 200 hours before); digits alone past four (`20200307`, milliseconds in text) are no
+  year any more, which hid the feature until then.
 
 - Natively, the labels of a style without `glyphs` are drawn, with OpenFreeMap's glyphs, as on the page.
 
