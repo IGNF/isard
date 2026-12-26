@@ -1276,7 +1276,6 @@ impl Node {
                 Vec::new()
             }
             E::Unsupported => Vec::new(),
-            E::ReadsUnsupported(e) => vec![e],
             E::GetComputed(e)
             | E::HasComputed(e)
             | E::NumberFormat(e, _, _)
@@ -1288,7 +1287,8 @@ impl Node {
             | E::Downcase(e)
             | E::Not(e)
             | E::Math(_, e)
-            | E::ToRgba(e) => vec![e],
+            | E::ToRgba(e)
+            | E::ReadsUnsupported(e) => vec![e],
             E::Concat(v)
             | E::Format(v)
             | E::ToNumber(v)

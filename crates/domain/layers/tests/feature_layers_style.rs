@@ -250,7 +250,6 @@ fn a_feature_without_a_value_takes_the_defaults_the_public_api_declares() {
         features
             .set_style(FeatureStyle::parse(kind, &style.to_string()).expect("a style"), 0.0)
             .0
-            .to_vec()
     };
 
     for (kind, source, style, fields) in kinds {
