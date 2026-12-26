@@ -321,7 +321,8 @@ impl Look {
             },
             "extrusions" => Self::Extrusion {
                 color: Binding::of(style.get("color"), css("#e4e1dc"), compiler),
-                height: Binding::of(style.get("height"), Stops::constant(6.0), compiler),
+                // Not the public default of 6 metres: a building of unknown height is not drawn, rather than given one
+                height: Binding::of(style.get("height"), Stops::constant(0.0), compiler),
                 base: Binding::of(style.get("base"), Stops::constant(0.0), compiler),
             },
             _ => return Err(format!("no feature layer of kind {kind}")),

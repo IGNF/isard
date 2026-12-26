@@ -346,7 +346,7 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
       if (icon) images[iconName] = icon;
 
       const alongLine = read(st.placement) === 'line';
-      const alignment = read(st.iconRotationAlignment);
+      const alignment = read(st.iconRotationAlignment) ?? 'auto';
       const label: Omit<FeatureLabel, 'points' | 'lines'> = {
         parts,
         font,

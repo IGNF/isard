@@ -235,7 +235,7 @@ fn a_feature_without_a_value_takes_the_defaults_the_public_api_declares() {
             &["color", "radius", "stroke_color", "stroke_width"],
         ),
         ("fills", features, "FillStyle", &["color"]),
-        ("extrusions", extrusions, "ExtrusionStyle", &["color", "height", "base"]),
+        ("extrusions", extrusions, "ExtrusionStyle", &["color", "base"]),
         (
             "volumes",
             volumes,
@@ -269,4 +269,22 @@ fn a_feature_without_a_value_takes_the_defaults_the_public_api_declares() {
         );
         assert_eq!(floats(kind, &serde_json::json!({})), expected, "{kind}: nothing given");
     }
+}
+
+#[test]
+fn a_building_without_a_height_is_left_flat_rather_than_given_the_default_one() {
+    let floats = |height: Json| {
+        let mut features = StyledFeatures::new(1);
+        let style = serde_json::json!({ "height": height }).to_string();
+
+        features.set_properties("[{}]").expect("properties");
+        features
+            .set_style(FeatureStyle::parse("extrusions", &style).expect("a style"), 0.0)
+            .0
+    };
+    let flat = floats(serde_json::json!(0));
+
+    assert_eq!(floats(serde_json::json!(["get", "height"])), flat);
+    assert_eq!(floats(serde_json::json!({ "values": [null] })), flat);
+    assert_ne!(floats(serde_json::json!(6)), flat);
 }

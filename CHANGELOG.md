@@ -1793,9 +1793,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
     volume's `color` `#1c7ed6`, its `outlineWidth` 1.5; its `outlineColor` without a value is its color, no longer
     black; a volume whose floor or ceiling has no value is still not drawn, its `ceilingReference` is `'sea'`, no longer
     the ground;
-  - a building whose `height` has no value was not drawn (0), it is now 6 metres high, its `color` `#e4e1dc`, no longer
-    black (`["coalesce", ["get", "height"], 0]` leaves it out); its `roofHeight` is what its slopes make, no longer 0,
-    which flattened it;
+  - a building's `color` without a value is `#e4e1dc`, no longer black; its `roofHeight` is what its slopes make, no
+    longer 0, which flattened it; one whose `height` has no value is still not drawn;
   - a label's `haloColor` without a value is white, no longer black.
 
   A function of a feature layer's style that gives `null` or `undefined` for a feature takes the same defaults; a
