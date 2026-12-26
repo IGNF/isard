@@ -1,40 +1,35 @@
-//! What a picking answers on the map, whatever draws it: the layers a picking pass draws and how the last frame
-//! numbered their features, the feature the pass's pixels show or, failing that, the one picked on the CPU on the
-//! ground. Any backend's engine calls it on its map (wgpu's JavaScript API, the native application on Metal).
+//! Picking, on the map's side: the layers a picking pass draws, how each numbered its features, and the feature its
+//! answer names. The pass itself and its read back are the renderer's (`isard_graphic_engine::renderer::picking`).
 
-use crate::map::Map;
+use super::Map;
+use super::layer::Layer;
 use glam::DVec2;
-use isard_graphic_engine::renderer::picking::{Drawn, Hit, Nodes};
-use isard_layers::xyz::host::RasterHost;
-use isard_map::map::layer::Layer;
+use isard_graphic_engine::renderer::picking::{Drawn, Hit, LAYERS_PICKED, Nodes};
 
-impl<L: Layer + ?Sized, H: RasterHost, C: 'static> Map<L, H, C> {
-    /// The layers a picking pass draws (those of `only`, if given; with `ids`, those drawing the features' ids the
-    /// effects read): their ids and places among the layers, in the frame's order; None without one or past 255 (their
-    /// ordinal goes in the alpha channel)
+impl<L: Layer + ?Sized, R> Map<L, R> {
+    /// The layers a picking pass draws (those of `only`, if given): their ids and places among the layers, in the
+    /// frame's order; None without one or past those the pass tells apart (`LAYERS_PICKED`)
     #[must_use]
-    pub fn pick_slots(&self, only: Option<&[u32]>, ids: bool) -> Option<Vec<(u32, usize)>> {
-        let slots: Vec<(u32, usize)> = self
+    pub fn pick_layers(&self, only: Option<&[u32]>) -> Option<Vec<(u32, usize)>> {
+        let picked: Vec<(u32, usize)> = self
             .layers
             .iter()
             .enumerate()
-            .filter(|(_, (id, slot))| {
-                only.is_none_or(|o| o.contains(id)) && if ids { slot.has_ids() } else { slot.pickable() }
-            })
+            .filter(|(_, (id, layer))| only.is_none_or(|o| o.contains(id)) && layer.pickable())
             .map(|(i, (id, _))| (*id, i))
             .collect();
 
-        (!slots.is_empty() && slots.len() <= 255).then_some(slots)
+        (!picked.is_empty() && picked.len() <= LAYERS_PICKED).then_some(picked)
     }
 
-    /// The layers of `slots` (`pick_slots`') with how the last frame numbered their features: what a picking pass
+    /// The layers of `picked` (`pick_layers`') with how the last frame numbered their features: what a picking pass
     /// drawn keeps until its answer (`picking::Drawn::layers`)
     #[must_use]
-    pub fn pick_numbering(&self, slots: &[(u32, usize)]) -> Vec<(u32, Option<Nodes>)> {
-        slots
+    pub fn pick_numbering(&self, picked: &[(u32, usize)]) -> Vec<(u32, Option<Nodes>)> {
+        picked
             .iter()
-            .map(|&(id, slot)| {
-                let nodes = self.layers.get(slot).and_then(|(_, layer)| layer.pick_nodes());
+            .map(|&(id, place)| {
+                let nodes = self.layers.get(place).and_then(|(_, layer)| layer.pick_nodes());
 
                 (id, nodes)
             })

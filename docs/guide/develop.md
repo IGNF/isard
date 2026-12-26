@@ -13,8 +13,6 @@ crates/domain/geodesy/                 the domain computations: the bodies' elli
 crates/domain/layers/           the data the map displays, a folder per kind (raster and vector tiles, labels, relief, city, lidar,
                                 fields, imagery…), without a GPU
 bindings/                       the WebAssembly modules loaded apart from the engine, one crate each
-legacy/crates/engine/           the map without a GPU: its camera's moves, its layers and their loading within budgets, its host
-                                behind ports (a browser's, a native app's)
 legacy/crates/renderers/wgpu/   the engine exported to JavaScript, on wgpu: the ground, the layers' page API (render/), picking,
                                 the passes; built for the web through WebGPU, and natively
 apps/tools/                     the native command line `isard`: data prepared before the map (GeoJSON and GeoTIFF reprojected,
@@ -90,8 +88,7 @@ packages/typescript/vite.js the Vite plugin (isard/vite)
 ```
 
 `crates/domain/geodesy`, `crates/domain/layers` and `crates/domain/analysis` have no GPU and no I/O: tested natively (the raster cache,
-the 3D Tiles state, the styles, the labels' placement are there); `legacy/crates/engine` has no GPU (its host behind ports, a
-browser's or a native app's); `legacy/crates/renderers/wgpu` is built for WebAssembly and natively; `isard-rhi`'s
+the 3D Tiles state, the styles, the labels' placement are there); `legacy/crates/renderers/wgpu` is built for WebAssembly and natively; `isard-rhi`'s
 Metal backend natively on Apple's systems. The package's pure
 modules (MVT, style expressions, colors, glyphs) are tested by `bun test`.
 

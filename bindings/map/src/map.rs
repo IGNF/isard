@@ -1,4 +1,4 @@
-//! The page's map (`isard_map::map::Map`): its layers in their drawing order, its clock and its sun, kept across the
+//! The page's map (`isard_map::map::model::Model`): its layers in their drawing order, its clock and its sun, kept across the
 //! page's engines. A layer keeps its place and its rank, the clock its time and the sun its setting while the engine
 //! drawing them is made again (after a GPU loss, or from the placeholder the map starts on): nothing is replayed. The
 //! page tells the engine the order after each change (`Engine.setLayerOrder`). The map's generated methods of time
@@ -6,9 +6,9 @@
 //! (the `'time'` event, the layers following the time, the sun's light to the engine): a call back into the page from
 //! here would find this object still borrowed.
 
-use isard_map::map::Map;
 use isard_map::map::layer::Layer;
 use isard_map::map::layers::Rank;
+use isard_map::map::model::Model;
 use isard_map::time::clock::ClockOptions;
 use isard_map::time::sun::{Sun, SunPosition};
 use js_sys::{Array, Date, Object, Reflect};
@@ -54,7 +54,7 @@ pub enum LayerRank {
 /// The page's map: its layers, each under the id it gets here (not the engine's, which changes with the engine), the
 /// labels kept over the others; its clock; its sun. `free()` it with its map
 #[wasm_bindgen]
-pub struct MapModel(Map<Placed>);
+pub struct MapModel(Model<Placed>);
 
 #[wasm_bindgen]
 impl MapModel {
@@ -62,7 +62,7 @@ impl MapModel {
     #[wasm_bindgen(constructor)]
     #[must_use]
     pub fn new(time: f64) -> Self {
-        Self(Map::new(time))
+        Self(Model::new(time))
     }
 
     // ── Layers

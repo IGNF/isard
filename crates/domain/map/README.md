@@ -1,6 +1,6 @@
 # isard-map
 
-> **The map, pure.** No GPU, no browser, no I/O. For now its camera (where it looks, the view of a frame it makes), its
+> **The map, pure.** No GPU API, no browser, no I/O. For now its camera (where it looks, the view of a frame it makes), its
 > navigation (the gestures, keys and wheel, the flights, the application's camera requests, the camera methods the SDKs
 > are generated from: one implementation for the page, the native app and the Metal window) and its time (the dates the
 > files and the features give, the step of a series shown at a time, the map's clock, the sun's position) and its
@@ -12,7 +12,7 @@ flowchart LR
   camera["isard-map::camera<br/>state · Pose · view · globe · flat views · fit · tiles"]
   navigation["isard-map::navigation<br/>controls · flight · requests · api"]
   navigation --> camera
-  camera --> engine["the legacy engines and renderers<br/>the view of each frame, its uniforms"]
+  camera --> engine["isard-layers, isard-wgpu, the native app<br/>the view of each frame, its uniforms"]
   navigation --> sdk2["the SDKs and the apps<br/>the camera methods, generated from api"]
   time["isard-map::time<br/>dates · steps · clock · sun"]
   time --> weather["the weather crate<br/>a GRIB2 or NetCDF file's times"]
@@ -30,7 +30,10 @@ cargo test -p isard-map     # the unit tests, and the references (tests/: PROJ, 
 | Module | |
 |---|---|
 | `map` | the map kept across a page's engines (`Map`): its layers, its clock, its sun; `map::api` declares its settings (the background), its methods of time (`setTime`, `play`, `setSun`…) and its description's keys (`DescriptionKey`: the SDK's `MapDescription` and its JSON Schema) the SDKs are generated from; what changes from one description to the next stays in the SDK's TypeScript (`map/description-state.ts`) until the layers' and the scene's options are held here: read from the page's objects through js-sys, it made `setSpec` three times slower |
-| `map::layers` | the layers in their drawing order, each with its id (`Layers`), the application's labels over all and a basemap's kept on top of the layers added after them (`Rank`), what a layer removed tells the others (`Layer::forget`); the page keeps one across its engines (`MapModel`), the legacy engine's map holds one; what a layer is to the map (`Layer`: `forget`, `drape`, `pickable`) |
+| `map::layers` | the layers in their drawing order, each with its id (`Layers`), the application's labels over all and a basemap's kept on top of the layers added after them (`Rank`), what a layer removed tells the others (`Layer::forget`); the page keeps one across its engines (`MapModel`), the map holds one (`Map`) |
+| `map::layer` | what a layer is to the map (`Layer`): `update`, the lists it writes in the frame's scene (`lists`), `pickable`, its tiles counted and unloaded, `frame_drawn` |
+| `map::update` | the map's loop of a frame (`Map::update`): the relief, the raster layers composed on the ground, the other layers in their order; what it asks its host meanwhile (`FrameHooks`) |
+| `map::pick`, `map::masks` | the layers a picking pass draws and the feature its pixels answer; the masks a layer of polygons or the data cut in a raster's tiles |
 | `map::host` | what a layer loading its own data asks of the application holding the map (`LayerHost`): its clock, a frame, its console |
 | `camera` | the camera as the page sets it (`MapLibre`'s center, zoom, pitch, bearing; viewport, zoom bounds, globe, flat view, orthographic, body, elevation) and `clamp`, its limits; `TILE_SIZE`, `MAX_PITCH`, the globe's zooms |
 | `camera::frames` | the view of a frame (`View`): its matrices, the local frame in pixels round the center, ECEF and east-north-up frames placed in it, what the horizon hides, the world's copies |
@@ -67,10 +70,9 @@ boundary, a tenth of a microsecond of precision.
 ## Dependencies
 
 `isard-map` is of the domain level: it may import the technique and the systems. It imports `isard-geodesy` (Web
-Mercator, the bodies, the projections of the flat views) and `isard-graphic-engine` (the uniforms' layout, the field
-of view), `serde_json` in its tests. It is pure like the other domain crates (`scripts/lint/dependency-rule.ts`),
-so the same code runs in the page, in the native app and in the command line. It is imported by `isard-layers` and `isard-analysis` (the camera, its views, the tiles in view), by the legacy engine and
-renderer (the camera, the navigation), by `isard-tools` (the CF dates of a file's times, the camera), by the map module `isard-bindings-map` (`bindings/map`, which exposes
+Mercator, the bodies, the projections of the flat views), `isard-graphic-engine` (the uniforms' layout, the
+field of view, the frame's lists) and `isard-rhi` (the GPU's memory port the layers write through), `serde_json` in its tests. It is pure like the other domain crates (`scripts/lint/dependency-rule.ts`),
+so the same code runs in the page, in the native app and in the command line. It is imported by `isard-layers` and `isard-analysis` (the camera, its views, the tiles in view), by the renderer on wgpu (the camera, the navigation), by `isard-tools` (the CF dates of a file's times, the camera), by the map module `isard-bindings-map` (`bindings/map`, which exposes
 it to JavaScript) and by the native app (its sun, its camera and its keys). Nothing of the engine or the renderer is imported here: they ask the
 map for the time and the sun, the map never asks them for anything.
 

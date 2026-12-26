@@ -4,7 +4,7 @@
 //!
 //! A task's input is a square of the map (`StreetWindTask`: the basemap's style, the layers of buildings in its
 //! tiles, the square in Mercator, its grid of cells). Its function loads the style to find the vector tiles, downloads
-//! those over the square through the `Fetch` port, reads their buildings (`vector_tiles::mvt`), lays them on the
+//! those over the square through the `Fetch` port, reads their buildings (`mvt`), lays them on the
 //! square's cells and solves the flow round them for a wind towards the east and one towards the north
 //! (`isard_analysis::street_wind`), given back as words (`to_words`, read back by `flows_from_words`). The layer mixes
 //! the two by the wind far away (`set_wind`): a new wind needs no new solution.
@@ -12,8 +12,11 @@
 use super::layer::FlowLayer;
 use super::wind::FlowField;
 use crate::maplibre_style::load::{NoArchives, StyleInput, load_style};
-use crate::vector_tiles::mvt::{self, GeometryType};
+use crate::mvt::{self, GeometryType};
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 use isard_map::camera::Camera;
+use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::Gpu;
 use isard_system::{Fetch, HostedTasks, IntoBytes, Output, Priority, Request, Task, next_task_id};
 use serde::Deserialize;
@@ -589,20 +592,20 @@ impl isard_map::map::layer::Layer for StreetWindLayer {
         self.solving()
     }
 
-    fn list(
-        &self,
-    ) -> Option<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        Some((self.flow.trails.list(), &self.flow.trails))
+    /// Its list of the frame (`update`'s), its handles its own
+    fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
+        scene.layers.push(Listed {
+            list: self.flow.trails.list(),
+            resources: &self.flow.trails,
+            layering,
+        });
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
 
-    fn scene(&self) -> Option<&dyn std::any::Any> {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 }

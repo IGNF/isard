@@ -1,65 +1,17 @@
 //! The symbol layer on wgpu: its page API and the glyphs and icons it adds to the map's atlases (packed by the
 //! renderer, `isard_graphic_engine::renderer::glyph_atlas`); its labels placed by the engine's
 //! `isard_layers::labels::placing::Placement`. The layer itself, without a GPU, is the target's (`isard_layers::labels::layer`),
-//! drawn from its list by `render::draw` through the renderer's `encode`.
+//! drawn from its list by the renderer.
 
 use crate::engine::Engine;
-use crate::layer::{Frame, Layer};
-use isard_graphic_engine::renderer::draw::DrawList;
 use isard_layers::labels::features::{Labelling, label_features};
 use isard_layers::labels::glyphs;
-pub use isard_layers::labels::layer::SymbolLayer as SceneSymbols;
+use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::sprites::Sheet;
-use isard_map::map::layer::Layer as MapLayer;
-use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
-/// The target's symbol layer (which it derefs to), its fading asking for frames
-pub struct SymbolLayer {
-    scene: SceneSymbols,
-    redraw: Rc<dyn Fn()>,
-}
-
-impl std::ops::Deref for SymbolLayer {
-    type Target = SceneSymbols;
-
-    fn deref(&self) -> &SceneSymbols {
-        &self.scene
-    }
-}
-
-impl std::ops::DerefMut for SymbolLayer {
-    fn deref_mut(&mut self) -> &mut SceneSymbols {
-        &mut self.scene
-    }
-}
-
-isard_engine::delegate_state!(SymbolLayer, scene);
-
-impl Layer for SymbolLayer {
-    // Its labels fading: a frame asked for through the page
-    fn prepare(&mut self, frame: &Frame) -> bool {
-        if MapLayer::update(&mut self.scene, &frame.scene(), &frame.loading()) {
-            (self.redraw)();
-        }
-
-        false
-    }
-
-    fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::list(&self.scene)
-    }
-
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::list(&self.scene)
-    }
-
-    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::stages(&self.scene)
-    }
-}
-
+/// The symbol layers' calls from the page (`isard_layers::labels::layer::SymbolLayer`)
 #[wasm_bindgen]
 impl Engine {
     /// An empty symbol layer
@@ -69,10 +21,7 @@ impl Engine {
     /// Never in practice: its tables start empty
     #[wasm_bindgen(js_name = addSymbols)]
     pub fn add_symbols(&mut self) -> Result<u32, crate::host::Error> {
-        let layer = SymbolLayer {
-            scene: SceneSymbols::new(&self.shared.memory)?,
-            redraw: self.redraw.clone(),
-        };
+        let layer = SymbolLayer::new(&*self.shared.memory)?;
 
         Ok(self.add_layer(Box::new(layer)))
     }
@@ -99,7 +48,7 @@ impl Engine {
         let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<SymbolLayer>(id) {
-            layer.set_labels(&shared.memory, (anchors, boxes, styles), quads, paths)?;
+            layer.set_labels(&*shared.memory, (anchors, boxes, styles), quads, paths)?;
         }
 
         Ok(())
@@ -118,13 +67,13 @@ impl Engine {
         let read =
             |json: &str| Json::parse(json).map_err(|e| JsError::new(&format!("labels: JSON malformed at {}", e.at)));
         let (features, images) = (read(features)?, read(images)?);
-        let map = &mut self.map;
+        let map = &mut self.map_view.layered;
 
         Ok(FeatureLabels(label_features(
             &features,
             &images,
             &map.fonts,
-            &mut map.atlases.glyphs,
+            &mut map.map.atlases.glyphs,
         )))
     }
 
@@ -135,7 +84,7 @@ impl Engine {
         // A malformed file counts as an empty one: its characters stay blank, it is not asked for again
         let read = bytes.map_or_else(Vec::new, |bytes| glyphs::read(&bytes).unwrap_or_default());
 
-        self.map.fonts.add((font, start), read);
+        self.map_view.layered.fonts.add((font, start), read);
     }
 
     /// Layer-wide style of a symbol layer: size scale and opacity as zoom stops (four zooms then four values each),
@@ -165,7 +114,7 @@ impl Engine {
     /// writes it to the GPU's memory
     #[wasm_bindgen(js_name = addIcon)]
     pub fn add_icon(&mut self, width: u32, height: u32, rgba: &[u8]) -> Box<[u32]> {
-        let place = self.map.atlases.icons.add((width, height), rgba);
+        let place = self.map_view.layered.map.atlases.icons.add((width, height), rgba);
 
         place.map_or_else(Box::default, |(x, y)| Box::from([x, y]))
     }
@@ -192,7 +141,7 @@ impl Engine {
             Json::parse(index).map_err(|e| JsError::new(&format!("sprite {id}: JSON malformed at {}", e.at)))?;
         let sheet = Sheet { width, height, rgba };
 
-        self.map.sprites.add(prefix, id, &index, sheet);
+        self.map_view.layered.sprites.add(prefix, id, &index, sheet);
 
         Ok(())
     }
@@ -200,7 +149,7 @@ impl Engine {
     /// Forgets the sprites' images added under `prefix` (their basemap removed)
     #[wasm_bindgen(js_name = removeSprites)]
     pub fn remove_sprites(&mut self, prefix: &str) {
-        self.map.sprites.remove(prefix);
+        self.map_view.layered.sprites.remove(prefix);
     }
 
     /// Where a vector tile's patterns (`names`, the sprites' images added under `prefix`) are in the icon atlas, as
@@ -212,9 +161,10 @@ impl Engine {
         reason = "wasm-bindgen gives a list of strings by value"
     )]
     pub fn pattern_places(&mut self, prefix: &str, names: Vec<String>) -> Box<[f32]> {
-        self.map
+        self.map_view
+            .layered
             .sprites
-            .pattern_places(prefix, &names, &mut self.map.atlases.icons)
+            .pattern_places(prefix, &names, &mut self.map_view.layered.map.atlases.icons)
             .into_boxed_slice()
     }
 
@@ -224,10 +174,10 @@ impl Engine {
     #[wasm_bindgen(js_name = takeAtlases)]
     pub fn take_atlases(&mut self) -> LabelAtlases {
         LabelAtlases(
-            std::mem::take(&mut self.map.atlases),
-            std::mem::take(&mut self.map.fonts),
-            self.map.vector_tiles.take_tile_labels(),
-            std::mem::take(&mut self.map.sprites),
+            std::mem::take(&mut self.map_view.layered.map.atlases),
+            std::mem::take(&mut self.map_view.layered.fonts),
+            self.map_view.layered.vector_tiles.take_tile_labels(),
+            std::mem::take(&mut self.map_view.layered.sprites),
         )
     }
 
@@ -235,10 +185,10 @@ impl Engine {
     /// frame
     #[wasm_bindgen(js_name = adoptAtlases)]
     pub fn adopt_atlases(&mut self, atlases: LabelAtlases) {
-        self.map.atlases = atlases.0.for_new_device();
-        self.map.fonts = atlases.1;
-        self.map.vector_tiles.moved_labels = atlases.2;
-        self.map.sprites = atlases.3;
+        self.map_view.layered.map.atlases = atlases.0.for_new_device();
+        self.map_view.layered.fonts = atlases.1;
+        self.map_view.layered.vector_tiles.moved_labels = atlases.2;
+        self.map_view.layered.sprites = atlases.3;
     }
 }
 
@@ -250,7 +200,7 @@ impl Engine {
     /// The next frame writes them to the GPU's memory. Not exported to the page, whose labels come shaped from the
     /// engine's glyph ranges: the native picture test `symbols` fills the atlas this way, without a glyph file
     pub fn add_glyphs(&mut self, fonts: &[String], glyphs: &[u32], bitmaps: &[u8]) -> Vec<i32> {
-        self.map.atlases.add_glyphs(fonts, glyphs, bitmaps)
+        self.map_view.layered.map.atlases.add_glyphs(fonts, glyphs, bitmaps)
     }
 }
 

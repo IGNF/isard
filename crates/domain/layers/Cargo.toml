@@ -34,7 +34,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json.workspace = true
 # Potree 2.0's BROTLI nodes (`lidar::potree`), only in the decoding workers' Potree module and the native engine
 brotli-decompressor = { version = "6", optional = true }
-# The wind through a city's streets solved (`fields::street_wind`), only with the fields
+# The wind through a city's streets solved (`fields::street_wind`) and the analyses a map's layers share
+# (`layered_map`), only with them
 isard-analysis = { path = "../analysis", optional = true }
 # LAZ decompression (`lidar::laz`: COPC chunks, whole LAS and LAZ files), only in the decoding workers' point cloud
 # module and the native engine
@@ -61,8 +62,11 @@ draco = ["instanced", "isard-graphic-engine/draco"]
 # SOG splats as a 3D tile's content (`addSplats`, `graphic-engine::formats::sog`): the SOG module's and the native
 # engine's
 sog = ["tiles3d", "isard-graphic-engine/sog"]
-# A model's fields (`fields`): GRIB2 and classic NetCDF files read into grids
+# A model's fields (`fields`): GRIB2 and classic NetCDF files read into grids, the wind through a city's streets
 fields = ["dep:isard-analysis"]
+# A map with all its layers (`layered_map`), as the web engine and the native applications show it: the analyses its
+# layers share (the clipping volume, the sight lines, the viewshed), its point clouds loaded
+layered_map = ["dep:isard-analysis", "lidar"]
 # Point clouds (`lidar`): COPC, EPT, Potree and LAS read, their points placed and made into vertices, their colors
 lidar = []
 # The LAZ decoder (`lidar::laz`): the point cloud module's (`bindings/points`) and the native engine's
@@ -92,6 +96,14 @@ brotli-decompressor = "6"
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 # The military symbols' reference images (`tests/defense_symbols.rs`)
 png = "0.18"
+
+[[test]]
+name = "map_update_steps"
+required-features = ["native"]
+
+[[test]]
+name = "polygon_masks"
+required-features = ["native"]
 
 [[test]]
 name = "defense_symbols"

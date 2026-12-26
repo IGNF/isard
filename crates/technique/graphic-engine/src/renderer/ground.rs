@@ -109,6 +109,20 @@ pub trait GroundSource {
     fn mask(&self, _tile: Tile) -> Option<PageMask> {
         None
     }
+    /// What it draws on each of `tiles` (`sample`), added to `out` in their order. The ground asks a source once for
+    /// all the tiles of a draw: a source held as `dyn GroundSource` (a layer of the map) then costs one dynamic call
+    /// a draw, and none a tile
+    fn samples(&mut self, tiles: &[Tile], clock: Clock, out: &mut Vec<Sample>) {
+        out.extend(tiles.iter().map(|&tile| self.sample(tile, clock)));
+    }
+    /// Where the altitudes of each of `tiles` are in its pool (`heights`), added to `out` in their order
+    fn heights_of(&mut self, tiles: &[Tile], frame: u64, out: &mut Vec<[f32; 4]>) {
+        out.extend(tiles.iter().map(|&tile| self.heights(tile, frame)));
+    }
+    /// What cuts it in the page of each of `tiles` (`mask`), added to `out` in their order
+    fn masks(&self, tiles: &[Tile], out: &mut Vec<Option<PageMask>>) {
+        out.extend(tiles.iter().map(|&tile| self.mask(tile)));
+    }
 }
 
 /// A draw recorded this frame: its instances in the frame's, its uniforms, its pages (none: the backend's empty pool),
@@ -376,7 +390,7 @@ impl Ground {
 
     /// Records the relief's ground alone over `tiles` (those a raster layer would draw: the caller's selection), its
     /// depth written and its color left as it is (the mesh the ground layers draw again); the draw's index
-    pub fn draw_ground<S: GroundSource>(
+    pub fn draw_ground<S: GroundSource + ?Sized>(
         &mut self,
         view: &GroundView,
         tiles: &[Tile],
@@ -405,7 +419,7 @@ impl Ground {
 
     /// Records the relief round a viewshed's observers over `tiles` (what the frame's relief kept there, `keep_around`,
     /// leaves uncovered), for their cubes alone (`GroundDraw::around`)
-    pub fn draw_around<S: GroundSource>(
+    pub fn draw_around<S: GroundSource + ?Sized>(
         &mut self,
         view: &GroundView,
         tiles: &[Tile],
@@ -418,7 +432,7 @@ impl Ground {
     }
 
     /// Records the relief's ground over `tiles` (`draw_ground`, `draw_around`); the draw's index
-    fn draw_relief<S: GroundSource>(
+    fn draw_relief<S: GroundSource + ?Sized>(
         &mut self,
         view: &GroundView,
         tiles: &[Tile],
@@ -501,7 +515,7 @@ impl Ground {
     /// draped on: they read these pages (`pages`) as they would its own tiles, straight colors at its own opacity and
     /// saturation, which stay the drape's. The frame shows none of them (a draw of no tile). Only the pages of this
     /// frame's tiles are kept. The draw's index, None when the GPU makes no such pages
-    pub fn draw_cut<S: GroundSource>(&mut self, gpu: &dyn Gpu, source: &mut S, clock: Clock) -> Option<usize> {
+    pub fn draw_cut<S: GroundSource + ?Sized>(&mut self, gpu: &dyn Gpu, source: &mut S, clock: Clock) -> Option<usize> {
         let tiles = source.tiles().to_vec();
         let slots = tiles.len().next_power_of_two().max(MASK_SLOTS);
         let group = self.pages_of(gpu, source.pool().side(), slots, true)?;
@@ -509,23 +523,31 @@ impl Ground {
 
         pages.unbounded = true;
         pages.colors = Colors::Straight;
-        for tile in tiles {
-            // A draped tile shows at once, with no fade
-            let sample = Sample {
-                back: None,
-                fade: 1.0,
-                ..source.sample(tile, clock)
-            };
-            let Some(mask) = source.mask(tile) else {
+
+        let mut samples = Vec::with_capacity(tiles.len());
+        let mut masks = Vec::with_capacity(tiles.len());
+
+        source.samples(&tiles, clock, &mut samples);
+        source.masks(&tiles, &mut masks);
+
+        let (pool, look) = (source.pool(), source.look());
+
+        for ((tile, sample), mask) in tiles.into_iter().zip(samples).zip(masks) {
+            let Some(mask) = mask else {
                 continue;
             };
             let layer = PageLayer {
-                pool: source.pool(),
-                sample,
+                pool,
+                // A draped tile shows at once, with no fade
+                sample: Sample {
+                    back: None,
+                    fade: 1.0,
+                    ..sample
+                },
                 look: Look {
                     opacity: 1.0,
                     saturation: 1.0,
-                    ..source.look()
+                    ..look
                 },
                 mask: Some(mask),
             };
@@ -572,7 +594,7 @@ impl Ground {
         clippy::too_many_arguments,
         reason = "the ground's draw: what it reads, each its own"
     )]
-    pub fn draw<S: GroundSource>(
+    pub fn draw<S: GroundSource + ?Sized>(
         &mut self,
         gpu: &dyn Gpu,
         view: &GroundView,
@@ -603,7 +625,12 @@ impl Ground {
 
                 compose(&mut self.composed[group], (&mut tiles, flat), sources, over, clock)
             }
-            (None, Some(source)) => tiles.iter().map(|&tile| source.sample(tile, clock)).collect(),
+            (None, Some(source)) => {
+                let mut samples = Vec::with_capacity(tiles.len());
+
+                source.samples(&tiles, clock, &mut samples);
+                samples
+            }
             (None, None) => Vec::new(),
         };
 
@@ -667,7 +694,7 @@ impl Ground {
     /// (`OVERLAID_SIDE` at least when `overlaid`: layers draw into them) and `slots` slots when they do not fit (`own`:
     /// over the ground's own tiles, the slots following their count: kept while they hold them); None when the GPU
     /// makes none
-    fn composed_pages<S: GroundSource>(
+    fn composed_pages<S: GroundSource + ?Sized>(
         &mut self,
         gpu: &dyn Gpu,
         sources: &[&mut S],
@@ -708,15 +735,21 @@ impl Ground {
     /// The instances of a draw added to `data`, one per tile: its rect on the plane and in Mercator, the page it reads
     /// (`samples`, in the tiles' order; none past them), the terrain's heights around it; the tiles with an elevation
     /// tile over them
-    fn write_instances<S: GroundSource>(
+    fn write_instances<S: GroundSource + ?Sized>(
         &mut self,
         view: &GroundView,
         tiles: &[Tile],
         samples: &[Sample],
-        mut terrain: Option<&mut S>,
+        terrain: Option<&mut S>,
         clock: Clock,
     ) -> Vec<Tile> {
         let mut lifted = Vec::new();
+        // The terrain's heights around each tile, none without terrain
+        let mut heights = Vec::with_capacity(tiles.len());
+
+        if let Some(source) = terrain {
+            source.heights_of(tiles, clock.frame, &mut heights);
+        }
 
         for (k, &tile) in tiles.iter().enumerate() {
             let (min, max) = bounds(tile);
@@ -735,9 +768,7 @@ impl Ground {
                 .extend_from_slice(&[min.x as f32, min.y as f32, max.x as f32, max.y as f32]);
             samples.get(k).unwrap_or(&Sample::NONE).write(&mut self.data);
 
-            let heights = terrain
-                .as_mut()
-                .map_or([0.0, 0.0, 1.0, -1.0], |source| source.heights(tile, clock.frame));
+            let heights = heights.get(k).copied().unwrap_or([0.0, 0.0, 1.0, -1.0]);
 
             self.data.extend_from_slice(&heights);
 
@@ -755,16 +786,39 @@ impl Ground {
 /// again where they changed). On `flat` ground, a tile whose page waits for a later frame is replaced in `tiles` by
 /// its four children when each has a page (`ComposedPages::children`): the relief's tiles are kept, its heights read a
 /// tile
-fn compose<S: GroundSource>(
+fn compose<S: GroundSource + ?Sized>(
     pages: &mut ComposedPages,
     (tiles, flat): (&mut Vec<Tile>, bool),
     sources: &mut [&mut S],
     overlaid: Option<&Overlaid>,
     clock: Clock,
 ) -> Vec<Sample> {
-    let mut samples = Vec::with_capacity(sources.len());
     let asked = std::mem::take(tiles);
     let mut pages_shown = Vec::with_capacity(asked.len());
+    // Each source is asked once for all the tiles, not once a tile (`GroundSource::samples`): those replaced by their
+    // children below are sampled as the others
+    let samples: Vec<Vec<Sample>> = sources
+        .iter_mut()
+        .map(|source| {
+            let mut samples = Vec::with_capacity(asked.len());
+
+            source.samples(&asked, clock, &mut samples);
+            samples
+        })
+        .collect();
+    let masks: Vec<Vec<Option<PageMask>>> = sources
+        .iter()
+        .map(|source| {
+            let mut masks = Vec::with_capacity(asked.len());
+
+            source.masks(&asked, &mut masks);
+            masks
+        })
+        .collect();
+    let shown: Vec<(&Pool, Look, bool)> = sources
+        .iter()
+        .map(|source| (source.pool(), source.look(), source.masked()))
+        .collect();
 
     tiles.reserve(asked.len());
     for (k, &tile) in asked.iter().enumerate() {
@@ -781,24 +835,21 @@ fn compose<S: GroundSource>(
             continue;
         }
 
-        samples.clear();
-        samples.extend(sources.iter_mut().map(|source| source.sample(tile, clock)));
-
-        let layers: Vec<PageLayer<'_>> = sources
+        let layers: Vec<PageLayer<'_>> = shown
             .iter()
-            .zip(&samples)
-            .map(|(source, &sample)| {
-                let mask = source.mask(tile);
+            .zip(samples.iter().zip(&masks))
+            .map(|(&(pool, look, masked), (samples, masks))| {
+                let mask = masks[k];
 
                 PageLayer {
-                    pool: source.pool(),
+                    pool,
                     // A masked source is not drawn where its mask has no tile yet
-                    sample: if source.masked() && mask.is_none() {
+                    sample: if masked && mask.is_none() {
                         Sample::NONE
                     } else {
-                        sample
+                        samples[k]
                     },
-                    look: source.look(),
+                    look,
                     mask,
                 }
             })

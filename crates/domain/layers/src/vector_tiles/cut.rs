@@ -8,12 +8,13 @@
 //! over the relief) and the circles: the polygons of every sublayer one after the other, then the lines, then the
 //! points, each with its styled feature and the first of each sublayer.
 
-use super::mvt::{GeometryType, TileFeature, TileLayer, Value};
 use super::source::Deeper;
-use super::styles::{Source, StyledFeature, TileAt, value_of};
+use super::styles::{Source, StyledFeature, TileAt};
 use crate::city::{RoofMode, roof_number};
 use crate::maplibre_style::Drawn;
 use crate::maplibre_style::paint::Part;
+use crate::maplibre_style::value::Value as StyleValue;
+use crate::mvt::{GeometryType, TileFeature, TileLayer, Value};
 use glam::DVec2;
 use isard_geodesy::crs::web_mercator_metres_at;
 use isard_graphic_engine::scene::clip::{clip_line, clip_ring};
@@ -166,7 +167,7 @@ fn roof_of(feature: TileFeature, mode: RoofMode) -> (u8, f32) {
 
 /// A roof's height (metres) from its value, read as JavaScript's `Number()` reads it; not a number without
 fn roof_height(value: Option<Value>) -> f32 {
-    value.map_or(f64::NAN, |v| value_of(v).number()) as f32
+    value.map_or(f64::NAN, |v| StyleValue::from(v).number()) as f32
 }
 
 /// A feature's point lists in the units of the tile cut, in one buffer read again for each feature

@@ -1,10 +1,15 @@
-//! The map itself, besides its camera: its layers in their drawing order, its clock and its sun, what outlives the
-//! engine drawing it (a page's engine is made again after a GPU loss). This `Map` is the host's own state, generic over
-//! what the host holds of a layer; the legacy engine's `Map` is the engine's, tied to its GPU layers.
+//! The map itself, without a GPU: its camera, its layers in their drawing order, its relief, the ground of the frame,
+//! how its tiles load and what they may hold. A backend's engine holds one and draws it. The map is generic over what
+//! its host holds of a layer (`L`: a renderer's layers, `dyn Layer`) and over its relief (`R`: a raster layer of
+//! `isard-layers`, which the map cannot name, being under the layers).
 //!
 //! - `layer`: what the map asks of a layer, the one contract of a layer (`Layer`)
 //! - `host`: what a layer loading its own data asks of the application (`LayerHost`)
-//! - `update`: what the map tells its layers before a frame, the tiles it unloads past its memory budget after it
+//! - `update`: the map's turn before a frame (`Map::update`: the relief, the raster layers composed on the ground, the
+//!   other layers in their order, the steps to draw), what it tells its layers, the tiles it unloads past its budget
+//! - `masks`: the raster layers cut by a mask of data, given their mask's tiles
+//! - `pick`: the layers a picking pass draws and the feature its answer names
+//! - `model`: what an application keeps of its map across engines: the layers' order, the clock, the sun (`Model`)
 //! - `layers`: the layers in their drawing order, each with its id, the labels kept over the others (`Layers`)
 //! - `api`: the map's settings, its methods of time and its description's keys the SDKs are generated from
 
@@ -13,40 +18,174 @@ pub mod api;
 pub mod host;
 pub mod layer;
 pub mod layers;
+pub mod masks;
+pub mod model;
+pub mod pick;
 pub mod update;
 
-use crate::time::clock::Clock;
-use crate::time::sun::Sun;
-use isard_graphic_engine::streaming::quality::{MapQuality, Quality};
+use crate::camera::View;
+use crate::camera::tiles::ReliefTops;
+use crate::ground::tiles::GroundTiles;
+use crate::ground::{Ground as _, Relief, relief_ground};
+use crate::navigation::{Navigation, Probes};
+use isard_graphic_engine::renderer::glyph_atlas::Atlases;
+use isard_graphic_engine::renderer::ground::{Clock, Ground};
+use isard_graphic_engine::streaming::budgets::{LoadingProfile, MEMORY_BUDGET, Memory, tiles_budget};
+use layer::Layer;
 use layers::Layers;
+use update::FrameLoading;
 
-/// The map: its layers (`T`: what its host holds of each), its clock, the sun set
-pub struct Map<T> {
-    /// Its layers in their drawing order
-    pub layers: Layers<T>,
-    /// Its time, set by hand or running
-    pub clock: Clock,
-    /// The sun casting shadows (`setSun`); none without
-    pub sun: Option<Sun>,
-    /// What it draws less of on a device that cannot keep up (`setQuality`); `High` until its application says
-    pub quality: MapQuality,
+/// A map without a GPU: its camera, its layers and its relief, its frames counted, how its tiles load and what they
+/// may hold
+pub struct Map<L: ?Sized, R> {
+    /// The camera's state
+    pub nav: Navigation,
+    /// Its layers in their drawing order, the raster layers among the others (`Layer::ground_source`)
+    pub layers: Layers<Box<L>>,
+    /// The relief: its elevation source and vertical exaggeration; None on flat ground
+    pub terrain: Option<(R, f32)>,
+    /// The ground of the frame: the raster layers' groups drawn over the relief, the relief alone
+    /// (`isard_graphic_engine::renderer::ground`), drawn by the backend from its lists
+    pub ground: Ground,
+    /// The tiles of the ground drawn alone (no raster layer under the others), streamed by the view
+    pub ground_tiles: GroundTiles,
+    /// The frames drawn
+    pub frame: u64,
+    /// How its tiles load and show
+    pub loading: LoadingProfile,
+    /// When the frame's uploads to the GPU stop (ms, the host's clock): one budget for every layer of the frame
+    /// (`start_uploads`), each still uploading one tile past it so that none stops loading
+    pub uploads_until: f64,
+    /// The map's time (ms since 1970, the page's clock) the model layers stand at (`set_map_time`)
+    pub time: f64,
+    /// The GPU memory its tiles and pools may hold (bytes, `setMemoryBudget`)
+    pub memory_budget: usize,
+    /// What its layers' tiles held on the GPU after the last frame (bytes)
+    pub tiles_held: usize,
+    /// Tiles were still loading at the last frame
+    pub tiles_loading: bool,
+    /// The glyph and icon atlases its symbol layers and patterns read (`Atlases::add_glyphs`, `IconAtlas::add`)
+    pub atlases: Atlases,
 }
 
-impl<T> Map<T> {
-    /// A map without layers nor sun, its clock stopped at `time` (milliseconds since 1970)
-    #[must_use]
-    pub fn new(time: f64) -> Self {
+impl<L: ?Sized, R> Default for Map<L, R> {
+    /// Over Paris, no layer, flat, its ground recorded but not drawn (no grid: a backend gives its own), everything
+    /// loading at once, the default budgets
+    fn default() -> Self {
         Self {
+            nav: Navigation::default(),
             layers: Layers::default(),
-            clock: Clock::new(time),
-            sun: None,
-            quality: MapQuality::new(Some(Quality::High)),
+            terrain: None,
+            ground: Ground::default(),
+            ground_tiles: GroundTiles::default(),
+            frame: 0,
+            loading: LoadingProfile::IMMEDIATE,
+            uploads_until: 0.0,
+            time: 0.0,
+            memory_budget: MEMORY_BUDGET,
+            tiles_held: 0,
+            tiles_loading: false,
+            atlases: Atlases::default(),
+        }
+    }
+}
+
+impl<L: Layer + ?Sized, R: Relief> Map<L, R> {
+    /// What its layers loading their own tiles read besides the frame (`Layer::update`): its frame, the camera's
+    /// motion (`moving`), how its tiles load, its budgets; `flight` and `relief_tops` are its camera's
+    /// (`Navigation::preload_view`, `Navigation::relief_tops`), lent by the caller so that the map stays free to
+    /// change while its layers update
+    #[must_use]
+    pub fn frame_loading<'a>(
+        &self,
+        moving: bool,
+        flight: Option<(u64, &'a View)>,
+        relief_tops: &'a ReliefTops,
+    ) -> FrameLoading<'a> {
+        FrameLoading {
+            number: self.frame,
+            moving,
+            flight,
+            loading: self.loading,
+            memory: Memory {
+                held: self.tiles_held,
+                budget: self.tiles_budget(),
+            },
+            uploads_until: self.uploads_until,
+            relief_tops,
         }
     }
 
-    /// Whether its sun follows its clock: told again at each change of the time
-    #[must_use]
-    pub fn sun_follows_clock(&self) -> bool {
-        self.sun.is_some_and(|sun| sun.clock)
+    /// Opens the frame's time for its uploads to the GPU: `LoadingProfile::upload_budget_ms` from `now` (ms, the
+    /// host's clock), shared by every layer (`uploads_until`)
+    pub fn start_uploads(&mut self, now: f64) {
+        self.uploads_until = now + self.loading.upload_budget_ms;
     }
+
+    /// The GPU memory its layers' tiles may hold: its budget less what the raster pools take (theirs and the
+    /// relief's; `budgets::tiles_budget`). A raster layer holds its pool whole from its creation, so it counts for
+    /// nothing among the tiles (`Layer::held`)
+    #[must_use]
+    pub fn tiles_budget(&self) -> usize {
+        let pools: usize = self
+            .layers
+            .iter()
+            .filter_map(|(_, layer)| Some(layer.ground_source()?.pool_bytes()))
+            .chain(self.terrain.as_ref().map(|(source, _)| source.pool_bytes()))
+            .sum();
+
+        tiles_budget(self.memory_budget, pools)
+    }
+
+    /// Past their budget, unloads the tiles drawn least recently (`update::keep_to_budget`)
+    pub fn keep_to_budgets(&mut self) {
+        let budget = self.tiles_budget();
+
+        self.tiles_held = update::keep_to_budget(&mut self.layers, self.frame, budget);
+    }
+
+    /// The relief's altitude at a position (`map.elevationAt`; metres, exaggeration included), from the copy of its
+    /// tiles kept on the CPU (as coarse as the tiles loaded there); none without relief or where none is loaded
+    #[must_use]
+    pub fn elevation_at(&self, lon: f64, lat: f64) -> Option<f64> {
+        if !lon.is_finite() || !lat.is_finite() {
+            return None;
+        }
+
+        self.relief_at(isard_geodesy::crs::mercator(lon, lat))
+    }
+
+    /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
+    /// the CPU; None without relief or before its tiles
+    #[must_use]
+    pub fn relief_at(&self, m: glam::DVec2) -> Option<f64> {
+        relief_ground(&self.terrain).relief_at(m)
+    }
+
+    /// The ground's clock of a frame at `now` (ms): its number, the tiles' fade
+    #[must_use]
+    pub fn clock(&self, now: f64) -> Clock {
+        Clock {
+            frame: self.frame,
+            now,
+            fade_ms: self.loading.fade_ms,
+        }
+    }
+}
+
+/// The camera before a frame (`Navigation::follow`), for the page and the native app alike: the application's pitch
+/// and zoom given back, the relief's tops made again as finer relief comes in (`KeptAltitudes::tops`, times its
+/// exaggeration), the center down to the relief, the eye kept clear of it and of what the `probes` measure
+pub fn follow_camera<R: Relief>(nav: &mut Navigation, terrain: &Option<(R, f32)>, probes: &mut dyn Probes) {
+    let tops = || {
+        terrain
+            .as_ref()
+            .and_then(|(source, exaggeration)| Some(source.kept_altitudes()?.tops(*exaggeration)))
+            .unwrap_or_default()
+    };
+    let relief = terrain
+        .as_ref()
+        .map(|(source, _)| (source.generation(), &tops as &dyn Fn() -> _));
+
+    nav.follow(&relief_ground(terrain), probes, relief);
 }

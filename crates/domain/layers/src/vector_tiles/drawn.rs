@@ -28,6 +28,8 @@ use isard_data::style::layer::{Kind, LayerAtZoom, LayerRule};
 use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid, OverlaidPages, PageScale, tile_zoom};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources};
 use isard_graphic_engine::renderer::feature_tables::{FeatureTables, FeatureUniforms, Layout};
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::material::PIECE_BYTES;
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, DrapeStyle};
 use isard_graphic_engine::renderer::pages::bounds;
@@ -38,6 +40,7 @@ use isard_graphic_engine::scene::world_shift;
 use isard_graphic_engine::streaming::Streaming;
 use isard_map::camera::tiles::key_tile;
 use isard_map::camera::visible;
+use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::{Gpu, Group, Object};
 use std::ops::Range;
 use tile::Tile;
@@ -392,8 +395,7 @@ impl VectorLayer {
     /// As a mask of raster layers (its polygons cut them): the areas (min, max; Mercator) of the tiles it wants that are
     /// still to come, none of its tiles drawn in their place. A raster layer it cuts waits there, rather than show
     /// whole outside a mask not known yet
-    #[must_use]
-    pub fn to_come(&self) -> Vec<(DVec2, DVec2)> {
+    fn to_come(&self) -> Vec<(DVec2, DVec2)> {
         let streaming = &self.streaming;
 
         streaming
@@ -600,9 +602,8 @@ impl VectorLayer {
 
     /// Its lists off the frame, before its own: its fills and lines into the ground's pages, each into
     /// its page (`Resources::offscreen`)
-    #[must_use]
-    pub fn stages(&self) -> Vec<&DrawList> {
-        self.pages.lists().collect()
+    pub fn stages(&self) -> impl Iterator<Item = &DrawList> {
+        self.pages.lists()
     }
 
     /// Writes the sublayers' slots for this frame. The frame's own, when they changed since they were written: its
@@ -839,7 +840,7 @@ impl VectorLayer {
         &self,
         key: u32,
         index: u32,
-    ) -> Result<Option<(usize, crate::vector_tiles::pick::PickedFeature)>, crate::vector_tiles::mvt::Error> {
+    ) -> Result<Option<(usize, crate::vector_tiles::pick::PickedFeature)>, crate::mvt::Error> {
         let Some(tile) = self.streaming.content(key) else {
             return Ok(None);
         };
@@ -868,25 +869,18 @@ impl isard_map::map::layer::Layer for VectorLayer {
         false
     }
 
-    fn list(
-        &self,
-    ) -> Option<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        Some((&self.list, self))
-    }
-
-    fn stages(
-        &self,
-    ) -> Vec<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        Self::stages(self)
-            .into_iter()
-            .map(|list| (list, self as &dyn isard_graphic_engine::renderer::draw::Resources))
-            .collect()
+    /// Its lists off the frame, each into its target, then its list of the frame
+    fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
+        scene.layers.extend(Self::stages(self).map(|list| Listed {
+            list,
+            resources: self,
+            layering,
+        }));
+        scene.layers.push(Listed {
+            list: &self.list,
+            resources: self,
+            layering,
+        });
     }
 
     fn held(&self) -> usize {
@@ -928,6 +922,14 @@ impl isard_map::map::layer::Layer for VectorLayer {
         Self::take_pages(self, pages);
     }
 
+    fn cuts_with_polygons(&self) -> bool {
+        true
+    }
+
+    fn polygons_to_come(&self) -> Option<Vec<(DVec2, DVec2)>> {
+        (!self.rules.is_empty() && self.sourced).then(|| self.to_come())
+    }
+
     fn pick_ground(&self, m: glam::DVec2, zoom: f64) -> Option<(Option<u32>, u32)> {
         Self::pick_fill(self, m, zoom).map(|(key, index)| (Some(key), index))
     }
@@ -936,11 +938,11 @@ impl isard_map::map::layer::Layer for VectorLayer {
         Some(self.pick_nodes.clone())
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
 
-    fn scene(&self) -> Option<&dyn std::any::Any> {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 
@@ -1026,6 +1028,8 @@ impl Resources for VectorLayer {
             | Material::HeatBlur
             | Material::HeatLay
             | Material::DepthCopy
+            | Material::Eye { .. }
+            | Material::EyeRays { .. }
             | Material::ViewshedCompare
             | Material::ViewshedTint
             | Material::ViewshedVolume

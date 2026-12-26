@@ -6,7 +6,7 @@ use super::{
     Placed, beside_line, hash, in_tile, is, layer_named, line_anchors, lon_lat, text_of, thinned, tile_metres,
 };
 use crate::city::in_rings;
-use crate::vector_tiles::mvt::{GeometryType, TileFeature, TileLayer};
+use crate::mvt::{GeometryType, TileFeature, TileLayer};
 use isard_map::camera::tiles::TileId;
 use std::collections::HashMap;
 use std::f64::consts::PI;

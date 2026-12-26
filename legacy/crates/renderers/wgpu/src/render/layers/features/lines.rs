@@ -1,56 +1,15 @@
 //! The line layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is the target's
-//! (`isard_layers::feature_layers::lines`), drawn from its lists by `render::draw` through the renderer's `encode`,
+//! (`isard_layers::feature_layers::lines`), drawn from its lists by the renderer,
 //! those into the ground's pages over the relief among them (`isard_graphic_engine::renderer::draping`).
 
 use crate::engine::Engine;
-use crate::layer::{Frame, Layer};
-use isard_graphic_engine::renderer::draw::DrawList;
-pub use isard_layers::feature_layers::lines::LineLayer as SceneLines;
-use isard_map::map::layer::Layer as MapLayer;
+use isard_layers::feature_layers::lines::LineLayer;
 use wasm_bindgen::prelude::*;
 
 /// Geometry of a line layer: polylines in Mercator, each with its feature
 pub use isard_graphic_engine::scene::polylines::Polylines;
 
 /// The target's line layer (which it derefs to)
-pub struct LineLayer {
-    scene: SceneLines,
-}
-
-impl std::ops::Deref for LineLayer {
-    type Target = SceneLines;
-
-    fn deref(&self) -> &SceneLines {
-        &self.scene
-    }
-}
-
-impl std::ops::DerefMut for LineLayer {
-    fn deref_mut(&mut self) -> &mut SceneLines {
-        &mut self.scene
-    }
-}
-
-isard_engine::delegate_state!(LineLayer, scene);
-
-impl Layer for LineLayer {
-    fn prepare(&mut self, frame: &Frame) -> bool {
-        MapLayer::update(&mut self.scene, &frame.scene(), &frame.loading())
-    }
-
-    fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::list(&self.scene)
-    }
-
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::list(&self.scene)
-    }
-
-    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::stages(&self.scene)
-    }
-}
-
 #[wasm_bindgen]
 impl Engine {
     /// Line layer of `feature_count` features: polylines given by their points (Mercator [0, 1], interleaved), the
@@ -72,15 +31,13 @@ impl Engine {
     ) -> Result<u32, crate::host::Error> {
         let geometry = Polylines { points, start, feature };
         let heights = heights.unwrap_or_default();
-        let scene = SceneLines::new(
-            &self.shared.memory,
+        let scene = LineLayer::new(
+            &*self.shared.memory,
             &geometry,
             (&heights, sea.unwrap_or(false)),
             feature_count,
         )?;
-        let layer = LineLayer { scene };
-
-        Ok(self.add_layer(Box::new(layer)))
+        Ok(self.add_layer(Box::new(scene)))
     }
 
     /// New lines for a line layer (same arguments as `addLines`, the same features)
@@ -104,7 +61,7 @@ impl Engine {
         if let Some(layer) = self.layer_mut::<LineLayer>(id) {
             layer.sea = sea.unwrap_or(false);
             layer.set_geometry(
-                &shared.memory,
+                &*shared.memory,
                 &Polylines { points, start, feature },
                 &heights.unwrap_or_default(),
             )?;

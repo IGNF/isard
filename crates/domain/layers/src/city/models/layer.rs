@@ -15,11 +15,14 @@ use glam::{DMat4, DVec2};
 use isard_graphic_engine::formats::gltf::animation::Rig;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Mesh as DrawMesh, Pass, Resources};
 use isard_graphic_engine::renderer::frame::Relief;
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::models::{DrawnModel, InstanceRuns, ModelLook};
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use isard_map::camera::View;
 use isard_map::ground::kept::KeptAltitudes;
+use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::Gpu;
 use std::collections::{HashMap, HashSet};
 
@@ -320,24 +323,24 @@ impl isard_map::map::layer::Layer for HeldModels {
         self.playing()
     }
 
-    fn list(
-        &self,
-    ) -> Option<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        Some((Self::list(self), self))
+    /// Its list of the frame (`update`'s), its handles its own
+    fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
+        scene.layers.push(Listed {
+            list: Self::list(self),
+            resources: self,
+            layering,
+        });
     }
 
     fn solid(&self) -> bool {
         true
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
 
-    fn scene(&self) -> Option<&dyn std::any::Any> {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 

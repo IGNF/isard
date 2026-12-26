@@ -19,17 +19,16 @@
 //!   of a tile of another grid (`reprojection`, `grid`, `file_grid`, `source_images`), one attempt at a tile through
 //!   the host (`attempt`, `host`), a server's answers for no data (`blank`), what a layer's mask leaves of a tile
 //!   (`mask`)
-//! - `crate::relief`: the altitudes made ready for the pool, their copy kept on the CPU
+//! - `crate::relief::downloads`: the altitudes of the relief, a raster layer of altitudes (`AltitudeSource`)
 
-use super::attempt::{self, Pixels, Relief};
+use super::attempt::{self, AltitudeSource, ImagesOnly, Pixels};
 use super::blank::Blank;
 use super::file_grid::FileGrid;
 use super::grid::Grid;
-use super::host::{ANSWER_TIMEOUT_MS, Aborts, BODY_TIMEOUT_MS, DecodedImage, Fetch, RasterHost, give_up_after};
+use super::host::{ANSWER_TIMEOUT_MS, Aborts, BODY_TIMEOUT_MS, DecodedImage, FetchFailure, RasterHost, give_up_after};
 use super::mask::{Cover, DataMask, Mask};
 use super::tiles::{Kind, RasterTiles};
 use super::{download, template};
-use crate::relief::altitudes as relief;
 use isard_graphic_engine::renderer::draping::{MaskPages, PageMask};
 use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::ground::{Clock, GroundSource, Look};
@@ -60,8 +59,9 @@ const RETRY_PAUSES_MS: [f64; download::ATTEMPTS as usize] = [
     0.0,
 ];
 
-/// What a raster source loads and how it is shown, from the page (`addRaster`, `addRelief`…)
-pub struct RasterOptions<H: RasterHost> {
+/// What a raster source loads and how it is shown, from the page (`addRaster`, `addRelief`…); `A`: where its tiles'
+/// altitudes come from, for one of altitudes (the relief)
+pub struct RasterOptions<H: RasterHost, A: AltitudeSource<H> = ImagesOnly> {
     /// Template: `{z}`, `{x}`, `{y}` (WMTS, XYZ) or `{bbox}` (WMS `GetMap` in EPSG:3857, `ArcGIS` `exportImage`: west,
     /// south, east, north in Mercator metres of the body)
     pub url: String,
@@ -72,11 +72,9 @@ pub struct RasterOptions<H: RasterHost> {
     /// Composited on the ground; false: its tiles load as the ground's would, for the 3D layers it is draped on only
     pub ground: bool,
     /// Altitudes rather than images: the relief, its tiles read by its source (`url` then only names it)
-    pub relief: Option<Relief<H>>,
-    /// The body the tiles cover: its size for `{bbox}`, its relief for the no-data of the altitudes
+    pub relief: Option<A>,
+    /// The body the tiles cover: its size for `{bbox}`
     pub body: isard_geodesy::body::Body,
-    /// Altitudes raised by the French geoid height, to heights above the ellipsoid (those of 3D Tiles)
-    pub geoid: bool,
     /// Side of the textures of the tiles, pixels (256; more for tiles drawn by the page, sharper)
     pub size: i32,
     /// Draws the tiles instead of fetching `url` (`host::DrawsTiles`): the page's `(z, x, y, signal) =>
@@ -95,7 +93,7 @@ pub struct RasterOptions<H: RasterHost> {
     pub blank: Rc<[(u32, u64)]>,
 }
 
-impl<H: RasterHost> RasterOptions<H> {
+impl<H: RasterHost, A: AltitudeSource<H>> RasterOptions<H, A> {
     /// Slots of the pool of this source
     pub(crate) fn slots(&self) -> usize {
         if self.size <= TILE {
@@ -107,7 +105,7 @@ impl<H: RasterHost> RasterOptions<H> {
 }
 
 /// The answers arrived: each its node, its request's number, its tile
-type Inbox<H> = Rc<RefCell<Vec<(u32, u64, TileId, Result<Pixels<H>, Fetch>)>>>;
+type Inbox<H> = Rc<RefCell<Vec<(u32, u64, TileId, Result<Pixels<H>, FetchFailure>)>>>;
 
 /// Counters of a raster layer, for diagnostics
 #[derive(Default, Clone, Copy)]
@@ -132,10 +130,10 @@ pub struct RasterStats {
 pub const UNCLIPPED: [f32; 2] = isard_graphic_engine::renderer::draping::NO_COLUMNS;
 
 /// A raster source: its tiles streamed into a texture-array pool (`RasterTiles`), their requests and uploads; drawn
-/// by the ground, or read as the relief
-pub struct RasterLayer<H: RasterHost, C = ()> {
+/// by the ground, or read as the relief (`crate::relief::layer::ReliefLayer`, its `A` the relief's source)
+pub struct RasterLayer<H: RasterHost, A: AltitudeSource<H> = ImagesOnly> {
     /// What it loads (zoom range clamped by `new`)
-    pub options: RasterOptions<H>,
+    pub options: RasterOptions<H, A>,
     /// Its tiles: its tree and pool, the relief's altitudes on the CPU, its look (`super::tiles`)
     tiles: RasterTiles,
     /// Requests in flight, by node: each its number (an answer to a request cancelled since, the node asked again,
@@ -161,15 +159,16 @@ pub struct RasterLayer<H: RasterHost, C = ()> {
     /// the frame began (`set_mask_pages`)
     data_mask: Option<DataMask>,
     mask_pages: Option<MaskPages>,
-    /// What the backend draws with it besides its tiles (wgpu: its polar caps, `isard-wgpu`'s `raster::caps`)
-    pub caps: Option<C>,
+    /// Its polar caps (`super::caps::Caps`), drawn besides its tiles; None for a layer that reaches no pole or whose
+    /// engine draws none
+    pub caps: Option<super::caps::Caps<H>>,
     /// Its server's blank tiles, the page's and those known of its URL (`Blank::of`)
     blank: Rc<Blank>,
     /// What reads its images' edges off the page's main thread (`set_decoders`), for a source padded with white
     decoders: Rc<H::Decoders>,
 }
 
-impl<H: RasterHost, C> RasterLayer<H, C> {
+impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
     /// The GPU memory of its pool (bytes), held from its creation
     #[must_use]
     pub fn pool_bytes(&self) -> usize {
@@ -181,7 +180,7 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
 
     /// Makes the pool (an empty texture array of `slots` tiles) and its tree, shown as `look` says; nothing is
     /// requested before the first frame. `redraw` asks its host for a frame whenever it has something new to show
-    pub fn new(memory: &dyn Gpu, mut options: RasterOptions<H>, look: Look, redraw: Rc<dyn Fn()>) -> Self {
+    pub fn new(memory: &dyn Gpu, mut options: RasterOptions<H, A>, look: Look, redraw: Rc<dyn Fn()>) -> Self {
         options.max_z = options.max_z.min(MAX_Z);
         options.min_z = options.min_z.min(options.max_z);
 
@@ -294,9 +293,9 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
             self.requests.remove(&node);
             match pixels {
                 Ok(pixels) => self.queue.push_back((node, tile, pixels)),
-                Err(Fetch::Missing) => self.tiles.missing(node),
-                Err(Fetch::Transient) => self.tiles.failed(node, now),
-                Err(Fetch::Throttled) => self.tiles.throttled(node, now),
+                Err(FetchFailure::Missing) => self.tiles.missing(node),
+                Err(FetchFailure::Transient) => self.tiles.failed(node, now),
+                Err(FetchFailure::Throttled) => self.tiles.throttled(node, now),
             }
         }
     }
@@ -339,7 +338,9 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
     fn upload(&mut self, memory: &dyn Gpu, (node, tile): (u32, TileId), pixels: &mut Pixels<H>, now: f64) {
         if let Pixels::Heights(heights) = pixels {
             // Where the relief's coverage stops, its coarser tile goes on
-            relief::fill_no_data(heights, tile, self.tiles.ancestor_heights(tile));
+            if let Some(relief) = &self.options.relief {
+                relief.fill(heights, tile, self.tiles.ancestor_heights(tile));
+            }
             self.tiles.install_heights(memory, node, heights, now);
 
             return;
@@ -413,8 +414,7 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
 
         let number = self.requests_made;
         let url = template::tile_url(&self.options.url, (tile.z, tile.x, tile.y), &self.options.body);
-        let elevation = self.options.relief.clone();
-        let (geoid, no_data) = (self.options.geoid, relief::no_data(&self.options.body));
+        let relief = self.options.relief.clone();
         let size = self.options.size as u32;
         let loader = self.options.loader.clone();
         // A tile of another grid: planned now, its source tiles fetched with it
@@ -435,10 +435,10 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
         give_up_after::<H>(BODY_TIMEOUT_MS, &abort, (None, &done, &timed_out));
         H::spawn(async move {
             // Transient errors (network, server) are retried; "no tile here" and "fewer requests" are final
-            let mut pixels = Err(Fetch::Transient);
+            let mut pixels = Err(FetchFailure::Transient);
 
             for (attempt, pause) in RETRY_PAUSES_MS.iter().enumerate() {
-                let fetched = attempt::attempt(&attempt::Attempt::<H> {
+                let fetched = attempt::attempt(&attempt::Attempt::<H, A> {
                     tile,
                     url: &url,
                     loader: loader.as_ref(),
@@ -448,7 +448,7 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
                         Some(Some((plan, grid))) => attempt::GridTile::Planned(plan, &grid.sources),
                         Some(None) => attempt::GridTile::Outside,
                     },
-                    relief: elevation.as_ref().map(|relief| (relief, geoid, no_data)),
+                    relief: relief.as_ref(),
                     image: (size, &blank),
                     decoders: &decoders,
                     abort: &abort,
@@ -459,7 +459,7 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
                 .await;
 
                 match fetched {
-                    Err(Fetch::Transient) if attempt + 1 < RETRY_PAUSES_MS.len() && !abort.aborted() => {
+                    Err(FetchFailure::Transient) if attempt + 1 < RETRY_PAUSES_MS.len() && !abort.aborted() => {
                         H::sleep(*pause).await;
                     }
                     answer => {
@@ -477,7 +477,9 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
                 if let Ok(pixels) = &pixels {
                     pixels.close();
                 }
-                inbox.borrow_mut().push((node, number, tile, Err(Fetch::Transient)));
+                inbox
+                    .borrow_mut()
+                    .push((node, number, tile, Err(FetchFailure::Transient)));
                 redraw();
             } else if !abort.aborted() {
                 inbox.borrow_mut().push((node, number, tile, pixels));
@@ -558,7 +560,8 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
     }
 
     /// The slots the mask changed since the last frame, cleared or cut after their copies: the scene's lists of the
-    /// frame (`isard_graphic_engine::renderer::pages::slots`), drawn into the pool before anything reads it (`Engine::encode_masks`)
+    /// frame (`isard_graphic_engine::renderer::pages::slots`), drawn into the pool before anything
+    /// reads it (`crate::layered_map::frame_scene::page_nodes`)
     pub fn prepare_mask(&mut self, gpu: &dyn isard_rhi::memory::Gpu) {
         let side = self.options.size as u32;
 
@@ -632,7 +635,7 @@ impl<H: RasterHost, C> RasterLayer<H, C> {
 /// A raster as a layer of the map, told apart from the others by what it is (`scene`: the ground composes the raster
 /// layers, the map draws the others one by one). Its tiles count for nothing in the map's budget of tiles (`held`): its pool is
 /// made whole once, and taken off that budget apart (`pool_bytes`)
-impl<H: RasterHost, C: 'static> Layer for RasterLayer<H, C> {
+impl<H: RasterHost, A: AltitudeSource<H>> Layer for RasterLayer<H, A> {
     /// Loads what the view needs and chooses the tiles the ground draws: the tree brought to the view, its requests
     /// made and cancelled, the tiles arrived copied into the pool within the frame's upload time. True while tiles are
     /// loading or waiting for their upload
@@ -664,20 +667,31 @@ impl<H: RasterHost, C: 'static> Layer for RasterLayer<H, C> {
         self.tiles.look.clip = columns;
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+    fn ground_source(&self) -> Option<&dyn isard_map::ground::Raster> {
         Some(self)
     }
 
-    fn scene(&self) -> Option<&dyn std::any::Any> {
+    fn ground_source_mut(&mut self) -> Option<&mut dyn isard_map::ground::Raster> {
+        Some(self)
+    }
+
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 
     fn frame_drawn(&mut self) {
         self.release();
+        if let Some(caps) = &mut self.caps {
+            caps.release();
+        }
     }
 }
 
-impl<H: RasterHost, C> Drop for RasterLayer<H, C> {
+impl<H: RasterHost, A: AltitudeSource<H>> Drop for RasterLayer<H, A> {
     /// Stops the downloads and frees the decoded images waiting outside the wasm heap
     fn drop(&mut self) {
         self.release();
@@ -685,7 +699,7 @@ impl<H: RasterHost, C> Drop for RasterLayer<H, C> {
     }
 }
 
-impl<H: RasterHost, C> GroundSource for RasterLayer<H, C> {
+impl<H: RasterHost, A: AltitudeSource<H>> GroundSource for RasterLayer<H, A> {
     fn pool(&self) -> &isard_graphic_engine::renderer::pages::Pool {
         GroundSource::pool(&self.tiles)
     }
@@ -719,15 +733,83 @@ impl<H: RasterHost, C> GroundSource for RasterLayer<H, C> {
     }
 }
 
+/// What the map's loop reads of a raster layer (`isard_map::map::update`)
+impl<H: RasterHost, A: AltitudeSource<H>> isard_map::ground::Raster for RasterLayer<H, A> {
+    fn on_ground(&self) -> bool {
+        self.options.ground
+    }
+
+    fn pages(&self) -> isard_graphic_engine::renderer::pages::SourcePages<'_> {
+        self.tiles.pages()
+    }
+
+    fn pool_bytes(&self) -> usize {
+        Self::pool_bytes(self)
+    }
+
+    fn set_around(&mut self, tiles: Vec<TileId>) {
+        Self::set_around(self, tiles);
+    }
+
+    fn data_mask(&self) -> Option<(u32, isard_graphic_engine::renderer::draping::Cut)> {
+        self.data_mask.map(|mask| (mask.by, mask.cut))
+    }
+
+    fn mask_changed(&self, pool: &Pool) -> bool {
+        Self::mask_changed(self, pool)
+    }
+
+    fn set_mask_pages(&mut self, pages: Option<MaskPages>) {
+        self.mask_pages = pages;
+    }
+
+    fn finish(&self) {
+        Self::finish(self);
+    }
+}
+
+/// The map's relief is a raster layer whose tiles are altitudes
+impl<H: RasterHost, A: AltitudeSource<H>> isard_map::ground::Relief for RasterLayer<H, A> {
+    fn kept_altitudes(&self) -> Option<&isard_map::ground::kept::KeptAltitudes> {
+        self.tiles.kept_altitudes()
+    }
+
+    fn generation(&self) -> u64 {
+        self.tiles.generation()
+    }
+}
+
+/// The raster layer `layer` is, when it is one, by its type (`RasterLayer` gives itself as `Layer::as_any`): what an
+/// engine sets of it (its options, its caps). The map's loop finds it by `Layer::ground_source`
+#[must_use]
+pub fn as_raster<L: Layer + ?Sized, H: RasterHost>(layer: &L) -> Option<&RasterLayer<H>> {
+    layer.as_any()?.downcast_ref()
+}
+
+/// The raster layer `layer` is, when it is one, to change
+pub fn as_raster_mut<L: Layer + ?Sized, H: RasterHost>(layer: &mut L) -> Option<&mut RasterLayer<H>> {
+    layer.as_any_mut()?.downcast_mut()
+}
+
+/// The raster layer of this id among `layers`, to change
+pub fn raster_mut<L: Layer + ?Sized, H: RasterHost>(
+    layers: &mut isard_map::map::layers::Layers<Box<L>>,
+    id: u32,
+) -> Option<&mut RasterLayer<H>> {
+    let (_, layer) = layers.iter_mut().find(|(i, _)| *i == id)?;
+
+    as_raster_mut(&mut **layer)
+}
+
 #[cfg(all(test, feature = "native"))]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use isard_map::camera::Camera;
     use isard_map::camera::tiles::ReliefTops;
     use isard_rhi::memory::Numbers;
 
     /// A raster layer on the ground, none of its tiles loaded
-    fn source() -> RasterLayer<crate::xyz::native::Native, ()> {
+    pub(in crate::xyz) fn source() -> RasterLayer<crate::xyz::native::Native> {
         let options = RasterOptions {
             url: "https://tiles.test/{z}/{x}/{y}.png".into(),
             min_z: 0,
@@ -735,7 +817,6 @@ mod tests {
             ground: true,
             relief: None,
             body: isard_geodesy::body::Body::EARTH,
-            geoid: false,
             size: 256,
             loader: None,
             grid: None,
@@ -748,7 +829,7 @@ mod tests {
             clip: UNCLIPPED,
         };
 
-        RasterLayer::<crate::xyz::native::Native, ()>::new(&Numbers::default(), options, look, Rc::new(|| {}))
+        RasterLayer::<crate::xyz::native::Native>::new(&Numbers::default(), options, look, Rc::new(|| {}))
     }
 
     #[test]
@@ -782,13 +863,13 @@ mod tests {
         source
             .inbox
             .borrow_mut()
-            .push((load.node, 1, tile, Err(Fetch::Transient)));
+            .push((load.node, 1, tile, Err(FetchFailure::Transient)));
         source.take_arrivals(10.0);
         assert!(source.tiles.awaits(load.node));
         source
             .inbox
             .borrow_mut()
-            .push((load.node, 2, tile, Err(Fetch::Transient)));
+            .push((load.node, 2, tile, Err(FetchFailure::Transient)));
         source.take_arrivals(20.0);
         assert!(!source.tiles.awaits(load.node));
     }

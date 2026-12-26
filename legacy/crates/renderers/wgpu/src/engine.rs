@@ -16,13 +16,9 @@ mod visibility;
 #[cfg(target_arch = "wasm32")]
 mod xr;
 
-pub use frame::FramePass;
 pub use picking::pick::PickAnswer;
-pub use timing::PassTimes;
 
-use crate::layer::Layer;
 use crate::render::Shared;
-use crate::render::layers::raster::SourceCaps;
 use crate::render::layers::raster::{RasterLayer, RasterPass};
 use crate::render::shared::grid::Grid;
 use crate::render::shared::view::ViewBinding;
@@ -32,11 +28,11 @@ use isard_layers::relief::encodings::Encoding;
 use isard_layers::xyz::layer::RasterOptions;
 use isard_layers::xyz::mask::DataMask;
 use isard_layers::xyz::mask::Mask;
-use isard_map::camera::View;
+use isard_map::map::layer::Layer;
 use isard_map::map::layers::Rank;
 use isard_rhi::wgpu::device::Device;
-use std::any::Any;
-use std::cell::{OnceCell, RefCell};
+use isard_rhi::wgpu::frame::Wgpu;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
@@ -68,30 +64,16 @@ export interface RasterLayerStats {
 }
 "#;
 
-/// A swipe: `layers` shown left of `x` (CSS pixels from the left of the canvas), or right of it; `others` on the
-/// other side only
-struct Swipe {
-    x: f64,
-    right: bool,
-    layers: Vec<u32>,
-    others: Vec<u32>,
-}
-
-/// The raster layer `layer` is, when it is one (`isard_engine::map::as_raster`)
+/// The raster layer `layer` is, when it is one (`isard_layers::xyz::layer::as_raster`)
 pub(crate) fn as_raster(layer: &dyn Layer) -> Option<&RasterLayer> {
-    isard_engine::map::as_raster(layer)
+    isard_layers::xyz::layer::as_raster(layer)
 }
 
-/// The raster layer `layer` is, when it is one, to change
-pub(crate) fn as_raster_mut(layer: &mut dyn Layer) -> Option<&mut RasterLayer> {
-    isard_engine::map::as_raster_mut(layer)
-}
-
-/// The engine's ground (`isard_engine::map::relief_ground`), borrowing only the field it reads: the camera's state
+/// The engine's ground (`isard_map::ground::relief_ground`), borrowing only the field it reads: the camera's state
 /// (`nav`) stays free to move by it
 macro_rules! ground {
     ($engine:expr) => {
-        isard_engine::map::relief_ground(&$engine.map.terrain)
+        isard_map::ground::relief_ground(&$engine.map_view.layered.map.terrain)
     };
 }
 pub(in crate::engine) use ground;
@@ -100,9 +82,16 @@ pub(in crate::engine) use ground;
 /// side calls it after `redraw` asks for a frame)
 #[wasm_bindgen]
 pub struct Engine {
-    /// The map without a GPU (`isard_engine::map::Map`): its camera, its layers, its relief, its budgets
-    pub(crate) map: isard_engine::map::Map<dyn Layer, crate::host::Platform, crate::render::layers::raster::caps::Caps>,
-    pub(crate) gpu: Device,
+    /// The map as the renderer shows it (`isard_layers::layered_map::view::MapView`): the map and what its layers
+    /// share, the renderer, the backdrop, the frame graph's targets, the copy of the camera's depth, the labels'
+    /// placement, the probes
+    pub(crate) map_view: isard_layers::layered_map::view::MapView<Wgpu, crate::host::Platform>,
+    /// What the engine keeps of each model layer's file, by the layer's id (`render::layers::models::ModelSource`)
+    pub(crate) model_sources: Vec<(u32, crate::render::layers::models::ModelSource)>,
+    /// wgpu as the renderer draws on it: the device, its memory, its pipelines
+    pub(crate) wgpu: Wgpu,
+    /// The groups of the views the engine's own layers draw with (`frame::own_view_group`), by their uniforms
+    own_view_groups: RefCell<Vec<(isard_rhi::memory::Object, wgpu::BindGroup)>>,
     pixel_ratio: f64,
     /// Asks the page for a new frame (the `redraw` callback of `create`)
     pub(crate) redraw: Rc<dyn Fn()>,
@@ -117,59 +106,31 @@ pub struct Engine {
     pub(crate) vector_wake: Rc<std::cell::Cell<f64>>,
     /// The picking pass's target, its requests (`pick`)
     picking: picking::pick::Picking,
-    /// The GPU time of the frame's parts, when profiling (`setGpuTiming`)
-    timing: Option<timing::Timing>,
-    /// The sun's shadows and the night (`setSun`), and the sun's view of the frame
-    scene: Option<scene::Scene>,
-    sun_view: Option<View>,
-    /// The frame graph's targets (`isard_graphic_engine::renderer::frame::Targets`): the sun's map with a sun, the camera's depth for
-    /// its readers
-    targets: isard_graphic_engine::renderer::frame::Targets,
     /// The solid scene's depth from the camera (the views on `targets`'), drawn before the frame's pass for the shadows
     /// and for the layers asking for it (`Layer::wants_scene_depth`)
     scene_depth: Option<scene::SceneDepth>,
     /// The relief's ground alone from the camera, for the layers asking for it (`Layer::wants_ground_depth`)
     ground_depth: Option<scene::SceneDepth>,
-    /// Layers shown on one side of a vertical line only (`setSwipe`)
-    swipe: Option<Swipe>,
-    /// The copies of the scene's depth read back, what is under a screen point (`surface`)
-    depth_copy: RefCell<Option<isard_graphic_engine::renderer::depth_copy::DepthCopy<View>>>,
-    /// The views' groups of the faces of the viewshed's observers' cubes, six an observer (`Map::viewshed`)
-    viewshed_views: Vec<crate::render::shared::view::ViewGroup>,
     /// The panorama the page set and the projectors' depth (`setPanorama`); the videos and photos in the scene are
     /// layers (`addSceneImage`)
     imagery: imagery::Imagery,
     /// Images copied into textures since the last frame, closed once it is submitted (the copies read them then)
     copied_images: Vec<crate::host::Image>,
-    /// The probes looking down at a position (`surfaceAt`, the floor a camera without relief settles on)
-    probe: Option<isard_analysis::visibility::probe::Probe>,
     /// The feature layers' styles evaluated feature by feature, by layer and batch (`styleFeatures`)
     pub(crate) feature_styles:
         std::collections::HashMap<(u32, Option<u32>), isard_layers::feature_layers::style::StyledFeatures>,
-    /// What wgpu draws the probes into, made with the first
-    probe_target: Option<picking::surface::ProbeTarget>,
     background: [f32; 3],
     /// The tile mesh shared by the ground and the globe base
     grid: Grid,
-    /// Clears the frame's stencil (`FramePass`)
-    stencil_clear: wgpu::RenderPipeline,
-    /// Clears the stencil of the solid scene's depth between two layers marking it (`encode_depth_lists`), made with the
-    /// first of these depths
-    depth_stencil_clear: OnceCell<wgpu::RenderPipeline>,
-    /// Space behind the globe, the plane's sky, the globe's sphere and its caps
-    backdrop: isard_layers::backdrop::Backdrop,
     /// The frame's view as the ground and the layers read it
     view_binding: ViewBinding,
-    /// The page's effects over the frame (`addEffect`)
-    effects: crate::render::passes::effects::Effects,
-    /// The pickable layers whose ids the effects read this frame (`pick_slots`)
-    effect_slots: Vec<(u32, usize)>,
-    /// The views of the copies of the world the frame draws besides (`View::copies`): their buffers and groups
-    copy_views: Vec<crate::render::shared::view::ViewGroup>,
+    /// The page's effects over the frame (`addEffect`), and whether the WGSL of each compiled, by its id
+    effects: isard_graphic_engine::renderer::effects::Effects,
+    effects_compiled: Vec<(u32, Rc<Cell<bool>>)>,
+    /// It was told that the map has too many layers for the effects to read their features' ids
+    told_effects_without_ids: Cell<bool>,
     /// What the layers over the ground share: their groups' layouts, their pipelines
     pub(crate) shared: Rc<Shared>,
-    /// The labels' placement, kept from frame to frame
-    placement: isard_layers::labels::placing::Placement,
     raster_pass: RasterPass,
     /// What an immersive session draws with, once one has drawn (`xr`)
     #[cfg(target_arch = "wasm32")]
@@ -225,34 +186,42 @@ impl Engine {
     /// The engine of a device, `redraw` called when it needs a new frame: its pipelines made, nothing on the map
     pub(crate) fn with_gpu(gpu: Device, redraw: Rc<dyn Fn()>) -> Self {
         let target = (gpu.config.format, gpu.samples);
+        let float_targets = gpu.float_targets;
+        let wgpu = Wgpu::new(gpu).unwrap_or_else(|e| unreachable!("wgpu reports its errors itself: {e}"));
+        let device = &wgpu.device.device;
         let shared = Rc::new(Shared::new(
-            (&gpu.device, &gpu.queue),
-            (target, gpu.float_targets),
-            &crate::render::shared::view::view_layout(&gpu.device),
+            device,
+            wgpu.shared(),
+            (target, float_targets),
+            &crate::render::shared::view::view_layout(device),
         ));
         let view_binding = ViewBinding::new(&shared.memory);
 
         let grid = Grid::new(&shared.memory);
 
         Self {
-            map: isard_engine::map::Map {
-                ground: isard_graphic_engine::renderer::ground::Ground::new(grid.scene()),
-                ..isard_engine::map::Map::default()
-            },
+            model_sources: Vec::new(),
+            map_view: isard_layers::layered_map::view::MapView::new(
+                isard_layers::layered_map::LayeredMap {
+                    map: isard_map::map::Map {
+                        ground: isard_graphic_engine::renderer::ground::Ground::new(grid.scene()),
+                        ..Default::default()
+                    },
+                    ..isard_layers::layered_map::LayeredMap::default()
+                },
+                isard_layers::backdrop::Backdrop::new(&*shared.memory, grid.scene()),
+            ),
             raster_pass: RasterPass::new(&shared),
-            backdrop: isard_layers::backdrop::Backdrop::new(&shared.memory, grid.scene()),
             grid,
-            stencil_clear: crate::render::stencil_clear(&gpu.device, target),
-            depth_stencil_clear: OnceCell::new(),
-            effects: crate::render::passes::effects::Effects::new(&shared.memory),
-            effect_slots: Vec::new(),
-            copy_views: (0..4).map(|_| view_binding.separate_group(&shared.memory)).collect(),
+            effects: isard_graphic_engine::renderer::effects::Effects::new(&*shared.memory),
+            effects_compiled: Vec::new(),
+            told_effects_without_ids: Cell::new(false),
             shared,
-            placement: isard_layers::labels::placing::Placement::default(),
             view_binding,
             #[cfg(target_arch = "wasm32")]
             xr: None,
-            gpu,
+            wgpu,
+            own_view_groups: RefCell::default(),
             pixel_ratio: 1.0,
             redraw,
             #[cfg(target_arch = "wasm32")]
@@ -261,20 +230,11 @@ impl Engine {
             grid_reads: Rc::default(),
             vector_wake: Rc::new(std::cell::Cell::new(f64::INFINITY)),
             picking: picking::pick::Picking::default(),
-            scene: None,
-            sun_view: None,
-            targets: isard_graphic_engine::renderer::frame::Targets::default(),
             scene_depth: None,
             ground_depth: None,
-            swipe: None,
-            depth_copy: RefCell::default(),
-            probe: None,
             feature_styles: std::collections::HashMap::new(),
-            probe_target: None,
-            viewshed_views: Vec::new(),
             imagery: imagery::Imagery::default(),
             copied_images: Vec::new(),
-            timing: None,
             background: [0.95, 0.95, 0.94],
         }
     }
@@ -285,15 +245,15 @@ impl Engine {
     /// The backend drawing: "browserwebgpu" or "gl"
     #[must_use]
     pub fn backend(&self) -> String {
-        self.gpu.backend.clone()
+        self.wgpu.device.backend.clone()
     }
 
     /// Viewport in CSS pixels and device pixel ratio
     pub fn resize(&mut self, width: f64, height: f64, pixel_ratio: f64) {
         // A size that is not a number keeps the last one
         if width.is_finite() && height.is_finite() {
-            self.map.nav.camera.width = width.max(1.0);
-            self.map.nav.camera.height = height.max(1.0);
+            self.map_view.layered.map.nav.camera.width = width.max(1.0);
+            self.map_view.layered.map.nav.camera.height = height.max(1.0);
         }
         if pixel_ratio.is_finite() && pixel_ratio > 0.0 {
             self.pixel_ratio = pixel_ratio;
@@ -306,7 +266,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setMemoryBudget)]
     pub fn set_memory_budget(&mut self, bytes: f64) {
         if bytes.is_finite() && bytes > 0.0 {
-            self.map.memory_budget = bytes as usize;
+            self.map_view.layered.map.memory_budget = bytes as usize;
             (self.redraw)();
         }
     }
@@ -315,9 +275,17 @@ impl Engine {
     /// (a raster's pool, the tiles of a 3D Tiles layer, a point cloud or a vector tile layer), the relief last with id 0
     #[must_use]
     pub fn memory(&self) -> Vec<f64> {
-        let terrain = self.map.terrain.as_ref().map(|(source, _)| (0, source.pool_bytes()));
+        let terrain = self
+            .map_view
+            .layered
+            .map
+            .terrain
+            .as_ref()
+            .map(|(source, _)| (0, source.pool_bytes()));
 
-        self.map
+        self.map_view
+            .layered
+            .map
             .layers
             .iter()
             .map(|(id, layer)| {
@@ -366,7 +334,10 @@ impl Engine {
         };
         let kept = kept.map_or(follow::KEPT, |kept| kept as usize);
 
-        self.map.follows.add(request, zoom.unwrap_or(follow::ZOOM), kept)
+        self.map_view
+            .layered
+            .follows
+            .add(request, zoom.unwrap_or(follow::ZOOM), kept)
     }
 
     /// Brings follow `id`'s tiles to the view of the last frame: what the page downloads, cancels and drops; undefined
@@ -374,10 +345,10 @@ impl Engine {
     #[wasm_bindgen(js_name = updateFollow)]
     pub fn update_follow(&mut self, id: u32) -> Option<FollowAsks> {
         // The view of the last frame, or the camera's
-        let nav = &self.map.nav;
+        let nav = &self.map_view.layered.map.nav;
         let view = nav.drawn.clone().unwrap_or_else(|| nav.camera.view());
         let now = isard_system::platform::now();
-        let work = self.map.follows.update(id, &view, &nav.relief_tops, now)?;
+        let work = self.map_view.layered.follows.update(id, &view, &nav.relief_tops, now)?;
         let (load, urls) = work.load.into_iter().unzip();
 
         Some(FollowAsks {
@@ -393,14 +364,15 @@ impl Engine {
     /// the layer has them already (no other tile shown, no tile's features arrived or dropped since the last call)
     #[wasm_bindgen(js_name = followShown)]
     pub fn follow_shown(&mut self, id: u32) -> Option<Vec<u32>> {
-        self.map.follows.take_shown(id)
+        self.map_view.layered.follows.take_shown(id)
     }
 
     /// Follow `id`'s tile `node` answered: arrived (`arrived`), or failed (asked again after a pause). True when it
     /// arrived and is still wanted; false for the page to drop its features
     #[wasm_bindgen(js_name = followAnswered)]
     pub fn follow_answered(&mut self, id: u32, node: u32, arrived: bool) -> bool {
-        self.map
+        self.map_view
+            .layered
             .follows
             .answered(id, node, arrived, isard_system::platform::now())
     }
@@ -408,7 +380,7 @@ impl Engine {
     /// Stops following `id`
     #[wasm_bindgen(js_name = removeFollow)]
     pub fn remove_follow(&mut self, id: u32) {
-        self.map.follows.remove(id);
+        self.map_view.layered.follows.remove(id);
     }
 
     /// Model-view-projection matrix (16 numbers, column-major, WebGL's clip depth) of the local frame at a longitude,
@@ -417,7 +389,14 @@ impl Engine {
     #[wasm_bindgen(js_name = localMatrix)]
     #[must_use]
     pub fn local_matrix(&self, lon: f64, lat: f64, altitude: f64) -> Vec<f32> {
-        let view = self.map.nav.drawn.clone().unwrap_or_else(|| self.map.nav.camera.view());
+        let view = self
+            .map_view
+            .layered
+            .map
+            .nav
+            .drawn
+            .clone()
+            .unwrap_or_else(|| self.map_view.layered.map.nav.camera.view());
 
         (view.view_proj * view.enu_matrix(glam::DVec3::new(lon, lat, altitude)))
             .to_cols_array()
@@ -434,11 +413,11 @@ impl Engine {
     }
 
     /// `map.elevationAt`: the relief's altitude at a position (metres, exaggeration included), from the copy of its
-    /// tiles kept on the CPU; undefined without relief or where none is loaded (`isard_engine::map::Map::elevation_at`)
+    /// tiles kept on the CPU; undefined without relief or where none is loaded (`isard_map::map::Map::elevation_at`)
     #[must_use]
     #[wasm_bindgen(js_name = elevationAt)]
     pub fn elevation_at(&self, lon: f64, lat: f64) -> Option<f64> {
-        self.map.elevation_at(lon, lat)
+        self.map_view.layered.map.elevation_at(lon, lat)
     }
 
     /// An effect over the frame (`render::effects`): WGSL defining `fn effect(p: vec2<f32>, uv: vec2<f32>) ->
@@ -447,10 +426,34 @@ impl Engine {
     /// does not compile is reported in the console and left out, one that does drawn once it has
     #[wasm_bindgen(js_name = addEffect)]
     pub fn add_effect(&mut self, wgsl: &str, order: f64, depth: bool, ids: bool) -> u32 {
-        let target = (&self.view_binding.layout, self.gpu.config.format);
+        let memory = &*self.shared.memory;
+        let id = self.effects.add(memory, wgsl, (order, depth, ids));
+        // Its pipeline made by the renderer here, once, to know whether its WGSL compiles: one that does not is never
+        // drawn
+        let errors = memory.device().push_error_scope(wgpu::ErrorFilter::Validation);
+        let made = self.map_view.renderer.get_mut().make_effect(&self.wgpu, id, wgsl);
+        let compiled = Rc::new(Cell::new(false));
+        let (done, redraw) = (compiled.clone(), self.redraw.clone());
+        // Popped now, its answer awaited: the scopes are a stack, another pushed before the task ran would be on top
+        let popped = errors.pop();
 
-        self.effects
-            .add(&self.shared.memory, target, wgsl, (order, depth, ids), &self.redraw)
+        if let Err(error) = made {
+            isard_system::platform::error(&format!("isard: an effect does not compile: {error}"));
+
+            return id;
+        }
+
+        isard_system::platform::spawn(async move {
+            if let Some(error) = popped.await {
+                isard_system::platform::error(&format!("isard: an effect does not compile: {error}"));
+            } else {
+                done.set(true);
+                redraw();
+            }
+        });
+        self.effects_compiled.push((id, compiled));
+
+        id
     }
 
     /// The numbers an effect's WGSL reads (`fx.values`: 48 at most, 12 vec4)
@@ -469,6 +472,8 @@ impl Engine {
     #[wasm_bindgen(js_name = removeEffect)]
     pub fn remove_effect(&mut self, id: u32) {
         self.effects.remove(id);
+        self.map_view.renderer.get_mut().forget_effect(id);
+        self.effects_compiled.retain(|(of, _)| *of != id);
     }
 
     /// Opacity and saturation (0-1) of a raster layer; nothing for another id
@@ -531,7 +536,7 @@ impl Engine {
             opacity: opacity.clamp(0.0, 1.0),
         });
 
-        if let Some((_, layer)) = self.map.layers.iter_mut().find(|(i, _)| *i == id) {
+        if let Some((_, layer)) = self.map_view.layered.map.layers.iter_mut().find(|(i, _)| *i == id) {
             layer.set_drape(drape);
         }
     }
@@ -539,8 +544,9 @@ impl Engine {
     /// Removes a layer and frees its GPU objects (as it drops)
     #[wasm_bindgen(js_name = removeLayer)]
     pub fn remove_layer(&mut self, id: u32) {
-        self.map.model_files.cancel(id);
-        self.map.layers.remove(id);
+        self.map_view.layered.model_files.cancel(id);
+        self.model_sources.retain(|(layer, _)| *layer != id);
+        self.map_view.layered.map.layers.remove(id);
         self.feature_styles.retain(|&(layer, _), _| layer != id);
     }
 
@@ -548,7 +554,7 @@ impl Engine {
     /// (`MapModel`, the map module's); the layers not in it go on top
     #[wasm_bindgen(js_name = setLayerOrder)]
     pub fn set_layer_order(&mut self, ids: &[u32]) {
-        self.map.layers.reorder(ids);
+        self.map_view.layered.map.layers.reorder(ids);
     }
 }
 
@@ -556,7 +562,7 @@ impl Engine {
     /// Keeps layer `id` over the layers added after it, under the application's labels (a basemap's labels): the
     /// native application's, whose engine is never made again (the page keeps its order in `MapModel`)
     pub fn keep_layer_on_top(&mut self, id: u32) {
-        self.map.layers.set_rank(id, Rank::KeptOnTop);
+        self.map_view.layered.map.layers.set_rank(id, Rank::KeptOnTop);
     }
 
     /// Adds a layer, under the layers kept on top (`keep_layer_on_top`); returns its id
@@ -565,39 +571,33 @@ impl Engine {
     }
 
     /// The layer of this id if it is a `T`
-    pub(crate) fn layer<T: Layer>(&self, id: u32) -> Option<&T> {
-        let (_, layer) = self.map.layers.iter().find(|(i, _)| *i == id)?;
-        let layer: &dyn Any = layer.as_ref();
-
-        layer.downcast_ref()
+    pub(crate) fn layer<T: 'static>(&self, id: u32) -> Option<&T> {
+        self.map_view.layered.map.layers.layer_of(id)
     }
 
     /// The layer of this id if it is a `T`
-    pub(crate) fn layer_mut<T: Layer>(&mut self, id: u32) -> Option<&mut T> {
-        let (_, layer) = self.map.layers.iter_mut().find(|(i, _)| *i == id)?;
-        let layer: &mut dyn Any = layer.as_mut();
-
-        layer.downcast_mut()
+    pub(crate) fn layer_mut<T: 'static>(&mut self, id: u32) -> Option<&mut T> {
+        self.map_view.layered.map.layers.layer_of_mut(id)
     }
 
     /// The raster layer of this id
     fn raster_mut(&mut self, id: u32) -> Option<&mut RasterLayer> {
-        isard_engine::map::raster_mut(&mut self.map.layers, id)
+        isard_layers::xyz::layer::raster_mut(&mut self.map_view.layered.map.layers, id)
     }
 
     /// Adds a layer on top under a new id, returned
     fn push(&mut self, layer: Box<dyn Layer>) -> u32 {
-        self.map.layers.add(layer)
+        self.map_view.layered.map.layers.add(layer)
     }
 
     /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
     /// the CPU: what the camera orbits; None without relief or before its tiles
     fn relief_at(&self, m: DVec2) -> Option<f64> {
-        self.map.relief_at(m)
+        self.map_view.layered.map.relief_at(m)
     }
 
     /// The relief's altitude the camera asks of the engine (`isard_map::ground::Ground`)
-    fn ground_view(&self) -> isard_layers::relief::Exaggerated<'_> {
+    fn ground_view(&self) -> isard_map::ground::Exaggerated<'_> {
         ground!(self)
     }
 }
@@ -611,16 +611,22 @@ impl Engine {
     #[wasm_bindgen(unchecked_return_type = "RasterLayerStats[]")]
     pub fn stats(&self) -> js_sys::Array {
         // The relief comes last, with id 0
-        let terrain = self.map.terrain.as_ref().map(|(source, _)| (0, source));
+        let terrain = self
+            .map_view
+            .layered
+            .map
+            .terrain
+            .as_ref()
+            .map(|(source, _)| (0, source.stats()));
 
-        self.map
+        self.map_view
+            .layered
+            .map
             .layers
             .iter()
-            .filter_map(|(id, layer)| Some((*id, as_raster(&**layer)?)))
+            .filter_map(|(id, layer)| Some((*id, as_raster(&**layer)?.stats())))
             .chain(terrain)
-            .map(|(id, layer)| {
-                let stats = layer.stats();
-
+            .map(|(id, stats)| {
                 crate::js::object(&[
                     ("id", id.into()),
                     ("drawn", stats.drawn.into()),
@@ -677,15 +683,14 @@ impl Engine {
         };
         let (grid_min, grid_max) = grid.as_ref().map_or((0, 19), |grid| grid.zooms());
         let mut layer = RasterLayer::new(
-            &self.shared.memory,
+            &*self.shared.memory,
             RasterOptions {
                 url: url_at_time(url, time),
                 min_z: min_z.unwrap_or(grid_min),
                 max_z: max_z.unwrap_or(grid_max),
                 ground: ground.unwrap_or(true),
                 relief: None,
-                body: self.map.nav.camera.body,
-                geoid: false,
+                body: self.map_view.layered.map.nav.camera.body,
                 size: size.unwrap_or(256).clamp(16, 1024),
                 loader,
                 grid,
@@ -707,7 +712,7 @@ impl Engine {
             self.redraw.clone(),
         );
 
-        layer.set_caps(&self.shared.memory, self.grid.scene());
+        layer.set_caps(&*self.shared.memory, self.grid.scene());
         // The orthophotos' edges read by the decoding workers (`raster::blank`)
         #[cfg(target_arch = "wasm32")]
         layer.set_decoders(self.loader.clone());
@@ -722,7 +727,7 @@ impl Engine {
 
         if let Some(layer) = self.raster_mut(id) {
             layer.set_source(url_at_time(url, time));
-            layer.set_caps(&shared.memory, tiles);
+            layer.set_caps(&*shared.memory, tiles);
         }
     }
 }

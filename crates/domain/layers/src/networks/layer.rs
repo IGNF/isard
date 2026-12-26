@@ -27,12 +27,15 @@ use glam::DVec2;
 use isard_data::style::layer::stops;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::overlay::Overlay;
 use isard_graphic_engine::scene::pieces::RELIEF_SEGMENTS;
 use isard_graphic_engine::scene::pieces::{Grid, Lines, Piece};
 use isard_graphic_engine::shaders::HEAT_SCALE;
 use isard_map::camera::visible;
 use isard_map::camera::visible::Visible;
+use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Image, Table, TableFormat, TargetFormat};
 use isard_rhi::memory::{Group, Handle};
 use std::rc::Rc;
@@ -463,12 +466,12 @@ impl NetworkLayer {
 
     /// Its lists off the frame, in order, before its own (`list`): the heat map's lines, its blur across and down,
     /// each into its target (`Resources::offscreen`); none without a heat map
-    #[must_use]
-    pub fn stages(&self) -> Vec<&DrawList> {
+    pub fn stages(&self) -> impl Iterator<Item = &DrawList> {
         self.heat
             .as_ref()
             .filter(|_| self.halo == Halo::Heat)
-            .map_or_else(Vec::new, |heat| vec![&heat.lines, &heat.across, &heat.down])
+            .into_iter()
+            .flat_map(|heat| [&heat.lines, &heat.across, &heat.down])
     }
 
     /// This frame's draws (`prepare`)
@@ -512,25 +515,18 @@ impl isard_map::map::layer::Layer for NetworkLayer {
         false
     }
 
-    fn list(
-        &self,
-    ) -> Option<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        Some((Self::list(self), self))
-    }
-
-    fn stages(
-        &self,
-    ) -> Vec<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        Self::stages(self)
-            .into_iter()
-            .map(|list| (list, self as &dyn isard_graphic_engine::renderer::draw::Resources))
-            .collect()
+    /// Its lists off the frame, each into its target, then its list of the frame
+    fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
+        scene.layers.extend(Self::stages(self).map(|list| Listed {
+            list,
+            resources: self,
+            layering,
+        }));
+        scene.layers.push(Listed {
+            list: Self::list(self),
+            resources: self,
+            layering,
+        });
     }
 
     // Its halo laid over the frame once
@@ -538,11 +534,11 @@ impl isard_map::map::layer::Layer for NetworkLayer {
         false
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
 
-    fn scene(&self) -> Option<&dyn std::any::Any> {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 

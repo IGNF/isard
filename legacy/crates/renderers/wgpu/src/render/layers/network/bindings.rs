@@ -65,7 +65,7 @@ impl Engine {
         let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<NetworkLayer>(id) {
-            layer.set_values(&shared.memory, values.as_deref());
+            layer.set_values(&*shared.memory, values.as_deref());
         }
     }
 
@@ -80,7 +80,7 @@ impl Engine {
         let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<NetworkLayer>(id) {
-            layer.set_costs(&shared.memory, costs.as_deref());
+            layer.set_costs(&*shared.memory, costs.as_deref());
         }
     }
 
@@ -94,7 +94,7 @@ impl Engine {
         let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<NetworkLayer>(id) {
-            layer.set_scales(&shared.memory, scales.as_deref());
+            layer.set_scales(&*shared.memory, scales.as_deref());
         }
     }
 }
@@ -114,7 +114,7 @@ impl Engine {
         edges: &[u32],
         lines: Option<(&[u32], &[f64])>,
     ) -> Result<u32, String> {
-        let layer = NetworkLayer::new(self, (mercator, edges), lines)?;
+        let layer = NetworkLayer::new(&*self.shared.memory, mercator, edges, lines)?;
 
         Ok(self.add_layer(Box::new(layer)))
     }
@@ -124,7 +124,7 @@ impl Engine {
         let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<NetworkLayer>(id) {
-            layer.set_style(&shared.memory, style);
+            layer.set_style(&*shared.memory, style);
         }
     }
 }

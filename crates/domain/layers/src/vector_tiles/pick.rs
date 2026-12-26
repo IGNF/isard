@@ -3,7 +3,7 @@
 //! the tiles cut from it past the source's deepest level), and the feature touched is read on demand by `mvt`. No copy
 //! of the properties is kept per tile (`docs/contribute/target.md`, "Picking").
 
-use super::mvt::{self, Value};
+use crate::mvt::{self, Value};
 use isard_data::features::PropertyValue;
 use std::sync::Arc;
 

@@ -7,7 +7,7 @@ can take it. A draft: its open questions are at the end ([#538](https://github.c
 ## Why
 
 isard prepares a scene without a GPU: its layers' tiles loaded and selected, their meshes built, their styles and
-labels placed, the frame's passes ordered (`isard-engine`, `isard-layers`, `isard-map`). Drawing it is the backend's:
+labels placed, the frame's passes ordered (`isard-layers`, `isard-map`). Drawing it is the backend's:
 today wgpu (WebGPU, Vulkan, DirectX 12, Metal through wgpu) and Metal without wgpu. Both draw the
 same lists from the same WGSL, their pictures compared pixel for pixel (0.00 to 0.02 % apart on the native tests).
 
@@ -22,7 +22,7 @@ scene (or raw WebGPU or WebGL) drawn inside isard's frame, at its place among th
 scene drawn by someone else's engine.
 
 **What can be tried today.** Nothing of this contract is exported to JavaScript yet, and neither level has a JS API:
-it is Rust (`isard-map`, `isard-layers`, `isard-engine`). To see the lists a host would get, without a GPU:
+it is Rust (`isard-map`, `isard-layers`). To see the lists a host would get, without a GPU:
 `cargo run --release -p isard-tools -- draws` (the scene's draw lists and the frame's walk) and `-- tiles` (the tiles
 a camera chooses); to see a second host drawing them, the native app on Metal
 (`cargo run --release -p isard-native -- --backend metal`).
@@ -41,7 +41,7 @@ a camera chooses); to see a second host drawing them, the native app on Metal
 | a dispatch list (`DispatchList`) | compute passes | none: three's WebGL renderer has no compute |
 | the blocks (`Material::Blocks`) | | the extruded buildings |
 | a probe (`probe`) | a small depth read back | a `readRenderTargetPixels` a frame later |
-| the slots (`Map::prepare_slots`) | | the map's layers, each prepared in its order |
+| the map's update (`Map::update`) | | the map's layers, each prepared in its order |
 
 ## What a backend implements today
 
@@ -101,15 +101,19 @@ does not describe yet stays the backend's at its place (`Resources::backend`).
 ### A frame, from the host's side
 
 1. The host's ports answer (`isard_system::platform`: the clock, the tasks; `isard_layers::xyz::host`: the network, the decoded images).
-2. The map prepares (`isard_engine::map::Map::prepare_slots`): the camera, the rasters' tiles, each layer's lists,
+2. The map prepares (`isard_map::map::Map::update`): the camera, the rasters' tiles, each layer's lists,
    within the GPU's and the CPU cache's budgets (`keep_to_budgets`).
 3. The backend runs the dispatches, walks the graph (`isard_graphic_engine::renderer::frame::walk`) and encodes each node.
 4. After the frame: the probes and the depth copy read back (`Gpu::read`), the handles released.
 
-`apps/native`'s Metal mode is this loop end to end in some 1,300 lines (`apps/native/src/app/metal.rs`): the
+`apps/native`'s Metal mode is this loop end to end in some 2,000 lines (`apps/native/src/app/metal.rs`): the
 reference for a new host. Read it from `run` (the window and its loop), then the map's `frame` (its host's ports, the
-map prepared, `scene_lists`: the scene's lists for the frame), `dispatch` (the computations) and the renderer's
-`frame` (the graph walked and encoded).
+map updated in `update_map`, what the frame reads drawn in `draw_before_frame`, the scene assembled and drawn in
+`draw_scene`) and the renderer's `frame` (the graph walked and encoded). What a host holds of a map it shows, and the
+frame's steps every host runs, are written once (`isard_layers::layered_map::view::MapView`: the results taken, the
+uploads, the labels, the map's update, the shadows, the scene's assembly, the pick, the probes); the scene's lists are
+assembled beside it (`isard_layers::layered_map::frame_scene`: `listings`, `write_lists`). A host drawing layers
+outside the draw lists prepares them through `view::OwnLayers`.
 
 ## Conventions, implicit today
 

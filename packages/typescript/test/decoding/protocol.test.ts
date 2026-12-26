@@ -587,7 +587,7 @@ describe("a raster tile's image", () => {
     const message = answer?.message as Extract<TaskReply, { task: 'image' }>;
     const reds = Array.from({ length: 12 }).map((_, i) => message.attached.edges[i * 4]);
 
-    // As `raster::blank::edges` (legacy/crates/engine/tests/blank.rs): top and bottom rows, left and right columns
+    // As `raster::blank::edges` (crates/domain/layers/src/xyz/blank.rs): top and bottom rows, left and right columns
     expect(reds).toEqual([0, 1, 2, 6, 7, 8, 0, 3, 6, 2, 5, 8]);
     expect(answer?.transfer).toEqual([message.attached.bitmap, message.attached.edges.buffer]);
   });

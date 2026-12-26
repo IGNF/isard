@@ -5,7 +5,7 @@ use super::Drawn;
 use super::expression::{Compiler, Context, Expression, NoProperties};
 use super::json::Json;
 use super::value::Value;
-use crate::vector_tiles::mvt::GeometryType;
+use crate::mvt::GeometryType;
 
 /// A `raster` layer of a style as a raster layer of the map shows it
 #[derive(Debug)]

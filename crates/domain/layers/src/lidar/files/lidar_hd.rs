@@ -2,7 +2,7 @@
 //! cartes.gouv.fr shows: each polygon a COPC file's URL; does not know which of them a view opens.
 
 use super::PointCloudFile;
-use crate::vector_tiles::mvt;
+use crate::mvt;
 use glam::DVec2;
 use isard_geodesy::crs::lon_lat;
 

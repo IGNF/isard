@@ -9,7 +9,9 @@ use crate::Frame;
 use glam::DVec3;
 use isard_graphic_engine::renderer::custom::CustomMaterial;
 use isard_graphic_engine::renderer::custom::draws::CustomDraws;
-use isard_graphic_engine::renderer::draw::{DrawList, Resources};
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
+use isard_map::map::layer::FrameScene;
 use isard_map::map::layer::Layer;
 use isard_map::map::update::FrameLoading;
 use isard_rhi::memory::Gpu;
@@ -45,8 +47,13 @@ impl Layer for CustomLayer {
         false
     }
 
-    fn list(&self) -> Option<(&DrawList, &dyn Resources)> {
-        Some((self.draws.list(), &self.draws))
+    /// Its list of the frame (`update`'s), its handles its own
+    fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
+        scene.layers.push(Listed {
+            list: self.draws.list(),
+            resources: &self.draws,
+            layering,
+        });
     }
 
     fn solid(&self) -> bool {
@@ -58,11 +65,11 @@ impl Layer for CustomLayer {
         false
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn Any> {
+    fn as_any_mut(&mut self) -> Option<&mut dyn Any> {
         Some(self)
     }
 
-    fn scene(&self) -> Option<&dyn Any> {
+    fn as_any(&self) -> Option<&dyn Any> {
         Some(self)
     }
 

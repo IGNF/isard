@@ -12,8 +12,7 @@ pub mod trees;
 use crate::maplibre_style::Style;
 use crate::maplibre_style::expression::{Context, Name, Properties};
 use crate::maplibre_style::value::Value;
-use crate::vector_tiles::mvt::{GeometryType, TileFeature, TileLayer};
-use crate::vector_tiles::styles::value_of;
+use crate::mvt::{GeometryType, TileFeature, TileLayer};
 use glam::DVec2;
 use isard_map::camera::tiles::TileId;
 use std::f64::consts::PI;
@@ -172,11 +171,11 @@ struct FeatureProperties<'a> {
 
 impl Properties for FeatureProperties<'_> {
     fn get(&self, name: &Name) -> Option<Value<'_>> {
-        self.feature.property(&name.text).map(value_of)
+        self.feature.property(&name.text).map(Value::from)
     }
 
     fn get_text(&self, name: &str) -> Option<Value<'_>> {
-        self.feature.property(name).map(value_of)
+        self.feature.property(name).map(Value::from)
     }
 }
 
@@ -195,7 +194,7 @@ fn kept(style: &Style, layer: usize, feature: TileFeature<'_>, z: u8) -> bool {
 
 /// A feature's property as text, as the page's `String()` writes it ("undefined" without)
 fn text_of(feature: TileFeature<'_>, key: &str) -> String {
-    use crate::vector_tiles::mvt::Value as V;
+    use crate::mvt::Value as V;
 
     match feature.property(key) {
         Some(V::String(s)) => s.to_owned(),

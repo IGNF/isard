@@ -3,21 +3,43 @@
 //! draws the lists they give. Every method has a default, so that a layer says only what it does.
 //!
 //! A frame asks a layer three things, in this order: its update (`update`: what the view needs loaded, its buffers
-//! written, its draws listed), its lists (`dispatches`, `stages`, `list`), and after the frame what it may let go
+//! written, its draws listed), its lists (`dispatches`, `lists`), and after the frame what it may let go
 //! (`held`, `unloadable`, `unload`: the map's memory budget, `update::keep_to_budget`).
 
 use super::update::FrameLoading;
 use crate::camera::View;
+use crate::ground::Raster;
 use crate::ground::kept::KeptAltitudes;
 use glam::DVec2;
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
 use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid};
-use isard_graphic_engine::renderer::draw::{DrawList, Resources};
-use isard_graphic_engine::renderer::frame::LayerFrame;
+use isard_graphic_engine::renderer::frame::{LayerFrame, Scene};
+use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::overlay::DrapeStyle;
 use isard_graphic_engine::renderer::picking::Nodes;
 use isard_graphic_engine::streaming::budgets::Unloadable;
 use std::any::Any;
+
+/// The scene of a frame seen from the map's camera, which the layers write their lists into (`Layer::lists`)
+pub type FrameScene<'a> = Scene<'a, View>;
+
+/// Writes into `scene.layers` the list `layer` draws in the frame, without its lists off the frame (the last one
+/// `Layer::lists` writes); whether it has one. What a picking pass and a probe draw: the layers as the frame drew them
+pub fn write_frame_list<'a, L: Layer + ?Sized>(layer: &'a L, scene: &mut FrameScene<'a>, layering: Layering) -> bool {
+    let before = scene.layers.len();
+
+    layer.lists(scene, layering);
+
+    if scene.layers.len() == before {
+        return false;
+    }
+
+    let own = scene.layers.pop();
+
+    scene.layers.truncate(before);
+    scene.layers.extend(own);
+    true
+}
 
 /// A layer of the map
 pub trait Layer {
@@ -34,15 +56,10 @@ pub trait Layer {
         None
     }
 
-    /// Its lists drawn off the frame before its own (a network's heat map), each with what its handles name
-    fn stages(&self) -> Vec<(&DrawList, &dyn Resources)> {
-        Vec::new()
-    }
-
-    /// Its list of the frame (`update`'s) and what its handles name; none for a layer its host draws itself
-    fn list(&self) -> Option<(&DrawList, &dyn Resources)> {
-        None
-    }
+    /// Writes its lists into the frame's `scene`, each laid as `layering` says: into `scene.layers` its lists drawn
+    /// off the frame (a network's heat map), then, last, its list of the frame (`update`'s). Nothing for a layer its
+    /// host draws itself
+    fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
 
     /// The layer `id` was removed: what this one held of it let go (a link to it: buildings colored by a network)
     fn forget(&mut self, _id: u32) {}
@@ -159,20 +176,45 @@ pub trait Layer {
         false
     }
 
+    /// Whether, named as a raster layer's mask of data, it cuts with its polygons (a vector tile layer): the map draws
+    /// them into pages of the ground (`masks::draw_polygon_masks`), a raster layer cutting with its own tiles
+    fn cuts_with_polygons(&self) -> bool {
+        false
+    }
+
+    /// As a mask of polygons: the areas (min, max; Mercator) of the tiles it wants that are still to come, none of
+    /// its tiles drawn in their place (the raster layers it cuts wait there). None while its style or its source is
+    /// not known: no page of the mask is drawn then
+    fn polygons_to_come(&self) -> Option<Vec<(DVec2, DVec2)>> {
+        None
+    }
+
+    /// The raster layer it is: the map's ground composes the raster layers, and draws the other layers one by one
+    fn ground_source(&self) -> Option<&dyn Raster> {
+        None
+    }
+
+    /// The raster layer it is, to change
+    fn ground_source_mut(&mut self) -> Option<&mut dyn Raster> {
+        None
+    }
+
     /// The layer of `isard-layers` it is or wraps, for the map's methods reaching it whatever holds it (a renderer's
     /// wrapper, a native host); none for a layer of its host's alone
-    fn scene_mut(&mut self) -> Option<&mut dyn Any> {
+    fn as_any_mut(&mut self) -> Option<&mut dyn Any> {
         None
     }
 
     /// The layer of `isard-layers` it is or wraps, to read
-    fn scene(&self) -> Option<&dyn Any> {
+    fn as_any(&self) -> Option<&dyn Any> {
         None
     }
 }
 
 /// A layer held in a box is a layer: a map whose layers are of several types holds them as `Box<dyn Layer>`. Every
-/// method is passed on to the layer inside, none left to its default
+/// method is passed on to the layer inside, none left to its default: a method of `Layer` missing here would answer
+/// its default for every boxed layer, so clippy refuses this block while one is missing (`bun run lint`)
+#[deny(clippy::missing_trait_methods)]
 impl<T: Layer + ?Sized> Layer for Box<T> {
     fn update(&mut self, frame: &LayerFrame<'_, View, KeptAltitudes>, loading: &FrameLoading<'_>) -> bool {
         (**self).update(frame, loading)
@@ -182,12 +224,8 @@ impl<T: Layer + ?Sized> Layer for Box<T> {
         (**self).dispatches()
     }
 
-    fn stages(&self) -> Vec<(&DrawList, &dyn Resources)> {
-        (**self).stages()
-    }
-
-    fn list(&self) -> Option<(&DrawList, &dyn Resources)> {
-        (**self).list()
+    fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
+        (**self).lists(scene, layering);
     }
 
     fn forget(&mut self, id: u32) {
@@ -286,11 +324,27 @@ impl<T: Layer + ?Sized> Layer for Box<T> {
         (**self).draws_on_ground()
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn Any> {
-        (**self).scene_mut()
+    fn cuts_with_polygons(&self) -> bool {
+        (**self).cuts_with_polygons()
     }
 
-    fn scene(&self) -> Option<&dyn Any> {
-        (**self).scene()
+    fn polygons_to_come(&self) -> Option<Vec<(DVec2, DVec2)>> {
+        (**self).polygons_to_come()
+    }
+
+    fn ground_source(&self) -> Option<&dyn Raster> {
+        (**self).ground_source()
+    }
+
+    fn ground_source_mut(&mut self) -> Option<&mut dyn Raster> {
+        (**self).ground_source_mut()
+    }
+
+    fn as_any_mut(&mut self) -> Option<&mut dyn Any> {
+        (**self).as_any_mut()
+    }
+
+    fn as_any(&self) -> Option<&dyn Any> {
+        (**self).as_any()
     }
 }

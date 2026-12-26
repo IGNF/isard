@@ -1,7 +1,7 @@
 //! The vector tiles module (`isard_vector_tiles_bg.wasm`): what the workers run on the vector tiles, the
 //! computations `isard-layers`'. It downloads them through the worker's `fetch` (`xyz::download` over
 //! `isard-system::web`, with the page's request rules: `setRequestHeaders`, `setUrlCheck`). It prepares those of
-//! `vectorTiles().vectors()` for the engine in one call (`vector_tiles::task`: read by `vector_tiles::mvt`, styled
+//! `vectorTiles().vectors()` for the engine in one call (`vector_tiles::task`: read by `mvt`, styled
 //! under the style the engine broadcast, `VectorTileTaskStyle`, cut to the tile and made ready for the GPU:
 //! `runVectorTileTask`; or their styles alone when the task restyles a tile, the style's paint changed). It places the
 //! trees, street lamps and street furniture of a tile (`city::placed`: `runPlacingTask`). Both tasks download their

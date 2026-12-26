@@ -10,8 +10,11 @@ use crate::maplibre_style::color::parse_css_color;
 use glam::DVec4;
 use isard_geodesy::crs;
 use isard_graphic_engine::renderer::flow::Trails;
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::scene::flow::Spawn;
 use isard_map::camera::Camera;
+use isard_map::map::layer::FrameScene;
 use isard_map::time::steps;
 use isard_rhi::memory::Gpu;
 use serde::Deserialize;
@@ -255,20 +258,20 @@ impl isard_map::map::layer::Layer for FlowLayer {
         false
     }
 
-    fn list(
-        &self,
-    ) -> Option<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        Some((self.trails.list(), &self.trails))
+    /// Its list of the frame (`update`'s), its handles its own
+    fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
+        scene.layers.push(Listed {
+            list: self.trails.list(),
+            resources: &self.trails,
+            layering,
+        });
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
 
-    fn scene(&self) -> Option<&dyn std::any::Any> {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 }

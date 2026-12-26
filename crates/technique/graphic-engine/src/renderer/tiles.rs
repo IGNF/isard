@@ -12,7 +12,7 @@
 //! tiles: a translucent line sublayer takes one stencil reference for all its tiles.
 
 use super::draw::{Blocks, DrawList, Material, Pass, Passes, Span};
-use super::material::Point;
+use crate::scene::sorted_points::Point;
 use crate::scene::{bounds, points};
 use glam::DVec2;
 use isard_data::style::layer::{Kind, LayerAtZoom, LayerRule};

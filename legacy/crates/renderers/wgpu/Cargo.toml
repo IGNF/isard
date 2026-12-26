@@ -17,8 +17,6 @@ crate-type = ["cdylib", "rlib"]
 bytemuck = { version = "1", features = ["derive"] }
 # The page's clipping volume, viewshed and lines of sight read (`visibility`)
 isard-analysis = { path = "../../../../crates/domain/analysis" }
-# Its host: the clock, the tasks, the network, the decoded images
-isard-engine = { path = "../../engine" }
 # The GPU's memory and pipelines on wgpu: the device, the memory port, the pipelines' states
 isard-rhi = { path = "../../../../crates/systems/rhi", features = ["wgpu"] }
 isard-geodesy = { path = "../../../../crates/domain/geodesy" }
@@ -27,7 +25,7 @@ isard-map = { path = "../../../../crates/domain/map" }
 # A vector tile's features' styles packed into texels, from the floats the vector tiles module gives
 isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine" }
 # The vector tiles' line pieces (`vector_tiles::mesh::TilePiece`) and the buildings' extrusion (`city::extrusion`)
-isard-layers = { path = "../../../../crates/domain/layers", features = ["tiles3d", "lidar", "fields"] }
+isard-layers = { path = "../../../../crates/domain/layers", features = ["tiles3d", "fields", "layered_map"] }
 isard-data = { path = "../../../../crates/technique/data" }
 # The `Tasks` port the vector tiles are prepared through (the page's workers, the native application's threads)
 isard-system = { path = "../../../../crates/systems/system" }
@@ -75,13 +73,7 @@ web-sys = { version = "0.3.106", features = [
 wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }
 # The tiles decoded here, as the page's workers decode them in a browser: Draco, SPZ, instanced, composite, SOG; the
 # point clouds' nodes, LAZ and Potree's BROTLI
-isard-layers = { path = "../../../../crates/domain/layers", features = ["draco", "sog", "laz", "brotli"] }
-
-[dev-dependencies]
-# Every WGSL module validated as WebGPU takes it (`render/shaders.rs`'s tests): the version wgpu uses
-naga = { version = "=30.0.2", features = ["wgsl-in"] }
-# wgpu's capabilities of a device, as naga validates its modules
-wgpu-naga-bridge = "=30.0.2"
+isard-layers = { path = "../../../../crates/domain/layers", features = ["draco", "sog", "laz", "brotli", "native"] }
 
 [lints]
 workspace = true

@@ -15,7 +15,7 @@ use crate::maplibre_style::expression::{Compiler, Context, Expression, Name, NoP
 use crate::maplibre_style::filter::Filter;
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::value::Value;
-use crate::vector_tiles::mvt::GeometryType;
+use crate::mvt::GeometryType;
 use isard_data::style::layer::LayerStyle;
 use isard_data::style::{Rgba, ramp_texels};
 use isard_graphic_engine::renderer::feature_tables::{COLOR, FLOATS, RAMP_TEXELS, SECOND_COLOR, SIZE, SIZE2};

@@ -5,11 +5,11 @@
 
 use super::cut::{CutTile, cut_tile};
 use super::mesh::{TileFills, TileLines, TileMesh, tessellate, tile_corners};
-use super::mvt::{self, TileLayer};
 use super::styles::{self, StyledTile, TileAt};
 use crate::city::RoofMode;
 use crate::city::extrusion::Roofs;
 use crate::maplibre_style::{Drawn, Style};
+use crate::mvt::{self, TileLayer};
 use isard_graphic_engine::scene::points;
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;

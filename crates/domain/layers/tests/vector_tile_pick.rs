@@ -2,7 +2,7 @@
 //! the MVT reader's whole read of the same tile
 
 use isard_data::features::PropertyValue;
-use isard_layers::vector_tiles::mvt::decode;
+use isard_layers::mvt::decode;
 use isard_layers::vector_tiles::pick::TileFeatures;
 
 /// A tile recorded by the visual tests, as `tests/fixtures/mvt.json` lists them

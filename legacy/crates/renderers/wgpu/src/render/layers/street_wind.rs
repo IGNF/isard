@@ -4,31 +4,10 @@
 //! workers through the `Tasks` port (`setTasks`), its flows taken back in a frame after they arrived.
 
 use crate::engine::Engine;
-use crate::layer::{Frame, Layer};
-use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_layers::fields::layer::FlowLayer;
 use isard_layers::fields::street_wind::StreetWindLayer;
 use isard_layers::fields::street_wind::Streets;
-use isard_map::map::layer::Layer as MapLayer;
 use wasm_bindgen::prelude::*;
-
-impl Layer for StreetWindLayer {
-    fn prepare(&mut self, frame: &Frame) -> bool {
-        MapLayer::update(self, &frame.scene(), &frame.loading())
-    }
-
-    fn draws(&self) -> Option<(&DrawList, &dyn Resources)> {
-        MapLayer::list(self)
-    }
-
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn Resources)> {
-        MapLayer::list(self)
-    }
-
-    fn scene_stages(&self) -> Vec<(&DrawList, &dyn Resources)> {
-        MapLayer::stages(self)
-    }
-}
 
 #[wasm_bindgen]
 impl Engine {
@@ -44,7 +23,7 @@ impl Engine {
         particles: Option<usize>,
         trail: Option<usize>,
     ) -> Result<u32, crate::host::Error> {
-        let flow = FlowLayer::new(&self.shared.memory, particles.unwrap_or(16384), trail.unwrap_or(24))?;
+        let flow = FlowLayer::new(&*self.shared.memory, particles.unwrap_or(16384), trail.unwrap_or(24))?;
 
         Ok(self.add_layer(Box::new(StreetWindLayer::new(flow))))
     }
@@ -103,20 +82,22 @@ impl Engine {
     /// Where the street wind layers' squares are solved from now on: threads running
     /// `isard_layers::fields::street_wind::download_and_solve` (the application's network)
     pub fn set_street_wind_tasks(&mut self, host: Box<dyn isard_system::Tasks>) {
-        self.map.street_wind_tasks.set_host(host);
+        self.map_view.layered.street_wind_tasks.set_host(host);
     }
 }
 
 impl Engine {
     /// Street wind layer `id`'s streets, its square solved again at the next frame
     fn street_wind_streets(&mut self, id: u32, streets: Streets) {
-        let Some((_, layer)) = self.map.layers.iter_mut().find(|(i, _)| *i == id) else {
+        let Some((_, layer)) = self.map_view.layered.map.layers.iter_mut().find(|(i, _)| *i == id) else {
             return;
         };
-        let layer: &mut dyn std::any::Any = layer.as_mut();
+        let Some(layer) = layer.as_any_mut() else {
+            return;
+        };
 
         if let Some(layer) = layer.downcast_mut::<StreetWindLayer>() {
-            layer.set_streets(streets, &mut self.map.street_wind_tasks);
+            layer.set_streets(streets, &mut self.map_view.layered.street_wind_tasks);
             (self.redraw)();
         }
     }

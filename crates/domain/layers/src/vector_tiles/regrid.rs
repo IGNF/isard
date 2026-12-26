@@ -2,15 +2,15 @@
 //! into the Web Mercator tiles the map cuts and draws. Each Mercator tile is made from the source tiles it spans, at
 //! the source level of about its size: their features cut to their tile (a source tile's buffer is its neighbour's
 //! inside), every point taken through the source's CRS to longitudes and latitudes and into the Mercator tile, then cut
-//! to it and its buffer, and the whole written as one tile's bytes (`super::mvt_writer`), read like any other.
+//! to it and its buffer, and the whole written as one tile's bytes (`crate::mvt::writer`), read like any other.
 //!
 //! Such a source is named by a tile URL template `regrid:<source>/{z}/{x}/{y}` (`Regrid::template`) that carries its
 //! own template and its grid, so that whoever downloads a tile (the SDK's workers, the native threads) knows it from
 //! its URL alone: the source tiles to read first (`Regrid::sources`), then the tile made of them (`Regrid::tile`). Its
 //! CRS is one built into `isard_geodesy`: the workers do not see those an application registers.
 
-use super::mvt::{self, GeometryType};
-use super::mvt_writer::LayerWriter;
+use crate::mvt::writer::LayerWriter;
+use crate::mvt::{self, GeometryType};
 use crate::xyz::reprojection::{Bounds, Matrix, Reprojection};
 use crate::xyz::template::{decode_component, encode_component, grid_tile_url};
 use crate::xyz::tile_matrix_set::TileMatrixSet;
@@ -338,8 +338,8 @@ fn cut(kind: GeometryType, list: Vec<DVec2>, min: DVec2, max: DVec2) -> Vec<Vec<
 
 #[cfg(test)]
 mod tests {
-    use super::super::mvt::Value;
     use super::*;
+    use crate::mvt::Value;
     use crate::xyz::tile_matrix_set::TileMatrix;
 
     const TILES: &str = "t/{z}/{y}/{x}";

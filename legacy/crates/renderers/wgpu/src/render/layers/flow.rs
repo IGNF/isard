@@ -1,12 +1,10 @@
 //! The flow layer on wgpu: its page API (`FlowLayer` of `fields/flow.api.ts`, generated from `isard_layers::fields::api`).
 //! The layer itself is `isard_layers::fields::layer` (its fields at their times, its particles and trails in
-//! `isard_graphic_engine`), drawn from its list by `render::draw`, stepped in each frame while it plays (`render`).
+//! `isard_graphic_engine`), drawn from its list by the renderer, stepped in each frame while it plays (`render`).
 
 use crate::engine::Engine;
-use crate::layer::{Frame, Layer};
 #[cfg(target_arch = "wasm32")]
 use isard_data::grids::Grid;
-use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 #[cfg(target_arch = "wasm32")]
 use isard_layers::fields::image::{self, ImageFields};
 use isard_layers::fields::layer::FlowLayer;
@@ -15,40 +13,24 @@ use isard_layers::fields::layer::FlowStyle;
 use isard_layers::fields::street_wind::StreetWindLayer;
 #[cfg(target_arch = "wasm32")]
 use isard_layers::fields::wind::{self, FlowField, TimedField, WindComponents};
-use isard_map::map::layer::Layer as MapLayer;
 #[cfg(target_arch = "wasm32")]
 use js_sys::{Array, Float32Array, Object, Reflect};
 use wasm_bindgen::prelude::*;
-
-impl Layer for FlowLayer {
-    fn prepare(&mut self, frame: &Frame) -> bool {
-        MapLayer::update(self, &frame.scene(), &frame.loading())
-    }
-
-    fn draws(&self) -> Option<(&DrawList, &dyn Resources)> {
-        MapLayer::list(self)
-    }
-
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn Resources)> {
-        MapLayer::list(self)
-    }
-
-    fn scene_stages(&self) -> Vec<(&DrawList, &dyn Resources)> {
-        MapLayer::stages(self)
-    }
-}
 
 impl Engine {
     /// The flow layers' step in this frame at `now` (ms, the host's clock), the street wind layers' squares following
     /// the view first (`isard_layers::fields::step`): another frame asked while one plays or a square changed, one at the time
     /// a square that failed is asked for again
     pub(crate) fn advance_flows(&mut self, now: f64) {
-        use isard_engine::map::LayerSlots as _;
-
         let step = isard_layers::fields::step::advance(
-            self.map.layers.scene_layers_mut().map(|(_, layer)| layer),
-            &mut self.map.street_wind_tasks,
-            (&self.shared.memory, &self.map.nav.camera, now),
+            self.map_view
+                .layered
+                .map
+                .layers
+                .layers_as_any_mut()
+                .map(|(_, layer)| layer),
+            &mut self.map_view.layered.street_wind_tasks,
+            (&*self.shared.memory, &self.map_view.layered.map.nav.camera, now),
         );
 
         for error in &step.errors {
@@ -62,8 +44,10 @@ impl Engine {
 
     /// The flow layers that follow the map's clock shown at its `time`
     pub(crate) fn flows_at_map_time(&mut self, time: f64) {
-        for (_, layer) in self.map.layers.iter_mut() {
-            let layer: &mut dyn std::any::Any = layer.as_mut();
+        for (_, layer) in self.map_view.layered.map.layers.iter_mut() {
+            let Some(layer) = layer.as_any_mut() else {
+                continue;
+            };
 
             if let Some(flow) = layer.downcast_mut::<FlowLayer>() {
                 flow.set_map_time(time);
@@ -73,8 +57,8 @@ impl Engine {
 
     /// The flow layer `id`, or the street wind layer `id`'s (the native application's)
     pub fn flow_mut(&mut self, id: u32) -> Option<&mut FlowLayer> {
-        let (_, layer) = self.map.layers.iter_mut().find(|(i, _)| *i == id)?;
-        let layer: &mut dyn std::any::Any = layer.as_mut();
+        let (_, layer) = self.map_view.layered.map.layers.iter_mut().find(|(i, _)| *i == id)?;
+        let layer = layer.as_any_mut()?;
 
         if layer.is::<StreetWindLayer>() {
             return layer.downcast_mut::<StreetWindLayer>().map(|street| &mut street.flow);
@@ -101,7 +85,7 @@ impl Engine {
     /// Throws (to JavaScript) when the trails need a table past the GPU's largest texture
     #[wasm_bindgen(js_name = addFlow)]
     pub fn add_flow(&mut self, particles: Option<usize>, trail: Option<usize>) -> Result<u32, crate::host::Error> {
-        let layer = FlowLayer::new(&self.shared.memory, particles.unwrap_or(16384), trail.unwrap_or(24))?;
+        let layer = FlowLayer::new(&*self.shared.memory, particles.unwrap_or(16384), trail.unwrap_or(24))?;
 
         Ok(self.add_layer(Box::new(layer)))
     }
@@ -137,7 +121,7 @@ impl Engine {
     /// Whether a flow layer's fields are mixed at the map's time (`setMapTime`) rather than its own
     #[wasm_bindgen(js_name = setFlowClock)]
     pub fn set_flow_clock(&mut self, id: u32, clock: bool) {
-        let time = self.map.time;
+        let time = self.map_view.layered.map.time;
 
         self.change_flow(id, |layer| {
             layer.clock = clock;
@@ -171,10 +155,10 @@ impl Engine {
     /// whether they moved (none in view, or no field: the map is not drawn again)
     #[wasm_bindgen(js_name = stepFlow)]
     pub fn step_flow(&mut self, id: u32, seconds: f64) -> bool {
-        let (camera, shared) = (self.map.nav.camera.clone(), self.shared.clone());
+        let (camera, shared) = (self.map_view.layered.map.nav.camera.clone(), self.shared.clone());
         let moved = self
             .flow_mut(id)
-            .is_some_and(|layer| layer.step(&shared.memory, seconds, &camera));
+            .is_some_and(|layer| layer.step(&*shared.memory, seconds, &camera));
 
         if moved {
             (self.redraw)();

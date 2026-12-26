@@ -46,16 +46,20 @@ impl Engine {
     pub(crate) fn tiles3d_arrived(&mut self, request: u32, words: Box<[u64]>, images: &js_sys::Array) {
         let mut images = Some(prepared_images(images));
 
-        for (_, layer) in self.map.layers.iter_mut() {
-            let layer: &mut dyn std::any::Any = layer.as_mut();
-
-            if let Some(tiles) = layer.downcast_mut::<Tiles3dLayer>()
+        for (_, layer) in self.map_view.layered.map.layers.iter_mut() {
+            if let Some(tiles) = layer
+                .as_any_mut()
+                .and_then(|layer| layer.downcast_mut::<Tiles3dLayer>())
                 && let Some(given) = images.take()
             {
                 images = tiles.images_prepared(request, given).err();
             }
         }
-        self.map.tiles3d_tasks.borrow_mut().arrived(request, Ok(words));
+        self.map_view
+            .layered
+            .tiles3d_tasks
+            .borrow_mut()
+            .arrived(request, Ok(words));
     }
 }
 
@@ -69,13 +73,13 @@ impl Engine {
         self.loader = (!loader.is_null() && !loader.is_undefined()).then_some(loader);
 
         // The raster layers already added: their orthophotos' edges read by these workers
-        for (_, slot) in self.map.layers.iter_mut() {
-            if let Some(layer) = crate::engine::as_raster_mut(&mut **slot) {
+        for (_, slot) in self.map_view.layered.map.layers.iter_mut() {
+            if let Some(layer) = isard_layers::xyz::layer::as_raster_mut::<_, crate::host::Platform>(&mut **slot) {
                 layer.set_decoders(self.loader.clone());
             }
         }
         // The relief's PNG tiles decoded into pixels by these workers
-        if let Some((terrain, _)) = &mut self.map.terrain {
+        if let Some((terrain, _)) = &mut self.map_view.layered.map.terrain {
             terrain.set_decoders(self.loader.clone());
         }
     }
@@ -85,7 +89,7 @@ impl Engine {
     #[wasm_bindgen(js_name = textureFormats, unchecked_return_type = "import('./isard_ktx2.js').TextureFormats")]
     #[must_use]
     pub fn texture_formats(&self) -> JsValue {
-        let features = self.gpu.device.features();
+        let features = self.wgpu.device.device.features();
         let has = |feature| features.contains(feature).into();
 
         js::object(&[
@@ -131,15 +135,15 @@ impl Engine {
         let layer = Tiles3dLayer::new(
             options,
             Tiles3dHost {
-                tasks: self.map.tiles3d_tasks.clone(),
+                tasks: self.map_view.layered.tiles3d_tasks.clone(),
                 // In a browser its images come with its tiles, prepared by the page's workers
                 #[cfg(target_arch = "wasm32")]
                 decode_images: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 decode_images: Some(Rc::new(isard_layers::city::native::decode_images)),
-                host: Rc::new(isard_engine::layer::EngineHost {
-                    redraw: self.redraw.clone(),
-                }),
+                host: Rc::new(
+                    isard_layers::layered_map::host::LayersHost::<crate::host::Platform>::new(self.redraw.clone()),
+                ),
             },
         );
 
@@ -302,7 +306,7 @@ impl Engine {
     /// `isard_layers::city::tiles3d::task::download_and_decode` (the application's network). Without them a 3D Tiles
     /// layer stays empty, said once
     pub fn set_tiles3d_tasks(&mut self, host: Box<dyn isard_system::Tasks>) {
-        self.map.tiles3d_tasks.borrow_mut().set_host(host);
+        self.map_view.layered.tiles3d_tasks.borrow_mut().set_host(host);
     }
 
     /// The colors of a 3D Tiles layer's features (`setTiles3dFeatureColors`): from a tile's features' properties and

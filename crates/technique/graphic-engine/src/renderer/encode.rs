@@ -74,10 +74,7 @@ impl<P: Pipelines> MaterialPipelines<P> {
             Pass::Offscreen => {
                 let offscreen = material.offscreen();
 
-                (
-                    offscreen.colors.iter().map(|&f| ColorFormat::Target(f)).collect(),
-                    offscreen.depth,
-                )
+                (offscreen.colors.to_vec(), offscreen.depth)
             }
             Pass::Depth => (
                 vec![ColorFormat::Target(TargetFormat::Packed)],
@@ -422,47 +419,73 @@ pub fn draws_colors(list: &DrawList, pass: Pass) -> bool {
         .any(|(material, _)| material.steps(pass).iter().any(|step| step.colors))
 }
 
+/// Whether `listed` takes the next ordinal of a picking pass's views: a layer drawing colors there, or a part the host
+/// draws there itself (`HostParts`); the relief's depth alone takes none
+#[must_use]
+pub fn takes_ordinal(listed: &super::graph::Listed<'_>) -> bool {
+    listed.resources.backend().is_some() || draws_colors(listed.list, Pass::Pick)
+}
+
 /// The views' uniforms a node is drawn from: its view's, in a picking pass each layer's of its ordinal (from 1), the
 /// copies of the world its repeating lists are drawn again from
 #[derive(Clone, Copy)]
 pub struct NodeViews<'a> {
     /// Its view's
     pub view: &'a Buffer,
-    /// A picking pass's, a layer drawing colors each, in turn; the relief's depth drawn with the first's
+    /// A picking pass's: a layer taking an ordinal each (`takes_ordinal`), in turn, the relief's depth drawn with the
+    /// first's; then as many again for each copy of the world the pass repeats on (`Part::copies`)
     pub picks: &'a [Buffer],
     /// The copies of the world's (`Part::copies`)
     pub copies: &'a [Buffer],
 }
 
+/// What a host draws itself into a pass (of type `Into`), at the place of a list it left empty for it
+/// (`draw::Placeholder`): the page's own WebGPU drawing laid over the frame at its place among the layers. A host that
+/// draws everything from lists gives `()`
+pub trait HostParts<Into> {
+    /// Draws the host's part numbered `part` into `pass`, a pass of the layers' `kind`, from the view whose uniforms
+    /// are `view`: the camera's (copy 0) or a copy of the world's (from 1, `Part::copies` in order)
+    fn draw(&self, pass: &mut Into, part: u32, kind: Pass, view: (&Buffer, usize));
+}
+
+impl<Into> HostParts<Into> for () {
+    fn draw(&self, _: &mut Into, _: u32, _: Pass, _: (&Buffer, usize)) {}
+}
+
 /// `node`'s parts encoded into `pass`, each of its lists in turn: in its columns of the swipe on the frame, from its
-/// view then again from each copy of the world when it repeats, in a picking pass from its ordinal's view
+/// view then again from each copy of the world when it repeats, in a picking pass from its ordinal's view; a list the
+/// host left for itself drawn by `host`
 ///
 /// # Errors
 ///
 /// A picking pass with more layers than views, or a pass the backend cannot begin again
-pub fn encode_node<P: Pipelines, View>(
-    pass: &mut impl RenderPass<P>,
+pub fn encode_node<P: Pipelines, View, R: RenderPass<P>>(
+    pass: &mut R,
     node: &super::graph::Drawn<'_, View>,
     views: NodeViews<'_>,
     (pipelines, samples): (&MaterialPipelines<P>, u32),
+    host: &impl HostParts<R>,
 ) -> Result<(), String> {
     let mut stencil = StencilUse::default();
 
     for part in &node.parts {
-        // In a picking pass, each layer drawing colors its view of its ordinal, the relief's depth the first's
+        let picking = part.pass == Pass::Pick;
+        // In a picking pass, each layer taking an ordinal its view of that ordinal, the relief's depth the first's;
+        // the views of a copy of the world follow those of the one before
+        let ordinals = if picking {
+            part.lists.iter().filter(|listed| takes_ordinal(listed)).count().max(1)
+        } else {
+            0
+        };
         let mut ordinal = 0;
 
         for listed in &part.lists {
-            let view = if part.pass == Pass::Pick {
-                let at = ordinal;
+            let at = ordinal;
 
-                if draws_colors(listed.list, Pass::Pick) {
-                    ordinal += 1;
-                }
-                views.picks.get(at).ok_or("a picking pass's views")?
-            } else {
-                views.view
-            };
+            if picking && takes_ordinal(listed) {
+                ordinal += 1;
+            }
+
             let columns = listed.layering.columns.filter(|_| node.target.is_none());
             let copies = if listed.layering.repeats { part.copies.len() } else { 0 };
 
@@ -472,7 +495,26 @@ pub fn encode_node<P: Pipelines, View>(
 
                 pass.scissor(Some([from, 0, (to.max(0.0) as u32).saturating_sub(from), u32::MAX]));
             }
-            for view in std::iter::once(view).chain(views.copies.iter().take(copies)) {
+            // The host's part, numbered by its placeholder
+            let host_part = listed.resources.backend();
+
+            for copy in 0..=copies {
+                let view = if picking {
+                    views.picks.get(copy * ordinals + at).ok_or("a picking pass's views")?
+                } else if copy == 0 {
+                    views.view
+                } else {
+                    views
+                        .copies
+                        .get(copy - 1)
+                        .ok_or("the views of the copies of the world")?
+                };
+
+                if let Some(part_number) = host_part {
+                    host.draw(pass, part_number, part.pass, (view, copy));
+                    continue;
+                }
+
                 let encoding = Encoding {
                     pipelines,
                     samples,
@@ -754,5 +796,70 @@ mod tests {
         .expect("encoded");
 
         assert_eq!(pass.0, Vec::<String>::new());
+    }
+
+    /// A host that writes down what it is asked to draw: the part, the pass's kind, the view's uniforms, the copy
+    #[derive(Default)]
+    struct HostDrew(std::cell::RefCell<Vec<(u32, Pass, isard_rhi::memory::Object, usize)>>);
+
+    impl HostParts<Written> for HostDrew {
+        fn draw(&self, _: &mut Written, part: u32, kind: Pass, (view, copy): (&Buffer, usize)) {
+            self.0.borrow_mut().push((part, kind, view.object(), copy));
+        }
+    }
+
+    #[test]
+    fn a_host_s_part_in_a_picking_pass_is_drawn_with_its_ordinal_s_view_on_each_copy_of_the_world() {
+        use crate::renderer::draw::{Passes, Placeholder};
+        use crate::renderer::graph::{Drawn, Part};
+
+        let gpu = Numbers::default();
+        let resources = ground(&gpu);
+        let frame_view = gpu.uniforms(16);
+        // Two layers take an ordinal (the features' list and the host's part), drawn from the view and one copy
+        let picks: Vec<Buffer> = (0..4).map(|_| gpu.uniforms(16)).collect();
+        let features = Material::Circles;
+        let mut list = DrawList::default();
+        let mut pipelines = MaterialPipelines::default();
+
+        list.clear(features.passes());
+        list.push(features, (Handle(0), Handle(0)), &[(0, 6)]);
+        pipelines
+            .make(&Named, (features, Pass::Pick), (1, false))
+            .expect("its pipelines");
+
+        let own = Placeholder::new(7, Passes::NONE.with(Pass::Color).with(Pass::Pick));
+        let node = Drawn {
+            view: &(),
+            off_camera: false,
+            clip: crate::renderer::view::NO_CLIP,
+            target: None,
+            parts: vec![Part {
+                node: "ids",
+                pass: Pass::Pick,
+                lists: vec![
+                    (&list, &resources as &dyn Resources).into(),
+                    (&own.list, &own as &dyn Resources).into(),
+                ],
+                copies: &[()],
+            }],
+        };
+        let views = NodeViews {
+            view: &frame_view,
+            picks: &picks,
+            copies: &[],
+        };
+        let host = HostDrew::default();
+
+        encode_node(&mut Written::default(), &node, views, (&pipelines, 1), &host).expect("encoded");
+
+        // The second ordinal's view of the camera, then of the copy
+        assert_eq!(
+            host.0.into_inner(),
+            [
+                (7, Pass::Pick, picks[1].object(), 0),
+                (7, Pass::Pick, picks[3].object(), 1),
+            ]
+        );
     }
 }

@@ -1,10 +1,10 @@
-//! Bytes from the network as a native application reads them: a Mapbox Vector Tile (`vector_tiles::mvt::decode` of
+//! Bytes from the network as a native application reads them: a Mapbox Vector Tile (`mvt::decode` of
 //! `isard-layers`), every property and point of every feature read back, and a glyph range
 //! (`labels::glyphs::read`). Errors are fine, panics are not.
 #![no_main]
 
 use isard_layers::labels::glyphs;
-use isard_layers::vector_tiles::mvt;
+use isard_layers::mvt;
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {

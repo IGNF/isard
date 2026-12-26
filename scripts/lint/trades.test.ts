@@ -189,6 +189,12 @@ describe("the Rust modules of the layers' crate", () => {
     ]);
   });
 
+  test('a module importing the assembled map fails', () => {
+    expect(moduleProblems(layers, 'layers/src', { xyz: ['layered_map'], tiles: [], style: [] })).toEqual([
+      'layers/src: xyz imports layered_map, which assembles the trades: it imports them, not they it',
+    ]);
+  });
+
   test('a cycle fails unless it is listed', () => {
     const modules = { tiles: ['style', 'xyz'], style: ['tiles'], xyz: [] };
 

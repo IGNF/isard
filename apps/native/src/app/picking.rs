@@ -142,7 +142,7 @@ fn describe(map: &mut impl MapTarget, hit: Hit) -> String {
 
     let (_, layers) = map.vector_tiles();
     let feature = layers
-        .scene_layer::<VectorLayer>(layer)
+        .layer_of::<VectorLayer>(layer)
         .map_or(Ok(None), |vectors| vectors.feature(node, index));
 
     match feature {

@@ -1,23 +1,20 @@
 //! The model layer on wgpu: its page API and the arrival of its file. The layer itself is the engine's
-//! (`isard_layers::city::models::layer`: the domain's instances beside the model on the GPU), drawn from its list by `render::draw`
+//! (`isard_layers::city::models::layer`: the domain's instances beside the model on the GPU), drawn from its list by the renderer
 //! through the renderer's `encode`. Its file is loaded by the map's model tasks (`isard_layers::city::models::file`,
 //! the `Tasks` port): natively by the application's threads, which download and decode it, its images then decoded by
 //! the application's decoder; in a browser by the page's decoding workers (Draco and KTX2 decoded there, its images by
 //! the browser), which hand it back through `taskArrived`. Its images are made textures of the GPU's memory, mipmapped.
 
 use crate::engine::Engine;
-use crate::layer::{Frame, Layer};
 #[cfg(target_arch = "wasm32")]
 use crate::render::layers::prepared_image::prepared_images;
 use isard_graphic_engine::formats::gltf::Mesh;
-use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::renderer::images::{MeshImages, upload_images};
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_layers::city::models::layer::HeldModels;
 use isard_layers::city::models::paths::Path;
 use isard_layers::city::models::{Animation, Glow, Highlight, Instance, ModelLayer};
 use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
-use isard_map::map::layer::Layer as MapLayer;
 use isard_rhi::memory::Gpu;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -40,9 +37,9 @@ struct Arriving {
     last: bool,
 }
 
-/// The scene's model layer (which it derefs to), its file once arrived
-pub struct ModelFileLayer {
-    scene: HeldModels,
+/// What the engine keeps of a model layer's file beside the layer itself (`HeldModels`, which the map holds): where it
+/// comes from, what arrived of it, what it says of the model's place
+pub struct ModelSource {
     /// Its file's URL (a `blob:` one for the page's bytes, which the page lets go), which its errors name
     url: String,
     /// Its file once arrived (an IFC file's storeys as each arrives), put in the GPU's memory by the next frame
@@ -60,56 +57,34 @@ pub struct ModelFileLayer {
     ifc: JsValue,
 }
 
-impl ModelFileLayer {
-    /// The instances the page gives; none: the model where its file places it, once arrived (nowhere if it does not
-    /// say)
-    fn set_instances(&mut self, instances: Option<&[f64]>) {
+impl ModelSource {
+    /// The instances the page gives to the layer `held`; none: the model where its file places it, once arrived
+    /// (nowhere if it does not say)
+    fn set_instances(&mut self, held: &mut HeldModels, instances: Option<&[f64]>) {
         self.instances_given = instances.is_some();
-        self.scene.models.set_instances(match instances {
+        held.models.set_instances(match instances {
             Some(numbers) => Instance::parse(numbers),
             None => self.file_place.into_iter().collect(),
         });
     }
 }
 
-impl ModelFileLayer {
-    /// The instances a layer of placed things chose (`render::layers::placed`)
-    pub(crate) fn set_placed_instances(&mut self, instances: Vec<Instance>) {
-        self.instances_given = true;
-        self.scene.models.set_instances(instances);
-    }
-}
-
-impl std::ops::Deref for ModelFileLayer {
-    type Target = HeldModels;
-
-    fn deref(&self) -> &HeldModels {
-        &self.scene
-    }
-}
-
-impl std::ops::DerefMut for ModelFileLayer {
-    fn deref_mut(&mut self) -> &mut HeldModels {
-        &mut self.scene
-    }
-}
-
-impl ModelFileLayer {
-    /// Takes in what arrived of the file: its images made textures, its mesh put in the GPU's memory (an IFC storey's
-    /// primitives added to those before it)
-    fn receive(&mut self, frame: &Frame) {
+impl ModelSource {
+    /// Takes into the layer `held` what arrived of the file: its images made textures, its mesh put in the GPU's
+    /// memory (an IFC storey's primitives added to those before it)
+    fn receive(&mut self, gpu: &dyn Gpu, held: &mut HeldModels) {
         let arrived = std::mem::take(&mut *self.inbox.borrow_mut());
 
         for arriving in arrived {
             if arriving.last {
                 self.loading = false;
             }
-            self.take(&frame.shared.memory, arriving);
+            self.take(gpu, held, arriving);
         }
     }
 
     /// One arrival put in the GPU's memory: the model, or one storey of an IFC model added to those before it
-    fn take(&mut self, gpu: &dyn Gpu, arriving: Arriving) {
+    fn take(&self, gpu: &dyn Gpu, held: &mut HeldModels, arriving: Arriving) {
         let Arriving {
             mut mesh,
             images,
@@ -128,34 +103,51 @@ impl ModelFileLayer {
         let uploaded = UploadedMesh::of_primitives(gpu, (mesh.anchor, &mesh.primitives), images, mesh.listed_features);
 
         if let Some(storey) = storey {
-            self.scene
-                .models
-                .add_primitive_storeys(storey, uploaded.primitives.len());
-            self.scene.add_mesh(gpu, uploaded, reach);
+            held.models.add_primitive_storeys(storey, uploaded.primitives.len());
+            held.add_mesh(gpu, uploaded, reach);
         } else {
-            self.scene.set_mesh(gpu, uploaded, mesh.rig.take(), reach);
+            held.set_mesh(gpu, uploaded, mesh.rig.take(), reach);
         }
     }
 }
 
-isard_engine::delegate_state!(ModelFileLayer, scene);
+impl Engine {
+    /// What the engine keeps of the file of model layer `id`, with the layer
+    pub(super) fn model_mut(&mut self, id: u32) -> Option<(&mut ModelSource, &mut HeldModels)> {
+        let (_, source) = self.model_sources.iter_mut().find(|(layer, _)| *layer == id)?;
 
-impl Layer for ModelFileLayer {
-    fn prepare(&mut self, frame: &Frame) -> bool {
-        self.receive(frame);
-        MapLayer::update(&mut self.scene, &frame.scene(), &frame.loading()) || self.loading
+        Some((source, self.map_view.layered.map.layers.layer_of_mut(id)?))
     }
 
-    fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::list(&self.scene)
+    /// What the engine keeps of the file of model layer `id`
+    fn model_source(&self, id: u32) -> Option<&ModelSource> {
+        self.model_sources
+            .iter()
+            .find_map(|(layer, source)| (*layer == id).then_some(source))
     }
 
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::list(&self.scene)
+    /// The instances a layer of placed things chose for model layer `id` (`render::layers::placed`)
+    pub(crate) fn set_placed_instances(&mut self, id: u32, instances: Vec<Instance>) {
+        if let Some((source, held)) = self.model_mut(id) {
+            source.instances_given = true;
+            held.models.set_instances(instances);
+        }
     }
 
-    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::stages(&self.scene)
+    /// Before the layers update: what arrived of each model layer's file taken into its layer. Whether a file is
+    /// still to come: the map still loading
+    pub(crate) fn receive_models(&mut self) -> bool {
+        let gpu = self.shared.memory.clone();
+        let mut loading = false;
+
+        for (id, source) in &mut self.model_sources {
+            if let Some(held) = self.map_view.layered.map.layers.layer_of_mut(*id) {
+                source.receive(&*gpu, held);
+            }
+            loading |= source.loading;
+        }
+
+        loading
     }
 }
 
@@ -183,8 +175,8 @@ impl Engine {
         colors: Option<Vec<f32>>,
     ) -> u32 {
         let ground = altitude_reference.is_none_or(|r| r != "sea");
-        let mut layer = ModelFileLayer {
-            scene: HeldModels::new(&self.shared.memory, ModelLayer::new(Vec::new(), ground)),
+        let mut layer = HeldModels::new(&*self.shared.memory, ModelLayer::new(Vec::new(), ground));
+        let source = ModelSource {
             url,
             inbox: Rc::default(),
             loading: true,
@@ -194,17 +186,19 @@ impl Engine {
             ifc: JsValue::UNDEFINED,
         };
 
-        layer.models.place_at(self.map.time);
+        layer.models.place_at(self.map_view.layered.map.time);
 
         if let Some(name) = built_in {
-            return self.add_built_in_models(layer, &name, colors.as_deref());
+            return self.add_built_in_models((layer, source), &name, colors.as_deref());
         }
 
-        let url = layer.url.clone();
+        let url = source.url.clone();
         let id = self.add_layer(Box::new(layer));
 
+        self.model_sources.push((id, source));
+
         let loading = isard_layers::city::models::file::ModelFormat::of(format.as_deref())
-            .and_then(|format| self.map.model_files.load(id, &url, format));
+            .and_then(|format| self.map_view.layered.model_files.load(id, &url, format));
 
         if let Err(e) = loading {
             self.model_failed(id, &e);
@@ -215,9 +209,16 @@ impl Engine {
 
     /// The layer of a model isard makes (`BuiltInModel`), its mesh made here and put in the GPU's memory by the next
     /// frame, as a decoded file's
-    fn add_built_in_models(&mut self, layer: ModelFileLayer, name: &str, colors: Option<&[f32]>) -> u32 {
-        let inbox = layer.inbox.clone();
+    fn add_built_in_models(
+        &mut self,
+        (layer, source): (HeldModels, ModelSource),
+        name: &str,
+        colors: Option<&[f32]>,
+    ) -> u32 {
+        let inbox = source.inbox.clone();
         let id = self.add_layer(Box::new(layer));
+
+        self.model_sources.push((id, source));
         let Some(model) = BuiltInModel::of(name) else {
             self.model_failed(id, &format!("no built-in model {name}"));
 
@@ -249,7 +250,7 @@ impl Engine {
     /// `from` not a number: none
     #[wasm_bindgen(js_name = setModelGlow)]
     pub fn set_model_glow(&mut self, id: u32, from: f32, r: f32, g: f32, b: f32) {
-        if let Some(layer) = self.layer_mut::<ModelFileLayer>(id) {
+        if let Some(layer) = self.layer_mut::<HeldModels>(id) {
             layer.models.glow = (!from.is_nan()).then_some(Glow { from, color: [r, g, b] });
             (self.redraw)();
         }
@@ -259,7 +260,7 @@ impl Engine {
     /// number: none
     #[wasm_bindgen(js_name = setModelHighlight)]
     pub fn set_model_highlight(&mut self, id: u32, feature: f32, r: f32, g: f32, b: f32) {
-        if let Some(layer) = self.layer_mut::<ModelFileLayer>(id) {
+        if let Some(layer) = self.layer_mut::<HeldModels>(id) {
             layer.models.highlight = (!feature.is_nan()).then_some(Highlight {
                 feature,
                 color: [r, g, b],
@@ -277,8 +278,8 @@ impl Engine {
         reason = "a wasm-bindgen export: its optional numbers are handed over as a vector"
     )]
     pub fn set_model_instances(&mut self, id: u32, instances: Option<Vec<f64>>) {
-        if let Some(layer) = self.layer_mut::<ModelFileLayer>(id) {
-            layer.set_instances(instances.as_deref());
+        if let Some((source, held)) = self.model_mut(id) {
+            source.set_instances(held, instances.as_deref());
             (self.redraw)();
         }
     }
@@ -287,7 +288,7 @@ impl Engine {
     /// primitives of those above not drawn; undefined: all
     #[wasm_bindgen(js_name = setModelStoreys)]
     pub fn set_model_storeys(&mut self, id: u32, up_to: Option<u32>) {
-        if let Some(layer) = self.layer_mut::<ModelFileLayer>(id) {
+        if let Some(layer) = self.layer_mut::<HeldModels>(id) {
             layer.models.set_storeys_up_to(up_to);
             (self.redraw)();
         }
@@ -298,7 +299,7 @@ impl Engine {
     /// last given (`setMapTime`)
     #[wasm_bindgen(js_name = setModelPaths)]
     pub fn set_model_paths(&mut self, id: u32, indices: &[u32], times: &[f64], points: &[f64], lengths: &[u32]) {
-        if let Some(layer) = self.layer_mut::<ModelFileLayer>(id) {
+        if let Some(layer) = self.layer_mut::<HeldModels>(id) {
             layer.models.set_paths(indices, Path::parse(times, points, lengths));
             (self.redraw)();
         }
@@ -307,7 +308,7 @@ impl Engine {
     /// Where an instance of a model layer stands: longitude, latitude, altitude, heading (none for another)
     #[wasm_bindgen(js_name = modelInstance)]
     pub fn model_instance(&self, id: u32, index: usize) -> Option<Vec<f64>> {
-        let instance = self.layer::<ModelFileLayer>(id)?.models.instances().get(index)?;
+        let instance = self.layer::<HeldModels>(id)?.models.instances().get(index)?;
 
         Some(vec![instance.lon, instance.lat, instance.altitude, instance.heading])
     }
@@ -317,7 +318,7 @@ impl Engine {
     /// across a new engine), or at the map's time (`setMapTime`) if `clock`; none: the model at rest
     #[wasm_bindgen(js_name = setModelAnimation)]
     pub fn set_model_animation(&mut self, id: u32, clip: Option<String>, speed: f64, clock: bool, since: f64) {
-        if let Some(layer) = self.layer_mut::<ModelFileLayer>(id) {
+        if let Some(layer) = self.layer_mut::<HeldModels>(id) {
             layer.models.set_animation(clip.map(|clip| Animation {
                 clip,
                 speed,
@@ -335,13 +336,10 @@ impl Engine {
     pub fn set_map_time(&mut self, time: f64) {
         let mut moved = false;
 
-        self.map.time = time;
+        self.map_view.layered.map.time = time;
         self.flows_at_map_time(time);
-        for (_, slot) in self.map.layers.iter_mut() {
-            let layer = slot;
-            let layer: &mut dyn std::any::Any = layer.as_mut();
-
-            if let Some(models) = layer.downcast_mut::<ModelFileLayer>() {
+        for (_, slot) in self.map_view.layered.map.layers.iter_mut() {
+            if let Some(models) = slot.as_any_mut().and_then(|layer| layer.downcast_mut::<HeldModels>()) {
                 moved |= models.models.place_at(time);
             }
         }
@@ -358,7 +356,7 @@ impl Engine {
     /// binary, prepared by the worker (one per index of the mesh's images: an `ImageBitmap`, a `CompressedTexture`,
     /// or null), closed if the layer is gone; none for a COLLADA document, whose images the browser then decodes
     pub(crate) fn model_arrived(&mut self, id: u32, words: &[u64], images: Option<&js_sys::Array>) {
-        self.map.model_files.arrived(id);
+        self.map_view.layered.model_files.arrived(id);
         let Some(images) = images.map(prepared_images) else {
             return self.words_arrived(id, words, None, true);
         };
@@ -366,11 +364,11 @@ impl Engine {
             Ok(mesh) => mesh,
             Err(e) => return self.model_failed(id, &e),
         };
-        let Some(layer) = self.layer_mut::<ModelFileLayer>(id) else {
+        let Some(source) = self.model_source(id) else {
             return;
         };
 
-        layer.inbox.borrow_mut().push(Arriving {
+        source.inbox.borrow_mut().push(Arriving {
             mesh: Box::new(mesh),
             images,
             storey: None,
@@ -386,13 +384,13 @@ impl Engine {
     /// `last`: the file's last storey, the layer no longer loading
     pub(crate) fn ifc_storey_arrived(&mut self, id: u32, words: &[u64], storey: u32, ifc: JsValue, last: bool) {
         if last {
-            self.map.model_files.arrived(id);
+            self.map_view.layered.model_files.arrived(id);
         }
-        let Some(layer) = self.layer_mut::<ModelFileLayer>(id) else {
+        let Some((source, held)) = self.model_mut(id) else {
             return;
         };
         if !ifc.is_undefined() {
-            web::take_ifc(layer, ifc);
+            web::take_ifc(source, held, ifc);
         }
         self.words_arrived(id, words, Some(storey), last);
     }
@@ -404,10 +402,10 @@ impl Engine {
             Ok(mesh) => mesh,
             Err(e) => return self.model_failed(id, &e),
         };
-        let Some(layer) = self.layer::<ModelFileLayer>(id) else {
+        let Some(source) = self.model_source(id) else {
             return;
         };
-        let (inbox, redraw) = (layer.inbox.clone(), self.redraw.clone());
+        let (inbox, redraw) = (source.inbox.clone(), self.redraw.clone());
 
         isard_system::platform::spawn(async move {
             let mut images: MeshImages = Vec::with_capacity(mesh.images.len());
@@ -432,13 +430,13 @@ impl Engine {
     /// Where the model layers' files are loaded from now on: threads running `file::download_and_decode` (the
     /// application's network), whose results each frame takes (`take_model_files`)
     pub fn set_model_tasks(&mut self, host: Box<dyn isard_system::Tasks>) {
-        self.map.model_files.set_host(host);
+        self.map_view.layered.model_files.set_host(host);
     }
 
     /// The model files the threads finished, each layer's images then decoded by the application's decoder (as it
     /// answers later) and put in the GPU's memory by the frame after
     pub(crate) fn take_model_files(&mut self) {
-        for (id, decoded) in self.map.model_files.finished() {
+        for (id, decoded) in self.map_view.layered.model_files.finished() {
             let mut mesh = match decoded {
                 Ok(mesh) => mesh,
                 Err(e) => {
@@ -446,10 +444,10 @@ impl Engine {
                     continue;
                 }
             };
-            let Some(layer) = self.layer::<ModelFileLayer>(id) else {
+            let Some(source) = self.model_source(id) else {
                 continue;
             };
-            let (inbox, redraw) = (layer.inbox.clone(), self.redraw.clone());
+            let (inbox, redraw) = (source.inbox.clone(), self.redraw.clone());
 
             let encoded = std::mem::take(&mut mesh.images);
             let given = Box::new(move |images| {
@@ -475,8 +473,8 @@ impl Engine {
     #[wasm_bindgen(js_name = modelIfc, unchecked_return_type = "IfcSummary | undefined")]
     #[must_use]
     pub fn model_ifc(&self, id: u32) -> JsValue {
-        self.layer::<ModelFileLayer>(id)
-            .map_or(JsValue::UNDEFINED, |layer| layer.ifc.clone())
+        self.model_source(id)
+            .map_or(JsValue::UNDEFINED, |source| source.ifc.clone())
     }
 
     /// The element `index` of an IFC model layer (`hit.index` of a pick): its IFC class, name and storey
@@ -484,8 +482,8 @@ impl Engine {
     #[wasm_bindgen(js_name = modelFeature, unchecked_return_type = "IfcElement | undefined")]
     #[must_use]
     pub fn model_feature(&self, id: u32, index: u32) -> JsValue {
-        self.layer::<ModelFileLayer>(id)
-            .and_then(|layer| js_sys::Reflect::get(&layer.ifc, &"elements".into()).ok())
+        self.model_source(id)
+            .and_then(|source| js_sys::Reflect::get(&source.ifc, &"elements".into()).ok())
             .filter(js_sys::Array::is_array)
             .map_or(JsValue::UNDEFINED, |elements| js_sys::Array::from(&elements).get(index))
     }
@@ -495,10 +493,10 @@ impl Engine {
     /// The model of layer `id` could not be loaded or decoded: `message` reported, the layer left empty (nothing said
     /// for a layer removed meanwhile, whose request was aborted)
     pub(crate) fn model_failed(&mut self, id: u32, message: &str) {
-        self.map.model_files.arrived(id);
-        if let Some(layer) = self.layer_mut::<ModelFileLayer>(id) {
-            layer.loading = false;
-            isard_system::platform::error(&format!("Model {}: {message}", layer.url));
+        self.map_view.layered.model_files.arrived(id);
+        if let Some((source, _)) = self.model_mut(id) {
+            source.loading = false;
+            isard_system::platform::error(&format!("Model {}: {message}", source.url));
         }
     }
 }

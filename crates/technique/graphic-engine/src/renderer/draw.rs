@@ -1,6 +1,6 @@
 //! A frame's draw list: what a layer draws, with which material, in which of the frame's passes, said in plain types
 //! (handles of the GPU's memory, ranges, no GPU object: `isard_rhi::memory`). The layer makes its list when it prepares
-//! the frame; the renderer (`frame::nodes`; `isard-wgpu`'s `render::draw`) encodes it into each pass the list
+//! the frame; the renderer (`frame::nodes`) encodes it into each pass the list
 //! takes part in, with the pipelines of its materials (`material`) and the GPU objects its handles name. The passes
 //! and what each reads and writes: `graph`.
 //!
@@ -99,7 +99,7 @@ pub enum Material {
     TilePickedLines,
     /// A lit street's glow at night (its lines' pieces, added in the lights' pass)
     TileGlow,
-    /// A vector style's circles (`renderer::material::Point` instances), facing the screen
+    /// A vector style's circles (`scene::sorted_points::Point` instances), facing the screen
     TileCircles,
     /// The ground: a group of raster layers over the tiles of the finest (instances of the grid, `scene::tile_grid`),
     /// each tile reading one page (the layer's own, or the group's composed: `draping`), over the plane, the globe or
@@ -120,7 +120,7 @@ pub enum Material {
     /// The sun's shadows and the night: over the screen, each pixel put back in the local frame from the camera's
     /// depth and darkened where the sun's map holds something nearer the sun, the night tinting all of it
     Shade,
-    /// A circle layer's points (`renderer::material::Point` instances), as discs with a stroke facing the screen or lying on
+    /// A circle layer's points (`scene::sorted_points::Point` instances), as discs with a stroke facing the screen or lying on
     /// the ground
     Circles,
     /// A line layer's pieces (`scene::pieces::Piece` instances), a strip each built on screen with its round caps and
@@ -171,6 +171,17 @@ pub enum Material {
     /// The camera's depth of the solid scene copied off the frame into a smaller target, one pixel in a step each way
     /// (`Bindings::DepthCopy`), read back for what is under a screen point: over the screen
     DepthCopy,
+    /// An immersive session's eye laid into the session's layer, over its viewport (`immersive`, `Bindings::Own`: its
+    /// image)
+    Eye {
+        /// The layer's format
+        format: material::EyeLayer,
+    },
+    /// The controllers' rays over the eye laid (`immersive`), their vertices in clip space: always seen
+    EyeRays {
+        /// The layer's format
+        format: material::EyeLayer,
+    },
     /// A viewshed's observer compared with the camera's depth of the solid scene, off the frame into the observers'
     /// accumulation, the larger kept (`viewshed`, `Bindings::Own`: the observer's slot, the camera's depth, its cube
     /// of depths): over the screen
@@ -306,6 +317,8 @@ impl Material {
             | Self::NetworkHeat
             | Self::HeatBlur
             | Self::DepthCopy
+            | Self::Eye { .. }
+            | Self::EyeRays { .. }
             | Self::ViewshedCompare
             | Self::RasterMask { .. }
             | Self::RasterReprojection

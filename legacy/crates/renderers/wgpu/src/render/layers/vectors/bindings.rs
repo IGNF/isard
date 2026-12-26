@@ -1,8 +1,8 @@
 //! The JavaScript API of the vector layers, and the tiles installed as the vector tiles module made them ready
 
-use super::VectorLayer;
 use crate::engine::Engine;
 use isard_layers::maplibre_style::json::Json;
+use isard_layers::vector_tiles::drawn::VectorLayer;
 use isard_layers::vector_tiles::layer::{Group, VectorTileLayer};
 use isard_layers::vector_tiles::rules::is_street;
 use wasm_bindgen::prelude::*;
@@ -25,11 +25,11 @@ impl Engine {
     /// Never in practice: the layer starts empty
     #[wasm_bindgen(js_name = addVectorTiles)]
     pub fn add_vector_tiles(&mut self) -> Result<u32, crate::host::Error> {
-        let layer = VectorLayer::new(&self.shared);
+        let layer = VectorLayer::new(&*self.shared.memory);
 
-        let id = self.map.layers.add(Box::new(layer));
+        let id = self.map_view.layered.map.layers.add(Box::new(layer));
 
-        self.map.vector_tiles.add(id);
+        self.map_view.layered.vector_tiles.add(id);
 
         Ok(id)
     }
@@ -82,9 +82,10 @@ impl Engine {
             None => layer,
         };
 
-        self.map
+        self.map_view
+            .layered
             .vector_tiles
-            .set_layer(&mut self.map.layers, id, layer)
+            .set_layer(&mut self.map_view.layered.map.layers, id, layer)
             .map_err(error)?;
         (self.redraw)();
 
@@ -96,7 +97,10 @@ impl Engine {
     /// tiles are cut again
     #[wasm_bindgen(js_name = setVectorTileLabelStyle)]
     pub fn set_vector_tile_label_style(&mut self, id: u32, labels: &str) {
-        self.map.vector_tiles.set_label_style(&mut self.map.layers, id, labels);
+        self.map_view
+            .layered
+            .vector_tiles
+            .set_label_style(&mut self.map_view.layered.map.layers, id, labels);
         (self.redraw)();
     }
 
@@ -140,9 +144,11 @@ impl Engine {
     #[wasm_bindgen(js_name = setVectorLayerShown)]
     pub fn set_vector_layer_shown(&mut self, id: u32, shown: bool) {
         if let Some(layer) = self
+            .map_view
+            .layered
             .map
             .layers
-            .scene_layer_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
+            .layer_of_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
         {
             layer.shown = shown;
         }
@@ -154,9 +160,11 @@ impl Engine {
     #[wasm_bindgen(js_name = setVectorLayerOpacity)]
     pub fn set_vector_layer_opacity(&mut self, id: u32, opacity: f32) {
         if let Some(layer) = self
+            .map_view
+            .layered
             .map
             .layers
-            .scene_layer_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
+            .layer_of_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
         {
             layer.set_opacity(opacity);
         }
@@ -169,9 +177,11 @@ impl Engine {
     #[wasm_bindgen(js_name = setVectorLayerUnder)]
     pub fn set_vector_layer_under(&mut self, id: u32, under: u32) {
         if let Some(layer) = self
+            .map_view
+            .layered
             .map
             .layers
-            .scene_layer_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
+            .layer_of_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
         {
             layer.under = under as usize;
         }
@@ -183,9 +193,11 @@ impl Engine {
     #[wasm_bindgen(js_name = setVectorLayerPickable)]
     pub fn set_vector_layer_pickable(&mut self, id: u32, pickable: bool) {
         if let Some(layer) = self
+            .map_view
+            .layered
             .map
             .layers
-            .scene_layer_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
+            .layer_of_mut::<isard_layers::vector_tiles::drawn::VectorLayer>(id)
         {
             layer.pickable = pickable;
         }
@@ -210,9 +222,10 @@ impl Engine {
         places: Vec<f32>,
     ) -> Result<bool, crate::host::Error> {
         let taken = self
-            .map
+            .map_view
+            .layered
             .vector_tiles
-            .arrived(&self.map.layers, id, key, packed, places)
+            .arrived(&self.map_view.layered.map.layers, id, key, packed, places)
             .map_err(|e| format!("isard: vectorTileArrived: {e}"))?;
 
         (self.redraw)();
@@ -229,9 +242,10 @@ impl Engine {
     pub fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, max_zoom: u8, reach: f64) {
         let source = isard_layers::vector_tiles::source::VectorTileSource::new(first_level, max_zoom);
 
-        self.map
+        self.map_view
+            .layered
             .vector_tiles
-            .set_source(&mut self.map.layers, id, source, reach);
+            .set_source(&mut self.map_view.layered.map.layers, id, source, reach);
         (self.redraw)();
     }
 
@@ -239,9 +253,12 @@ impl Engine {
     /// worker's module): asked again after a pause, its parent drawn meanwhile
     #[wasm_bindgen(js_name = vectorTileFailed)]
     pub fn vector_tile_failed(&mut self, id: u32, key: u32) {
-        self.map
-            .vector_tiles
-            .failed(&mut self.map.layers, id, key, isard_system::platform::now());
+        self.map_view.layered.vector_tiles.failed(
+            &mut self.map_view.layered.map.layers,
+            id,
+            key,
+            isard_system::platform::now(),
+        );
         (self.redraw)();
     }
 
@@ -250,7 +267,7 @@ impl Engine {
     #[must_use]
     pub fn vector_tiles_drawn(&self, id: u32) -> Vec<u32> {
         self.layer::<VectorLayer>(id)
-            .map(|layer| layer.scene.drawn().to_vec())
+            .map(|layer| layer.drawn().to_vec())
             .unwrap_or_default()
     }
 
@@ -261,10 +278,9 @@ impl Engine {
         let Some(layer) = self.layer::<VectorLayer>(id) else {
             return Vec::new();
         };
-        let tree = layer.scene.streaming.tree();
+        let tree = layer.streaming.tree();
 
         layer
-            .scene
             .drawn()
             .iter()
             .flat_map(|&node| {
@@ -279,9 +295,10 @@ impl Engine {
     fn set_vector_property(&mut self, id: u32, property: (Group, &str, &str), value: &str) -> Result<(), String> {
         let value = Json::parse(value).map_err(|e| format!("the value is not JSON (byte {})", e.at))?;
 
-        self.map
+        self.map_view
+            .layered
             .vector_tiles
-            .set_property(&mut self.map.layers, id, property, value)?;
+            .set_property(&mut self.map_view.layered.map.layers, id, property, value)?;
         (self.redraw)();
 
         Ok(())
@@ -316,9 +333,11 @@ impl Engine {
         use isard_data::features::PropertyValue;
 
         let layer = self
+            .map_view
+            .layered
             .map
             .layers
-            .scene_layer::<isard_layers::vector_tiles::drawn::VectorLayer>(id);
+            .layer_of::<isard_layers::vector_tiles::drawn::VectorLayer>(id);
         let Some((sublayer, feature)) = layer
             .map_or(Ok(None), |layer| layer.feature(node, index))
             .map_err(|error| crate::host::Error::from(error.to_string()))?
@@ -370,7 +389,7 @@ impl Engine {
     pub fn set_vector_tile_tasks(&mut self, id: u32, host: &isard_system::web::tasks::TaskHost) {
         let tasks = isard_system::web::tasks::WebTasks::new(host.clone(), "vectors");
 
-        self.map.vector_tiles.set_tasks(id, Box::new(tasks));
+        self.map_view.layered.vector_tiles.set_tasks(id, Box::new(tasks));
     }
 
     /// The labels of a vector tile layer (its style's, `setVectorTileLayer`'s `labels`) shown in symbol layer
@@ -378,7 +397,7 @@ impl Engine {
     /// sprites added under prefix `sprites` (`addSprite`)
     #[wasm_bindgen(js_name = setVectorTileLabels)]
     pub fn set_vector_tile_labels(&mut self, id: u32, symbols: u32, sprites: &str) {
-        self.map.vector_tiles.set_labels(id, symbols, sprites);
+        self.map_view.layered.vector_tiles.set_labels(id, symbols, sprites);
         (self.redraw)();
     }
 }
@@ -392,13 +411,16 @@ impl Engine {
         &mut self,
     ) -> (
         &mut isard_layers::vector_tiles::loading::VectorTileLoading,
-        &mut isard_engine::map::Layers<dyn crate::layer::Layer>,
+        &mut isard_layers::layered_map::Layers<dyn isard_map::map::layer::Layer>,
     ) {
-        (&mut self.map.vector_tiles, &mut self.map.layers)
+        (
+            &mut self.map_view.layered.vector_tiles,
+            &mut self.map_view.layered.map.layers,
+        )
     }
 
     /// The images of the vector styles' sprites, for the native application to add a style's
     pub fn sprites(&mut self) -> &mut isard_layers::maplibre_style::sprites::Sprites {
-        &mut self.map.sprites
+        &mut self.map_view.layered.sprites
     }
 }

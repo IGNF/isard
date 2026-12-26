@@ -24,12 +24,15 @@ use glam::DVec2;
 use isard_data::style::layer::LayerStyle;
 use isard_graphic_engine::renderer::draw::{Bindings, Blocks, Draw, DrawList, Material, Mesh, Pass, Passes, Resources};
 use isard_graphic_engine::renderer::feature_tables::{FeatureTables, Layout};
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_graphic_engine::scene::world_shift;
 use isard_map::camera::visible;
 use isard_map::camera::visible::{Look, Visible};
+use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Table, TableFormat};
 use isard_rhi::memory::{Group, Handle, Slots as Store};
 use std::collections::BTreeMap;
@@ -74,8 +77,8 @@ struct Batch {
 }
 
 /// An extrusion layer: its batches (by key) of blocks, with their own feature tables, and the ramp and style they
-/// share. What it draws in a frame is a draw list (`isard_graphic_engine::renderer::draw`), a draw per batch in view, which the backend
-/// encodes (`render::draw`): the draw's mesh and bindings its batch's handle
+/// share. What it draws in a frame is a draw list (`isard_graphic_engine::renderer::draw`), a draw per batch in view, which the
+/// renderer encodes (`renderer::frame::nodes`): the draw's mesh and bindings its batch's handle
 pub struct ExtrusionLayer {
     /// The batches, and their handles by key (the keys' order the drawing's)
     batches: Store<Batch>,
@@ -339,24 +342,24 @@ impl isard_map::map::layer::Layer for ExtrusionLayer {
         Self::prepare(self, frame)
     }
 
-    fn list(
-        &self,
-    ) -> Option<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        Some((Self::list(self), self))
+    /// Its list of the frame (`update`'s), its handles its own
+    fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
+        scene.layers.push(Listed {
+            list: Self::list(self),
+            resources: self,
+            layering,
+        });
     }
 
     fn solid(&self) -> bool {
         true
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
 
-    fn scene(&self) -> Option<&dyn std::any::Any> {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 

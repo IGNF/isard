@@ -4,7 +4,6 @@
 //! prepared and packed, or its styles alone when the task restyles it, the style's paint changed). Each host downloads the source tile its own way (the workers through their cache of decoded
 //! tiles, the native threads through `download_or_read`).
 
-use super::mvt;
 use super::packed::{self, pack, pack_styles};
 use super::prepare::{PreparedTile, prepare_decoded};
 use super::regrid::Regrid;
@@ -15,6 +14,7 @@ use crate::labels::candidates::{LabelStyle, LabelTile};
 use crate::labels::tile::{GlyphRange, GlyphRanges, TileLabels};
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::{self, Style};
+use crate::mvt;
 use crate::xyz::download::download_or_read;
 use futures_util::future::try_join_all;
 use glam::DVec2;
@@ -560,7 +560,7 @@ mod tests {
 
         #[expect(clippy::unused_async_trait_impl, reason = "answered at once")]
         async fn fetch(&self, request: &isard_system::Request) -> Result<Option<Vec<u8>>, isard_system::FetchError> {
-            let mut layer = crate::vector_tiles::mvt_writer::LayerWriter::default();
+            let mut layer = crate::mvt::writer::LayerWriter::default();
             let mut tile = Vec::new();
             let square = vec![[0, 0], [4096, 0], [4096, 4096], [0, 4096]];
 

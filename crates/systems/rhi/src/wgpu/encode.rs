@@ -59,6 +59,8 @@ pub struct WgpuPipelines {
     frame: wgpu::TextureFormat,
     layouts: RefCell<Vec<(Vec<wgpu::BindGroupLayoutEntry>, Rc<GroupLayout>)>>,
     defaults: Defaults,
+    /// The pipelines drawing 0 into the stencil of a target, by its color's format (`target_stencil_clear`)
+    stencil_clears: RefCell<Vec<(wgpu::TextureFormat, wgpu::RenderPipeline)>>,
 }
 
 impl WgpuPipelines {
@@ -70,7 +72,69 @@ impl WgpuPipelines {
             frame,
             layouts: RefCell::default(),
             defaults: Defaults::new(device),
+            stencil_clears: RefCell::default(),
         }
+    }
+
+    /// The pipeline drawing 0 into the stencil of a target of one color in `color`, a sample a pixel, its depth the
+    /// frame's format (a scene's depth, the picking pass): nothing else written. Made the first time two layers mark
+    /// the stencil of such a target in one pass
+    fn target_stencil_clear(&self, color: wgpu::TextureFormat) -> wgpu::RenderPipeline {
+        let mut made = self.stencil_clears.borrow_mut();
+
+        if let Some((_, pipeline)) = made.iter().find(|(format, _)| *format == color) {
+            return pipeline.clone();
+        }
+
+        let module = self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("stencil clear"),
+            source: wgpu::ShaderSource::Wgsl(crate::pipeline::STENCIL_CLEAR.into()),
+        });
+        let zero = wgpu::StencilFaceState {
+            compare: wgpu::CompareFunction::Always,
+            fail_op: wgpu::StencilOperation::Zero,
+            depth_fail_op: wgpu::StencilOperation::Zero,
+            pass_op: wgpu::StencilOperation::Zero,
+        };
+        let pipeline = self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("stencil clear"),
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vertex"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fragment"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: color,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::empty(),
+                })],
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: super::device::DEPTH,
+                depth_write_enabled: Some(false),
+                depth_compare: Some(wgpu::CompareFunction::Always),
+                stencil: wgpu::StencilState {
+                    front: zero,
+                    back: zero,
+                    read_mask: 0xff,
+                    write_mask: 0xff,
+                },
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        made.push((color, pipeline.clone()));
+        pipeline
     }
 
     /// The layout of `entries`, made the first time
@@ -218,6 +282,8 @@ impl Pipelines for WgpuPipelines {
                     format: match *color {
                         ColorFormat::Frame => self.frame,
                         ColorFormat::Rgba8 => RGBA8,
+                        ColorFormat::Bgra8 => wgpu::TextureFormat::Bgra8Unorm,
+                        ColorFormat::Rgba16Float => wgpu::TextureFormat::Rgba16Float,
                         ColorFormat::Target(format) => target_format(format),
                     },
                     blend: blend(step.blend),
@@ -520,6 +586,9 @@ fn make_group(
 pub struct WgpuPass<'a, 'p> {
     pass: &'a mut wgpu::RenderPass<'p>,
     clear: Option<&'a wgpu::RenderPipeline>,
+    /// A target's one color's format when its depth has a stencil: its stencil cleared by a pipeline made for it
+    /// (`WgpuPipelines::target_stencil_clear`)
+    target_color: Option<wgpu::TextureFormat>,
     memory: &'a Memory,
     pipelines: &'a WgpuPipelines,
     size: (u32, u32),
@@ -540,6 +609,7 @@ impl<'a, 'p> WgpuPass<'a, 'p> {
         Self {
             pass,
             clear,
+            target_color: None,
             memory,
             pipelines,
             size,
@@ -612,9 +682,11 @@ impl RenderPass<WgpuPipelines> for WgpuPass<'_, '_> {
     }
 
     fn clear_stencil(&mut self) -> Result<(), String> {
-        let clear = self.clear.ok_or("a pass whose stencil is not cleared")?;
-
-        self.pass.set_pipeline(clear);
+        match (self.clear, self.target_color) {
+            (Some(clear), _) => self.pass.set_pipeline(clear),
+            (None, Some(color)) => self.pass.set_pipeline(&self.pipelines.target_stencil_clear(color)),
+            (None, None) => return Err("a pass whose stencil is not cleared".to_owned()),
+        }
         self.pass.set_stencil_reference(0);
         self.pass.draw(0..3, 0..1);
         self.bound = Default::default();
@@ -794,12 +866,6 @@ impl<'e> WgpuCommands<'e> {
             frame: None,
         }
     }
-
-    /// The next pass timed by `timestamps` (the frame's GPU timing, the engine's until it is the renderer's), a render
-    /// pass or a compute pass
-    pub fn time_next(&mut self, timestamps: Option<wgpu::RenderPassTimestampWrites<'e>>) {
-        self.timestamps = timestamps;
-    }
 }
 
 impl<'e> WgpuCommands<'e, wgpu::CommandEncoder> {
@@ -865,6 +931,12 @@ impl<E: BorrowMut<wgpu::CommandEncoder>> Commands<WgpuPipelines> for WgpuCommand
         )
         .forget_lifetime();
         let mut pass = WgpuPass::new(&mut render, None, (self.memory, self.pipelines), size);
+
+        // One color over a depth with a stencil: two layers may mark it in turn (two 3D Tiles layers' levels)
+        if let ([color], Some((_, true, _))) = (&colors[..], &depth) {
+            pass.target_color = Some(color.texture().format());
+        }
+
         let drawn = draw(&mut pass);
 
         drop(pass);
@@ -898,6 +970,10 @@ impl<E: BorrowMut<wgpu::CommandEncoder>> Commands<WgpuPipelines> for WgpuCommand
         Ok(draw(&mut pass))
     }
 
+    fn time_next(&mut self, part: TimedPart) {
+        self.timestamps = self.frame.as_mut().and_then(|frame| frame.timestamps(part));
+    }
+
     fn frame_into(&mut self, picture: &Image) -> Result<(), String> {
         let view = self.memory.objects().attachment(picture);
 
@@ -913,7 +989,7 @@ impl<E: BorrowMut<wgpu::CommandEncoder>> Commands<WgpuPipelines> for WgpuCommand
         let frame = self.frame.as_ref().ok_or(NOT_A_FRAME)?;
         let output = std::slice::from_ref(frame.output());
         let encoder = BorrowMut::borrow_mut(&mut self.encoder);
-        let mut render = target_pass(encoder, (output, (false, true)), None, None).forget_lifetime();
+        let mut render = target_pass(encoder, (output, (false, true)), None, self.timestamps.take()).forget_lifetime();
         let mut pass = WgpuPass::new(&mut render, None, (self.memory, self.pipelines), frame.size());
 
         Ok(draw(&mut pass))

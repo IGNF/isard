@@ -1,5 +1,5 @@
 {
-  "$comment": "The trades of isard and the dependencies allowed between them, checked by scripts/lint/trades.ts (bun run lint); the table of docs/contribute/domain.md is made from it (bun scripts/lint/trades.ts --write). `ts`: the trade's folder under packages/typescript/src and packages/typescript/test; `rust`: where it lives in Rust: its crate, or its modules of crates/domain/layers/src, each of which is a trade's or the base's; `uses`: the trades it may import; `cyclesLeft`: the imports between modules of crates/domain/layers/src that close a cycle today, a list that only shrinks (an import listed that closes none fails).",
+  "$comment": "The trades of isard and the dependencies allowed between them, checked by scripts/lint/trades.ts (bun run lint); the table of docs/contribute/domain.md is made from it (bun scripts/lint/trades.ts --write). `ts`: the trade's folder under packages/typescript/src and packages/typescript/test; `rust`: where it lives in Rust: its crate, or its modules of crates/domain/layers/src, each of which is a trade's or the base's (`layered_map`, in the base, assembles the trades: it imports them, no module imports it); `uses`: the trades it may import; `cyclesLeft`: the imports between modules of crates/domain/layers/src that close a cycle today, a list that only shrinks (an import listed that closes none fails).",
   "base": {
     "about": "What every trade uses: the map's shell, the layers' base, the overlays and controls, the bindings, the workers, the style expressions, the decoding plumbing, the helpers",
     "src": ["bind", "decoding", "layers", "map", "react", "style", "ui", "util", "wasm", "workers"],
@@ -7,6 +7,7 @@
     "rust": [
       "crates/domain/layers/src/backdrop.rs",
       "crates/domain/layers/src/custom",
+      "crates/domain/layers/src/layered_map",
       "crates/domain/layers/src/maplibre_style"
     ]
   },
@@ -26,7 +27,7 @@
     "data": {
       "about": "Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers",
       "ts": "data",
-      "rust": ["crates/domain/layers/src/feature_layers"],
+      "rust": ["crates/domain/layers/src/feature_layers", "crates/domain/layers/src/mvt"],
       "uses": ["geodesy"]
     },
     "networks": {
@@ -89,26 +90,5 @@
       "uses": ["geodesy"]
     }
   },
-  "cyclesLeft": [
-    {
-      "from": "maplibre_style",
-      "to": "vector_tiles",
-      "why": "an expression reads the kind of geometry of a feature (`mvt::GeometryType`), and a tile is styled by the expressions"
-    },
-    {
-      "from": "vector_tiles",
-      "to": "city",
-      "why": "a vector tile extrudes its buildings, and the trees and lamps are placed from its source tiles"
-    },
-    {
-      "from": "vector_tiles",
-      "to": "labels",
-      "why": "a vector tile's task lays out its labels, which are read from its layers"
-    },
-    {
-      "from": "xyz",
-      "to": "relief",
-      "why": "the relief is a raster layer, whose tiles are read by the relief's sources (`xyz::attempt::Relief`)"
-    }
-  ]
+  "cyclesLeft": []
 }

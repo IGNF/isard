@@ -1,6 +1,7 @@
 //! The clock, the tasks of the frame's thread and the console of the platform the crate is built for: the browser's
 //! in WebAssembly (`web`), isard's own natively (`native`). For the code of a host that is written once for both
-//! and holds no port of its own; a layer takes its clock and its console from its host instead.
+//! and holds no port of its own, the raster layers' among them; the other layers take their clock and their console from
+//! their host (`isard-map`'s `LayerHost`) instead.
 
 use crate::Clock;
 use std::time::Duration;

@@ -15,7 +15,7 @@ use isard_layers::maplibre_style::Style;
 use isard_layers::maplibre_style::color::parse_css_color;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::load::LoadedStyle;
-use isard_layers::vector_tiles::mvt;
+use isard_layers::mvt;
 use isard_layers::vector_tiles::rules::is_street;
 use isard_layers::xyz::download::download_or_read;
 use isard_system::Priority;

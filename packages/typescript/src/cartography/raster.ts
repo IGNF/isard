@@ -61,7 +61,7 @@ const maskLayer = ({ vectorTiles, layer, filter }: VectorTilesMask): VectorLayer
 const samePolygons = (a: VectorTilesMask, b: VectorTilesMask): boolean =>
   a.vectorTiles === b.vectorTiles && a.layer === b.layer && JSON.stringify(a.filter) === JSON.stringify(b.filter);
 
-/** Numbers the engine takes for each matrix of a grid (`isard_engine`'s `host::web::PageGrid`): resolution, its
+/** Numbers the engine takes for each matrix of a grid (`PageGrid`, the page's raster host): resolution, its
  * height, origin x and y, tile width and height, matrix width and height (infinite: unbounded), limits (NaN: none) */
 const GRID_NUMBERS = 12;
 

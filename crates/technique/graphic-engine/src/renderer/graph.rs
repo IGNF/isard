@@ -235,6 +235,70 @@ pub struct Layering {
     /// The columns of the canvas it shows in (device pixels from the left, from and to: a layer of the swipe); None,
     /// the whole canvas
     pub columns: Option<[f32; 2]>,
+    /// What its time on the GPU is counted to, in a frame whose parts are measured
+    pub counted: Counted,
+}
+
+/// What a list's time on the GPU is counted to, in a frame whose parts are measured (`timed_part`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Counted {
+    /// The sky, space and the globe's base, the polar caps
+    Backdrop,
+    /// The raster layers composited over the relief
+    Ground,
+    /// A layer, by its id
+    Layer(u32),
+}
+
+/// The kinds of the parts of a frame measured on the GPU (`isard_rhi::encode::TimedPart::kind`), as the page reads
+/// them (`gpuTimings`)
+pub mod timed {
+    /// The sky and the globe's base
+    pub const BACKDROP: u32 = 0;
+    /// The raster layers composited over the relief
+    pub const GROUND: u32 = 1;
+    /// A layer, the part's item its id
+    pub const LAYER: u32 = 2;
+    /// The scene's depths, the sun's shadows, the night and the lights
+    pub const SHADOWS: u32 = 3;
+    /// A panorama's images
+    pub const PANORAMA: u32 = 4;
+    /// A viewshed's cubes, comparisons and tint, the lines of sight
+    pub const VIEWSHED: u32 = 5;
+    /// The projectors' depths and images, the quads'
+    pub const PROJECTORS: u32 = 6;
+    /// The page's effects over the frame, the features' ids they read
+    pub const EFFECTS: u32 = 7;
+}
+
+/// The part of the frame the time of `listed` is counted to when it is drawn in a part of the graph's node named
+/// `node`, the `overlay`-th of the parts laid over the scene (`Id::Overlays`: the quads, the outlines, the panoramas,
+/// the projectors' images, the viewshed's tint); None for what is not measured (the camera's depth copied)
+#[must_use]
+pub fn timed_part(node: &str, overlay: usize, listed: &Listed<'_>) -> Option<isard_rhi::encode::TimedPart> {
+    const OVERLAYS: [u32; 5] = [
+        timed::PROJECTORS,
+        timed::VIEWSHED,
+        timed::PANORAMA,
+        timed::PROJECTORS,
+        timed::VIEWSHED,
+    ];
+    let id = FRAME.iter().find(|of| of.name == node)?.id;
+    let (kind, item) = match id {
+        Id::GroundDepth | Id::SunDepth | Id::SceneDepth | Id::Shadows | Id::Lights => (timed::SHADOWS, None),
+        Id::ViewshedDepths => (timed::VIEWSHED, None),
+        Id::ProjectorDepths => (timed::PROJECTORS, None),
+        Id::Overlays => (*OVERLAYS.get(overlay)?, None),
+        Id::Ids | Id::Effects => (timed::EFFECTS, None),
+        Id::Frame | Id::AboveShadows | Id::Offscreen => match listed.layering.counted {
+            Counted::Backdrop => (timed::BACKDROP, None),
+            Counted::Ground => (timed::GROUND, None),
+            Counted::Layer(layer) => (timed::LAYER, Some(layer)),
+        },
+        Id::PageLayers | Id::DepthCopy | Id::Pick => return None,
+    };
+
+    Some(isard_rhi::encode::TimedPart { kind, item })
 }
 
 impl Layering {
@@ -243,6 +307,7 @@ impl Layering {
         repeats: true,
         above_shadows: false,
         columns: None,
+        counted: Counted::Ground,
     };
 }
 
@@ -455,5 +520,38 @@ mod tests {
             );
         }
         assert_eq!(drawn_in(PICK, Pass::Pick).count(), 1);
+    }
+
+    #[test]
+    fn a_list_s_time_is_counted_to_its_part_of_the_frame() {
+        let drawn = crate::renderer::draw::Placeholder::new(0, crate::renderer::draw::Passes::NONE);
+        let part = |node, overlay, counted| {
+            let listed = Listed {
+                list: &drawn.list,
+                resources: &drawn,
+                layering: Layering {
+                    counted,
+                    ..Layering::PLAIN
+                },
+            };
+
+            timed_part(node, overlay, &listed).map(|part| (part.kind, part.item))
+        };
+
+        assert_eq!(part("frame", 0, Counted::Backdrop), Some((timed::BACKDROP, None)));
+        assert_eq!(part("frame", 0, Counted::Ground), Some((timed::GROUND, None)));
+        assert_eq!(
+            part("above shadows", 0, Counted::Layer(7)),
+            Some((timed::LAYER, Some(7)))
+        );
+        assert_eq!(part("offscreen", 0, Counted::Layer(7)), Some((timed::LAYER, Some(7))));
+        // In the scene's depths, whatever the list: the shadows'
+        assert_eq!(part("scene depth", 0, Counted::Layer(7)), Some((timed::SHADOWS, None)));
+        // The parts laid over the scene, by their place: the panoramas third, the viewshed's tint last
+        assert_eq!(part("overlays", 2, Counted::Ground), Some((timed::PANORAMA, None)));
+        assert_eq!(part("overlays", 4, Counted::Ground), Some((timed::VIEWSHED, None)));
+        // Not measured: the camera's depth copied, a node that is not the graph's
+        assert_eq!(part("depth copy", 0, Counted::Ground), None);
+        assert_eq!(part("raster slots", 0, Counted::Ground), None);
     }
 }

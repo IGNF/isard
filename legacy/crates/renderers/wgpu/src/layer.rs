@@ -1,23 +1,16 @@
 //! What the layers share: how tiles load and show, what they get to prepare and encode a frame, what they do
 
-pub use crate::engine::{FramePass, PassTimes};
 use crate::render::Shared;
-use crate::render::draw::{self, Encoder};
-use crate::render::layers::raster::{RasterLayer, RasterPass};
+use crate::render::layers::ground::GroundLayer;
+use crate::render::layers::raster::RasterPass;
 use crate::render::shared::grid::Grid;
-use isard_graphic_engine::renderer::draw::{DrawList, Pass, Resources};
-use isard_graphic_engine::renderer::encode::StencilUse;
-use isard_graphic_engine::renderer::pages::SourcePages;
-use isard_graphic_engine::streaming::budgets::Memory;
 use isard_map::camera::{Camera, View};
 use isard_map::map::layer::Layer as MapLayer;
-use isard_map::map::update::FrameLoading;
-use std::any::Any;
 
-/// What a layer says of a feature picked (`Layer::describe_pick`): a JavaScript value for the page
+/// What a point cloud says of its point picked: a JavaScript value for the page
 #[cfg(target_arch = "wasm32")]
 pub type PickDetail = wasm_bindgen::JsValue;
-/// What a layer says of a feature picked (`Layer::describe_pick`), natively: a point cloud's point
+/// What a point cloud says of its point picked, natively
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Debug)]
 pub enum PickDetail {
@@ -40,242 +33,95 @@ pub struct Frame<'a> {
     pub pixel_ratio: f64,
     /// The ground recorded so far this frame: its tiles can be drawn again (`RasterPass::ground_runs`)
     pub ground: &'a RasterPass,
-    /// The map's ground recorded so far this frame (`isard_engine::map::Map::ground`)
+    /// The map's ground recorded so far this frame (`isard_map::map::Map::ground`)
     pub ground_drawn: &'a isard_graphic_engine::renderer::ground::Ground,
-    /// The frame's view
-    pub view: &'a View,
-    /// The sun's view (its shadow map's), with a sun or a night (`setSun`): what casts a shadow seen
-    pub sun: Option<&'a View>,
-    /// The relief: its elevation source and vertical exaggeration; None on flat ground
-    pub relief: Option<(&'a RasterLayer, f32)>,
     /// What the layers over the ground share
     pub shared: &'a Shared,
-    /// The glyph and icon atlases of the symbol layers and patterns
-    pub atlases: &'a isard_graphic_engine::renderer::glyph_atlas::Atlases,
     /// Fog of the atmosphere: color and range (see `Atmosphere::fog`)
     pub fog: Option<([f32; 3], [f32; 2])>,
-    /// The frame's number
-    pub number: u64,
-    /// The camera moved during the last frames
-    pub moving: bool,
-    /// The destination of a camera flight with its generation (`Navigation::preload_view`): the 3D Tiles load its
-    /// tiles in advance while the camera flies there, those of the views on the way only to cover
-    pub flight: Option<(u64, &'a View)>,
-    /// The highest ground of the relief under each tile (`Navigation::relief_tops`)
-    pub relief_tops: &'a isard_map::camera::tiles::ReliefTops,
-    /// How tiles load and show
-    pub loading: Loading,
-    /// What the layers' tiles hold on the GPU, and their budget (`isard_map::map::update::keep_to_budget`)
-    pub memory: Memory,
-    /// When the frame's uploads to the GPU stop (ms, `host::now`'s clock; `Map::uploads_until`)
-    pub uploads_until: f64,
-    /// The pages of the raster layer draped on this layer (`Layer::drape`), when it is on the map
-    pub drape: Option<SourcePages<'a>>,
-    /// How dark the night is (0 to 1: the layers' lights, `Layer::encode_lights`)
-    pub night: f32,
     /// The solid scene's depth from the camera in a color (`engine::scene`), when a layer asks for it or the sun's
     /// shadows draw it: the page's custom layers' (the others bind the scene's `images.scene_depth`)
     #[cfg(target_arch = "wasm32")]
     pub scene_depth: Option<&'a wgpu::TextureView>,
-    /// The relief's ground alone from the camera in a color (`engine::scene`), in relief when a layer asks for it
-    /// (`Layer::wants_ground_depth`)
-    pub ground_depth: Option<&'a wgpu::TextureView>,
-    /// The same, as a described group binds it (`gpu::Image`)
-    pub ground_image: Option<isard_rhi::memory::Object>,
-    /// The solid scene's depth, as a described group binds it
-    pub scene_image: Option<isard_rhi::memory::Object>,
-    /// The canvas (device pixels)
-    pub canvas: (u32, u32),
-    /// An effect reads the features' ids this frame (`Layer::encode_ids`)
-    pub effect_ids: bool,
-}
-
-impl Frame<'_> {
-    /// What the map tells a layer updating itself besides the frame (`isard_map::map::update::FrameLoading`)
-    #[must_use]
-    pub const fn loading(&self) -> FrameLoading<'_> {
-        FrameLoading {
-            number: self.number,
-            moving: self.moving,
-            flight: self.flight,
-            loading: self.loading,
-            memory: self.memory,
-            uploads_until: self.uploads_until,
-            relief_tops: self.relief_tops,
-        }
-    }
-
-    /// The frame as the scene's layers prepare it (`isard_layers::Frame`): no GPU object but the memory's port
-    #[must_use]
-    pub fn scene(&self) -> isard_layers::Frame<'_> {
-        isard_layers::Frame {
-            gpu: &self.shared.memory,
-            camera: isard_map::camera::visible::layer_camera(self.camera, self.view),
-            view: self.view,
-            sun: self.sun,
-            pixel_ratio: self.pixel_ratio,
-            relief: self
-                .relief
-                .and_then(|(source, exaggeration)| isard_engine::map::frame_relief(source, exaggeration)),
-            drape: self.drape,
-            night: self.night,
-            canvas: self.canvas,
-            effect_ids: self.effect_ids,
-            now: isard_system::platform::now(),
-            float_targets: self.shared.float_targets,
-            images: isard_graphic_engine::renderer::frame::FrameImages {
-                icons: self.atlases.icons.bound(),
-                glyphs: self.atlases.glyphs.bound(),
-                ground_depth: self.ground_image,
-                scene_depth: self.scene_image,
-            },
-        }
-    }
 }
 
 /// What a layer gets to encode its draws into the frame's pass
 #[derive(Clone, Copy)]
 pub struct Encode<'a> {
     pub view: &'a View,
-    /// The view's group (0), and its uniforms as the draw lists' groups bind them
+    /// The view's group (0)
     pub view_group: &'a wgpu::BindGroup,
-    pub view_uniforms: &'a isard_rhi::memory::Buffer,
-    /// The size of the pass's target (device pixels): its scissor's whole
-    pub size: (u32, u32),
     /// The ground of the frame, to draw again
     pub ground: &'a RasterPass,
-    /// The map's ground recorded so far this frame (`isard_engine::map::Map::ground`)
+    /// The map's ground recorded so far this frame (`isard_map::map::Map::ground`)
     pub ground_drawn: &'a isard_graphic_engine::renderer::ground::Ground,
     /// The tile mesh
     pub grid: &'a Grid,
-    /// A clipping volume cuts the 3D layers: their pipelines' variants cut by it (`Material::clipped`, `Kernel::clipped`)
-    pub clipped: bool,
-    /// What the layers share: the draw lists' materials (`render::draw::Materials`)
-    pub shared: &'a Shared,
 }
 
-/// A layer drawn over the ground. Its frame comes in two halves: `prepare` loads what the view needs and writes its
-/// buffers (every layer's before the pass), `encode` records its draws into the frame's pass, in the layers' order. A
-/// layer whose `prepare` makes a draw list (`draws`) encodes nothing itself: the backend encodes its list in each pass
-/// it takes part in (`render::draw::encode`, the defaults of `encode`, `encode_depth`, `encode_lights`, `encode_pick`)
-pub trait Layer: Any + MapLayer {
-    /// Its draw list of the frame and its resources as the graphic engine describes them, when it draws from them alone (none of
-    /// its hooks its own): the scene's list the frame graph walks (`isard_graphic_engine::renderer::frame::walk`), as any backend draws
-    /// it; None: the backend's part, a placeholder in its place (`Engine::placeholders`)
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        None
-    }
-
-    /// Its lists drawn off the frame before its own (`scene_draws`), in order, each into its target
-    /// (`Resources::offscreen`): a network's heat map, its lines then its blur
-    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        Vec::new()
-    }
-
-    /// Its dispatches of the frame and what their handles name (`isard_graphic_engine::renderer::compute`), run in one compute pass
-    /// before anything is drawn off the frame: a 3D Tiles layer's splats sorted and projected
-    fn scene_dispatches(
-        &self,
-    ) -> Option<(
-        &isard_graphic_engine::renderer::compute::DispatchList,
-        &dyn isard_graphic_engine::renderer::compute::Dispatched,
-    )> {
-        None
-    }
-
-    /// Loads what the view needs and writes its buffers; true while content is still loading (a new frame will be
-    /// asked through `redraw`)
+/// A layer the engine draws through wgpu itself, in place of a draw list: the page's own WebGPU drawing laid over the
+/// frame (`CustomLayer`, `CanvasLayer`) and a ground layer's WGSL over the ground's tiles (`GroundLayer`). The map
+/// holds it as any of its layers; the engine finds what it is by its type (`own`, `own_mut`) to prepare and draw it
+pub trait OwnLayer {
+    /// Writes its buffers and makes its targets for the frame; true while it still loads
     fn prepare(&mut self, frame: &Frame) -> bool;
 
-    /// Records what it draws off the frame, before the frame's pass: a target it lays over the frame in `encode`; each
-    /// pass with its timestamps from `times` (a timed frame)
-    fn offscreen(&self, _encoder: &mut wgpu::CommandEncoder, _encode: &Encode, _times: &mut PassTimes<'_, '_>) {}
-
-    /// Its draw list of the frame (`prepare`'s) and what its handles name on the GPU; None: it encodes its own draws
-    fn draws(&self) -> Option<(&DrawList, &dyn Resources)> {
-        None
-    }
-
-    /// Encodes its list into `pass` (a pass of its own, its stencil never cleared) in `at`
-    fn encode_in(&self, pass: &mut wgpu::RenderPass<'_>, at: Pass, encode: &Encode) {
-        if let Some(draws) = self.draws() {
-            let into = Encoder {
-                pass,
-                stencil: &mut StencilUse::default(),
-                clear: None,
-                size: encode.size,
-            };
-
-            draw::encode(into, draws, at, encode);
-        }
-    }
-
-    /// Records its draws into the frame's pass, the stencil prepared for its materials' steps: a reference of its own
-    /// for each pixel drawn once (`Stencil::Once`: a translucent line's joins), a clear one to count in
-    /// (`Stencil::Count`), a clear one left with its values (`Stencil::Level`: the 3D tiles' levels)
-    fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode) {
-        if let Some(draws) = self.draws() {
-            encode_list(pass, draws, encode);
-        }
-    }
-
-    /// Records its solid surfaces' depth (blocks, meshes, models) into a scene's depth (`engine::scene`: the sun's map,
-    /// the camera's, a probe's, a viewshed's cube): the view's group of `encode` is the camera's or another sharing its
-    /// local frame (`off_camera()` in WGSL), what is drawn is what the frame selected. The pass has no color, its depth
-    /// the frame's format, single sampled (`render::depth_pipeline`)
-    fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        self.encode_in(pass, Pass::Depth, encode);
-    }
+    /// Records into the frame's pass what it draws, at its place among the layers
+    fn encode(&self, _pass: &mut wgpu::RenderPass<'_>, _encode: &Encode) {}
 
     /// The page draws it, into targets of its own, with the frame's `view` (the engine's work so far submitted, the
     /// page submitting its own)
     fn draw_page(&self, _gpu: (&wgpu::Device, &wgpu::Queue), _view: &View) {}
 
-    /// Its lights at night (`night`: how dark, 0 to 1), added to the frame once the night has darkened it, before the
-    /// labels: lit windows, glowing streets; depth tested against the frame, blended additively
-    fn encode_lights(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, _night: f32) {
-        self.encode_in(pass, Pass::Lights, encode);
-    }
-
-    /// Records its draws into a picking pass: each feature in `pick_color` of its number (`view.wgsl`; the view's
-    /// group of `encode` carries the layer's ordinal). The pass's target is `render::PICK_FORMAT`, single sampled, its
-    /// depth the frame's format
-    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        self.encode_in(pass, Pass::Pick, encode);
-    }
-
-    /// Records its draws into the features' ids the effects read: a picking pass over the whole canvas. Its picking
-    /// draws, and what the picking tests on the CPU instead (`pick_ground`: the fills)
-    fn encode_ids(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        self.encode_pick(pass, encode);
-    }
-
-    /// Where the data of its feature picked (`hit`) lies on the GPU, to read back once picked (a point cloud's point:
-    /// its vertex in its node's buffer): the buffer, the offset and the size (bytes, multiples of 4)
-    fn pick_bytes(
-        &self,
-        _hit: &isard_graphic_engine::renderer::picking::Hit,
-        _shared: &crate::render::Shared,
-    ) -> Option<(wgpu::Buffer, u64, u64)> {
-        None
-    }
-
-    /// What those bytes say of its feature picked (a point cloud's point: `pointCloudFeature`)
-    fn describe_pick(&self, _hit: &isard_graphic_engine::renderer::picking::Hit, _bytes: &[u8]) -> Option<PickDetail> {
-        None
-    }
+    /// Records into a picking pass what it draws (a layer of the page it picks): each feature in `pick_color` of its
+    /// number (`view.wgsl`; the view's group of `encode` carries the layer's ordinal). The pass's target is
+    /// `render::PICK_FORMAT`, single sampled, its depth the frame's format
+    fn encode_pick(&self, _pass: &mut wgpu::RenderPass<'_>, _encode: &Encode) {}
 }
 
-/// Records a layer's list into the frame's pass, the stencil prepared for its materials' steps (the frame's, kept
-/// between its layers: `isard_graphic_engine::renderer::encode::StencilUse`)
-pub fn encode_list(pass: &mut FramePass<'_>, draws: (&DrawList, &dyn Resources), encode: &Encode) {
-    let (render, stencil, clear) = pass.parts();
-    let into = Encoder {
-        pass: render,
-        stencil,
-        clear: Some(clear),
-        size: encode.size,
-    };
+/// `layer` as the engine draws it itself, when it is one of the layers it does (`OwnLayer`)
+#[must_use]
+pub fn own(layer: &dyn MapLayer) -> Option<&dyn OwnLayer> {
+    let layer = layer.as_any()?;
 
-    draw::encode(into, draws, Pass::Color, encode);
+    #[cfg(target_arch = "wasm32")]
+    {
+        use crate::render::layers::custom::{CanvasLayer, CustomLayer};
+
+        if let Some(custom) = layer.downcast_ref::<CustomLayer>() {
+            return Some(custom);
+        }
+        if let Some(canvas) = layer.downcast_ref::<CanvasLayer>() {
+            return Some(canvas);
+        }
+    }
+
+    layer
+        .downcast_ref::<GroundLayer>()
+        .map(|ground| ground as &dyn OwnLayer)
+}
+
+/// `layer` as the engine draws it itself, to prepare
+pub fn own_mut(layer: &mut dyn MapLayer) -> Option<&mut dyn OwnLayer> {
+    let layer = layer.as_any_mut()?;
+
+    #[cfg(target_arch = "wasm32")]
+    {
+        use crate::render::layers::custom::{CanvasLayer, CustomLayer};
+
+        if layer.is::<CustomLayer>() {
+            return layer
+                .downcast_mut::<CustomLayer>()
+                .map(|custom| custom as &mut dyn OwnLayer);
+        }
+        if layer.is::<CanvasLayer>() {
+            return layer
+                .downcast_mut::<CanvasLayer>()
+                .map(|canvas| canvas as &mut dyn OwnLayer);
+        }
+    }
+
+    layer
+        .downcast_mut::<GroundLayer>()
+        .map(|ground| ground as &mut dyn OwnLayer)
 }

@@ -2,7 +2,7 @@
 //! mesh, bindings and spans, by handle of the GPU's memory), each material by its interface (`material`), an
 //! application's materials described at run time (`custom`), the compute kernels' dispatches (`compute`), the frame's
 //! passes as a graph (`graph`) and walked into their targets (`frame`), the camera's depth copied small and read back
-//! (`depth_copy`), the sun's shadows and the night darkened over the frame (`shadows`), the page's effects over it (`effects`), a vector tile's buffers uploaded (`tiles`), the
+//! (`depth_copy`), an immersive session's eyes laid into its layer (`immersive`), the sun's shadows and the night darkened over the frame (`shadows`), the page's effects over it (`effects`), a vector tile's buffers uploaded (`tiles`), the
 //! feature layers' tables of each feature's style, value and visibility (`feature_tables`), a
 //! decoded mesh's (`meshes`: a model's, a 3D tile's) and its images (`images`), Gaussian splats sorted and projected
 //! (`splats`), a model drawn at many instances (`models`), a point cloud's draws (`points`) and the Eye-Dome Lighting a
@@ -16,8 +16,7 @@
 //! feature).
 //!
 //! Technique level: it describes, the backends of `isard-rhi` draw, driven by one renderer of the walked nodes
-//! (`frame::nodes`; `isard-wgpu`'s `render::draw` still walks the graph itself). The frame function, uploads, generic passes and picking
-//! come here as they are ported: see `docs/contribute/target.md`.
+//! (`frame::nodes`). See `docs/contribute/target.md`.
 
 pub mod backdrop;
 pub mod collisions;
@@ -37,6 +36,7 @@ pub mod glyph_atlas;
 pub mod graph;
 pub mod ground;
 pub mod images;
+pub mod immersive;
 pub mod material;
 pub mod meshes;
 pub mod models;

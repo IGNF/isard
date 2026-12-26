@@ -25,6 +25,15 @@ pub struct LabelImages<'a> {
     pub atlases: &'a mut Atlases,
 }
 
+/// The zoom and the time the tiles' labels are shown at
+#[derive(Clone, Copy, Debug)]
+pub struct LabelsAt {
+    /// The map's zoom: the zoom ranges of the style layers are judged by it, not by the tiles'
+    pub zoom: f64,
+    /// The host's clock (ms)
+    pub now: f64,
+}
+
 /// The ids of the labels tasks start here (`VectorTileTasks::ask_labels`), past those of the tiles' nodes
 pub(super) const LABELS_TASKS: u32 = 1 << 31;
 
@@ -148,7 +157,7 @@ impl VectorTileLoading {
         let entry = self.labels.entry(id).or_default();
 
         if let Some(at) = moved {
-            entry.tiles = self.moved_labels.swap_remove(at).1;
+            (_, entry.tiles) = self.moved_labels.swap_remove(at);
         }
         entry.tiles.set_zooms(labels);
     }
@@ -186,7 +195,7 @@ impl VectorTileLoading {
         images: &mut LabelImages<'_>,
     ) -> Option<PlacedLabels> {
         let kept = self.labels.get(&id)?;
-        let key = layers.scene_layer::<VectorLayer>(id)?.streaming.tree().key(node);
+        let key = layers.layer_of::<VectorLayer>(id)?.streaming.tree().key(node);
 
         let read = Packed::read(&tile.packed).ok()?;
         let labels = (!read.labels_later).then(|| placed_labels(&kept.sprites, &read, images));
@@ -201,24 +210,19 @@ impl VectorTileLoading {
     /// The frame's step for the vector tiles' labels, before its draw: each vector tile layer with labels gives its
     /// symbol layer the labels of its tiles drawn, each drawn deeper than the map's zoom giving way to its tile at that
     /// level (`TiledLabels::label_tiles`, whose labels not here are asked alone, `VectorTileLabels::ask`), joined
-    /// (`TiledLabels::joined`) when they or the style layers the map's `zoom` shows changed, at `now` (ms) (the style layers' zoom
+    /// (`TiledLabels::joined`) when they or the style layers the map's zoom shows changed (the style layers' zoom
     /// ranges are judged by the map's zoom, not by their tiles')
     ///
     /// # Errors
     ///
     /// The labels need a table past the GPU's largest texture (the symbol layer keeps its labels)
-    pub fn show_labels<T: Layer>(
-        &mut self,
-        gpu: &dyn Gpu,
-        layers: &mut Layers<T>,
-        (zoom, now): (f64, f64),
-    ) -> Result<(), String> {
+    pub fn show_labels<T: Layer>(&mut self, gpu: &dyn Gpu, layers: &mut Layers<T>, at: LabelsAt) -> Result<(), String> {
         let mut joined = Vec::new();
 
         for (&id, labels) in &mut self.labels {
             let (Some(symbols), Some(layer), Some(stream), Some(tasks)) = (
                 labels.symbols,
-                layers.scene_layer::<VectorLayer>(id),
+                layers.layer_of::<VectorLayer>(id),
                 self.streams.get(&id),
                 self.tasks.get_mut(&id),
             ) else {
@@ -232,17 +236,17 @@ impl VectorTileLoading {
                 clippy::cast_sign_loss,
                 reason = "clamped to a level"
             )]
-            let level = zoom.floor().clamp(0.0, f64::from(stream.source.deepest)) as u8;
+            let level = at.zoom.floor().clamp(0.0, f64::from(stream.source.deepest)) as u8;
             let source_level = tasks.max_zoom().unwrap_or(u8::MAX);
             let label_tiles = TiledLabels::label_tiles(&drawn, level.max(stream.source.first_level), source_level);
 
-            labels.ask((&label_tiles, &drawn), tasks, stream.source.deepest, now);
-            if let Some(list) = labels.tiles.joined(&label_tiles, zoom) {
+            labels.ask((&label_tiles, &drawn), tasks, stream.source.deepest, at.now);
+            if let Some(list) = labels.tiles.joined(&label_tiles, at.zoom) {
                 joined.push((symbols, list));
             }
         }
         for (symbols, list) in joined {
-            if let Some(layer) = layers.scene_layer_mut::<SymbolLayer>(symbols) {
+            if let Some(layer) = layers.layer_of_mut::<SymbolLayer>(symbols) {
                 layer.set_labels(
                     gpu,
                     (&list.anchors, &list.boxes, &list.styles),

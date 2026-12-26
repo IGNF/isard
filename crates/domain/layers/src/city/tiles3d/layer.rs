@@ -23,6 +23,9 @@ mod load;
 mod tile;
 
 pub use draws::{tile_drape, tile_place};
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
+use isard_map::map::layer::FrameScene;
 use tile::TileContent;
 pub use tile::tile_mesh;
 
@@ -33,7 +36,6 @@ use crate::city::splats::{self, Placement};
 use draws::Draws;
 use glam::{DMat4, DVec2};
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
-use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::fades::Fades;
 use isard_graphic_engine::renderer::images::{DecodeImages, MeshImages};
 use isard_graphic_engine::renderer::overlay::{Drape, DrapeStyle};
@@ -658,12 +660,25 @@ impl Tiles3dLayer {
 }
 
 impl Layer for Tiles3dLayer {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
     fn update(&mut self, frame: &crate::Frame<'_>, loading: &FrameLoading<'_>) -> bool {
         self.prepare(frame, loading)
     }
 
-    fn list(&self) -> Option<(&DrawList, &dyn Resources)> {
-        Some((self.draws.scene.list(), self))
+    /// Its list of the frame (`update`'s), its handles its own
+    fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
+        scene.layers.push(Listed {
+            list: self.draws.scene.list(),
+            resources: self,
+            layering,
+        });
     }
 
     /// Its splats' sort and projection

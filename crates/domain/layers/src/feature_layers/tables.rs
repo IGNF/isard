@@ -20,7 +20,7 @@ pub fn with_features<T: Layer>(
     let Some((_, layer)) = layers.iter_mut().find(|(i, _)| *i == id) else {
         return;
     };
-    let Some(scene) = layer.scene_mut() else {
+    let Some(scene) = layer.as_any_mut() else {
         return;
     };
 

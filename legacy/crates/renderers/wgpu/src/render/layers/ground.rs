@@ -11,8 +11,7 @@
 //! `ISARD_CIRCUMFERENCE` come with them. Only the ground tiles that meet the layer's bounds are drawn.
 
 use crate::engine::Engine;
-use crate::layer::{Encode, Frame, FramePass, Layer};
-use crate::render::shaders;
+use crate::layer::{Encode, Frame, OwnLayer};
 use crate::render::shared::inputs::{Inputs, Region};
 use glam::DVec2;
 use isard_graphic_engine::renderer::draw::Material;
@@ -110,7 +109,7 @@ impl GroundLayer {
             label: Some("ground layer"),
             entries: &entries,
         });
-        let module = shaders::module(
+        let module = crate::render::page_module(
             device,
             &Shader::Ground {
                 inputs: &self.inputs.wgsl(2),
@@ -217,9 +216,17 @@ impl isard_map::map::layer::Layer for GroundLayer {
     fn draws_on_ground(&self) -> bool {
         true
     }
+
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
 }
 
-impl Layer for GroundLayer {
+impl OwnLayer for GroundLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         self.runs.clear();
         if !self.visible {
@@ -259,9 +266,7 @@ impl Layer for GroundLayer {
         false
     }
 
-    fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {
-        let pass = frame.render();
-
+    fn encode(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         let Some(Pipeline { render, group, .. }) = &self.pipeline else {
             return;
         };
@@ -307,10 +312,10 @@ impl Engine {
     ) -> Result<u32, crate::host::Error> {
         let uniforms: Vec<(String, String)> = names.into_iter().zip(types).collect();
         let layer = GroundLayer::new(
-            &self.gpu.device,
+            &self.wgpu.device.device,
             code,
             &uniforms,
-            self.map.nav.camera.body.circumference(),
+            self.map_view.layered.map.nav.camera.body.circumference(),
             DVec2::new(anchor_x, anchor_y),
             (DVec2::new(min_x, min_y), DVec2::new(max_x, max_y)),
         )?;
@@ -372,7 +377,7 @@ impl Engine {
         depth: u32,
         data: Option<Box<[u8]>>,
     ) -> Result<(), crate::host::Error> {
-        let (device, queue) = (self.gpu.device.clone(), self.gpu.queue.clone());
+        let (device, queue) = (self.wgpu.device.device.clone(), self.wgpu.device.queue.clone());
 
         if let Some(layer) = self.layer_mut::<GroundLayer>(id) {
             layer
@@ -407,7 +412,7 @@ impl Engine {
         height: u32,
         data: &[u8],
     ) -> Result<(), crate::host::Error> {
-        let queue = self.gpu.queue.clone();
+        let queue = self.wgpu.device.queue.clone();
 
         if let Some(ground) = self.layer_mut::<GroundLayer>(id) {
             let region = Region {

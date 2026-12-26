@@ -43,13 +43,13 @@ impl Engine {
     /// Answers what the device has done since the last call (buffers mapped for reading: the GPU's timings, picking,
     /// the depth's copies), without waiting: a browser does it between its tasks, an application once a frame
     pub fn poll_device(&self) {
-        let _ = self.gpu.device.poll(wgpu::PollType::Poll);
+        let _ = self.wgpu.device.device.poll(wgpu::PollType::Poll);
     }
 
     /// How tiles load and show, any profile an application chooses (the page picks one of the two presets:
     /// `setImmediateLoading`)
     pub fn set_loading(&mut self, loading: isard_graphic_engine::streaming::budgets::LoadingProfile) {
-        self.map.loading = loading;
+        self.map_view.layered.map.loading = loading;
     }
 
     /// A map of `width` × `height` pixels on the first adapter of Vulkan, Metal or DirectX 12; `antialias`: the 3D
@@ -80,14 +80,14 @@ impl Engine {
 
     /// Waits until the GPU is done with the frames sent: a frame's whole time measured natively (`render`, then this)
     pub fn finish_gpu(&self) {
-        let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        let _ = self.wgpu.device.device.poll(wgpu::PollType::wait_indefinitely());
     }
 
     /// The last frame drawn: RGBA8, rows from the top; None but headless
     #[must_use]
     pub fn read_frame(&self) -> Option<Image> {
-        let pixels = self.gpu.read_target()?;
+        let pixels = self.wgpu.device.read_target()?;
 
-        Image::new(self.gpu.config.width, self.gpu.config.height, pixels)
+        Image::new(self.wgpu.device.config.width, self.wgpu.device.config.height, pixels)
     }
 }

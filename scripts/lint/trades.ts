@@ -298,6 +298,9 @@ const trees = (table: Table): Tree[] => [typescriptSources(table), typescriptTes
 /** The layers' crate, its modules checked between themselves */
 const LAYERS = 'crates/domain/layers/src';
 
+/** The base's module that assembles the trades into a map: it imports them, none of them imports it */
+const ASSEMBLY = 'layered_map';
+
 /** The modules of its own crate a Rust source uses (`crate::<module>`), its comments and its unit tests left out */
 export const cratePaths = (source: string): string[] => {
   const code = source.split(/^#\[cfg\((?:all\()?test\b.*\n(?:#\[.*\n)*mod tests\b/m)[0] ?? '';
@@ -307,7 +310,7 @@ export const cratePaths = (source: string): string[] => {
 };
 
 /** What is wrong between the Rust modules of `dir` (`modules`: those each imports): one of no trade and not of the
- * base, a cycle not listed in `cyclesLeft`, an import listed there that closes none any more */
+ * base, one importing the assembled map (`ASSEMBLY`), a cycle not listed in `cyclesLeft`, an import listed there that closes none any more */
 export const moduleProblems = (table: Table, dir: string, modules: Record<string, string[]>): string[] => {
   const placed = new Set(
     [...table.base.rust, ...Object.values(table.trades).flatMap((trade) => trade.rust)]
@@ -317,6 +320,11 @@ export const moduleProblems = (table: Table, dir: string, modules: Record<string
   const stray = Object.keys(modules)
     .filter((module) => !placed.has(module))
     .map((module) => `${dir}: ${module} is of no trade of scripts/lint/trades.json nor of the base (\`rust\`)`);
+  const importers = Object.entries(modules)
+    .filter(([, uses]) => uses.includes(ASSEMBLY))
+    .map(
+      ([module]) => `${dir}: ${module} imports ${ASSEMBLY}, which assembles the trades: it imports them, not they it`,
+    );
   const cyclesWithout = (left: CycleLeft[]) =>
     cycles(
       Object.fromEntries(
@@ -339,7 +347,7 @@ export const moduleProblems = (table: Table, dir: string, modules: Record<string
     )
     .map((edge) => `${dir}: ${edge.from} → ${edge.to} closes no cycle any more: take it out of \`cyclesLeft\``);
 
-  return [...stray, ...found, ...unneeded];
+  return [...stray, ...importers, ...found, ...unneeded];
 };
 
 /** The modules of a crate's sources `dir`, each with those it imports; the crate's root gathers them */

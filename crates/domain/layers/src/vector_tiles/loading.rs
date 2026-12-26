@@ -58,6 +58,17 @@ struct VectorTileStream {
     work: Work<Tile>,
 }
 
+/// When the tiles are brought to the view
+#[derive(Clone, Copy, Debug)]
+pub struct StreamAt {
+    /// The frame's number
+    pub frame: u64,
+    /// The camera moved during the last frames
+    pub moving: bool,
+    /// The host's clock (ms)
+    pub now: f64,
+}
+
 impl VectorTileStream {
     /// The streaming of `source`'s tiles, `reach` center distances deep
     fn new(source: VectorTileSource, reach: f64) -> Self {
@@ -77,14 +88,8 @@ impl VectorTileStream {
         self.work.released.extend(work.released);
     }
 
-    /// Brings its tiles to `view` at `now` (ms) in `frame`, while the camera `moving` or not, its layer drawing
-    /// the tiles chosen; the time of the next update needed though nothing changes
-    fn update(
-        &mut self,
-        layer: &mut VectorLayer,
-        (view, tops): (&View, &ReliefTops),
-        (frame, moving, now): (u64, bool, f64),
-    ) -> Option<f64> {
+    /// Brings its tiles to `view`, its layer drawing the tiles chosen; the time of the next update needed though nothing changes
+    fn update(&mut self, layer: &mut VectorLayer, (view, tops): (&View, &ReliefTops), at: StreamAt) -> Option<f64> {
         let key = (view.view_proj, view.center, view.world_size);
         let changed = self
             .seen
@@ -101,10 +106,12 @@ impl VectorTileStream {
             refine_pixels: REFINE_PIXELS,
             first_level: 0,
         };
-        let wake = layer.streaming.update(&self.source, &measure, (changed, moving), now);
+        let wake = layer
+            .streaming
+            .update(&self.source, &measure, (changed, at.moving), at.now);
 
         self.keep(layer.streaming.take_work());
-        layer.show_drawn(frame);
+        layer.show_drawn(at.frame);
 
         wake
     }
@@ -207,7 +214,7 @@ impl VectorTileLoading {
 
         // Another source: another tree, whose nodes would take the former tiles for theirs
         if stream.source != source {
-            if let Some(layer) = layers.scene_layer_mut::<VectorLayer>(id) {
+            if let Some(layer) = layers.layer_of_mut::<VectorLayer>(id) {
                 stream.keep(layer.new_tree());
             }
 
@@ -221,7 +228,7 @@ impl VectorTileLoading {
         }
         stream.reach = reach;
         stream.seen = None;
-        if let Some(layer) = layers.scene_layer_mut::<VectorLayer>(id) {
+        if let Some(layer) = layers.layer_of_mut::<VectorLayer>(id) {
             layer.sourced = true;
         }
     }
@@ -297,7 +304,7 @@ impl VectorTileLoading {
 
                 // Those drawn and those waiting for their upload (those in flight are restyled as they come)
                 let drawn = layers
-                    .scene_layer::<VectorLayer>(id)
+                    .layer_of::<VectorLayer>(id)
                     .map(|layer| layer.drawn().to_vec())
                     .unwrap_or_default();
                 let waiting = self
@@ -324,7 +331,7 @@ impl VectorTileLoading {
             || self.labels.values().any(VectorTileLabels::asked)
             || self.streams.keys().any(|&id| {
                 layers
-                    .scene_layer::<VectorLayer>(id)
+                    .layer_of::<VectorLayer>(id)
                     .is_some_and(|layer| layer.streaming.in_flight() > 0)
             })
     }
@@ -332,12 +339,11 @@ impl VectorTileLoading {
     /// The frame's last step for the vector tiles: hands the work of the last frames to each vector tile layer's
     /// tasks (`VectorTileTasks::dispatch`); the tasks of the layers removed go with them
     pub fn dispatch_tasks<T: Layer>(&mut self, layers: &Layers<T>) {
-        self.tasks
-            .retain(|&id, _| layers.scene_layer::<VectorLayer>(id).is_some());
+        self.tasks.retain(|&id, _| layers.layer_of::<VectorLayer>(id).is_some());
         self.labels
-            .retain(|&id, _| layers.scene_layer::<VectorLayer>(id).is_some());
+            .retain(|&id, _| layers.layer_of::<VectorLayer>(id).is_some());
         for (&id, tasks) in &mut self.tasks {
-            let (Some(stream), Some(layer)) = (self.streams.get_mut(&id), layers.scene_layer::<VectorLayer>(id)) else {
+            let (Some(stream), Some(layer)) = (self.streams.get_mut(&id), layers.layer_of::<VectorLayer>(id)) else {
                 continue;
             };
             let tree = layer.streaming.tree();
@@ -377,24 +383,23 @@ impl VectorTileLoading {
         }
     }
 
-    /// Brings every vector tile layer's tiles to `view` (the frame's) under the relief's `tops`, in frame `frame` at
-    /// `now` (ms), the camera `moving` or not; the time of the next frame needed though nothing changes (a request
+    /// Brings every vector tile layer's tiles to `view` (the frame's) under the relief's `tops`; the time of the next frame needed though nothing changes (a request
     /// waiting for its turn, a retry), None if none
     pub fn stream<T: Layer>(
         &mut self,
         layers: &mut Layers<T>,
         (view, tops): (&View, &ReliefTops),
-        (frame, moving, now): (u64, bool, f64),
+        at: StreamAt,
     ) -> Option<f64> {
         let mut wake: Option<f64> = None;
 
         // Those of the layers removed go with them
         self.streams.retain(|&id, stream| {
-            let Some(layer) = layers.scene_layer_mut::<VectorLayer>(id) else {
+            let Some(layer) = layers.layer_of_mut::<VectorLayer>(id) else {
                 return false;
             };
 
-            if let Some(due) = stream.update(layer, (view, tops), (frame, moving, now)) {
+            if let Some(due) = stream.update(layer, (view, tops), at) {
                 wake = Some(wake.map_or(due, |w| w.min(due)));
             }
 
@@ -413,7 +418,7 @@ impl VectorTileLoading {
 
             return;
         }
-        if let Some(layer) = layers.scene_layer_mut::<VectorLayer>(id) {
+        if let Some(layer) = layers.layer_of_mut::<VectorLayer>(id) {
             layer.streaming.failed(node, now);
         }
     }
@@ -478,7 +483,7 @@ impl VectorTileLoading {
         places: Vec<f32>,
     ) -> bool {
         let awaited = layers
-            .scene_layer::<VectorLayer>(id)
+            .layer_of::<VectorLayer>(id)
             .filter(|layer| layer.streaming.awaits(node));
         let (Some(layer), Some(tasks)) = (awaited, self.tasks.get_mut(&id)) else {
             return false;
@@ -571,7 +576,7 @@ impl VectorTileLoading {
 
         match installed {
             Ok(Installed::Yes) => {
-                if let Some(layer) = layers.scene_layer_mut::<VectorLayer>(id) {
+                if let Some(layer) = layers.layer_of_mut::<VectorLayer>(id) {
                     layer.streaming.show_loaded();
                     layer.show_drawn(frame);
                 }
@@ -598,7 +603,7 @@ impl VectorTileLoading {
 
     /// Every tile of vector tile layer `id` is out of date: cut again, those drawn staying until their new cut is there
     fn cut_again<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32) {
-        let (Some(stream), Some(layer)) = (self.streams.get_mut(&id), layers.scene_layer_mut::<VectorLayer>(id)) else {
+        let (Some(stream), Some(layer)) = (self.streams.get_mut(&id), layers.layer_of_mut::<VectorLayer>(id)) else {
             return;
         };
 
@@ -611,7 +616,7 @@ impl VectorTileLoading {
 
     /// The tiles of vector tile layer `id` kept out of view are let go: they would come back with the old style
     fn unload_out_of_view<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32) {
-        let (Some(stream), Some(layer)) = (self.streams.get_mut(&id), layers.scene_layer_mut::<VectorLayer>(id)) else {
+        let (Some(stream), Some(layer)) = (self.streams.get_mut(&id), layers.layer_of_mut::<VectorLayer>(id)) else {
             return;
         };
 
@@ -622,7 +627,7 @@ impl VectorTileLoading {
 
 /// The rules of the style layers of vector tile layer `id`, in drawing order (`super::rules`)
 fn set_rules<T: Layer>(layers: &mut Layers<T>, id: u32, rules: Vec<LayerRule>) {
-    if let Some(layer) = layers.scene_layer_mut::<VectorLayer>(id) {
+    if let Some(layer) = layers.layer_of_mut::<VectorLayer>(id) {
         layer.set_rules(rules);
     }
 }
@@ -649,7 +654,7 @@ fn restyle_drawn<T: Layer>(
 ) -> Result<Installed, String> {
     let texels = style_texels(Packed::read(&styles.packed)?.styles, &styles.places)?;
 
-    if let Some(layer) = layers.scene_layer_mut::<VectorLayer>(id) {
+    if let Some(layer) = layers.layer_of_mut::<VectorLayer>(id) {
         set_texels(gpu, layer, key, &texels);
     }
 
@@ -683,7 +688,7 @@ fn upload<T: Layer>(
     let packed = Packed::read(&tile.packed)?;
 
     let Some(layer) = layers
-        .scene_layer_mut::<VectorLayer>(id)
+        .layer_of_mut::<VectorLayer>(id)
         .filter(|layer| layer.streaming.awaits(key))
     else {
         return Ok(Installed::Dropped);

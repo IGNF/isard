@@ -18,7 +18,7 @@ use isard_layers::city::RoofMode;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::vector_tiles::layer::VectorTileLayer;
 use isard_layers::vector_tiles::mesh as vector_tiles;
-use isard_layers::xyz::host::Fetch;
+use isard_layers::xyz::host::FetchFailure;
 use isard_layers::xyz::native::{Image, Images, TileLoader, Tiles, cog_grid, set_images, set_network};
 use isard_map::camera::Pose;
 use isard_map::camera::tiles::TileId;
@@ -134,11 +134,11 @@ fn served(files: Vec<(&str, Vec<u8>)>, path: &str, range: Option<std::ops::Range
 struct Hill;
 
 impl Tiles for Hill {
-    fn image(&self, _tile: TileId, _size: u32, _abort: &Abort) -> LocalFuture<Result<Image, Fetch>> {
-        Box::pin(std::future::ready(Err(Fetch::Missing)))
+    fn image(&self, _tile: TileId, _size: u32, _abort: &Abort) -> LocalFuture<Result<Image, FetchFailure>> {
+        Box::pin(std::future::ready(Err(FetchFailure::Missing)))
     }
 
-    fn heights(&self, tile: TileId, _abort: &Abort) -> LocalFuture<Result<Vec<f32>, Fetch>> {
+    fn heights(&self, tile: TileId, _abort: &Abort) -> LocalFuture<Result<Vec<f32>, FetchFailure>> {
         let n = f64::from(1u32 << tile.z);
         let heights = (0..256 * 256)
             .map(|i| {
@@ -1579,11 +1579,33 @@ fn models_follow_a_pan() {
     compare("models", &frame);
 }
 
+/// Whether `WAITING_FINER_TILE`'s request is answered at last: set when the test that keeps it waiting ends
+static FINER_TILE_LET_GO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Lets `WAITING_FINER_TILE`'s request go when dropped, so that the thread loading it ends with the test
+struct LetFinerTileGo;
+
+impl Drop for LetFinerTileGo {
+    fn drop(&mut self) {
+        FINER_TILE_LET_GO.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 /// The 3D Tiles tests' files, by URL: their tilesets and tiles
 fn tiles3d_file(url: &str) -> Option<Vec<u8>> {
     match url {
-        TILESET_MODEL => Some(model_glb()),
+        TILESET_MODEL | HALF_TILE | WAITING_TILE => Some(model_glb()),
         TILESET_URL => Some(tileset_json().into_bytes()),
+        HALF_TILESET_URL => Some(half_tileset_json().into_bytes()),
+        WAITING_TILESET_URL => Some(waiting_tileset_json().into_bytes()),
+        WAITING_FINER_TILE => {
+            // Kept waiting until the test is over: its parent stands in for it meanwhile
+            while !FINER_TILE_LET_GO.load(std::sync::atomic::Ordering::Relaxed) {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+
+            None
+        }
         KTX2_TILESET_URL => Some(ktx2_tileset_json().into_bytes()),
         FEATURES_TILESET_URL => Some(features_tileset_json().into_bytes()),
         SPLATS_TILESET_URL => Some(splats_tileset_json().into_bytes()),
@@ -1599,8 +1621,13 @@ fn tiles3d_file(url: &str) -> Option<Vec<u8>> {
 /// The 3D Tiles layers' contents loaded on a thread as the application loads them
 /// (`city::tiles3d::task::download_and_decode`), from the test's files (`tiles3d_file`)
 fn tiles3d_threads() -> isard_system::native::threads::Threads<()> {
+    tiles3d_threads_of(1)
+}
+
+/// The same on `threads` threads: more than one when a test keeps a request waiting
+fn tiles3d_threads_of(threads: usize) -> isard_system::native::threads::Threads<()> {
     isard_system::native::threads::Threads::new(
-        1,
+        threads,
         "isard 3d tiles",
         |_| Ok(()),
         |input, ()| {
@@ -1668,11 +1695,176 @@ fn tiles3d() {
     tileset_picture("tiles3d", 1, false, false);
 }
 
-/// Two 3D Tiles layers of the same tileset draw the picture of one: in the frame as in the solid scene's depth, each
-/// layer marks the stencil with its tiles' levels, cleared before the next one's
+/// Two 3D Tiles layers in the solid scene's depth, which a probe of the surface reads from above (`surface_at`): the
+/// first draws its one tile, the finest it has (`half_tileset_json`: the models at half their size); the second draws
+/// a coarse tile standing in for a finer one still loading (`waiting_tileset_json`: the models at their size, so above
+/// the first's). Each layer marks the stencil with its tiles' levels, a stand-in below the finest, and the stencil is
+/// cleared before the next layer: were it left as the first layer marked it, the stand-in would not be drawn where
+/// the first drew, and the probe would measure the first layer's top, half as high
 #[test]
 fn two_tiles3d_layers() {
-    tileset_picture("tiles3d", 2, false, false);
+    // Dropped after the engines, whose threads wait for the finer tile
+    let _let_go = LetFinerTileGo;
+    // The top measured at the center with the tilesets of `urls` as layers, in this order; none without an adapter
+    let top_of = |urls: &[&str]| -> Option<f64> {
+        let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+            Ok(engine) => engine,
+            Err(error) => {
+                let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+                return None;
+            }
+        };
+
+        serve(Rc::new(Server));
+        // A thread waits for the finer tile, the other loads the rest
+        engine.set_tiles3d_tasks(Box::new(tiles3d_threads_of(2)));
+
+        let ids: Vec<u32> = urls
+            .iter()
+            .map(|url| {
+                engine
+                    .add_tiles3d((*url).to_owned(), 16.0, None, None, None)
+                    .expect("a 3D Tiles layer")
+            })
+            .collect();
+
+        set_camera(&mut engine, TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
+
+        // Each draws its tile; the finer one never arrives, so the map never says it is loaded
+        let drawn = |engine: &Engine| -> usize {
+            ids.iter()
+                .map(|&id| engine.tiles3d_stats(id).expect("its counters").drawn)
+                .sum()
+        };
+        let start = std::time::Instant::now();
+
+        while drawn(&engine) < ids.len() {
+            assert!(
+                start.elapsed().as_secs_f64() < ANSWER_SECONDS,
+                "each layer's tile drawn: {} of {}",
+                drawn(&engine),
+                ids.len()
+            );
+            run_tasks();
+            engine.render();
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+
+        let mut top = None;
+
+        for _ in 0..120 {
+            run_tasks();
+            engine.render();
+            top = engine.surface_at(CENTER.0, CENTER.1);
+            if top.is_some() {
+                break;
+            }
+        }
+
+        Some(top.expect("the models' top measured"))
+    };
+    let (Some(finest), Some(stand_in), Some(both)) = (
+        top_of(&[HALF_TILESET_URL]),
+        top_of(&[WAITING_TILESET_URL]),
+        top_of(&[HALF_TILESET_URL, WAITING_TILESET_URL]),
+    ) else {
+        return;
+    };
+
+    // The scene is the one meant: the first layer's models stand lower than the stand-in's
+    assert!(
+        finest > 1.0 && finest < 0.75 * stand_in,
+        "the half models' top at {finest} m, the stand-in's at {stand_in} m"
+    );
+    assert!(
+        (both - stand_in).abs() < 0.5,
+        "the stand-in's top measured over the first layer's: {both} m, not {stand_in} m (the first's: {finest} m)"
+    );
+}
+
+/// Two 3D Tiles layers: the first draws its one tile, the finest it has (`half_tileset_json`: the models at half their
+/// size); the second draws a coarse tile standing in for a finer one still loading (`waiting_tileset_json`: the models
+/// at their size, so in front of the first's). The second is what is picked wherever a tile is, also where the first
+/// drew. Each layer marks the picking pass's stencil with its tiles' levels, a stand-in below the finest: were the
+/// stencil left as the first layer marked it, the second's stand-in would not be drawn where the first drew
+#[test]
+fn a_tileset_s_stand_in_is_picked_over_another_layer_s_finest_tile() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    // Dropped before the engine, whose thread waits for the finer tile
+    let _let_go = LetFinerTileGo;
+
+    serve(Rc::new(Server));
+    // A thread waits for the finer tile, the other loads the rest
+    engine.set_tiles3d_tasks(Box::new(tiles3d_threads_of(2)));
+
+    let [finest, stand_in] = [HALF_TILESET_URL, WAITING_TILESET_URL].map(|url| {
+        engine
+            .add_tiles3d(url.to_owned(), 16.0, None, None, None)
+            .expect("a 3D Tiles layer")
+    });
+
+    set_camera(&mut engine, TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
+
+    // Both draw their tile; the second's finer one never arrives, so the map never says it is loaded
+    let drawn = |engine: &Engine, id| engine.tiles3d_stats(id).expect("its counters").drawn;
+    let start = std::time::Instant::now();
+
+    while drawn(&engine, finest) + drawn(&engine, stand_in) < 2 {
+        assert!(
+            start.elapsed().as_secs_f64() < ANSWER_SECONDS,
+            "the two tiles drawn: {} and {}",
+            drawn(&engine, finest),
+            drawn(&engine, stand_in)
+        );
+        run_tasks();
+        engine.render();
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+
+    // The layers hit at the points of a grid over the canvas, looking in the layers of `only`
+    let mut hits = |only: Option<&[u32]>| -> Vec<u32> {
+        (8..HEIGHT)
+            .step_by(16)
+            .flat_map(|y| (8..WIDTH).step_by(16).map(move |x| (x, y)))
+            .filter_map(|(x, y)| {
+                let only = only.map(Box::from);
+                let pick = engine.request_pick(f64::from(x), f64::from(y), Some(0.0), only);
+
+                pick_answer(&mut engine, pick).hit.map(|hit| hit.layer)
+            })
+            .collect()
+    };
+    let (of_finest, of_stand_in) = (hits(Some(&[finest])).len(), hits(Some(&[stand_in])).len());
+    let of_both = hits(None);
+
+    // The scene is the one meant: the first layer's tile, half the size, covers fewer points, inside the second's
+    assert!(
+        of_finest > 3,
+        "the first layer's tile picked alone at {of_finest} points"
+    );
+    assert!(
+        of_stand_in > of_finest,
+        "the stand-in covers more: {of_stand_in} points, {of_finest}"
+    );
+    assert_eq!(
+        of_both.len(),
+        of_stand_in,
+        "both picked together cover what the stand-in covers"
+    );
+    assert!(
+        of_both.iter().all(|&layer| layer == stand_in),
+        "the stand-in in front picked at every point: {} of {} answer the other layer",
+        of_both.iter().filter(|&&layer| layer != stand_in).count(),
+        of_both.len()
+    );
 }
 
 /// `tiles3d` cut by `TILESET_CLIP` (`setClipVolume`): the top of its box and its pyramid gone, the faces the cut opens
@@ -3491,6 +3683,58 @@ fn add_vector_tile(engine: &mut Engine, (id, key): (u32, u32), center: DVec2, ti
     }));
 
     set_vector_tile_styles(engine, id, key, &styles.to_floats(), &[]);
+}
+
+/// A frame whose parts are timed on the GPU (`setGpuTiming`) is drawn in a pass a part and gives the picture of the
+/// untimed frame (`blocks_alone`'s); its times name the backdrop, the scene's depth and each of the two layers
+#[test]
+fn a_timed_frame_draws_the_same_picture() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let center = mercator_center();
+
+    add_blocks(&mut engine, center, &blocks_grid(), 30.0);
+    add_blocks(&mut engine, center, &TOWER, 40.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    if !engine.set_gpu_timing(true) {
+        let _ = writeln!(std::io::stderr(), "skipped: the adapter takes no timestamps");
+
+        return;
+    }
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("blocks-alone", &frame);
+
+    // The times come back a few frames later
+    let mut timings = Vec::new();
+
+    for _ in 0..8 {
+        engine.finish_gpu();
+        engine.render();
+        timings = engine.gpu_timings();
+        if !timings.is_empty() {
+            break;
+        }
+    }
+
+    // After the frame's number, three numbers a part: its kind (a small whole number), its layer's id or -1, its
+    // milliseconds
+    let kinds: Vec<u32> = timings.iter().skip(1).step_by(3).map(|&kind| kind as u32).collect();
+    let count = |kind: u32| kinds.iter().filter(|&&of| of == kind).count();
+
+    assert_eq!(
+        (count(0), count(3), count(2)),
+        (1, 1, 2),
+        "the backdrop, the scene's depth, two layers: {timings:?}"
+    );
 }
 
 /// The blocks of `blocks_in_the_sun` alone: no ground, no sun. The picture Metal draws the same layer to (its

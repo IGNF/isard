@@ -131,41 +131,47 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `getAttribute`, `getTexture`, `getUniform`, `getVisible` (shader), `Effect.values`; and the option `enabled` of
   `addEffect`. Python: `add_ground` and `add_shader_layer` are `Map`'s methods, each option a typed keyword.
 
+- Natively on Metal, a map's frame runs the steps of the page's (`isard_layers::layered_map::view::MapView`, which
+  both hosts hold), which closes these gaps: the layers bind the camera's depth (`FrameImages::scene_depth`, none
+  before); the copies of the world are in the scene and in the pick; the pick draws over the map's
+  whole relief (`Ground::relief_list`) within the map's clipping volume; a probe draws the layers' lists and the
+  relief's, and for a floor only the layers carrying their ground; the sight lines count in the relief loaded off the
+  view, with the viewshed's observers; a point cloud is prepared by the map's update, its nodes received and uploaded
+  by the frame's steps; the raster layers' masks are prepared before the budgets are kept; a frame is asked while a
+  probe is on its way back, and while labels fade.
+
 ### Changed
 
-- The vector tiles module is downloaded and compiled once, by the page, then given to its workers, instead of once by
-  each of them: the first tiles of a map come sooner on a slow network.
-- The map keeps a copy of what `setClipVolume` and `setViewshed` were given, as it does for `setSwipe`: an object or
-  a list the caller changes afterwards no longer changes what a new engine is given after a GPU loss.
-  `getClipVolume()` returns that copy, not the caller's object.
+- One view of a map for both hosts: `isard_layers::layered_map::view::MapView<B, H>` holds the map, the renderer, the
+  backdrop, the frame graph's targets, the depth copy, the labels' placement, the probes, the sun's shadows and the
+  swipe, and runs the frame's steps the page's engine and the native application each wrote (`take_results`,
+  `upload_next`, `show_labels`, `prepare_depth_copy`, `observed_relief`, `update`, `prepare_shadows`, `scene`,
+  `draw_pick`, `run_probe`, `frame_drawn`). A host drawing layers outside the draw lists prepares them through the
+  port `OwnLayers` (the page's own WebGPU layers; `()` natively). The page's `layer::Frame` keeps what these layers
+  read.
+- On the page, a 3D Tiles layer and a point cloud are told the memory budget the map unloads their tiles by
+  (`Map::tiles_budget`: the map's budget less the pools of its raster layers and of its relief), as natively. They
+  were told the budget less the relief's pool alone, so on a map with raster layers they asked for tiles up to a size
+  the map did not keep.
+- A layer writes its lists into the frame's scene itself: `Layer::lists(scene, layering)` (`isard_map::map::layer`)
+  replaces `list` and `stages`, so no list of lists is made for each layer at each frame. The scene's lists are
+  assembled once for the page's engine and the native application (`isard_layers::layered_map::frame_scene`).
+  `Layer::scene` and `scene_mut` are `as_any` and `as_any_mut`; `Layers::scene_layer` is `layer_of`.
+- Natively on Metal, vector tiles' labels that cannot be shown are warned of and the frame is drawn, as on wgpu (the
+  frame stopped with the error); the frame, the gestures and the tiles' retries read one clock.
 
-- A uniform whose type cannot be told from its numbers is refused with the layer it was given to: "a ground layer's
-  uniform of 5 numbers needs its type", "a shader layer's uniform…" (a shader layer's said "a ground uniform").
-- MapLibre expressions in the styles the page evaluates itself (labels, volumes, roofs, military symbols) are evaluated
-  in Rust (`isard_layers::feature_layers::values`), by the evaluator of the feature layers and of the vector tiles: they
-  gain its operators (`slice`, `index-of`, `let`, the trigonometry…). An operator of MapLibre isard does not know, at
-  the top of an expression too (`["distance", …]`), is warned about once and gives no value; a list headed by any other
-  text is still a list. A label whose expression gives a number shows it, one whose expression gives nothing shows no
-  text (both threw). A property that is an object, a BigInt or a number that is not finite has no value; a label's runs
-  (`[{ text, scale }]`) come from a property alone (`["get", "runs"]`) or a `literal`, no longer from inside another
-  expression. The properties read cross to Rust a column each: as fast as the TypeScript evaluator or up to twice
-  faster from a hundred features on, 0.1 to 1.6 µs more a call for a single feature.
-  What these styles give changes where the TypeScript evaluator was not MapLibre's:
-  - `<`, `<=`, `>` and `>=` between two types give no value, so a filter leaves the feature out:
-    `[">", ["get", "pop"], 1000]` no longer keeps `pop: "5000"`. Write `[">", ["to-number", ["get", "pop"]], 1000]`.
-  - `to-number` reads an empty text, null and a missing property as 0; it went on to its next argument. For a fallback
-    there, write `["match", ["to-string", ["get", "pop"]], "", 7, ["to-number", ["get", "pop"]]]`. A text that is no
-    number, without a fallback, gives no value; it gave 0.
-  - A missing property equals null: `["==", ["get", "pop"], null]` keeps the features without `pop`, as those where it
-    is null. Add `["has", "pop"]` to keep the latter only.
-  - `number`, `string` and `boolean` give no value when none of their arguments is of their type; they gave the last
-    one.
-  - `interpolate-hcl` and `interpolate-lab` interpolate in their color space, no longer in RGB, and `cubic-bezier`
-    follows its curve, no longer a straight line. Write `interpolate` and `["linear"]` for the values of before.
-  - Arithmetic counts a missing property as 0; it gave not a number. For no volume where its floor or ceiling is
-    missing, as before, write `["case", ["has", "top"], ["*", ["get", "top"], 0.3048], null]`.
-  - A volume whose floor or ceiling an expression reads from a property that is null is not made, as from one that is
-    missing; the null was 0. Write `["coalesce", ["get", "floor"], 0]` for one on the ground.
+- The page's engine draws its frame through the renderer every backend shares (`Renderer<Wgpu>::draw`, as the native
+  Metal application): same pictures, same passes. What changes on the page: `gpuTimings()` counts the compute of a 3D
+  Tiles layer's splats and, with a custom WebGPU layer on the map, the passes before the page draws, to no part.
+
+- `legacy/crates/engine` (`isard-engine`) is deleted, nothing changed in what is drawn or loaded. What an engine holds
+  is `isard_layers::layered_map::LayeredMap`: the map of `isard-map` and, beside it, what its layers share (the sprites,
+  the fonts, the vector tiles' loading, the placed things, the task hosts, the clipping volume, the sight lines, the
+  viewshed). A vector tile layer that cuts a raster layer is drawn by the map's own loop
+  (`isard_map::map::masks::draw_polygon_masks`), asked through two methods of `Layer` (`cuts_with_polygons`,
+  `polygons_to_come`). The layers' host is `isard_layers::layered_map::host::LayersHost`, on the clock, the console
+  and the tasks of the raster host (`RasterHost::error` added). `RasterLayer` has one type parameter, its host: its
+  polar caps are `Caps<H>`.
 
 - Natively, a camera flight's destination is loaded in advance as on the web: the raster layers and the relief keep
   its tiles, the 3D Tiles layers load its tiles while the camera flies there. The native app gave its layers no
@@ -1082,10 +1088,49 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   tile that fails is reported by the page (once), whatever the failure; a download in flight when the vector tiles
   module traps is left to end, its answer dropped, instead of being aborted. `decoder.worker.js` 19 → 25 KB gzip (the
   modules' glue moved from `basemap.worker.js`), `isard_vector_tiles_bg.wasm` 247 → 263 KB gzip.
+- Past 255 layers with features' ids, the page says once in the console that the effects are drawn without these ids
+  (they were already, unsaid).
+- The map's loop of a frame lives in the map's crate (`isard_map::map::Map::update`, with its picking and its masks
+  of data): the relief, the raster layers composed on the ground and the other layers in their order. The map finds
+  its raster layers by `Layer::ground_source`, and the ground asks each raster layer once a draw for all its tiles.
+  When a tile of the ground is shown as its four children for a frame (a zoom out past a level, over a vector
+  style), its raster layers are still asked for it in that frame. No API change.
+- The map keeps a copy of what `setClipVolume` and `setViewshed` were given, as it does for `setSwipe`: an object or
+  a list the caller changes afterwards no longer changes what a new engine is given after a GPU loss.
+  `getClipVolume()` returns that copy, not the caller's object.
+- A uniform whose type cannot be told from its numbers is refused with the layer it was given to: "a ground layer's
+  uniform of 5 numbers needs its type", "a shader layer's uniform…" (a shader layer's said "a ground uniform").
 - The other layers `isard-engine` held are their domain's: `isard_engine::models` is `isard_layers::city::models::layer`,
   `imagery` is `isard_layers::imagery::layer`, `symbols` is `isard_layers::labels::placing` (the map's symbol layers given
   as a list), `flows` is `isard_layers::fields::step`, `viewshed` is `isard_analysis::visibility::viewshed::drawn`,
   `sights` is `isard_analysis::visibility::sight::drawn` and `probe` is `isard_analysis::visibility::probe`.
+- The vector tiles module is downloaded and compiled once, by the page, then given to its workers, instead of once by
+  each of them: the first tiles of a map come sooner on a slow network.
+- MapLibre expressions in the styles the page evaluates itself (labels, volumes, roofs, military symbols) are evaluated
+  in Rust (`isard_layers::feature_layers::values`), by the evaluator of the feature layers and of the vector tiles: they
+  gain its operators (`slice`, `index-of`, `let`, the trigonometry…). An operator of MapLibre isard does not know, at
+  the top of an expression too (`["distance", …]`), is warned about once and gives no value; a list headed by any other
+  text is still a list. A label whose expression gives a number shows it, one whose expression gives nothing shows no
+  text (both threw). A property that is an object, a BigInt or a number that is not finite has no value; a label's runs
+  (`[{ text, scale }]`) come from a property alone (`["get", "runs"]`) or a `literal`, no longer from inside another
+  expression. The properties read cross to Rust a column each: as fast as the TypeScript evaluator or up to twice
+  faster from a hundred features on, 0.1 to 1.6 µs more a call for a single feature.
+  What these styles give changes where the TypeScript evaluator was not MapLibre's:
+  - `<`, `<=`, `>` and `>=` between two types give no value, so a filter leaves the feature out:
+    `[">", ["get", "pop"], 1000]` no longer keeps `pop: "5000"`. Write `[">", ["to-number", ["get", "pop"]], 1000]`.
+  - `to-number` reads an empty text, null and a missing property as 0; it went on to its next argument. For a fallback
+    there, write `["match", ["to-string", ["get", "pop"]], "", 7, ["to-number", ["get", "pop"]]]`. A text that is no
+    number, without a fallback, gives no value; it gave 0.
+  - A missing property equals null: `["==", ["get", "pop"], null]` keeps the features without `pop`, as those where it
+    is null. Add `["has", "pop"]` to keep the latter only.
+  - `number`, `string` and `boolean` give no value when none of their arguments is of their type; they gave the last
+    one.
+  - `interpolate-hcl` and `interpolate-lab` interpolate in their color space, no longer in RGB, and `cubic-bezier`
+    follows its curve, no longer a straight line. Write `interpolate` and `["linear"]` for the values of before.
+  - Arithmetic counts a missing property as 0; it gave not a number. For no volume where its floor or ceiling is
+    missing, as before, write `["case", ["has", "top"], ["*", ["get", "top"], 0.3048], null]`.
+  - A volume whose floor or ceiling an expression reads from a property that is null is not made, as from one that is
+    missing; the null was 0. Write `["coalesce", ["get", "floor"], 0]` for one on the ground.
 
 ### Added
 
@@ -1689,11 +1734,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
-- An error nobody caught in a decoding worker (a trap of one of its wasm modules after a download, while a tile is cut)
-  no longer leaves the worker running with that module in no known state: the worker is stopped, the tasks it was
-  running fail, and the next task sent there starts another in its place, given the layers' styles again. The engine
-  asks the failed tiles again. The elements of an IFC model whose file that worker kept are picked without their
-  properties until the model is loaded again.
+- 3D Tiles over a raster basemap with a small memory budget (a phone's 256 MB) settle: the tiles were unloaded and asked
+  again without end, some 80 requests a second, the layer being told a larger budget than the one the map enforces.
+- Picking with two 3D Tiles layers on the map (`pick`, the hover): a coarse tile one layer draws while its finer
+  tiles load was not picked where another 3D Tiles layer drew, the layer behind answering instead. The picking pass
+  is now drawn by the renderer every backend shares, which clears the tiles' levels between two layers.
 
 - The camera a map starts with is no longer a move: the first frame counted as one, so the vector tiles' requests
   waited the camera still (`MOVING_MS`, 100 ms) at the map's start, and for ever under a clock that does not go on (the visual
@@ -1842,6 +1887,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A 3D Tiles layer whose root tileset is not at its URL (404, 410, 204) says so in the console and asks for it again
   after a growing pause, as for any other failure; it stayed empty without a message. Gaussian splats of a tile that
   the GPU cannot hold are said in the console too.
+- An error nobody caught in a decoding worker (a trap of one of its wasm modules after a download, while a tile is cut)
+  no longer leaves the worker running with that module in no known state: the worker is stopped, the tasks it was
+  running fail, and the next task sent there starts another in its place, given the layers' styles again. The engine
+  asks the failed tiles again. The elements of an IFC model whose file that worker kept are picked without their
+  properties until the model is loaded again.
 
 ### Removed
 

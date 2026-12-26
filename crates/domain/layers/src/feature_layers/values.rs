@@ -10,7 +10,7 @@ use crate::maplibre_style::expression::{Compiler, Context, Expression, Name, Pro
 use crate::maplibre_style::filter::Filter;
 use crate::maplibre_style::json::{self, Json};
 use crate::maplibre_style::value::Value;
-use crate::vector_tiles::mvt::GeometryType;
+use crate::mvt::GeometryType;
 
 /// The place of the value of a feature that does not have the property (`Column::Values`)
 pub const ABSENT: u32 = u32::MAX;

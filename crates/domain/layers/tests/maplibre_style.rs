@@ -6,7 +6,7 @@ use isard_layers::maplibre_style::expression::{Compiler, Context, Name, Properti
 use isard_layers::maplibre_style::filter::Filter;
 use isard_layers::maplibre_style::json::Json as StyleJson;
 use isard_layers::maplibre_style::value::Value;
-use isard_layers::vector_tiles::mvt::{self, GeometryType};
+use isard_layers::mvt::{self, GeometryType};
 use serde_json::{Map, Value as Json};
 use std::io::Read as _;
 
@@ -61,21 +61,13 @@ impl Properties for JsonProperties<'_> {
 /// A feature of a recorded tile, found by names
 struct TileProperties<'a>(mvt::TileFeature<'a>);
 
-fn tile_value(v: mvt::Value<'_>) -> Value<'_> {
-    match v {
-        mvt::Value::String(s) => Value::str(s),
-        mvt::Value::Number(n) => Value::Number(n),
-        mvt::Value::Bool(b) => Value::Bool(b),
-    }
-}
-
 impl Properties for TileProperties<'_> {
     fn get(&self, name: &Name) -> Option<Value<'_>> {
-        self.0.property(&name.text).map(tile_value)
+        self.0.property(&name.text).map(Value::from)
     }
 
     fn get_text(&self, name: &str) -> Option<Value<'_>> {
-        self.0.property(name).map(tile_value)
+        self.0.property(name).map(Value::from)
     }
 }
 

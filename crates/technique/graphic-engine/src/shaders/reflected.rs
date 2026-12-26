@@ -1509,10 +1509,10 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
             resources: vec![
                 (
                     0,
-                    0,
+                    1,
                     Binding::Texture(Sample::Float { filterable: true }, Dimension::D2),
                 ),
-                (0, 1, Binding::Sampler(Sampling::Linear)),
+                (0, 2, Binding::Sampler(Sampling::Linear)),
             ],
             uses: vec![
                 ("vertex".to_owned(), vec![false, false]),

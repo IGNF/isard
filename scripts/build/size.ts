@@ -139,7 +139,7 @@ export const BUDGETS = {
   // 811.6 the vector tiles' state and preparation the scene's, held through SceneLayer                        +0.4
   // 812.3 the raster sources' loading in isard-engine (`isard_engine::raster`: requests, queue, throttling, preload,
   //       the pool's uploads through `Uploads`), the polar caps the backend's: code across crates inlined otherwise +0.7
-  // 813.3 the map's ground and the frame's preparation in isard-engine (`Map::prepare_slots`, `FrameHooks`): the
+  // 813.3 the map's ground and the frame's preparation in isard-engine (`Map::update`, `FrameHooks`, in isard-map since): the
   //       sequence generic, the backend's part through its hooks, the map set aside while they run               +1.0
   // 813.7 the map's API in isard-engine (vector tiles, styles, labels and atlases, reached as the scene's layers through
   //       `LayerState::scene_mut`), wgpu's JavaScript API calling it as the native app on Metal does         +0.4

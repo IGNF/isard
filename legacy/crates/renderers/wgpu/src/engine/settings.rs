@@ -3,6 +3,7 @@
 use super::Engine;
 use crate::layer::Loading;
 use isard_layers::backdrop::{self, Atmosphere};
+use isard_layers::layered_map::view::Swipe;
 #[cfg(target_arch = "wasm32")]
 use isard_system::web::rules;
 use wasm_bindgen::prelude::*;
@@ -19,22 +20,22 @@ impl Engine {
     /// `Projection::from_epsg`: Lambert-93, the CC zones, the UTM zones), Web Mercator's for none or another code
     #[wasm_bindgen(js_name = setProjection)]
     pub fn set_projection(&mut self, globe: bool, plane: Option<u32>) {
-        self.map.nav.camera.globe = globe;
-        self.map.nav.camera.plane = plane.and_then(isard_geodesy::projection::Projection::from_epsg);
+        self.map_view.layered.map.nav.camera.globe = globe;
+        self.map_view.layered.map.nav.camera.plane = plane.and_then(isard_geodesy::projection::Projection::from_epsg);
     }
 
     /// Seen through parallel rays (an orthographic projection) on the plane, at the scale the perspective has at the
     /// center; the perspective on the globe
     #[wasm_bindgen(js_name = setOrthographic)]
     pub fn set_orthographic(&mut self, orthographic: bool) {
-        self.map.nav.camera.orthographic = orthographic;
+        self.map_view.layered.map.nav.camera.orthographic = orthographic;
     }
 
     /// How tiles load and show: `true`, immediately (everything visible loads, no fade, the default); `false`,
     /// smoothly (levels skipped during flights, off-center tiles waiting while the camera moves, fade-in)
     #[wasm_bindgen(js_name = setImmediateLoading)]
     pub fn set_immediate_loading(&mut self, immediate: bool) {
-        self.map.loading = if immediate { Loading::IMMEDIATE } else { Loading::SMOOTH };
+        self.map_view.layered.map.loading = if immediate { Loading::IMMEDIATE } else { Loading::SMOOTH };
     }
 
     /// The body the map is drawn on: its equatorial radius (metres) and flattening (0 for a sphere), the halo of its
@@ -55,19 +56,19 @@ impl Engine {
                 (-0.01 * radius, 0.01 * radius)
             };
 
-            self.map.nav.camera.body = isard_geodesy::body::Body {
+            self.map_view.layered.map.nav.camera.body = isard_geodesy::body::Body {
                 radius,
                 flattening,
                 relief,
             };
         }
-        self.backdrop.halo = backdrop::halo(halo.as_deref());
+        self.map_view.backdrop.halo = backdrop::halo(halo.as_deref());
     }
 
     /// Space behind the globe (stars, atmosphere halo), in the globe projection
     #[wasm_bindgen(js_name = setSky)]
     pub fn set_sky(&mut self, enabled: bool) {
-        self.backdrop.enabled = enabled;
+        self.map_view.backdrop.enabled = enabled;
     }
 
     /// Sky over the plane (`MapLibre`'s `setSky`): colors of the sky, the horizon and the fog (RGB 0-1, 9 numbers),
@@ -78,7 +79,7 @@ impl Engine {
         reason = "a wasm-bindgen export: JavaScript hands its values over"
     )]
     pub fn set_atmosphere(&mut self, settings: Option<Box<[f32]>>) {
-        self.backdrop.atmosphere = settings.as_deref().and_then(|s| {
+        self.map_view.backdrop.atmosphere = settings.as_deref().and_then(|s| {
             let &[sr, sg, sb, hr, hg, hb, fr, fg, fb, sky_horizon, horizon_fog, fog_ground] = s else {
                 return None;
             };
@@ -97,21 +98,21 @@ impl Engine {
     /// Color of the globe under the tiles (polar caps)
     #[wasm_bindgen(js_name = setGlobeColor)]
     pub fn set_globe_color(&mut self, r: f32, g: f32, b: f32) {
-        self.backdrop.color = [r, g, b];
+        self.map_view.backdrop.color = [r, g, b];
     }
 
     /// The largest texture the device takes (pixels a side): the symbol layers' atlases stay within it
     #[wasm_bindgen(js_name = maxTextureSize)]
     #[must_use]
     pub fn max_texture_size(&self) -> u32 {
-        self.gpu.device.limits().max_texture_dimension_2d
+        self.wgpu.device.device.limits().max_texture_dimension_2d
     }
 
     /// Shows `layers` left of `x` (CSS pixels from the left of the canvas; right of it if `right`), `others` on the
     /// other side only; `x` not a number, or no layer: no swipe
     #[wasm_bindgen(js_name = setSwipe)]
     pub fn set_swipe(&mut self, x: f64, right: bool, layers: &[u32], others: &[u32]) {
-        self.swipe = (x.is_finite() && !(layers.is_empty() && others.is_empty())).then(|| super::Swipe {
+        self.map_view.swipe = (x.is_finite() && !(layers.is_empty() && others.is_empty())).then(|| Swipe {
             x,
             right,
             layers: layers.to_vec(),
@@ -155,7 +156,7 @@ impl Engine {
     /// `isard_layers::relief::presets::TerrainOptions`, its exaggeration with it); `undefined` turns it off.
     /// `loaders`: the application's loaders that read some of its sources, `cogs`: what reads the grid of each of its
     /// COGs (`host::SourceGrid`), both by the index its options give them. Its
-    /// credits returned (`isard_engine::map::Map::set_terrain`)
+    /// credits returned (`isard_layers::relief::layer::set_terrain`)
     ///
     /// # Errors
     ///
@@ -178,8 +179,9 @@ impl Engine {
                 _ => None,
             })
             .collect();
-        let credits = self.map.set_terrain(
-            &self.shared.memory,
+        let credits = isard_layers::relief::layer::set_terrain(
+            &mut self.map_view.layered.map,
+            &*self.shared.memory,
             terrain.as_deref(),
             loaders,
             cogs,
@@ -188,7 +190,7 @@ impl Engine {
 
         // Its PNG tiles decoded into pixels by the page's decoding workers
         #[cfg(target_arch = "wasm32")]
-        if let Some((source, _)) = &mut self.map.terrain {
+        if let Some((source, _)) = &mut self.map_view.layered.map.terrain {
             source.set_decoders(self.loader.clone());
         }
         (self.redraw)();

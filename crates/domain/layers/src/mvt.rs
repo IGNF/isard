@@ -9,6 +9,11 @@
 //!
 //! Only the layers asked for are read: the others are skipped after their name. A malformed tile is an error, never a
 //! panic: a field cut short, a property past its layer's keys or values, a geometry's command past its coordinates.
+//!
+//! The one reader of isard: the SDK's workers through the vector tiles module (`isard_vector_tiles_bg.wasm`), the
+//! native application and the `LiDAR` HD index alike. A tile made from others is written by `writer`.
+
+pub mod writer;
 
 use isard_graphic_engine::formats::protobuf::{self, Reader, Varints, Wire, zigzag};
 use std::borrow::Cow;

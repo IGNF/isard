@@ -1,17 +1,20 @@
-//! The steps of a frame (`Map::prepare_slots`), in the order they are drawn: the ground alone, the raster layers
+//! The steps of a frame (`isard_map::map::Map::update`), in the order they are drawn: the ground alone, the raster layers
 //! grouped by their columns of the canvas, the pages layers draw into, each layer over what is under it. The raster
 //! layers' tiles are drawn by the test itself, on a memory without a GPU.
 
-use isard_engine::map::{FrameHooks, FrameInputs, Layers, Map, Step};
 use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid};
 use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::ground::{Look, UNIFORM_STRIDE};
 use isard_graphic_engine::renderer::pages::SourcePages;
-use isard_layers::xyz::host::Fetch;
+use isard_layers::relief::layer::ReliefLayer;
+use isard_layers::xyz::host::FetchFailure;
 use isard_layers::xyz::layer::{RasterLayer, RasterOptions, UNCLIPPED};
 use isard_layers::xyz::native::{Abort, Image, Native, TileLoader, Tiles};
 use isard_map::camera::tiles::{ReliefTops, TileId};
+use isard_map::map::Map;
 use isard_map::map::layer::Layer;
+use isard_map::map::layers::Layers;
+use isard_map::map::update::{FrameHooks, FrameInputs, Step};
 use isard_rhi::memory::Numbers;
 use isard_system::native::local::{LocalFuture, run_tasks};
 use std::rc::Rc;
@@ -39,7 +42,7 @@ impl Layer for TestLayer {
         self.given_pages = pages.is_some();
     }
 
-    fn scene(&self) -> Option<&dyn std::any::Any> {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 }
@@ -48,27 +51,27 @@ impl Layer for TestLayer {
 struct WhiteTiles;
 
 impl Tiles for WhiteTiles {
-    fn image(&self, _tile: TileId, size: u32, _abort: &Abort) -> LocalFuture<Result<Image, Fetch>> {
-        let image = Image::new(size, size, vec![255; (size * size * 4) as usize]).ok_or(Fetch::Missing);
+    fn image(&self, _tile: TileId, size: u32, _abort: &Abort) -> LocalFuture<Result<Image, FetchFailure>> {
+        let image = Image::new(size, size, vec![255; (size * size * 4) as usize]).ok_or(FetchFailure::Missing);
 
         Box::pin(std::future::ready(image))
     }
 
-    fn heights(&self, _tile: TileId, _abort: &Abort) -> LocalFuture<Result<Vec<f32>, Fetch>> {
-        Box::pin(std::future::ready(Err(Fetch::Missing)))
+    fn heights(&self, _tile: TileId, _abort: &Abort) -> LocalFuture<Result<Vec<f32>, FetchFailure>> {
+        Box::pin(std::future::ready(Err(FetchFailure::Missing)))
     }
 }
 
-type TestMap = Map<dyn Layer, Native, ()>;
+type TestMap = Map<dyn Layer, ReliefLayer<Native>>;
 
 /// The backend's part of a frame: the columns of the canvas its layers show in, by id (the others: all of it)
 #[derive(Default)]
 struct Swipe(Vec<(u32, [f32; 2])>);
 
-impl FrameHooks<dyn Layer, Native, ()> for Swipe {
+impl FrameHooks<dyn Layer, ReliefLayer<Native>> for Swipe {
     fn redraw(&self) {}
 
-    fn place_labels(&mut self, _map: &TestMap, _layers: &mut Layers<dyn Layer>) {}
+    fn place_labels(&mut self, _map: &TestMap, _layers: &mut Layers<Box<dyn Layer>>) {}
 
     fn prepare_layer(
         &mut self,
@@ -104,7 +107,6 @@ fn add_raster(map: &mut TestMap, ground: bool) -> u32 {
         ground,
         relief: None,
         body: isard_geodesy::body::Body::EARTH,
-        geoid: false,
         size: 256,
         loader: Some(TileLoader(Rc::new(WhiteTiles))),
         grid: None,
@@ -117,7 +119,7 @@ fn add_raster(map: &mut TestMap, ground: bool) -> u32 {
         clip: UNCLIPPED,
     };
 
-    map.layers.add(Box::new(RasterLayer::<Native, ()>::new(
+    map.layers.add(Box::new(RasterLayer::<Native>::new(
         &Numbers::default(),
         options,
         look,
@@ -133,7 +135,8 @@ fn add_layer(map: &mut TestMap, into_pages: bool) {
 }
 
 fn add_relief(map: &mut TestMap) {
-    map.set_terrain(
+    isard_layers::relief::layer::set_terrain(
+        map,
         &Numbers::default(),
         Some("true"),
         Vec::new(),
@@ -160,7 +163,7 @@ fn frame(map: &mut TestMap, swipe: &mut Swipe) -> (Vec<Step>, bool) {
     let memory = Numbers::default();
 
     map.frame += 1;
-    map.start_uploads();
+    map.start_uploads(<Native as isard_layers::xyz::host::RasterHost>::now());
 
     let view = map.nav.camera.view();
     let loading = map.frame_loading(false, None, ReliefTops::flat());
@@ -169,7 +172,7 @@ fn frame(map: &mut TestMap, swipe: &mut Swipe) -> (Vec<Step>, bool) {
         loading: &loading,
     };
 
-    map.prepare_slots(&inputs, (&[], Vec::new()), swipe)
+    map.update(&inputs, (&[], Vec::new()), swipe)
 }
 
 /// What a step draws: "ground" (its depth alone), "raster" (a raster layer's own tiles), "pages" (composed: several
@@ -179,7 +182,7 @@ fn in_words(map: &TestMap, step: Step) -> String {
         Step::Layer(index) => {
             let layer = map.layers[index]
                 .1
-                .scene()
+                .as_any()
                 .and_then(|layer| layer.downcast_ref::<TestLayer>());
 
             match layer {

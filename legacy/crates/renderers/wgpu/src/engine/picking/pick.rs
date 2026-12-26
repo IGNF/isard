@@ -1,6 +1,6 @@
 //! Picking: what is under a screen point. The pickable layers are drawn once more into a target of their own, clipped
 //! to the pixels around the point (a scissor), each feature in the color of its number and each layer's ordinal in
-//! alpha (`Layer::encode_pick`); those pixels are copied into a buffer and read back once the GPU is done, a frame or
+//! alpha (`Renderer::pick_with`); those pixels are copied into a buffer and read back once the GPU is done, a frame or
 //! two later: WebGPU reads nothing back at once. Within the radius, the feature nearest to the point wins, numbered as
 //! the frame the pass was drawn with numbered it (`isard_graphic_engine::renderer::picking`: the requests in flight,
 //! the block of pixels, the numbering of a layer of tiles kept until the answer). Fills are picked on the CPU instead:
@@ -8,14 +8,13 @@
 //!
 //! `requestPick` draws the pass and hands out the request's number, `pollPick` its answer once there; several may be
 //! in flight (the hover's and a click's). A feature whose data lies on the GPU alone (a point cloud's point:
-//! `Layer::pick_bytes`) is read back too before the answer, which `pointCloudFeature` then gives at once.
+//! `PointCloudLayer::picked_vertex`) is read back too before the answer, which `pointCloudFeature` then gives at once.
 
 use crate::engine::Engine;
-use crate::layer::{Encode, PickDetail};
-use crate::render::shared::view;
-use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Hit, Requests};
+use crate::layer::PickDetail;
+use crate::render::layers::points::{Cloud, point_detail};
+use isard_graphic_engine::renderer::picking::{self, Drawn, Hit, Requests};
 use isard_map::camera;
-use isard_rhi::wgpu::encode::WgpuCommands;
 use isard_rhi::wgpu::memory::map_to_read;
 use wasm_bindgen::prelude::*;
 
@@ -54,7 +53,7 @@ struct Pending {
     /// The ground position under the point when asked (Mercator)
     ground: Option<glam::DVec2>,
     /// Once its pixels are read (`read`): the feature hit, and the data of that feature on its way back
-    /// (`Layer::pick_bytes`)
+    /// (`PointCloudLayer::picked_vertex`)
     read: bool,
     hit: Option<Hit>,
     detail: Option<(wgpu::Buffer, isard_rhi::wgpu::memory::Mapped)>,
@@ -63,13 +62,12 @@ struct Pending {
 /// Details of the features picked kept at most (`pointCloudFeature`)
 const DETAILS: usize = 64;
 
-/// The picking pass's target (color and depth, the canvas's size), the view's groups for the ordinals, the requests
+/// The picking requests in flight and what was read back of the features picked (the pass's target and views are the
+/// renderer's)
 #[derive(Default)]
 pub(in crate::engine) struct Picking {
-    target: Option<picking::Target>,
-    views: Vec<crate::render::shared::view::ViewGroup>,
     requests: Requests<Pending>,
-    /// What the data read back says of the features picked, by hit (`Layer::describe_pick`)
+    /// What the data read back says of the features picked, by hit (`points::point_detail`)
     details: Vec<(Hit, PickDetail)>,
 }
 
@@ -114,18 +112,21 @@ impl Engine {
         let (Ok(ray), Ok(placement)) = (<[f64; 6]>::try_from(ray), <[f64; 6]>::try_from(placement)) else {
             return 0;
         };
-        let size = self.gpu.size();
+        let size = self.wgpu.device.size();
         let (width, height) = (
             f64::from(size.0) / self.pixel_ratio,
             f64::from(size.1) / self.pixel_ratio,
         );
-        let Some(view) =
-            isard_map::camera::eyes::ray_view(&self.map.nav.camera.view(), ray, placement, (width, height))
-        else {
+        let Some(view) = isard_map::camera::eyes::ray_view(
+            &self.map_view.layered.map.nav.camera.view(),
+            ray,
+            placement,
+            (width, height),
+        ) else {
             return 0;
         };
         let middle = (width / 2.0, height / 2.0);
-        let drawn = self.draw_pick_in(&[view], middle, 0.0, None);
+        let drawn = self.draw_pick_in((&view, &[]), middle, 0.0, None);
         let ground = <[f64; 2]>::try_from(ground)
             .ok()
             .map(|[lon, lat]| isard_geodesy::crs::mercator(lon, lat));
@@ -197,13 +198,13 @@ impl Engine {
     /// for a request given up)
     pub fn take_pick(&mut self, id: u32) -> Option<PickAnswer> {
         // A native device maps its buffers when polled (the browser's WebGPU by itself)
-        let _ = self.gpu.device.poll(wgpu::PollType::Poll);
+        let _ = self.wgpu.device.device.poll(wgpu::PollType::Poll);
 
         let mut pending = self.picking.requests.take(id)?;
 
         // Its pixels once the GPU's memory has them (none drawn: answered from the ground alone)
         if pending.pixels.is_none() {
-            pending.pixels = picking::pixels(&self.shared.memory, pending.drawn.as_ref());
+            pending.pixels = picking::pixels(&*self.shared.memory, pending.drawn.as_ref());
             if pending.pixels.is_none() {
                 self.picking.requests.put_back(id, pending);
 
@@ -211,7 +212,7 @@ impl Engine {
             }
         }
         if !pending.read {
-            pending.hit = self.map.picked(
+            pending.hit = self.map_view.layered.map.picked(
                 pending.drawn.as_ref().zip(pending.pixels.as_deref()),
                 pending.ground,
                 pending.only.as_deref(),
@@ -234,22 +235,24 @@ impl Engine {
         })
     }
 
-    /// Reads back the data of the feature hit when its layer keeps it on the GPU (`Layer::pick_bytes`), its details
-    /// kept once there (`Layer::describe_pick`); whether the request can be answered now
+    /// Reads back the data of the feature hit when its layer keeps it on the GPU (a point cloud's point), its details
+    /// kept once there (`point_detail`); whether the request can be answered now
     fn detail_read(&mut self, pending: &mut Pending, hit: Option<Hit>) -> bool {
         let Some(hit) = hit else {
             return true;
         };
-        let Some((_, layer)) = self.map.layers.iter().find(|(i, _)| *i == hit.layer) else {
+        // A point cloud alone keeps what it says of its point on the GPU: the point's vertex in its node's buffer
+        let Some(cloud) = self.map_view.layered.map.layers.layer_of::<Cloud>(hit.layer) else {
             return true;
         };
 
         match &pending.detail {
             None => {
-                let Some((source, offset, size)) = layer.pick_bytes(&hit, &self.shared) else {
+                let Some((vertices, offset, size)) = cloud.picked_vertex(&hit) else {
                     return true;
                 };
-                let device = &self.gpu.device;
+                let source = self.shared.memory.objects().buffer(vertices).clone();
+                let device = &self.wgpu.device.device;
                 let buffer = device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("pick detail"),
                     size,
@@ -261,7 +264,7 @@ impl Engine {
                 });
 
                 encoder.copy_buffer_to_buffer(&source, offset, &buffer, 0, size);
-                self.gpu.queue.submit([encoder.finish()]);
+                self.wgpu.device.queue.submit([encoder.finish()]);
 
                 let mapped = isard_rhi::wgpu::memory::Mapped::default();
 
@@ -275,7 +278,8 @@ impl Engine {
                 let described = (mapped.get() == Some(true))
                     .then(|| buffer.slice(..).get_mapped_range().ok().map(|range| range.to_vec()))
                     .flatten()
-                    .and_then(|bytes| layer.describe_pick(&hit, &bytes));
+                    .and_then(|bytes| cloud.point(&hit, &bytes))
+                    .map(|point| point_detail(&point));
                 let details = &mut self.picking.details;
 
                 if let Some(value) = described {
@@ -286,22 +290,6 @@ impl Engine {
                 }
 
                 true
-            }
-        }
-    }
-
-    /// The groups of `views`: `layers` a view, each with its layer's ordinal
-    pub(in crate::engine) fn write_pick_views(&mut self, views: &[camera::View], layers: usize) {
-        while self.picking.views.len() < layers * views.len() {
-            self.picking
-                .views
-                .push(self.view_binding.separate_group(&self.shared.memory));
-        }
-        for (v, view) in views.iter().enumerate() {
-            let clip = self.map.clip_in(view);
-
-            for (k, group) in self.picking.views[v * layers..(v + 1) * layers].iter().enumerate() {
-                view::write_as(&self.gpu.queue, &group.buffer, view, ((k + 1) as u8, false), &clip);
             }
         }
     }
@@ -331,139 +319,47 @@ impl Engine {
     fn draw_pick(&mut self, x: f64, y: f64, radius: f64, only: Option<&[u32]>) -> Option<Drawn> {
         // The layers' buffers are the last frame's: drawn with its view, and again on the copies of the world it draws
         // (`View::copies`), as the frame is
-        let drawn = self.map.nav.drawn.clone().unwrap_or_else(|| self.map.nav.camera.view());
-        let views: Vec<camera::View> = std::iter::once(drawn.clone())
-            .chain(drawn.copies().into_iter().map(|copy| drawn.copy(copy)))
-            .collect();
+        let drawn = self
+            .map_view
+            .layered
+            .map
+            .nav
+            .drawn
+            .clone()
+            .unwrap_or_else(|| self.map_view.layered.map.nav.camera.view());
+        let copies: Vec<camera::View> = drawn.copies().into_iter().map(|copy| drawn.copy(copy)).collect();
 
-        self.draw_pick_in(&views, (x, y), radius, only)
+        self.draw_pick_in((&drawn, &copies), (x, y), radius, only)
     }
 
-    /// Draws the picking pass through `views` around a screen point (CSS pixels) within `radius`
+    /// Draws the picking pass from `view` and on the `copies` of the world it reaches, around a screen point (CSS
+    /// pixels) within `radius`, with the renderer (`Renderer::pick_with`): the relief's depth first, the hills hiding
+    /// what lies behind them, then each pickable layer from its list, or by itself when the page draws it
+    /// (`OwnDraws`)
     fn draw_pick_in(
         &mut self,
-        views: &[camera::View],
+        (view, copies): (&camera::View, &[camera::View]),
         (x, y): (f64, f64),
         radius: f64,
         only: Option<&[u32]>,
     ) -> Option<Drawn> {
-        let slots = self.map.pick_slots(only, false)?;
-
-        if !x.is_finite() || !y.is_finite() {
-            return None;
-        }
-
-        let size = self.gpu.size();
-        let cursor = ((x * self.pixel_ratio) as i32, (y * self.pixel_ratio) as i32);
-
-        if cursor.0 < 0 || cursor.1 < 0 || cursor.0 >= size.0 as i32 || cursor.1 >= size.1 as i32 {
-            return None;
-        }
-
-        let block = Block::around(cursor, radius * self.pixel_ratio, (size.0 as i32, size.1 as i32));
-
-        self.write_pick_views(views, slots.len());
-
-        let memory: &dyn isard_rhi::memory::Gpu = &self.shared.memory;
-        // Out of the engine while the pass is drawn, which reads the engine's layers
-        let mut target = self.picking.target.take();
-        let mut encoder = self
-            .gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("pick") });
-        let read = picking::Target::at(&mut target, memory, size).and_then(|target| {
-            let mut commands = WgpuCommands::new(&mut encoder, (&self.shared.memory, &self.shared.backend));
-
-            // The engine's layers still draw their picking on wgpu's own pass (#501): through the pass's `raw`
-            picking::draw_pass(&mut commands, target, &block, |pass| {
-                self.encode_pick_layers(pass.raw(), views, (&slots, false));
-
-                Ok(())
-            })?;
-
-            Ok(target.read(memory, &block))
-        });
-
-        self.picking.target = target;
+        let host = crate::engine::frame::OwnDraws {
+            engine: self,
+            view,
+            worlds: copies,
+        };
 
         // A pass not drawn is told, the request then answered from the ground alone
-        let read = read
+        self.map_view
+            .draw_pick(
+                &self.wgpu,
+                (view, copies),
+                ((x, y), radius, only),
+                (self.wgpu.device.size(), self.pixel_ratio),
+                &host,
+            )
             .inspect_err(|e| isard_system::platform::warn(&format!("isard: the picking pass: {e}")))
-            .ok()?;
-
-        self.shared.memory.encode_reads(&mut encoder);
-        self.gpu.queue.submit([encoder.finish()]);
-        self.shared.memory.map_reads();
-
-        // Each layer's numbering of the frame whose buffers the pass drew: a tile loaded or dropped before the answer
-        // shifts nothing
-        let layers = self.map.pick_numbering(&slots);
-
-        Some(Drawn { layers, block, read })
-    }
-}
-
-impl Engine {
-    /// The pickable layers `slots` drawn into a picking pass on `views`, each feature in the color of its number and
-    /// its layer's ordinal in alpha (their groups written by `write_pick_views`): the relief's depth first, the hills
-    /// hiding what lies behind them; with `ids`, as the effects read the features' ids (`Layer::encode_ids`)
-    pub(in crate::engine) fn encode_pick_layers(
-        &self,
-        pass: &mut wgpu::RenderPass<'_>,
-        views: &[camera::View],
-        (slots, ids): (&[(u32, usize)], bool),
-    ) {
-        for (v, view) in views.iter().enumerate() {
-            let Some(groups) = self.picking.views.get(v * slots.len()..(v + 1) * slots.len()) else {
-                continue;
-            };
-
-            // The layer `g`'s view in the pass (its ordinal in its group)
-            let encode_with = |g: usize| Encode {
-                view,
-                view_group: &groups[g].group,
-                view_uniforms: &groups[g].uniforms,
-                size: self.gpu.size(),
-                ground: &self.raster_pass,
-                ground_drawn: &self.map.ground,
-                grid: &self.grid,
-                clipped: self.map.clip_volume.is_some(),
-                shared: &self.shared,
-            };
-
-            if self.map.terrain.is_some() && !groups.is_empty() {
-                // Uncut, as the ground is drawn (`encode_solid_depth`)
-                let relief = self.map.ground.relief_list(false);
-                let into = crate::render::draw::Encoder {
-                    pass: &mut *pass,
-                    stencil: &mut isard_graphic_engine::renderer::encode::StencilUse::default(),
-                    clear: None,
-                    size: self.gpu.size(),
-                };
-
-                crate::render::draw::encode(
-                    into,
-                    (&relief, &self.map.ground),
-                    isard_graphic_engine::renderer::draw::Pass::Pick,
-                    &Encode {
-                        clipped: false,
-                        ..encode_with(0)
-                    },
-                );
-            }
-            for (g, (_, slot)) in slots.iter().enumerate() {
-                if let Some((_, layer)) = self.map.layers.get(*slot)
-                    && (v == 0 || layer.repeats())
-                {
-                    let encode = encode_with(g);
-
-                    if ids {
-                        layer.encode_ids(pass, &encode);
-                    } else {
-                        layer.encode_pick(pass, &encode);
-                    }
-                }
-            }
-        }
+            .ok()
+            .flatten()
     }
 }

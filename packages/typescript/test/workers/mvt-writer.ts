@@ -1,7 +1,7 @@
 /**
  * The protobuf fields of a Mapbox Vector Tile (MVT 2.1) written one by one: tiles made by hand for the reader's tests
  * and for its fixture (`scripts/test/mvt-fixture.ts`). isard itself writes tiles in Rust
- * (`isard_layers::vector_tiles::mvt_writer`).
+ * (`isard_layers::mvt::writer`).
  */
 
 /** A varint; a bigint for 64-bit values (negative ones in two's complement, 10 bytes) */

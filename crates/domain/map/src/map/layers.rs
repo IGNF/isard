@@ -21,7 +21,7 @@ pub enum Rank {
 
 /// The map's layers in their drawing order (the first at the bottom), each with its id, and their ranks
 pub struct Layers<T> {
-    slots: Vec<(u32, T)>,
+    entries: Vec<(u32, T)>,
     /// The ranks of the layers kept on top and of the labels; every other layer is `Rank::Other`
     ranks: Vec<(u32, Rank)>,
     /// The id the next layer added gets
@@ -31,7 +31,7 @@ pub struct Layers<T> {
 impl<T> Default for Layers<T> {
     fn default() -> Self {
         Self {
-            slots: Vec::new(),
+            entries: Vec::new(),
             ranks: Vec::new(),
             next_id: 1,
         }
@@ -43,7 +43,7 @@ impl<T> std::ops::Deref for Layers<T> {
     type Target = [(u32, T)];
 
     fn deref(&self) -> &Self::Target {
-        &self.slots
+        &self.entries
     }
 }
 
@@ -52,7 +52,7 @@ impl<'a, T> IntoIterator for &'a Layers<T> {
     type IntoIter = std::slice::Iter<'a, (u32, T)>;
 
     fn into_iter(self) -> Self::IntoIter {
-        self.slots.iter()
+        self.entries.iter()
     }
 }
 
@@ -60,10 +60,10 @@ impl<T> Layers<T> {
     /// Adds a layer under the layers kept on top and the labels (on top when there are none); its new id
     pub fn add(&mut self, layer: T) -> u32 {
         let id = self.next_id;
-        let under = self.first_raised().unwrap_or(self.slots.len());
+        let under = self.first_raised().unwrap_or(self.entries.len());
 
         self.next_id += 1;
-        self.slots.insert(under, (id, layer));
+        self.entries.insert(under, (id, layer));
 
         id
     }
@@ -92,12 +92,12 @@ impl<T> Layers<T> {
         match rank {
             Rank::Labels => self.move_layer(id, None),
             Rank::KeptOnTop => {
-                let label = self.slots.iter().position(|(i, _)| self.rank(*i) == Rank::Labels);
+                let label = self.entries.iter().position(|(i, _)| self.rank(*i) == Rank::Labels);
 
                 if let (Some(label), Some(index)) = (label, self.index_of(id))
                     && label < index
                 {
-                    let before = self.slots[label].0;
+                    let before = self.entries[label].0;
 
                     self.move_layer(id, Some(before));
                 }
@@ -112,15 +112,15 @@ impl<T> Layers<T> {
         let Some(from) = self.index_of(id) else {
             return;
         };
-        let layer = self.slots.remove(from);
-        let to = before.and_then(|b| self.index_of(b)).unwrap_or(self.slots.len());
+        let layer = self.entries.remove(from);
+        let to = before.and_then(|b| self.index_of(b)).unwrap_or(self.entries.len());
 
-        self.slots.insert(to, layer);
+        self.entries.insert(to, layer);
     }
 
     /// Moves layer `id` under all the others (a basemap, a hillshade)
     pub fn move_to_bottom(&mut self, id: u32) {
-        let bottom = self.slots.first().map(|(first, _)| *first);
+        let bottom = self.entries.first().map(|(first, _)| *first);
 
         if bottom != Some(id) {
             self.move_layer(id, bottom);
@@ -131,7 +131,7 @@ impl<T> Layers<T> {
     /// its engine made again after a GPU loss); the layers not in `ids` go on top, in their order
     pub fn reorder(&mut self, ids: &[u32]) {
         // Most often already in this order (the page tells it after each change): nothing to sort
-        if self.slots.len() >= ids.len() && self.slots.iter().zip(ids).all(|((id, _), i)| id == i) {
+        if self.entries.len() >= ids.len() && self.entries.iter().zip(ids).all(|((id, _), i)| id == i) {
             return;
         }
 
@@ -139,7 +139,7 @@ impl<T> Layers<T> {
         let mut places: Vec<(u32, usize)> = ids.iter().enumerate().map(|(place, &id)| (id, place)).collect();
 
         places.sort_unstable();
-        self.slots.sort_by_cached_key(|(id, _)| {
+        self.entries.sort_by_cached_key(|(id, _)| {
             let first = places.partition_point(|(i, _)| i < id);
 
             places
@@ -152,28 +152,28 @@ impl<T> Layers<T> {
     /// The index of layer `id` in the drawing order
     #[must_use]
     pub fn index_of(&self, id: u32) -> Option<usize> {
-        self.slots.iter().position(|(i, _)| *i == id)
+        self.entries.iter().position(|(i, _)| *i == id)
     }
 
     /// The ids in drawing order, bottom first
     pub fn ids(&self) -> impl Iterator<Item = u32> + '_ {
-        self.slots.iter().map(|(id, _)| *id)
+        self.entries.iter().map(|(id, _)| *id)
     }
 
     /// The layers to change, each with its id, in drawing order; their ids stay the map's
     pub fn iter_mut(&mut self) -> impl DoubleEndedIterator<Item = (u32, &mut T)> + ExactSizeIterator + '_ {
-        self.slots.iter_mut().map(|(id, layer)| (*id, layer))
+        self.entries.iter_mut().map(|(id, layer)| (*id, layer))
     }
 
     /// The layer at `index` in the drawing order, to change
     pub fn get_mut(&mut self, index: usize) -> Option<&mut T> {
-        self.slots.get_mut(index).map(|(_, layer)| layer)
+        self.entries.get_mut(index).map(|(_, layer)| layer)
     }
 
     /// The layer at `index` to change, and the others to read meanwhile, each with its id (a layer reading another:
     /// the raster draped on it)
     pub fn split_mut(&mut self, index: usize) -> Option<(&mut T, impl Iterator<Item = (u32, &T)> + '_)> {
-        let (before, rest) = self.slots.split_at_mut(index);
+        let (before, rest) = self.entries.split_at_mut(index);
         let ((_, layer), after) = rest.split_first_mut()?;
         let others = before.iter().chain(after.iter()).map(|(id, other)| (*id, other));
 
@@ -182,36 +182,43 @@ impl<T> Layers<T> {
 
     /// The index of the lowest layer kept on top or label: where a new layer goes
     fn first_raised(&self) -> Option<usize> {
-        self.slots
+        self.entries
             .iter()
             .position(|(id, _)| self.ranks.iter().any(|(i, _)| i == id))
     }
 }
 
 impl<T: Layer> Layers<T> {
+    /// The layers of `isard-layers` these are or wrap (`Layer::as_any_mut`) with their ids, in their drawing order, to
+    /// change
+    pub fn layers_as_any_mut(&mut self) -> impl DoubleEndedIterator<Item = (u32, &mut dyn std::any::Any)> {
+        self.iter_mut()
+            .filter_map(|(id, layer)| Some((id, layer.as_any_mut()?)))
+    }
+
     /// Removes layer `id`; the others let go of what they held of it (`Layer::forget`)
     pub fn remove(&mut self, id: u32) {
-        self.slots.retain(|(i, _)| *i != id);
+        self.entries.retain(|(i, _)| *i != id);
         self.ranks.retain(|(i, _)| *i != id);
-        for (_, layer) in &mut self.slots {
+        for (_, layer) in &mut self.entries {
             layer.forget(id);
         }
     }
 
-    /// The layer of this id if what it holds is a `S` (`Layer::scene`: the layer itself, or what a renderer's layer
+    /// The layer of this id if what it holds is a `S` (`Layer::as_any`: the layer itself, or what a renderer's layer
     /// wraps)
     #[must_use]
-    pub fn scene_layer<S: 'static>(&self, id: u32) -> Option<&S> {
-        let (_, layer) = self.slots.iter().find(|(i, _)| *i == id)?;
+    pub fn layer_of<S: 'static>(&self, id: u32) -> Option<&S> {
+        let (_, layer) = self.entries.iter().find(|(i, _)| *i == id)?;
 
-        layer.scene()?.downcast_ref()
+        layer.as_any()?.downcast_ref()
     }
 
     /// The layer of this id if what it holds is a `S`, to change
-    pub fn scene_layer_mut<S: 'static>(&mut self, id: u32) -> Option<&mut S> {
-        let (_, layer) = self.slots.iter_mut().find(|(i, _)| *i == id)?;
+    pub fn layer_of_mut<S: 'static>(&mut self, id: u32) -> Option<&mut S> {
+        let (_, layer) = self.entries.iter_mut().find(|(i, _)| *i == id)?;
 
-        layer.scene_mut()?.downcast_mut()
+        layer.as_any_mut()?.downcast_mut()
     }
 }
 

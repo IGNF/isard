@@ -22,6 +22,9 @@ use isard_map::ground::pyramid::{RASTER_PIXELS, XyzSource};
 use isard_rhi::memory::{ArrayFormat, Gpu, Image};
 use std::collections::HashSet;
 
+/// An elevation tile is refined once it covers more than this on screen (CSS pixels): eight times an image's, three
+/// levels coarser, as a 16 × 16 mesh of a tile shows no more of the relief than that
+const ALTITUDES_PIXELS: f64 = RASTER_PIXELS * 8.0;
 /// Tiles of a flight's destination loaded ahead, per source
 pub const DESTINATION_TILES: usize = 48;
 
@@ -93,14 +96,14 @@ impl RasterTiles {
             masks: slots::MaskJobs::default(),
             look,
             kind,
-            source: if kind.elevation {
-                crate::relief::source::tiles(kind.zooms)
-            } else {
-                XyzSource {
-                    first_level: kind.zooms.0,
-                    deepest: kind.zooms.1,
-                    refine_pixels: RASTER_PIXELS,
-                }
+            source: XyzSource {
+                first_level: kind.zooms.0,
+                deepest: kind.zooms.1,
+                refine_pixels: if kind.elevation {
+                    ALTITUDES_PIXELS
+                } else {
+                    RASTER_PIXELS
+                },
             },
             stream,
             pool,

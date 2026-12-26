@@ -22,18 +22,14 @@
 pub mod nodes;
 
 use super::draw::Pass;
+use super::encode::takes_ordinal;
 use super::graph::{Drawn, FRAME, Id, Listed, Part, Target};
 use super::pages::SourcePages;
+use super::picking::LAYERS_PICKED;
 use super::view::{Clip, NO_CLIP};
 use crate::shaders::SHADOW_MAP;
 use glam::DVec2;
 use isard_rhi::memory::{Gpu, Image, Object, TargetFormat};
-
-/// The main thread's time a frame gives its uploads to the GPU (ms): one total shared by every layer, each still
-/// uploading one tile past it so that none stops loading (`docs/contribute/target.md`, "Budgets"; Cesium gives its
-/// whole load queue one time slice). Each raster, 3D Tiles or point cloud layer took 8 ms before, three layers up to
-/// 24 ms of a 16.7 ms frame
-pub const UPLOAD_MS: f64 = 4.0;
 
 /// The main thread's time a frame gives a placement of the labels worked out over several frames while the camera
 /// moves (ms; `docs/contribute/target.md`, "Budgets"): a city's thousands of candidates take 3 to 14 ms at once
@@ -183,7 +179,7 @@ pub trait FrameSource {
     /// The host's clock (ms)
     fn now(&self) -> f64;
 
-    /// Opens the frame's time for its uploads to the GPU, one budget shared by every layer (`UPLOAD_MS`, or the
+    /// Opens the frame's time for its uploads to the GPU, one budget shared by every layer (`streaming::budgets::UPLOAD_MS`, or the
     /// host's loading profile's): when it ends (ms, `now`'s clock)
     fn start_uploads(&mut self) -> f64;
 
@@ -270,6 +266,25 @@ pub struct Scene<'a, View> {
     pub images: SceneImages<'a, View>,
     /// What the analyses of the scene draw: the observers' depths before the frame, the outlines over it
     pub analyses: SceneAnalyses<'a, View>,
+}
+
+impl<'a, View> Scene<'a, View> {
+    /// A scene seen from `view` with nothing in it yet: no list, no copy of the world, nothing cut
+    #[must_use]
+    pub fn of(view: &'a View) -> Self {
+        Self {
+            view,
+            backdrop: None,
+            layers: Vec::new(),
+            copies: &[],
+            ground: Vec::new(),
+            shadows: None,
+            depth_copy: None,
+            clip: NO_CLIP,
+            images: SceneImages::default(),
+            analyses: SceneAnalyses::default(),
+        }
+    }
 }
 
 /// What the analyses of the scene draw in a frame (a viewshed, the lines of sight). Before the frame
@@ -452,6 +467,25 @@ impl Targets {
     }
 }
 
+/// Whether the frame's graph draws `listed` in the layers' `pass`: a list with draws there, or a part the host draws
+/// itself in its place (`draw::Placeholder`) by the passes it declares, its list empty
+#[must_use]
+pub fn takes_part_in(listed: &Listed<'_>, pass: Pass) -> bool {
+    listed.list.draws_in(pass) || (listed.list.passes.has(pass) && listed.resources.backend().is_some())
+}
+
+/// The lists of `layers` numbered in the features' ids an effect reads, in the order of their ordinals (from 1); None
+/// past those a picking pass tells apart (`LAYERS_PICKED`): the frame is then drawn without the ids
+#[must_use]
+pub fn numbered_in_ids<'s, 'a>(layers: &'s [Listed<'a>]) -> Option<Vec<&'s Listed<'a>>> {
+    let numbered: Vec<_> = layers
+        .iter()
+        .filter(|listed| takes_part_in(listed, Pass::Pick) && takes_ordinal(listed))
+        .collect();
+
+    (numbered.len() <= LAYERS_PICKED).then_some(numbered)
+}
+
 /// The nodes of `scene`'s frame, in the graph's order, drawn into `targets` (`Targets::prepare`)
 #[must_use]
 pub fn walk<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets) -> Vec<Drawn<'a, View>> {
@@ -460,8 +494,7 @@ pub fn walk<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets) -> Vec<Draw
             .layers
             .iter()
             .copied()
-            // A backend's part in its place (`Placeholder`) by the passes it declares, its list empty
-            .filter(|l| l.list.draws_in(pass) || (l.list.passes.has(pass) && l.resources.backend().is_some()))
+            .filter(|listed| takes_part_in(listed, pass))
             .collect()
     };
     let solid = drawn_in(Pass::Depth);
@@ -546,15 +579,21 @@ pub fn walk<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets) -> Vec<Draw
                 }
             }
             // The features' ids the effects read: the picking pass over the canvas, each layer's ordinal in turn (the
-            // backend's: the lists drawing colors in it), the relief's depth first
+            // backend's: the lists drawing colors in it), the relief's depth first; none past the ordinals there are
             Id::Ids => {
-                if let Some((ids, _)) = &targets.ids {
+                if let Some((ids, _)) = &targets.ids
+                    && numbered_in_ids(&scene.layers).is_some()
+                {
                     nodes.push(Drawn {
                         view: scene.view,
                         off_camera: false,
                         clip: scene.clip,
-                        target: pair(ids),
-                        parts: vec![part(Pass::Pick, drawn_in(Pass::Pick))],
+                        target: Some(ids_target((&ids.0, &ids.1))),
+                        // On the copies of the world too, as the frame the effects are laid over
+                        parts: vec![Part {
+                            copies: scene.copies,
+                            ..part(Pass::Pick, drawn_in(Pass::Pick))
+                        }],
                     });
                 }
             }
@@ -674,6 +713,18 @@ fn depth_target<'a>((color, depth): (&'a Image, &'a Image)) -> Target<'a> {
             keep: true,
         },
         mips: &[],
+    }
+}
+
+/// The features' ids an effect reads, in a color: the depth they are tested against let go after the pass, not written
+/// to memory
+fn ids_target<'a>(images: (&'a Image, &'a Image)) -> Target<'a> {
+    Target {
+        depth_ops: isard_rhi::encode::DepthOps {
+            load: false,
+            keep: false,
+        },
+        ..depth_target(images)
     }
 }
 
@@ -858,7 +909,7 @@ mod tests {
 
         fn start_uploads(&mut self) -> f64 {
             self.0.push("uploads");
-            UPLOAD_MS
+            crate::streaming::budgets::UPLOAD_MS
         }
 
         fn upload_next(&mut self) -> bool {
@@ -1182,6 +1233,78 @@ mod tests {
         assert_eq!(frame.parts[0].copies.len(), 1);
         assert_eq!(frame.parts[0].lists.len(), 2);
         assert_eq!(frame.parts[0].lists[1].layering.columns, Some([0.0, 4.0]));
+    }
+
+    #[test]
+    fn the_features_ids_are_drawn_on_the_copies_of_the_world_as_the_frame_is() {
+        let gpu = Numbers::default();
+        let picked = Layer::new(Material::Points { lit: false }, None);
+        let view = View;
+        let copies = [View, View];
+        let scene = Scene {
+            view: &view,
+            backdrop: None,
+            ground: Vec::new(),
+            copies: &copies,
+            layers: vec![(&picked.list, &picked as &dyn Resources).into()],
+            shadows: None,
+            analyses: SceneAnalyses::default(),
+            depth_copy: None,
+            clip: NO_CLIP,
+            images: SceneImages::default(),
+        };
+        let mut targets = Targets::default();
+
+        // An effect reads the features' ids
+        targets
+            .prepare(&gpu, (8, 8), (false, false, true))
+            .expect("the targets");
+
+        let nodes = walk(&scene, &targets);
+        let ids = nodes
+            .iter()
+            .find(|node| node.parts.iter().any(|part| part.pass == Pass::Pick))
+            .expect("the ids' pass");
+
+        assert_eq!(ids.parts[0].lists.len(), 1);
+        assert_eq!(ids.parts[0].copies.len(), 2);
+
+        // The effects read its colors alone: its depth, a canvas of it, is not written to memory
+        let target = ids.target.as_ref().expect("the ids' target");
+
+        assert!(target.keep_colors);
+        assert!(!target.depth_ops.keep);
+    }
+
+    #[test]
+    fn past_the_ordinals_of_the_alpha_channel_the_frame_is_drawn_without_the_features_ids() {
+        let gpu = Numbers::default();
+        let picked = Layer::new(Material::Points { lit: false }, None);
+        let mut scene = Scene::of(&View);
+        let mut targets = Targets::default();
+
+        targets
+            .prepare(&gpu, (8, 8), (false, false, true))
+            .expect("the targets");
+        scene.layers = vec![(&picked.list, &picked as &dyn Resources).into(); 255];
+
+        let passes = |scene: &Scene<'_, View>| {
+            walk(scene, &targets)
+                .iter()
+                .flat_map(|node| &node.parts)
+                .map(|part| (part.pass, part.lists.len()))
+                .collect::<Vec<_>>()
+        };
+
+        assert!(passes(&scene).contains(&(Pass::Pick, 255)));
+
+        // The 256th layer
+        scene.layers.push((&picked.list, &picked as &dyn Resources).into());
+
+        let drawn = passes(&scene);
+
+        assert!(drawn.contains(&(Pass::Color, 256)));
+        assert!(!drawn.iter().any(|(pass, _)| *pass == Pass::Pick));
     }
 
     #[test]

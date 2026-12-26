@@ -1,26 +1,9 @@
 //! The circle layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is the target's
-//! (`isard_layers::feature_layers::circles`), drawn from its list by `render::draw` through the renderer's `encode`.
+//! (`isard_layers::feature_layers::circles`), drawn from its list by the renderer.
 
 use crate::engine::Engine;
-use crate::layer::{Frame, Layer};
-use isard_graphic_engine::renderer::draw::DrawList;
 pub use isard_layers::feature_layers::circles::CircleLayer;
-use isard_map::map::layer::Layer as MapLayer;
 use wasm_bindgen::prelude::*;
-
-impl Layer for CircleLayer {
-    fn prepare(&mut self, frame: &Frame) -> bool {
-        MapLayer::update(self, &frame.scene(), &frame.loading())
-    }
-
-    fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::list(self)
-    }
-
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        MapLayer::list(self)
-    }
-}
 
 #[wasm_bindgen]
 impl Engine {
@@ -36,7 +19,7 @@ impl Engine {
         feature: &[u32],
         feature_count: usize,
     ) -> Result<u32, crate::host::Error> {
-        let layer = CircleLayer::new(&self.shared.memory, (points, feature), feature_count)?;
+        let layer = CircleLayer::new(&*self.shared.memory, (points, feature), feature_count)?;
 
         Ok(self.add_layer(Box::new(layer)))
     }
@@ -47,7 +30,7 @@ impl Engine {
         let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<CircleLayer>(id) {
-            layer.set_geometry(&shared.memory, points, feature);
+            layer.set_geometry(&*shared.memory, points, feature);
         }
     }
 

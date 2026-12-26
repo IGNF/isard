@@ -131,7 +131,15 @@ impl Renderer {
         size: (u32, u32),
         block: &pick::Block,
     ) -> Result<Read, String> {
-        self.nodes.borrow_mut().pick(&self.metal, view, lists, (size, block))
+        let (ground, layers) = lists;
+        let layers: Vec<_> = layers.iter().copied().map(Into::into).collect();
+
+        self.nodes.borrow_mut().pick(
+            &self.metal,
+            (view, &[], &isard_graphic_engine::renderer::view::NO_CLIP),
+            (ground.map(Into::into), &layers),
+            (size, block),
+        )
     }
 }
 
@@ -957,7 +965,7 @@ fn ground_under(
 fn pages_lists<'a>(ground: &'a Ground, index: usize, layer: &'a VectorLayer) -> Vec<(&'a DrawList, &'a dyn Resources)> {
     let mut lists = ground.compositions(index);
 
-    lists.extend(layer.stages().into_iter().map(|stage| (stage, layer as &dyn Resources)));
+    lists.extend(layer.stages().map(|stage| (stage, layer as &dyn Resources)));
 
     lists
 }
@@ -1167,12 +1175,7 @@ fn vector_lines_over_relief() {
     let list = ground.list(index, &ground_view(&view));
     let mut lists = ground.compositions(index);
 
-    lists.extend(
-        layer
-            .stages()
-            .into_iter()
-            .map(|stage| (stage, &layer as &dyn Resources)),
-    );
+    lists.extend(layer.stages().map(|stage| (stage, &layer as &dyn Resources)));
     lists.push((&list, &ground));
     lists.push((&layer.list, &layer));
     compare(&renderer, &view, &lists, "vector-lines-over-relief");
@@ -1767,7 +1770,7 @@ fn fills_over_relief() {
             |layer: &mut FillLayer, frame: &Frame| {
                 layer.prepare(frame);
             },
-            FillLayer::stages,
+            |layer: &FillLayer| layer.stages().collect(),
         ),
         "fills-over-relief",
     );
@@ -1815,7 +1818,7 @@ fn feature_lines_over_relief() {
             |layer: &mut LineLayer, frame: &Frame| {
                 layer.prepare(frame);
             },
-            LineLayer::stages,
+            |layer: &LineLayer| layer.stages().collect(),
         ),
         "feature-lines-over-relief",
     );
@@ -3360,26 +3363,11 @@ fn blocks_with_effects() {
         read,
     );
 
-    let scene = Scene {
+    let mut scene = Scene {
         ground: Vec::new(),
         view: &view,
         backdrop: None,
-        layers: layers
-            .iter()
-            .map(|l| {
-                let (list, resources) = l.list().expect("a layer of the scene lists its draws");
-
-                isard_graphic_engine::renderer::graph::Listed {
-                    list,
-                    resources,
-                    layering: isard_graphic_engine::renderer::graph::Layering {
-                        repeats: l.repeats(),
-                        above_shadows: l.above_shadows(),
-                        columns: None,
-                    },
-                }
-            })
-            .collect(),
+        layers: Vec::new(),
         copies: &[],
         shadows: None,
         analyses: SceneAnalyses::default(),
@@ -3387,6 +3375,19 @@ fn blocks_with_effects() {
         images: SceneImages::default(),
         clip: isard_graphic_engine::renderer::view::NO_CLIP,
     };
+
+    for layer in &layers {
+        let layering = isard_graphic_engine::renderer::graph::Layering {
+            repeats: layer.repeats(),
+            above_shadows: layer.above_shadows(),
+            ..isard_graphic_engine::renderer::graph::Layering::PLAIN
+        };
+
+        assert!(
+            isard_map::map::layer::write_frame_list(layer, &mut scene, layering),
+            "a layer of the scene lists its draws"
+        );
+    }
 
     compare_with_effects(
         &renderer,

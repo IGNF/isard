@@ -6,7 +6,7 @@
 
 use super::cog;
 use super::grid::Grid;
-use super::host::{Fetch, RasterHost, TileRequest, with_timeouts};
+use super::host::{FetchFailure, RasterHost, TileRequest, with_timeouts};
 use futures_util::FutureExt;
 use futures_util::future::{LocalBoxFuture, Shared};
 use isard_map::camera::tiles::TileId;
@@ -15,10 +15,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 /// The grid of a file on its way or read
-type Opening<H> = Shared<LocalBoxFuture<'static, Result<Rc<Grid<H>>, Fetch>>>;
+type Opening<H> = Shared<LocalBoxFuture<'static, Result<Rc<Grid<H>>, FetchFailure>>>;
 
 /// Opens the grid of the file at a URL (`host::GivesGrid`)
-pub type Open<H> = Box<dyn Fn(&str) -> LocalBoxFuture<'static, Result<Rc<Grid<H>>, Fetch>>>;
+pub type Open<H> = Box<dyn Fn(&str) -> LocalBoxFuture<'static, Result<Rc<Grid<H>>, FetchFailure>>>;
 
 /// The grid of a raster's file, read with its first tile
 pub struct FileGrid<H: RasterHost> {
@@ -42,7 +42,7 @@ impl<H: RasterHost> FileGrid<H> {
     /// # Errors
     ///
     /// The file could not be read (said on the console by the host)
-    pub async fn grid(&self, url: &str) -> Result<Rc<Grid<H>>, Fetch> {
+    pub async fn grid(&self, url: &str) -> Result<Rc<Grid<H>>, FetchFailure> {
         let opening = {
             let mut opened = self.opened.borrow_mut();
 
@@ -75,17 +75,17 @@ impl<H: RasterHost> FileGrid<H> {
     ///
     /// # Errors
     ///
-    /// `Fetch::Missing` where the file has nothing, else as its tiles fail
+    /// `FetchFailure::Missing` where the file has nothing, else as its tiles fail
     pub async fn heights(
         &self,
         url: &str,
         tile: TileId,
         request: &TileRequest<'_, H::Abort>,
-    ) -> Result<Vec<f32>, Fetch> {
+    ) -> Result<Vec<f32>, FetchFailure> {
         let grid = self.grid(url).await?;
         let plan = grid
             .plan(&cog::template(url), tile, SIDE as u32)
-            .ok_or(Fetch::Missing)?;
+            .ok_or(FetchFailure::Missing)?;
         let (reload, urgent) = (request.reload, request.urgent);
         let tiles = futures_util::future::join_all(plan.sources.iter().map(|source| {
             let url = source.url.clone();
@@ -100,7 +100,7 @@ impl<H: RasterHost> FileGrid<H> {
         for tile in tiles {
             match tile {
                 Ok(values) => found.push(Some(values)),
-                Err(Fetch::Missing) => found.push(None),
+                Err(FetchFailure::Missing) => found.push(None),
                 Err(error) => return Err(error),
             }
         }
@@ -109,7 +109,7 @@ impl<H: RasterHost> FileGrid<H> {
         let heights = cog::resample_values(&mosaic, (plan.width as usize, plan.height as usize), &plan.mesh, SIDE);
 
         if heights.iter().all(|height| height.is_nan()) {
-            return Err(Fetch::Missing);
+            return Err(FetchFailure::Missing);
         }
 
         Ok(heights)
@@ -118,7 +118,7 @@ impl<H: RasterHost> FileGrid<H> {
 
 /// The values of the source tile at `url` (`cog://…`), under a tile's timeouts: the download is the tiles' that wait
 /// for it
-async fn values<H: RasterHost>(url: String, reload: bool, urgent: bool) -> Result<cog::TileValues, Fetch> {
+async fn values<H: RasterHost>(url: String, reload: bool, urgent: bool) -> Result<cog::TileValues, FetchFailure> {
     with_timeouts::<H, _>(&url, reload, urgent, async |request| {
         let (values, size) = H::cog_values(request).await?;
 

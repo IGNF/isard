@@ -113,7 +113,7 @@ cargo run --release -p isard-native -- --basemap plan --center 4.35,49.11 --zoom
   {"sidc": "GFGAGAA--------", "points": [[4.4, 49.015], [4.47, 49.015], [4.47, 49.045], [4.4, 49.045]], "options": {"name": "OAK"}}]}'
 ```
 
-On macOS, `--backend metal` draws the map on Metal without wgpu (#528): the engine without a GPU (`isard-engine`'s
+On macOS, `--backend metal` draws the map on Metal without wgpu (#528): the map without a GPU (`isard-map`'s
 `Map`, its frame prepared there) drawn by the graphic engine's renderer
 (`renderer::frame::nodes`, on `isard-rhi`'s Metal backend) from the frame's graph into the window's `CAMetalLayer`: the
 same map as through wgpu (the basemap over the relief, the sky and the globe, the buildings, the sun and its shadows,
@@ -180,7 +180,7 @@ Public data, no key:
 | the map's layers | `src/app/map.rs` |
 | requests: isard's native network (`isard_system::native::Network`: ureq, rustls, gzip, `https_proxy`, a cache on disk in `~/Library/Caches/isard-native`, `~/.cache`, `%LOCALAPPDATA%`; `--no-cache`); the engine's on a pool of threads through the host's `Network` port, the vector tiles through the `Fetch` port (`isard_layers::vector_tiles::download`, as the workers) | `src/app/network.rs` |
 | images: JPEG and PNG decoded on threads, the `ImageDecode` port | `isard_system::native::images` (`set_images`) |
-| vector layer: a basemap known by name (`vector_tiles::known_styles`, Liberty) and the style layers its options keep (`VectorsOptions`, as the SDK's `vectors({ layers, roofs })`: the buildings), drawn by the page's layer (`vector_tiles::layer::VectorTileLayer::of_style`, its first and deepest levels as there); the engine streams its tiles (reached on wgpu and Metal alike through `isard_engine::vector_tiles::VectorTileMap`) and its tasks (`vector_tiles::layer::VectorTileTasks`) hand them to threads (`isard_system::native::threads::Threads`) running the steps the page's workers run (`vector_tiles::task::download_and_run`), under the style the engine broadcast; the frame uploads what they give back within its budget | `src/app/vectors.rs` |
+| vector layer: a basemap known by name (`vector_tiles::known_styles`, Liberty) and the style layers its options keep (`VectorsOptions`, as the SDK's `vectors({ layers, roofs })`: the buildings), drawn by the page's layer (`vector_tiles::layer::VectorTileLayer::of_style`, its first and deepest levels as there); the engine streams its tiles (reached on wgpu and Metal alike through `isard_layers::vector_tiles::loading::VectorTileLoading`) and its tasks (`vector_tiles::layer::VectorTileTasks`) hand them to threads (`isard_system::native::threads::Threads`) running the steps the page's workers run (`vector_tiles::task::download_and_run`), under the style the engine broadcast; the frame uploads what they give back within its budget | `src/app/vectors.rs` |
 | labels: a second vector layer drawing none of the style's layers (`vectors.rs`'s `LABELS`, as the SDK's `labels()`), whose tiles bring the labels of all the style's symbol layers (`VectorTileLayer::with_style_labels`), joined by the engine into a symbol layer of their own (`isard_layers::labels::layer::join`) | `src/app/vectors.rs` |
 | the profile | `src/app/profile.rs` |
 
@@ -234,7 +234,7 @@ What the application does not do that the SDK does (the SDK's code, in TypeScrip
   sprite natively) are not drawn;
 - the trees, street lamps and furniture of `vectorTiles()`, generated roofs, Bâtiments 3D, the streets' wind;
 
-The MVT reader is the browser's workers' too (`isard-layers::vector_tiles::mvt`, through the vector tiles module), and
+The MVT reader is the browser's workers' too (`isard-layers::mvt`, through the vector tiles module), and
 so is the cut of the polygons. The glyph reader and the shaping of a text are the page's too
 (`isard-layers::labels`).
 

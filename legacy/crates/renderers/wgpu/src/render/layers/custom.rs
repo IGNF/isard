@@ -14,8 +14,7 @@
 
 use crate::engine::Engine;
 use crate::js;
-use crate::layer::{Encode, Frame, FramePass, Layer};
-use crate::render::shaders;
+use crate::layer::{Encode, Frame, OwnLayer};
 use isard_graphic_engine::shaders::Shader;
 use isard_map::camera::Pose;
 use isard_map::camera::View;
@@ -109,8 +108,8 @@ fn deep_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 /// The picking pass's pipeline of a layer the page picks (`custom_pick.wgsl`'s `fragment`): the view's group (0), the
 /// layer's textures (1, `layout`); its depth written, tested against the other layers'
 fn pick_pipeline(engine: &Engine, layout: &wgpu::BindGroupLayout, fragment: &str) -> wgpu::RenderPipeline {
-    let device = &engine.gpu.device;
-    let module = shaders::module(device, &Shader::CustomPick);
+    let device = &engine.wgpu.device.device;
+    let module = crate::render::page_module(device, &Shader::CustomPick);
     pipeline(
         (device, &module),
         &[&engine.shared.view_layout, layout],
@@ -134,7 +133,7 @@ fn pick_pipeline(engine: &Engine, layout: &wgpu::BindGroupLayout, fragment: &str
 }
 
 fn module(device: &wgpu::Device) -> wgpu::ShaderModule {
-    shaders::module(device, &Shader::Custom)
+    crate::render::page_module(device, &Shader::Custom)
 }
 
 /// A pass over the screen of the module's `fragment` into `target`
@@ -184,20 +183,20 @@ fn over(
 ) {
     (
         wgpu::ColorTargetState {
-            format: engine.gpu.config.format,
+            format: engine.wgpu.device.config.format,
             blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
             write_mask: wgpu::ColorWrites::ALL,
         },
         (
             Some(crate::render::no_depth()),
-            crate::render::multisample(engine.gpu.samples),
+            crate::render::multisample(engine.wgpu.device.samples),
         ),
     )
 }
 
 impl CustomLayer {
     fn new(engine: &Engine, render: js_sys::Function, (depth, pickable): (bool, bool)) -> Self {
-        let device = &engine.gpu.device;
+        let device = &engine.wgpu.device.device;
         let module = module(device);
         let layouts = (texture_layout(device, &[0]), texture_layout(device, &[1]));
         let pipeline =
@@ -247,7 +246,7 @@ impl CustomLayer {
             pipelines: (fill, over),
             pick,
             targets: None,
-            camera: Pose::of(&engine.map.nav.camera),
+            camera: Pose::of(&engine.map_view.layered.map.nav.camera),
         }
     }
 
@@ -387,9 +386,17 @@ impl isard_map::map::layer::Layer for CustomLayer {
     fn draws_page(&self) -> bool {
         true
     }
+
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
 }
 
-impl Layer for CustomLayer {
+impl OwnLayer for CustomLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         self.targets(frame.device, frame_size(frame));
         self.camera = Pose::of(frame.camera);
@@ -443,11 +450,10 @@ impl Layer for CustomLayer {
         VIEW.set(None);
     }
 
-    fn encode(&self, pass: &mut FramePass<'_>, _encode: &Encode) {
+    fn encode(&self, pass: &mut wgpu::RenderPass<'_>, _encode: &Encode) {
         let Some(targets) = &self.targets else {
             return;
         };
-        let pass = pass.render();
 
         pass.set_pipeline(&self.pipelines.1);
         pass.set_bind_group(0, &targets.over, &[]);
@@ -496,7 +502,7 @@ pub struct CanvasLayer {
 
 impl CanvasLayer {
     fn new(engine: &Engine, render: js_sys::Function, (depth, pickable): (bool, bool)) -> Self {
-        let device = &engine.gpu.device;
+        let device = &engine.wgpu.device.device;
         let module = module(device);
         let layout = texture_layout(device, if depth { &[0, 1] } else { &[1] });
         let (target, depth_ms) = over(engine);
@@ -523,7 +529,7 @@ impl CanvasLayer {
             size: (1, 1),
             scene: None,
             drawn: RefCell::new(None),
-            camera: Pose::of(&engine.map.nav.camera),
+            camera: Pose::of(&engine.map_view.layered.map.nav.camera),
         }
     }
 
@@ -645,9 +651,17 @@ impl isard_map::map::layer::Layer for CanvasLayer {
     fn draws_page(&self) -> bool {
         true
     }
+
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
 }
 
-impl Layer for CanvasLayer {
+impl OwnLayer for CanvasLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         self.size = frame_size(frame);
         self.scene = if self.depth { frame.scene_depth.cloned() } else { None };
@@ -675,12 +689,11 @@ impl Layer for CanvasLayer {
         }
     }
 
-    fn encode(&self, pass: &mut FramePass<'_>, _encode: &Encode) {
+    fn encode(&self, pass: &mut wgpu::RenderPass<'_>, _encode: &Encode) {
         let drawn = self.drawn.borrow();
         let Some(drawn) = drawn.as_ref() else {
             return;
         };
-        let pass = pass.render();
 
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &drawn.group, &[]);
@@ -724,7 +737,8 @@ impl Engine {
     #[wasm_bindgen(js_name = gpuDevice, unchecked_return_type = "GPUDevice | undefined")]
     #[must_use]
     pub fn gpu_device(&self) -> JsValue {
-        self.gpu
+        self.wgpu
+            .device
             .device
             .as_webgpu()
             .map_or(JsValue::UNDEFINED, |d| d.clone().into())

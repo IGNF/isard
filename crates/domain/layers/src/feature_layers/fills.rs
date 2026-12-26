@@ -16,10 +16,13 @@ use glam::DVec2;
 use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid, OverlaidPages, PageScale, page_zoom};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources};
 use isard_graphic_engine::renderer::feature_tables::{FeatureTables, Layout};
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::scene::pieces::{Grid, ranges_into};
 use isard_graphic_engine::scene::shapes::{self, OwnedPolygons, Pick, Polygons, Vertex, picks_of};
 use isard_graphic_engine::scene::split;
 use isard_map::camera::visible::Visible;
+use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu};
 use isard_rhi::memory::{Group, Handle};
 
@@ -219,9 +222,8 @@ impl FillLayer {
 
     /// The lists it draws off the frame, before it: over the relief, one into each page of the ground composed this
     /// frame (`Resources::offscreen`)
-    #[must_use]
-    pub fn stages(&self) -> Vec<&DrawList> {
-        self.pages.lists().collect()
+    pub fn stages(&self) -> impl Iterator<Item = &DrawList> {
+        self.pages.lists()
     }
 
     /// The feature at `m` (Mercator) at `zoom`: the last polygon drawn holding it, on top
@@ -248,28 +250,21 @@ impl isard_map::map::layer::Layer for FillLayer {
         false
     }
 
-    fn list(
-        &self,
-    ) -> Option<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        Some((Self::list(self), self))
+    /// Its lists off the frame, each into its target, then its list of the frame
+    fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
+        scene.layers.extend(Self::stages(self).map(|list| Listed {
+            list,
+            resources: self,
+            layering,
+        }));
+        scene.layers.push(Listed {
+            list: Self::list(self),
+            resources: self,
+            layering,
+        });
     }
 
     // Over the relief, its lists into the ground's pages a stage each
-    fn stages(
-        &self,
-    ) -> Vec<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    )> {
-        Self::stages(self)
-            .into_iter()
-            .map(|list| (list, self as &dyn isard_graphic_engine::renderer::draw::Resources))
-            .collect()
-    }
-
     // On flat ground it draws into the frame (`prepare`): no page composed for it
     fn overlaid(
         &self,
@@ -293,11 +288,11 @@ impl isard_map::map::layer::Layer for FillLayer {
         true
     }
 
-    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
 
-    fn scene(&self) -> Option<&dyn std::any::Any> {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 }

@@ -1,10 +1,9 @@
 //! What the engine draws, each part with its pipelines and buffers
 
-pub mod draw;
 pub mod layers;
-pub mod passes;
-pub mod shaders;
 pub mod shared;
+
+use std::rc::Rc;
 
 /// What the layers over the ground share, made once per engine: the layouts of their groups, the textures bound where
 /// there is nothing to read, their pipelines (made with the first layer of each kind)
@@ -15,6 +14,10 @@ pub struct Shared {
     /// Half floats can be drawn into, blended and filtered
     pub float_targets: bool,
     /// The view's group (0)
+    #[cfg_attr(
+        not(target_arch = "wasm32"),
+        expect(dead_code, reason = "read on the web only: by the layers the page draws itself")
+    )]
     pub view_layout: wgpu::BindGroupLayout,
     /// Linear, clamped: the ramps, the atlases
     pub linear: wgpu::Sampler,
@@ -22,25 +25,24 @@ pub struct Shared {
     pub empty_heights: wgpu::TextureView,
     /// An empty pool of a raster's tiles: bound without a raster draped (`draped`)
     pub empty_pool: wgpu::TextureView,
-    /// The pipelines of the draw lists' materials on wgpu, each made the first time it is drawn in a pass (`draw`)
-    pub backend: isard_rhi::wgpu::encode::WgpuPipelines,
-    pub pipelines: std::cell::RefCell<
-        isard_graphic_engine::renderer::encode::MaterialPipelines<isard_rhi::wgpu::encode::WgpuPipelines>,
-    >,
-    /// The compute kernels' pipelines on wgpu, each made the first time it is dispatched (`engine::frame`'s dispatches)
-    pub kernels: std::cell::RefCell<
-        isard_graphic_engine::renderer::encode::KernelPipelines<isard_rhi::wgpu::encode::WgpuPipelines>,
-    >,
-    /// Reads the images with their mipmaps (trilinear: a video's single level as well)
-    pub images: wgpu::Sampler,
-    /// The buffers and tables the layers hold by handle (`isard_rhi::memory`)
-    pub memory: isard_rhi::wgpu::memory::Memory,
+    /// wgpu's pipelines, the renderer's own (`Wgpu::shared`)
+    #[cfg_attr(
+        not(target_arch = "wasm32"),
+        expect(dead_code, reason = "read on the web only: by an immersive session's eyes")
+    )]
+    pub backend: Rc<isard_rhi::wgpu::encode::WgpuPipelines>,
+    /// The buffers and tables the layers hold by handle (`isard_rhi::memory`), the renderer's own (`Wgpu::shared`)
+    pub memory: Rc<isard_rhi::wgpu::memory::Memory>,
 }
 
 impl Shared {
     /// For a canvas of `format` drawn with `samples` a pixel, half floats drawn into or not (`float_targets`)
     pub fn new(
-        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        device: &wgpu::Device,
+        (memory, backend): (
+            Rc<isard_rhi::wgpu::memory::Memory>,
+            Rc<isard_rhi::wgpu::encode::WgpuPipelines>,
+        ),
         ((format, samples), float_targets): ((wgpu::TextureFormat, u32), bool),
         view_layout: &wgpu::BindGroupLayout,
     ) -> Self {
@@ -57,17 +59,8 @@ impl Shared {
             }),
             empty_heights: layers::raster::empty(device, wgpu::TextureFormat::R32Float),
             empty_pool: layers::raster::empty(device, wgpu::TextureFormat::Rgba8Unorm),
-            backend: isard_rhi::wgpu::encode::WgpuPipelines::new(device, format),
-            pipelines: std::cell::RefCell::default(),
-            kernels: std::cell::RefCell::default(),
-            images: device.create_sampler(&wgpu::SamplerDescriptor {
-                label: Some("images"),
-                mag_filter: wgpu::FilterMode::Linear,
-                min_filter: wgpu::FilterMode::Linear,
-                mipmap_filter: wgpu::MipmapFilterMode::Linear,
-                ..Default::default()
-            }),
-            memory: isard_rhi::wgpu::memory::Memory::new(device, queue),
+            backend,
+            memory,
         }
     }
 
@@ -75,88 +68,10 @@ impl Shared {
     pub fn target(&self) -> (wgpu::TextureFormat, u32) {
         (self.format, self.samples)
     }
-
-    /// The samples a pixel of a pipeline drawing into the frame, or into the picking pass (1)
-    pub fn multisample(&self, pick: bool) -> wgpu::MultisampleState {
-        multisample(if pick { 1 } else { self.samples })
-    }
-
-    /// Lets go the pipelines of the custom materials no layer holds any more (`custom::in_use`): their modules and
-    /// pipelines freed, made again if one comes back
-    pub fn sweep_custom(&self) {
-        self.pipelines.borrow_mut().sweep_custom();
-    }
-
-    /// A pipeline layout of these groups, after the view's
-    pub fn pipeline_layout(
-        &self,
-        device: &wgpu::Device,
-        label: &str,
-        groups: &[&wgpu::BindGroupLayout],
-    ) -> wgpu::PipelineLayout {
-        let layouts: Vec<Option<&wgpu::BindGroupLayout>> = std::iter::once(&self.view_layout)
-            .chain(groups.iter().copied())
-            .map(Some)
-            .collect();
-
-        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some(label),
-            bind_group_layouts: &layouts,
-            immediate_size: 0,
-        })
-    }
-}
-
-/// The pipeline clearing the stencil of a pass whose color is `format` at `samples` a pixel, the frame's or a scene's
-/// depth (0 over the screen, nothing else written): the pass is not begun again for it (`FramePass`)
-pub fn stencil_clear(device: &wgpu::Device, (format, samples): (wgpu::TextureFormat, u32)) -> wgpu::RenderPipeline {
-    let module = shaders::module(device, &isard_graphic_engine::shaders::Shader::StencilClear);
-    let zero = wgpu::StencilFaceState {
-        compare: wgpu::CompareFunction::Always,
-        fail_op: wgpu::StencilOperation::Zero,
-        depth_fail_op: wgpu::StencilOperation::Zero,
-        pass_op: wgpu::StencilOperation::Zero,
-    };
-
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("stencil clear"),
-        layout: None,
-        vertex: wgpu::VertexState {
-            module: &module,
-            entry_point: Some("vertex"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers: &[],
-        },
-        fragment: Some(wgpu::FragmentState {
-            module: &module,
-            entry_point: Some("fragment"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format,
-                blend: None,
-                write_mask: wgpu::ColorWrites::empty(),
-            })],
-        }),
-        primitive: wgpu::PrimitiveState::default(),
-        depth_stencil: Some(wgpu::DepthStencilState {
-            format: isard_rhi::wgpu::device::DEPTH,
-            depth_write_enabled: Some(false),
-            depth_compare: Some(wgpu::CompareFunction::Always),
-            stencil: wgpu::StencilState {
-                front: zero,
-                back: zero,
-                read_mask: 0xff,
-                write_mask: 0xff,
-            },
-            bias: wgpu::DepthBiasState::default(),
-        }),
-        multisample: multisample(samples),
-        multiview_mask: None,
-        cache: None,
-    })
 }
 
 /// The format of the picking pass's target (`engine::pick`): a feature's number and the layer's ordinal
+#[cfg(target_arch = "wasm32")]
 pub const PICK_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// Drawn with `samples` a pixel (the frame's, or 1 off it)
@@ -197,5 +112,52 @@ pub fn no_depth() -> wgpu::DepthStencilState {
         depth_compare: Some(wgpu::CompareFunction::Always),
         stencil: wgpu::StencilState::default(),
         bias: wgpu::DepthBiasState::default(),
+    }
+}
+
+/// The module of a shader the page's own drawing is laid with (a raw WebGPU layer's blit, a ground layer's WGSL):
+/// made on wgpu directly, past the renderer, which draws everything else from its materials
+pub fn page_module(device: &wgpu::Device, shader: &isard_graphic_engine::shaders::Shader) -> wgpu::ShaderModule {
+    device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some(shader.label()),
+        source: wgpu::ShaderSource::Wgsl(shader.source().into()),
+    })
+}
+
+/// The modules of this crate all made by `page_module`: every WGSL module is a `Shader`, validated as WebGPU takes it
+/// and translated to Metal (`crates/technique/graphic-engine/tests/shaders.rs`)
+#[cfg(test)]
+mod tests {
+    /// The sources of the crate (`src/`) making a module of their own, past `page_module`
+    fn modules_made_elsewhere(dir: &std::path::Path) -> Vec<String> {
+        std::fs::read_dir(dir)
+            .expect("the crate's sources")
+            .filter_map(Result::ok)
+            .flat_map(|entry| {
+                let path = entry.path();
+
+                if path.is_dir() {
+                    modules_made_elsewhere(&path)
+                } else if path.extension().is_some_and(|e| e == "rs")
+                    && !path.ends_with("src/render.rs")
+                    && std::fs::read_to_string(&path).is_ok_and(|s| s.contains(concat!("create_shader", "_module")))
+                {
+                    vec![path.display().to_string()]
+                } else {
+                    Vec::new()
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_module_is_made_here() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+
+        assert_eq!(
+            modules_made_elsewhere(&src),
+            Vec::<String>::new(),
+            "a module made past `page_module`"
+        );
     }
 }

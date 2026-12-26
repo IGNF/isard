@@ -6,7 +6,7 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 use isard_layers::maplibre_style::Style;
 use isard_layers::maplibre_style::json::Json;
-use isard_layers::vector_tiles::mvt;
+use isard_layers::mvt;
 use isard_layers::vector_tiles::rules::rules;
 use isard_layers::vector_tiles::styles::{TileAt, reads_geometry, source_layers, style_tile};
 use std::hint::black_box;

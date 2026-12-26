@@ -5,7 +5,6 @@
 //! the first of its model layers.
 
 use crate::engine::Engine;
-use crate::render::layers::models::ModelFileLayer;
 use isard_layers::city::models::Instance;
 use isard_layers::city::placed::models::{LAMP_HEAD, LAMP_LIGHT};
 use isard_layers::city::placed::trees;
@@ -65,24 +64,27 @@ impl Engine {
         options: &str,
         host: Box<dyn isard_system::Tasks>,
     ) -> Result<(), String> {
-        self.map.add_placed(models, options, host)?;
+        self.map_view.layered.add_placed(models, options, host)?;
         (self.redraw)();
         Ok(())
     }
 
     /// The frame's part of the placed things (`Map::choose_placed`): the instances chosen set on their model layers
     pub(crate) fn place_things(&mut self) {
-        for (id, instances) in self.map.choose_placed() {
-            if let Some(layer) = self.layer_mut::<ModelFileLayer>(id) {
-                layer.set_placed_instances(instances);
-            }
+        for (id, instances) in self.map_view.layered.choose_placed() {
+            self.set_placed_instances(id, instances);
         }
     }
 
     /// Task `request` of a layer of placed things finished: its output taken in by the next frame
     #[cfg(target_arch = "wasm32")]
     fn placed_task_arrived(&mut self, request: u32, output: isard_system::Output) {
-        let owner = self.map.placed.values_mut().find(|(_, layer)| layer.has_task(request));
+        let owner = self
+            .map_view
+            .layered
+            .placed
+            .values_mut()
+            .find(|(_, layer)| layer.has_task(request));
 
         if let Some((_, layer)) = owner {
             layer.arrived(request, output);
