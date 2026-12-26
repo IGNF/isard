@@ -4,7 +4,7 @@
 
 use isard_layers::city::placed::{Placed, furniture::furniture, lamps::lamps, trees::trees};
 use isard_layers::maplibre_style::Style;
-use isard_layers::vector_tiles::mvt;
+use isard_layers::mvt;
 use isard_map::camera::tiles::TileId;
 use serde_json::Value;
 

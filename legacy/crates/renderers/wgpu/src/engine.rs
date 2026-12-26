@@ -614,18 +614,16 @@ impl Engine {
     #[wasm_bindgen(unchecked_return_type = "RasterLayerStats[]")]
     pub fn stats(&self) -> js_sys::Array {
         // The relief comes last, with id 0
-        let terrain = self.map_view.map.map.terrain.as_ref().map(|(source, _)| (0, source));
+        let terrain = self.map_view.map.map.terrain.as_ref().map(|(source, _)| (0, source.stats()));
 
         self.map_view
             .map
             .map
             .layers
             .iter()
-            .filter_map(|(id, layer)| Some((*id, as_raster(&**layer)?)))
+            .filter_map(|(id, layer)| Some((*id, as_raster(&**layer)?.stats())))
             .chain(terrain)
-            .map(|(id, layer)| {
-                let stats = layer.stats();
-
+            .map(|(id, stats)| {
                 crate::js::object(&[
                     ("id", id.into()),
                     ("drawn", stats.drawn.into()),
@@ -690,7 +688,6 @@ impl Engine {
                 ground: ground.unwrap_or(true),
                 relief: None,
                 body: self.map_view.map.map.nav.camera.body,
-                geoid: false,
                 size: size.unwrap_or(256).clamp(16, 1024),
                 loader,
                 grid,

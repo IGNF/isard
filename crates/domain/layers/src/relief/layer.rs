@@ -2,15 +2,18 @@
 //! takes, its sources read by the application's loaders and its COGs' grids, told apart from another relief so that
 //! only a change of exaggeration keeps its tiles.
 
+use super::downloads::Relief;
 use super::presets::TerrainOptions;
 use super::{terrain_geoid, terrain_levels};
-use crate::xyz::attempt::Relief;
 use crate::xyz::file_grid::FileGrid;
 use crate::xyz::host::RasterHost;
 use crate::xyz::layer::{RasterLayer, RasterOptions, UNCLIPPED};
 use isard_graphic_engine::renderer::ground::Look;
 use isard_rhi::memory::Gpu;
 use std::rc::Rc;
+
+/// The relief of a map: a raster layer of altitudes
+pub type ReliefLayer<H> = RasterLayer<H, Rc<Relief<H>>>;
 
 /// Sets the relief of `map` under its raster layers (`map.setTerrain`), from its JSON (`TerrainOptions::from_json`: `true`, a
 /// model's name, the options with their exaggeration); none, or `false`, turns it off. Some of its sources are
@@ -22,7 +25,7 @@ use std::rc::Rc;
 ///
 /// Not the JSON of a relief, or a relief that cannot be (`presets::resolve`)
 pub fn set_terrain<L: ?Sized, H: RasterHost>(
-    map: &mut isard_map::map::Map<L, RasterLayer<H>>,
+    map: &mut isard_map::map::Map<L, ReliefLayer<H>>,
     memory: &dyn Gpu,
     terrain: Option<&str>,
     loaders: Vec<H::TileLoader>,
@@ -45,7 +48,7 @@ pub fn set_terrain<L: ?Sized, H: RasterHost>(
         Some((source, current)) if source.is_relief(&options, &body, &loaders) => *current = exaggeration,
         _ => {
             map.terrain = Some((
-                RasterLayer::relief(memory, options, body, loaders.into(), cogs.into(), redraw)?,
+                ReliefLayer::from_options(memory, options, body, (loaders, cogs), redraw)?,
                 exaggeration,
             ));
         }
@@ -57,20 +60,19 @@ pub fn set_terrain<L: ?Sized, H: RasterHost>(
         .map_or_else(Vec::new, |(source, _)| source.credits().to_vec()))
 }
 
-impl<H: RasterHost> RasterLayer<H> {
+impl<H: RasterHost> ReliefLayer<H> {
     /// The relief of `options` (their exaggeration aside: the map's) on `body`, some of its sources read by the
-    /// page's `loaders`; `redraw` asks its host for a frame (`RasterLayer::new`). The one making of a relief, for the
+    /// page's `loaders` and the grids of its COGs; `redraw` asks its host for a frame (`RasterLayer::new`). The one making of a relief, for the
     /// page's engine and the native application (`set_terrain`)
     ///
     /// # Errors
     ///
     /// A relief that cannot be (`presets::resolve`)
-    pub fn relief(
+    pub fn from_options(
         memory: &dyn Gpu,
         options: TerrainOptions,
         body: isard_geodesy::body::Body,
-        loaders: Rc<[H::TileLoader]>,
-        cogs: Rc<[Rc<FileGrid<H>>]>,
+        (loaders, cogs): (Vec<H::TileLoader>, Vec<Rc<FileGrid<H>>>),
         redraw: Rc<dyn Fn()>,
     ) -> Result<Self, String> {
         let resolved = super::presets::resolve(&options, &body).map_err(|e| format!("isard: {e}"))?;
@@ -83,15 +85,16 @@ impl<H: RasterHost> RasterLayer<H> {
                 min_z,
                 max_z,
                 ground: true,
-                relief: Some(Relief {
+                relief: Some(Rc::new(Relief {
                     options,
-                    source: Rc::new(resolved.source),
+                    source: resolved.source,
+                    body,
+                    geoid: terrain_geoid(Some(resolved.geoid), &body),
                     loaders,
                     cogs,
                     credits: resolved.credits,
-                }),
+                })),
                 body,
-                geoid: terrain_geoid(Some(resolved.geoid), &body),
                 size: isard_map::ground::kept::SIDE as i32,
                 loader: None,
                 grid: None,
@@ -129,6 +132,6 @@ impl<H: RasterHost> RasterLayer<H> {
                 .options
                 .relief
                 .as_ref()
-                .is_some_and(|relief| relief.options == *options && *relief.loaders == *loaders)
+                .is_some_and(|relief| relief.options == *options && relief.loaders == loaders)
     }
 }

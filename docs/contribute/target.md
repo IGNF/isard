@@ -226,7 +226,7 @@ raster or 3D Tiles layer 8 or 3 ms, so three layers can take 12 to 24 ms. Cesium
 time slice. The profiles `IMMEDIATE` and `SMOOTH` stay, as two values of that one total *(29 November 2026)*.
 Label placement takes 2 ms a step while the camera moves, and is redone in full at most every 300 ms, as MapLibre
 does. Both constants are in `renderer`. Whether uploads and placement share one budget or keep two is decided by a
-measurement. Done for the uploads that are Rust's (2 December 2026): `renderer::frame::UPLOAD_MS` is the frame's
+measurement. Done for the uploads that are Rust's (2 December 2026): `streaming::budgets::UPLOAD_MS` is the frame's
 total (`Map::start_uploads`) for the rasters, the relief, 3D Tiles and point clouds, still spent in the host's draw;
 the vector tiles keep the page's own 4 ms until their arrival is Rust's. The deadline is the legacy `Map`'s (`uploads_until`) until the
 uploads are the frame function's own step 4; it goes with it. The labels' placement is one version for both hosts
@@ -313,7 +313,7 @@ the port, as MapLibre's `transformRequest` and `addProtocol`, Cesium's `Resource
 - **MVT** is read in `layers::vector_tiles`, straight into columns; a layer that no style uses is skipped without
   being decoded. There is one MVT reader, in Rust, shared by every task: during the transition, the TypeScript tasks
   (labels, raster, trees, wind) read its columns instead of reading the tile again. This is done
-  (`isard-layers::vector_tiles::mvt`, checked against `@mapbox/vector-tile` by `tests/fixtures/mvt.json`): the columns
+  (`isard-layers::mvt`, checked against `@mapbox/vector-tile` by `tests/fixtures/mvt.json`): the columns
   are copied once out of the WebAssembly memory into typed arrays, not viewed in it, since a worker keeps its tiles
   while it reads others and the memory then grows, which would leave the views empty.
 - **The MapLibre style** has its own module, `layers::maplibre_style`: the style model, expressions, filters and
@@ -378,7 +378,7 @@ natively alike. No worker and no TypeScript takes part.
 tiles in another grid, and the features recomposed into a Web Mercator tile are in `vector_tiles::regrid` *(29
 November 2026)*. Such a source is named by a `regrid:` tile URL that carries its template and its grid; whoever
 downloads a vector tile (the SDK's workers through the vector tiles module, the native threads in the tile's task)
-reads the source tiles the Mercator tile spans and makes one tile's bytes of them (`vector_tiles::mvt_writer`), read,
+reads the source tiles the Mercator tile spans and makes one tile's bytes of them (`mvt::writer`), read,
 styled and picked like any other.
 
 ### Feature exchange formats

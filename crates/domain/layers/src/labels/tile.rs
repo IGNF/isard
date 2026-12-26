@@ -16,7 +16,7 @@
 use super::candidates::{Candidate, LabelStyle, LabelTile, Overlap, Size, candidates};
 use super::glyphs::{self, Glyph};
 use super::placement::{LABEL_FLOATS, QUAD_FLOATS, flag};
-use crate::vector_tiles::mvt::TileLayer;
+use crate::mvt::TileLayer;
 use crate::xyz::download::download;
 use glam::DVec2;
 use isard_geodesy::crs::mercator;

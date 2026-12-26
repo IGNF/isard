@@ -15,8 +15,8 @@
 //! - a feature's id: the former code dropped it, this one keeps it (intended: a pick and a feature state name a
 //!   feature by it). The test asks for the source feature's id.
 
-use isard_layers::vector_tiles::mvt::{self, GeometryType, TileFeature, Value};
-use isard_layers::vector_tiles::mvt_writer::LayerWriter;
+use isard_layers::mvt::writer::LayerWriter;
+use isard_layers::mvt::{self, GeometryType, TileFeature, Value};
 use isard_layers::vector_tiles::regrid::Regrid;
 use isard_layers::xyz::tile_matrix_set::TileMatrixSet;
 use serde_json::Value as Json;

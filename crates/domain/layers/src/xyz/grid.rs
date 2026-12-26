@@ -5,7 +5,7 @@
 
 use super::attempt;
 use super::file_grid::FileGrid;
-use super::host::{Fetch, Mosaic, RasterHost, TileRequest};
+use super::host::{FetchFailure, Mosaic, RasterHost, TileRequest};
 use super::reprojection::{Matrix, Plan, Reprojection, SourceCrs};
 use super::source_images::{Kept, SourceImages};
 use isard_map::camera::tiles::TileId;
@@ -77,18 +77,18 @@ impl<H: RasterHost> Grid<H> {
     ///
     /// # Errors
     ///
-    /// `Fetch::Missing` where the source has nothing there, else as a tile's sources fail
+    /// `FetchFailure::Missing` where the source has nothing there, else as a tile's sources fail
     pub async fn cap(
         &self,
         template: &str,
         north: bool,
         size: u32,
         abort: &H::Abort,
-    ) -> Result<Mosaic<H::Image>, Fetch> {
+    ) -> Result<Mosaic<H::Image>, FetchFailure> {
         let plan = self
             .reprojection
             .plan_cap(template, north, f64::from(size), self.crs.borrow_mut().as_mut())
-            .ok_or(Fetch::Missing)?;
+            .ok_or(FetchFailure::Missing)?;
         let responded = Cell::new(false);
         let request = TileRequest {
             url: template,

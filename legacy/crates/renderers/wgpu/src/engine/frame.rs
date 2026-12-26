@@ -5,7 +5,7 @@
 
 use super::{Engine, as_raster, as_raster_mut, scene};
 use crate::layer::{Encode, Frame, OwnLayer, own, own_mut};
-use crate::render::layers::raster::RasterLayer;
+use crate::render::layers::raster::{RasterLayer, ReliefLayer};
 use isard_graphic_engine::renderer::draw::Pass;
 use isard_graphic_engine::renderer::effects::EffectFrame;
 use isard_graphic_engine::renderer::encode::{HostParts, takes_ordinal};
@@ -17,7 +17,8 @@ use isard_analysis::visibility::viewshed::Reach;
 use isard_layers::layered_map::frame_scene::page_nodes;
 use isard_layers::layered_map::view::{HostFrame, OwnLayers, OwnUpdate, Updated};
 use isard_layers::lidar::layer::{PointCloudLayer as Cloud, upload_next_node};
-use isard_layers::vector_tiles::loading::labels::LabelImages;
+use isard_layers::vector_tiles::loading::StreamAt;
+use isard_layers::vector_tiles::loading::labels::{LabelImages, LabelsAt};
 use isard_layers::xyz::host::DecodedImage;
 use isard_layers::xyz::layer::UNCLIPPED;
 use isard_map::map::layer::Layer;
@@ -137,7 +138,11 @@ impl Engine {
         map.vector_tiles.stream(
             &mut map.map.layers,
             (view, &map.map.nav.relief_tops),
-            (map.map.frame, moving, now),
+            StreamAt {
+                frame: map.map.frame,
+                moving,
+                now,
+            },
         )
     }
 

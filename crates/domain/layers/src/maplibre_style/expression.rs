@@ -7,7 +7,7 @@ use super::color::Color;
 use super::function;
 use super::json::Json;
 use super::value::{Value, number_text};
-use crate::vector_tiles::mvt::GeometryType;
+use crate::mvt::GeometryType;
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::f64::consts::{E, PI};

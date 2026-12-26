@@ -52,8 +52,9 @@ use isard_layers::layered_map::{LayeredMap, Layers};
 use isard_layers::lidar::layer::PointCloudLayer;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::sprites::Sprites;
-use isard_layers::vector_tiles::loading::VectorTileLoading;
-use isard_layers::vector_tiles::loading::labels::LabelImages;
+use isard_layers::relief::layer::ReliefLayer;
+use isard_layers::vector_tiles::loading::labels::{LabelImages, LabelsAt};
+use isard_layers::vector_tiles::loading::{StreamAt, VectorTileLoading};
 use isard_layers::xyz::layer::{RasterLayer, RasterOptions, as_raster_mut};
 use isard_layers::xyz::native::{Images, Native, set_images, set_network};
 use isard_map::camera::Pose;
@@ -104,7 +105,7 @@ use isard_layers::fields::street_wind::StreetWindLayer;
 type MetalMap = LayeredMap<dyn Layer, Native>;
 
 /// Its map alone (`isard_map::map::Map`), its relief a raster layer of the application
-type GroundMap = isard_map::map::Map<dyn Layer, RasterLayer<Native>>;
+type GroundMap = isard_map::map::Map<dyn Layer, ReliefLayer<Native>>;
 
 /// The map's view, basemap and cache, as the command line asks
 pub struct Options {
@@ -641,7 +642,11 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
         map.vector_tiles.stream(
             &mut map.map.layers,
             (&view, &map.map.nav.relief_tops),
-            (map.map.frame, moving, self.now),
+            StreamAt {
+                frame: map.map.frame,
+                moving,
+                now: self.now,
+            },
         )
     }
 
@@ -1380,7 +1385,6 @@ fn basemap(gpu: &dyn Gpu, map: &MetalMap, basemap: Basemap, redraw: Rc<dyn Fn()>
             ground: true,
             relief: None,
             body: map.map.nav.camera.body,
-            geoid: false,
             size: 256,
             loader: None,
             grid,

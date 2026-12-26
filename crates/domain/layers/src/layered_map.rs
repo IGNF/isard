@@ -8,8 +8,8 @@ pub mod frame_scene;
 pub mod host;
 pub mod view;
 
+use crate::relief::layer::ReliefLayer;
 use crate::xyz::host::RasterHost;
-use crate::xyz::layer::RasterLayer;
 use isard_map::map::Map;
 use isard_map::map::layer::Layer;
 
@@ -20,7 +20,7 @@ pub type Layers<L> = isard_map::map::layers::Layers<Box<L>>;
 /// The map (`map`) and, beside it, what its layers share that names this crate's layers and the analyses
 pub struct LayeredMap<L: ?Sized, H: RasterHost> {
     /// The map without a GPU: its camera, its layers, its relief, its ground, its budgets
-    pub map: Map<L, RasterLayer<H>>,
+    pub map: Map<L, ReliefLayer<H>>,
     /// The images of its vector basemaps' sprites, cut into the icon atlas on first use (`add_sprite`)
     pub sprites: crate::maplibre_style::sprites::Sprites,
     /// The glyph ranges its GeoJSON symbol layers' texts are shaped with, as its host fetched them

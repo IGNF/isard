@@ -27,3 +27,5 @@ pub(crate) use pass::empty;
 
 /// A raster source on wgpu: the engine's (`isard_layers::xyz::layer`), its polar caps with it
 pub type RasterLayer = isard_layers::xyz::layer::RasterLayer<crate::host::Platform>;
+/// The relief: a raster layer of altitudes
+pub type ReliefLayer = isard_layers::relief::layer::ReliefLayer<crate::host::Platform>;

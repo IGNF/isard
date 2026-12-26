@@ -6,7 +6,7 @@
 use super::expression::{Compiler, Context, Expression, NoProperties};
 use super::json::Json;
 use super::value::Value;
-use crate::vector_tiles::mvt::GeometryType;
+use crate::mvt::GeometryType;
 use isard_data::style::layer::{Kind, LayerRule, ZoomCurve};
 
 /// The rule of a style layer drawn as vectors (a fill, a background, a line, a circle or a fill-extrusion; None for

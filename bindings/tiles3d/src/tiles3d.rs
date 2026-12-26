@@ -16,6 +16,8 @@
 #[cfg(feature = "ktx2")]
 use isard_graphic_engine::formats::ktx2;
 use isard_graphic_engine::formats::{draco, gltf, texture};
+#[cfg(feature = "ktx2")]
+use isard_graphic_engine::renderer::images::block_format;
 use isard_layers::city::tiles3d::task::{self, Loaded, Tiles3dTask};
 use isard_system::web::images;
 use isard_system::web::{Browser, rules};
@@ -403,7 +405,9 @@ fn started(bytes: &[u8], mime: &str, formats: &JsValue) -> Result<JsValue, JsVal
         };
         let transcoded = ktx2::transcode(bytes, wanted).map_err(|e| JsError::new(&e))?;
 
-        return compressed_texture(gl_format(transcoded.format), &transcoded.levels);
+        let format = block_format(transcoded.format).map_err(|e| JsError::new(&e))?;
+
+        return compressed_texture(gl_format(format), &transcoded.levels);
     }
     #[cfg(not(feature = "ktx2"))]
     let _ = formats;

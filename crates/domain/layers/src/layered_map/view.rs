@@ -13,7 +13,8 @@ use super::{LayeredMap, Layers};
 use crate::backdrop::Backdrop;
 use crate::labels::placing::{Placement, Placing};
 use crate::lidar::layer::{PointCloudLayer, upload_next_node};
-use crate::vector_tiles::loading::labels::LabelImages;
+use crate::relief::layer::ReliefLayer;
+use crate::vector_tiles::loading::labels::{LabelImages, LabelsAt};
 use crate::xyz::host::RasterHost;
 use crate::xyz::layer::{RasterLayer, UNCLIPPED, as_raster, as_raster_mut};
 use isard_analysis::visibility::probe::{Look, Probe, SIDE, Solid};
@@ -115,7 +116,7 @@ pub struct HostFrame<'a> {
 /// A layer the host draws itself, as the map's update hands it over to prepare: the map as it stands (its layers set
 /// aside), the frame the other layers update in, the map's budgets, the atmosphere's fog over the ground
 pub struct OwnUpdate<'a, H: RasterHost> {
-    pub map: &'a Map<dyn Layer, RasterLayer<H>>,
+    pub map: &'a Map<dyn Layer, ReliefLayer<H>>,
     pub frame: &'a crate::Frame<'a>,
     pub loading: &'a FrameLoading<'a>,
     pub fog: Option<([f32; 3], [f32; 2])>,
@@ -239,7 +240,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         // The style layers' zoom ranges are judged by the map's zoom, not by their tiles'
         let zoom = map.map.nav.camera.zoom;
 
-        if let Err(error) = map.vector_tiles.show_labels(gpu, &mut map.map.layers, (zoom, now)) {
+        if let Err(error) = map.vector_tiles.show_labels(gpu, &mut map.map.layers, LabelsAt { zoom, now }) {
             isard_system::platform::warn(&format!("isard: the vector tiles' labels not shown: {error}"));
         }
 
@@ -561,7 +562,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         P: for<'p> HostParts<<B::Commands<'f> as Commands<B::Pipelines>>::Pass<'p>>,
     {
         let map = &self.map.map;
-        let Some(slots) = map.pick_slots(only, false) else {
+        let Some(pickable) = map.pick_layers(only, false) else {
             return Ok(None);
         };
         let size = (canvas.0 as i32, canvas.1 as i32);
@@ -578,15 +579,15 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
             .as_ref()
             .map(|list| (list, &map.ground as &dyn Resources).into());
         // A layer its host draws itself has no list: a placeholder numbered by its place among the layers
-        let own: Vec<Placeholder> = slots
+        let own: Vec<Placeholder> = pickable
             .iter()
-            .map(|&(_, slot)| Placeholder::new(slot as u32, Passes::NONE.with(Pass::Pick)))
+            .map(|&(_, index)| Placeholder::new(index as u32, Passes::NONE.with(Pass::Pick)))
             .collect();
         // One list a layer, in the pass's order: the one it draws in the frame, or its placeholder
         let mut picked = Scene::of(view);
 
-        for (&(_, slot), own) in slots.iter().zip(&own) {
-            let Some((_, layer)) = map.layers.get(slot) else {
+        for (&(_, index), own) in pickable.iter().zip(&own) {
+            let Some((_, layer)) = map.layers.get(index) else {
                 continue;
             };
             let layering = Layering {
@@ -614,7 +615,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         // Each layer's numbering of the frame whose buffers the pass drew: a tile loaded or dropped before the answer
         // shifts nothing
         Ok(Some(Drawn {
-            layers: map.pick_numbering(&slots),
+            layers: map.pick_numbering(&pickable),
             block,
             read,
         }))
@@ -655,12 +656,12 @@ struct Hooks<'a, O> {
     labels_settling: bool,
 }
 
-impl<H: RasterHost, O: OwnLayers<H>> FrameHooks<dyn Layer, RasterLayer<H>> for Hooks<'_, O> {
+impl<H: RasterHost, O: OwnLayers<H>> FrameHooks<dyn Layer, ReliefLayer<H>> for Hooks<'_, O> {
     fn redraw(&self) {
         (self.host.redraw)();
     }
 
-    fn place_labels(&mut self, map: &Map<dyn Layer, RasterLayer<H>>, layers: &mut Layers<dyn Layer>) {
+    fn place_labels(&mut self, map: &Map<dyn Layer, ReliefLayer<H>>, layers: &mut Layers<dyn Layer>) {
         if place_labels(self.placement, map, layers, self.inputs, self.host.placing) {
             (self.host.redraw)();
             self.labels_settling = true;
@@ -669,7 +670,7 @@ impl<H: RasterHost, O: OwnLayers<H>> FrameHooks<dyn Layer, RasterLayer<H>> for H
 
     fn prepare_layer(
         &mut self,
-        map: &Map<dyn Layer, RasterLayer<H>>,
+        map: &Map<dyn Layer, ReliefLayer<H>>,
         layer: &mut (dyn Layer + 'static),
         drape: Option<SourcePages<'_>>,
     ) -> bool {

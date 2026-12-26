@@ -9,15 +9,16 @@ use super::blank::is_blank;
 use super::cog;
 use super::file_grid::FileGrid;
 use super::grid::{Grid, GridSource};
-use super::host::{Aborts, DecodedImage, DrawsTiles, Fetch, GivesGrid, RasterHost, TileRequest, status};
+use super::host::{Aborts, DecodedImage, DrawsTiles, FetchFailure, GivesGrid, RasterHost, TileRequest, status};
 use super::nitf::{self, NitfTile};
 use futures_util::FutureExt;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::kept::SIDE;
 pub use isard_system::native::images::{Image, Images};
 pub use isard_system::native::local::Abort;
-use isard_system::native::local::{Local, LocalFetch, LocalFuture, LocalNetwork};
-use isard_system::{Answer, Clock, DecodeSize, Decoded, ImageDecode};
+use isard_system::native::local::{LocalFetch, LocalFuture, LocalNetwork};
+use isard_system::platform;
+use isard_system::{Answer, DecodeSize, Decoded, ImageDecode};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -51,13 +52,13 @@ impl Aborts for Abort {
 }
 
 /// The raster tiles an application draws itself (`addRaster`'s `loader`): an image of `size` × `size`, or a relief's
-/// 256 × 256 altitudes; `Fetch::Missing` for no tile here
+/// 256 × 256 altitudes; `FetchFailure::Missing` for no tile here
 pub trait Tiles {
     /// A tile's image
-    fn image(&self, tile: TileId, size: u32, abort: &Abort) -> LocalFuture<Result<Image, Fetch>>;
+    fn image(&self, tile: TileId, size: u32, abort: &Abort) -> LocalFuture<Result<Image, FetchFailure>>;
 
     /// A tile's altitudes, rows from the north
-    fn heights(&self, tile: TileId, abort: &Abort) -> LocalFuture<Result<Vec<f32>, Fetch>>;
+    fn heights(&self, tile: TileId, abort: &Abort) -> LocalFuture<Result<Vec<f32>, FetchFailure>>;
 }
 
 /// An application's raster tiles: the same when it is the same loader
@@ -71,17 +72,17 @@ impl PartialEq for TileLoader {
 }
 
 impl DrawsTiles<Image, Abort> for TileLoader {
-    async fn image(&self, tile: TileId, size: u32, abort: &Abort) -> Result<Image, Fetch> {
+    async fn image(&self, tile: TileId, size: u32, abort: &Abort) -> Result<Image, FetchFailure> {
         sized(self.0.image(tile, size, abort).await?, size)
     }
 
-    async fn heights(&self, tile: TileId, abort: &Abort) -> Result<Vec<f32>, Fetch> {
+    async fn heights(&self, tile: TileId, abort: &Abort) -> Result<Vec<f32>, FetchFailure> {
         let heights = self.0.heights(tile, abort).await?;
 
         if heights.len() == SIDE * SIDE {
             Ok(heights)
         } else {
-            Err(Fetch::Transient)
+            Err(FetchFailure::Transient)
         }
     }
 }
@@ -94,11 +95,11 @@ impl GivesGrid<Native> for GridSource<Native> {
 }
 
 /// An image of `size` × `size`: one of another size is an error (a texture's slot takes that size only)
-fn sized(image: Image, size: u32) -> Result<Image, Fetch> {
+fn sized(image: Image, size: u32) -> Result<Image, FetchFailure> {
     if image.size() == (size, size) {
         Ok(image)
     } else {
-        Err(Fetch::Transient)
+        Err(FetchFailure::Transient)
     }
 }
 
@@ -128,8 +129,10 @@ pub fn decoding_threads() -> Option<Images> {
 
 /// What a tile's file is read through: the application's network given up with the tile's abort, at the tile's
 /// priority
-fn file_fetch<'a>(request: &'a TileRequest<'_, Abort>) -> Result<(LocalFetch<'a>, isard_system::Priority), Fetch> {
-    let network = NETWORK.with(|n| n.borrow().clone()).ok_or(Fetch::Missing)?;
+fn file_fetch<'a>(
+    request: &'a TileRequest<'_, Abort>,
+) -> Result<(LocalFetch<'a>, isard_system::Priority), FetchFailure> {
+    let network = NETWORK.with(|n| n.borrow().clone()).ok_or(FetchFailure::Missing)?;
     let fetch = LocalFetch {
         network,
         abort: request.abort,
@@ -145,31 +148,33 @@ fn file_fetch<'a>(request: &'a TileRequest<'_, Abort>) -> Result<(LocalFetch<'a>
 
 /// The bytes of a tile of a file (`pmtiles://<file>/{z}/{x}/{y}`, `mbtiles://…`), read in place through the network;
 /// none there is no tile, a file that could not be read an error, retried as a network's
-async fn archived(request: &TileRequest<'_, Abort>, tile: &ArchivedTile<'_>) -> Result<Vec<u8>, Fetch> {
+async fn archived(request: &TileRequest<'_, Abort>, tile: &ArchivedTile<'_>) -> Result<Vec<u8>, FetchFailure> {
     let (fetch, priority) = file_fetch(request)?;
     let bytes = archive::tile(&fetch, tile, priority)
         .await
-        .map_err(|_| Fetch::Transient)?;
+        .map_err(|_| FetchFailure::Transient)?;
 
     request.responded.set(true);
-    bytes.ok_or(Fetch::Missing)
+    bytes.ok_or(FetchFailure::Missing)
 }
 
 /// The picture of a tile of a NITF file's image (`nitf://<file>/<image>/{z}/{x}/{y}`), made from the file read whole
 /// through the network (`super::nitf`); past the image is no tile, a file that could not be read an
 /// error, retried as a network's
-async fn nitf_tile(request: &TileRequest<'_, Abort>, tile: &NitfTile<'_>) -> Result<Vec<u8>, Fetch> {
+async fn nitf_tile(request: &TileRequest<'_, Abort>, tile: &NitfTile<'_>) -> Result<Vec<u8>, FetchFailure> {
     let (fetch, priority) = file_fetch(request)?;
-    let picture = nitf::tile(&fetch, tile, priority).await.map_err(|_| Fetch::Transient)?;
+    let picture = nitf::tile(&fetch, tile, priority)
+        .await
+        .map_err(|_| FetchFailure::Transient)?;
 
     request.responded.set(true);
-    picture.ok_or(Fetch::Missing)
+    picture.ok_or(FetchFailure::Missing)
 }
 
 /// A file that could not be read: said, and worth a retry
-fn unreadable(url: &str, error: &str) -> Fetch {
+fn unreadable(url: &str, error: &str) -> FetchFailure {
     isard_system::native::console::warn(&format!("isard: {url}: {error}"));
-    Fetch::Transient
+    FetchFailure::Transient
 }
 
 /// The grid of the Cloud-Optimized `GeoTIFF` of a raster or of a relief, read from its file with its first tile
@@ -189,10 +194,10 @@ async fn open_cog(
     url: &str,
     crs: Option<isard_geodesy::crs::Crs>,
     ramp: Option<Vec<(f64, [f64; 4])>>,
-) -> Result<Rc<Grid<Native>>, Fetch> {
-    let abort = <Abort as Aborts>::start().ok_or(Fetch::Transient)?;
+) -> Result<Rc<Grid<Native>>, FetchFailure> {
+    let abort = <Abort as Aborts>::start().ok_or(FetchFailure::Transient)?;
     let fetch = LocalFetch {
-        network: NETWORK.with(|n| n.borrow().clone()).ok_or(Fetch::Missing)?,
+        network: NETWORK.with(|n| n.borrow().clone()).ok_or(FetchFailure::Missing)?,
         abort: &abort,
     };
     let file = cog::open(&fetch, url, isard_system::Priority::High)
@@ -224,14 +229,14 @@ async fn open_cog(
 }
 
 /// The answer to a GET of a tile's URL through the application's network, its status sorted
-async fn get(request: &TileRequest<'_, Abort>) -> Result<Vec<u8>, Fetch> {
+async fn get(request: &TileRequest<'_, Abort>) -> Result<Vec<u8>, FetchFailure> {
     let Some(network) = NETWORK.with(|n| n.borrow().clone()) else {
-        return Err(Fetch::Missing);
+        return Err(FetchFailure::Missing);
     };
     let Answer { status, body, .. } = network
         .get(request.url, None, request.reload, request.abort)
         .await
-        .ok_or(Fetch::Transient)?;
+        .ok_or(FetchFailure::Transient)?;
 
     request.responded.set(true);
     self::status(status)?;
@@ -248,28 +253,29 @@ impl RasterHost for Native {
     type Decoders = ();
 
     fn now() -> f64 {
-        Local.now()
+        platform::now()
     }
 
     async fn sleep(ms: f64) {
-        let duration = std::time::Duration::try_from_secs_f64(ms / 1000.0).unwrap_or_default();
-
-        Local.sleep(duration).await;
+        platform::sleep(ms).await;
     }
 
     fn spawn(task: impl Future<Output = ()> + 'static) {
-        isard_system::native::local::spawn(task);
+        platform::spawn(task);
     }
 
     fn warn(message: &str) {
-        isard_system::native::console::warn(message);
+        platform::warn(message);
     }
 
     fn error(message: &str) {
-        isard_system::native::console::error(message);
+        platform::error(message);
     }
 
-    async fn fetch_encoded_image(request: &TileRequest<'_, Abort>, blank: &[(u32, u64)]) -> Result<Vec<u8>, Fetch> {
+    async fn fetch_encoded_image(
+        request: &TileRequest<'_, Abort>,
+        blank: &[(u32, u64)],
+    ) -> Result<Vec<u8>, FetchFailure> {
         let body = if let Some(tile) = ArchivedTile::of_url(request.url) {
             archived(request, &tile).await?
         } else if let Some(tile) = NitfTile::of_url(request.url) {
@@ -279,7 +285,7 @@ impl RasterHost for Native {
         };
 
         if is_blank(&body, blank) {
-            return Err(Fetch::Missing);
+            return Err(FetchFailure::Missing);
         }
 
         Ok(body)
@@ -290,38 +296,38 @@ impl RasterHost for Native {
         size: u32,
         edges: Option<&()>,
         _abort: &Abort,
-    ) -> Result<(Image, Option<Vec<u8>>), Fetch> {
-        let images = decoding_threads().ok_or(Fetch::Missing)?;
+    ) -> Result<(Image, Option<Vec<u8>>), FetchFailure> {
+        let images = decoding_threads().ok_or(FetchFailure::Missing)?;
         let size = if edges.is_some() {
             DecodeSize::SquareWithEdges(size)
         } else {
             DecodeSize::Square(size)
         };
-        let Decoded { image, edges } = images.decode(bytes, size).await.map_err(|_| Fetch::Transient)?;
+        let Decoded { image, edges } = images.decode(bytes, size).await.map_err(|_| FetchFailure::Transient)?;
 
         Ok((image, edges))
     }
 
-    async fn decode_sized(bytes: Vec<u8>, (width, height): (u32, u32), _abort: &Abort) -> Result<Image, Fetch> {
-        let images = decoding_threads().ok_or(Fetch::Missing)?;
+    async fn decode_sized(bytes: Vec<u8>, (width, height): (u32, u32), _abort: &Abort) -> Result<Image, FetchFailure> {
+        let images = decoding_threads().ok_or(FetchFailure::Missing)?;
         let Decoded { image, .. } = images
             .decode(bytes, DecodeSize::Sized(width, height))
             .await
-            .map_err(|_| Fetch::Transient)?;
+            .map_err(|_| FetchFailure::Transient)?;
 
         Ok(image)
     }
 
-    async fn cog_image(request: &TileRequest<'_, Abort>, colors: Option<&cog::Colors>) -> Result<Image, Fetch> {
-        let tile = cog::CogTile::of_url(request.url).ok_or(Fetch::Missing)?;
+    async fn cog_image(request: &TileRequest<'_, Abort>, colors: Option<&cog::Colors>) -> Result<Image, FetchFailure> {
+        let tile = cog::CogTile::of_url(request.url).ok_or(FetchFailure::Missing)?;
         let (fetch, priority) = file_fetch(request)?;
         let image = cog::image(&fetch, &tile, colors, priority)
             .await
             .map_err(|error| unreadable(request.url, &error))?;
 
         request.responded.set(true);
-        match image.ok_or(Fetch::Missing)? {
-            cog::Image::Pixels(rgba, (width, height)) => Image::new(width, height, rgba).ok_or(Fetch::Transient),
+        match image.ok_or(FetchFailure::Missing)? {
+            cog::Image::Pixels(rgba, (width, height)) => Image::new(width, height, rgba).ok_or(FetchFailure::Transient),
             cog::Image::Encoded { bytes, tile, within } => {
                 let decoded = Self::decode_sized(bytes, tile, request.abort).await?;
 
@@ -339,29 +345,32 @@ impl RasterHost for Native {
                     .copied()
                     .collect();
 
-                Image::new(within.0, within.1, pixels).ok_or(Fetch::Transient)
+                Image::new(within.0, within.1, pixels).ok_or(FetchFailure::Transient)
             }
         }
     }
 
-    async fn cog_values(request: &TileRequest<'_, Abort>) -> Result<(Vec<f32>, (u32, u32)), Fetch> {
-        let tile = cog::CogTile::of_url(request.url).ok_or(Fetch::Missing)?;
+    async fn cog_values(request: &TileRequest<'_, Abort>) -> Result<(Vec<f32>, (u32, u32)), FetchFailure> {
+        let tile = cog::CogTile::of_url(request.url).ok_or(FetchFailure::Missing)?;
         let (fetch, priority) = file_fetch(request)?;
         let values = cog::values(&fetch, &tile, priority)
             .await
             .map_err(|error| unreadable(request.url, &error))?;
 
         request.responded.set(true);
-        values.ok_or(Fetch::Missing)
+        values.ok_or(FetchFailure::Missing)
     }
 
-    async fn decode_pixels(bytes: Vec<u8>, side: u32, _decoders: &(), _abort: &Abort) -> Result<Vec<u8>, Fetch> {
-        let images = decoding_threads().ok_or(Fetch::Missing)?;
+    async fn decode_pixels(bytes: Vec<u8>, side: u32, _decoders: &(), _abort: &Abort) -> Result<Vec<u8>, FetchFailure> {
+        let images = decoding_threads().ok_or(FetchFailure::Missing)?;
 
-        images.decode_pixels(bytes, side).await.map_err(|_| Fetch::Transient)
+        images
+            .decode_pixels(bytes, side)
+            .await
+            .map_err(|_| FetchFailure::Transient)
     }
 
-    async fn fetch_bytes(request: &TileRequest<'_, Abort>) -> Result<Vec<u8>, Fetch> {
+    async fn fetch_bytes(request: &TileRequest<'_, Abort>) -> Result<Vec<u8>, FetchFailure> {
         get(request).await
     }
 }

@@ -18,7 +18,7 @@ use isard_layers::city::RoofMode;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::vector_tiles::layer::VectorTileLayer;
 use isard_layers::vector_tiles::mesh as vector_tiles;
-use isard_layers::xyz::host::Fetch;
+use isard_layers::xyz::host::FetchFailure;
 use isard_layers::xyz::native::{Image, Images, TileLoader, Tiles, cog_grid, set_images, set_network};
 use isard_map::camera::Pose;
 use isard_map::camera::tiles::TileId;
@@ -134,11 +134,11 @@ fn served(files: Vec<(&str, Vec<u8>)>, path: &str, range: Option<std::ops::Range
 struct Hill;
 
 impl Tiles for Hill {
-    fn image(&self, _tile: TileId, _size: u32, _abort: &Abort) -> LocalFuture<Result<Image, Fetch>> {
-        Box::pin(std::future::ready(Err(Fetch::Missing)))
+    fn image(&self, _tile: TileId, _size: u32, _abort: &Abort) -> LocalFuture<Result<Image, FetchFailure>> {
+        Box::pin(std::future::ready(Err(FetchFailure::Missing)))
     }
 
-    fn heights(&self, tile: TileId, _abort: &Abort) -> LocalFuture<Result<Vec<f32>, Fetch>> {
+    fn heights(&self, tile: TileId, _abort: &Abort) -> LocalFuture<Result<Vec<f32>, FetchFailure>> {
         let n = f64::from(1u32 << tile.z);
         let heights = (0..256 * 256)
             .map(|i| {

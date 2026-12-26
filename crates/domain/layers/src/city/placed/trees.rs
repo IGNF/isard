@@ -6,7 +6,7 @@ use super::{Placed, hash, in_tile, is, kept, layer_named, lon_lat, positive, til
 use crate::city::in_rings;
 use crate::city::models::Instance;
 use crate::maplibre_style::Style;
-use crate::vector_tiles::mvt::{GeometryType, TileFeature, TileLayer, Value};
+use crate::mvt::{GeometryType, TileFeature, TileLayer, Value};
 use isard_map::camera::tiles::TileId;
 
 /// Whether a style layer is OpenMapTiles' grass (the lawns of parks and gardens among it)

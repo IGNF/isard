@@ -9,7 +9,7 @@ use isard_graphic_engine::renderer::overlay::DrapeStyle;
 use isard_graphic_engine::renderer::pages::{SourcePages, Tile};
 use isard_graphic_engine::streaming::budgets::LoadingProfile;
 use isard_layers::vector_tiles::drawn::VectorLayer;
-use isard_layers::vector_tiles::loading::VectorTileLoading;
+use isard_layers::vector_tiles::loading::{StreamAt, VectorTileLoading};
 use isard_layers::vector_tiles::source::VectorTileSource;
 use isard_layers::xyz::layer::{RasterLayer, RasterOptions, UNCLIPPED};
 use isard_layers::xyz::mask::DataMask;
@@ -72,7 +72,6 @@ fn cut_raster(gpu: &Numbers, ground: bool) -> (Vectors, u32, u32) {
         ground,
         relief: None,
         body: isard_geodesy::body::Body::EARTH,
-        geoid: false,
         size: 256,
         loader: None,
         grid: None,
@@ -122,7 +121,15 @@ fn frame(
     let tops = map.nav.relief_tops.clone();
     let frame = map.frame;
 
-    vector_tiles.stream(&mut map.layers, (&view, &tops), (frame, false, 0.0));
+    vector_tiles.stream(
+        &mut map.layers,
+        (&view, &tops),
+        StreamAt {
+            frame,
+            moving: false,
+            now: 0.0,
+        },
+    );
     if answered {
         let layer = map.layers.layer_of_mut::<VectorLayer>(mask).expect("the vector layer");
 

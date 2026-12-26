@@ -10,8 +10,7 @@ use crate::maplibre_style::expression::{Compiler, Context, Expression, Name, Pro
 use crate::maplibre_style::filter::Filter;
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::value::Value;
-use crate::vector_tiles::mvt::{GeometryType, TileLayer};
-use crate::vector_tiles::styles::value_of;
+use crate::mvt::{GeometryType, TileLayer};
 use glam::DVec2;
 use isard_geodesy::crs::lon_lat;
 use isard_graphic_engine::scene::clip::clip_line;
@@ -407,7 +406,7 @@ impl Properties for FeatureProperties<'_> {
         let key = (*self.keys.get(name.id as usize)?)?;
         let &[_, value] = self.tags.iter().find(|[k, _]| *k == key)?;
 
-        self.layer.value(value as usize).map(value_of)
+        self.layer.value(value as usize).map(Value::from)
     }
 
     fn get_text(&self, name: &str) -> Option<Value<'_>> {
@@ -416,7 +415,7 @@ impl Properties for FeatureProperties<'_> {
             .iter()
             .find(|&&[k, _]| self.layer.key(k as usize) == Some(name))?;
 
-        self.layer.value(value as usize).map(value_of)
+        self.layer.value(value as usize).map(Value::from)
     }
 }
 

@@ -11,7 +11,7 @@ use isard_graphic_engine::renderer::collisions::BoxGrid;
 use isard_layers::labels::candidates::{LabelStyle, LabelTile, candidates};
 use isard_layers::labels::placement::{Labels, Scene, build, text_style};
 use isard_layers::maplibre_style::json::Json;
-use isard_layers::vector_tiles::mvt;
+use isard_layers::mvt;
 use isard_layers::vector_tiles::task::{self, TaskStyle, VectorTileTask};
 use isard_map::camera::Camera;
 use isard_map::camera::tiles::tile_key;

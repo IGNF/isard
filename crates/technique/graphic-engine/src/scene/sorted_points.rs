@@ -1,7 +1,6 @@
 //! Points made ready for the GPU, for the circle layers (`Material::Circles`): offsets from the middle of their bounds in two f32 parts (exact
 //! for a layer as large as the world), sorted by square of a grid over them so that only the squares in view are drawn
 
-use crate::renderer::material::Point;
 use crate::scene;
 use crate::scene::pieces::{self, Grid};
 use glam::DVec2;
@@ -10,6 +9,33 @@ use glam::DVec2;
 const SQUARES_ACROSS: f64 = 32.0;
 /// Smallest square of the culling grid, Mercator (about 100 m at the equator)
 const MIN_SQUARE: f64 = 100.0 / 40_075_016.686;
+
+/// A circle as uploaded (a vector tile's, a circle layer's): its offset from its layer's or tile's origin (Mercator) in
+/// two parts (`super::split`), its feature
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct Point {
+    /// Its offset (Mercator), f32
+    pub offset: [f32; 2],
+    /// What `offset` leaves of it
+    pub offset_lo: [f32; 2],
+    /// Its feature
+    pub feature: u32,
+}
+
+impl Point {
+    /// A point at `offset` from the origin
+    #[must_use]
+    pub fn new(offset: glam::DVec2, feature: u32) -> Self {
+        let ((x, x_lo), (y, y_lo)) = (scene::split(offset.x), scene::split(offset.y));
+
+        Self {
+            offset: [x, y],
+            offset_lo: [x_lo, y_lo],
+            feature,
+        }
+    }
+}
 
 /// Points sorted by square of their culling grid, offsets from the middle of their bounds
 pub struct SortedPoints {
