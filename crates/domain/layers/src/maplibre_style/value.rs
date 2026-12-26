@@ -10,6 +10,9 @@ use std::borrow::Cow;
 pub enum Value<'a> {
     /// No value
     Null,
+    /// The value of an operator isard does not know: read as null, but not an evaluation error where a value is needed.
+    /// `Expression::evaluate` gives it as null
+    Unsupported,
     /// `true` or `false`
     Bool(bool),
     /// A number
@@ -51,7 +54,7 @@ impl<'a> Value<'a> {
     #[must_use]
     pub fn number(&self) -> f64 {
         match self {
-            Self::Null => 0.0,
+            Self::Null | Self::Unsupported => 0.0,
             Self::Bool(b) => f64::from(u8::from(*b)),
             Self::Number(n) => *n,
             Self::String(s) => text_number(s),
@@ -68,7 +71,7 @@ impl<'a> Value<'a> {
     #[must_use]
     pub fn truthy(&self) -> bool {
         match self {
-            Self::Null => false,
+            Self::Null | Self::Unsupported => false,
             Self::Bool(b) => *b,
             Self::Number(n) => *n != 0.0 && !n.is_nan(),
             Self::String(s) => !s.is_empty(),
@@ -80,7 +83,7 @@ impl<'a> Value<'a> {
     #[must_use]
     pub fn text(&self) -> Cow<'a, str> {
         match self {
-            Self::Null => Cow::Borrowed(""),
+            Self::Null | Self::Unsupported => Cow::Borrowed(""),
             Self::Bool(b) => Cow::Borrowed(if *b { "true" } else { "false" }),
             Self::Number(n) => Cow::Owned(number_text(*n)),
             Self::String(s) => s.clone(),

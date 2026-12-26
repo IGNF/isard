@@ -3,8 +3,8 @@
 //! (`tests/fixtures/maplibre-style.json`). Where MapLibre raises an evaluation error (a property the feature does not
 //! have given to an operator that needs a number, a text, a truth), the expression gives no value, whatever is around
 //! the error: a filter then drops the feature, a property takes its default. An operator isard does not know (`within`)
-//! is not an error, since MapLibre evaluates it: it has no value, is false in a condition, and the rest is evaluated;
-//! the compiler lists them, for the style's reader to say so once.
+//! is not an error, since MapLibre evaluates it: it has no value (`Value::Unsupported`), is false in a condition, and the
+//! rest is evaluated, its errors included; the compiler lists them, for the style's reader to say so once.
 
 use super::color::Color;
 use super::function;
@@ -207,10 +207,8 @@ enum Node {
     Let(Vec<Node>, Box<Node>),
     /// A name bound by a `let` around: its place among the values bound, from the outermost
     Var(usize),
-    /// An operator isard does not know: no value
+    /// An operator isard does not know: no value (`Value::Unsupported`)
     Unsupported,
-    /// An expression that reads the value of an operator isard does not know: where it has none, that is not an error
-    ReadsUnsupported(Box<Node>),
 }
 
 /// How `number-format` writes a number, what the style leaves out None
@@ -256,9 +254,8 @@ pub struct Compiler {
     names: Vec<String>,
     /// The operators met that isard does not know
     pub unsupported: BTreeSet<String>,
-    /// The names bound by the `let` being compiled, the innermost last, and whether each one's value is that of an
-    /// operator isard does not know (`Node::is_unsupported`)
-    scope: Vec<(String, bool)>,
+    /// The names bound by the `let` being compiled, the innermost last
+    scope: Vec<String>,
 }
 
 /// The operators `compile` knows (each compiled to its own node: a test checks it)
@@ -437,14 +434,7 @@ impl Compiler {
             return Node::Literal(Constant::of(json));
         };
 
-        let node = self.operator(op, args);
-        let reads_unsupported = !self.unsupported.is_empty() && node.parts().into_iter().any(Node::is_unsupported);
-
-        if reads_unsupported {
-            Node::ReadsUnsupported(Box::new(node))
-        } else {
-            node
-        }
+        self.operator(op, args)
     }
 
     fn boxed(&mut self, json: Option<&Json>) -> Box<Node> {
@@ -629,11 +619,10 @@ impl Compiler {
                 let name = arg(0).and_then(Json::as_str).unwrap_or_default();
 
                 // The innermost binding of the name; none: no value
-                match self.scope.iter().rposition(|(n, _)| n == name) {
-                    Some(at) if self.scope[at].1 => E::ReadsUnsupported(Box::new(E::Var(at))),
-                    Some(at) => E::Var(at),
-                    None => E::Literal(Constant::Null),
-                }
+                self.scope
+                    .iter()
+                    .rposition(|n| n == name)
+                    .map_or(E::Literal(Constant::Null), E::Var)
             }
             _ => {
                 self.unsupported.insert(op.to_owned());
@@ -648,22 +637,21 @@ impl Compiler {
         let Some((body, pairs)) = args.split_last() else {
             return Node::Literal(Constant::Null);
         };
-        let pairs: Vec<(String, Node)> = pairs
+        let (names, values): (Vec<String>, Vec<Node>) = pairs
             .as_chunks::<2>()
             .0
             .iter()
             .map(|pair| (pair[0].as_str().unwrap_or_default().to_owned(), self.compile(&pair[1])))
-            .collect();
+            .unzip();
         let outer = self.scope.len();
 
-        self.scope
-            .extend(pairs.iter().map(|(name, value)| (name.clone(), value.is_unsupported())));
+        self.scope.extend(names);
 
         let body = self.compile(body);
 
         self.scope.truncate(outer);
 
-        Node::Let(pairs.into_iter().map(|(_, value)| value).collect(), Box::new(body))
+        Node::Let(values, Box::new(body))
     }
 }
 
@@ -784,7 +772,7 @@ fn mix<'a>(a: Value<'a>, b: Value<'a>, t: f64, space: Space) -> Value<'a> {
     }
 }
 
-/// Whether two values are the same (a number and its text are not)
+/// Whether two values are the same (a number and its text are not; an operator isard does not know gives null)
 #[must_use]
 #[expect(
     clippy::float_cmp,
@@ -793,7 +781,12 @@ fn mix<'a>(a: Value<'a>, b: Value<'a>, t: f64, space: Space) -> Value<'a> {
 pub(super) fn same(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => x == y,
+        // Before the rest: what a `match` or a filter compares most
+        (Value::String(x), Value::String(y)) => x == y,
         (Value::Array(_), Value::Array(_)) => false,
+        (Value::Unsupported, other) | (other, Value::Unsupported) => {
+            matches!(other, Value::Null | Value::Unsupported)
+        }
         _ => a == b,
     }
 }
@@ -844,7 +837,16 @@ impl Expression {
     /// Its value for a feature at a zoom; null where it has none, an evaluation error included
     #[must_use]
     pub fn evaluate<'a>(&'a self, ctx: &Context<'a>) -> Value<'a> {
-        self.0.evaluate(ctx, &mut Vec::new()).unwrap_or(Value::Null)
+        match self.0.evaluate(ctx, &mut Vec::new()) {
+            None | Some(Value::Unsupported) => Value::Null,
+            Some(value) => value,
+        }
+    }
+
+    /// Whether it holds for a feature at a zoom, as a condition: false for an operator isard does not know, None where
+    /// it has no value otherwise, an evaluation error included
+    pub(super) fn holds<'a>(&'a self, ctx: &Context<'a>) -> Option<bool> {
+        self.0.present(ctx, &mut Vec::new()).map(|value| value.truthy())
     }
 
     /// The zooms a value of the zoom alone is sampled at to follow it as a curve, linear between them: its
@@ -885,12 +887,6 @@ impl Expression {
             .any(&|e| matches!(e, Node::GetComputed(_) | Node::HasComputed(_)))
     }
 
-    /// Whether it is an operator isard does not know, or reads the value of one: no value is then not an error
-    #[must_use]
-    pub fn is_unsupported(&self) -> bool {
-        self.0.is_unsupported()
-    }
-
     /// Whether it reads the feature (else it is the same for every feature at a zoom)
     #[must_use]
     pub fn reads_feature(&self) -> bool {
@@ -924,6 +920,7 @@ impl Node {
             E::GetComputed(key) => match key.present(ctx, bound)? {
                 Value::String(k) if k == "$type" => Value::str(geometry_name(ctx.geometry_type)),
                 Value::String(k) => ctx.properties.get_text(&k).unwrap_or(Value::Null),
+                Value::Unsupported => Value::Unsupported,
                 _ => Value::Null,
             },
             E::Has(name) => Value::Bool(ctx.properties.get(name).is_some()),
@@ -964,17 +961,27 @@ impl Node {
             }
             E::ToString(v) => Value::String(v.evaluate(ctx, bound)?.text()),
             E::ToBoolean(v) => Value::Bool(v.evaluate(ctx, bound)?.truthy()),
+            // The first color; none: an error, unless one of the values is that of an operator isard does not know
             E::ToColor(values) => {
+                let mut none = None;
+
                 for v in values {
-                    if let Some(color) = v.evaluate(ctx, bound)?.color() {
+                    let v = v.evaluate(ctx, bound)?;
+
+                    if let Some(color) = v.color() {
                         return Some(Value::Color(color));
+                    }
+                    if matches!(v, Value::Unsupported) {
+                        none = Some(v);
                     }
                 }
 
-                return None;
+                return none;
             }
-            // The first value of its type; none: an error
+            // The first value of its type; none: as `to-color`
             E::Assert(kind, values) => {
+                let mut none = None;
+
                 for v in values {
                     let v = v.evaluate(ctx, bound)?;
                     let typed = match kind {
@@ -986,12 +993,15 @@ impl Node {
                     if typed {
                         return Some(v);
                     }
+                    if matches!(v, Value::Unsupported) {
+                        none = Some(v);
+                    }
                 }
 
-                return None;
+                return none;
             }
             E::TypeOf(v) => Value::str(match v.evaluate(ctx, bound)? {
-                Value::Null => "null",
+                Value::Null | Value::Unsupported => "null",
                 Value::Bool(_) => "boolean",
                 Value::Number(_) => "number",
                 Value::String(_) => "string",
@@ -1001,6 +1011,7 @@ impl Node {
             E::Length(v) => match v.evaluate(ctx, bound)? {
                 Value::String(s) => Value::Number(s.chars().count() as f64),
                 Value::Array(a) => Value::Number(a.len() as f64),
+                Value::Unsupported => Value::Unsupported,
                 _ => return None,
             },
             E::At(i, list) => {
@@ -1008,21 +1019,24 @@ impl Node {
 
                 match list.evaluate(ctx, bound)? {
                     Value::Array(a) if i >= 0.0 && i.fract() == 0.0 => a.into_iter().nth(i as usize)?,
+                    Value::Unsupported => Value::Unsupported,
                     _ => return None,
                 }
             }
             E::Upcase(v) => Value::String(Cow::Owned(v.present(ctx, bound)?.text().to_uppercase())),
             E::Downcase(v) => Value::String(Cow::Owned(v.present(ctx, bound)?.text().to_lowercase())),
             E::Coalesce(values) => {
-                for v in values {
-                    let v = v.evaluate(ctx, bound)?;
+                let mut none = Value::Null;
 
-                    if !v.is_null() {
-                        return Some(v);
+                for v in values {
+                    match v.evaluate(ctx, bound)? {
+                        Value::Null => {}
+                        Value::Unsupported => none = Value::Unsupported,
+                        v => return Some(v),
                     }
                 }
 
-                Value::Null
+                none
             }
             E::Not(v) => Value::Bool(!v.present(ctx, bound)?.truthy()),
             E::All(values) => {
@@ -1055,8 +1069,19 @@ impl Node {
             }
             E::Compare(op, a, b) => {
                 let a = a.evaluate(ctx, bound)?;
+                let b = b.evaluate(ctx, bound)?;
 
-                Value::Bool(compare(*op, &a, &b.evaluate(ctx, bound)?)?)
+                match compare(*op, &a, &b) {
+                    Some(holds) => Value::Bool(holds),
+                    // Not compared for want of the value of an operator isard does not know: not an error, unless the
+                    // other value is missing
+                    None => match (a, b) {
+                        (Value::Unsupported, other) | (other, Value::Unsupported) if !other.is_null() => {
+                            Value::Unsupported
+                        }
+                        _ => return None,
+                    },
+                }
             }
             E::In(needle, haystack) => {
                 let needle = needle.evaluate(ctx, bound)?;
@@ -1147,7 +1172,13 @@ impl Node {
             }
             E::Math(f, v) => Value::Number(f(v.operand(ctx, bound)?)),
             E::ToRgba(v) => {
-                let Color([r, g, b, a]) = v.evaluate(ctx, bound)?.color()?;
+                let v = v.evaluate(ctx, bound)?;
+
+                if matches!(v, Value::Unsupported) {
+                    return Some(v);
+                }
+
+                let Color([r, g, b, a]) = v.color()?;
 
                 Value::Array(vec![
                     Value::Number(r * 255.0),
@@ -1181,6 +1212,7 @@ impl Node {
 
                         Value::Array(a.get(from..to.max(from)).unwrap_or_default().to_vec())
                     }
+                    Value::Unsupported => Value::Unsupported,
                     _ => return None,
                 }
             }
@@ -1210,6 +1242,7 @@ impl Node {
                             .position(|v| same(v, &needle))
                             .map_or(-1.0, |i| (from + i) as f64),
                     ),
+                    Value::Unsupported => Value::Unsupported,
                     _ => return None,
                 }
             }
@@ -1226,21 +1259,14 @@ impl Node {
                 return out;
             }
             E::Var(at) => return bound.get(*at)?.clone(),
-            E::Unsupported => Value::Null,
-            E::ReadsUnsupported(e) => e.evaluate(ctx, bound).unwrap_or(Value::Null),
+            E::Unsupported => Value::Unsupported,
         })
     }
 
     /// Its value where the operator needs one (a number, a text, a truth): null, as a property the feature does not
-    /// have, is an evaluation error, unless an operator isard does not know gave it
+    /// have, is an evaluation error; `Value::Unsupported` is not
     fn present<'a>(&'a self, ctx: &Context<'a>, bound: &mut Vec<Option<Value<'a>>>) -> Option<Value<'a>> {
-        self.evaluate(ctx, bound)
-            .filter(|value| !value.is_null() || self.is_unsupported())
-    }
-
-    /// Whether it is an operator isard does not know, or reads the value of one
-    fn is_unsupported(&self) -> bool {
-        matches!(self, Node::Unsupported | Node::ReadsUnsupported(_))
+        self.evaluate(ctx, bound).filter(|value| !value.is_null())
     }
 
     /// Its number, where the operator needs one (`present`)
@@ -1272,10 +1298,15 @@ impl Node {
         use Node as E;
 
         match self {
-            E::Literal(_) | E::Zoom | E::Get(_) | E::Has(_) | E::NotHas(_) | E::Id | E::GeometryType | E::Var(_) => {
-                Vec::new()
-            }
-            E::Unsupported => Vec::new(),
+            E::Literal(_)
+            | E::Zoom
+            | E::Get(_)
+            | E::Has(_)
+            | E::NotHas(_)
+            | E::Id
+            | E::GeometryType
+            | E::Var(_)
+            | E::Unsupported => Vec::new(),
             E::GetComputed(e)
             | E::HasComputed(e)
             | E::NumberFormat(e, _, _)
@@ -1287,8 +1318,7 @@ impl Node {
             | E::Downcase(e)
             | E::Not(e)
             | E::Math(_, e)
-            | E::ToRgba(e)
-            | E::ReadsUnsupported(e) => vec![e],
+            | E::ToRgba(e) => vec![e],
             E::Concat(v)
             | E::Format(v)
             | E::ToNumber(v)
@@ -1379,8 +1409,9 @@ mod tests {
         ));
     }
 
-    /// The value of an expression for a feature with no property
-    fn value_of(expression: &str) -> String {
+    /// What the evaluation of an expression gives for a feature with no property: None on an error, null and the value
+    /// of an operator isard does not know told apart
+    fn outcome_of(expression: &str) -> String {
         let context = Context {
             zoom: 0.0,
             geometry_type: GeometryType::Unknown,
@@ -1388,35 +1419,75 @@ mod tests {
             properties: &NoProperties,
         };
         let expression = Compiler::default().value(&Json::parse(expression).expect("JSON"));
+        let outcome = expression.0.evaluate(&context, &mut Vec::new());
 
-        format!("{:?}", expression.evaluate(&context))
+        // Outside the evaluator, an error and an operator isard does not know are both null
+        if matches!(outcome, None | Some(Value::Unsupported)) {
+            assert_eq!(expression.evaluate(&context), Value::Null);
+        }
+
+        format!("{outcome:?}")
     }
 
     #[test]
     fn an_operator_isard_does_not_know_has_no_value_and_leaves_the_rest_evaluated() {
         for (expression, expected) in [
-            (r#"["within", {}]"#, "Null"),
-            (r#"["case", ["within", {}], 1, 2]"#, "Number(2.0)"),
-            (r#"["!", ["is-supported-script", "a"]]"#, "Bool(true)"),
-            (r#"["any", ["within", {}], true]"#, "Bool(true)"),
-            (r#"["all", ["within", {}], true]"#, "Bool(false)"),
-            (r#"["+", ["distance", {}], 1]"#, "Number(1.0)"),
-            (r#"["coalesce", ["within", {}], 3]"#, "Number(3.0)"),
+            (r#"["within", {}]"#, "Some(Unsupported)"),
+            (r#"["case", ["within", {}], 1, 2]"#, "Some(Number(2.0))"),
+            (r#"["!", ["is-supported-script", "a"]]"#, "Some(Bool(true))"),
+            (r#"["any", ["within", {}], true]"#, "Some(Bool(true))"),
+            (r#"["all", ["within", {}], true]"#, "Some(Bool(false))"),
+            (r#"["+", ["distance", {}], 1]"#, "Some(Number(1.0))"),
+            (r#"["coalesce", ["within", {}], 3]"#, "Some(Number(3.0))"),
+            (r#"["==", ["feature-state", "hover"], null]"#, "Some(Bool(true))"),
             // Deeper in the condition
-            (r#"["!", ["coalesce", ["within", {}], null]]"#, "Bool(true)"),
+            (r#"["!", ["coalesce", ["within", {}], null]]"#, "Some(Bool(true))"),
             (
                 r#"["case", ["boolean", ["feature-state", "hover"]], 1, 2]"#,
-                "Number(2.0)",
+                "Some(Number(2.0))",
             ),
             (
                 r#"["let", "in", ["within", {}], ["case", ["var", "in"], 1, 2]]"#,
-                "Number(2.0)",
+                "Some(Number(2.0))",
             ),
-            // A property the feature does not have is still an error beside it
-            (r#"["case", ["within", {}], 1, ["+", ["get", "nope"], 1]]"#, "Null"),
-            (r#"["case", ["get", "nope"], 1, ["within", {}]]"#, "Null"),
+            // Given to an operator that takes values of one type only
+            (r#"["!", ["<", ["distance", {}], 5]]"#, "Some(Bool(true))"),
+            (r#"["get", ["feature-state", "key"]]"#, "Some(Unsupported)"),
+            (r#"["to-color", ["feature-state", "color"]]"#, "Some(Unsupported)"),
+            (r#"["to-rgba", ["feature-state", "color"]]"#, "Some(Unsupported)"),
+            (r#"["length", ["split", "a,b", ","]]"#, "Some(Unsupported)"),
+            (r#"["at", 0, ["split", "a,b", ","]]"#, "Some(Unsupported)"),
+            (r#"["slice", ["split", "a,b", ","], 1]"#, "Some(Unsupported)"),
+            (r#"["index-of", "a", ["split", "a,b", ","]]"#, "Some(Unsupported)"),
         ] {
-            assert_eq!(value_of(expression), expected, "{expression}");
+            assert_eq!(outcome_of(expression), expected, "{expression}");
         }
+    }
+
+    #[test]
+    fn a_missing_property_beside_an_operator_isard_does_not_know_is_still_an_error() {
+        for expression in [
+            r#"["case", ["within", {}], 1, ["+", ["get", "nope"], 1]]"#,
+            r#"["case", ["get", "nope"], 1, ["within", {}]]"#,
+            r#"["<", ["distance", {}], ["get", "nope"]]"#,
+            r#"["+", ["distance", {}], ["get", "nope"]]"#,
+            r#"["let", "in", ["within", {}], ["!", ["get", "nope"]]]"#,
+        ] {
+            assert_eq!(outcome_of(expression), "None", "{expression}");
+            // The error is that of the whole, whatever is around it
+            for around in [
+                format!(r#"["coalesce", {expression}, 3]"#),
+                format!(r#"["to-boolean", {expression}]"#),
+                format!(r#"["any", ["within", {{}}], {expression}]"#),
+            ] {
+                assert_eq!(outcome_of(&around), "None", "{around}");
+            }
+        }
+
+        // Null by itself, an error once an operator needs a number
+        let lanes = r#"["case", ["boolean", ["feature-state", "hover"], false], 2, ["get", "lanes"]]"#;
+
+        assert_eq!(outcome_of(lanes), "Some(Null)");
+        assert_eq!(outcome_of(&format!(r#"["*", {lanes}, 2]"#)), "None");
     }
 }

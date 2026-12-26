@@ -1965,7 +1965,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `rgb`, `upcase`, `downcase`, `length`, `slice`… The feature then takes the default value of the property styled,
   whatever is around the error (a `coalesce` does not catch it, a failed `number` or `to-number` neither), and a filter
   leaves it out; it counted as 0, false or an empty text. Legacy filters (`["<", "lanes", 2]`) are unchanged, and so is
-  an operator isard does not know (`within`, `is-supported-script`): no value, false in a condition, the rest evaluated.
+  an operator isard does not know (`within`, `is-supported-script`): no value, false in a condition, the rest evaluated,
+  where a missing property is an error too.
   A map changes where its data lacks a property its style reads without a fallback:
   - `"fill-opacity": ["/", ["get", "height"], 24]` hid a building without `height`, now opaque;
   - `["interpolate", ["linear"], ["get", "population"], 0, "#fff", …]` gave the first stop's color, now black, a

@@ -71,7 +71,7 @@ impl Filter {
     }
 
     /// Whether it holds for a feature at a zoom: not where one of its expressions has no value
-    /// (`Expression::evaluate`), unless a part before it settles the filter; an operator isard does not know is only
+    /// (`Expression::holds`), unless a part before it settles the filter; an operator isard does not know is only
     /// false
     #[must_use]
     pub fn holds<'a>(&'a self, ctx: &Context<'a>) -> bool {
@@ -169,10 +169,7 @@ impl Part {
                     (LegacyTest::Equal | LegacyTest::Compare(_) | LegacyTest::In, None) => false,
                 }
             }
-            Part::Expression(e) => match e.evaluate(ctx) {
-                Value::Null if !e.is_unsupported() => return None,
-                value => value.truthy(),
-            },
+            Part::Expression(e) => e.holds(ctx)?,
         })
     }
 
@@ -214,6 +211,12 @@ mod tests {
             (r#"["all", ["within", {}], true]"#, false),
             // A property the feature does not have is still an error
             (r#"["none", ["get", "nope"]]"#, false),
+            (r#"["!", ["any", ["within", {}], [">", ["get", "nope"], 2]]]"#, false),
+            (r#"["none", ["any", ["within", {}], [">", ["get", "nope"], 2]]]"#, false),
+            (
+                r#"["==", ["*", ["case", ["boolean", ["feature-state", "hover"], false], 2, ["get", "nope"]], 2], 0]"#,
+                false,
+            ),
         ] {
             let compiled = Filter::compile(Some(&Json::parse(filter).expect("JSON")), &mut Compiler::default());
             let context = Context {

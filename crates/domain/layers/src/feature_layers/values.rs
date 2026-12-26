@@ -221,7 +221,7 @@ fn write_json(out: &mut String, value: &Value) {
     match value {
         Value::Bool(b) => *out += if *b { "true" } else { "false" },
         Value::Number(n) if n.is_finite() => *out += &Json::Number(*n).to_string(),
-        Value::Null | Value::Number(_) => *out += "null",
+        Value::Null | Value::Unsupported | Value::Number(_) => *out += "null",
         Value::String(text) => json::push_string(out, text),
         Value::Color(color) => json::push_string(out, &color.css()),
         Value::Array(list) => {
