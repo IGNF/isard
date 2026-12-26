@@ -1,5 +1,6 @@
 //! How the engine draws and loads: the background, the projection, the body and its sky, the headers of the requests.
 
+use isard_layers::layered_map::view::Swipe;
 use super::Engine;
 use crate::layer::Loading;
 use isard_layers::backdrop::{self, Atmosphere};
@@ -111,7 +112,7 @@ impl Engine {
     /// other side only; `x` not a number, or no layer: no swipe
     #[wasm_bindgen(js_name = setSwipe)]
     pub fn set_swipe(&mut self, x: f64, right: bool, layers: &[u32], others: &[u32]) {
-        self.swipe = (x.is_finite() && !(layers.is_empty() && others.is_empty())).then(|| super::Swipe {
+        self.map_view.swipe = (x.is_finite() && !(layers.is_empty() && others.is_empty())).then(|| Swipe {
             x,
             right,
             layers: layers.to_vec(),

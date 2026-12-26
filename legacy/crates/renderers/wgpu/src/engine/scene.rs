@@ -39,49 +39,6 @@ impl SceneDepth {
     }
 }
 
-/// The scene's shadows, the sun's map, the darkening pass (reading the camera's depth: the engine's `scene_depth`)
-pub(super) struct Scene {
-    shadows: Shadows,
-}
-
-impl Scene {
-    fn new(engine: &Engine, sun: Sun) -> Self {
-        let shared = &engine.shared;
-
-        Self {
-            shadows: Shadows::new(&*shared.memory, sun),
-        }
-    }
-
-    /// How dark the night is, 0 to 1
-    pub(super) fn night(&self) -> f32 {
-        self.shadows.night()
-    }
-
-    /// The view of the sun over the ground around `view`'s center (from straight above without its shadows)
-    pub(super) fn sun_camera(&self, view: &View) -> View {
-        sunlight::sun_view(view, &self.shadows.sun)
-    }
-
-    /// Writes the frame's uniforms, reading the camera's depth (`camera`) and the sun's map's (`map`), kept by the
-    /// memory, over the canvas's `size`; `flat`: the ground the plane z = 0 where nothing was drawn
-    pub(super) fn prepare(
-        &mut self,
-        memory: &Memory,
-        (view, sun): (&View, &View),
-        (camera, map, size): (Object, Object, (u32, u32)),
-        flat: bool,
-    ) {
-        self.shadows
-            .prepare(memory, &sunlight::shadow_frame(view, sun, size, flat), (camera, map));
-    }
-
-    /// Its shadows, as the frame graph walks them (`isard_graphic_engine::renderer::frame::Scene::shadows`)
-    pub(super) fn shadows(&self) -> &Shadows {
-        &self.shadows
-    }
-}
-
 #[wasm_bindgen]
 impl Engine {
     /// The sun casting shadows and the night: its azimuth (degrees clockwise from north) and altitude (degrees above
@@ -89,10 +46,13 @@ impl Engine {
     /// 1: the frame tinted, the lights of the layers on). Neither shadows nor night: nothing drawn
     #[wasm_bindgen(js_name = setSun)]
     pub fn set_sun(&mut self, azimuth: f64, altitude: f64, opacity: f32, night: f32) {
-        match (sunlight::sunlight(azimuth, altitude, opacity, night), &mut self.scene) {
-            (None, _) => self.scene = None,
-            (Some(sun), Some(scene)) => scene.shadows.sun = sun,
-            (Some(sun), None) => self.scene = Some(Scene::new(self, sun)),
+        match (
+            sunlight::sunlight(azimuth, altitude, opacity, night),
+            &mut self.map_view.shadows,
+        ) {
+            (None, shadows) => *shadows = None,
+            (Some(sun), Some(shadows)) => shadows.sun = sun,
+            (Some(sun), None) => self.map_view.shadows = Some(Shadows::new(&*self.shared.memory, sun)),
         }
         (self.redraw)();
     }

@@ -83,49 +83,6 @@ pub struct Frame<'a> {
     pub effect_ids: bool,
 }
 
-impl Frame<'_> {
-    /// What the map tells a layer updating itself besides the frame (`isard_map::map::update::FrameLoading`)
-    #[must_use]
-    pub const fn loading(&self) -> FrameLoading<'_> {
-        FrameLoading {
-            number: self.number,
-            moving: self.moving,
-            flight: self.flight,
-            loading: self.loading,
-            memory: self.memory,
-            uploads_until: self.uploads_until,
-            relief_tops: self.relief_tops,
-        }
-    }
-
-    /// The frame as the scene's layers prepare it (`isard_layers::Frame`): no GPU object but the memory's port
-    #[must_use]
-    pub fn scene(&self) -> isard_layers::Frame<'_> {
-        isard_layers::Frame {
-            gpu: &*self.shared.memory,
-            camera: isard_map::camera::visible::layer_camera(self.camera, self.view),
-            view: self.view,
-            sun: self.sun,
-            pixel_ratio: self.pixel_ratio,
-            relief: self
-                .relief
-                .and_then(|(source, exaggeration)| isard_map::ground::frame_relief(source, exaggeration)),
-            drape: self.drape,
-            night: self.night,
-            canvas: self.canvas,
-            effect_ids: self.effect_ids,
-            now: isard_system::platform::now(),
-            float_targets: self.shared.float_targets,
-            images: isard_graphic_engine::renderer::frame::FrameImages {
-                icons: self.atlases.icons.bound(),
-                glyphs: self.atlases.glyphs.bound(),
-                ground_depth: self.ground_image,
-                scene_depth: self.scene_image,
-            },
-        }
-    }
-}
-
 /// What a layer gets to encode its draws into the frame's pass
 #[derive(Clone, Copy)]
 pub struct Encode<'a> {

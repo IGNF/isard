@@ -65,15 +65,6 @@ export interface RasterLayerStats {
 }
 "#;
 
-/// A swipe: `layers` shown left of `x` (CSS pixels from the left of the canvas), or right of it; `others` on the
-/// other side only
-struct Swipe {
-    x: f64,
-    right: bool,
-    layers: Vec<u32>,
-    others: Vec<u32>,
-}
-
 /// The raster layer `layer` is, when it is one (`isard_layers::xyz::layer::as_raster`)
 pub(crate) fn as_raster(layer: &dyn Layer) -> Option<&RasterLayer> {
     isard_layers::xyz::layer::as_raster(layer)
@@ -121,16 +112,11 @@ pub struct Engine {
     pub(crate) vector_wake: Rc<std::cell::Cell<f64>>,
     /// The picking pass's target, its requests (`pick`)
     picking: picking::pick::Picking,
-    /// The sun's shadows and the night (`setSun`), and the sun's view of the frame
-    scene: Option<scene::Scene>,
-    sun_view: Option<View>,
     /// The solid scene's depth from the camera (the views on `targets`'), drawn before the frame's pass for the shadows
     /// and for the layers asking for it (`Layer::wants_scene_depth`)
     scene_depth: Option<scene::SceneDepth>,
     /// The relief's ground alone from the camera, for the layers asking for it (`Layer::wants_ground_depth`)
     ground_depth: Option<scene::SceneDepth>,
-    /// Layers shown on one side of a vertical line only (`setSwipe`)
-    swipe: Option<Swipe>,
     /// The panorama the page set and the projectors' depth (`setPanorama`); the videos and photos in the scene are
     /// layers (`addSceneImage`)
     imagery: imagery::Imagery,
@@ -247,11 +233,8 @@ impl Engine {
             grid_reads: Rc::default(),
             vector_wake: Rc::new(std::cell::Cell::new(f64::INFINITY)),
             picking: picking::pick::Picking::default(),
-            scene: None,
-            sun_view: None,
             scene_depth: None,
             ground_depth: None,
-            swipe: None,
             feature_styles: std::collections::HashMap::new(),
             imagery: imagery::Imagery::default(),
             copied_images: Vec::new(),

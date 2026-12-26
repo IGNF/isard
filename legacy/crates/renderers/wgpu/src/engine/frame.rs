@@ -13,7 +13,9 @@ use isard_graphic_engine::renderer::frame::{LayerFrame, takes_part_in};
 use isard_graphic_engine::renderer::graph::{Counted, Drawn, Id, Listed};
 use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_graphic_engine::streaming::budgets::Memory;
-use isard_layers::layered_map::frame_scene::{Listing, page_nodes};
+use isard_analysis::visibility::viewshed::Reach;
+use isard_layers::layered_map::frame_scene::page_nodes;
+use isard_layers::layered_map::view::{HostFrame, OwnLayers, OwnUpdate, Updated};
 use isard_layers::lidar::layer::{PointCloudLayer as Cloud, upload_next_node};
 use isard_layers::vector_tiles::loading::labels::LabelImages;
 use isard_layers::xyz::host::DecodedImage;
@@ -37,20 +39,15 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
     type Into<'a> = ();
 
     fn take_results(&mut self) {
-        if let Some(copy) = self.map_view.depth_copy.get_mut() {
-            copy.poll(&*self.shared.memory);
-        }
-        self.poll_probe();
-        // The vector tiles and model files the native threads finished (the page hands its workers' over itself)
+        // The vector tiles the native threads finished (the page hands its workers' over itself)
         let host = self.layer_host();
 
-        self.map_view.map.vector_tiles.take_results(
-            &mut self.map_view.map.map.layers,
-            isard_system::platform::now(),
-            &host,
-        );
-        // What the point clouds' tasks gave, taken in by their layers (the page hands its workers' over itself)
-        isard_layers::lidar::layer::receive_all(&mut self.map_view.map.map.layers);
+        if self
+            .map_view
+            .take_results(&*self.shared.memory, isard_system::platform::now(), &host)
+        {
+            (self.redraw)();
+        }
         #[cfg(not(target_arch = "wasm32"))]
         self.take_model_files();
     }
@@ -88,41 +85,13 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
 
     fn upload_next(&mut self) -> bool {
         let host = self.layer_host();
-        let map = &mut self.map_view.map;
-        let gpu = &*self.shared.memory;
 
-        if map.vector_tiles.waiting() {
-            let mut images = LabelImages {
-                sprites: &mut map.sprites,
-                atlases: &mut map.map.atlases,
-            };
-
-            return map
-                .vector_tiles
-                .upload_next(gpu, &mut map.map.layers, map.map.frame, &mut images, &host)
-                || upload_next_node(&mut map.map.layers, gpu, map.map.frame);
-        }
-
-        upload_next_node(&mut map.map.layers, gpu, map.map.frame)
+        self.map_view.upload_next(&*self.shared.memory, &host)
     }
 
     fn draw(&mut self, (): ()) -> Result<bool, String> {
-        // The glyphs and icons added since the last frame
-        let shared = self.shared.clone();
-
-        self.map_view.map.map.atlases.upload(&*shared.memory)?;
-        // The vector tiles' labels, joined again when their tiles drawn changed
-        // The style layers' zoom ranges are judged by the map's zoom, not by their tiles'
-        let zoom = self.map_view.map.map.nav.camera.zoom;
-        let shown = self.map_view.map.vector_tiles.show_labels(
-            &*shared.memory,
-            &mut self.map_view.map.map.layers,
-            (zoom, isard_system::platform::now()),
-        );
-
-        if let Err(error) = shown {
-            isard_system::platform::warn(&format!("isard: the vector tiles' labels not shown: {error}"));
-        }
+        self.map_view
+            .show_labels(&*self.shared.memory, isard_system::platform::now())?;
 
         let view = self.map_view.map.map.nav.view.clone();
         let size = (
@@ -205,11 +174,6 @@ impl Engine {
 
         self.draw_compiled_effects();
 
-        let (preload, relief_tops) = (
-            self.map_view.map.map.nav.preload_view.clone(),
-            self.map_view.map.map.nav.relief_tops.clone(),
-        );
-
         // The vector tiles left past the frame's upload step (`FrameSource::upload_next`): a frame asked for them, as
         // the page draws a frame only when asked
         let tiles_waiting = self.map_view.map.vector_tiles.waiting();
@@ -218,24 +182,11 @@ impl Engine {
             (self.redraw)();
         }
 
-        let flight = preload
-            .as_ref()
-            .map(|(generation, destination)| (*generation, destination));
-        let loading = self.map_view.map.map.frame_loading(moving, flight, &relief_tops);
-        // The frame the relief and the raster layers update in: the GPU's memory kept apart from the engine, which
-        // changes while they do
-        let shared = self.shared.clone();
-        let inputs = FrameInputs {
-            frame: &LayerFrame::of_view(&*shared.memory, view, now),
-            loading: &loading,
-        };
-
-        self.map_view.map.map.nav.drawn = Some(view.clone());
-        self.sun_view = self.scene.as_ref().map(|scene| scene.sun_camera(view));
+        self.map_view.set_sun_view(view);
 
         // With the shadows, for the labels hidden behind the buildings, and for what is under a screen point
         // (`surface`) once something solid stands on the ground
-        let wants_depth = self.scene.is_some()
+        let wants_depth = self.map_view.shadows.is_some()
             || self.effects.wants_depth()
             || self.wants_viewshed()
             || self.imagery_wants_scene_depth()
@@ -258,7 +209,20 @@ impl Engine {
                 .any(|(_, slot)| slot.wants_ground_depth(self.map_view.map.map.nav.camera.zoom));
 
         self.prepare_targets((w, h), (wants_depth, wants_ground));
-        self.prepare_depth_copy(view, (now, moving));
+        // The camera's depth copied when due; the camera may stop before the next copy: a frame asked for then
+        let canvas = self.wgpu.device.size();
+        let later = self
+            .map_view
+            .prepare_depth_copy(&*self.shared.memory, canvas, (view, self.pixel_ratio), (now, moving));
+
+        if let Some(ms) = later {
+            let redraw = self.redraw.clone();
+
+            isard_system::platform::spawn(async move {
+                isard_system::platform::sleep(ms).await;
+                redraw();
+            });
+        }
 
         // The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon
         // at the horizon shows the halo beyond, not the base)
@@ -275,23 +239,11 @@ impl Engine {
         }
 
         let models_loading = self.receive_models();
-        let (steps, loading) = self.update_map(&inputs, placing);
-
-        self.apply_masks();
-        self.map_view.map.map.keep_to_budgets();
+        let Updated { steps, loading, .. } = self.update_map(view, (now, moving), placing);
 
         self.raster_pass.upload(&mut self.map_view.map.map.ground, &self.shared);
         self.redraw_if_relief_arrived();
-        if let (Some(scene), Some(sun), Some(depth), Some(map)) = (
-            &mut self.scene,
-            &self.sun_view,
-            &self.scene_depth,
-            self.map_view.targets.sun_map(),
-        ) {
-            let flat = self.map_view.map.map.terrain.is_none() && view.globe.factor <= 0.0;
-
-            scene.prepare(&self.shared.memory, (view, sun), (depth.image, map, (w, h)), flat);
-        }
+        self.map_view.prepare_shadows(&*self.shared.memory, view, (w, h));
         // What reads the camera's depth of the solid scene
         self.prepare_viewshed(view, (w, h), self.scene_depth.as_ref().map(|d| d.image));
         self.prepare_imagery(view, (w, h), self.scene_depth.as_ref().map(|d| d.image));
@@ -300,21 +252,12 @@ impl Engine {
         for image in self.copied_images.drain(..) {
             DecodedImage::close(&image);
         }
-        self.run_probe();
-        // The images the frame copied into the pools, read now
-        for (_, slot) in self.map_view.map.map.layers.iter_mut() {
-            if let Some(source) = as_raster_mut(&mut **slot) {
-                source.release_all();
-            }
+        // The next probe the camera or the page asked for, drawn after the frame. A pipeline wgpu does not make is the
+        // engine's own fault: its errors on the device are reported by wgpu
+        if let Err(error) = self.map_view.run_probe(&self.wgpu, isard_system::platform::now()) {
+            panic!("a probe's depth: {error}");
         }
-        if let Some((terrain, _)) = &mut self.map_view.map.map.terrain {
-            terrain.release_all();
-        }
-        // After the draw, the vector tiles' tasks started (as Cesium sends its requests)
-        self.map_view
-            .map
-            .vector_tiles
-            .dispatch_tasks(&self.map_view.map.map.layers);
+        self.map_view.frame_drawn();
 
         loading || tiles_waiting || models_loading
     }
@@ -350,74 +293,36 @@ impl Engine {
         isard_rhi::memory::Gpu::release(&*self.shared.memory);
     }
 
-    /// Prepares the slots bottom to top: each layer over the ground on its own, consecutive raster layers in one
-    /// composited draw over the relief, which is prepared before them and finished after. The steps to encode, and
-    /// whether tiles are still loading
-    fn update_map(&mut self, inputs: &FrameInputs<'_>, placing: Placing) -> (Vec<Step>, bool) {
-        // The relief round a viewshed's observers and the projectors loaded, off the view too
-        let (around, heights) = self.observed_relief(inputs.frame.view);
-        // Out of the engine while it prepares: the hooks read it as given (`isard_map::map::update::FrameHooks`)
-        let mut map = std::mem::take(&mut self.map_view.map);
-        let prepared = map.map.update(
-            inputs,
-            (&around, heights),
-            &mut Hooks {
-                engine: self,
-                inputs,
-                placing,
-            },
-        );
-
-        self.map_view.map = map;
-        prepared
-    }
-
-    /// What a layer gets to prepare this frame
-    fn frame_state<'a>(&'a self, map: &'a Map, inputs: &FrameInputs<'a>) -> Frame<'a> {
-        let view = inputs.frame.view;
-
-        Frame {
-            device: &self.wgpu.device.device,
-            queue: &self.wgpu.device.queue,
-            view_layout: &self.view_binding.layout,
-            camera: &map.nav.camera,
-            pixel_ratio: self.pixel_ratio,
-            ground: &self.raster_pass,
-            ground_drawn: &map.ground,
+    /// Updates the map for the frame seen from `view` at `now` (ms), the camera `moving` or not, its labels placed as
+    /// `placing` says (`MapView::update`); the layers the engine draws itself prepared with what wgpu gives them
+    /// (`OwnPreparation`)
+    fn update_map(&mut self, view: &View, (now, moving): (f64, bool), placing: Placing) -> Updated {
+        // The GPU's memory kept apart from the engine, which changes while its map updates
+        let shared = self.shared.clone();
+        let observed = self
+            .map_view
+            .observed_relief(view, self.projector_observers().map(Reach::from));
+        let frame = HostFrame {
             view,
-            sun: self.sun_view.as_ref(),
-            relief: map.terrain.as_ref().map(|(source, e)| (source, *e)),
-            shared: &self.shared,
-            atlases: &map.atlases,
-            fog: self.map_view.backdrop.atmosphere.map(|a| a.fog(view)),
-            number: map.frame,
-            moving: inputs.loading.moving,
-            flight: inputs.loading.flight,
-            relief_tops: inputs.loading.relief_tops,
-            loading: map.loading,
-            memory: Memory {
-                held: map.tiles_held,
-                budget: map.tiles_budget(),
-            },
-            uploads_until: map.uploads_until,
-            drape: None,
-            night: self.scene.as_ref().map_or(0.0, scene::Scene::night),
-            #[cfg(target_arch = "wasm32")]
-            scene_depth: self.scene_depth.as_ref().map(|d| &d.color),
-            ground_image: self.ground_depth.as_ref().map(|d| d.image),
-            scene_image: self.scene_depth.as_ref().map(|d| d.image),
+            now,
+            moving,
+            pixel_ratio: self.pixel_ratio,
             canvas: self.wgpu.device.size(),
             effect_ids: self.effects.wants_ids(),
-        }
-    }
+            float_targets: shared.float_targets,
+            placing,
+            redraw: &self.redraw,
+        };
+        let mut own = OwnPreparation {
+            wgpu: &self.wgpu,
+            view_layout: &self.view_binding.layout,
+            raster_pass: &self.raster_pass,
+            shared: &shared,
+            #[cfg(target_arch = "wasm32")]
+            scene_depth: self.scene_depth.as_ref(),
+        };
 
-    /// The raster layers' masks in the slots their tiles were just copied into
-    fn apply_masks(&mut self) {
-        for (_, slot) in self.map_view.map.map.layers.iter_mut() {
-            if let Some(source) = as_raster_mut(&mut **slot) {
-                source.prepare_mask(&*self.shared.memory);
-            }
-        }
+        self.map_view.update(&*shared.memory, &frame, observed, &mut own)
     }
 
     /// Asks one more frame when relief came in during this one: the camera followed the relief before this frame's
@@ -444,75 +349,33 @@ impl Engine {
     /// they read is sent (the scene's depth), then laid over the frame at their places (`OwnDraws`).
     /// `now`: the frame's time (ms), as the effects read it
     fn draw_frame(&self, view: &View, steps: &[Step], now: f64, into: Option<&wgpu::TextureView>) {
-        let listings = self.listings(steps, view);
-        // The view, then the copies of the world it reaches besides (`View::copies`): the ground and the layers drawn
-        // again a world over, but those laying over the frame what they drew off it (`Layering::repeats`)
-        let worlds: Vec<View> = view.copies().into_iter().map(|k| view.copy(k)).collect();
-        let depth_copy = self.map_view.depth_copy.borrow();
-        let observing = self.wants_viewshed() || self.projector_observers().next().is_some();
-        let observed_relief = self.map_view.map.map.observed_relief(observing);
-        let caps = self.caps_over();
-        // The raster layers' polar caps over the sphere, after the backdrop, in the layers' order
-        let layers = caps
-            .iter()
-            .map(|(list, over)| Listed {
-                list,
-                resources: over,
-                // Laid as the backdrop: once, counted to it
-                layering: self.map_view.backdrop.draws.listed().layering,
+        use isard_graphic_engine::renderer::draw::Passes;
+
+        // A layer the engine draws itself through wgpu (`OwnLayer`) is a host's part in the frame's pass
+        // (`OwnDraws`), nothing of it in the depths; one the page picks is also in the features' ids while an effect
+        // reads them
+        let over_frame = Passes::NONE.with(Pass::Color);
+        let with_ids = self.effects.wants_ids();
+        let projecting = self.projector_observers().next().is_some();
+        let parts = self.map_view.frame_parts(steps, view, projecting, |_, layer| {
+            own(layer)?;
+
+            Some(if with_ids && layer.has_ids() {
+                over_frame.with(Pass::Pick)
+            } else {
+                over_frame
             })
-            .collect();
-
-        let mut scene = isard_graphic_engine::renderer::frame::Scene {
-            view,
-            backdrop: Some(self.map_view.backdrop.draws.listed()),
-            layers,
-            copies: &worlds,
-            // The relief's ground: its groups' lists
-            ground: listings
-                .iter()
-                .filter_map(|listing| match listing {
-                    Listing::Ground(_, list) => Some(
-                        (
-                            list,
-                            &self.map_view.map.map.ground as &dyn isard_graphic_engine::renderer::draw::Resources,
-                        )
-                            .into(),
-                    ),
-                    _ => None,
-                })
-                .collect(),
-            shadows: self
-                .scene
-                .as_ref()
-                .map(scene::Scene::shadows)
-                .zip(self.sun_view.as_ref())
-                .map(|(shadows, sun)| shadows.drawn(sun)),
-            analyses: self.map_view.map.analyses(),
-            depth_copy: depth_copy
-                .as_ref()
-                .map(isard_graphic_engine::renderer::depth_copy::DepthCopy::listed),
-            clip: self.map_view.map.clip_in(view),
-            images: self.scene_images(observed_relief.as_ref()),
-        };
-
-        self.map_view.map.write_lists(
-            &listings,
-            |id| swipe_columns(self.swipe.as_ref(), id, self.pixel_ratio),
-            &mut scene,
-        );
-
+        });
+        let images = self.scene_images(parts.observed_relief.as_ref());
+        let scene = self.map_view.scene(&parts, (view, self.pixel_ratio), images);
         let effects = self.effect_draws(&scene.layers, view, now);
         let maskings = self.map_view.map.maskings();
         let mut nodes = page_nodes(&maskings, view);
 
-        nodes.extend(isard_graphic_engine::renderer::frame::walk(
-            &scene,
-            &self.map_view.targets,
-        ));
+        nodes.extend(isard_graphic_engine::renderer::frame::walk(&scene, &self.map_view.targets));
 
         // A pipeline wgpu does not make is the engine's own fault: its errors on the device are reported by wgpu
-        if let Err(error) = self.draw_nodes((&nodes, &effects), (view, &worlds, &scene.clip), into) {
+        if let Err(error) = self.draw_nodes((&nodes, &effects), (view, &parts.worlds, &scene.clip), into) {
             panic!("a node of the frame: {error}");
         }
     }
@@ -618,33 +481,6 @@ impl Engine {
             .map(|_| ())
     }
 
-    /// The raster layers' polar caps drawn this frame over the globe's sphere, in the layers' order: each list and what
-    /// its handles name; none while the sphere is not drawn
-    fn caps_over(
-        &self,
-    ) -> Vec<(
-        &isard_graphic_engine::renderer::draw::DrawList,
-        isard_graphic_engine::renderer::polar_caps::CapsOver<'_>,
-    )> {
-        if !self.map_view.backdrop.draws.draws_sphere() {
-            return Vec::new();
-        }
-
-        self.map_view
-            .map
-            .map
-            .layers
-            .iter()
-            .filter_map(|(_, slot)| as_raster(&**slot)?.caps())
-            .map(|caps| {
-                (
-                    caps.drawn.list(),
-                    caps.drawn.over(self.map_view.backdrop.draws.globe_uniforms()),
-                )
-            })
-            .collect()
-    }
-
     /// The group of the view (0) whose uniforms are `uniforms`, for a layer the engine draws through wgpu itself
     /// (`OwnDraws`): made the first time, the renderer keeping its views' buffers from one frame to the next
     fn own_view_group(&self, uniforms: &Buffer) -> wgpu::BindGroup {
@@ -735,7 +571,7 @@ impl Engine {
             .prepare(
                 &*self.shared.memory,
                 size,
-                (self.sun_view.is_some(), camera, self.effects.wants_ids()),
+                (self.map_view.shadows.is_some(), camera, self.effects.wants_ids()),
             )
             .and_then(|()| self.map_view.targets.prepare_ground(&*self.shared.memory, size, ground))
             .unwrap_or_else(|e| unreachable!("the frame's targets within the device's textures: {e}"));
@@ -751,121 +587,56 @@ impl Engine {
             .map(|images| scene::SceneDepth::of(&self.shared.memory, images));
     }
 
-    /// What each of the frame's `steps` lists seen from `view` (`LayeredMap::listings`): a layer the engine draws
-    /// itself through wgpu (`OwnLayer`) is a host's part in the frame's pass (`OwnDraws`), nothing of it in the depths;
-    /// one the page picks is also in the features' ids while an effect reads them
-    fn listings(&self, steps: &[Step], view: &View) -> Vec<Listing> {
-        use isard_graphic_engine::renderer::draw::Passes;
-
-        let over_frame = Passes::NONE.with(Pass::Color);
-        let with_ids = self.effects.wants_ids();
-
-        self.map_view.map.listings(steps, view, |_, layer| {
-            own(layer)?;
-
-            Some(if with_ids && layer.has_ids() {
-                over_frame.with(Pass::Pick)
-            } else {
-                over_frame
-            })
-        })
-    }
 }
 
-/// The columns of the canvas layer `id` shows in if it is a layer of the swipe (device pixels from the left), None
-/// for the others
-fn swipe_columns(swipe: Option<&super::Swipe>, id: u32, pixel_ratio: f64) -> Option<[f32; 2]> {
-    let swipe = swipe?;
-    let x = (swipe.x * pixel_ratio) as f32;
-    let right = if swipe.layers.contains(&id) {
-        swipe.right
-    } else if swipe.others.contains(&id) {
-        !swipe.right
-    } else {
-        return None;
-    };
-
-    Some(if right { [x, 1e9] } else { [-1e9, x] })
+/// What wgpu gives a layer the engine draws itself to prepare a frame (`OwnLayer::prepare`), beside what the map's
+/// update hands over: the engine's port to its map's update (`isard_layers::layered_map::view::OwnLayers`)
+struct OwnPreparation<'a> {
+    wgpu: &'a isard_rhi::wgpu::frame::Wgpu,
+    /// The layout of the view's group (0)
+    view_layout: &'a wgpu::BindGroupLayout,
+    raster_pass: &'a crate::render::layers::raster::RasterPass,
+    shared: &'a crate::render::Shared,
+    /// The solid scene's depth from the camera, as a layer of the page binds it
+    #[cfg(target_arch = "wasm32")]
+    scene_depth: Option<&'a scene::SceneDepth>,
 }
 
-/// The map of this frame (`isard_map::map::Map`), its relief a raster layer of the page
-type Map = isard_map::map::Map<dyn Layer, crate::render::layers::raster::RasterLayer>;
+impl OwnLayers<crate::host::Platform> for OwnPreparation<'_> {
+    fn update(&mut self, layer: &mut dyn Layer, own: &OwnUpdate<'_, crate::host::Platform>) -> Option<bool> {
+        let layer = own_mut(layer)?;
+        let (map, frame, loading) = (own.map, own.frame, own.loading);
 
-/// What the map's preparation asks of the engine (`isard_map::map::update::FrameHooks`): the labels placed, a layer prepared
-/// with the engine's frame, a raster source's polar caps, the columns of the swipe, the atmosphere's fog
-struct Hooks<'a, 'b> {
-    engine: &'a mut Engine,
-    inputs: &'a FrameInputs<'b>,
-    placing: Placing,
-}
-
-impl isard_map::map::update::FrameHooks<dyn Layer, RasterLayer> for Hooks<'_, '_> {
-    fn redraw(&self) {
-        (self.engine.redraw)();
-    }
-
-    fn place_labels(&mut self, map: &Map, layers: &mut isard_layers::layered_map::Layers<dyn Layer>) {
-        let engine = &mut *self.engine;
-
-        if isard_layers::layered_map::frame_scene::place_labels(
-            &mut engine.map_view.placement,
-            map,
-            layers,
-            self.inputs,
-            self.placing,
-        ) {
-            (engine.redraw)();
-        }
-    }
-
-    fn prepare_layer(&mut self, map: &Map, layer: &mut (dyn Layer + 'static), drape: Option<SourcePages<'_>>) -> bool {
-        let frame = Frame {
-            drape,
-            ..self.engine.frame_state(map, self.inputs)
-        };
-
-        if let Some(own) = own_mut(layer) {
-            return own.prepare(&frame);
-        }
-
-        // A point cloud's nodes are received and uploaded by the frame's own steps (`FrameSource::upload_next`)
-        if let Some(cloud) = layer.as_any_mut().and_then(|scene| scene.downcast_mut::<Cloud>()) {
-            return cloud.prepare(
-                &frame.scene(),
-                &isard_layers::lidar::layer::Loading::of(&frame.loading()),
-            );
-        }
-
-        let again = layer.update(&frame.scene(), &frame.loading());
-
-        // A symbol layer's labels fading: a frame asked for through the page, the map not loading for it
-        if again
-            && layer
-                .as_any()
-                .is_some_and(<dyn std::any::Any>::is::<isard_layers::labels::layer::SymbolLayer>)
-        {
-            (self.engine.redraw)();
-
-            return false;
-        }
-
-        again
-    }
-
-    fn prepare_source(&mut self, source: &mut (dyn Layer + 'static)) {
-        if let Some(source) = isard_layers::xyz::layer::as_raster_mut(source) {
-            let source: &mut RasterLayer = source;
-
-            source.prepare_caps(&*self.engine.shared.memory, self.inputs.frame.view, &self.engine.redraw);
-        }
-    }
-
-    fn columns(&self, id: u32) -> [f32; 2] {
-        swipe_columns(self.engine.swipe.as_ref(), id, self.engine.pixel_ratio).unwrap_or(UNCLIPPED)
-    }
-
-    fn fog(&self, view: &View) -> Option<([f32; 3], [f32; 2])> {
-        self.engine.map_view.backdrop.atmosphere.map(|a| a.fog(view))
+        Some(layer.prepare(&Frame {
+            device: &self.wgpu.device.device,
+            queue: &self.wgpu.device.queue,
+            view_layout: self.view_layout,
+            camera: &map.nav.camera,
+            pixel_ratio: frame.pixel_ratio,
+            ground: self.raster_pass,
+            ground_drawn: &map.ground,
+            view: frame.view,
+            sun: frame.sun,
+            relief: map.terrain.as_ref().map(|(source, e)| (source, *e)),
+            shared: self.shared,
+            atlases: &map.atlases,
+            fog: own.fog,
+            number: loading.number,
+            moving: loading.moving,
+            flight: loading.flight,
+            relief_tops: loading.relief_tops,
+            loading: loading.loading,
+            memory: loading.memory,
+            uploads_until: loading.uploads_until,
+            drape: frame.drape,
+            night: frame.night,
+            #[cfg(target_arch = "wasm32")]
+            scene_depth: self.scene_depth.map(|depth| &depth.color),
+            ground_image: frame.images.ground_depth,
+            scene_image: frame.images.scene_depth,
+            canvas: frame.canvas,
+            effect_ids: frame.effect_ids,
+        }))
     }
 }
 
@@ -875,44 +646,4 @@ fn node_name(id: Id) -> Option<&'static str> {
         .iter()
         .find(|node| node.id == id)
         .map(|node| node.name)
-}
-
-impl Engine {
-    /// The camera's depth copied this frame (`isard_graphic_engine::renderer::depth_copy`) while the frame draws it (its targets
-    /// prepared): its list and its read back made when due, a frame asked for when the camera may stop meanwhile;
-    /// without the camera's depth, the last copy forgotten
-    fn prepare_depth_copy(&mut self, view: &View, (now, moving): (f64, bool)) {
-        use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due};
-
-        let Some(depth) = self.map_view.targets.camera_depth() else {
-            if let Some(copy) = self.map_view.depth_copy.get_mut() {
-                copy.forget();
-            }
-            return;
-        };
-        let memory = &*self.shared.memory;
-        let copy = self
-            .map_view
-            .depth_copy
-            .get_mut()
-            .get_or_insert_with(|| DepthCopy::new(memory));
-
-        match copy.prepare(
-            memory,
-            (depth, self.wgpu.device.size()),
-            (view, self.pixel_ratio),
-            (now, moving),
-        ) {
-            Ok(Due::Later(ms)) => {
-                let redraw = self.redraw.clone();
-
-                isard_system::platform::spawn(async move {
-                    isard_system::platform::sleep(ms).await;
-                    redraw();
-                });
-            }
-            // A copy's pipelines made as it is first drawn (by the renderer)
-            Ok(Due::Copy | Due::No) | Err(_) => {}
-        }
-    }
 }

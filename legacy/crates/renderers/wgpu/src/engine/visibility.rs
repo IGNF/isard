@@ -22,24 +22,6 @@ impl Engine {
         self.map_view.map.viewshed.wanted()
     }
 
-    /// The relief round the viewshed's observers, the projectors throwing an image and along the lines of sight drawn
-    /// (`relief_tiles`): its mesh's tiles and the elevation tiles they take their heights from, empty without them or
-    /// relief
-    pub(in crate::engine) fn observed_relief(&self, view: &View) -> (Vec<TileId>, Vec<TileId>) {
-        let Some((terrain, _)) = &self.map_view.map.map.terrain else {
-            return (Vec::new(), Vec::new());
-        };
-        let projectors = self.projector_observers().map(Reach::from);
-        let sights = self.map_view.map.sights.reaches();
-
-        // Without observers nor lines, none
-        relief_tiles(
-            self.map_view.map.viewshed.reaches().chain(projectors).chain(sights),
-            view.body.circumference(),
-            terrain.options.max_z,
-        )
-    }
-
     /// The viewshed's frame seen from `view` on a canvas of `size` device pixels (`Map::viewshed`), reading
     /// `camera_depth` (the camera's depth of the solid scene), and the views of its cubes' faces written in their
     /// groups; nothing without a viewshed

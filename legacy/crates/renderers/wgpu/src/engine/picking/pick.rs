@@ -346,78 +346,23 @@ impl Engine {
         radius: f64,
         only: Option<&[u32]>,
     ) -> Option<Drawn> {
-        let slots = self.map_view.map.map.pick_slots(only, false)?;
-
-        if !x.is_finite() || !y.is_finite() {
-            return None;
-        }
-
-        let size = self.wgpu.device.size();
-        let cursor = ((x * self.pixel_ratio) as i32, (y * self.pixel_ratio) as i32);
-
-        if cursor.0 < 0 || cursor.1 < 0 || cursor.0 >= size.0 as i32 || cursor.1 >= size.1 as i32 {
-            return None;
-        }
-
-        let block = Block::around(cursor, radius * self.pixel_ratio, (size.0 as i32, size.1 as i32));
-        let layers = &self.map_view.map.map.layers;
-        let relief = self
-            .map_view
-            .map
-            .map
-            .terrain
-            .is_some()
-            .then(|| self.map_view.map.map.ground.relief_list(false));
-        let ground = relief
-            .as_ref()
-            .map(|list| (list, &self.map_view.map.map.ground as &dyn Resources).into());
-        // A layer the page draws itself has no list: a placeholder numbered by its place among the layers
-        let own: Vec<Placeholder> = slots
-            .iter()
-            .map(|&(_, slot)| Placeholder::new(slot as u32, Passes::NONE.with(Pass::Pick)))
-            .collect();
-        // One list a layer, in the pass's order: the one it draws in the frame, or its placeholder
-        let mut picked = isard_graphic_engine::renderer::frame::Scene::of(view);
-
-        for (&(_, slot), own) in slots.iter().zip(&own) {
-            let Some((_, layer)) = layers.get(slot) else {
-                continue;
-            };
-            let layering = Layering {
-                repeats: layer.repeats(),
-                ..Layering::PLAIN
-            };
-
-            if !write_frame_list(&**layer, &mut picked, layering) {
-                picked.layers.push(Listed {
-                    list: &own.list,
-                    resources: own,
-                    layering,
-                });
-            }
-        }
-
-        let picked = picked.layers;
         let host = crate::engine::frame::OwnDraws {
             engine: self,
             view,
             worlds: copies,
         };
-        let read = self.map_view.renderer.borrow_mut().pick_with(
-            &self.wgpu,
-            (view, copies, &self.map_view.map.clip_in(view)),
-            (ground, &picked),
-            (size, &block),
-            &host,
-        );
-        // A pass not drawn is told, the request then answered from the ground alone
-        let read = read
-            .inspect_err(|e| isard_system::platform::warn(&format!("isard: the picking pass: {e}")))
-            .ok()?;
-        // Each layer's numbering of the frame whose buffers the pass drew: a tile loaded or dropped before the answer
-        // shifts nothing
-        let layers = self.map_view.map.map.pick_numbering(&slots);
 
-        Some(Drawn { layers, block, read })
+        // A pass not drawn is told, the request then answered from the ground alone
+        self.map_view
+            .draw_pick(
+                &self.wgpu,
+                (view, copies),
+                ((x, y), radius, only),
+                (self.wgpu.device.size(), self.pixel_ratio),
+                &host,
+            )
+            .inspect_err(|e| isard_system::platform::warn(&format!("isard: the picking pass: {e}")))
+            .ok()
+            .flatten()
     }
 }
