@@ -52,7 +52,7 @@ export const COMMUNES_STYLE: Style = {
       source: 'communes',
       'source-layer': 'indic_agreggpcommune_temp1_d006',
       paint: {
-        'fill-color': ['interpolate', ['linear'], ['get', 'total_forest'], ...FOREST.flat()],
+        'fill-color': ['interpolate', ['linear'], ['coalesce', ['get', 'total_forest'], 0], ...FOREST.flat()],
         'fill-opacity': 0.75,
       },
     },
