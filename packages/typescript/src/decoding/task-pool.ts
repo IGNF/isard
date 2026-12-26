@@ -15,6 +15,7 @@
 import type { CogRead, CogTile } from '../cartography/archives.ts';
 import type { GeometryKind } from '../data/columns.ts';
 import type { FeatureFileRead, FeatureFileSource } from '../data/files.ts';
+import { compileModule } from '../util/compile.ts';
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
 import type { TextureFormats } from '../wasm/isard_tiles3d.js';
 import type { TileLoaderLike } from '../wasm/isard_webgpu.js';
@@ -23,6 +24,7 @@ import {
   type DecodedImage,
   keptShare,
   type Priority,
+  type SharedModule,
   type TaskAsked,
   type TaskModules,
   type TaskName,
@@ -100,6 +102,8 @@ export class TaskPool implements TileLoaderLike {
     string,
     { task: TaskName; key: number | undefined; version: number; state: Uint8Array<ArrayBuffer> }
   >();
+  /** The vector tiles module the page compiles for its workers, once asked for: given to each worker as it starts */
+  private vectorTiles: SharedModule | undefined;
   /** Every worker failed: why */
   private failed: Error | undefined;
   /** The failure was said for the raster tiles, decoded in the page since */
@@ -147,15 +151,25 @@ export class TaskPool implements TileLoaderLike {
   }
 
   /**
-   * Starts the workers now, not with the first task, and has them load the vector tiles module meanwhile: a map with
-   * vector tiles asks for it as soon as it knows, so that the workers are ready while its style downloads. Nothing in
-   * the page (`workers: false`): loading there would hold its thread before any task needs it
+   * Starts the workers now, not with the first task, and compiles the vector tiles module for them meanwhile: a map
+   * with vector tiles asks for it as soon as it knows, so that the workers are ready while its style downloads. One
+   * download and one compilation (off the page's thread) for every worker, those started later too. Nothing when the
+   * tasks run in the page (`workers: false`): it loads the module with the first task
    */
   loadVectorTilesAhead(): void {
-    if (this.failed || this.inPage) return;
+    if (this.failed || this.inPage || this.vectorTiles) return;
+    this.shareVectorTiles('coming');
     this.startChannels();
+    compileModule(this.modules.vectorTiles, 'the vector tiles module').then(
+      (module) => this.shareVectorTiles(module),
+      () => this.shareVectorTiles('failed'),
+    );
+  }
+
+  private shareVectorTiles(module: SharedModule): void {
+    this.vectorTiles = module;
     this.channels.forEach((channel) => {
-      channel.post({ type: 'loadVectorTiles' });
+      channel.post({ type: 'vectorTilesModule', module });
     });
   }
 
@@ -383,6 +397,7 @@ export class TaskPool implements TileLoaderLike {
 
     channel.post({ type: 'modules', modules: this.modules, formats: this.formats, keptBytes });
     if (hasRules(rules)) channel.post({ type: 'requests', rules });
+    if (this.vectorTiles) channel.post({ type: 'vectorTilesModule', module: this.vectorTiles });
     this.states.forEach(({ task, key, version, state }) => {
       channel.post({ type: 'broadcast', task, version, state, ...(key === undefined ? {} : { key }) });
     });

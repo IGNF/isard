@@ -8,7 +8,6 @@
 
 import type { FillLayer, LineLayer } from '../data/features.api.ts';
 import type { Feature } from '../data/features.ts';
-import { compileModule } from '../engine-loader.ts';
 import {
   areaOfUse,
   type CrsLike,
@@ -20,6 +19,7 @@ import {
 } from '../geodesy/geodesy.api.ts';
 import type { GeoMap } from '../map.ts';
 import type { LonLat } from '../types.ts';
+import { compileModule } from '../util/compile.ts';
 import {
   type GridDrawing,
   GridLabelKind,

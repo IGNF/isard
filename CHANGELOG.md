@@ -133,6 +133,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The vector tiles module is downloaded and compiled once, by the page, then given to its workers, instead of once by
+  each of them: the first tiles of a map come sooner on a slow network.
 - The map keeps a copy of what `setClipVolume` and `setViewshed` were given, as it does for `setSwipe`: an object or
   a list the caller changes afterwards no longer changes what a new engine is given after a GPU loss.
   `getClipVolume()` returns that copy, not the caller's object.

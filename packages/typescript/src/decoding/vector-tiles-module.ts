@@ -12,7 +12,7 @@ import initVectorTiles, {
   setUrlCheck,
 } from '../wasm/isard_vector_tiles.js';
 import { keptBytes, moduleReady } from './task-modules.ts';
-import type { Priority } from './tasks.ts';
+import type { Priority, SharedModule } from './tasks.ts';
 
 /** Reads a tile the module does not download itself: of a file, or of a source in another grid (undefined: none there) */
 export type ReadTile = (url: string, priority: Priority, signal: AbortSignal) => Promise<Uint8Array | undefined>;
@@ -31,9 +31,25 @@ const rulesTaker = { setRequestHeaders, setUrlCheck };
 let ready: Promise<void> | undefined;
 let failureSaid = false;
 
+/** The module the page compiles for its workers, from when it said it is coming; undefined in it: this worker loads
+ * its own */
+let fromPage: Promise<WebAssembly.Module | undefined> | undefined;
+let giveFromPage: (module: WebAssembly.Module | undefined) => void = () => undefined;
+
+/** What the page says of the module it compiles (the `vectorTilesModule` message): started as soon as it is there, ahead
+ * of the first task */
+export const takeVectorTilesModule = (module: SharedModule): void => {
+  fromPage ??= new Promise((resolve) => {
+    giveFromPage = resolve;
+  });
+  if (module !== 'coming') giveFromPage(module === 'failed' ? undefined : module);
+  // A failure is said by the module's loading itself, once, and fails the tasks that need it
+  loadVectorTilesModule().catch(() => undefined);
+};
+
 /** The module loaded, once (a failure is tried again by the next task) */
 export const loadVectorTilesModule = (): Promise<void> => {
-  ready ??= moduleReady('vectorTiles', initVectorTiles, rulesTaker).then(
+  ready ??= moduleReady('vectorTiles', initVectorTiles, rulesTaker, fromPage).then(
     () => setKeptBytes(keptBytes()),
     (error: unknown) => {
       ready = undefined;
