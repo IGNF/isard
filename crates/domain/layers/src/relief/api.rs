@@ -2,7 +2,7 @@
 //! compiled: wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target writes the methods into `GeoMap`'s
 //! generated base (`map.api.ts`); the options they take are `presets::TerrainOptions`, declared where the engine reads
 //! them. Both are one function of the engine for the page and the native application alike
-//! (`isard_layers::layered_map::LayeredMap::set_terrain`, `Map::elevation_at`).
+//! (`isard_layers::relief::layer::set_terrain`, `isard_map::map::Map::elevation_at`).
 
 /// `GeoMap`'s relief
 #[api(class, map_methods)]

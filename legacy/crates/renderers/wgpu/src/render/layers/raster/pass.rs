@@ -15,7 +15,7 @@ use std::ops::Range;
 /// Bytes of an instance
 const INSTANCE_STRIDE: u64 = (INSTANCE * 4) as u64;
 
-/// Draws the map's ground (`Ground`, the map's: `isard_layers::layered_map::LayeredMap::ground`) where the frame's lists do not: its
+/// Draws the map's ground (`Ground`, the map's: `isard_map::map::Map::ground`) where the frame's lists do not: its
 /// groups made from its draws, the ground under the ground layers
 pub struct RasterPass {
     /// The layout of a draw's group (1)

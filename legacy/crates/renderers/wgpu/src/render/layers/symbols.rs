@@ -11,7 +11,7 @@ use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::sprites::Sheet;
 use wasm_bindgen::prelude::*;
 
-/// The target's symbol layer (which it derefs to), its fading asking for frames
+/// The symbol layers' calls from the page (`isard_layers::labels::layer::SymbolLayer`)
 #[wasm_bindgen]
 impl Engine {
     /// An empty symbol layer

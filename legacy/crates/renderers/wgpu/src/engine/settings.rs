@@ -156,7 +156,7 @@ impl Engine {
     /// `isard_layers::relief::presets::TerrainOptions`, its exaggeration with it); `undefined` turns it off.
     /// `loaders`: the application's loaders that read some of its sources, `cogs`: what reads the grid of each of its
     /// COGs (`host::SourceGrid`), both by the index its options give them. Its
-    /// credits returned (`isard_layers::layered_map::LayeredMap::set_terrain`)
+    /// credits returned (`isard_layers::relief::layer::set_terrain`)
     ///
     /// # Errors
     ///

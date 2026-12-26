@@ -17,8 +17,6 @@ use isard_map::camera::observer::Observer;
 use isard_rhi::memory::{Gpu as _, Image, Object, TargetFormat};
 use wasm_bindgen::prelude::*;
 
-/// Drawn by the frame's walk, over the frame: nothing through the layers' passes
-/// Drawn by the frame's walk, over the frame: nothing through the layers' passes
 /// The depth the projectors' depths of the scene are drawn with in turn
 #[derive(Default)]
 pub(in crate::engine) struct Imagery {

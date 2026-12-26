@@ -560,7 +560,8 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
     }
 
     /// The slots the mask changed since the last frame, cleared or cut after their copies: the scene's lists of the
-    /// frame (`isard_graphic_engine::renderer::pages::slots`), drawn into the pool before anything reads it (`Engine::encode_masks`)
+    /// frame (`isard_graphic_engine::renderer::pages::slots`), drawn into the pool before anything
+    /// reads it (`crate::layered_map::frame_scene::page_nodes`)
     pub fn prepare_mask(&mut self, gpu: &dyn isard_rhi::memory::Gpu) {
         let side = self.options.size as u32;
 

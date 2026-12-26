@@ -12,15 +12,17 @@ host's threads), and a native host moves the camera through the same methods as 
 
 ```mermaid
 flowchart TB
-  camera["camera moved, tile arrived → redraw"] --> place
-  place["Layer::place<br/>labels, top layer down"] --> prepare
-  prepare["Layer::prepare<br/>select · load · write buffers"] --> offscreen
-  subgraph gpu["one command encoder"]
-    offscreen["Layer::offscreen<br/>heat map · EDL · splats' projection (compute)"] --> depths
+  camera["camera moved, tile arrived → redraw"] --> results
+  results["MapView::take_results, stream, upload_next<br/>the tasks' results, the tiles wanted, their uploads"] --> update
+  update["MapView::update<br/>labels placed, each layer updated: its buffers, its draw lists"] --> walk
+  walk["frame::walk<br/>the scene's lists into nodes, in the graph's order"] --> offscreen
+  subgraph gpu["Renderer::draw: one node after the other"]
+    offscreen["off the frame<br/>pages masked · heat map · EDL · splats' projection (compute)"] --> depths
     depths["scene depths<br/>from the sun, from the camera"] --> frame
     frame["the frame's pass (4× MSAA)<br/>backdrop → ground → layers → shadows → lights → labels"]
+    frame --> effects["the features' ids, the page's effects"]
   end
-  frame --> submit["submit, present"]
+  effects --> submit["submit, present"]
   pick["requestPick"] -.-> pickpass["picking pass → buffer → pollPick"]
 ```
 
@@ -36,34 +38,17 @@ flowchart TB
     the native one (`native`, with `Engine::headless`); `js.rs` the JavaScript values the web adapter returns. The
     exports taking or returning JavaScript values are in `#[cfg(target_arch = "wasm32")]` blocks, the others plain
     methods natively.
-  - `render/shaders.rs`: every WGSL module made there alone, from the graphic engine's sources (`isard_graphic_engine::shaders`,
-    one source for every renderer), validated by naga in its tests as WebGPU takes them.
   - `engine.rs` and `engine/`: the engine, the camera, the settings, the frame loop, the sun's shadows (`scene`), the
     GPU timings; grouped by role: `picking` (`pick`, `surface`), `analysis` (`viewshed`, `sights`, `clip`), `media`
     (`images`, `projectors`, `quads`, `panorama`).
-  - `render/`, three groups:
-    - `layers/`, one module a kind of layer: `raster` (the sources' loading: requests, arrivals, the host's images copied, masks and caps, over the scene's
-      tiles, `isard_layers::xyz::tiles`; the ground's groups for the ground layers,
-      over the graphic engine's ground, `isard_graphic_engine::renderer::ground`), `ground` (ground layers), `features` (group 2: the per-feature tables; `lines`, `circles`,
-      `fills`), `symbols` (the labels and the glyph and icon atlases), `extrusions` (buildings, colored by a
-      network's values when linked: the target's layer, `isard_layers::city::extrusion::layer`), `vectors` (vector tiles drawn as
-      geometry: the scene's layer, `isard_layers::vector_tiles::drawn`, wrapped with wgpu's own passes: the features' ids), `network` (its levels of detail, its halo as a heat map: `network/heat.rs`),
-      `flow`, `tiles3d` (3D Tiles: `backend` and `gpu` the uploads into the graphic engine's meshes; the frame's draws,
-      the stand-in parents sorted by the stencil (`Stencil::Level`) and the splats' sort and projection are the graphic
-      engine's, `isard_graphic_engine::renderer::{tiles3d, splats}`, its dispatches walked by the renderer), `models`
-      (glTF models instanced, their textures uploaded by `tiles3d::gpu`), `points` (point clouds: quads, the Eye-Dome Lighting
-      drawn off the frame then laid over it; `points/copc` the COPC layer), `shader` (the page's API over the scene's
-      custom layer, `isard_layers::custom`, its material the renderer's `isard_graphic_engine::renderer::custom`: the same layer natively), `custom` (the page's own drawing).
-    - `passes/`, what is drawn once a frame around the layers: `backdrop` (the layers', `isard_layers::backdrop`:
-      space, the plane's sky, the globe's sphere, from their materials; the raster layers' polar caps over it),
-      `effects` (post-processing), `depth_copy` (the pipeline of the camera's depth copied, `isard_graphic_engine::renderer::depth_copy`).
-    - `shared/`, what the layers share: `view` (the view's uniforms, `isard_graphic_engine::renderer::view`, bound as group 0 of
-      every pipeline), `overlay` (group 1 of the layers over the ground: their anchor, the horizon, the
-      depth bias, the relief through a page table, `isard_graphic_engine::renderer::overlay`; its uniforms and page tables on the memory port, the tables
-      `Gpu::grid`s sized by the extent; a raster source read through its pages (`isard_graphic_engine::renderer::pages::SourcePages`), its pool bound by handle,
-      `isard_rhi::memory::Image`, kept by `isard_rhi::wgpu::memory`, made by `Gpu::array` and written by
-      `Gpu::write_array`, the host's images copied in by the engine: `Gpu::copy_image`), `draped`, `grid`, `inputs` (the ground layers' textures; their uniforms laid out by
-      `isard_graphic_engine::shaders::inputs`).
+  - `render/`, two groups:
+    - `layers/`, the page's API of each kind of layer (`addFills`, `setPointCloudStyle`…: its exports to JavaScript, the
+      page's values read) over the layers of `isard-layers`, which hold their state and write their draw lists. What is
+      drawn through wgpu itself is there too: `ground` (a ground layer's WGSL over the ground's tiles, bound by
+      `raster/pass.rs`) and `custom` (the page's own drawing).
+    - `shared/`, what those drawn through wgpu bind: `view` (the view's uniforms,
+      `isard_graphic_engine::renderer::view`, as group 0), `grid` (the tiles' mesh), `inputs` (the ground layers'
+      textures; their uniforms laid out by `isard_graphic_engine::shaders::inputs`).
   - `render::Shared` (`engine.shared`): the groups' layouts of the passes written by hand, the empty textures, the
     draw lists' pipelines (`backend`, `pipelines`).
   - `layer.rs`: the map holds the layers of `isard-layers` themselves (`isard_map::map::layer::Layer`: `update`, then
@@ -72,38 +57,26 @@ flowchart TB
     its place in the frame's pass (`engine/frame.rs OwnDraws`). The frame is one pass, multisampled (4 samples,
     `antialias`), its samples and depth not kept past it; the stencil is kept between its layers as the renderer
     prepares it (`isard_graphic_engine::renderer::encode::StencilUse`).
-  - `render/draw.rs`: the draw lists on wgpu. A layer whose `prepare` makes a draw list (`isard_graphic_engine::renderer::draw::DrawList`:
-    draws of a material, their mesh and bindings by handle, their ranges, the passes it takes part in; `Layer::draws`)
-    encodes nothing itself: `render::draw::encode` encodes its list in each pass (the defaults of `Layer::encode`,
-    `encode_depth`, `encode_lights`, `encode_pick`) through the renderer (`isard_graphic_engine::renderer::encode`, as
-    on Metal), each material's pipelines made on wgpu the first time it is drawn in a pass
-    (`isard_rhi::wgpu::encode::WgpuPipelines`, its groups' layouts read from its WGSL), each group made from its
-    description (`isard_rhi::memory::Group`), its uniforms at the draw's dynamic offset (a vector style's sublayers);
-    the frame's passes, what each reads and writes, in `isard_graphic_engine::renderer::graph`, the frame
-    walked from its order (`graph::ORDER`, `engine::frame::encode`: a node at a time). The nodes the scene describes
-    come from its walk (`isard_graphic_engine::renderer::frame::walk`, as Metal draws them): the sun's map and the camera's depth
-    into the graph's targets (`isard_graphic_engine::renderer::frame::Targets`), the frame's lists in their order, the night's lights. What the scene
-    does not describe yet stands in its place as the backend's part (`isard_graphic_engine::renderer::draw::Placeholder`: the relief's
-    ground, a stack of rasters, a layer drawing through its hooks), the walk giving its place and its passes.
+  - `engine/frame.rs`: the frame. The map's own steps are `isard_layers::layered_map::view::MapView`'s, the same as on
+    Metal: the scene of the frame (the backdrop, the ground, the layers' draw lists), walked from the graph's order
+    (`isard_graphic_engine::renderer::frame::walk`) into nodes. The engine adds what is the page's (its effects, its own
+    layers) and has the nodes drawn by the renderer every backend shares
+    (`isard_graphic_engine::renderer::frame::nodes::Renderer`) on `isard_rhi::wgpu`: each material's pipelines are made
+    the first time it is drawn in a pass (`isard_rhi::wgpu::encode::WgpuPipelines`), each group from its description
+    (`isard_rhi::memory::Group`) and the layouts read from the WGSL. A layer holds no wgpu group or pipeline.
   - The GPU's memory port on wgpu is `isard-rhi`'s (`isard_rhi::wgpu::memory::Memory`, in `Shared`): the buffers and
     tables the layers hold by handle, looked up while a pass is encoded, the groups binding them made and kept by
     `GroupKey`. What the layers gave back is freed by every way a frame is drawn (`Engine::release_freed`): after
     the page's draw (the purge of the renderer's frame, `isard_graphic_engine::renderer::frame`), before an immersive
     session's eyes; a way of drawing that skips it would keep every object given back. The device and the frame's target are `isard_rhi::wgpu::device::Device`.
-  - `render/draw.rs`: a draw list encoded into a pass through the renderer's walk (`isard_graphic_engine::renderer::encode`),
-    the one Metal takes: each material's pipelines made from its description and its module's declared resources
-    (`isard_rhi::wgpu::encode::WgpuPipelines`), the groups of a draw made from their description
-    (`isard_rhi::memory::Group`) with layouts read from the WGSL (`isard_graphic_engine::shaders::reflected`). The layer
-    holds no wgpu group or pipeline: another backend makes its own from the same description.
 - The sun's shadows and the night (the renderer's, `isard_graphic_engine::renderer::shadows`, drawn by `engine/scene.rs` with its targets;
   `scene.wgsl`): the solid scene's depth from the sun (a depth
   map read by comparison) and from the camera (its depth packed in a color, `view.wgsl`'s `fragment_depth`) before the
-  frame's pass (`Layer::encode_depth`, `render::depth_pipeline`; the
-  3D Tiles' sun matrix in their uniforms); the darkening multiplied into the frame, then the lights
-  (`Layer::encode_lights`: the buildings' and 3D Tiles' lit windows, the landmarks floodlit, the lit streets' glow, the
-  models' glow; added on the very faces drawn, `@invariant` positions, their materials' `Lights` steps), then the labels
-  (`Layer::above_shadows`, in their night colors).
-- Picking (`engine/picking/pick.rs`): `requestPick` draws the picking pass at once (`Layer::encode_pick`, the layer's ordinal
+  frame's pass (the graph's nodes `SunDepth` and `SceneDepth`; the 3D Tiles' sun matrix in their uniforms); the
+  darkening multiplied into the frame, then the lights (the materials' `Lights` steps: the buildings' and 3D Tiles' lit
+  windows, the landmarks floodlit, the lit streets' glow, the models' glow; added on the very faces drawn, `@invariant`
+  positions), then the labels (`Layer::above_shadows`, in their night colors).
+- Picking (`engine/picking/pick.rs`): `requestPick` draws the picking pass at once (`MapView::draw_pick`, the layer's ordinal
   in the view's group, `pick_color`; a batch's or tile's first handle in its anchor, `pick_base`) and copies its
   pixels into a buffer; `pollPick(id)` answers once it is mapped. `map.pick` and `pickFeature` are Promises. Fills on
   the CPU (`Layer::pick_ground`). Pure parts in `isard_graphic_engine::renderer::picking`.

@@ -22,9 +22,8 @@ architecture in the same repository:
 
   A level depends only on its own and on those below it, domain → technique → systems (`bun run lint`). Each notion
   arrives in its level's folder as it is ported.
-- **[`legacy/crates/`](../legacy/crates/README.md)**: what is left of the former base (`engine`, `renderers/wgpu`),
-  which the npm package and the native app still build on. Frozen: fixes
-  only. Its rules are those of [where the domain code lives](../docs/contribute/domain.md).
+- **[`legacy/crates/`](../legacy/crates/README.md)**: what is left of the former base (`renderers/wgpu`),
+  which the npm package and the native app still build on. Frozen: fixes only.
 
 A crate of `crates/` never depends on one of `legacy/` (`bun run lint`, `scripts/lint/dependency-rule.ts`): the
 target is rebuilt notion by notion, not on the code it replaces, so that `legacy/` can go once everything is ported.
@@ -55,5 +54,19 @@ then, a fix goes to today's place, and a new feature follows [the transition rul
 | add a public option, setter or getter | declared in Rust and generated (`bun run api`; the skill `generated-api`) | the same |
 | move work off the main thread | a worker's job (`packages/typescript/src/workers/`, the skill `add-a-worker-message`) or a module of `bindings/` | the `Tasks` port of `isard-system` |
 
-The former base's two crates and the rules they follow:
-[`legacy/crates/README.md`](../legacy/crates/README.md).
+## Rules the crates follow
+
+Those of [where the domain code lives](../docs/contribute/domain.md) and of [CONTRIBUTING.md](../CONTRIBUTING.md) (Cargo's
+layout, the tests inline, every `unsafe` justified), and:
+
+- Visibility says who reads an item: `pub(super)` its parent module only (the parts of a folder), `pub(crate)` the
+  rest of the crate, `pub` what leaves it. A module is `foo.rs` next to its `foo/` folder, never a `mod.rs`.
+- Errors are `Result<_, String>` inside the crates, a `JsValue` at the boundary with JavaScript (`#[wasm_bindgen]`
+  methods); a layer that cannot load says so in the console (`isard_system::platform::warn`) rather than failing the
+  frame.
+- Anything read from the network is checked before it is used or allocated: a malformed tile or file is an error,
+  never a panic (the decoders are fuzzed, see [`fuzz/`](../fuzz/README.md)).
+- f64 on the CPU, f32 relative to the camera on the GPU: centimetres at any zoom.
+- In `renderers/wgpu`, a render module's JavaScript bindings (its `#[wasm_bindgen] impl Engine` block) go in its own
+  `bindings.rs` once the module is a folder; the shaders are the graphic engine's
+  (`technique/graphic-engine/src/shaders/`), the uniforms a `#[repr(C)]` struct written whole.

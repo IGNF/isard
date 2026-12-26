@@ -12,5 +12,6 @@ One crate is left:
 
 It drives the map of `crates/domain/map` and the layers of `crates/domain/layers` (the map with what its layers share:
 `isard_layers::layered_map`), and draws them through `crates/systems/rhi`. Nothing depends on it but the native
-application (`apps/native`), which opens the map in a window. The trades, the base and the rules:
-[where the domain code lives](../../docs/contribute/domain.md).
+application (`apps/native`), which opens the map in a window. The trades and the base:
+[where the domain code lives](../../docs/contribute/domain.md); the rules it follows, the other crates':
+[the Rust crates](../../crates/README.md#rules-the-crates-follow).

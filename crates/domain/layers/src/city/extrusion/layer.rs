@@ -77,8 +77,8 @@ struct Batch {
 }
 
 /// An extrusion layer: its batches (by key) of blocks, with their own feature tables, and the ramp and style they
-/// share. What it draws in a frame is a draw list (`isard_graphic_engine::renderer::draw`), a draw per batch in view, which the backend
-/// encodes (`render::draw`): the draw's mesh and bindings its batch's handle
+/// share. What it draws in a frame is a draw list (`isard_graphic_engine::renderer::draw`), a draw per batch in view, which the
+/// renderer encodes (`renderer::frame::nodes`): the draw's mesh and bindings its batch's handle
 pub struct ExtrusionLayer {
     /// The batches, and their handles by key (the keys' order the drawing's)
     batches: Store<Batch>,

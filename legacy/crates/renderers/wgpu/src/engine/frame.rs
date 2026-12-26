@@ -518,7 +518,7 @@ impl Engine {
 
 /// The layers the engine still draws through wgpu itself (the page's own WebGPU layers laid over the frame, a ground
 /// layer's WGSL over the ground's tiles), each at its place in the frame's pass: the renderer calls it where the scene
-/// has a host's part for the layer (`Engine::listings`)
+/// has a host's part for the layer (`MapView::frame_parts`)
 pub(in crate::engine) struct OwnDraws<'a> {
     pub engine: &'a Engine,
     /// The camera's view, then the copies of the world's
