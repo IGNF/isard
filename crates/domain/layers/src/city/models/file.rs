@@ -27,7 +27,7 @@ pub enum ModelFormat {
     /// A COLLADA document (`.dae`), its textures next to it
     Collada,
     /// An IFC file (`.ifc`): read on the web only, its geometry meshed there by web-ifc (`city::ifc`); natively
-    /// refused, no IFC geometry reader in Rust (decision D1 of slice 19)
+    /// refused, no IFC geometry reader in Rust
     Ifc,
 }
 

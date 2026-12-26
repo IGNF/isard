@@ -10,7 +10,7 @@
 //!   latitude and longitude turned by its true north;
 //! - `mesh`: the triangles of its elements, a primitive per storey and color, each vertex its element's number.
 //!
-//! Its geometry has no reader here (decision D1 of slice 19): natively an IFC model is refused, said by the layer.
+//! Its geometry has no reader here (web-ifc meshes it on the web): natively an IFC model is refused, said by the layer.
 
 mod step;
 

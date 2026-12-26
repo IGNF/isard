@@ -111,7 +111,7 @@ pub struct CustomMaterial {
     pub pickable: bool,
 }
 
-/// Attributes a custom material takes at most (the page's shader layers': the vertex buffers of WebGL2)
+/// Attributes a custom material takes at most (the page's shader layers': one vertex buffer each)
 pub const MAX_ATTRIBUTES: usize = 8;
 
 impl CustomMaterial {

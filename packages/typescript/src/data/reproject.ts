@@ -1,7 +1,6 @@
 /**
  * GeoJSON in another CRS reprojected to longitudes and latitudes, for the feature layers: every position in one array,
- * converted in one call (`inverseMany`), then the geometries made again from it. The data trade's (GeoJSON read in
- * columns, slice 17, will take it over); the CRSs themselves are the geodesy module's (`geodesy/geodesy.api.ts`).
+ * converted in one call (`inverseMany`), then the geometries made again from it. The data trade's; the CRSs themselves are the geodesy module's (`geodesy/geodesy.api.ts`).
  */
 
 import {

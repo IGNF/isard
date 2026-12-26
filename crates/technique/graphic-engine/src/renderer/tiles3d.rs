@@ -80,7 +80,7 @@ pub struct TilePlace {
 }
 
 /// A tile's drape once its page table is built: the table's first page (column, row), its level, and the rows that
-/// turn a point about the tile's anchor into the table's cells (`renderer::pages::drape_rows`, until slice 15)
+/// turn a point about the tile's anchor into the table's cells (`renderer::pages::drape_rows`)
 #[derive(Clone, Copy, Debug)]
 pub struct TileDrape {
     /// The table's first page (column, row)

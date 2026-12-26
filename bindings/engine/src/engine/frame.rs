@@ -58,8 +58,6 @@ impl ViewHost for Engine {
         )
     }
 
-    fn begin_frame(&mut self) {}
-
     fn place_things(&mut self) {
         self.choose_placed();
     }
