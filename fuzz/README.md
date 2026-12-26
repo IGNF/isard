@@ -26,7 +26,7 @@ flowchart LR
 | `grid` | `isard-layers` | a GRIB2 or NetCDF file | `isard_layers::fields::read` |
 | `sog` | `tiles3d` (feature `sog`) | a SOG file of splats: a zip of a `meta.json` and lossless WebP images | `read_sog` |
 | `shapes` | `core` | polygons as `addFills` and `addExtrusions` get them: points on a grid, ring and polygon offsets unchecked | `shapes::triangulate`, `extrusion::extrude` |
-| `mvt` | `layers` | a vector tile or a glyph range, as the workers and the native application read them | `vector_tiles::mvt::decode` (every property and point read back), `labels::glyphs::read` |
+| `mvt` | `layers` | a vector tile or a glyph range, as the workers and the native application read them | `mvt::decode` (every property and point read back), `labels::glyphs::read` |
 
 ## Running a target
 
