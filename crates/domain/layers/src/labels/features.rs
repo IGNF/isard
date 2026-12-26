@@ -9,7 +9,7 @@
 
 use super::candidates::{Candidate, CandidateIcon, CandidatePart, Overlap, Size};
 use super::tile::{Fonts, GlyphRange, label_candidates};
-use crate::maplibre_style::color::Color;
+use crate::maplibre_style::color::{Color, parse_css_color};
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::sprites::sprite_images;
 use glam::DVec2;
@@ -223,12 +223,17 @@ fn pair(json: &Json, key: &str) -> [f64; 2] {
     }
 }
 
-/// Red, green, blue and alpha from 0 to 1 (the page parsed the CSS color); transparent if absent
+/// A CSS color, or its red, green, blue and alpha from 0 to 1; transparent if absent, black for what is not a color
 fn color(json: &Json, key: &str) -> Color {
-    match numbers(json, key).as_slice() {
-        &[r, g, b, a] => Color([r, g, b, a]),
-        _ => Color([0.0; 4]),
-    }
+    let Some(value) = json.get(key) else {
+        return Color([0.0; 4]);
+    };
+    let known = match numbers(json, key).as_slice() {
+        &[r, g, b, a] => Some(Color([r, g, b, a])),
+        _ => value.as_str().and_then(parse_css_color),
+    };
+
+    known.unwrap_or(Color([0.0, 0.0, 0.0, 1.0]))
 }
 
 /// A number, or zoom stops (`[[zoom, value], …]`)
@@ -351,6 +356,21 @@ mod tests {
     }
 
     const LABEL: usize = crate::labels::placement::LABEL_FLOATS;
+
+    #[test]
+    fn a_color_is_css_or_its_numbers_black_for_anything_else_transparent_if_absent() {
+        let label = Json::parse(
+            r##"{"css": "#f00", "numbers": [1, 0, 0, 1], "text": "no color", "null": null, "number": 5, "boolean": true,
+                 "three numbers": [1, 0, 0]}"##,
+        )
+        .expect("JSON");
+
+        assert_eq!(color(&label, "css"), color(&label, "numbers"));
+        for other in ["text", "null", "number", "boolean", "three numbers"] {
+            assert_eq!(color(&label, other), Color([0.0, 0.0, 0.0, 1.0]), "{other}");
+        }
+        assert_eq!(color(&label, "absent"), Color([0.0; 4]));
+    }
 
     #[test]
     fn a_label_with_its_icon_both_flagged_the_icon_box_and_scale_kept_its_quads_under_the_glyphs() {

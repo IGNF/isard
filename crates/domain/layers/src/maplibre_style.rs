@@ -12,6 +12,7 @@
 //! - `value`: the values expressions take and give
 //! - `paint`: a layer's paint values for a feature, as the engine's style of its primitive
 //! - `rule`: a layer read as the rule a vector layer draws it by, its values of the zoom as curves
+//! - `rasters`: a style's raster layers, shown under its vectors by raster layers of the map
 //! - `sprites`: a style's sprites, their index read and their images cut into the icon atlas
 //!
 //! Its glyphs and archived sources (`PMTiles`, `MBTiles`) stay in the SDK until their slices
@@ -24,6 +25,7 @@ pub mod function;
 pub mod json;
 pub mod load;
 pub mod paint;
+pub mod rasters;
 pub mod rule;
 pub mod sprites;
 pub mod value;
@@ -46,6 +48,21 @@ pub enum Drawn {
     Circle,
     /// `fill-extrusion`: polygons raised into buildings
     Extrusion,
+}
+
+impl Drawn {
+    /// What a layer of type `kind` draws as vectors; None for the others (symbols, rasters)
+    #[must_use]
+    pub fn of(kind: &str) -> Option<Self> {
+        match kind {
+            "fill" => Some(Self::Fill),
+            "background" => Some(Self::Background),
+            "line" => Some(Self::Line),
+            "circle" => Some(Self::Circle),
+            "fill-extrusion" => Some(Self::Extrusion),
+            _ => None,
+        }
+    }
 }
 
 /// A layer of a style
@@ -132,14 +149,7 @@ impl StyleLayer {
     fn compile(json: &Json, compiler: &mut Compiler) -> Self {
         let text = |key: &str| json.get(key).and_then(Json::as_str).unwrap_or_default().to_owned();
         let kind = text("type");
-        let drawn = match kind.as_str() {
-            "fill" => Some(Drawn::Fill),
-            "background" => Some(Drawn::Background),
-            "line" => Some(Drawn::Line),
-            "circle" => Some(Drawn::Circle),
-            "fill-extrusion" => Some(Drawn::Extrusion),
-            _ => None,
-        };
+        let drawn = Drawn::of(&kind);
         let paint = json.get("paint");
 
         Self {

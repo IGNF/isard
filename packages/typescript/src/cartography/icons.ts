@@ -7,6 +7,7 @@
  * (`isard_graphic_engine::scene::text::layout_icon`).
  */
 
+import { spriteFile } from '../map/module.api.ts';
 import { request } from '../util/fetch.ts';
 import { isRecord } from '../util/guards.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
@@ -65,15 +66,6 @@ export const spriteSources = (sprite: string | readonly SpriteSource[] | undefin
   return Array.isArray(sprite) ? sprite.filter((s) => typeof s?.url === 'string' && typeof s.id === 'string') : [];
 };
 
-/** The URL of a sprite's index or sheet: `.json` or `.png`, `@2x` before it for high-density screens, before the
- * query of the URL if it has one */
-export const spriteFile = (url: string, extension: 'json' | 'png', ratio: number): string => {
-  const suffix = `${ratio > 1 ? '@2x' : ''}.${extension}`;
-  const query = url.search(/[?#]/);
-
-  return query < 0 ? `${url}${suffix}` : `${url.slice(0, query)}${suffix}${url.slice(query)}`;
-};
-
 /** A sprite loaded: its id in the style, its index as the server gave it (read by the engine and the workers, not
  * here) and its sheet */
 export interface LoadedSprite {
@@ -89,7 +81,10 @@ export const loadSprites = async (
   ratio = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1,
 ): Promise<LoadedSprite[]> => {
   const one = async ({ id, url }: SpriteSource, r: number): Promise<LoadedSprite | undefined> => {
-    const [json, png] = await Promise.all([request(spriteFile(url, 'json', r)), request(spriteFile(url, 'png', r))]);
+    const [json, png] = await Promise.all([
+      request(spriteFile(url, 'json', r > 1)),
+      request(spriteFile(url, 'png', r > 1)),
+    ]);
 
     if (!json.ok || !png.ok) return r > 1 ? one({ id, url }, 1) : undefined;
 

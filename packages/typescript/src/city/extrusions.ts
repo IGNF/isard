@@ -20,7 +20,7 @@ import {
 import { Layer, sendDrape } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import type { NetworkLayer } from '../networks/network.api.ts';
-import { evaluate } from '../style/feature-values.ts';
+import { styleValues } from '../style/values.ts';
 import type { Drape } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import type { ExtrusionStyle } from './extrusions.api.ts';
@@ -272,10 +272,9 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
     const { roof, roofHeight } = this.style;
     // Each feature's roof as the style names it, and its height; none: all flat
     const flat = roof === 'flat';
-    const roofs = flat ? [] : tile.properties.map((p, i) => evaluate(roof, p, i));
-    const heights = flat
-      ? new Float32Array()
-      : Float32Array.from(tile.properties, (p, i) => evaluate(roofHeight, p, i));
+    const values = styleValues(flat ? {} : { roof, roofHeight }, tile.properties);
+    const roofs = flat ? [] : tile.properties.map((_, i) => values.of(roof, i) ?? 'flat');
+    const heights = flat ? new Float32Array() : Float32Array.from(tile.properties, (_, i) => values.of(roofHeight, i));
 
     // A batch sent anew: the engine forgets its properties
     tile.propertiesSent = false;

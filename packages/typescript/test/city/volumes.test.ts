@@ -71,4 +71,78 @@ describe('volume layers', () => {
       1,
     ]);
   });
+
+  test('MapLibre expressions of their properties; those a filter expression leaves out not tested', async () => {
+    const { map, engine } = await create();
+    const layer = map.addVolumes({
+      data: [AREA, ZONE],
+      floor: ['case', ['==', ['get', 'name'], 'R'], 0, 500],
+      ceiling: ['*', ['length', ['get', 'name']], 1000],
+      floorReference: ['match', ['get', 'name'], 'R', 'ground', 'sea'],
+      radius: ['*', ['length', ['get', 'name']], 5000],
+      filter: ['==', ['get', 'name'], 'R'],
+    });
+
+    expect(Array.from(engine.last('addVolumes')?.[9] as Float64Array)).toEqual([15000, 5000]);
+    expect(Array.from(engine.last('setVolumeHeights')?.[1] as Float32Array)).toEqual([500, 3000, 1, 1, 0, 1000, 0, 1]);
+
+    layer.at([7, 45, 100]);
+    expect(Array.from(engine.last('volumesAt')?.[3] as Uint8Array)).toEqual([0, 1]);
+  });
+
+  test('a filter function is asked again at each point tested: what it reads may have changed', async () => {
+    const { map, engine } = await create();
+    let shown = 'CTR';
+    const layer = map.addVolumes({ data: [AREA, ZONE], ceiling: 1000, filter: (p) => p.name === shown });
+
+    layer.at([7, 45, 100]);
+    expect(Array.from(engine.last('volumesAt')?.[3] as Uint8Array)).toEqual([1, 0]);
+    shown = 'R';
+    layer.at([7, 45, 100]);
+    expect(Array.from(engine.last('volumesAt')?.[3] as Uint8Array)).toEqual([0, 1]);
+  });
+
+  test('a filter expression is asked again of the features given by `setData`', async () => {
+    const { map, engine } = await create();
+    const layer = map.addVolumes({ data: [AREA, ZONE], ceiling: 1000, filter: ['==', ['get', 'name'], 'R'] });
+    const tested = () => {
+      layer.at([7, 45, 100]);
+
+      return Array.from(engine.last('volumesAt')?.[3] as Uint8Array);
+    };
+
+    expect(tested()).toEqual([0, 1]);
+    layer.setData([ZONE, AREA, ZONE]);
+    expect(tested()).toEqual([1, 0, 1]);
+  });
+
+  test('an expression that gives no floor or no ceiling: not a number, so no volume; a function giving null: 0', async () => {
+    const { map, engine } = await create();
+    const data = [AREA, { ...ZONE, properties: { name: 'R', low: 100, high: 900 } }];
+    const heights = () => Array.from(engine.last('setVolumeHeights')?.[1] as Float32Array);
+    const layer = map.addVolumes({ data, floor: ['get', 'low'], ceiling: 1000 });
+
+    expect(heights()).toEqual([Number.NaN, 1000, 0, 1, 100, 1000, 0, 1]);
+    layer.setStyle({ floor: 0, ceiling: ['coalesce', ['get', 'high'], ['get', 'low']] });
+    expect(heights()).toEqual([0, Number.NaN, 0, 1, 0, 900, 0, 1]);
+    // A null of the data's
+    layer.setStyle({ floor: () => null as unknown as number, ceiling: 1000 });
+    expect(heights()).toEqual([0, 1000, 0, 1, 0, 1000, 0, 1]);
+  });
+
+  test("the buildings' roofs and their heights, by function and by expression", async () => {
+    const { map, engine } = await create();
+    const layer = map.addExtrusions({
+      data: [AREA, AREA],
+      height: 10,
+      roof: ['match', ['get', 'name'], 'CTR', 'gabled', 'flat'],
+      roofHeight: (_, i) => i + 1,
+    });
+
+    expect(engine.last('setExtrusionBatch')?.[7]).toEqual(['gabled', 'gabled']);
+    expect(Array.from(engine.last('setExtrusionBatch')?.[8] as Float32Array)).toEqual([1, 2]);
+
+    layer.setStyle({ roofHeight: ['length', ['get', 'name']] });
+    expect(Array.from(engine.last('setExtrusionBatch')?.[8] as Float32Array)).toEqual([3, 3]);
+  });
 });

@@ -10,7 +10,7 @@ import type { Feature } from '../data/features.ts';
 import type { TileVectors } from '../decoding/tasks.ts';
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
-import type { Json, StyleLayer } from '../style/vectorstyle.ts';
+import type { Json, StyleLayer } from '../style/style.ts';
 import type { RoofMode } from '../types.api.ts';
 import type { Engine, TaskHost } from '../wasm/isard_webgpu.js';
 import type { VectorLayerCompanionsApi, VectorsOptions } from './vectors.api.ts';
@@ -291,7 +291,7 @@ export abstract class VectorLayerBase extends Layer {
   }
 
   /** @internal Its first `under` style layers are drawn under the raster layers of the ground it is over, not over
-   * them: the backgrounds of a style before its `raster` layers (`styleRasters`), these being raster layers of the map
+   * them: the backgrounds of a style before its `raster` layers (`StyleRasters`), these being raster layers of the map
    * placed under it */
   setUnder(under: number): void {
     this.under = under;

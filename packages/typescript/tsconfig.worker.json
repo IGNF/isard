@@ -17,6 +17,6 @@
     "src/util/lru.ts",
     "src/cartography/archives.ts",
     "src/relief/terrain.ts",
-    "src/style/vectorstyle.ts"
+    "src/style/style.ts"
   ]
 }

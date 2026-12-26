@@ -13,7 +13,7 @@ import { prepareGeodesy } from '../geodesy/module.ts';
 import { crsOfWkt } from '../geodesy/wkt.ts';
 import { Layer } from '../layers/layers.ts';
 import { report } from '../map/checks.ts';
-import type { Json } from '../style/vectorstyle.ts';
+import type { Json } from '../style/style.ts';
 import type { FeatureLayerData } from '../types.api.ts';
 import type { LayerHost } from '../types.ts';
 import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
@@ -355,11 +355,12 @@ export abstract class FeatureLayerBase<
 }
 
 /** Whether a value of a style is a MapLibre expression: a list whose first item is the operator's name */
-const isExpressionValue = (value: unknown): boolean => Array.isArray(value) && typeof value[0] === 'string';
+export const isExpression = (value: unknown): value is Expression =>
+  Array.isArray(value) && typeof value[0] === 'string';
 
 /** @internal Whether a feature layer's style reads its features' properties in the engine: an expression, the dates */
 export const readsProperties = (style: object): boolean =>
-  ('time' in style && style.time !== undefined) || Object.values(style).some(isExpressionValue);
+  ('time' in style && style.time !== undefined) || Object.values(style).some(isExpression);
 
 /** @internal The features' properties as the engine reads them (`setFeatureProperties`): a JSON list in their order */
 export const propertiesJson = <P>(properties: (index: number) => P, count: number): string =>

@@ -411,7 +411,10 @@ export const BUDGETS = {
   //      exports, the page's TypeScript readers gone (slice 17.2): 195.1 KB measured (its WebAssembly 337 KB raw)  +144
   // 220  a WFS followed's tiles kept and gathered (`FollowedTiles`, isard-data's `gather`, slice 17.5): 209.4 KB
   //      measured                                                                                             +15
-  isard_features: 220,
+  // 310  a style's expressions and filters for the features the page lists (slice 27.8,
+  //      `isard_layers::feature_layers::values`), the page's evaluator gone: 299.2 KB measured, with a style's
+  //      raster layers, in the engine since                                                                   +90
+  isard_features: 310,
   /** The map module (bindings/map on crates/domain/map: the layers' drawing order, the map's clock, its series of
    * steps, the sun's position), embedded in base64 in a module of the package and compiled with the first map, with
    * its bindings */
@@ -434,7 +437,10 @@ export const BUDGETS = {
   //      functions and their records; the coordinates' text went to the geodesy texts module instead)        +2.5
   // 49.0 the map's quality there (slice 27.7f, `isard_graphic_engine::streaming::quality`: its levels and 'auto'
   //      kept by `MapModel`): 46.7 KB measured, +0.9 KB, budget measured + 5 %
-  isard_map: 49.0,
+  // 84.3 the CSS colors, the ramps, the zoom stops, the sprites' URLs (slice 27.8, bindings/map/src/style.rs), their
+  //      TypeScript gone: 80.3 KB measured, 23 of them the standard library's reading of numbers (a color's digits)
+  //      and its sort (a ramp's stops), kept rather than written again; budget measured + 5 %                 +35.3
+  isard_map: 84.3,
   /** The imagery module (bindings/imagery on crates/domain/layers' imagery: a drone video's KLV metadata read and its
    * cameras, the panoramas' walk), embedded in base64 in a module of the package and compiled at its first call, with
    * its bindings */

@@ -3,6 +3,7 @@
 //! `line-miter-limit`, `*-translate`, `line-dasharray`), sampled at their expression's stops
 //! (`Expression::zoom_stops`). MapLibre's defaults for what the style leaves out.
 
+use super::Drawn;
 use super::expression::{Compiler, Context, Expression, NoProperties};
 use super::json::Json;
 use super::value::Value;
@@ -14,12 +15,11 @@ use isard_data::style::layer::{Kind, LayerRule, ZoomCurve};
 #[must_use]
 pub fn rule(layer: &Json, lit: bool) -> Option<LayerRule> {
     let kind = layer.get("type").and_then(Json::as_str)?;
-    let drawn = match kind {
-        "fill" | "background" => Kind::Fill,
-        "line" => Kind::Line,
-        "fill-extrusion" => Kind::Extrusion,
-        "circle" => Kind::Circle,
-        _ => return None,
+    let drawn = match Drawn::of(kind)? {
+        Drawn::Fill | Drawn::Background => Kind::Fill,
+        Drawn::Line => Kind::Line,
+        Drawn::Extrusion => Kind::Extrusion,
+        Drawn::Circle => Kind::Circle,
     };
     let layout = |key: &str| layer.get("layout").and_then(|l| l.get(key));
     let paint = |key: &str| layer.get("paint").and_then(|p| p.get(key));

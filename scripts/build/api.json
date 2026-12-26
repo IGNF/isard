@@ -743,7 +743,7 @@
     {
       "api": {
         "interface": true,
-        "types": "types.ts: Placement; style/vectorstyle.ts: Style"
+        "types": "types.ts: Placement; style/style.ts: Style"
       },
       "doc": "What `map.addPmtiles` and `map.addMbtiles` take",
       "fields": [
@@ -13395,6 +13395,26 @@
       "api": {
         "function": true,
         "internal": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "A CSS color's red, green, blue and alpha, 0 to 1; empty for what is not one",
+      "export": "cssColor",
+      "flags": [],
+      "kind": "function",
+      "name": "css_color",
+      "params": [
+        {
+          "name": "css",
+          "type": "&str"
+        }
+      ],
+      "returns": "Vec<f64>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
         "module": "geodesy"
       },
       "async": false,
@@ -13776,6 +13796,26 @@
       "params": [
         {
           "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "bool"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "Whether a style layer of type `kind` is drawn as vectors (`vectors()`): a fill, a background, a line, a circle, a\nbuilding; not a symbol nor a raster",
+      "export": "isDrawnAsVectors",
+      "flags": [],
+      "kind": "function",
+      "name": "is_drawn_as_vectors",
+      "params": [
+        {
+          "name": "kind",
           "type": "&str"
         }
       ],
@@ -14789,6 +14829,30 @@
       "api": {
         "function": true,
         "internal": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The 256 RGBA texels of a ramp: its `values`, in any order, and the CSS color at each (black for what is not one)",
+      "export": "rampColors",
+      "flags": [],
+      "kind": "function",
+      "name": "ramp_colors",
+      "params": [
+        {
+          "name": "values",
+          "type": "&[f64]"
+        },
+        {
+          "name": "colors",
+          "type": "Vec<String>"
+        }
+      ],
+      "returns": "Vec<u8>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
         "module": "map",
         "returns": "RasterBasemapLook"
       },
@@ -15336,6 +15400,34 @@
     {
       "api": {
         "function": true,
+        "internal": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The URL of a sprite's index or sheet: `json` or `png` after `url`, `@2x` before it for a high-density screen, before\nthe query of the URL if it has one",
+      "export": "spriteFile",
+      "flags": [],
+      "kind": "function",
+      "name": "sprite_file",
+      "params": [
+        {
+          "name": "url",
+          "type": "&str"
+        },
+        {
+          "name": "extension",
+          "type": "&str"
+        },
+        {
+          "name": "high_density",
+          "type": "bool"
+        }
+      ],
+      "returns": "String"
+    },
+    {
+      "api": {
+        "function": true,
         "module": "geodesy-texts",
         "takes": "Utm"
       },
@@ -15692,6 +15784,30 @@
         "module": "map"
       },
       "async": false,
+      "doc": "The value at a zoom of zoom stops (`stops`: a zoom then its value, in increasing zooms), linear between two,\nconstant outside; 0 without any",
+      "export": "valueAtZoom",
+      "flags": [],
+      "kind": "function",
+      "name": "value_at_zoom",
+      "params": [
+        {
+          "name": "stops",
+          "type": "&[f64]"
+        },
+        {
+          "name": "zoom",
+          "type": "f64"
+        }
+      ],
+      "returns": "f64"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map"
+      },
+      "async": false,
       "doc": "The tile template of layers of the Géoplateforme's WMS (`{bbox}`, and `{width}`, `{height}` in a `crs` other than\nEPSG:3857)",
       "export": "geoplateformeWmsTemplate",
       "flags": [],
@@ -15797,6 +15913,26 @@
         }
       ],
       "returns": "String"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "Zoom stops (a zoom then its value, in increasing zooms) as the shaders read them: four zooms, then the value at\neach, the last stop repeated; more than four resampled over their range. A value that is not a number is 0",
+      "export": "zoomStops",
+      "flags": [],
+      "kind": "function",
+      "name": "zoom_stops",
+      "params": [
+        {
+          "name": "stops",
+          "type": "&[f64]"
+        }
+      ],
+      "returns": "Vec<f64>"
     }
   ],
   "schema": 1

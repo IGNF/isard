@@ -170,8 +170,8 @@ enum Node {
     Concat(Vec<Node>),
     /// `format`: its texts, its options left out
     Format(Vec<Node>),
-    /// `number-format`: its number, its locale's grouping left out, its fraction digits at least and at most
-    NumberFormat(Box<Node>, Option<usize>, Option<usize>),
+    /// `number-format`: its number, how it is written, what writes it
+    NumberFormat(Box<Node>, NumberFormat, WriteNumber),
     ToNumber(Vec<Node>),
     ToString(Box<Node>),
     ToBoolean(Box<Node>),
@@ -208,9 +208,46 @@ enum Node {
     Unsupported,
 }
 
+/// How `number-format` writes a number, what the style leaves out None
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NumberFormat {
+    /// The language it is written in (`fr`)
+    pub locale: Option<String>,
+    /// Its fraction digits at least
+    pub least_digits: Option<usize>,
+    /// Its fraction digits at most
+    pub most_digits: Option<usize>,
+}
+
+/// Writes a finite number for `number-format`: `plain_number`, or the host's own, which knows the languages (a browser's
+/// `Intl.NumberFormat`)
+pub type WriteNumber = fn(f64, &NumberFormat) -> String;
+
+/// A number rounded to its most digits (3 by default), then written with its fewest, its thousands not grouped whatever
+/// the locale
+#[must_use]
+pub fn plain_number(number: f64, format: &NumberFormat) -> String {
+    let least = format.least_digits.unwrap_or(0);
+    let most = format.most_digits.unwrap_or(3).max(least);
+    let scale = 10f64.powi(most as i32);
+    let mut text = number_text((number * scale).round() / scale);
+    let digits = text.find('.').map_or(0, |dot| text.len() - dot - 1);
+
+    if digits < least {
+        if digits == 0 {
+            text.push('.');
+        }
+        text.extend(std::iter::repeat_n('0', least - digits));
+    }
+
+    text
+}
+
 /// Compiles the expressions of a style: the property names they read, the operators it does not know
 #[derive(Debug, Default)]
 pub struct Compiler {
+    /// What writes the numbers of `number-format`: `plain_number` if None
+    write_number: Option<WriteNumber>,
     names: Vec<String>,
     /// The operators met that isard does not know
     pub unsupported: BTreeSet<String>,
@@ -335,6 +372,15 @@ fn is_legacy(json: &Json) -> bool {
 }
 
 impl Compiler {
+    /// A compiler whose expressions write their numbers (`number-format`) with `write_number`
+    #[must_use]
+    pub fn writing_numbers(write_number: WriteNumber) -> Self {
+        Self {
+            write_number: Some(write_number),
+            ..Self::default()
+        }
+    }
+
     /// The names the compiled expressions read, by their number (`Name::id`)
     #[must_use]
     pub fn names(&self) -> &[String] {
@@ -437,15 +483,15 @@ impl Compiler {
             ),
             "image" => *self.boxed(arg(0)),
             "number-format" => {
-                let option = |key: &str| {
-                    arg(1)
-                        .and_then(|o| o.get(key))
-                        .and_then(Json::as_f64)
-                        .map(|n| n.max(0.0) as usize)
+                let option = |key: &str| arg(1).and_then(|o| o.get(key));
+                let digits = |key: &str| option(key).and_then(Json::as_f64).map(|n| n.max(0.0) as usize);
+                let format = NumberFormat {
+                    locale: option("locale").and_then(Json::as_str).map(str::to_owned),
+                    least_digits: digits("min-fraction-digits"),
+                    most_digits: digits("max-fraction-digits"),
                 };
-                let (min, max) = (option("min-fraction-digits"), option("max-fraction-digits"));
 
-                E::NumberFormat(self.boxed(arg(0)), min, max)
+                E::NumberFormat(self.boxed(arg(0)), format, self.write_number.unwrap_or(plain_number))
             }
             "to-number" => E::ToNumber(self.all(args)),
             "to-string" => E::ToString(self.boxed(arg(0))),
@@ -817,6 +863,13 @@ impl Expression {
         self.0.any(&|e| matches!(e, Node::Zoom))
     }
 
+    /// Whether it reads a property whose name it computes (`["get", ["concat", …]]`): any of them, then
+    #[must_use]
+    pub fn computes_names(&self) -> bool {
+        self.0
+            .any(&|e| matches!(e, Node::GetComputed(_) | Node::HasComputed(_)))
+    }
+
     /// Whether it reads the feature (else it is the same for every feature at a zoom)
     #[must_use]
     pub fn reads_feature(&self) -> bool {
@@ -861,28 +914,14 @@ impl Node {
                     .map(|p| p.evaluate(ctx, bound).text().into_owned())
                     .collect(),
             )),
-            E::NumberFormat(n, min, max) => {
+            E::NumberFormat(n, format, write) => {
                 let n = n.evaluate(ctx, bound).number();
 
-                if !n.is_finite() {
-                    return Value::str("");
+                if n.is_finite() {
+                    Value::String(Cow::Owned(write(n, format)))
+                } else {
+                    Value::str("")
                 }
-
-                // Rounded to its most digits, then written with its fewest (JavaScript's `toLocaleString` without
-                // its grouping)
-                let (least, most) = (min.unwrap_or(0), max.unwrap_or(3).max(min.unwrap_or(0)));
-                let scale = 10f64.powi(most as i32);
-                let mut text = number_text((n * scale).round() / scale);
-                let digits = text.find('.').map_or(0, |dot| text.len() - dot - 1);
-
-                if digits < least {
-                    if digits == 0 {
-                        text.push('.');
-                    }
-                    text.extend(std::iter::repeat_n('0', least - digits));
-                }
-
-                Value::String(Cow::Owned(text))
             }
             E::ToNumber(values) => {
                 for v in values {
@@ -1208,6 +1247,40 @@ impl Node {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_number_is_written_plainly_or_as_the_host_writes_it() {
+        let json =
+            Json::parse(r#"["number-format", 1234.5678, {"locale": "fr", "max-fraction-digits": 1}]"#).expect("JSON");
+        let written = |mut compiler: Compiler| {
+            let context = Context {
+                zoom: 0.0,
+                geometry_type: GeometryType::Unknown,
+                id: None,
+                properties: &NoProperties,
+            };
+
+            compiler.value(&json).evaluate(&context).text().into_owned()
+        };
+
+        assert_eq!(written(Compiler::default()), "1234.6");
+        assert_eq!(
+            written(Compiler::writing_numbers(|number, format| format!(
+                "{number} {format:?}"
+            ))),
+            "1234.5678 NumberFormat { locale: Some(\"fr\"), least_digits: None, most_digits: Some(1) }"
+        );
+        assert_eq!(
+            plain_number(
+                3.0,
+                &NumberFormat {
+                    least_digits: Some(2),
+                    ..NumberFormat::default()
+                }
+            ),
+            "3.00"
+        );
+    }
 
     #[test]
     fn every_operator_listed_is_compiled_and_maplibre_s_others_are_reported() {
