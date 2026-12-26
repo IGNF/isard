@@ -7,7 +7,7 @@
  * (`isard_graphic_engine::scene::text::layout_icon`).
  */
 
-import type { Engine, LoadedVectorStyle } from '../wasm/isard_webgpu.js';
+import type { DecodeSheet, Engine, LoadedVectorStyle } from '../wasm/isard_webgpu.js';
 
 /** An image of a sprite's index: its place in the sheet (pixels) and how it is drawn */
 export interface SpriteIcon {
@@ -67,14 +67,17 @@ export const readPixels = (image: CanvasImageSource & { width: number; height: n
 };
 
 /** The sheet of a style's sprite (its PNG file) decoded by the browser, off the main thread, and its pixels read back;
- * undefined without a canvas to read them */
-export const decodeSheet = async (png: Uint8Array<ArrayBuffer>): Promise<Pixels | undefined> => {
+ * undefined without a canvas to read them. The pixels are a view of the canvas's: the engine copies them once */
+export const decodeSheet: DecodeSheet = async (png) => {
   const image = await createImageBitmap(new Blob([png]));
   const pixels = readPixels(image);
 
   image.close();
+  if (!pixels) return undefined;
 
-  return pixels;
+  const { width, height, data } = pixels;
+
+  return { width, height, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength) };
 };
 
 /** The icons of a map. The application's images are each given to the engine on first use, which packs it into the

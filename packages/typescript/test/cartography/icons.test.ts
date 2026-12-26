@@ -62,7 +62,11 @@ describe('sprites', () => {
       }),
     });
 
-    expect(await decodeSheet(new Uint8Array(3))).toEqual({ width: 2, height: 1, data });
+    const sheet = await decodeSheet(new Uint8Array(3));
+
+    expect(sheet).toEqual({ width: 2, height: 1, data: new Uint8Array(data) });
+    // A view, which the engine copies once: not a copy already
+    expect(sheet?.data.buffer).toBe(data.buffer);
     expect(closed).toBe(1);
     restore();
     restoreSheets();

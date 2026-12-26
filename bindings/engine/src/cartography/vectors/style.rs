@@ -45,7 +45,7 @@ export interface DrawnStyleLayers {
 /** A sprite's sheet (its PNG file) decoded by the page to RGBA pixels, straight alpha; undefined without pixels */
 export type DecodeSheet = (
   png: Uint8Array<ArrayBuffer>,
-) => Promise<{ width: number; height: number; data: Uint8Array | Uint8ClampedArray } | undefined>;
+) => Promise<{ width: number; height: number; data: Uint8Array } | undefined>;
 ";
 
 /// The vector basemap style at `url`, or given as its JSON `text` (one of the two), loaded: its first vector
@@ -142,8 +142,8 @@ impl LoadedVectorStyle {
     }
 
     /// Loads its sprites (`isard_layers::maplibre_style::sprites::load_sprites`), the `@2x` ones on a `high_density`
-    /// screen, their sheets decoded by the page (`decode`), in place of those loaded before. Resolves with how many
-    /// could not be loaded
+    /// screen, their sheets decoded by the page (`decode`), in place of those loaded before; one that fails now but was
+    /// loaded before stays. Resolves with how many are missing
     #[wasm_bindgen(js_name = loadSprites, unchecked_return_type = "Promise<number>")]
     pub fn load_sprites(
         &self,
@@ -156,9 +156,12 @@ impl LoadedVectorStyle {
         future_to_promise(async move {
             let decode = async |png: js_sys::Uint8Array| decoded_sheet(&decode, &png).await;
             let found = load_sprites(&Browser::new(None), &sprite, high_density, decode).await;
-            let missing = sprite_sources(&sprite).len() - found.len();
+            let mut sprites = sprites.borrow_mut();
 
-            sprites.replace(found);
+            sprites.retain(|before| found.iter().all(|sprite| sprite.id != before.id));
+            sprites.extend(found);
+
+            let missing = sprite_sources(&sprite).len() - sprites.len();
 
             Ok((missing as u32).into())
         })
@@ -196,11 +199,12 @@ fn json_list(text: &str, what: &str) -> Result<Vec<Json>, JsError> {
 async fn decoded_sheet(decode: &Function, png: &js_sys::Uint8Array) -> Option<Sheet> {
     let decoding = decode.call1(&JsValue::NULL, png).ok()?;
     let pixels = JsFuture::from(Promise::resolve(&decoding)).await.ok()?;
+    let rgba: js_sys::Uint8Array = crate::js::get(&pixels, "data").dyn_into().ok()?;
 
     Some(Sheet {
         width: crate::js::number(&pixels, "width")? as u32,
         height: crate::js::number(&pixels, "height")? as u32,
-        rgba: js_sys::Uint8Array::new(&crate::js::get(&pixels, "data")).to_vec(),
+        rgba: rgba.to_vec(),
     })
 }
 
