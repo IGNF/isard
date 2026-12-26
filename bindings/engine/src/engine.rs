@@ -67,7 +67,7 @@ pub struct Engine {
     pub(crate) grid_reads: Rc<RefCell<crate::weather::grids::GridReads>>,
     /// When the next frame asked for though nothing changes is due, the earliest of them (ms, the host's clock;
     /// infinite: none asked; `ViewHost::wake_at`): for the vector tiles' streaming, a street wind square's retry, the
-    /// copy of the depth of the view the camera stops on
+    /// copy of the depth of the view the camera stops on, a loading waiting for the camera to rest
     next_wake: Rc<Cell<f64>>,
     /// The picking pass's target, its requests (`pick`)
     pub(crate) picking: picking::pick::Picking,

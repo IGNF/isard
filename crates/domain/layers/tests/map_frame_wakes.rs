@@ -4,7 +4,7 @@
 
 use isard_analysis::visibility::viewshed::Reach;
 use isard_graphic_engine::renderer::draw::DrawList;
-use isard_graphic_engine::renderer::frame::{SceneImages, frame};
+use isard_graphic_engine::renderer::frame::{LayerFrame, SceneImages, frame};
 use isard_graphic_engine::renderer::ground::{Grid, Ground};
 use isard_layers::backdrop::Backdrop;
 use isard_layers::layered_map::LayeredMap;
@@ -14,7 +14,10 @@ use isard_layers::xyz::host::FetchFailure;
 use isard_layers::xyz::native::{Abort, Image, Native, TileLoader, Tiles};
 use isard_map::camera::View;
 use isard_map::camera::tiles::TileId;
+use isard_map::ground::kept::KeptAltitudes;
 use isard_map::map::Map;
+use isard_map::map::layer::Layer;
+use isard_map::map::update::FrameLoading;
 use isard_rhi::encode::{Attachments, Backend, Commands, ComputePass, PassInto, Pipelines, RenderPass};
 use isard_rhi::memory::{self, Buffer, Gpu, Group, Numbers};
 use isard_rhi::pipeline::{Step, Vertices};
@@ -32,6 +35,15 @@ impl Tiles for Plateau {
 
     fn heights(&self, _: TileId, _: &Abort) -> LocalFuture<Result<Vec<f32>, FetchFailure>> {
         Box::pin(std::future::ready(Ok(vec![100.0; 256 * 256])))
+    }
+}
+
+/// A layer whose tiles are asked for once the camera rests: it loads until then
+struct LoadsAtRest;
+
+impl Layer for LoadsAtRest {
+    fn update(&mut self, _: &LayerFrame<'_, View, KeptAltitudes>, loading: &FrameLoading<'_>) -> bool {
+        loading.moving
     }
 }
 
@@ -328,6 +340,25 @@ fn every_frame_of_a_move_asks_for_the_frame_that_copies_the_view_it_stops_on() {
     assert!(
         host.frame_at(asked[0]).is_empty(),
         "the view copied, no frame asked for"
+    );
+}
+
+#[test]
+fn a_loading_waiting_for_the_camera_to_rest_gets_the_frame_that_finds_it_still() {
+    let mut host = TestHost::new();
+
+    host.map_view.layered.map.layers.add(Box::new(LoadsAtRest));
+    host.frame_at(0.0);
+    host.frame_at(STILL);
+    host.move_camera();
+
+    let asked = host.frame_at(STILL + 10.0);
+    let rests = host.map_view.layered.map.nav.moving_until();
+
+    assert!(asked.contains(&rests), "{asked:?}");
+    assert!(
+        host.frame_at(rests).is_empty(),
+        "the camera still, nothing asked for any more"
     );
 }
 

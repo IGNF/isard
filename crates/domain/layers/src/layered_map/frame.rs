@@ -95,7 +95,7 @@ pub trait ViewHost {
     fn reads(&self) -> HostReads;
 
     /// Asks for a frame at `at` (ms, the host's clock) though nothing changes by then: the camera's depth copied once
-    /// the camera stopped, a vector tile's request waiting for its turn
+    /// the camera stopped, a loading waiting for it to rest, a vector tile's request waiting for its turn
     fn wake_at(&mut self, at: f64);
 
     /// Takes in what the host loads by itself for its layers; whether some of it still loads
@@ -319,17 +319,10 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         let (now, reads) = (self.0.now(), self.0.reads());
         let moving = self.0.parts().0.layered.map.nav.moving(now);
 
-        // The loading that waits for the camera to rest is brought to a frame when it does, as a host draws a frame
-        // only when asked
-        if moving {
-            let rests = self.0.parts().0.layered.map.nav.moving_until();
-
-            self.0.wake_at(rests);
-        }
-
-        // The vector tiles left past the frame's upload step (`FrameSource::upload_next`): a frame asked for them, as
-        // a host draws a frame only when asked
-        let tiles_waiting = self.0.map_view().layered.vector_tiles.waiting();
+        // The vector tiles left past the frame's upload step (`FrameSource::upload_next`), or left to ask after it: a
+        // frame asked for them, as a host draws a frame only when asked
+        let layered = &self.0.map_view().layered;
+        let tiles_waiting = layered.vector_tiles.waiting() || layered.vector_tiles.needs_update(&layered.map.layers);
 
         if tiles_waiting {
             (self.0.map_view().redraw)();
@@ -382,6 +375,14 @@ impl<T: ViewHost> ViewFrame<'_, T> {
 
         drop(own);
         map_view.upload_ground(backend.memory());
+
+        // What loads may wait for the camera to rest: a frame asked for then, as a host draws a frame only when asked.
+        // None if nothing loads
+        let rests = map_view.layered.map.nav.moving_until();
+
+        if moving && updated.loading {
+            self.0.wake_at(rests);
+        }
 
         let (map_view, backend, _) = self.0.parts();
         let gpu = backend.memory();

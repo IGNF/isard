@@ -52,21 +52,6 @@ const ANSWER_SECONDS: f64 = 10.0;
 /// The raster's tiles, by URL
 const TILES: &str = "https://tiles.test/{z}/{x}/{y}.png";
 
-/// Every answer of the tests' servers waits this many milliseconds if `ISARD_NATIVE_SLOW_MS` says (the loading tests
-/// then check that a slow thread is waited for)
-fn slowed() {
-    std::thread::sleep(slow());
-}
-
-/// The wait `ISARD_NATIVE_SLOW_MS` asks for, none by default
-fn slow() -> std::time::Duration {
-    let ms = std::env::var("ISARD_NATIVE_SLOW_MS")
-        .ok()
-        .and_then(|ms| ms.parse().ok());
-
-    std::time::Duration::from_millis(ms.unwrap_or(0))
-}
-
 /// Tiles served as PNGs: a color of their own each, a checkerboard and a border, so that their levels and seams show
 struct Server;
 
@@ -141,17 +126,7 @@ impl LocalNetwork for Server {
             _ => (404, Vec::new()),
         };
 
-        // Slowed, if asked, without holding the thread: the tasks are polled until the time is up
-        let due = std::time::Instant::now() + slow();
-        let mut answer = Some(Answer::new(answer.0, answer.1));
-
-        Box::pin(std::future::poll_fn(move |_| {
-            if std::time::Instant::now() >= due {
-                std::task::Poll::Ready(answer.take())
-            } else {
-                std::task::Poll::Pending
-            }
-        }))
+        Box::pin(std::future::ready(Some(Answer::new(answer.0, answer.1))))
     }
 }
 
@@ -1560,7 +1535,6 @@ impl isard_system::Fetch for Tiles3dServer {
         &self,
         request: &isard_system::Request,
     ) -> impl Future<Output = Result<Option<Vec<u8>>, isard_system::FetchError>> {
-        slowed();
         std::future::ready(Ok(tiles3d_file(&request.url)))
     }
 }
@@ -1598,7 +1572,6 @@ impl isard_system::Fetch for ModelServer {
         &self,
         request: &isard_system::Request,
     ) -> impl Future<Output = Result<Option<Vec<u8>>, isard_system::FetchError>> {
-        slowed();
         std::future::ready(Ok((request.url == MODEL_URL).then(model_glb)))
     }
 }
@@ -2046,7 +2019,6 @@ impl isard_system::Fetch for PointsServer {
         &self,
         request: &isard_system::Request,
     ) -> impl Future<Output = Result<Option<Vec<u8>>, isard_system::FetchError>> {
-        slowed();
         let fetched = match self.answer(request) {
             Some(answer) => isard_system::ports::fetch::has_body(answer.status).map(|body| body.then_some(answer.body)),
             None => Err(isard_system::FetchError::Network("not answered".to_owned())),

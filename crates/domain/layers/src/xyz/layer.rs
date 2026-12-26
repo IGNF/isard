@@ -660,7 +660,14 @@ impl<H: RasterHost, A: AltitudeSource<H>> Layer for RasterLayer<H, A> {
             self.wake_at(at, now);
         }
 
-        !self.requests.is_empty() || !self.queue.is_empty()
+        // Tiles left to ask, the answers taken in after the tree's update
+        let left = self.tiles.needs_update();
+
+        if left {
+            (self.redraw)();
+        }
+
+        left || !self.requests.is_empty() || !self.queue.is_empty()
     }
 
     fn set_columns(&mut self, columns: [f32; 2]) {

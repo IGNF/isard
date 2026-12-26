@@ -1776,9 +1776,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Raster and vector tiles left unasked: when the answers to the last requests allowed at once all came between two
+  frames (from a cache), or all failed, the map said it was loaded and the rest was asked at the next gesture only. The
+  streaming now says that it is to be updated again (`Streaming::needs_update`) and a frame is asked for.
+- A retry due after a tile of 3D Tiles or a chunk of a point cloud failed during a move is asked for once the camera is
+  still (`streaming::NextUpdate`); it waited for another gesture.
 - Natively, what a thread finishes (a 3D Tiles tile, a point cloud's chunk, a vector tile, a model's file) asks for the
-  frame that shows it, and a loading that waits for the camera to rest asks for the frame that comes when it does: the
-  window draws only when asked, and a point cloud or a tileset stopped half loaded until a gesture.
+  frame that shows it, and what still loads when the camera moves asks for the frame that finds it at rest: the window
+  draws only when asked, and a point cloud or a tileset stopped half loaded until a gesture.
 - Picking with two 3D Tiles layers on the map (`pick`, the hover): a coarse tile one layer draws while its finer
   tiles load was not picked where another 3D Tiles layer drew, the layer behind answering instead. The picking pass
   is now drawn by the renderer every backend shares, which clears the tiles' levels between two layers.

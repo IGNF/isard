@@ -149,12 +149,8 @@ impl<B: NativeBackend> ApplicationHandler<Arrived> for App<B> {
 
     fn user_event(&mut self, _: &ActiveEventLoop, _: Arrived) {
         self.woken.store(false, Ordering::Release);
-        // The tasks whose answers came in go on: those done ask for a frame (`redraw`)
-        run_tasks();
-        // What a thread finished is taken by its layer at the next frame, which nothing else asks for: the page's
-        // workers ask for it when their answer comes in
         if let Some(running) = &self.running {
-            running.window.request_redraw();
+            running.map.answered();
         }
     }
 
@@ -176,10 +172,8 @@ impl<B: NativeBackend> ApplicationHandler<Arrived> for App<B> {
     }
 
     fn new_events(&mut self, _: &ActiveEventLoop, cause: StartCause) {
-        if let (StartCause::ResumeTimeReached { .. }, Some(running)) = (cause, &mut self.running)
-            && running.map.wake_due(Instant::now())
-        {
-            running.window.request_redraw();
+        if let (StartCause::ResumeTimeReached { .. }, Some(running)) = (cause, &mut self.running) {
+            running.map.woken(Instant::now());
         }
     }
 

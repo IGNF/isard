@@ -662,10 +662,11 @@ impl Navigation {
         now - self.moved_at < MOVING_MS
     }
 
-    /// When (ms) the camera stops being `moving` if it does not change again: the frame that sees it still must be asked
+    /// When (ms) a frame finds the camera no longer `moving` if it does not change again: a millisecond past the limit,
+    /// as a browser's timer drops the fraction of its delay
     #[must_use]
     pub const fn moving_until(&self) -> f64 {
-        self.moved_at + MOVING_MS
+        self.moved_at + MOVING_MS + 1.0
     }
 
     /// The camera before a frame, once the probes' answers are in: the pitch and zoom the application set given back
@@ -923,5 +924,6 @@ mod tests {
         assert!(nav.moving(6.0));
         assert!(nav.moving(6.0 + MOVING_MS - 1.0));
         assert!(!nav.moving(6.0 + MOVING_MS));
+        assert!(!nav.moving(nav.moving_until().floor()));
     }
 }

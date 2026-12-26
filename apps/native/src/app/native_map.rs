@@ -29,6 +29,7 @@ use isard_map::camera::{Camera, Pose, View, sunlight};
 use isard_map::map::Map;
 use isard_map::navigation::Movement;
 use isard_rhi::memory::Gpu;
+use isard_system::native::local::run_tasks;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -277,15 +278,19 @@ impl<B: NativeBackend> NativeMap<B> {
         self.wake_at
     }
 
-    /// The event loop woke at `now`: whether the frame due is asked for, which is then no longer awaited
-    pub fn wake_due(&mut self, now: Instant) -> bool {
-        let due = self.wake_at.is_some_and(|at| at <= now);
+    /// An answer came in from a thread: the tasks waiting for it go on, and a frame is asked for, in which the layers
+    /// take what the threads finished
+    pub fn answered(&self) {
+        run_tasks();
+        (self.map_view.redraw)();
+    }
 
-        if due {
+    /// The event loop woke at `now`: the frame due is asked for, then no longer awaited
+    pub fn woken(&mut self, now: Instant) {
+        if self.wake_at.is_some_and(|at| at <= now) {
             self.wake_at = None;
+            (self.map_view.redraw)();
         }
-
-        due
     }
 
     /// Asks what is under a screen point (CSS pixels), or nearest to it within `radius` CSS pixels, among the layers

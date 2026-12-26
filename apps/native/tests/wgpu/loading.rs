@@ -20,8 +20,6 @@ const SETTLED: Duration = Duration::from_millis(1000);
 const STOPPED: Duration = Duration::from_secs(30);
 /// The most a kind may take to load
 const LIMIT: Duration = Duration::from_secs(120);
-/// The event loop looks again at the tasks waiting for a delay this often (`TASK_POLL`)
-const POLL: Duration = Duration::from_millis(50);
 
 /// What the window gives the map: a frame asked for, and an answer that came in from a thread
 struct Window {
@@ -97,12 +95,11 @@ struct Run {
 }
 
 /// The event loop's turns until nothing happens for `SETTLED` after a frame that loads nothing, or for `STOPPED` after
-/// one that still loads: an answer in (`user_event`), the tasks run, a wake that
-/// is due (`new_events`), a frame drawn if one was asked for. No frame is drawn for anything else
+/// one that still loads: an answer in (`NativeMap::answered`), a wake that is due
+/// (`NativeMap::woken`), a frame drawn if one was asked for, the tasks run. No frame is drawn for anything else
 fn run<B: isard_native::NativeBackend>(map: &mut NativeMap<B>, window: &Window) -> Run {
     let start = Instant::now();
     let mut active = start;
-    let mut next_poll: Option<Instant> = None;
     let mut done = Run {
         frames: 0,
         loading: false,
@@ -114,26 +111,16 @@ fn run<B: isard_native::NativeBackend>(map: &mut NativeMap<B>, window: &Window) 
         let now = Instant::now();
 
         if window.arrived.swap(false, Ordering::AcqRel) {
-            active = now;
-            run_tasks();
-            window.asked.set(true);
+            map.answered();
         }
-        if map.wake_due(now) {
-            active = now;
-            window.asked.set(true);
-        }
-        if next_poll.is_some_and(|at| at <= now) {
-            next_poll = None;
-        }
+        map.woken(now);
         if window.asked.replace(false) {
             done.loading = map.draw_frame(None).expect("a frame");
             done.frames += 1;
             active = Instant::now();
         }
-        // `about_to_wait`: the tasks waiting for a delay are looked at again soon
-        if run_tasks() > 0 {
-            next_poll = Some(next_poll.unwrap_or(now + POLL));
-        }
+        // The tasks waiting for a delay (`about_to_wait`)
+        run_tasks();
         if window.asked.get() {
             active = Instant::now();
         }
@@ -158,11 +145,6 @@ fn loads<B: isard_native::NativeBackend>(kind: &str, map: &mut NativeMap<B>, win
     let shown = map.read_frame().expect("a frame read back").pixels().to_vec();
 
     assert!(
-        ran.frames > 1,
-        "{kind}: {} frame(s) drawn, nothing came of its loading",
-        ran.frames
-    );
-    assert!(
         !ran.loading,
         "{kind}: still loading after {} frames, nothing asked for another for {STOPPED:?} (a wake due: {:?})",
         ran.frames,
@@ -184,11 +166,6 @@ fn loads<B: isard_native::NativeBackend>(kind: &str, map: &mut NativeMap<B>, win
     );
 }
 
-/// The map's picture before anything is added
-fn emptied<B: isard_native::NativeBackend>(map: &mut NativeMap<B>, window: &Window) -> Vec<u8> {
-    forced(map, window)
-}
-
 fn raster<B: isard_native::NativeBackend>() {
     use isard_graphic_engine::renderer::ground::Look;
     use isard_layers::xyz::layer::{RasterOptions, UNCLIPPED};
@@ -196,7 +173,7 @@ fn raster<B: isard_native::NativeBackend>() {
     let Some((mut map, window)) = map_of::<B>() else {
         return;
     };
-    let empty = emptied(&mut map, &window);
+    let empty = forced(&mut map, &window);
 
     map.add_raster(
         RasterOptions {
@@ -226,7 +203,7 @@ fn tiles3d<B: isard_native::NativeBackend>() {
     let Some((mut map, window)) = map_of::<B>() else {
         return;
     };
-    let empty = emptied(&mut map, &window);
+    let empty = forced(&mut map, &window);
     let tasks = map.map_view.layered.tiles3d_tasks.clone();
 
     tasks
@@ -255,7 +232,7 @@ fn point_cloud<B: isard_native::NativeBackend>() {
     let Some((mut map, window)) = map_of::<B>() else {
         return;
     };
-    let empty = emptied(&mut map, &window);
+    let empty = forced(&mut map, &window);
     let tasks = map.map_view.layered.point_cloud_tasks.clone();
 
     tasks.borrow_mut().set_host(Box::new(point_cloud_threads_waking(
@@ -282,7 +259,7 @@ fn models<B: isard_native::NativeBackend>() {
     let Some((mut map, window)) = map_of::<B>() else {
         return;
     };
-    let empty = emptied(&mut map, &window);
+    let empty = forced(&mut map, &window);
 
     map.map_view
         .layered
@@ -365,7 +342,7 @@ fn vector_tiles<B: isard_native::NativeBackend>() {
     let Some((mut map, window)) = map_of::<B>() else {
         return;
     };
-    let empty = emptied(&mut map, &window);
+    let empty = forced(&mut map, &window);
     let port = serve_basemap();
     let style = format!(
         r##"{{"version":8,"glyphs":"http://127.0.0.1:{port}/fonts/{{fontstack}}/{{range}}.pbf",

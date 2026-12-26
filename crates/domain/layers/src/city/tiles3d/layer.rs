@@ -41,7 +41,7 @@ use isard_graphic_engine::renderer::images::{DecodeImages, MeshImages};
 use isard_graphic_engine::renderer::overlay::{Drape, DrapeStyle};
 use isard_graphic_engine::spatial::HAS_CONTENT;
 use isard_graphic_engine::streaming::budgets::{Resident as _, Unloadable};
-use isard_graphic_engine::streaming::{Policy, SIBLINGS, Streaming};
+use isard_graphic_engine::streaming::{NextUpdate, Policy, SIBLINGS, Streaming};
 use isard_map::camera::volumes::{Focus, StreamedVolumes, Volume};
 use isard_map::map::host::LayerHost;
 use isard_map::map::layer::Layer;
@@ -197,8 +197,8 @@ pub struct Tiles3dLayer {
     flying: bool,
     /// Contents let go, freed at the next frame (the last one may still list them)
     released: Vec<TileContent>,
-    /// When a frame is due though nothing moves (a request waiting for its turn, a retry), ms
-    wake: Option<f64>,
+    /// The next update the streaming needs, and the frame asked for it
+    next_update: NextUpdate,
 }
 
 impl Tiles3dLayer {
@@ -263,7 +263,7 @@ impl Tiles3dLayer {
             seen: None,
             flying: false,
             released: Vec::new(),
-            wake: None,
+            next_update: NextUpdate::default(),
         }
     }
 
@@ -485,7 +485,14 @@ impl Tiles3dLayer {
         let asked = &self.coverage_asked;
 
         streaming.explore(source, |key| source.meets_any(key, asked), COVERAGE_LEVELS);
-        self.wake = streaming.update(source, &view, (changed, loading.moving), now);
+
+        let due = streaming.update(source, &view, (changed, loading.moving), now);
+
+        // A frame when the streaming needs one though nothing moves (a request waiting for its turn, a retry after a
+        // failure)
+        if let Some(at) = self.next_update.set(due, loading.moving) {
+            self.app.host.redraw_at(at);
+        }
         self.focus_selected = true;
         self.coverage_asked
             .retain(|&area| source.coverage(streaming, area).is_none());
@@ -574,15 +581,9 @@ impl Tiles3dLayer {
 
         // Splats drawn in the last frame: a layer of them
         let coarse = loading.moving && self.stats.splats > 0;
-        let wake = self.wake;
 
         self.stream(frame, loading, coarse);
         self.choose_draws();
-        // A frame when the streaming needs one though nothing moves (a request waiting for its turn, a retry after a
-        // failure). While the camera moves, the next frames come anyway
-        if let Some(at) = self.wake.filter(|_| !loading.moving && self.wake != wake) {
-            self.app.host.redraw_at(at);
-        }
 
         // The tiles that came fade in, those that went stay a while fading out (kept loaded meanwhile)
         let streaming = &self.streaming;
@@ -621,7 +622,9 @@ impl Tiles3dLayer {
             self.app.host.redraw();
         }
 
-        in_flight > prefetching || !self.queue.is_empty() || (loading.moving && self.waiting())
+        in_flight > prefetching
+            || !self.queue.is_empty()
+            || (loading.moving && (self.next_update.is_needed() || self.waiting()))
     }
 
     /// Whether tiles the view wants wait for their request as the camera moves (wanted for too short a while,

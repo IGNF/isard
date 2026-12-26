@@ -321,6 +321,12 @@ impl RasterTiles {
         self.stream.throttled(node, now);
     }
 
+    /// Whether the answers come since the last update call for another one (`Streaming::needs_update`)
+    #[must_use]
+    pub fn needs_update(&self) -> bool {
+        self.stream.needs_update()
+    }
+
     /// Draws at once the tiles copied in since the last update (`Streaming::show_loaded`)
     pub fn show_loaded(&mut self) {
         self.stream.show_loaded();
