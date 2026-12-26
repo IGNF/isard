@@ -6,6 +6,7 @@
 use super::{Engine, as_raster, as_raster_mut, scene};
 use crate::layer::{Encode, Frame, OwnLayer, own, own_mut};
 use crate::render::layers::raster::{RasterLayer, ReliefLayer};
+use isard_analysis::visibility::viewshed::Reach;
 use isard_graphic_engine::renderer::draw::Pass;
 use isard_graphic_engine::renderer::effects::EffectFrame;
 use isard_graphic_engine::renderer::encode::{HostParts, takes_ordinal};
@@ -13,7 +14,6 @@ use isard_graphic_engine::renderer::frame::{LayerFrame, takes_part_in};
 use isard_graphic_engine::renderer::graph::{Counted, Drawn, Id, Listed};
 use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_graphic_engine::streaming::budgets::Memory;
-use isard_analysis::visibility::viewshed::Reach;
 use isard_layers::layered_map::frame_scene::page_nodes;
 use isard_layers::layered_map::view::{HostFrame, OwnLayers, OwnUpdate, Updated};
 use isard_layers::lidar::layer::{PointCloudLayer as Cloud, upload_next_node};
@@ -216,9 +216,9 @@ impl Engine {
         self.prepare_targets((w, h), (wants_depth, wants_ground));
         // The camera's depth copied when due; the camera may stop before the next copy: a frame asked for then
         let canvas = self.wgpu.device.size();
-        let later = self
-            .map_view
-            .prepare_depth_copy(&*self.shared.memory, canvas, (view, self.pixel_ratio), (now, moving));
+        let later =
+            self.map_view
+                .prepare_depth_copy(&*self.shared.memory, canvas, (view, self.pixel_ratio), (now, moving));
 
         if let Some(ms) = later {
             let redraw = self.redraw.clone();
@@ -377,7 +377,10 @@ impl Engine {
         let maskings = self.map_view.map.maskings();
         let mut nodes = page_nodes(&maskings, view);
 
-        nodes.extend(isard_graphic_engine::renderer::frame::walk(&scene, &self.map_view.targets));
+        nodes.extend(isard_graphic_engine::renderer::frame::walk(
+            &scene,
+            &self.map_view.targets,
+        ));
 
         // A pipeline wgpu does not make is the engine's own fault: its errors on the device are reported by wgpu
         if let Err(error) = self.draw_nodes((&nodes, &effects), (view, &parts.worlds, &scene.clip), into) {
@@ -591,7 +594,6 @@ impl Engine {
             .ground()
             .map(|images| scene::SceneDepth::of(&self.shared.memory, images));
     }
-
 }
 
 /// What wgpu gives a layer the engine draws itself to prepare a frame (`OwnLayer::prepare`), beside what the map's

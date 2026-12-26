@@ -614,7 +614,13 @@ impl Engine {
     #[wasm_bindgen(unchecked_return_type = "RasterLayerStats[]")]
     pub fn stats(&self) -> js_sys::Array {
         // The relief comes last, with id 0
-        let terrain = self.map_view.map.map.terrain.as_ref().map(|(source, _)| (0, source.stats()));
+        let terrain = self
+            .map_view
+            .map
+            .map
+            .terrain
+            .as_ref()
+            .map(|(source, _)| (0, source.stats()));
 
         self.map_view
             .map

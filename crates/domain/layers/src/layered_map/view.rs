@@ -16,7 +16,7 @@ use crate::lidar::layer::{PointCloudLayer, upload_next_node};
 use crate::relief::layer::ReliefLayer;
 use crate::vector_tiles::loading::labels::{LabelImages, LabelsAt};
 use crate::xyz::host::RasterHost;
-use crate::xyz::layer::{RasterLayer, UNCLIPPED, as_raster, as_raster_mut};
+use crate::xyz::layer::{UNCLIPPED, as_raster, as_raster_mut};
 use isard_analysis::visibility::probe::{Look, Probe, SIDE, Solid};
 use isard_analysis::visibility::viewshed::{Reach, relief_tiles};
 use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due};
@@ -60,8 +60,9 @@ pub struct MapView<B: Backend, H: RasterHost> {
     pub probe: Option<Probe>,
     /// What the probes are drawn into, made with the first: the solid scene's depth packed in a color, and its depth
     pub probe_target: Option<(Image, Image)>,
-    /// The sun's shadows and the night, None without a sun; and the sun's view of the frame being drawn
+    /// The sun's shadows and the night, None without a sun
     pub shadows: Option<Shadows>,
+    /// The sun's view of the frame being drawn, None without a sun
     pub sun_view: Option<View>,
     /// Layers shown on one side of a vertical line only, None for a map shown whole
     pub swipe: Option<Swipe>,
@@ -70,9 +71,13 @@ pub struct MapView<B: Backend, H: RasterHost> {
 /// A swipe: `layers` shown left of `x` (CSS pixels from the left of the canvas), or right of it when `right`, and
 /// `others` on the other side only
 pub struct Swipe {
+    /// The line, in CSS pixels from the left of the canvas
     pub x: f64,
+    /// `layers` are shown right of the line
     pub right: bool,
+    /// The layers shown on the swipe's side
     pub layers: Vec<u32>,
+    /// The layers shown on the other side
     pub others: Vec<u32>,
 }
 
@@ -96,12 +101,15 @@ impl Swipe {
 
 /// What a host gives the frame it asks its map to update, besides the map's own
 pub struct HostFrame<'a> {
-    /// The frame's view, its time (ms, the host's clock) and whether the camera moved during the last frames
+    /// The frame's view
     pub view: &'a View,
+    /// The frame's time (ms, the host's clock)
     pub now: f64,
+    /// The camera moved during the last frames
     pub moving: bool,
-    /// Device pixels per CSS pixel, and the canvas (device pixels)
+    /// Device pixels per CSS pixel
     pub pixel_ratio: f64,
+    /// The canvas's size, in device pixels
     pub canvas: (u32, u32),
     /// An effect of the host reads the features' ids this frame
     pub effect_ids: bool,
@@ -116,9 +124,13 @@ pub struct HostFrame<'a> {
 /// A layer the host draws itself, as the map's update hands it over to prepare: the map as it stands (its layers set
 /// aside), the frame the other layers update in, the map's budgets, the atmosphere's fog over the ground
 pub struct OwnUpdate<'a, H: RasterHost> {
+    /// The map as it stands, its layers set aside
     pub map: &'a Map<dyn Layer, ReliefLayer<H>>,
+    /// The frame the other layers update in
     pub frame: &'a crate::Frame<'a>,
+    /// The map's budgets of this frame
     pub loading: &'a FrameLoading<'a>,
+    /// The atmosphere's fog over the ground (its color, its range), None without an atmosphere
     pub fog: Option<([f32; 3], [f32; 2])>,
 }
 
@@ -195,9 +207,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
             .as_mut()
             .is_some_and(|probe| probe.poll(gpu, now) || probe.pending());
 
-        self.map
-            .vector_tiles
-            .take_results(&mut self.map.map.layers, now, host);
+        self.map.vector_tiles.take_results(&mut self.map.map.layers, now, host);
         crate::lidar::layer::receive_all(&mut self.map.map.layers);
 
         probed
@@ -240,7 +250,10 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         // The style layers' zoom ranges are judged by the map's zoom, not by their tiles'
         let zoom = map.map.nav.camera.zoom;
 
-        if let Err(error) = map.vector_tiles.show_labels(gpu, &mut map.map.layers, LabelsAt { zoom, now }) {
+        if let Err(error) = map
+            .vector_tiles
+            .show_labels(gpu, &mut map.map.layers, LabelsAt { zoom, now })
+        {
             isard_system::platform::warn(&format!("isard: the vector tiles' labels not shown: {error}"));
         }
 
@@ -277,11 +290,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
     /// loaded off the view too: its mesh's tiles and the elevation tiles they take their heights from; none on flat
     /// ground
     #[must_use]
-    pub fn observed_relief(
-        &self,
-        view: &View,
-        projectors: impl Iterator<Item = Reach>,
-    ) -> (Vec<TileId>, Vec<TileId>) {
+    pub fn observed_relief(&self, view: &View, projectors: impl Iterator<Item = Reach>) -> (Vec<TileId>, Vec<TileId>) {
         let Some((terrain, _)) = &self.map.map.terrain else {
             return (Vec::new(), Vec::new());
         };
@@ -575,9 +584,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
 
         let block = Block::around(cursor, radius * pixel_ratio, size);
         let relief = map.terrain.is_some().then(|| map.ground.relief_list(false));
-        let ground = relief
-            .as_ref()
-            .map(|list| (list, &map.ground as &dyn Resources).into());
+        let ground = relief.as_ref().map(|list| (list, &map.ground as &dyn Resources).into());
         // A layer its host draws itself has no list: a placeholder numbered by its place among the layers
         let own: Vec<Placeholder> = pickable
             .iter()

@@ -972,9 +972,7 @@ impl Drawing {
             redraw: &self.redraw,
         };
         // No layer is the application's own: each updates itself
-        let updated = self
-            .map_view
-            .update(self.metal.memory(), &frame, observed, &mut ());
+        let updated = self.map_view.update(self.metal.memory(), &frame, observed, &mut ());
 
         (
             updated.steps,
@@ -1092,9 +1090,7 @@ impl Drawing {
                 let drawable = layer.nextDrawable().ok_or("no drawable from the window's layer")?;
                 let into = MetalOutput::Drawable(&drawable.texture(), ProtocolObject::from_ref(&*drawable));
 
-                renderer
-                    .draw(&self.metal, (&nodes, &[]), CLEAR, into)
-                    .map(|_| ())
+                renderer.draw(&self.metal, (&nodes, &[]), CLEAR, into).map(|_| ())
             }
             Output::ReadBack(pixels) => renderer
                 .draw(&self.metal, (&nodes, &[]), CLEAR, MetalOutput::Target)
@@ -1367,7 +1363,6 @@ impl Drawing {
         }
     }
 }
-
 
 /// The Géoplateforme's basemap (orthophotos or PLAN IGN) from its WMTS, its blank tiles (known to the engine) counted
 /// as none

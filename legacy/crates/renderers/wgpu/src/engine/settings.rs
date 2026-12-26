@@ -1,9 +1,9 @@
 //! How the engine draws and loads: the background, the projection, the body and its sky, the headers of the requests.
 
-use isard_layers::layered_map::view::Swipe;
 use super::Engine;
 use crate::layer::Loading;
 use isard_layers::backdrop::{self, Atmosphere};
+use isard_layers::layered_map::view::Swipe;
 #[cfg(target_arch = "wasm32")]
 use isard_system::web::rules;
 use wasm_bindgen::prelude::*;
