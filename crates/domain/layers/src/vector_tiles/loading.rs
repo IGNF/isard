@@ -58,6 +58,17 @@ struct VectorTileStream {
     work: Work<Tile>,
 }
 
+/// When the tiles are brought to the view
+#[derive(Clone, Copy, Debug)]
+pub struct StreamAt {
+    /// The frame's number
+    pub frame: u64,
+    /// The camera moved during the last frames
+    pub moving: bool,
+    /// The host's clock (ms)
+    pub now: f64,
+}
+
 impl VectorTileStream {
     /// The streaming of `source`'s tiles, `reach` center distances deep
     fn new(source: VectorTileSource, reach: f64) -> Self {
@@ -77,14 +88,8 @@ impl VectorTileStream {
         self.work.released.extend(work.released);
     }
 
-    /// Brings its tiles to `view` at `now` (ms) in `frame`, while the camera `moving` or not, its layer drawing
-    /// the tiles chosen; the time of the next update needed though nothing changes
-    fn update(
-        &mut self,
-        layer: &mut VectorLayer,
-        (view, tops): (&View, &ReliefTops),
-        (frame, moving, now): (u64, bool, f64),
-    ) -> Option<f64> {
+    /// Brings its tiles to `view`, its layer drawing the tiles chosen; the time of the next update needed though nothing changes
+    fn update(&mut self, layer: &mut VectorLayer, (view, tops): (&View, &ReliefTops), at: StreamAt) -> Option<f64> {
         let key = (view.view_proj, view.center, view.world_size);
         let changed = self
             .seen
@@ -101,10 +106,12 @@ impl VectorTileStream {
             refine_pixels: REFINE_PIXELS,
             first_level: 0,
         };
-        let wake = layer.streaming.update(&self.source, &measure, (changed, moving), now);
+        let wake = layer
+            .streaming
+            .update(&self.source, &measure, (changed, at.moving), at.now);
 
         self.keep(layer.streaming.take_work());
-        layer.show_drawn(frame);
+        layer.show_drawn(at.frame);
 
         wake
     }
@@ -376,14 +383,13 @@ impl VectorTileLoading {
         }
     }
 
-    /// Brings every vector tile layer's tiles to `view` (the frame's) under the relief's `tops`, in frame `frame` at
-    /// `now` (ms), the camera `moving` or not; the time of the next frame needed though nothing changes (a request
+    /// Brings every vector tile layer's tiles to `view` (the frame's) under the relief's `tops`; the time of the next frame needed though nothing changes (a request
     /// waiting for its turn, a retry), None if none
     pub fn stream<T: Layer>(
         &mut self,
         layers: &mut Layers<T>,
         (view, tops): (&View, &ReliefTops),
-        (frame, moving, now): (u64, bool, f64),
+        at: StreamAt,
     ) -> Option<f64> {
         let mut wake: Option<f64> = None;
 
@@ -393,7 +399,7 @@ impl VectorTileLoading {
                 return false;
             };
 
-            if let Some(due) = stream.update(layer, (view, tops), (frame, moving, now)) {
+            if let Some(due) = stream.update(layer, (view, tops), at) {
                 wake = Some(wake.map_or(due, |w| w.min(due)));
             }
 

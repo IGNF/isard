@@ -53,8 +53,8 @@ use isard_layers::lidar::layer::PointCloudLayer;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::sprites::Sprites;
 use isard_layers::relief::layer::ReliefLayer;
-use isard_layers::vector_tiles::loading::VectorTileLoading;
-use isard_layers::vector_tiles::loading::labels::LabelImages;
+use isard_layers::vector_tiles::loading::labels::{LabelImages, LabelsAt};
+use isard_layers::vector_tiles::loading::{StreamAt, VectorTileLoading};
 use isard_layers::xyz::layer::{RasterLayer, RasterOptions, as_raster_mut};
 use isard_layers::xyz::native::{Images, Native, set_images, set_network};
 use isard_map::camera::Pose;
@@ -652,7 +652,11 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
         map.vector_tiles.stream(
             &mut map.map.layers,
             (&view, &map.map.nav.relief_tops),
-            (map.map.frame, moving, self.now),
+            StreamAt {
+                frame: map.map.frame,
+                moving,
+                now: self.now,
+            },
         )
     }
 
@@ -693,7 +697,10 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
         let shown = self.map.vector_tiles.show_labels(
             self.metal.memory(),
             &mut self.map.map.layers,
-            (zoom, isard_system::platform::now()),
+            LabelsAt {
+                zoom,
+                now: isard_system::platform::now(),
+            },
         );
 
         if let Err(error) = shown {
@@ -1461,7 +1468,7 @@ impl Drawing {
         radius: f64,
     ) -> Result<Option<Drawn>, String> {
         let map = &self.map;
-        let Some(slots) = map.map.pick_slots(None, false) else {
+        let Some(pickable) = map.map.pick_layers(None, false) else {
             return Ok(None);
         };
         let size = (self.size.0 as i32, self.size.1 as i32);
@@ -1478,11 +1485,11 @@ impl Drawing {
             Step::Rasters(draw) if map.map.terrain.is_some() => Some(map.map.ground.list(*draw, &ground_view(view))),
             _ => None,
         });
-        // `pick_slots` names layers only
+        // `pick_layers` names layers only
         let mut picked = Scene::of(view);
 
-        for &(_, slot) in &slots {
-            if let Some((_, layer)) = map.map.layers.get(slot) {
+        for &(_, index) in &pickable {
+            if let Some((_, layer)) = map.map.layers.get(index) {
                 write_frame_list(&**layer, &mut picked, Layering::PLAIN);
             }
         }
@@ -1500,7 +1507,7 @@ impl Drawing {
         )?;
 
         Ok(Some(Drawn {
-            layers: map.map.pick_numbering(&slots),
+            layers: map.map.pick_numbering(&pickable),
             block,
             read,
         }))

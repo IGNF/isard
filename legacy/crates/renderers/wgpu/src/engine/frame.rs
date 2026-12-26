@@ -15,7 +15,8 @@ use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_graphic_engine::streaming::budgets::Memory;
 use isard_layers::layered_map::frame_scene::{Listing, page_nodes};
 use isard_layers::lidar::layer::{PointCloudLayer as Cloud, upload_next_node};
-use isard_layers::vector_tiles::loading::labels::LabelImages;
+use isard_layers::vector_tiles::loading::StreamAt;
+use isard_layers::vector_tiles::loading::labels::{LabelImages, LabelsAt};
 use isard_layers::xyz::host::DecodedImage;
 use isard_layers::xyz::layer::UNCLIPPED;
 use isard_map::map::layer::Layer;
@@ -115,7 +116,10 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
         let shown = self.map.vector_tiles.show_labels(
             &*shared.memory,
             &mut self.map.map.layers,
-            (zoom, isard_system::platform::now()),
+            LabelsAt {
+                zoom,
+                now: isard_system::platform::now(),
+            },
         );
 
         if let Err(error) = shown {
@@ -165,7 +169,11 @@ impl Engine {
         map.vector_tiles.stream(
             &mut map.map.layers,
             (view, &map.map.nav.relief_tops),
-            (map.map.frame, moving, now),
+            StreamAt {
+                frame: map.map.frame,
+                moving,
+                now,
+            },
         )
     }
 
