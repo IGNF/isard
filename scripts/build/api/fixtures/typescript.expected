@@ -525,7 +525,7 @@ export interface GeoMapEvents {
 
 ── packages/typescript/src/cartography/vectortiles/styles.api.ts
 // Made by `bun run api` from crates/domain/layers/data/vector-styles.json: not to edit
-import type { Style } from '../../style/vectorstyle.ts';
+import type { Style } from '../../style/style.ts';
 
 /** Credits of some styles */
 export const SOME_ATTRIBUTION = "<a href=\"https://example.org\">Example</a>";
@@ -700,7 +700,7 @@ import type { Tiles3dLayer, Tiles3dOptions } from '../city/tiles3d.api.ts';
 import type { GeoMap } from '../map.ts';
 import type { VectorTiles } from './vectortiles.ts';
 import { sendDrape } from '../layers/layers.ts';
-import type { Json, StyleLayer } from '../style/vectorstyle.ts';
+import type { Json, StyleLayer } from '../style/style.ts';
 import type { RoofMode } from '../types.api.ts';
 import type { Drape, Placement } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';

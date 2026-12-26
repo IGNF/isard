@@ -9,7 +9,9 @@
 
 import type { Tiles3dLayer } from '../../city/tiles3d.api.ts';
 import { loadedEngine } from '../../engine-loader.ts';
-import { type StyleLayer, styleRasters, vectorKind } from '../../style/vectorstyle.ts';
+import { isDrawnAsVectors } from '../../map/module.api.ts';
+import type { StyleLayer } from '../../style/style.ts';
+import { warnOfUnsupported } from '../../style/unsupported.ts';
 import type { Drape } from '../../types.ts';
 import { latitude, longitude } from '../../util/geo.ts';
 import type { Engine, TaskHost } from '../../wasm/isard_webgpu.js';
@@ -99,7 +101,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
       tiles,
       maxzoom,
       // The style's layers kept, then the application's own of the same source
-      layers: [...style.layers.filter(layers), ...extraLayers].filter((l) => vectorKind(l) !== undefined),
+      layers: [...style.layers.filter(layers), ...extraLayers].filter((l) => isDrawnAsVectors(l.type)),
     }));
     // Reported by the style's `ready`
     this.base.catch(() => undefined);
@@ -132,23 +134,37 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
     return this.loaded;
   }
 
-  /** The style's `raster` layers among `layers` (a hillshade, an ortho mixed with its vectors: `styleRasters`) as
+  /** The style's `raster` layers among `layers` (a hillshade, an ortho mixed with its vectors: `StyleRasters`) as
    * raster layers of the map under the vector layer, its companions (moved, hidden and removed with it), each at its
    * `raster-opacity` at the camera's zoom; the backgrounds before them drawn under them by the vector layer */
   private addRasters(layers: StyleLayer[], sources: LoadedStyle['rasters']): void {
     const { context, vector } = this;
-    const { rasters, under } = styleRasters(layers, sources);
 
-    if (rasters.length === 0 || context.destroyed() || !context.map.hasLayer(vector)) return;
+    if (!layers.some((l) => l.type === 'raster') || context.destroyed() || !context.map.hasLayer(vector)) return;
+
+    // The other layers by their type alone
+    const given = layers.map((l) => (l.type === 'raster' ? l : { type: l.type }));
+    // Read by the engine, which loaded the style: no module more is compiled
+    const { StyleRasters } = loadedEngine();
+    const styled = new StyleRasters(JSON.stringify(given), Object.keys(sources));
+    const rasters = styled.sources().flatMap((name) => sources[name] ?? []);
+
+    warnOfUnsupported(styled.unsupported());
+
+    if (rasters.length === 0) {
+      styled.free();
+
+      return;
+    }
 
     /** The map's layer of each raster layer of the style, once the zoom has shown it: one its zoom range hides (a
      * hillshade under a city) loads no tile, as MapLibre's */
     const shown: (RasterLayer | undefined)[] = rasters.map(() => undefined);
     const show = () => {
-      const { zoom } = context.map.getCamera();
+      const opacities = styled.opacities(context.map.getCamera().zoom);
 
-      rasters.forEach(({ source, opacityAt }, i) => {
-        const opacity = opacityAt(zoom);
+      rasters.forEach((source, i) => {
+        const opacity = opacities[i] ?? 0;
         const layer = shown[i];
 
         if (layer) {
@@ -173,8 +189,11 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
 
     const follow = context.map.on('move', show);
 
-    vector.setUnder(under);
-    context.stopWith(vector, follow);
+    vector.setUnder(styled.under());
+    context.stopWith(vector, () => {
+      follow();
+      styled.free();
+    });
   }
 
   restyled(): void {

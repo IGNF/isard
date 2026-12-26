@@ -141,6 +141,31 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - A uniform whose type cannot be told from its numbers is refused with the layer it was given to: "a ground layer's
   uniform of 5 numbers needs its type", "a shader layer's uniform…" (a shader layer's said "a ground uniform").
+- MapLibre expressions in the styles the page evaluates itself (labels, volumes, roofs, military symbols) are evaluated
+  in Rust (`isard_layers::feature_layers::values`), by the evaluator of the feature layers and of the vector tiles: they
+  gain its operators (`slice`, `index-of`, `let`, the trigonometry…). An operator of MapLibre isard does not know, at
+  the top of an expression too (`["distance", …]`), is warned about once and gives no value; a list headed by any other
+  text is still a list. A label whose expression gives a number shows it, one whose expression gives nothing shows no
+  text (both threw). A property that is an object, a BigInt or a number that is not finite has no value; a label's runs
+  (`[{ text, scale }]`) come from a property alone (`["get", "runs"]`) or a `literal`, no longer from inside another
+  expression. The properties read cross to Rust a column each: as fast as the TypeScript evaluator or up to twice
+  faster from a hundred features on, 0.1 to 1.6 µs more a call for a single feature.
+  What these styles give changes where the TypeScript evaluator was not MapLibre's:
+  - `<`, `<=`, `>` and `>=` between two types give no value, so a filter leaves the feature out:
+    `[">", ["get", "pop"], 1000]` no longer keeps `pop: "5000"`. Write `[">", ["to-number", ["get", "pop"]], 1000]`.
+  - `to-number` reads an empty text, null and a missing property as 0; it went on to its next argument. For a fallback
+    there, write `["match", ["to-string", ["get", "pop"]], "", 7, ["to-number", ["get", "pop"]]]`. A text that is no
+    number, without a fallback, gives no value; it gave 0.
+  - A missing property equals null: `["==", ["get", "pop"], null]` keeps the features without `pop`, as those where it
+    is null. Add `["has", "pop"]` to keep the latter only.
+  - `number`, `string` and `boolean` give no value when none of their arguments is of their type; they gave the last
+    one.
+  - `interpolate-hcl` and `interpolate-lab` interpolate in their color space, no longer in RGB, and `cubic-bezier`
+    follows its curve, no longer a straight line. Write `interpolate` and `["linear"]` for the values of before.
+  - Arithmetic counts a missing property as 0; it gave not a number. For no volume where its floor or ceiling is
+    missing, as before, write `["case", ["has", "top"], ["*", ["get", "top"], 0.3048], null]`.
+  - A volume whose floor or ceiling an expression reads from a property that is null is not made, as from one that is
+    missing; the null was 0. Write `["coalesce", ["get", "floor"], 0]` for one on the ground.
 
 - Natively, a camera flight's destination is loaded in advance as on the web: the raster layers and the relief keep
   its tiles, the 3D Tiles layers load its tiles while the camera flies there. The native app gave its layers no

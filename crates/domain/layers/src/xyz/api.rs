@@ -210,7 +210,7 @@ pub struct GeoPackageOptions {
 }
 
 /// What `map.addPmtiles` and `map.addMbtiles` take
-#[api(interface, types = "types.ts: Placement; style/vectorstyle.ts: Style")]
+#[api(interface, types = "types.ts: Placement; style/style.ts: Style")]
 pub struct ArchiveOptions {
     #[api(flatten)]
     pub placement: Placement,

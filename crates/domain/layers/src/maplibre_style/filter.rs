@@ -79,7 +79,13 @@ impl Filter {
     /// Whether it reads the zoom (it then holds at some zooms only)
     #[must_use]
     pub fn reads_zoom(&self) -> bool {
-        self.0.reads_zoom()
+        self.0.any(&Expression::reads_zoom)
+    }
+
+    /// Whether it reads a property whose name it computes: any of them, then
+    #[must_use]
+    pub fn computes_names(&self) -> bool {
+        self.0.any(&Expression::computes_names)
     }
 }
 
@@ -164,11 +170,12 @@ impl Part {
         }
     }
 
-    fn reads_zoom(&self) -> bool {
+    /// Whether one of its expressions is one `test` takes
+    fn any(&self, test: &dyn Fn(&Expression) -> bool) -> bool {
         match self {
             Part::Constant(_) | Part::Legacy(..) => false,
-            Part::All(parts) | Part::Any(parts) | Part::None(parts) => parts.iter().any(Part::reads_zoom),
-            Part::Expression(e) => e.reads_zoom(),
+            Part::All(parts) | Part::Any(parts) | Part::None(parts) => parts.iter().any(|p| p.any(test)),
+            Part::Expression(e) => test(e),
         }
     }
 }

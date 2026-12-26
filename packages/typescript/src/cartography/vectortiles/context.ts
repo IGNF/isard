@@ -6,7 +6,7 @@
 import type { TaskAsked, TaskResult } from '../../decoding/tasks.ts';
 import type { Layer } from '../../layers/layers.ts';
 import type { GeoMap } from '../../map.ts';
-import type { Style, StyleLayer } from '../../style/vectorstyle.ts';
+import type { Style, StyleLayer } from '../../style/style.ts';
 import type { LoadedSprite } from '../icons.ts';
 import type { TileRequests } from './requests.ts';
 import type { LoadedStyle } from './style.ts';

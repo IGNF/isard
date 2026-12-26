@@ -4,8 +4,9 @@
  * `sendSettings`, the others (the body, the relief, the files' reader) by `applySettings`.
  */
 
-import { absoluteUrl, type CogRead, type CogTile, cogGrid, isCog, tileBytes } from './cartography/archives.ts';
+import { absoluteUrl, type CogRead, type CogTile, isCog, tileBytes } from './cartography/archives.ts';
 import { seaOf } from './cartography/basemaps.ts';
+import { cogGrid } from './cartography/cog-grid.ts';
 import { isNitfTile } from './cartography/nitf.ts';
 import type { Priority } from './decoding/tasks.ts';
 import type { TerrainModel, TerrainOptions, TerrainSource } from './types.api.ts';

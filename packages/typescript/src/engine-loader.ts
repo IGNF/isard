@@ -12,11 +12,14 @@ import type {
   Camera,
   circleRing,
   Engine,
+  FeatureExpressions,
   isStreet,
   isWoodland,
   lampHead,
   lampLight,
   loadVectorStyle,
+  rampColors,
+  StyleRasters,
   tileKeyBounds,
   treeInstances,
   treeSpacing,
@@ -33,6 +36,9 @@ export interface Bindings {
   Engine: EngineClass;
   /** The module's calls that need no engine (a map's device may be lost meanwhile) */
   loadVectorStyle: typeof loadVectorStyle;
+  StyleRasters: typeof StyleRasters;
+  FeatureExpressions: typeof FeatureExpressions;
+  rampColors: typeof rampColors;
   isStreet: typeof isStreet;
   tileKeyBounds: typeof tileKeyBounds;
   isWoodland: typeof isWoodland;
@@ -215,6 +221,9 @@ export const loadEngine = (url: string | URL): Promise<Bindings> => {
       module,
       Engine: bindings.Engine as unknown as EngineClass,
       loadVectorStyle: bindings.loadVectorStyle,
+      StyleRasters: bindings.StyleRasters,
+      FeatureExpressions: bindings.FeatureExpressions,
+      rampColors: bindings.rampColors,
       isStreet: bindings.isStreet,
       tileKeyBounds: bindings.tileKeyBounds,
       isWoodland: bindings.isWoodland,

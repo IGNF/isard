@@ -9,13 +9,11 @@ import { CompiledByLayer } from '../../decoding/compiled-by-layer.ts';
 import type { Answer, Running } from '../../decoding/task-modules.ts';
 import type { Priority, TaskAsked } from '../../decoding/tasks.ts';
 import { type ReadTile, withModule } from '../../decoding/vector-tiles-module.ts';
+import { warnOfUnsupported } from '../../style/unsupported.ts';
 import { Lru } from '../../util/lru.ts';
 import { downloadTile, runVectorTileTask, VectorTileTaskStyle } from '../../wasm/isard_vector_tiles.js';
 import { tileBytes as archivedTileBytes } from '../archives.ts';
 import { isRegriddedTile, regriddedTile } from '../regrid.ts';
-
-/** Operators of the styles' expressions the module does not know, already reported */
-const unsupported = new Set<string>();
 
 /** The style each vector layer's engine broadcast (its bytes and version), compiled by the module; an operator the
  * module does not know reported once */
@@ -24,13 +22,7 @@ const styles = new CompiledByLayer(
   ({ version, bytes }: { version: number; bytes: Uint8Array }) => {
     const style = new VectorTileTaskStyle(version, bytes);
 
-    style
-      .unsupported()
-      .filter((op) => !unsupported.has(op))
-      .forEach((op) => {
-        unsupported.add(op);
-        console.warn(`isard: the style expression "${op}" is not supported`);
-      });
+    warnOfUnsupported(style.unsupported());
 
     return style;
   },

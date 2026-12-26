@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { type Icon, Icons, type Pixels, spriteFile, spriteSources } from '../../src/cartography/icons.ts';
+import { type Icon, Icons, type Pixels, spriteSources } from '../../src/cartography/icons.ts';
+import { spriteFile } from '../../src/map/module.api.ts';
 import type { Engine } from '../../src/wasm/isard_webgpu.js';
 import { fakeAtlases } from './fake-atlases.ts';
 
@@ -62,9 +63,9 @@ describe('sprites', () => {
   });
 
   test('the files of a sprite: @2x on a high-density screen, before the query', () => {
-    expect(spriteFile('https://s/sprite', 'json', 1)).toBe('https://s/sprite.json');
-    expect(spriteFile('https://s/sprite', 'png', 2)).toBe('https://s/sprite@2x.png');
-    expect(spriteFile('https://s/sprite?key=k', 'json', 1.5)).toBe('https://s/sprite@2x.json?key=k');
+    expect(spriteFile('https://s/sprite', 'json', false)).toBe('https://s/sprite.json');
+    expect(spriteFile('https://s/sprite', 'png', true)).toBe('https://s/sprite@2x.png');
+    expect(spriteFile('https://s/sprite?key=k', 'json', true)).toBe('https://s/sprite@2x.json?key=k');
   });
 });
 
