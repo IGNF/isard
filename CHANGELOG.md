@@ -133,6 +133,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The map keeps a copy of what `setClipVolume` and `setViewshed` were given, as it does for `setSwipe`: an object or
+  a list the caller changes afterwards no longer changes what a new engine is given after a GPU loss.
+  `getClipVolume()` returns that copy, not the caller's object.
+
+- A uniform whose type cannot be told from its numbers is refused with the layer it was given to: "a ground layer's
+  uniform of 5 numbers needs its type", "a shader layer's uniform…" (a shader layer's said "a ground uniform").
+
 - Natively, a camera flight's destination is loaded in advance as on the web: the raster layers and the relief keep
   its tiles, the 3D Tiles layers load its tiles while the camera flies there. The native app gave its layers no
   destination before.
@@ -1655,6 +1662,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   is the camera of the frame.
 
 ### Fixed
+
+- A trap of the vector tiles module after a tile's download (while the tile is cut) is recovered from in its worker:
+  its instance is made again and only the tasks it was running fail, asked again by the engine. Such a trap is an
+  exception nobody catches in the worker (`error`, not `unhandledrejection`, the one event the worker listened to), so
+  it reached the page as a failure of the worker, whose tiles in flight all failed.
 
 - The camera a map starts with is no longer a move: the first frame counted as one, so the vector tiles' requests
   waited the camera still (`MOVING_MS`, 100 ms) at the map's start, and for ever under a clock that does not go on (the visual
