@@ -153,3 +153,41 @@ fn arithmetic_on_a_property_a_feature_does_not_have_gives_the_style_s_default() 
     assert_eq!(feature(1)[SIZE2 + 4..SIZE2 + 8], [2.0; 4], "the style's own fallback");
     assert_eq!(mask, [255, 0], "a filter in error drops the feature");
 }
+
+#[test]
+fn a_property_a_feature_does_not_have_gives_the_style_s_default() {
+    let first = |kind: &str, style: &str| {
+        let mut features = StyledFeatures::new(1);
+
+        features.set_properties("[{}]").expect("properties");
+        features
+            .set_style(FeatureStyle::parse(kind, style).expect("a style"), 0.0)
+            .0
+    };
+    let circle = first(
+        "circles",
+        r#"{"radius": ["get", "size"], "strokeColor": ["get", "stroke"]}"#,
+    );
+    let line = first(
+        "lines",
+        r#"{"width": ["interpolate", ["linear"], ["get", "lanes"], 0, 3, 4, 9]}"#,
+    );
+
+    assert_eq!(circle[SIZE + 4..SIZE + 8], [5.0; 4]);
+    assert_eq!(circle[SECOND_COLOR..SECOND_COLOR + 4], [1.0; 4]);
+    assert_eq!(line[SIZE + 4..SIZE + 8], [1.0; 4]);
+
+    // An outline without a color of its own: its volume's
+    for outline in [r#"["get", "edge"]"#, r#"["rgb", ["get", "edge"], 0, 0]"#, "null"] {
+        let volume = first(
+            "volumes",
+            &format!(r##"{{"color": "#0f0", "outlineColor": {outline}}}"##),
+        );
+
+        assert_eq!(
+            volume[SECOND_COLOR..SECOND_COLOR + 4],
+            [0.0, 1.0, 0.0, 1.0],
+            "{outline}"
+        );
+    }
+}

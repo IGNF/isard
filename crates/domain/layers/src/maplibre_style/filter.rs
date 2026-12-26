@@ -70,8 +70,8 @@ impl Filter {
         Self(Part::compile(json, compiler))
     }
 
-    /// Whether it holds for a feature at a zoom: not where one of its expressions is in error
-    /// (`Expression::try_evaluate`), unless a part before it settles the filter
+    /// Whether it holds for a feature at a zoom: not where one of its expressions has no
+    /// value (`Expression::evaluate`), unless a part before it settles the filter
     #[must_use]
     pub fn holds<'a>(&'a self, ctx: &Context<'a>) -> bool {
         self.0.holds(ctx).unwrap_or(false)
@@ -140,7 +140,7 @@ impl Part {
         Part::Legacy(test, key, f[2..].iter().map(Constant::of).collect())
     }
 
-    /// Whether it holds, None on an evaluation error
+    /// Whether it holds, None where an expression has no value; a legacy part always tells
     fn holds<'a>(&'a self, ctx: &Context<'a>) -> Option<bool> {
         Some(match self {
             Part::Constant(b) => *b,
@@ -168,12 +168,15 @@ impl Part {
                     (LegacyTest::Equal | LegacyTest::Compare(_) | LegacyTest::In, None) => false,
                 }
             }
-            Part::Expression(e) => e.try_evaluate(ctx)?.truthy(),
+            Part::Expression(e) => match e.evaluate(ctx) {
+                Value::Null => return None,
+                value => value.truthy(),
+            },
         })
     }
 
-    /// Whether one of `parts` holds (`wanted` true) or does not (false), the parts after it not evaluated; None on an
-    /// evaluation error met before
+    /// Whether one of `parts` holds (`wanted` true) or does not (false), the parts after it not evaluated; None where
+    /// one met before does not tell
     fn one_is<'a>(parts: &'a [Part], wanted: bool, ctx: &Context<'a>) -> Option<bool> {
         for part in parts {
             if part.holds(ctx)? == wanted {

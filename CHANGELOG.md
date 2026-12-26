@@ -1776,12 +1776,23 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
-- Style expressions, of the feature layers and of the vector tiles: arithmetic (`+`, `-`, `*`, `/`, `%`, `^`, `min`,
-  `max`, `abs`, `round`, `sqrt`, `ln`, `sin`…) on a property a feature does not have is an evaluation error, as in
-  MapLibre: the feature takes the default value of the property styled, whatever is around the arithmetic, and a filter
-  leaves it out. It counted as 0: `"line-width": ["+", ["get", "lanes"], 1]` drew a road without `lanes` 1 pixel wide,
-  `"fill-opacity": ["/", ["get", "height"], 24]` hid a building without `height`, now opaque.
-  `["coalesce", ["get", "lanes"], 0]` within the arithmetic gives the former value.
+- Style expressions, of the feature layers and of the vector tiles: a property a feature does not have, given to an
+  operator that needs a number, a text or a truth, is an evaluation error, as in MapLibre: arithmetic, `<` and the other
+  comparisons of order, `!`, `all`, `any`, the tests of `case`, `interpolate` and `step` (legacy functions included),
+  `rgb`, `upcase`, `downcase`, `length`, `slice`… The feature then takes the default value of the property styled,
+  whatever is around the error (a `coalesce` does not catch it, a failed `number` or `to-number` neither), and a filter
+  leaves it out; it counted as 0, false or an empty text. Legacy filters (`["<", "lanes", 2]`) are unchanged. A map
+  changes where its data lacks a property its style reads without a fallback:
+  - `"fill-opacity": ["/", ["get", "height"], 24]` hid a building without `height`, now opaque;
+  - `["interpolate", ["linear"], ["get", "population"], 0, "#fff", …]` gave the first stop's color, now black, a
+    color's default;
+  - `["case", ["<", ["get", "lanes"], 2], 1, 3]` gave 3, now the default; the filter `["!", ["get", "tunnel"]]` kept a
+    road without `tunnel`, now left out (`["!", ["to-boolean", ["get", "tunnel"]]]` keeps it);
+  - in a feature layer, `radius: ["get", "size"]` gave 0, now 5, a line's `width` 1, a circle's `strokeColor` white; a
+    volume's `outlineColor` without a value is the volume's color, no longer black; a volume whose floor or ceiling has
+    no value is not drawn.
+
+  `["coalesce", ["get", "lanes"], 0]` around the property gives the former value.
 - Raster and vector tiles left unasked: when the answers to the last requests allowed at once all came between two
   frames (from a cache), or all failed, the map said it was loaded and the rest was asked at the next gesture only. The
   streaming now says that it is to be updated again (`Streaming::needs_update`) and a frame is asked for.

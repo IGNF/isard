@@ -31,7 +31,7 @@ pub struct Stops {
 }
 
 impl Stops {
-    /// The same value at every zoom; 0 for a value that is not a number (a feature without the property)
+    /// The same value at every zoom; 0 for a value that is not a number
     #[must_use]
     pub fn constant(value: f64) -> Self {
         let value = if value.is_finite() { value as f32 } else { 0.0 };
@@ -126,7 +126,7 @@ pub enum Binding<T> {
     /// The same for every feature: a CSS color, a number, zoom stops
     Constant(T),
     /// A MapLibre expression of the feature's properties (`["get", "color"]`), evaluated once per feature, and the
-    /// style's default, for a feature it is in error for (`Expression::try_evaluate`)
+    /// style's default, for a feature it has no value for (a property it does not have)
     Expression(Expression, T),
     /// What the application's function gave for each feature, in their order
     PerFeature(Vec<T>),
@@ -179,6 +179,17 @@ impl StyleValue for Stops {
     }
 }
 
+/// A value with none as its default: another of the style then stands for it
+impl<T: StyleValue> StyleValue for Option<T> {
+    fn of_json(json: &Json) -> Self {
+        Some(T::of_json(json))
+    }
+
+    fn of_value(value: &Value) -> Self {
+        Some(T::of_value(value))
+    }
+}
+
 /// Whether some JSON is a MapLibre expression: a list whose first item is the operator's name
 fn is_expression(json: &Json) -> bool {
     json.as_array()
@@ -192,7 +203,7 @@ fn per_feature(json: &Json) -> Option<&Vec<Json>> {
 }
 
 impl<T: StyleValue> Binding<T> {
-    /// From the style's JSON; `default` where the style has none, or where its expression is in error
+    /// From the style's JSON; `default` where the style has none, or where its expression has no value
     fn of(json: Option<&Json>, default: T, compiler: &mut Compiler) -> Self {
         match json {
             None | Some(Json::Null) => Self::Constant(default),
@@ -213,9 +224,10 @@ impl<T: StyleValue> Binding<T> {
     fn at(&self, index: usize, context: &Context) -> T {
         match self {
             Self::Constant(value) => *value,
-            Self::Expression(expression, default) => expression
-                .try_evaluate(context)
-                .map_or(*default, |value| T::of_value(&value)),
+            Self::Expression(expression, default) => match expression.evaluate(context) {
+                Value::Null => *default,
+                value => T::of_value(&value),
+            },
             Self::PerFeature(values) => values.get(index).copied().unwrap_or_else(|| T::of_json(&Json::Null)),
         }
     }
@@ -253,7 +265,7 @@ pub enum Look {
         /// A volume's color
         color: Binding<Rgba>,
         /// Its outline's color; its color without one
-        outline_color: Option<Binding<Rgba>>,
+        outline_color: Binding<Option<Rgba>>,
         /// Its outline's width, CSS pixels
         outline_width: Binding<Stops>,
     },
@@ -291,10 +303,7 @@ impl Look {
             },
             "volumes" => Self::Volume {
                 color: Binding::of(style.get("color"), BLACK, compiler),
-                outline_color: style
-                    .get("outlineColor")
-                    .filter(|c| **c != Json::Null)
-                    .map(|c| Binding::of(Some(c), BLACK, compiler)),
+                outline_color: Binding::of(style.get("outlineColor"), None, compiler),
                 outline_width: Binding::of(style.get("outlineWidth"), Stops::constant(0.0), compiler),
             },
             "extrusions" => Self::Extrusion {
@@ -332,11 +341,7 @@ impl Look {
                 color,
                 outline_color,
                 outline_width,
-            } => {
-                color.is_constant()
-                    && outline_color.as_ref().is_none_or(Binding::is_constant)
-                    && outline_width.is_constant()
-            }
+            } => color.is_constant() && outline_color.is_constant() && outline_width.is_constant(),
             Self::Extrusion { color, height, base } => {
                 color.is_constant() && height.is_constant() && base.is_constant()
             }
@@ -368,12 +373,16 @@ impl Look {
                 color,
                 outline_color,
                 outline_width,
-            } => (
-                color.at(index, context),
-                outline_color.as_ref().unwrap_or(color).at(index, context),
-                outline_width.at(index, context),
-                Stops::default(),
-            ),
+            } => {
+                let color = color.at(index, context);
+
+                (
+                    color,
+                    outline_color.at(index, context).unwrap_or(color),
+                    outline_width.at(index, context),
+                    Stops::default(),
+                )
+            }
             Self::Extrusion { color, height, base } => (
                 color.at(index, context),
                 NONE,
@@ -524,7 +533,7 @@ impl FeatureStyle {
                 color,
                 outline_color,
                 outline_width,
-            } => plain(color) && outline_color.as_ref().is_none_or(plain) && plain(outline_width),
+            } => plain(color) && plain(outline_color) && plain(outline_width),
             Look::Extrusion { color, height, base } => plain(color) && plain(height) && plain(base),
         }
     }
