@@ -182,7 +182,10 @@ export const BUDGETS = {
   //       composed pages (slice 15.3: the pages' views, lists and anchors; the prisms, the pixels' colors and
   //       features, the lines' sorting by parts they replace removed), with main's military symbols: 1238.4 KB
   //       measured                                                                                          +46
-  'isard_webgpu_bg.wasm': 1300,
+  // 1337 a style's raster layers, the ramps' colors and the expressions of the features the page lists (slice 27.8),
+  //       here rather than in the features module, which the page's script holds: 1273.2 KB measured, 10 more than
+  //       before them, budget measured + 5 %                                                                    +37
+  'isard_webgpu_bg.wasm': 1337,
   // isard_webgl2_bg.wasm's budget gone with the WebGL2 fallback: on the web, isard is WebGPU only (decided
   // 26/11/2026); the browsers without WebGPU get a clear error, no second engine
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
@@ -411,10 +414,10 @@ export const BUDGETS = {
   //      exports, the page's TypeScript readers gone (slice 17.2): 195.1 KB measured (its WebAssembly 337 KB raw)  +144
   // 220  a WFS followed's tiles kept and gathered (`FollowedTiles`, isard-data's `gather`, slice 17.5): 209.4 KB
   //      measured                                                                                             +15
-  // 310  a style's expressions and filters for the features the page lists (slice 27.8,
-  //      `isard_layers::feature_layers::values`), the page's evaluator gone: 299.2 KB measured, with a style's
-  //      raster layers, in the engine since                                                                   +90
-  isard_features: 310,
+  // 224.4 a WFS's tiles since slice 17.5: 213.7 KB measured, budget measured + 5 %. A style's expressions for the
+  //      features the page lists (slice 27.8) were here first, 299.2 KB: every page downloads this module in its
+  //      script, 0.12 s more before the first image in 4G. They are the engine's, which holds their evaluator
+  isard_features: 224.4,
   /** The map module (bindings/map on crates/domain/map: the layers' drawing order, the map's clock, its series of
    * steps, the sun's position), embedded in base64 in a module of the package and compiled with the first map, with
    * its bindings */
@@ -437,10 +440,11 @@ export const BUDGETS = {
   //      functions and their records; the coordinates' text went to the geodesy texts module instead)        +2.5
   // 49.0 the map's quality there (slice 27.7f, `isard_graphic_engine::streaming::quality`: its levels and 'auto'
   //      kept by `MapModel`): 46.7 KB measured, +0.9 KB, budget measured + 5 %
-  // 84.3 the CSS colors, the ramps, the zoom stops, the sprites' URLs (slice 27.8, bindings/map/src/style.rs), their
-  //      TypeScript gone: 80.3 KB measured, 23 of them the standard library's reading of numbers (a color's digits)
-  //      and its sort (a ramp's stops), kept rather than written again; budget measured + 5 %                 +35.3
-  isard_map: 84.3,
+  // 58.2 the CSS colors, the zoom stops, the sprites' URLs (slice 27.8, bindings/map/src/style.rs), their TypeScript
+  //      gone: 55.4 KB measured. Without the standard library's reading of numbers (a color's digits) and its stable
+  //      sort (a ramp's stops, colored by the engine), 80.3 KB with them, which every page downloads; budget
+  //      measured + 5 %
+  isard_map: 58.2,
   /** The imagery module (bindings/imagery on crates/domain/layers' imagery: a drone video's KLV metadata read and its
    * cameras, the panoramas' walk), embedded in base64 in a module of the package and compiled at its first call, with
    * its bindings */
@@ -522,7 +526,9 @@ export const BUDGETS = {
   //      module's `runPointCloudTask` and request rules in place of its decoders (49.7 KB measured)          +3.1
   // 54.9 the imagery's panoramas, videos and projected images in the engine (slice 24), with main's city: their
   //      exports' glue (52.3 KB measured)                                                                     +2.7
-  bindings: 54.9,
+  // 58.3 a style's expressions for the features the page lists, exported by the engine (`FeatureExpressions`, slice
+  //      27.8), with its raster layers and the ramps' colors: 55.5 KB measured, budget measured + 5 %        +3.4
+  bindings: 58.3,
   /** The other modules' bindings in dist/wasm (wasm-bindgen): the grid module's, and those the workers bundle a copy of
    * (3D Tiles, SOG, Potree, vector tiles, Draco, KTX2) */
   // 56   set when the package's modules were all counted (#510): 53.3 KB measured, 35.9 of it the fallback's

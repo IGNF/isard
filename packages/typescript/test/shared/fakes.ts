@@ -4,8 +4,16 @@
  * loads the engine (`../src/wasm/isard_webgpu.js`).
  */
 import { mock } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import type { LineOfSightResult } from '../../src/types.api.ts';
-import type { Camera, FirstPersonView, PickResult } from '../../src/wasm/isard_webgpu.js';
+import {
+  type Camera,
+  FeatureExpressions,
+  type FirstPersonView,
+  initSync,
+  type PickResult,
+  rampColors,
+} from '../../src/wasm/isard_webgpu.js';
 import { fakeAtlases } from '../cartography/fake-atlases.ts';
 
 type Call = [name: string, args: unknown[]];
@@ -305,7 +313,13 @@ export class FakeStyleRasters {
   free(): void {}
 }
 
+/** What the engine's module computes without a GPU, the real one: the expressions of a style, the colors of a ramp */
+const computed = { FeatureExpressions, rampColors };
+
+initSync({ module: readFileSync(new URL('../../src/wasm/isard_webgpu_bg.wasm', import.meta.url)) });
+
 const bindings = (Engine: typeof FakeEngine) => () => ({
+  ...computed,
   default: (input?: unknown) => wasm.init(input),
   Engine,
   StyleRasters: FakeStyleRasters,

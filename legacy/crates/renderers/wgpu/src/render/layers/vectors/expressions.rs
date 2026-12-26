@@ -1,6 +1,7 @@
 //! What the page asks of a style (`isard_layers`): the MapLibre expressions of the layers whose features it lists
 //! itself (labels, volumes, roofs, military symbols) evaluated for a list of features, their properties a column each.
-//! Read by the SDK's `style/values.ts`.
+//! Read by the SDK's `style/values.ts`. Exported by the engine, which holds the evaluator for the vector tiles' styles:
+//! in a module of the page's script it would be downloaded a second time, before the first image.
 
 use isard_layers::feature_layers::values::{self, Column, Values};
 use isard_layers::maplibre_style::expression::{NumberFormat, plain_number};

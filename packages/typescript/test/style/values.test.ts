@@ -3,6 +3,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import type { Filter } from '../../src/data/features.ts';
 import { styleValues } from '../../src/style/values.ts';
+import '../shared/loaded-engine.ts';
 
 /** The values of an expression for features of these properties */
 const valuesOf = (expression: unknown, properties: readonly unknown[]): unknown[] => {

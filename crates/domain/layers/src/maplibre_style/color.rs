@@ -269,15 +269,50 @@ fn fraction(p: &str, whole: f64) -> f64 {
     }
 }
 
-/// The number a text starts with, as JavaScript's `parseFloat` reads it (`12%` is 12); NaN without one
-fn leading_number(p: &str) -> f64 {
-    let end = p
-        .bytes()
-        .take_while(|b| b.is_ascii_digit() || matches!(b, b'.' | b'e' | b'E' | b'+' | b'-'))
-        .count();
+/// The number a text starts with, as JavaScript's `parseFloat` reads it (`12%` is 12), exact to 15 digits; NaN without
+/// one. Not the standard library's `parse`: its tables add 14 KB to the map module, which every page downloads before
+/// its first image
+fn leading_number(text: &str) -> f64 {
+    let (sign, text) = signed(text);
+    let (whole, whole_digits, text) = digits(text);
+    let (decimals, decimal_digits, text) = text.strip_prefix('.').map_or((0.0, 0, text), digits);
 
-    // The longest start that reads: an exponent without its digits is left out
-    (1..=end).rev().find_map(|n| p[..n].parse().ok()).unwrap_or(f64::NAN)
+    if whole_digits + decimal_digits == 0 {
+        return f64::NAN;
+    }
+
+    let (exponent_sign, exponent) = text.strip_prefix('e').map_or((1.0, ""), signed);
+    // Past 400, more than any f64 has
+    let exponent = (exponent_sign * digits(exponent).0).clamp(-400.0, 400.0) as i32;
+    let power = exponent - decimal_digits;
+    let number = whole * 10f64.powi(decimal_digits) + decimals;
+
+    // Divided by a whole power of ten, which is exact, rather than multiplied by a tenth, which is not
+    sign * if power < 0 {
+        number / 10f64.powi(-power)
+    } else {
+        number * 10f64.powi(power)
+    }
+}
+
+/// The sign a text starts with, 1 or -1, and what follows it
+fn signed(text: &str) -> (f64, &str) {
+    match text.strip_prefix('-') {
+        Some(rest) => (-1.0, rest),
+        None => (1.0, text.strip_prefix('+').unwrap_or(text)),
+    }
+}
+
+/// The whole number a text starts with, how many digits it has, and what follows it
+fn digits(text: &str) -> (f64, i32, &str) {
+    let rest = text.trim_start_matches(|c: char| c.is_ascii_digit());
+    let count = text.len() - rest.len();
+    let number = text
+        .bytes()
+        .take(count)
+        .fold(0.0, |n, d| n * 10.0 + f64::from(d - b'0'));
+
+    (number, count as i32, rest)
 }
 
 fn hsl(h: f64, s: f64, l: f64) -> [f64; 3] {
@@ -342,6 +377,8 @@ mod tests {
             ("1.2.3", 1.2),
             ("2e1%", 20.0),
             ("2em", 2.0),
+            ("1e5px", 1e5),
+            ("0.30196078431372", 0.301_960_784_313_72),
             ("1e2deg", 100.0),
             ("1d2e3", 1.0),
             ("1e-7", 1e-7),
@@ -349,6 +386,12 @@ mod tests {
             assert_eq!(leading_number(text), number, "{text}");
         }
         assert!((leading_number("1e-7") - 1e-7).abs() < 1e-20);
+        // As the standard library reads the channels and alphas of a color
+        for thousandths in 0..=1000 {
+            let text = format!("{}", f64::from(thousandths) / 1000.0);
+
+            assert_eq!(Ok(leading_number(&text)), text.parse(), "{text}");
+        }
         for text in ["", "-", ".", "e2", "none"] {
             assert!(leading_number(text).is_nan(), "{text}");
         }

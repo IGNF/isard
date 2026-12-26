@@ -1,16 +1,16 @@
 /**
  * The values of a style for the features the page lists itself (the labels, the volumes, the buildings' roofs, the
  * military symbols): a constant as it is, a function called for each feature, a MapLibre expression evaluated in Rust
- * for all of them at once (`isard_layers::feature_layers::values`, through the features module), the properties it
- * reads given a column each.
+ * for all of them at once (`isard_layers::feature_layers::values`, through the engine, loaded before any map has a layer),
+ * the properties it reads given a column each.
  */
 
 import { type Filter, isExpression, type Size, type Styled } from '../data/features.ts';
-import { featuresModule } from '../data/files.ts';
+import { loadedEngine } from '../engine-loader.ts';
 import { valueAtZoom, zoomStops } from '../map/module.api.ts';
 import { isRecord } from '../util/guards.ts';
 import { Lru } from '../util/lru.ts';
-import { FeatureExpressions } from '../wasm/isard_features.js';
+import type { FeatureExpressions } from '../wasm/isard_webgpu.js';
 import { warnOfUnsupported } from './unsupported.ts';
 
 /** The values of a style for a list of features */
@@ -45,8 +45,7 @@ const compile = (written: readonly unknown[], filter: unknown): Compiled => {
 
   if (known) return known;
 
-  featuresModule();
-
+  const { FeatureExpressions } = loadedEngine();
   const module = new FeatureExpressions(
     JSON.stringify(written),
     filter === undefined ? undefined : JSON.stringify(filter),

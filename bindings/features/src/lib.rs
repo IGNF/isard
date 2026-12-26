@@ -1,11 +1,8 @@
 //! The features module (`isard_features_bg.wasm`): a GeoArrow table's geometry column read into a feature layer's
 //! columns (`isard_data::features::formats::geoarrow`), from the buffers the SDK lists (`data/geoarrow.ts`), handed
 //! back as flat arrays; and a file's features (GeoJSON, KML, GPX, CSV, TopoJSON, Shapefile) read into the same
-//! columns (`readFile`, `readShapefile`), in the decoding worker. And what the page asks of a style (`style`): the
-//! MapLibre expressions of the features it lists itself. Embedded in the package and compiled with the first of these
-//! the page needs, the compiled module sent to the worker for the files.
-
-mod style;
+//! columns (`readFile`, `readShapefile`), in the decoding worker. Embedded in the package and compiled with the first
+//! GeoArrow table or file a layer is given, the compiled module sent to the worker.
 
 use isard_data::features::attributes::Column;
 use isard_data::features::formats::geoarrow::{

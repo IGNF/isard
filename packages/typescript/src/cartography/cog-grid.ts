@@ -1,12 +1,28 @@
 /**
  * The grid of a Cloud-Optimized GeoTIFF, for the engine to plan its tiles: read on the page by the archives module
- * (`archives.ts`, which reads the tiles in the workers too), with the colors of its values, the map module's.
+ * (`archives.ts`, which reads the tiles in the workers too), with the colors of its values, asked of the engine, which
+ * opens the grid.
  */
 
+import { loadedEngine } from '../engine-loader.ts';
 import { type CrsLike, forwardMany, getCrs, inverseMany } from '../geodesy/geodesy.api.ts';
-import { type Ramp, rampTexels } from '../util/color.ts';
+import type { Ramp } from '../util/color.ts';
 import { cogValueRange, describeCog } from '../wasm/isard_archives.js';
 import { withArchives } from './archives.ts';
+
+/** 256 RGBA texels of a ramp over its value range, and that range */
+export const rampTexels = (ramp: Ramp): { rgba: Uint8Array; min: number; max: number } => {
+  const values = ramp.map(([value]) => value);
+
+  return {
+    rgba: loadedEngine().rampColors(
+      Float64Array.from(values),
+      ramp.map(([, color]) => color),
+    ),
+    min: ramp.length > 0 ? Math.min(...values) : 0,
+    max: ramp.length > 0 ? Math.max(...values) : 1,
+  };
+};
 
 /** The colors of a COG of one sample without a ramp: grey between the least and greatest values of its coarsest
  * level */

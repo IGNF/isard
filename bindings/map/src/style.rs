@@ -1,5 +1,5 @@
 //! Values of a style the page reads one at a time, or once a layer (`isard_layers::maplibre_style`,
-//! `isard_layers::feature_layers`): a CSS color, zoom stops at a zoom, a ramp's texels, a sprite's URL, whether a style
+//! `isard_layers::feature_layers`): a CSS color, zoom stops at a zoom, a sprite's URL, whether a style
 //! layer is drawn as vectors. The functions are declared for `bun run api`, which writes the SDK's
 //! (`map/module.api.ts`).
 
@@ -49,18 +49,6 @@ pub fn zoom_stops(stops: &[f64]) -> Vec<f64> {
 #[must_use]
 pub fn sprite_file(url: &str, extension: &str, high_density: bool) -> String {
     sprites::sprite_file(url, extension, high_density)
-}
-
-/// The 256 RGBA texels of a ramp: its `values`, in any order, and the CSS color at each (black for what is not one)
-#[cfg_attr(isard_api, api(function, module = "map", internal))]
-#[wasm_bindgen(js_name = rampColors)]
-#[must_use]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "wasm-bindgen takes a list of texts by value"
-)]
-pub fn ramp_colors(values: &[f64], colors: Vec<String>) -> Vec<u8> {
-    style::ramp_of(values.iter().copied().zip(colors.iter().map(String::as_str)))
 }
 
 /// Whether a style layer of type `kind` is drawn as vectors (`vectors()`): a fill, a background, a line, a circle, a
