@@ -8,6 +8,8 @@
 //! `ISARD_NATIVE_UPDATE=1` writes the baseline. Without an adapter (no GPU, no software Vulkan such as lavapipe), the
 //! test says so and passes.
 
+#[path = "wgpu/loading.rs"]
+mod loading;
 mod scenes;
 #[path = "scenes/wgpu_map.rs"]
 mod wgpu_map;
@@ -49,6 +51,21 @@ const QUIET: usize = 3;
 const ANSWER_SECONDS: f64 = 10.0;
 /// The raster's tiles, by URL
 const TILES: &str = "https://tiles.test/{z}/{x}/{y}.png";
+
+/// Every answer of the tests' servers waits this many milliseconds if `ISARD_NATIVE_SLOW_MS` says (the loading tests
+/// then check that a slow thread is waited for)
+fn slowed() {
+    std::thread::sleep(slow());
+}
+
+/// The wait `ISARD_NATIVE_SLOW_MS` asks for, none by default
+fn slow() -> std::time::Duration {
+    let ms = std::env::var("ISARD_NATIVE_SLOW_MS")
+        .ok()
+        .and_then(|ms| ms.parse().ok());
+
+    std::time::Duration::from_millis(ms.unwrap_or(0))
+}
 
 /// Tiles served as PNGs: a color of their own each, a checkerboard and a border, so that their levels and seams show
 struct Server;
@@ -124,7 +141,17 @@ impl LocalNetwork for Server {
             _ => (404, Vec::new()),
         };
 
-        Box::pin(std::future::ready(Some(Answer::new(answer.0, answer.1))))
+        // Slowed, if asked, without holding the thread: the tasks are polled until the time is up
+        let due = std::time::Instant::now() + slow();
+        let mut answer = Some(Answer::new(answer.0, answer.1));
+
+        Box::pin(std::future::poll_fn(move |_| {
+            if std::time::Instant::now() >= due {
+                std::task::Poll::Ready(answer.take())
+            } else {
+                std::task::Poll::Pending
+            }
+        }))
     }
 }
 
@@ -1503,6 +1530,11 @@ fn tiles3d_threads() -> isard_system::native::threads::Threads<()> {
 
 /// The same on `threads` threads: more than one when a test keeps a request waiting
 fn tiles3d_threads_of(threads: usize) -> isard_system::native::threads::Threads<()> {
+    tiles3d_threads_waking(threads, &(std::sync::Arc::new(|| {}) as Wake))
+}
+
+/// The same, `wake` called once a tile is in
+fn tiles3d_threads_waking(threads: usize, wake: &Wake) -> isard_system::native::threads::Threads<()> {
     isard_system::native::threads::Threads::new(
         threads,
         "isard 3d tiles",
@@ -1513,7 +1545,7 @@ fn tiles3d_threads_of(threads: usize) -> isard_system::native::threads::Threads<
                 input,
             ))
         },
-        &(std::sync::Arc::new(|| {}) as isard_system::native::threads::Wake),
+        wake,
     )
     .expect("a thread")
 }
@@ -1528,6 +1560,7 @@ impl isard_system::Fetch for Tiles3dServer {
         &self,
         request: &isard_system::Request,
     ) -> impl Future<Output = Result<Option<Vec<u8>>, isard_system::FetchError>> {
+        slowed();
         std::future::ready(Ok(tiles3d_file(&request.url)))
     }
 }
@@ -1535,6 +1568,11 @@ impl isard_system::Fetch for Tiles3dServer {
 /// The model files loaded on a thread as the application loads them (`city::models::file::download_and_decode`), from
 /// the test's server
 fn model_threads() -> isard_system::native::threads::Threads<()> {
+    model_threads_waking(&(std::sync::Arc::new(|| {}) as Wake))
+}
+
+/// The same, `wake` called once a file is in
+fn model_threads_waking(wake: &Wake) -> isard_system::native::threads::Threads<()> {
     isard_system::native::threads::Threads::new(
         1,
         "isard models",
@@ -1545,7 +1583,7 @@ fn model_threads() -> isard_system::native::threads::Threads<()> {
                 input,
             ))
         },
-        &(std::sync::Arc::new(|| {}) as isard_system::native::threads::Wake),
+        wake,
     )
     .expect("a thread")
 }
@@ -1560,6 +1598,7 @@ impl isard_system::Fetch for ModelServer {
         &self,
         request: &isard_system::Request,
     ) -> impl Future<Output = Result<Option<Vec<u8>>, isard_system::FetchError>> {
+        slowed();
         std::future::ready(Ok((request.url == MODEL_URL).then(model_glb)))
     }
 }
@@ -2007,6 +2046,7 @@ impl isard_system::Fetch for PointsServer {
         &self,
         request: &isard_system::Request,
     ) -> impl Future<Output = Result<Option<Vec<u8>>, isard_system::FetchError>> {
+        slowed();
         let fetched = match self.answer(request) {
             Some(answer) => isard_system::ports::fetch::has_body(answer.status).map(|body| body.then_some(answer.body)),
             None => Err(isard_system::FetchError::Network("not answered".to_owned())),
@@ -2019,12 +2059,17 @@ impl isard_system::Fetch for PointsServer {
 /// The point clouds' contents loaded on threads as the application loads them (`lidar::task::download_and_decode`),
 /// from `server`
 fn point_cloud_threads(server: PointsServer) -> isard_system::native::threads::Threads<()> {
+    point_cloud_threads_waking(server, &(std::sync::Arc::new(|| {}) as Wake))
+}
+
+/// The same, `wake` called once a chunk is in
+fn point_cloud_threads_waking(server: PointsServer, wake: &Wake) -> isard_system::native::threads::Threads<()> {
     isard_system::native::threads::Threads::new(
         2,
         "isard point clouds",
         |_| Ok(()),
         move |input, ()| isard_system::native::block_on(isard_layers::lidar::task::download_and_decode(&server, input)),
-        &(std::sync::Arc::new(|| {}) as isard_system::native::threads::Wake),
+        wake,
     )
     .expect("a thread")
 }
@@ -4788,84 +4833,4 @@ fn vector_tiles_loading(engine: &mut WgpuMap) -> bool {
     let (vector_tiles, layers) = engine.vector_tiles();
 
     vector_tiles.loading(layers)
-}
-
-/// A map drawn as a window draws it, only when a frame is asked for (what arrives, a wake), shows all its tiles: no
-/// frame is drawn for nothing while they load, and none is missing at the end
-fn loads_by_the_frames_asked_for<B: isard_native::NativeBackend>() {
-    use isard_graphic_engine::renderer::ground::Look;
-    use isard_layers::xyz::layer::{RasterOptions, UNCLIPPED};
-
-    let backend = match B::headless((WIDTH, HEIGHT)) {
-        Ok(backend) => backend,
-        Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: nothing to draw natively with ({error})");
-
-            return;
-        }
-    };
-    let asked = Rc::new(std::cell::Cell::new(true));
-    let ask = asked.clone();
-    let mut map = isard_native::NativeMap::new(backend, (WIDTH, HEIGHT), 1.0, Rc::new(move || ask.set(true)));
-
-    serve(Rc::new(Server));
-    map.add_raster(
-        RasterOptions {
-            url: TILES.to_owned(),
-            min_z: 0,
-            max_z: 19,
-            ground: true,
-            relief: None,
-            body: isard_geodesy::body::Body::default(),
-            size: 256,
-            loader: None,
-            grid: None,
-            cog: None,
-            blank: Rc::from([]),
-        },
-        Look {
-            opacity: 1.0,
-            saturation: 1.0,
-            clip: UNCLIPPED,
-        },
-    );
-    map.move_to(
-        isard_map::camera::Pose {
-            lon: CENTER.0,
-            lat: CENTER.1,
-            zoom: 10.0,
-            pitch: 60.0,
-            bearing: 0.0,
-        },
-        isard_map::navigation::Movement::Jump,
-    );
-
-    let start = std::time::Instant::now();
-    let mut loading = true;
-
-    // Until nothing asks for a frame for a while
-    let mut quiet = start;
-
-    while quiet.elapsed().as_millis() < 500 {
-        assert!(start.elapsed().as_secs() < 60, "frames still asked for");
-        run_tasks();
-        if asked.replace(false) {
-            loading = map.draw_frame(None).expect("a frame");
-            quiet = std::time::Instant::now();
-        }
-        std::thread::sleep(std::time::Duration::from_millis(1));
-    }
-
-    assert!(!loading, "tiles arrived without asking for the frame that shows them");
-}
-
-#[test]
-fn a_map_loads_by_the_frames_asked_for_on_wgpu() {
-    loads_by_the_frames_asked_for::<isard_rhi::wgpu::frame::Wgpu>();
-}
-
-#[cfg(target_vendor = "apple")]
-#[test]
-fn a_map_loads_by_the_frames_asked_for_on_metal() {
-    loads_by_the_frames_asked_for::<isard_rhi::metal::frame::Metal>();
 }

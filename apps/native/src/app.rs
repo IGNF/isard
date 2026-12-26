@@ -12,15 +12,15 @@ mod map;
 mod military;
 mod models;
 pub mod native_map;
-mod network;
-mod open;
+pub mod network;
+pub mod open;
 mod picking;
 mod placed;
 mod profile;
 #[cfg(target_os = "ios")]
 mod scene;
 mod tactical;
-mod vectors;
+pub mod vectors;
 #[cfg(target_vendor = "apple")]
 mod window;
 

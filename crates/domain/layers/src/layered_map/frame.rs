@@ -319,6 +319,14 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         let (now, reads) = (self.0.now(), self.0.reads());
         let moving = self.0.parts().0.layered.map.nav.moving(now);
 
+        // The loading that waits for the camera to rest is brought to a frame when it does, as a host draws a frame
+        // only when asked
+        if moving {
+            let rests = self.0.parts().0.layered.map.nav.moving_until();
+
+            self.0.wake_at(rests);
+        }
+
         // The vector tiles left past the frame's upload step (`FrameSource::upload_next`): a frame asked for them, as
         // a host draws a frame only when asked
         let tiles_waiting = self.0.map_view().layered.vector_tiles.waiting();

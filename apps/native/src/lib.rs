@@ -12,4 +12,7 @@ pub use app::{
     backend::NativeBackend,
     main,
     native_map::{NativeMap, PickAnswer},
+    network::{Shared, Wake},
+    open::add_vectors,
+    vectors::SharedStyle,
 };

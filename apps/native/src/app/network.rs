@@ -146,6 +146,7 @@ pub struct Shared {
 
 impl Shared {
     /// The last `capacity` answers of `network`
+    #[must_use]
     pub fn new(network: Network, capacity: usize) -> Self {
         Self {
             network,
@@ -155,6 +156,10 @@ impl Shared {
     }
 
     /// The body of a GET of `request.url` on this thread, fetched once however many threads ask for it at once
+    ///
+    /// # Errors
+    ///
+    /// An error status, no answer, past `request.timeout`
     pub fn get_blocking(&self, request: &Request) -> Fetched {
         let url = &request.url;
         let Ok(mut entries) = self.entries.lock() else {

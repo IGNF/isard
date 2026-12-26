@@ -1779,6 +1779,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Natively, what a thread finishes (a 3D Tiles tile, a point cloud's chunk, a vector tile, a model's file) asks for the
+  frame that shows it, and a loading that waits for the camera to rest asks for the frame that comes when it does: the
+  window draws only when asked, and a point cloud or a tileset stopped half loaded until a gesture.
+
 - Picking with two 3D Tiles layers on the map (`pick`, the hover): a coarse tile one layer draws while its finer
   tiles load was not picked where another 3D Tiles layer drew, the layer behind answering instead. The picking pass
   is now drawn by the renderer every backend shares, which clears the tiles' levels between two layers.

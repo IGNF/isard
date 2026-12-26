@@ -6,7 +6,7 @@ use super::backend::NativeBackend;
 use super::map::{Basemap, EARTH, HALO, RELIEF, SOURCE_TILES, TERRAIN};
 use super::native_map::{NativeMap, light};
 use super::network::{self, Shared, Wake};
-use super::placed::PlacedThings;
+use super::placed::{PlacedThings, Things};
 use super::vectors::{BUILDINGS, LABELS, SharedStyle, VectorLayer};
 use super::{imagery, military, tactical};
 use isard_graphic_engine::renderer::ground::Look;
@@ -37,7 +37,7 @@ const FLOW: (usize, usize) = (16384, 24);
 /// # Errors
 ///
 /// When a layer asked for cannot be made: its file not read, its options malformed
-pub fn open(map: &mut NativeMap<impl NativeBackend>, options: &Options, wake: &Wake) -> Result<(), String> {
+pub(super) fn open(map: &mut NativeMap<impl NativeBackend>, options: &Options, wake: &Wake) -> Result<(), String> {
     let http = open_network(options.cache, wake)?;
 
     look(map, options);
@@ -45,11 +45,8 @@ pub fn open(map: &mut NativeMap<impl NativeBackend>, options: &Options, wake: &W
     add_basemap(map, options.basemap);
 
     let shared = Arc::new(Shared::new(http.clone(), SOURCE_TILES));
-    let style = SharedStyle::default();
 
-    map.buildings = Some(VectorLayer::new(map, BUILDINGS, (&shared, &style), wake)?);
-    map.labels = Some(VectorLayer::new(map, LABELS, (&shared, &style), wake)?);
-    map.placed = Some(PlacedThings::new(&options.placed, &shared, &style, wake));
+    add_vectors(map, (&shared, &SharedStyle::default()), &options.placed, wake)?;
 
     add_tiles3d(map, &options.tiles3d, &http, wake)?;
     for url in &options.nitf {
@@ -71,6 +68,26 @@ pub fn open(map: &mut NativeMap<impl NativeBackend>, options: &Options, wake: &W
     for json in &options.military {
         military::add_military_symbols(map, json)?;
     }
+
+    Ok(())
+}
+
+/// The basemap's buildings and labels, and the things placed on it, drawn from `style` once it is loaded (the
+/// application's default basemap: a thread loads it from the network), its tiles and sprites fetched through `shared`;
+/// `wake` is called once the style or a tile is in
+///
+/// # Errors
+///
+/// When a layer cannot be made
+pub fn add_vectors(
+    map: &mut NativeMap<impl NativeBackend>,
+    (shared, style): (&Arc<Shared>, &SharedStyle),
+    placed: &[Things],
+    wake: &Wake,
+) -> Result<(), String> {
+    map.buildings = Some(VectorLayer::new(map, BUILDINGS, (shared, style), wake)?);
+    map.labels = Some(VectorLayer::new(map, LABELS, (shared, style), wake)?);
+    map.placed = Some(PlacedThings::new(placed, shared, style, wake));
 
     Ok(())
 }

@@ -151,10 +151,9 @@ impl<B: NativeBackend> ApplicationHandler<Arrived> for App<B> {
         self.woken.store(false, Ordering::Release);
         // The tasks whose answers came in go on: those done ask for a frame (`redraw`)
         run_tasks();
-        // The basemap's tiles have no task to ask for the frame that puts them on the GPU
-        if let Some(running) = &self.running
-            && running.map.waiting()
-        {
+        // What a thread finished is taken by its layer at the next frame, which nothing else asks for: the page's
+        // workers ask for it when their answer comes in
+        if let Some(running) = &self.running {
             running.window.request_redraw();
         }
     }
@@ -178,9 +177,8 @@ impl<B: NativeBackend> ApplicationHandler<Arrived> for App<B> {
 
     fn new_events(&mut self, _: &ActiveEventLoop, cause: StartCause) {
         if let (StartCause::ResumeTimeReached { .. }, Some(running)) = (cause, &mut self.running)
-            && running.map.due().is_some_and(|at| at <= Instant::now())
+            && running.map.wake_due(Instant::now())
         {
-            running.map.awake();
             running.window.request_redraw();
         }
     }

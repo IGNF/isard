@@ -272,19 +272,20 @@ impl<B: NativeBackend> NativeMap<B> {
             .ground_mercator((&relief!(self), &probes!(self, None)), x, y)
     }
 
-    /// Whether the basemap's buildings or labels waited for tiles at the last frame
-    pub(super) const fn waiting(&self) -> bool {
-        self.waiting
-    }
-
     /// When a frame is asked for though nothing moves, if it is
-    pub(super) const fn due(&self) -> Option<Instant> {
+    pub const fn due(&self) -> Option<Instant> {
         self.wake_at
     }
 
-    /// The frame due is asked for now: no longer awaited
-    pub(super) const fn awake(&mut self) {
-        self.wake_at = None;
+    /// The event loop woke at `now`: whether the frame due is asked for, which is then no longer awaited
+    pub fn wake_due(&mut self, now: Instant) -> bool {
+        let due = self.wake_at.is_some_and(|at| at <= now);
+
+        if due {
+            self.wake_at = None;
+        }
+
+        due
     }
 
     /// Asks what is under a screen point (CSS pixels), or nearest to it within `radius` CSS pixels, among the layers

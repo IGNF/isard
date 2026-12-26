@@ -662,6 +662,12 @@ impl Navigation {
         now - self.moved_at < MOVING_MS
     }
 
+    /// When (ms) the camera stops being `moving` if it does not change again: the frame that sees it still must be asked
+    #[must_use]
+    pub const fn moving_until(&self) -> f64 {
+        self.moved_at + MOVING_MS
+    }
+
     /// The camera before a frame, once the probes' answers are in: the pitch and zoom the application set given back
     /// (`release_held`), the relief's tops made again if the relief changed (`relief`: its generation and its tops
     /// per tile; None without relief), the center down to the ground (`follow_relief`), the eye kept clear
