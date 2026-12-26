@@ -261,15 +261,6 @@ impl Engine {
         (self.map_view.redraw)();
     }
 
-    /// The keys of the tiles a vector tile layer draws, in their order (the picking numbers their features so)
-    #[wasm_bindgen(js_name = vectorTilesDrawn)]
-    #[must_use]
-    pub fn vector_tiles_drawn(&self, id: u32) -> Vec<u32> {
-        self.layer::<VectorLayer>(id)
-            .map(|layer| layer.drawn().to_vec())
-            .unwrap_or_default()
-    }
-
     /// The tiles a vector tile layer draws, in their order: level, column and row each
     #[wasm_bindgen(js_name = vectorTileKeys)]
     #[must_use]

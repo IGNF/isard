@@ -1,6 +1,6 @@
 //! The vector layer of the public API (`vectorTiles().vectors()`), declared once for every binding: its options, its
 //! settings and the style properties set by style layer (MapLibre's `setPaintProperty`, `setLayoutProperty`), the
-//! engine's calls behind them, and its companions written by hand in TypeScript until their slices (`host`). Never
+//! engine's calls behind them, and its companions written by hand in TypeScript (`host`). Never
 //! compiled: wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target writes the class from it
 //! (`cartography/vectors.api.ts`), over its hand-written base (`cartography/vectors.ts`).
 
@@ -38,12 +38,12 @@ impl VectorLayer {
     /// Changes a paint property of a style layer drawn, as MapLibre's `setPaintProperty` (`null`: back to its
     /// default): the tiles are restyled, not cut again (an outline added or taken away: cut again). An error if the
     /// style, once loaded, has no such layer
-    #[api(keyed = "paint", engine = "setVectorPaintProperty", companion = "restyled")]
+    #[api(keyed = "paint", engine = "setVectorPaintProperty")]
     fn set_paint_property(layer: String, name: String, #[api(ts = "Json")] value: Json) {}
 
     /// Changes a layout property of a style layer drawn (`visibility`: shown or hidden at once), as MapLibre's
     /// `setLayoutProperty` (`null`: back to its default). An error if the style, once loaded, has no such layer
-    #[api(keyed = "layout", engine = "setVectorLayoutProperty", companion = "restyled")]
+    #[api(keyed = "layout", engine = "setVectorLayoutProperty")]
     fn set_layout_property(layer: String, name: String, #[api(ts = "Json")] value: Json) {}
 }
 
@@ -81,14 +81,11 @@ pub struct VectorsOptions {
     pub buildings3d: Page,
 }
 
-/// What a vector layer's companions do, written by hand in TypeScript until their slices take them (draping, 3D
-/// Tiles, labels): its 3D buildings, its patterns' places in the icon atlas, the page's side of its tiles' tasks
+/// What a vector layer's companions do, written by hand in TypeScript: its 3D buildings, its patterns' places in the icon atlas, the page's side of its tiles' tasks
 #[api(host = "VectorLayerCompanions")]
 pub trait VectorLayerCompanionsHost {
     /// Resolves once the style is loaded and sent to the engine; rejected if the style fails
     async fn styled();
-    /// A style layer's property changed
-    fn restyled();
     /// The quality changed: its tiles as far as the quality reaches
     fn refresh();
     /// Its 3D buildings' walls show their windows or not

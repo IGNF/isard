@@ -6,7 +6,7 @@
 //! (the source tile downloaded, read, styled, cut, made ready for the GPU and packed), under the style the map
 //! broadcast to them; the frame's thread only uploads what comes out, within its budget. Its labels, as a page writes
 //! `labels()`: a layer drawing none of the style's layers whose tiles bring the labels of its symbol layers, joined and
-//! shown by the map in a symbol layer of their own (`VectorTileLayer::with_style_labels`), their icons from the
+//! shown by the map in a symbol layer of their own (`VectorTileLayer::with_labels`), their icons from the
 //! style's sprites: fetched as the page fetches them, their sheets decoded here (PNG to pixels), read and cut by the
 //! map (`isard_layers::maplibre_style::sprites`).
 

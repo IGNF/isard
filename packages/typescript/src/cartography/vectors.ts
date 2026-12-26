@@ -60,7 +60,7 @@ export abstract class VectorLayerBase extends Layer {
    * would show whole, or not at all, past it */
   wholeView = false;
 
-  /** @internal What its `VectorTiles` does for it until the slices of 3D Tiles and labels */
+  /** @internal What its `VectorTiles` does for it: its tasks, its 3D buildings, its sprites */
   protected readonly host: VectorLayerCompanionsApi;
   /** How the engine streams its tiles, sent again to an engine made anew */
   private loading: VectorTileLoading | undefined;

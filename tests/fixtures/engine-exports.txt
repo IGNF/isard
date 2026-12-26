@@ -216,7 +216,6 @@ Engine.vectorFeature
 Engine.vectorTileArrived
 Engine.vectorTileFailed
 Engine.vectorTileKeys
-Engine.vectorTilesDrawn
 Engine.volumeStretches
 Engine.volumesAt
 Engine.wheel
