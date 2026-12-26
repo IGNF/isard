@@ -240,23 +240,20 @@ fn named(name: &str) -> Option<&'static str> {
 }
 
 fn hex(digits: &str) -> Option<Color> {
-    if !digits.bytes().all(|b| b.is_ascii_hexdigit()) || ![3, 4, 6, 8].contains(&digits.len()) {
-        return None;
-    }
-
-    let full: String = if digits.len() <= 4 {
-        digits.chars().flat_map(|h| [h, h]).collect()
-    } else {
-        digits.to_owned()
+    let digits: Vec<u32> = digits.chars().map(|h| h.to_digit(16)).collect::<Option<_>>()?;
+    let bytes: Vec<u32> = match digits.len() {
+        3 | 4 => digits.iter().map(|d| d * 17).collect(),
+        6 | 8 => digits
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|[high, low]| high * 16 + low)
+            .collect(),
+        _ => return None,
     };
-    let byte = |i: usize| f64::from(u8::from_str_radix(&full[i..i + 2], 16).unwrap_or(0)) / 255.0;
+    let channel = |i: usize| bytes.get(i).map_or(1.0, |&byte| f64::from(byte) / 255.0);
 
-    Some(Color([
-        byte(0),
-        byte(2),
-        byte(4),
-        if full.len() == 8 { byte(6) } else { 1.0 },
-    ]))
+    Some(Color([0, 1, 2, 3].map(channel)))
 }
 
 /// A channel in [0, 1], 0 if not a number
@@ -273,17 +270,36 @@ fn fraction(p: &str, whole: f64) -> f64 {
     }
 }
 
-/// The number a text starts with, as JavaScript's `parseFloat` reads it (`12%` is 12); NaN without one
+/// The number a text starts with, as JavaScript's `parseFloat` reads it (`12%` is 12); NaN without one. Its digits
+/// gathered in a whole number then divided by their power of ten: exact up to 15 digits, without the 10 KB of tables
+/// of the standard library's reading, which the module of every map would carry for this
 fn leading_number(p: &str) -> f64 {
-    let end = p
-        .char_indices()
-        .take_while(|&(i, ch)| ch.is_ascii_digit() || ch == '.' || ((ch == '-' || ch == '+') && i == 0) || ch == 'e')
-        .map(|(i, ch)| i + ch.len_utf8())
-        .last()
-        .unwrap_or(0);
+    let (sign, unsigned) = match p.strip_prefix('-') {
+        Some(rest) => (-1.0, rest),
+        None => (1.0, p.strip_prefix('+').unwrap_or(p)),
+    };
+    let (mantissa, exponent) = unsigned.split_once('e').unwrap_or((unsigned, ""));
+    // The exponent of a small opacity written by JavaScript (`1e-7`)
+    let exponent: i32 = exponent.trim_end_matches('%').parse().unwrap_or(0);
+    let (mut digits, mut power, mut read, mut decimals) = (0.0, 1.0, false, false);
 
-    // The longest start that reads (an exponent without its digits left out)
-    (1..=end).rev().find_map(|n| p[..n].parse().ok()).unwrap_or(f64::NAN)
+    for ch in mantissa.chars() {
+        match ch.to_digit(10) {
+            Some(digit) => {
+                digits = digits * 10.0 + f64::from(digit);
+                power *= if decimals { 10.0 } else { 1.0 };
+                read = true;
+            }
+            None if ch == '.' && !decimals => decimals = true,
+            None => break,
+        }
+    }
+
+    if read {
+        sign * digits / power * 10f64.powi(exponent)
+    } else {
+        f64::NAN
+    }
 }
 
 fn hsl(h: f64, s: f64, l: f64) -> [f64; 3] {
@@ -324,6 +340,11 @@ mod tests {
             Some(Color([1.0, 0.0, 0.0, 0.25]))
         );
         assert_eq!(parse_css_color("transparent"), Some(Color([0.0; 4])));
+        assert_eq!(
+            parse_css_color("#1a2b3c80"),
+            Some(Color([26.0, 43.0, 60.0, 128.0].map(|c| c / 255.0)))
+        );
+        assert_eq!(parse_css_color("#8421"), parse_css_color("#88442211"));
 
         let [r, g, b, _] = parse_css_color("hsl(35, 8%, 85%)").expect("a color").0;
 
@@ -331,5 +352,24 @@ mod tests {
         assert_eq!(parse_css_color("not a color"), None);
         assert_eq!(parse_css_color("#12345"), None);
         assert_eq!(parse_css_color("rgb(1, 2)"), None);
+    }
+
+    #[test]
+    fn a_number_is_read_as_parse_float_reads_it() {
+        for (text, number) in [
+            ("12%", 12.0),
+            ("-.5", -0.5),
+            ("+3.", 3.0),
+            ("0.123456789", 0.123_456_789),
+            ("1.2.3", 1.2),
+            ("2e1%", 20.0),
+            ("2em", 2.0),
+        ] {
+            assert_eq!(leading_number(text), number, "{text}");
+        }
+        assert!((leading_number("1e-7") - 1e-7).abs() < 1e-20);
+        for text in ["", "-", ".", "e2", "none"] {
+            assert!(leading_number(text).is_nan(), "{text}");
+        }
     }
 }

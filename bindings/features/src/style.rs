@@ -1,40 +1,111 @@
 //! What the page asks of a style (`isard_layers`): the MapLibre expressions of the layers whose features it lists
-//! itself (labels, volumes, roofs, military symbols) evaluated for a batch of features in one call, and the raster
+//! itself (labels, volumes, roofs, military symbols) evaluated for a list of features, their properties a column each, and the raster
 //! layers of a vector style, their opacity following the zoom. Read by the SDK's `style/values.ts` and
 //! `cartography/vectortiles/companions.ts`.
 
-use isard_layers::feature_layers::values;
+use isard_layers::feature_layers::values::{self, Column, Values};
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::rasters;
+use js_sys::Float64Array;
 use wasm_bindgen::prelude::*;
+
+/// A JSON value from the page
+fn json(text: &str) -> Result<Json, JsError> {
+    Json::parse(text).map_err(|e| JsError::new(&format!("isard: not JSON (at byte {})", e.at)))
+}
 
 /// A JSON list from the page
 fn list(text: &str) -> Result<Vec<Json>, JsError> {
-    match Json::parse(text) {
-        Ok(Json::Array(list)) => Ok(list),
-        Ok(_) => Err(JsError::new("isard: a JSON list expected")),
-        Err(e) => Err(JsError::new(&format!("isard: not JSON (at byte {})", e.at))),
+    match json(text)? {
+        Json::Array(list) => Ok(list),
+        _ => Err(JsError::new("isard: a JSON list expected")),
     }
 }
 
-/// `expressions` (a JSON list) and the filter expression `filter` (JSON) evaluated for each feature, given by its
-/// `properties` (a JSON list): `{ "values": [[…], …], "kept": […] | null, "unsupported": ["…"] }` as JSON
-///
-/// # Errors
-/// A text that is not JSON, or not a list where one is
-#[wasm_bindgen(js_name = evaluateFeatures)]
-pub fn evaluate_features(expressions: &str, filter: Option<String>, properties: &str) -> Result<String, JsError> {
-    let filter = filter
-        .map(|text| {
-            Json::parse(&text).map_err(|e| JsError::new(&format!("isard: a filter not JSON (at byte {})", e.at)))
-        })
-        .transpose()?;
+/// The MapLibre expressions of a style and its filter, compiled, then evaluated for a list of features whose properties
+/// are given a column each (`isard_layers::feature_layers::values`): first those `names()` says, or every one of the
+/// features if `computesNames()`; then `values` and `kept`
+#[wasm_bindgen]
+pub struct FeatureExpressions(values::FeatureExpressions);
 
-    Ok(
-        values::evaluate(&list(expressions)?, filter.as_ref(), &list(properties)?)
-            .json()
-            .to_string(),
-    )
+#[wasm_bindgen]
+impl FeatureExpressions {
+    /// `expressions` (a JSON list) and the filter expression `filter` (JSON)
+    ///
+    /// # Errors
+    /// A text that is not JSON, or not a list where one is
+    #[wasm_bindgen(constructor)]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "wasm-bindgen takes an optional text by value"
+    )]
+    pub fn new(expressions: &str, filter: Option<String>) -> Result<FeatureExpressions, JsError> {
+        let filter = filter.as_deref().map(json).transpose()?;
+
+        Ok(Self(values::FeatureExpressions::compile(
+            &list(expressions)?,
+            filter.as_ref(),
+        )))
+    }
+
+    /// The names of the properties they read
+    #[must_use]
+    pub fn names(&self) -> Vec<String> {
+        self.0.names().to_vec()
+    }
+
+    /// Whether one computes the name of a property it reads: any of them, then
+    #[wasm_bindgen(js_name = computesNames)]
+    #[must_use]
+    pub fn computes_names(&self) -> bool {
+        self.0.computes_names()
+    }
+
+    /// The operators isard does not know, which give no value
+    #[must_use]
+    pub fn unsupported(&self) -> Vec<String> {
+        self.0.unsupported().to_vec()
+    }
+
+    /// The property `name` of each feature, numbers only; `absent`: the features without it, whatever their number
+    #[wasm_bindgen(js_name = setNumbers)]
+    pub fn set_numbers(&mut self, name: &str, numbers: &[f64], absent: &[u32]) {
+        self.0.set_column(name, Column::numbers(numbers, absent));
+    }
+
+    /// The property `name` of each feature, of any type, as a JSON list; `absent`: the features without it, whatever
+    /// their value
+    ///
+    /// # Errors
+    /// A text that is not a JSON list
+    #[wasm_bindgen(js_name = setValues)]
+    pub fn set_values(&mut self, name: &str, values: &str, absent: &[u32]) -> Result<(), JsError> {
+        self.0.set_column(name, Column::values(list(values)?, absent));
+
+        Ok(())
+    }
+
+    /// The properties forgotten, for another list of features
+    pub fn clear(&mut self) {
+        self.0.clear();
+    }
+
+    /// The values of the expression number `k` for `count` features, one each, or a single one if it reads nothing of
+    /// them: numbers, or else the text of a JSON list
+    #[wasm_bindgen(unchecked_return_type = "Float64Array | string")]
+    #[must_use]
+    pub fn values(&self, k: usize, count: usize) -> JsValue {
+        match self.0.values(k, count) {
+            Values::Numbers(numbers) => Float64Array::from(numbers.as_slice()).into(),
+            Values::Json(text) => text.into(),
+        }
+    }
+
+    /// Whether the filter keeps each of `count` features, 1 or 0; empty without a filter
+    #[must_use]
+    pub fn kept(&self, count: usize) -> Vec<u8> {
+        self.0.kept(count)
+    }
 }
 
 /// The raster layers of a vector style (`isard_layers::maplibre_style::rasters`)

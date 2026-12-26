@@ -905,6 +905,7 @@ version = "2.38.1"
 dependencies = [
  "isard-data",
  "isard-layers",
+ "js-sys",
  "serde_json",
  "wasm-bindgen",
 ]

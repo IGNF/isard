@@ -229,7 +229,7 @@ describe('labels asked of the engine', () => {
     await after(labelled(), () => symbols.setData([point('a', 1, 'pin'), point('hidden', 2), point('bcd', 3)]));
 
     const labels = asked[0]?.features ?? [];
-    const colors = labels.map((l) => parseColor(l.color));
+    const colors = labels.map((l) => parseColor(String(l.color)));
 
     expect(labels.map((l) => l.points)).toEqual([[[1, 0]], [[3, 0]]]);
     expect(labels.map((l) => (l.parts as { text: string }[]).map((p) => p.text))).toEqual([['a (pin)'], ['bcd ()']]);

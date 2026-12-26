@@ -539,7 +539,7 @@ impl Properties for Json {
 }
 
 /// A JSON value as an expression reads it (an object as no value)
-fn value_of(json: &Json) -> Value<'_> {
+pub(super) fn value_of(json: &Json) -> Value<'_> {
     match json {
         Json::Null | Json::Object(_) => Value::Null,
         Json::Bool(b) => Value::Bool(*b),

@@ -1,27 +1,20 @@
 /**
  * The values of a style for the features the page lists itself (the labels, the volumes, the buildings' roofs, the
  * military symbols): a constant as it is, a function called for each feature, a MapLibre expression evaluated in Rust
- * for all of them in one call (`isard_layers::feature_layers::values`, through the features module).
+ * for all of them at once (`isard_layers::feature_layers::values`, through the features module), the properties it reads
+ * given a column each.
  */
 
 import { type Filter, isExpression, type Size, type Styled } from '../data/features.ts';
 import { featuresModule } from '../data/files.ts';
 import { valueAtZoom, zoomStops } from '../map/module.api.ts';
-import { evaluateFeatures } from '../wasm/isard_features.js';
-
-/** What `evaluateFeatures` answers */
-interface Evaluated {
-  /** Per expression, its value for each feature */
-  values: unknown[][];
-  /** Whether the filter keeps each feature, null without one */
-  kept: boolean[] | null;
-  /** The operators isard does not know */
-  unsupported: string[];
-}
+import { isRecord } from '../util/guards.ts';
+import { FeatureExpressions } from '../wasm/isard_features.js';
 
 /** The values of a style for a list of features */
 export interface StyleValues<P> {
-  /** The value for feature `i` of the list of a field of the style: null where an expression gives none */
+  /** The value for feature `i` of the list, one the filter keeps, of a field of the style: null where an expression
+   * gives none */
   of<T>(value: Styled<T, P>, i: number): T;
   /** Whether the filter keeps feature `i` of the list */
   keeps(i: number): boolean;
@@ -39,41 +32,149 @@ const warnOf = (operators: readonly string[]): void => {
     });
 };
 
-/** Whether an expression reads a property whose name another expression gives, or all of them (`properties`) */
-const computesNames = (expression: unknown): boolean =>
-  Array.isArray(expression) &&
-  (expression[0] === 'properties' ||
-    ((expression[0] === 'get' || expression[0] === 'has') && typeof expression[1] !== 'string') ||
-    expression.some(computesNames));
+/** Expressions compiled, and what Rust says of them */
+interface Compiled {
+  /** Compiled and evaluated in Rust */
+  readonly module: FeatureExpressions;
+  /** The properties they read */
+  readonly names: readonly string[];
+  /** Whether they may read any other, its name computed */
+  readonly computesNames: boolean;
+}
 
-/** Every text in an expression: the names of the properties it may read among them */
-const textsIn = (expression: unknown): string[] => {
-  if (typeof expression === 'string') return [expression];
+/** The last expressions compiled, by their JSON: a layer's are asked again for each slice of its features, each time
+ * its data changes */
+const compiled = new Map<string, Compiled>();
 
-  return Array.isArray(expression) ? expression.flatMap(textsIn) : [];
+/** How many are kept */
+const COMPILED = 16;
+
+const compile = (written: readonly unknown[], filter: unknown): Compiled => {
+  const key = JSON.stringify([written, filter]);
+  const known = compiled.get(key);
+
+  if (known) return known;
+
+  featuresModule();
+
+  const module = new FeatureExpressions(
+    JSON.stringify(written),
+    filter === undefined ? undefined : JSON.stringify(filter),
+  );
+  const made = { module, names: module.names(), computesNames: module.computesNames() };
+  const oldest = compiled.size < COMPILED ? undefined : compiled.entries().next().value;
+
+  warnOf(module.unsupported());
+  if (oldest) {
+    compiled.delete(oldest[0]);
+    oldest[1].module.free();
+  }
+  compiled.set(key, made);
+
+  return made;
 };
 
-/** The features' properties the expressions may read, as JSON: all of them for a name an expression computes */
-const jsonOf = (properties: readonly unknown[], expressions: readonly unknown[]): string => {
-  if (expressions.some(computesNames)) return JSON.stringify(properties);
+/** A property of each feature, undefined where a feature does not have it */
+const columnOf = (properties: readonly unknown[], name: string): unknown[] =>
+  properties.map((p) => (isRecord(p) ? p[name] : undefined));
 
-  const names = [...new Set(expressions.flatMap(textsIn))];
+/** The property an expression gives as it is, if it is only that (`["get", name]`): its values are on the page
+ * already, sending them to Rust and back would only cost time */
+const propertyGiven = (expression: readonly unknown[]): string | undefined => {
+  const [operator, name] = expression;
 
-  return JSON.stringify(
-    properties.map((p) => {
-      const read: Record<string, unknown> = {};
+  return expression.length === 2 && operator === 'get' && typeof name === 'string' ? name : undefined;
+};
 
-      if (typeof p === 'object' && p !== null) {
-        for (const name of names) if (name in p) read[name] = Reflect.get(p, name);
-      }
+/** A property's value as Rust gives it: a date as its text, null for none, an object, or a number that is not finite */
+const valueGiven = (value: unknown): unknown => {
+  if (value instanceof Date) return value.toJSON();
+  if (Array.isArray(value)) return value.map(valueGiven);
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
 
-      return read;
-    }),
-  );
+  return typeof value === 'string' || typeof value === 'boolean' ? value : null;
+};
+
+/** The property `name` of the features given to the expressions: numbers as they are, values of any type as JSON */
+const giveColumn = (module: FeatureExpressions, name: string, column: readonly unknown[]): void => {
+  const absent: number[] = [];
+  const numbers = new Float64Array(column.length);
+  let onlyNumbers = true;
+
+  column.forEach((value, i) => {
+    if (typeof value === 'number') numbers[i] = value;
+    else if (value === undefined) absent.push(i);
+    else onlyNumbers = false;
+  });
+
+  if (onlyNumbers) module.setNumbers(name, numbers, Uint32Array.from(absent));
+  else module.setValues(name, JSON.stringify(column), Uint32Array.from(absent));
+};
+
+/** The expressions and the filter compiled, the properties they read of the features given to them, what `ask` asks of
+ * them for these features */
+const withFeatures = <T>(
+  written: readonly unknown[],
+  filter: unknown,
+  properties: readonly unknown[],
+  ask: (module: FeatureExpressions) => T,
+): T => {
+  const { module, names, computesNames } = compile(written, filter);
+  const read = computesNames ? new Set([...names, ...properties.flatMap((p) => Object.keys(p ?? {}))]) : names;
+
+  read.forEach((name) => {
+    giveColumn(module, name, columnOf(properties, name));
+  });
+
+  const answer = ask(module);
+
+  module.clear();
+
+  return answer;
+};
+
+/** The values of each expression: one a feature, or a single one for them all */
+const valuesOf = (
+  expressions: readonly (readonly unknown[])[],
+  properties: readonly unknown[],
+): Map<unknown, ArrayLike<unknown>> => {
+  const values = new Map<unknown, ArrayLike<unknown>>();
+  const written: unknown[] = [];
+
+  expressions.forEach((expression) => {
+    const name = propertyGiven(expression);
+
+    if (name === undefined) written.push(expression);
+    else values.set(expression, columnOf(properties, name).map(valueGiven));
+  });
+
+  if (written.length > 0 && properties.length > 0)
+    withFeatures(written, undefined, properties, (module) => {
+      written.forEach((expression, k) => {
+        const given = module.values(k, properties.length);
+
+        values.set(expression, typeof given === 'string' ? JSON.parse(given) : given);
+      });
+    });
+
+  return values;
+};
+
+/** Whether the filter keeps each feature, undefined without one */
+const keptBy = <P>(
+  filter: Filter<P> | undefined,
+  properties: readonly P[],
+  first: number,
+): ArrayLike<unknown> | undefined => {
+  if (typeof filter === 'function') return properties.map((p, i) => filter(p, first + i));
+  if (filter === undefined || properties.length === 0) return undefined;
+
+  return withFeatures([], filter, properties, (module) => module.kept(properties.length));
 };
 
 /** The values of the fields of `style` and of its filter for the features of these `properties`, the first of them the
- * feature `first` of its layer (the index its functions are given) */
+ * feature `first` of its layer (the index its functions are given). The filter first: the expressions are evaluated
+ * for the features it keeps only, a few of many in a basemap's layer */
 export const styleValues = <P>(
   style: object,
   properties: readonly P[],
@@ -81,38 +182,28 @@ export const styleValues = <P>(
   first = 0,
 ): StyleValues<P> => {
   const expressions = Object.values(style).filter(isExpression);
-  const filterExpression = filter === undefined || typeof filter === 'function' ? undefined : filter;
-  /** Each expression's values */
-  const values = new Map<unknown, readonly unknown[]>();
-  let kept: readonly boolean[] | null = null;
+  const kept = keptBy(filter, properties, first);
+  /** The features evaluated, and the place of each feature among them */
+  const evaluated = kept ? properties.filter((_, i) => kept[i]) : properties;
+  const places = new Uint32Array(kept && expressions.length > 0 ? properties.length : 0);
+  let place = 0;
 
-  if (properties.length > 0 && (expressions.length > 0 || filterExpression)) {
-    featuresModule();
+  places.forEach((_, i) => {
+    places[i] = place;
+    if (kept?.[i]) place += 1;
+  });
 
-    const evaluated: Evaluated = JSON.parse(
-      evaluateFeatures(
-        JSON.stringify(expressions),
-        filterExpression && JSON.stringify(filterExpression),
-        jsonOf(properties, [...expressions, filterExpression]),
-      ),
-    );
-
-    warnOf(evaluated.unsupported);
-    kept = evaluated.kept;
-    expressions.forEach((expression, k) => {
-      values.set(expression, evaluated.values[k] ?? []);
-    });
-  }
+  const values = valuesOf(expressions, evaluated);
 
   return {
     of: <T>(value: Styled<T, P>, i: number): T => {
       if (typeof value === 'function') return (value as (p: P, i: number) => T)(properties[i] as P, first + i);
 
-      const ofFeatures = values.get(value);
+      const given = values.get(value);
 
-      return (ofFeatures ? ofFeatures[i] : value) as T;
+      return (given ? given[given.length === 1 ? 0 : (places[i] ?? i)] : value) as T;
     },
-    keeps: (i) => (typeof filter === 'function' ? filter(properties[i] as P, first + i) : (kept?.[i] ?? true)),
+    keeps: (i) => !kept || Boolean(kept[i]),
   };
 };
 

@@ -817,6 +817,13 @@ impl Expression {
         self.0.any(&|e| matches!(e, Node::Zoom))
     }
 
+    /// Whether it reads a property whose name it computes (`["get", ["concat", …]]`): any of them, then
+    #[must_use]
+    pub fn computes_names(&self) -> bool {
+        self.0
+            .any(&|e| matches!(e, Node::GetComputed(_) | Node::HasComputed(_)))
+    }
+
     /// Whether it reads the feature (else it is the same for every feature at a zoom)
     #[must_use]
     pub fn reads_feature(&self) -> bool {

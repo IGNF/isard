@@ -271,9 +271,13 @@ impl<'a> EncodedStyles<'a> {
 /// sampled here
 #[must_use]
 pub fn ramp_texels(stops: &[(f64, [f64; 4])], texels: usize) -> Vec<u8> {
-    let mut stops = stops.to_vec();
+    let unordered = stops;
+    let mut stops: Vec<(f64, [f64; 4])> = Vec::with_capacity(unordered.len());
 
-    stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // Each put in its place: a ramp has a few stops, and the standard sort is 7 KB of the map module
+    for &stop in unordered {
+        stops.insert(stops.partition_point(|s| s.0.total_cmp(&stop.0).is_le()), stop);
+    }
 
     let Some(&(min, _)) = stops.first() else {
         return [0, 0, 0, 255].repeat(texels);

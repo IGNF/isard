@@ -1,87 +1,229 @@
-//! The MapLibre expressions of a style the page evaluates for its features at once (`evaluate`): those of the layers
-//! whose features the page still lists itself, the labels' texts and icons, the volumes' floors and ceilings, the
-//! buildings' roofs, the military symbols' codes. What the application's functions give is the page's; what the
-//! expressions give is evaluated here, as the lines, circles and fills' (`style`).
+//! The MapLibre expressions of a style the page evaluates for its features at once (`FeatureExpressions`): those of the
+//! layers whose features the page still lists itself, the labels' texts and icons, the volumes' floors and ceilings,
+//! the buildings' roofs, the military symbols' codes. What the application's functions give is the page's; what the
+//! expressions give is evaluated here, as the lines, circles and fills' (`style`). The page gives the properties the
+//! expressions read a column each, not an object a feature: numbers then cross to WebAssembly and back as numbers, not
+//! as text.
 
-use crate::maplibre_style::expression::{Compiler, Context, NoProperties, Properties};
+use crate::feature_layers::style::value_of;
+use crate::maplibre_style::expression::{Compiler, Context, Expression, Name, Properties};
 use crate::maplibre_style::filter::Filter;
-use crate::maplibre_style::json::Json;
+use crate::maplibre_style::json::{self, Json};
 use crate::maplibre_style::value::Value;
 use crate::vector_tiles::mvt::GeometryType;
 
-/// What expressions give for features
+/// A property of every feature, None where a feature does not have it
 #[derive(Clone, Debug, PartialEq)]
-pub struct Evaluated {
-    /// Per expression, its value for each feature: a color as CSS, null for none
-    pub values: Vec<Vec<Json>>,
-    /// Whether the filter keeps each feature; None without a filter
-    pub kept: Option<Vec<bool>>,
-    /// The operators the expressions name that isard does not know (they give no value)
-    pub unsupported: Vec<String>,
+pub enum Column {
+    /// Numbers only
+    Numbers(Vec<Option<f64>>),
+    /// Values of any type
+    Values(Vec<Option<Json>>),
 }
 
-/// `expressions` and `filter` evaluated for each feature, given by its properties (an object of a JSON list). The zoom
-/// they read is 0: a size following it is given as zoom stops
-#[must_use]
-pub fn evaluate(expressions: &[Json], filter: Option<&Json>, features: &[Json]) -> Evaluated {
-    let mut compiler = Compiler::default();
-    let filter = filter.map(|f| Filter::compile(Some(f), &mut compiler));
-    let expressions: Vec<_> = expressions.iter().map(|e| compiler.value(e)).collect();
-    let contexts: Vec<Context> = features
-        .iter()
-        .map(|feature| Context {
-            zoom: 0.0,
-            geometry_type: GeometryType::Unknown,
-            id: None,
-            properties: if feature.is_object() {
-                feature as &dyn Properties
-            } else {
-                &NoProperties
-            },
-        })
-        .collect();
-
-    Evaluated {
-        values: expressions
-            .iter()
-            .map(|e| contexts.iter().map(|context| json_of(&e.evaluate(context))).collect())
-            .collect(),
-        kept: filter.map(|f| contexts.iter().map(|context| f.holds(context)).collect()),
-        unsupported: compiler.unsupported.into_iter().collect(),
-    }
-}
-
-impl Evaluated {
-    /// As the page reads it: `{ "values": [[…], …], "kept": [true, …], "unsupported": ["…"] }`
+impl Column {
+    /// Numbers, one a feature: those numbered `absent` without one
     #[must_use]
-    pub fn json(self) -> Json {
-        let kept = self.kept.map_or(Json::Null, |kept| {
-            Json::Array(kept.into_iter().map(Json::Bool).collect())
-        });
+    pub fn numbers(numbers: &[f64], absent: &[u32]) -> Self {
+        Self::Numbers(without(numbers.iter().copied(), absent))
+    }
 
-        Json::Object(vec![
-            (
-                "values".to_owned(),
-                Json::Array(self.values.into_iter().map(Json::Array).collect()),
-            ),
-            ("kept".to_owned(), kept),
-            (
-                "unsupported".to_owned(),
-                Json::Array(self.unsupported.into_iter().map(Json::String).collect()),
-            ),
-        ])
+    /// Values, one a feature: those numbered `absent` without one
+    #[must_use]
+    pub fn values(values: Vec<Json>, absent: &[u32]) -> Self {
+        Self::Values(without(values.into_iter(), absent))
     }
 }
 
-/// An expression's value as JSON: a number JSON has no text for (NaN, an infinity) as null
-fn json_of(value: &Value) -> Json {
+/// Each value of a feature, None for the features numbered `absent`
+fn without<T>(values: impl Iterator<Item = T>, absent: &[u32]) -> Vec<Option<T>> {
+    let mut values: Vec<Option<T>> = values.map(Some).collect();
+
+    for &index in absent {
+        if let Some(value) = values.get_mut(index as usize) {
+            *value = None;
+        }
+    }
+
+    values
+}
+
+/// The values of an expression, one a feature; a single one if the expression reads nothing of the features
+#[derive(Clone, Debug, PartialEq)]
+pub enum Values {
+    /// Each a finite number
+    Numbers(Vec<f64>),
+    /// A JSON list: a color as CSS, null for none or for a number JSON has no text for (NaN, an infinity)
+    Json(String),
+}
+
+/// The expressions of a style and its filter, compiled, and the properties they read of a list of features
+#[derive(Debug, Default)]
+pub struct FeatureExpressions {
+    expressions: Vec<Expression>,
+    filter: Option<Filter>,
+    /// The names of the columns
+    names: Vec<String>,
+    /// Each name's column, None until given: no feature has the property
+    columns: Vec<Option<Column>>,
+    unsupported: Vec<String>,
+}
+
+impl FeatureExpressions {
+    /// The expressions and the filter compiled
+    #[must_use]
+    pub fn compile(expressions: &[Json], filter: Option<&Json>) -> Self {
+        let mut compiler = Compiler::default();
+        let expressions = expressions.iter().map(|e| compiler.value(e)).collect();
+        let filter = filter.map(|f| Filter::compile(Some(f), &mut compiler));
+        let names = compiler.names().to_vec();
+
+        Self {
+            expressions,
+            filter,
+            columns: vec![None; names.len()],
+            names,
+            unsupported: compiler.unsupported.into_iter().collect(),
+        }
+    }
+
+    /// The names of the properties they read, those an expression computes left out (`computes_names`)
+    #[must_use]
+    pub fn names(&self) -> &[String] {
+        &self.names
+    }
+
+    /// Whether one reads a property whose name it computes (`["get", ["concat", …]]`): it may be any of them
+    #[must_use]
+    pub fn computes_names(&self) -> bool {
+        self.expressions.iter().any(Expression::computes_names)
+            || self.filter.as_ref().is_some_and(Filter::computes_names)
+    }
+
+    /// The operators isard does not know (they give no value)
+    #[must_use]
+    pub fn unsupported(&self) -> &[String] {
+        &self.unsupported
+    }
+
+    /// The features' values of the property `name`
+    pub fn set_column(&mut self, name: &str, column: Column) {
+        if let Some(k) = self.names.iter().position(|n| n == name) {
+            self.columns[k] = Some(column);
+        } else {
+            self.names.push(name.to_owned());
+            self.columns.push(Some(column));
+        }
+    }
+
+    /// The columns forgotten, for other features
+    pub fn clear(&mut self) {
+        self.columns.fill(None);
+    }
+
+    /// The values of the expression number `k` for the first `count` features
+    #[must_use]
+    pub fn values(&self, k: usize, count: usize) -> Values {
+        let Some(expression) = self.expressions.get(k) else {
+            return Values::Numbers(Vec::new());
+        };
+        let count = if expression.reads_feature() {
+            count
+        } else {
+            count.min(1)
+        };
+        let mut numbers = Vec::with_capacity(count);
+
+        for index in 0..count {
+            match expression.evaluate(&context(&Feature { of: self, index })) {
+                Value::Number(n) if n.is_finite() => numbers.push(n),
+                // Not all numbers: written as JSON, from the first
+                _ => return Values::Json(self.json(expression, count)),
+            }
+        }
+
+        Values::Numbers(numbers)
+    }
+
+    /// The values of an expression for the first `count` features, as a JSON list
+    fn json(&self, expression: &Expression, count: usize) -> String {
+        let mut text = String::from("[");
+
+        for index in 0..count {
+            if index > 0 {
+                text.push(',');
+            }
+            write_json(&mut text, &expression.evaluate(&context(&Feature { of: self, index })));
+        }
+        text.push(']');
+
+        text
+    }
+
+    /// Whether the filter keeps each of the first `count` features: 1 or 0; empty without a filter
+    #[must_use]
+    pub fn kept(&self, count: usize) -> Vec<u8> {
+        self.filter.as_ref().map_or_else(Vec::new, |filter| {
+            (0..count)
+                .map(|index| u8::from(filter.holds(&context(&Feature { of: self, index }))))
+                .collect()
+        })
+    }
+}
+
+/// One feature's properties, read in their columns
+struct Feature<'a> {
+    of: &'a FeatureExpressions,
+    index: usize,
+}
+
+impl Feature<'_> {
+    fn value(&self, column: usize) -> Option<Value<'_>> {
+        match self.of.columns.get(column)?.as_ref()? {
+            Column::Numbers(numbers) => numbers.get(self.index)?.map(Value::Number),
+            Column::Values(values) => values.get(self.index)?.as_ref().map(value_of),
+        }
+    }
+}
+
+impl Properties for Feature<'_> {
+    fn get(&self, name: &Name) -> Option<Value<'_>> {
+        self.value(name.id as usize)
+    }
+
+    fn get_text(&self, name: &str) -> Option<Value<'_>> {
+        self.value(self.of.names.iter().position(|n| n == name)?)
+    }
+}
+
+/// What the expressions read. The zoom is 0: a size following it is given as zoom stops
+fn context<'a>(feature: &'a Feature) -> Context<'a> {
+    Context {
+        zoom: 0.0,
+        geometry_type: GeometryType::Unknown,
+        id: None,
+        properties: feature,
+    }
+}
+
+/// An expression's value written as JSON: a number JSON has no text for (NaN, an infinity) as null
+fn write_json(out: &mut String, value: &Value) {
     match value {
-        Value::Bool(b) => Json::Bool(*b),
-        Value::Number(n) if n.is_finite() => Json::Number(*n),
-        Value::Null | Value::Number(_) => Json::Null,
-        Value::String(text) => Json::String(text.to_string()),
-        Value::Color(color) => Json::String(color.css()),
-        Value::Array(list) => Json::Array(list.iter().map(json_of).collect()),
+        Value::Bool(b) => *out += if *b { "true" } else { "false" },
+        Value::Number(n) if n.is_finite() => *out += &Json::Number(*n).to_string(),
+        Value::Null | Value::Number(_) => *out += "null",
+        Value::String(text) => json::push_string(out, text),
+        Value::Color(color) => json::push_string(out, &color.css()),
+        Value::Array(list) => {
+            out.push('[');
+            for (i, item) in list.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                write_json(out, item);
+            }
+            out.push(']');
+        }
     }
 }
 
@@ -96,34 +238,102 @@ mod tests {
         }
     }
 
+    /// The features' properties as columns: an object each, a property missing from one absent there
+    fn with_features(expressions: &str, filter: Option<&str>, features: &str) -> FeatureExpressions {
+        let filter = filter.map(|f| Json::parse(f).expect("a filter"));
+        let mut compiled = FeatureExpressions::compile(&list(expressions), filter.as_ref());
+        let features = list(features);
+
+        for name in compiled.names().to_vec() {
+            let absent: Vec<u32> = (0..)
+                .zip(&features)
+                .filter(|(_, f)| f.get(&name).is_none())
+                .map(|(i, _)| i)
+                .collect();
+            let values = features
+                .iter()
+                .map(|f| f.get(&name).cloned().unwrap_or(Json::Null))
+                .collect();
+
+            compiled.set_column(&name, Column::values(values, &absent));
+        }
+
+        compiled
+    }
+
+    fn json(text: &str) -> Values {
+        Values::Json(text.to_owned())
+    }
+
     #[test]
-    fn each_expression_gives_a_value_a_feature_and_the_filter_says_those_kept() {
-        let evaluated = evaluate(
-            &list(
-                r#"[["get", "name"], ["*", ["get", "lanes"], 2], ["rgb", 255, 0, 0], ["literal", [1, 2]],
-                    ["/", 1, ["get", "lanes"]]]"#,
-            ),
-            Json::parse(r#"[">", ["get", "lanes"], 1]"#).ok().as_ref(),
-            &list(r#"[{"name": "A6", "lanes": 3}, {"lanes": 0}, null]"#),
+    fn numbers_are_given_as_numbers_the_rest_as_json_and_the_filter_says_the_features_kept() {
+        let compiled = with_features(
+            r#"[["concat", ["get", "name"], "\""], ["*", ["get", "lanes"], 2], ["/", 1, ["get", "lanes"]]]"#,
+            Some(r#"[">", ["get", "lanes"], 1]"#),
+            r#"[{"name": "A6", "lanes": 3}, {"lanes": 0}]"#,
         );
 
-        assert_eq!(
-            Json::Array(evaluated.values.into_iter().map(Json::Array).collect()).to_string(),
-            concat!(
-                r#"[["A6",null,null],[6,0,0],["rgba(255,0,0,1)","rgba(255,0,0,1)","rgba(255,0,0,1)"],"#,
-                r#"[[1,2],[1,2],[1,2]],[0.3333333333333333,null,null]]"#
-            )
+        assert_eq!(compiled.values(0, 2), json(r#"["A6\"","\""]"#));
+        assert_eq!(compiled.values(1, 2), Values::Numbers(vec![6.0, 0.0]));
+        // A number JSON has no text for is null
+        assert_eq!(compiled.values(2, 2), json("[0.3333333333333333,null]"));
+        assert_eq!(compiled.kept(2), [1, 0]);
+    }
+
+    #[test]
+    fn an_expression_that_reads_nothing_of_the_features_gives_one_value() {
+        let compiled = with_features(
+            r#"[["rgb", 255, 0, 0], ["literal", [1, [2]]], ["+", 1, 2]]"#,
+            None,
+            "[{}, {}]",
         );
-        assert_eq!(evaluated.kept, Some(vec![true, false, false]));
+
+        assert_eq!(compiled.values(0, 2), json(r#"["rgba(255,0,0,1)"]"#));
+        assert_eq!(compiled.values(1, 2), json("[[1,[2]]]"));
+        assert_eq!(compiled.values(2, 2), Values::Numbers(vec![3.0]));
+        assert_eq!(compiled.kept(2), [] as [u8; 0]);
+    }
+
+    #[test]
+    fn a_property_absent_is_not_one_that_is_null() {
+        let mut compiled = with_features(r#"[["has", "a"], ["coalesce", ["get", "a"], 7]]"#, None, "[]");
+
+        compiled.set_column(
+            "a",
+            Column::values(vec![Json::Null, Json::Null, Json::Bool(false)], &[1]),
+        );
+        assert_eq!(compiled.values(0, 3), json("[true,false,true]"));
+        assert_eq!(compiled.values(1, 3), json("[7,7,false]"));
+
+        compiled.set_column("a", Column::numbers(&[0.0, 0.0, 5.0], &[1]));
+        assert_eq!(compiled.values(0, 3), json("[true,false,true]"));
+        assert_eq!(compiled.values(1, 3), Values::Numbers(vec![0.0, 7.0, 5.0]));
+
+        // No column given: no feature has the property
+        compiled.clear();
+        assert_eq!(compiled.values(0, 2), json("[false,false]"));
+    }
+
+    #[test]
+    fn a_property_whose_name_is_computed_is_found_among_all_the_columns_given() {
+        let mut compiled = with_features(r#"[["get", ["concat", "height_", ["get", "unit"]]]]"#, None, "[]");
+
+        assert!(compiled.computes_names());
+        assert_eq!(compiled.names(), ["unit"]);
+        compiled.set_column(
+            "unit",
+            Column::values(vec![Json::String("m".into()), Json::String("ft".into())], &[]),
+        );
+        compiled.set_column("height_m", Column::numbers(&[3.0, 0.0], &[1]));
+        compiled.set_column("height_ft", Column::numbers(&[0.0, 9.0], &[0]));
+        assert_eq!(compiled.values(0, 2), Values::Numbers(vec![3.0, 9.0]));
     }
 
     #[test]
     fn an_operator_isard_does_not_know_gives_no_value_and_is_named() {
-        let evaluated = evaluate(&list(r#"[["distance", {}]]"#), None, &list("[{}]"));
+        let compiled = with_features(r#"[["distance", {}]]"#, None, "[{}]");
 
-        assert_eq!(
-            evaluated.json().to_string(),
-            r#"{"values":[[null]],"kept":null,"unsupported":["distance"]}"#
-        );
+        assert_eq!(compiled.values(0, 1), json("[null]"));
+        assert_eq!(compiled.unsupported(), ["distance"]);
     }
 }
