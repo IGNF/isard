@@ -82,7 +82,7 @@ impl TileMatrix {
     pub fn from_wmts(id: &str, crs: &str, scale_denominator: f64, top_left: [f64; 2]) -> Self {
         let code = epsg_code(crs);
         let geographic = code.is_some_and(is_geographic_epsg);
-        let latitude_first = code == Some(4326) && crs.to_ascii_uppercase().contains("EPSG");
+        let latitude_first = geographic && crs.to_ascii_uppercase().contains("EPSG");
         let unit = if geographic { METRES_PER_DEGREE } else { 1.0 };
         let [a, b] = top_left;
 
@@ -236,6 +236,13 @@ mod tests {
         assert!((crs84.resolution - 180.0 / 256.0).abs() < 1e-9);
         assert_eq!(crs84.origin, [-180.0, 90.0]);
         assert_eq!(epsg.origin, [-180.0, 90.0]);
+        // ETRS89 and RGF93 too, as the Spanish IGN's `EPSG:4258` set writes its corner
+        for crs in ["EPSG:4258", "urn:ogc:def:crs:EPSG::4171"] {
+            assert_eq!(
+                TileMatrix::from_wmts("0", crs, 1.0e8, [90.0, -180.0]).origin,
+                [-180.0, 90.0]
+            );
+        }
         assert!((TileMatrix::from_wmts("6", "EPSG:2154", 1.0e7, [0.0, 1.0]).resolution - 2800.0).abs() < 1e-9);
     }
 

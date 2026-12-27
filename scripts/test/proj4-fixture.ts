@@ -64,6 +64,30 @@ const WRITTEN: [what: string, definition: string, lon: number, lat: number][] = 
     10.0,
     80.0,
   ],
+  [
+    'UPS north as PROJ 4 wrote EPSG:32661',
+    '+proj=stere +lat_0=90 +lat_ts=90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +ellps=WGS84 +datum=WGS84 +units=m +no_defs',
+    10.0,
+    84.0,
+  ],
+  [
+    'International 1924 with a null shift, as PROJ 4 wrote EPSG:2984',
+    '+proj=lcc +lat_1=-20.66666666666667 +lat_2=-22.33333333333333 +lat_0=-21.5 +lon_0=166 +x_0=400000 +y_0=300000 +ellps=intl +towgs84=0,0,0,0,0,0,0 +units=m +no_defs',
+    166.45,
+    -22.27,
+  ],
+  [
+    'its ellipsoid by its axes',
+    '+proj=lcc +lat_1=-20.66666666666667 +lat_2=-22.33333333333333 +lat_0=-21.5 +lon_0=166 +x_0=400000 +y_0=300000 +a=6378388 +rf=297 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs',
+    166.45,
+    -22.27,
+  ],
+  [
+    'a sphere with a null shift, as PROJ 4 wrote EPSG:4055',
+    '+proj=longlat +a=6378137 +b=6378137 +towgs84=0,0,0,0,0,0,0 +no_defs',
+    2.35,
+    48.85,
+  ],
   ['an oblique stereographic', '+proj=stere +lat_0=45 +lon_0=5 +k=1 +x_0=0 +y_0=0 +datum=WGS84', 5.0, 45.0],
   ['a transverse Mercator in kilometres', '+proj=tmerc +lon_0=3 +k=1 +ellps=GRS80 +units=km', 3.0, 45.0],
   ['a prime meridian of Paris', '+proj=lcc +lat_1=46.8 +lat_0=46.8 +lon_0=0 +ellps=GRS80 +pm=paris', 2.35, 46.8],
@@ -72,8 +96,8 @@ const WRITTEN: [what: string, definition: string, lon: number, lat: number][] = 
 
 /**
  * Whether isard reads a definition: a Lambert conformal conic without a scale, a transverse Mercator or a UTM zone, a
- * polar stereographic, longitudes and latitudes, Web Mercator; on WGS 84's datum (the ellipsoid GRS 80 or WGS 84, or
- * a null `+towgs84`), in metres, on Greenwich. The rest is not read: another datum (Belge 1972, OSGB36, NTF, ED50,
+ * polar stereographic, longitudes and latitudes, Web Mercator; on WGS 84's datum (the ellipsoid GRS 80 or WGS 84, no
+ * `+towgs84` but a null one), in metres, on Greenwich. The rest is not read: another ellipsoid, another datum (Belge 1972, OSGB36, NTF, ED50,
  * GGRS87, CH1903+, Amersfoort), a scale on a conic (NTF's Lambert II), US feet, kilometres, another method (oblique
  * Mercator, Lambert azimuthal, oblique stereographic), another prime meridian. A definition of crs.json is read.
  */
@@ -97,6 +121,10 @@ const EXPECTED: Record<string, { code: number | null } | null> = {
   'Lambert-93 with its ellipsoid by its axes': { code: 2154 },
   'a conic of one parallel': { code: null },
   'a polar stereographic of scale 1 at the pole': { code: null },
+  'UPS north as PROJ 4 wrote EPSG:32661': { code: 32661 },
+  'International 1924 with a null shift, as PROJ 4 wrote EPSG:2984': null,
+  'its ellipsoid by its axes': null,
+  'a sphere with a null shift, as PROJ 4 wrote EPSG:4055': null,
   'an oblique stereographic': null,
   'a transverse Mercator in kilometres': null,
   'a prime meridian of Paris': null,

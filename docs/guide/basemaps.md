@@ -274,13 +274,14 @@ relief given by its `url` (HTML, in the credits while it is on). On the Moon and
 The geoid's height above the ellipsoid (`map.geoidHeight([lon, lat])`, and what raises the IGN's relief, the 3D Tiles,
 point clouds and panoramas in altitudes) is read from the IGN's grids, in the PROJ data (Licence Ouverte), one for
 each territory and the datum of its altitudes, those of the RGE ALTI. They are embedded in the engine, a few nodes of
-each kept, each node as its difference from its neighbours (20 KB in all, 11 KB gzipped):
+each kept, each node as its difference from its neighbours (24 KB in all):
 
 | Territory | Grid (PROJ) | Altitudes | Kept nodes | Within, of the full grid |
 |---|---|---|---|---|
 | Mainland France | `fr_ign_RAF20` | NGF-IGN69 | every 4th (8′ × 6′) | 0.33 m |
+| Corsica | `fr_ign_RAC23` | NGF-IGN78 | all (2′ × 1.5′) | 0.01 m |
 | Guadeloupe | `fr_ign_RAGTBT2016` | IGN 1988 | every 6th (0.036°) | 0.06 m |
-| La Désirade, Les Saintes, Marie-Galante | `fr_ign_RALD2016`, `fr_ign_RALS2016`, `fr_ign_RAMG2016` | their own (IGN 1992 LD, IGN 1988 LS, IGN 1988 MG) | every 5th to 7th | 0.05 m |
+| La Désirade, Les Saintes, Marie-Galante | `fr_ign_RALD2016`, `fr_ign_RALS2016`, `fr_ign_RAMG2016` | their own (IGN 2008 LD, IGN 1988 LS, IGN 1988 MG) | every 5th to 7th | 0.05 m |
 | Saint-Martin, Saint-Barthélemy | `fr_ign_gg10_smv2`, `fr_ign_gg10_sbv2` | IGN 1988 SM, IGN 1988 SB | every 4th, every 3rd | 0.03 m, 0.07 m |
 | Martinique | `fr_ign_RAMART2016` | IGN 1987 | every 6th (0.036°) | 0.08 m |
 | French Guiana | `fr_ign_ggguy15` | NGG 1977 | every 6th (0.1°) | 0.1 m |
@@ -289,9 +290,9 @@ each kept, each node as its difference from its neighbours (20 KB in all, 11 KB 
 | Saint Pierre and Miquelon | `fr_ign_RASPM2018` | Danger 1950 | every 8th (0.027°) | 0.08 m |
 
 The geoid is bilinear between the kept nodes; the full grids are themselves given by the IGN to a few centimetres.
-Past the edge of a grid, its edge holds over 1° (Corsica, the coasts), then fades to 0 over 3°; between grids in reach
+Past the edge of a grid, its edge holds over 1° (the coasts), then fades to 0 over 3°; between grids in reach
 of each other (the Antilles), those in reach are blended by their distance, and the islands' own grids are laid over
-Guadeloupe's and Saint-Martin's, faded in at their edge (at sea): the surface has no step anywhere. Away from France
+the mainland's, Guadeloupe's and Saint-Martin's, faded in at their edge (at sea): the surface has no step anywhere. Away from France
 (and in French Polynesia, New Caledonia, the TAAF, which have no grid here) the height is 0: altitudes there are taken
 as heights above the ellipsoid. The grids are made again from PROJ's data by `bun scripts/dev/geoid.ts`. The same grids
 raise a file's altitudes before the map, or lower its heights, with the command line (`isard heights`, GeoJSON or a

@@ -56,10 +56,11 @@ pub fn read(wkt: &str) -> FileCrs {
     let section = |keywords: &[&str]| root.as_ref().and_then(|root| root.find(keywords));
     let projected = section(&["PROJCS", "PROJCRS"]);
     let geographic = section(&["GEOGCS", "GEOGCRS"]);
-    // The projected CRS's own code, else the geographic one's: never a code of their parts (a datum's, a method's)
+    // The projected CRS's own code, or the geographic one's when nothing is projected: never a code of their parts (a
+    // datum's, a method's, the CRS a projected one is based on, whose degrees its metres are not)
     let code = projected
+        .or(geographic)
         .and_then(Node::epsg_code)
-        .or_else(|| geographic.and_then(Node::epsg_code))
         .or_else(|| {
             (find(text, b"lambert-93", (0, true)).is_some() || find(text, b"lambert 93", (0, true)).is_some())
                 .then_some(2154)
@@ -195,30 +196,31 @@ fn names_lambert_93(name: &str) -> bool {
 }
 
 /// Whether a geographic CRS's datum may be taken as WGS 84, as isard takes WGS 84, ETRS89 and RGF93 (within a metre):
-/// a shift to WGS 84 of zeros, else, without a shift, the WGS 84 or GRS 80 ellipsoid (or, without one, a datum named
-/// so). ED50, OSGB36, Tokyo, the NTF and the others are a hundred metres or more away: not placed
+/// the WGS 84 or GRS 80 ellipsoid (or, without one, a datum named so) and no shift to WGS 84 but of zeros. ED50, OSGB36, Tokyo, the NTF and the others are a hundred metres or more away: not placed
 fn on_wgs84(geographic: &Node) -> bool {
     // WKT2 writes WGS 84 as an ensemble of datums
     let Some(datum) = geographic.find(&["DATUM", "ENSEMBLE"]) else {
         return false;
     };
 
-    if let Some(shift) = datum.child("TOWGS84") {
-        return shift.values.iter().all(|v| v.number() == Some(0.0));
+    let shifted = datum
+        .child("TOWGS84")
+        .is_some_and(|shift| shift.values.iter().any(|v| v.number() != Some(0.0)));
+
+    if shifted {
+        return false;
     }
 
     let ellipsoid = datum.find(&["SPHEROID", "ELLIPSOID"]).and_then(|e| {
         let a = e.values.get(1)?.number()?;
         let inverse = e.values.get(2)?.number()?;
 
-        Some((a, inverse))
+        // A sphere's inverse flattening is written 0
+        Some(Ellipsoid::new(a, if inverse > 0.0 { 1.0 / inverse } else { 0.0 }))
     });
 
-    if let Some((a, inverse)) = ellipsoid {
-        return (a - 6_378_137.0).abs() < 1e-3
-            && [298.257_223_563, 298.257_222_101]
-                .iter()
-                .any(|f| (inverse - f).abs() < 1e-6);
+    if let Some(ellipsoid) = ellipsoid {
+        return ellipsoid.is_wgs84();
     }
 
     let name = datum.name().map(key).unwrap_or_default();
@@ -372,6 +374,32 @@ mod tests {
         assert_eq!(read("+init=epsg:3857").code, Some(3857));
         assert_eq!(read("EPSG:3857").code, Some(3857));
         assert_eq!(read("+proj=tmerc +lat_0=0").code, None);
+    }
+
+    #[test]
+    fn a_projected_crs_without_its_code_is_never_its_base_crs() {
+        let projected = |name: &str| {
+            format!(
+                r#"PROJCS["{name}",GEOGCS["RGF93",DATUM["D",SPHEROID["GRS 1980",6378137,298.257222101]],AUTHORITY["EPSG","4171"]],PROJECTION["Lambert_Conformal_Conic_2SP"],UNIT["metre",1]]"#
+            )
+        };
+
+        assert_eq!(read(&projected("RGF93 / Lambert-93")).code, Some(2154));
+        assert_eq!(read(&projected("A city's grid")).code, None);
+        assert_eq!(read(r#"GEOGCS["RGF93",AUTHORITY["EPSG","4171"]]"#).code, Some(4171));
+    }
+
+    #[test]
+    fn a_null_shift_does_not_make_another_ellipsoid_wgs_84() {
+        let geographic = |ellipsoid: &str| {
+            format!(
+                r#"GEOGCS["G",DATUM["D",SPHEROID["S",{ellipsoid}],TOWGS84[0,0,0,0,0,0,0]],UNIT["degree",0.0174532925199433]]"#
+            )
+        };
+        let placed = |ellipsoid: &str| read_prj(&geographic(ellipsoid)).crs.is_some();
+
+        assert!(placed("6378137,298.257222101"));
+        assert!(!placed("6378388,297"));
     }
 
     #[test]

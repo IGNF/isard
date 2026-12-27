@@ -1,5 +1,5 @@
 //! Height of the geoid above the WGS 84 ellipsoid over France, mainland and overseas, from the IGN's grids: RAF20 for
-//! mainland France (RGF93 v2b to NGF-IGN69), and those of the Antilles, French Guiana, Réunion, Mayotte and Saint
+//! mainland France (RGF93 v2b to NGF-IGN69), RAC23 for Corsica (to NGF-IGN78), and those of the Antilles, French Guiana, Réunion, Mayotte and Saint
 //! Pierre and Miquelon to the altitudes of each territory. The IGN's terrain model gives altitudes and 3D Tiles
 //! ellipsoidal heights: adding the geoid height to the altitudes puts both on the same surface (about 45 m apart in
 //! France, -40 m in the Antilles).
@@ -10,7 +10,7 @@
 //! (from its west one on the first row, its north one in the first column), zigzagged in 7-bit groups (LEB128): small
 //! numbers on a smooth surface, most of them a byte, 11 KB gzipped for all (25 KB as `i16` heights). Made by
 //! `scripts/dev/geoid.ts`, decoded at the first call. Bilinear interpolation of them stays within 0.33 m of the full
-//! grid for RAF20 (every fourth node), within 0.1 m overseas.
+//! grid for RAF20 (every fourth node), within 0.1 m elsewhere.
 
 use std::sync::LazyLock;
 
@@ -53,14 +53,29 @@ impl Bounds {
         )
     }
 
-    /// The box of the bounds of several grids
-    fn around(grids: &[Grid]) -> Self {
-        grids.iter().map(|grid| grid.bounds).fold(grids[0].bounds, |a, b| Self {
-            west: a.west.min(b.west),
-            east: a.east.max(b.east),
-            south: a.south.min(b.south),
-            north: a.north.max(b.north),
-        })
+    /// The box around two
+    fn joined(&self, other: &Self) -> Self {
+        Self {
+            west: self.west.min(other.west),
+            east: self.east.max(other.east),
+            south: self.south.min(other.south),
+            north: self.north.max(other.north),
+        }
+    }
+
+    /// The boxes of grids, those in reach of one another joined: the Antilles in one, Corsica in another, rather than
+    /// one over the Atlantic and the south of France
+    fn of_regions(grids: &[Grid]) -> Vec<Self> {
+        let mut regions: Vec<Self> = Vec::new();
+
+        for Grid { bounds, .. } in grids {
+            match regions.iter_mut().find(|region| region.apart(bounds) < MARGIN + FADE) {
+                Some(region) => *region = region.joined(bounds),
+                None => regions.push(*bounds),
+            }
+        }
+
+        regions
     }
 }
 
@@ -247,8 +262,8 @@ struct Grids {
     around: Vec<Grid>,
     /// Of `ISLAND_SOURCES`
     islands: Vec<Grid>,
-    /// The box of the islands' grids: a place outside it skips them at once
-    islands_bounds: Bounds,
+    /// The boxes of the islands' grids, by region: a place outside them skips the islands at once
+    islands_regions: Vec<Bounds>,
 }
 
 static GRIDS: LazyLock<Grids> = LazyLock::new(|| {
@@ -256,7 +271,7 @@ static GRIDS: LazyLock<Grids> = LazyLock::new(|| {
 
     Grids {
         around: SOURCES.iter().map(Grid::decode).collect(),
-        islands_bounds: Bounds::around(&islands),
+        islands_regions: Bounds::of_regions(&islands),
         islands,
     }
 });
@@ -281,7 +296,7 @@ pub fn height(lon: f64, lat: f64) -> f64 {
     let grids = &*GRIDS;
     let below = around(&grids.around, lon, lat);
 
-    if !grids.islands_bounds.contains(lon, lat) {
+    if !grids.islands_regions.iter().any(|region| region.contains(lon, lat)) {
         return below;
     }
 
@@ -356,7 +371,7 @@ mod tests {
         }
 
         assert!((height(-5.5, 51.5) - 53.87).abs() < 0.01);
-        assert!((height(9.0, 41.5) - height(8.5, 42.0)).abs() < 1e-9);
+        assert!((height(9.0, 41.1) - GRIDS.around[0].value(8.5, 42.0)).abs() < 1e-9);
         assert!((height(55.14 - 0.5, -21.0) - height(55.14, -21.0)).abs() < 1e-9);
         assert!((height(-57.0, 47.0) - height(-56.52, 47.0)).abs() < 1e-9);
 
@@ -406,10 +421,17 @@ mod tests {
             assert_continuous((-15.0, lat), (0.01, 0.0), 3000, 0.5);
         }
 
-        for lon in [-12.0, -6.0, 0.0, 8.5, 10.0, 13.0] {
+        for lon in [-12.0, -6.0, 0.0, 8.3, 10.0, 13.0] {
             assert_continuous((lon, 34.0), (0.0, 0.01), 2400, 0.5);
         }
 
+        // Corsica's grid, finer steps across its edges at sea, where it stands up to 3 m above the mainland's
+        for lat in [41.25, 42.0, 42.5, 43.0] {
+            assert_continuous((8.0, lat), (0.001, 0.0), 2000, 0.4);
+        }
+        for lon in [8.45, 9.0, 9.5] {
+            assert_continuous((lon, 41.0), (0.0, 0.001), 2500, 0.4);
+        }
         // Overseas, finer steps across each grid and the islands' edges: the Antilles, French Guiana, Réunion,
         // Mayotte, Saint Pierre and Miquelon
         for lat in [
