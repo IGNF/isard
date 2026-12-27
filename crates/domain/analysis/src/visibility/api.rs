@@ -45,7 +45,11 @@ impl VisibilityMethods {
         returns = "Promise<LineOfSightResult>",
         python = false
     )]
-    fn line_of_sight(ends: LineOfSightEnds, #[api(ts = "{ timeout?: number }", optional)] options: Option<Page>) {}
+    fn line_of_sight(
+        ends: LineOfSightEnds,
+        #[api(ts = "{ timeout?: number | undefined }", optional)] options: Option<Page>,
+    ) {
+    }
 
     /// A line of sight drawn in the scene: in one color up to the first surface in the way, in another past it, faint
     /// behind what hides it; the relief along it loaded for it, wherever the view is, and measured again as the tiles

@@ -932,7 +932,7 @@
         "icons": "Icons",
         "isPlaying": "() => boolean",
         "keepOnTop": "(layer: Layer) => void",
-        "lineOfSight": "(ends: LineOfSightEnds, options?: { timeout?: number; }) => Promise<LineOfSightResult>",
+        "lineOfSight": "(ends: LineOfSightEnds, options?: { timeout?: number | undefined; }) => Promise<LineOfSightResult>",
         "load": "(spec: DescribedLayer) => Promise<Loaded>",
         "memory": "() => MapMemory",
         "metersPerPixel": "(point?: Point) => number | undefined",
@@ -1379,7 +1379,7 @@
       },
       "LineOfSight": {
         "": "type of the class",
-        "measure": "(options?: { timeout?: number; }) => Promise<LineOfSightResult>",
+        "measure": "(options?: { timeout?: number | undefined; }) => Promise<LineOfSightResult>",
         "options": "LineOfSightOptions",
         "remove": "() => void",
         "setEnds": "(ends: LineOfSightEnds) => void"
@@ -3616,7 +3616,7 @@
         "icons": "Icons",
         "isPlaying": "() => boolean",
         "keepOnTop": "(layer: Layer) => void",
-        "lineOfSight": "(ends: LineOfSightEnds, options?: { timeout?: number; }) => Promise<LineOfSightResult>",
+        "lineOfSight": "(ends: LineOfSightEnds, options?: { timeout?: number | undefined; }) => Promise<LineOfSightResult>",
         "load": "(spec: DescribedLayer) => Promise<Loaded>",
         "memory": "() => MapMemory",
         "metersPerPixel": "(point?: Point) => number | undefined",

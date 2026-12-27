@@ -7,16 +7,16 @@
 import type { GeoMap } from '../map.ts';
 import type { LineOfSightEnds, LineOfSightOptions, LineOfSightResult } from '../types.api.ts';
 
-/** What a line of sight needs of its map */
+/** @internal What a line of sight needs of its map */
 type SightMap = Pick<GeoMap, 'engine' | 'requestRender' | 'whenIdle' | 'sightLines'>;
 
-/** Measures the line between `ends` once the map has loaded what it was loading (the relief along a line drawn, off
- * the view too: the measure is the one the line will keep), at most half of `timeout` (a map that never rests: a video
- * playing), then once the engine has (a frame or two): rejected after `timeout` milliseconds */
+/** @internal Measures the line between `ends` once the map has loaded what it was loading (the relief along a line
+ * drawn, off the view too: the measure is the one the line will keep), at most half of `timeout` (a map that never
+ * rests: a video playing), then once the engine has (a frame or two): rejected after `timeout` milliseconds */
 export const lineOfSight = async (
   map: SightMap,
   ends: LineOfSightEnds,
-  { timeout = 5000 }: { timeout?: number } = {},
+  { timeout = 5000 }: { timeout?: number | undefined } = {},
 ): Promise<LineOfSightResult> => {
   const until = performance.now() + timeout;
 
@@ -52,7 +52,7 @@ export class LineOfSight {
   }
 
   /** What it measures: once the engine has, a frame or two from now (rejected after `timeout` milliseconds) */
-  measure(options?: { timeout?: number }): Promise<LineOfSightResult> {
+  measure(options?: { timeout?: number | undefined }): Promise<LineOfSightResult> {
     return lineOfSight(this.map, this.options, options);
   }
 
@@ -63,12 +63,12 @@ export class LineOfSight {
   }
 }
 
-/** Gives the engine the map's lines, none taking the drawn lines off */
+/** @internal Gives the engine the map's lines, none taking the drawn lines off */
 export const drawSights = ({ engine, sightLines }: SightMap): void => {
   engine.setSightLines([...sightLines].map((line) => line.options));
 };
 
-/** A line of sight put on the map */
+/** @internal A line of sight put on the map */
 export const addLineOfSight = (map: SightMap, options: LineOfSightOptions): LineOfSight => {
   const line = new LineOfSight(map, options);
 

@@ -14260,7 +14260,7 @@
             {
               "api": {
                 "optional": true,
-                "ts": "{ timeout?: number }"
+                "ts": "{ timeout?: number | undefined }"
               },
               "name": "options",
               "type": "Option<Page>"
