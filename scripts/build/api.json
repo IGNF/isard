@@ -5873,6 +5873,110 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "A server the map fetched from while it recorded: its requests, bytes (0 where it hides them: no\n`Timing-Allow-Origin`), failures, durations (ms); `wms`: some were WMS `GetMap`",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its name, with its port if it has one",
+          "name": "host",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "How many requests it was sent",
+          "name": "requests",
+          "type": "u32"
+        },
+        {
+          "api": {},
+          "doc": "Their bytes over the network",
+          "name": "bytes",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Those that failed",
+          "name": "failed",
+          "type": "u32"
+        },
+        {
+          "api": {},
+          "doc": "Their durations",
+          "name": "ms",
+          "type": "MapReportSpread"
+        },
+        {
+          "api": {},
+          "doc": "Some were WMS `GetMap`",
+          "name": "wms",
+          "type": "bool"
+        }
+      ],
+      "kind": "struct",
+      "name": "MapReportHost"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "What holds a map back (`MapReport.limit`): `'gpu'`, the frames wait on the GPU; `'main-thread'`, on the engine's\nwork or the page's long tasks; `'network'`, the frames are fine but the data waits on its servers; `'other'`, the\nframes are slow with neither the GPU nor the main thread busy: the page's own work between frames, the browser\nslowing the tab down, the machine busy with something else; `'none'`, nothing",
+      "fields": [
+        {
+          "api": {
+            "ts": "'gpu' | 'main-thread' | 'network' | 'other' | 'none'"
+          },
+          "doc": "What it waits on",
+          "name": "by",
+          "type": "&'staticstr"
+        },
+        {
+          "api": {},
+          "doc": "It in a sentence, with its numbers",
+          "name": "message",
+          "type": "String"
+        }
+      ],
+      "kind": "struct",
+      "name": "MapReportLimit"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "Milliseconds: the mean, the median, the 95th percentile, the worst",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The mean",
+          "name": "mean",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The median",
+          "name": "median",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The 95th percentile",
+          "name": "p95",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The worst",
+          "name": "worst",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "MapReportSpread"
+    },
+    {
+      "api": {
         "settings": true
       },
       "doc": "The color behind the map, as the map keeps it (its `settings`)",
@@ -13301,6 +13405,26 @@
       ],
       "kind": "struct",
       "name": "WmtsMatrixSetLink"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "A recording read, as JSON (`isard_map::report::Analysis`)\n\n# Errors\n\nWhen `recording` is not the JSON of a recording (`isard_map::report::Recording`)",
+      "export": "analyseRecording",
+      "flags": [],
+      "kind": "function",
+      "name": "analyse_recording",
+      "params": [
+        {
+          "name": "recording",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<String, JsError>"
     },
     {
       "api": {

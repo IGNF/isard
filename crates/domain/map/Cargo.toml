@@ -17,6 +17,9 @@ isard-geodesy = { path = "../geodesy" }
 isard-graphic-engine = { path = "../../technique/graphic-engine" }
 # The GPU's memory the ground's pages are composed in (`map::update`)
 isard-rhi = { path = "../../systems/rhi" }
+# What the page recorded of its map, read and answered as JSON (`report`)
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
 
 [lints]
 workspace = true
@@ -27,9 +30,6 @@ criterion.workspace = true
 # The anchor's uniforms read as floats by the characterization of what a layer over the ground reads of the view
 # (tests/fixtures/overlay-anchors.json)
 bytemuck = "1"
-# The reference cases (tests/fixtures/cf-dates.json, dates.json, sun.json, clock.json; data/camera-trajectories.json,
-# layer-order.json), read by the tests
-serde_json.workspace = true
 
 [[bench]]
 name = "visible"

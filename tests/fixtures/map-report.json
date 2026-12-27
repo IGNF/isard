@@ -1,0 +1,4265 @@
+{
+  "about": "Recordings of a map (GeoMap.report) and what was read from them: recorded from the former TypeScript analysis (packages/typescript/src/map/report.ts) when it moved to isard_map::report",
+  "cases": [
+    {
+      "recording": {
+        "frames": [{ "now": 1019.1592004203796, "ms": 4.25, "still": false }],
+        "gpu": [],
+        "longTasks": [143.53426694869995],
+        "requests": [],
+        "layers": [
+          { "id": 1, "kind": "vector tiles" },
+          { "id": 2, "kind": "point cloud" },
+          { "id": 3, "kind": "lines" },
+          { "id": 4, "kind": "vector tiles" }
+        ],
+        "memory": { "budget": 268435456, "held": 71843712 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 1,
+          "fps": 0,
+          "interval": { "mean": 0, "median": 0, "p95": 0, "worst": 0 },
+          "cpuMs": { "mean": 4.25, "median": 4.25, "p95": 4.25, "worst": 4.25 },
+          "still": 0
+        },
+        "longTasks": { "count": 1, "ms": 143.53, "worst": 143.53426694869995 },
+        "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
+        "layers": [{ "id": 1 }, { "id": 2 }, { "id": 3 }, { "id": 4 }],
+        "limit": { "by": "none", "message": "nothing: the map stood still" },
+        "causes": []
+      }
+    },
+    {
+      "recording": {
+        "frames": [{ "now": 1036.68, "ms": 16.07, "still": true }],
+        "gpu": [
+          {
+            "frame": 0,
+            "ms": 0,
+            "parts": [{ "part": "ground", "ms": 1.0588735342025757 }, { "part": "layer", "layer": 1, "ms": 32.34 }]
+          },
+          {
+            "frame": 1,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 2.25 },
+              { "part": "layer", "layer": 1, "ms": 7.14 },
+              { "part": "shadows", "ms": 28.09564158320427 }
+            ]
+          },
+          {
+            "frame": 2,
+            "ms": 0,
+            "parts": [{ "part": "ground", "ms": 0.95 }, { "part": "layer", "layer": 1, "ms": 30.21 }]
+          }
+        ],
+        "requests": [],
+        "layers": [{ "id": 1, "kind": "point cloud" }],
+        "memory": { "budget": 268435456, "held": 48406617 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 1,
+          "fps": 0,
+          "interval": { "mean": 0, "median": 0, "p95": 0, "worst": 0 },
+          "cpuMs": { "mean": 16.07, "median": 16.07, "p95": 16.07, "worst": 16.07 },
+          "still": 1
+        },
+        "gpu": {
+          "frames": 3,
+          "ms": 34.02,
+          "parts": [
+            { "part": "layer", "layer": 1, "ms": 23.23 },
+            { "part": "shadows", "ms": 9.37 },
+            { "part": "ground", "ms": 1.42 }
+          ]
+        },
+        "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
+        "layers": [{ "id": 1, "gpuMs": 23.23 }],
+        "limit": { "by": "none", "message": "nothing: the map stood still" },
+        "causes": [
+          {
+            "code": "gpu-layer",
+            "severity": "low",
+            "message": "the point cloud layer 1 takes 23.2 ms of the GPU's 34.0 ms a frame",
+            "remedy": "lower its pointBudget or its point size, or raise its maxScreenSpaceError",
+            "layer": 1
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [
+          { "now": 1023.49, "ms": 13.03, "still": true },
+          { "now": 1048.4418341064454, "ms": 6, "still": true }
+        ],
+        "gpu": [],
+        "longTasks": [99.59, 158.42573642730713],
+        "requests": [],
+        "layers": [{ "id": 1, "kind": "lines" }, { "id": 2, "kind": "point cloud" }, { "id": 3, "kind": "extrusions" }],
+        "memory": { "budget": 0, "held": 192301075 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 2,
+          "fps": 40,
+          "interval": { "mean": 24.95, "median": 24.95, "p95": 24.95, "worst": 24.95 },
+          "cpuMs": { "mean": 9.52, "median": 13.03, "p95": 13.03, "worst": 13.03 },
+          "still": 2
+        },
+        "longTasks": { "count": 2, "ms": 258.02, "worst": 158.42573642730713 },
+        "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
+        "layers": [{ "id": 1 }, { "id": 2 }, { "id": 3 }],
+        "limit": {
+          "by": "main-thread",
+          "message": "the main thread: the engine 13.0 ms a frame, the thread held 258.0 ms by long tasks"
+        },
+        "causes": [
+          {
+            "code": "cpu-bound",
+            "severity": "medium",
+            "message": "the engine works 13.0 ms a frame on the main thread",
+            "remedy": "fewer layers or features changed each frame; work done for each frame by the page (listeners of move or render) moved to a shader or a worker"
+          },
+          {
+            "code": "long-tasks",
+            "severity": "medium",
+            "message": "the main thread was held 2 times, 258.0 ms in all (158.4 ms at worst): the map stutters",
+            "remedy": "decode or compute large data in a worker, cut long work of the page's into pieces; GeoJSON of many features as vector tiles"
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [],
+        "gpu": [
+          { "frame": 0, "ms": 0, "parts": [{ "part": "ground", "ms": 0.68 }, { "part": "shadows", "ms": 1.64 }] },
+          {
+            "frame": 1,
+            "ms": 0,
+            "parts": [{ "part": "ground", "ms": 2.2802613973617554 }, { "part": "shadows", "ms": 0.2 }]
+          },
+          {
+            "frame": 2,
+            "ms": 0,
+            "parts": [{ "part": "ground", "ms": 2.9723024368286133 }, { "part": "shadows", "ms": 1.54 }]
+          }
+        ],
+        "longTasks": [73.66, 462.78, 72.25],
+        "requests": [],
+        "layers": [],
+        "memory": { "budget": 268435456, "held": 277021209 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 0,
+          "fps": 0,
+          "interval": { "mean": 0, "median": 0, "p95": 0, "worst": 0 },
+          "cpuMs": { "mean": 0, "median": 0, "p95": 0, "worst": 0 },
+          "still": 0
+        },
+        "gpu": {
+          "frames": 3,
+          "ms": 3.11,
+          "parts": [{ "part": "ground", "ms": 1.98 }, { "part": "shadows", "ms": 1.13 }]
+        },
+        "longTasks": { "count": 3, "ms": 608.69, "worst": 462.78 },
+        "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
+        "layers": [],
+        "limit": {
+          "by": "main-thread",
+          "message": "the main thread: the engine 0.0 ms a frame, the thread held 608.7 ms by long tasks"
+        },
+        "causes": [
+          {
+            "code": "long-tasks",
+            "severity": "medium",
+            "message": "the main thread was held 3 times, 608.7 ms in all (462.8 ms at worst): the map stutters",
+            "remedy": "decode or compute large data in a worker, cut long work of the page's into pieces; GeoJSON of many features as vector tiles"
+          },
+          {
+            "code": "memory-full",
+            "severity": "low",
+            "message": "the layers hold 264 of the 256 MB of GPU memory allowed: tiles are evicted and fetched again",
+            "remedy": "a larger budget (GeoMapOptions.memory) on a device that has it, or fewer layers"
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [
+          { "now": 1031.2978709459305, "ms": 16.55, "still": false },
+          { "now": 1056.3978709459304, "ms": 30.975225448608402, "still": true }
+        ],
+        "gpu": [
+          {
+            "frame": 0,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 2.5 },
+              { "part": "layer", "layer": 2, "ms": 2.786637783050537 },
+              { "part": "layer", "layer": 3, "ms": 0.25 },
+              { "part": "shadows", "ms": 0.5 }
+            ]
+          }
+        ],
+        "longTasks": [106.5, 183.98, 82.25, 272.55382537841797],
+        "requests": [],
+        "layers": [
+          { "id": 1, "kind": "raster", "tilesWaiting": 60 },
+          { "id": 2, "kind": "3d tiles", "tilesDrawn": 10 },
+          { "id": 3, "kind": "vector tiles" }
+        ],
+        "memory": { "budget": 0, "held": 261778243 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 2,
+          "fps": 40,
+          "interval": { "mean": 25.1, "median": 25.1, "p95": 25.1, "worst": 25.1 },
+          "cpuMs": { "mean": 23.76, "median": 30.98, "p95": 30.98, "worst": 30.98 },
+          "still": 1
+        },
+        "gpu": {
+          "frames": 1,
+          "ms": 6.04,
+          "parts": [
+            { "part": "layer", "layer": 2, "ms": 2.79 },
+            { "part": "ground", "ms": 2.5 },
+            { "part": "shadows", "ms": 0.5 },
+            { "part": "layer", "layer": 3, "ms": 0.25 }
+          ]
+        },
+        "longTasks": { "count": 4, "ms": 645.28, "worst": 272.55382537841797 },
+        "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
+        "layers": [{ "id": 1 }, { "id": 2, "gpuMs": 2.79 }, { "id": 3, "gpuMs": 0.25 }],
+        "limit": {
+          "by": "main-thread",
+          "message": "the main thread: the engine 31.0 ms a frame, the thread held 645.3 ms by long tasks"
+        },
+        "causes": [
+          {
+            "code": "cpu-bound",
+            "severity": "high",
+            "message": "the engine works 31.0 ms a frame on the main thread",
+            "remedy": "fewer layers or features changed each frame; work done for each frame by the page (listeners of move or render) moved to a shader or a worker"
+          },
+          {
+            "code": "slow-frames",
+            "severity": "medium",
+            "message": "40 frames a second (a frame every 25.1 ms on average, 25.1 ms at the 95th percentile)",
+            "remedy": "see the causes below; the quality steps down by itself with quality: \"auto\""
+          },
+          {
+            "code": "long-tasks",
+            "severity": "medium",
+            "message": "the main thread was held 4 times, 645.3 ms in all (272.6 ms at worst): the map stutters",
+            "remedy": "decode or compute large data in a worker, cut long work of the page's into pieces; GeoJSON of many features as vector tiles"
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [
+          { "now": 1009.82, "ms": 14.75, "still": true },
+          { "now": 1019.37, "ms": 31.21, "still": true },
+          { "now": 1027.37, "ms": 4.18, "still": false },
+          { "now": 1033.12, "ms": 25.9180383682251, "still": false },
+          { "now": 1042.593777580261, "ms": 29.39, "still": false },
+          { "now": 1051.593777580261, "ms": 24.5, "still": true },
+          { "now": 1060.093777580261, "ms": 14.022141361236574, "still": false },
+          { "now": 1070.3827847671507, "ms": 29.04867124557495, "still": false },
+          { "now": 1076.0130406570433, "ms": 5.43512773513794, "still": false },
+          { "now": 1084.9178935241698, "ms": 5.75, "still": false },
+          { "now": 1093.657194442749, "ms": 14.99, "still": false },
+          { "now": 1101.907194442749, "ms": 13, "still": false }
+        ],
+        "gpu": [
+          { "frame": 0, "ms": 0, "parts": [{ "part": "ground", "ms": 23.08 }, { "part": "shadows", "ms": 11.75 }] },
+          { "frame": 1, "ms": 0, "parts": [{ "part": "ground", "ms": 31.96 }] },
+          { "frame": 2, "ms": 0, "parts": [{ "part": "ground", "ms": 1 }] },
+          { "frame": 3, "ms": 0, "parts": [{ "part": "ground", "ms": 22.45 }] },
+          { "frame": 4, "ms": 0, "parts": [{ "part": "ground", "ms": 23.25 }] },
+          { "frame": 5, "ms": 0, "parts": [{ "part": "ground", "ms": 17.5 }, { "part": "shadows", "ms": 8.09 }] },
+          {
+            "frame": 6,
+            "ms": 0,
+            "parts": [{ "part": "ground", "ms": 28.479056358337402 }, { "part": "shadows", "ms": 11.36 }]
+          }
+        ],
+        "longTasks": [],
+        "requests": [],
+        "layers": [],
+        "memory": { "budget": 3670016, "held": 263912908 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 12,
+          "fps": 119,
+          "interval": { "mean": 8.37, "median": 8.74, "p95": 10.29, "worst": 10.29 },
+          "cpuMs": { "mean": 17.68, "median": 14.99, "p95": 31.21, "worst": 31.21 },
+          "still": 3
+        },
+        "gpu": {
+          "frames": 7,
+          "ms": 25.56,
+          "parts": [{ "part": "ground", "ms": 21.1 }, { "part": "shadows", "ms": 4.46 }]
+        },
+        "longTasks": { "count": 0, "ms": 0, "worst": 0 },
+        "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
+        "layers": [],
+        "limit": { "by": "none", "message": "nothing: 119 frames a second" },
+        "causes": [
+          {
+            "code": "memory-full",
+            "severity": "low",
+            "message": "the layers hold 252 of the 4 MB of GPU memory allowed: tiles are evicted and fetched again",
+            "remedy": "a larger budget (GeoMapOptions.memory) on a device that has it, or fewer layers"
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [{ "now": 1018.25, "ms": 12.25, "still": false }],
+        "gpu": [
+          {
+            "frame": 0,
+            "ms": 0,
+            "parts": [{ "part": "ground", "ms": 7 }, { "part": "layer", "layer": 1, "ms": 2.848301410675049 }]
+          },
+          {
+            "frame": 1,
+            "ms": 0,
+            "parts": [{ "part": "ground", "ms": 6.25 }, { "part": "layer", "layer": 1, "ms": 5.422857284545898 }]
+          },
+          { "frame": 2, "ms": 0, "parts": [{ "part": "ground", "ms": 2.4282517433166504 }] },
+          {
+            "frame": 3,
+            "ms": 0,
+            "parts": [{ "part": "ground", "ms": 7.41 }, { "part": "layer", "layer": 1, "ms": 5.75 }]
+          },
+          {
+            "frame": 4,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 8.162612915039062 },
+              { "part": "layer", "layer": 1, "ms": 7.408005952835083 },
+              { "part": "shadows", "ms": 9.32 }
+            ]
+          },
+          {
+            "frame": 5,
+            "ms": 0,
+            "parts": [{ "part": "ground", "ms": 5.25 }, { "part": "layer", "layer": 1, "ms": 3.0470380783081055 }]
+          },
+          {
+            "frame": 6,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 3.5 },
+              { "part": "layer", "layer": 1, "ms": 10.51 },
+              { "part": "shadows", "ms": 2.09 }
+            ]
+          }
+        ],
+        "longTasks": [368.5],
+        "requests": [],
+        "layers": [{ "id": 1, "kind": "lines" }],
+        "memory": { "budget": 268435456, "held": 34899206 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 1,
+          "fps": 0,
+          "interval": { "mean": 0, "median": 0, "p95": 0, "worst": 0 },
+          "cpuMs": { "mean": 12.25, "median": 12.25, "p95": 12.25, "worst": 12.25 },
+          "still": 0
+        },
+        "gpu": {
+          "frames": 7,
+          "ms": 12.34,
+          "parts": [
+            { "part": "ground", "ms": 5.71 },
+            { "part": "layer", "layer": 1, "ms": 5 },
+            { "part": "shadows", "ms": 1.63 }
+          ]
+        },
+        "longTasks": { "count": 1, "ms": 368.5, "worst": 368.5 },
+        "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
+        "layers": [{ "id": 1, "gpuMs": 5 }],
+        "limit": {
+          "by": "main-thread",
+          "message": "the main thread: the engine 12.3 ms a frame, the thread held 368.5 ms by long tasks"
+        },
+        "causes": [
+          {
+            "code": "long-tasks",
+            "severity": "medium",
+            "message": "the main thread was held 1 times, 368.5 ms in all (368.5 ms at worst): the map stutters",
+            "remedy": "decode or compute large data in a worker, cut long work of the page's into pieces; GeoJSON of many features as vector tiles"
+          },
+          {
+            "code": "gpu-layer",
+            "severity": "low",
+            "message": "the lines layer 1 takes 5.0 ms of the GPU's 12.3 ms a frame",
+            "remedy": "draw it at fewer zooms, or simplify what it draws",
+            "layer": 1
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [],
+        "gpu": [
+          {
+            "frame": 0,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 14.25 },
+              { "part": "layer", "layer": 2, "ms": 13.31 },
+              { "part": "layer", "layer": 3, "ms": 34.124316573143005 },
+              { "part": "layer", "layer": 4, "ms": 24.828356355428696 },
+              { "part": "shadows", "ms": 24.15298614418134 }
+            ]
+          },
+          {
+            "frame": 1,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 20 },
+              { "part": "layer", "layer": 1, "ms": 10.413418412208557 },
+              { "part": "layer", "layer": 2, "ms": 13.615595418959856 },
+              { "part": "layer", "layer": 3, "ms": 17.75 },
+              { "part": "layer", "layer": 4, "ms": 28.66 }
+            ]
+          },
+          {
+            "frame": 2,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 22.31 },
+              { "part": "layer", "layer": 1, "ms": 19.240806698799133 },
+              { "part": "layer", "layer": 2, "ms": 29.88 },
+              { "part": "layer", "layer": 3, "ms": 29.5 },
+              { "part": "layer", "layer": 4, "ms": 25 },
+              { "part": "shadows", "ms": 18.65 }
+            ]
+          }
+        ],
+        "requests": [],
+        "layers": [
+          { "id": 1, "kind": "layer" },
+          { "id": 2, "kind": "3d tiles", "tilesDrawn": 401 },
+          { "id": 3, "kind": "lines" },
+          { "id": 4, "kind": "layer" }
+        ],
+        "memory": { "budget": 3670016, "held": 122079436 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 0,
+          "fps": 0,
+          "interval": { "mean": 0, "median": 0, "p95": 0, "worst": 0 },
+          "cpuMs": { "mean": 0, "median": 0, "p95": 0, "worst": 0 },
+          "still": 0
+        },
+        "gpu": {
+          "frames": 3,
+          "ms": 115.22,
+          "parts": [
+            { "part": "layer", "layer": 3, "ms": 27.12 },
+            { "part": "layer", "layer": 4, "ms": 26.16 },
+            { "part": "layer", "layer": 2, "ms": 18.94 },
+            { "part": "ground", "ms": 18.85 },
+            { "part": "shadows", "ms": 14.27 },
+            { "part": "layer", "layer": 1, "ms": 9.88 }
+          ]
+        },
+        "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
+        "layers": [
+          { "id": 1, "gpuMs": 9.88 },
+          { "id": 2, "gpuMs": 18.94 },
+          { "id": 3, "gpuMs": 27.12 },
+          { "id": 4, "gpuMs": 26.16 }
+        ],
+        "limit": { "by": "none", "message": "nothing: the map stood still" },
+        "causes": [
+          {
+            "code": "many-tiles",
+            "severity": "medium",
+            "message": "the 3D Tiles layer 2 draws 401 tiles at once",
+            "remedy": "the dataset lacks coarse levels of detail (tiles merged as they get far): build it with them; else raise its maxScreenSpaceError",
+            "layer": 2
+          },
+          {
+            "code": "memory-full",
+            "severity": "low",
+            "message": "the layers hold 116 of the 4 MB of GPU memory allowed: tiles are evicted and fetched again",
+            "remedy": "a larger budget (GeoMapOptions.memory) on a device that has it, or fewer layers"
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [{ "now": 1032.25, "ms": 4.97, "still": false }, { "now": 1065.5, "ms": 5.38, "still": true }],
+        "gpu": [
+          {
+            "frame": 0,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 0.47 },
+              { "part": "layer", "layer": 1, "ms": 2.75 },
+              { "part": "layer", "layer": 2, "ms": 3 },
+              { "part": "layer", "layer": 3, "ms": 3.5115966796875 }
+            ]
+          },
+          {
+            "frame": 1,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 0.46 },
+              { "part": "layer", "layer": 1, "ms": 4.922616362571716 },
+              { "part": "layer", "layer": 3, "ms": 10.754913210868835 }
+            ]
+          },
+          {
+            "frame": 2,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 3 },
+              { "part": "layer", "layer": 1, "ms": 0.22454917430877686 },
+              { "part": "layer", "layer": 2, "ms": 6.76 },
+              { "part": "layer", "layer": 3, "ms": 4.29 }
+            ]
+          }
+        ],
+        "requests": [],
+        "layers": [
+          { "id": 1, "kind": "lines" },
+          { "id": 2, "kind": "layer" },
+          { "id": 3, "kind": "3d tiles", "tilesDrawn": 401 }
+        ],
+        "memory": { "budget": 268435456, "held": 139658534 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 2,
+          "fps": 30,
+          "interval": { "mean": 33.25, "median": 33.25, "p95": 33.25, "worst": 33.25 },
+          "cpuMs": { "mean": 5.18, "median": 5.38, "p95": 5.38, "worst": 5.38 },
+          "still": 1
+        },
+        "gpu": {
+          "frames": 3,
+          "ms": 13.38,
+          "parts": [
+            { "part": "layer", "layer": 3, "ms": 6.19 },
+            { "part": "layer", "layer": 2, "ms": 3.25 },
+            { "part": "layer", "layer": 1, "ms": 2.63 },
+            { "part": "ground", "ms": 1.31 }
+          ]
+        },
+        "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
+        "layers": [{ "id": 1, "gpuMs": 2.63 }, { "id": 2, "gpuMs": 3.25 }, { "id": 3, "gpuMs": 6.19 }],
+        "limit": {
+          "by": "other",
+          "message": "neither the GPU (13.4 ms) nor the engine (5.4 ms) for a frame every 33.3 ms: the page's work between frames, the browser slowing the tab, or the machine busy elsewhere"
+        },
+        "causes": [
+          {
+            "code": "gpu-layer",
+            "severity": "high",
+            "message": "the 3d tiles layer 3 takes 6.2 ms of the GPU's 13.4 ms a frame",
+            "remedy": "raise its maxScreenSpaceError (coarser tiles), or keep it to a smaller area",
+            "layer": 3
+          },
+          {
+            "code": "slow-frames",
+            "severity": "medium",
+            "message": "30 frames a second (a frame every 33.3 ms on average, 33.3 ms at the 95th percentile)",
+            "remedy": "neither the GPU nor the engine takes the frames: the page's own work between them (listeners, other scripts), or the browser slowing the tab down (in the background, on battery)"
+          },
+          {
+            "code": "many-tiles",
+            "severity": "medium",
+            "message": "the 3D Tiles layer 3 draws 401 tiles at once",
+            "remedy": "the dataset lacks coarse levels of detail (tiles merged as they get far): build it with them; else raise its maxScreenSpaceError",
+            "layer": 3
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [
+          { "now": 1025.27, "ms": 30.861399650573734, "still": false },
+          { "now": 1052.6669400405883, "ms": 13, "still": true }
+        ],
+        "gpu": [],
+        "longTasks": [],
+        "requests": [
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/14/1/2.png",
+            "ms": 50.36571025848389,
+            "bytes": 3803411,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 2235.67,
+            "bytes": 921,
+            "status": 404
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/a.glb?v=1&request=GetMap",
+            "ms": 1576.64,
+            "bytes": 41606,
+            "status": 0
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 1893.4600353240967,
+            "bytes": 3891268,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 3940.2828216552734,
+            "bytes": 5473809,
+            "status": 503
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 2216.25,
+            "bytes": 4979790,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/a.glb?v=1&request=GetMap",
+            "ms": 94.25,
+            "bytes": 6062,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/14/1/2.png",
+            "ms": 1267.3310995101929,
+            "bytes": 0,
+            "status": 503
+          }
+        ],
+        "layers": [{ "id": 1, "kind": "models" }, { "id": 2, "kind": "lines" }],
+        "memory": { "budget": 0, "held": 103239406 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 2,
+          "fps": 36,
+          "interval": { "mean": 27.4, "median": 27.4, "p95": 27.4, "worst": 27.4 },
+          "cpuMs": { "mean": 21.93, "median": 30.86, "p95": 30.86, "worst": 30.86 },
+          "still": 1
+        },
+        "longTasks": { "count": 0, "ms": 0, "worst": 0 },
+        "requests": {
+          "count": 8,
+          "bytes": 18196867,
+          "failed": 3,
+          "hosts": [
+            {
+              "host": "data.geopf.fr:8443",
+              "requests": 4,
+              "bytes": 14257010,
+              "failed": 2,
+              "ms": { "mean": 1868.56, "median": 2216.25, "p95": 3940.28, "worst": 3940.28 },
+              "wms": true
+            },
+            {
+              "host": "tiles.example",
+              "requests": 2,
+              "bytes": 3892189,
+              "failed": 1,
+              "ms": { "mean": 2064.57, "median": 2235.67, "p95": 2235.67, "worst": 2235.67 },
+              "wms": false
+            },
+            {
+              "host": "wms.example.org",
+              "requests": 2,
+              "bytes": 47668,
+              "failed": 0,
+              "ms": { "mean": 835.45, "median": 1576.64, "p95": 1576.64, "worst": 1576.64 },
+              "wms": true
+            }
+          ]
+        },
+        "layers": [{ "id": 1 }, { "id": 2 }],
+        "limit": { "by": "main-thread", "message": "the main thread: the engine 30.9 ms a frame" },
+        "causes": [
+          {
+            "code": "cpu-bound",
+            "severity": "high",
+            "message": "the engine works 30.9 ms a frame on the main thread",
+            "remedy": "fewer layers or features changed each frame; work done for each frame by the page (listeners of move or render) moved to a shader or a worker"
+          },
+          {
+            "code": "slow-frames",
+            "severity": "medium",
+            "message": "36 frames a second (a frame every 27.4 ms on average, 27.4 ms at the 95th percentile)",
+            "remedy": "see the causes below; the quality steps down by itself with quality: \"auto\""
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [
+          { "now": 1022.25, "ms": 32.71961975097656, "still": true },
+          { "now": 1048.65, "ms": 27.5, "still": false }
+        ],
+        "gpu": [
+          {
+            "frame": 0,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 1.75 },
+              { "part": "layer", "layer": 1, "ms": 1 },
+              { "part": "layer", "layer": 2, "ms": 0.25 },
+              { "part": "layer", "layer": 3, "ms": 0.25 },
+              { "part": "layer", "layer": 4, "ms": 0.75 },
+              { "part": "shadows", "ms": 1 }
+            ]
+          },
+          {
+            "frame": 1,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 0.16343164443969727 },
+              { "part": "layer", "layer": 1, "ms": 2.4199874103069305 },
+              { "part": "layer", "layer": 2, "ms": 2.8923962116241455 },
+              { "part": "layer", "layer": 3, "ms": 2.25 },
+              { "part": "layer", "layer": 4, "ms": 1 },
+              { "part": "shadows", "ms": 1.76 }
+            ]
+          },
+          {
+            "frame": 2,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 1.75 },
+              { "part": "layer", "layer": 1, "ms": 1.75 },
+              { "part": "layer", "layer": 2, "ms": 1.6 },
+              { "part": "layer", "layer": 3, "ms": 0.25 },
+              { "part": "layer", "layer": 4, "ms": 0.7748433351516724 },
+              { "part": "shadows", "ms": 1.531462401151657 }
+            ]
+          }
+        ],
+        "longTasks": [174.1792917251587, 62],
+        "requests": [],
+        "layers": [
+          { "id": 1, "kind": "vector tiles" },
+          { "id": 2, "kind": "raster", "tilesWaiting": 61 },
+          { "id": 3, "kind": "point cloud" },
+          { "id": 4, "kind": "raster", "tilesWaiting": 60 }
+        ],
+        "memory": { "budget": 268435456, "held": 176179737 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 2,
+          "fps": 38,
+          "interval": { "mean": 26.4, "median": 26.4, "p95": 26.4, "worst": 26.4 },
+          "cpuMs": { "mean": 30.11, "median": 32.72, "p95": 32.72, "worst": 32.72 },
+          "still": 1
+        },
+        "gpu": {
+          "frames": 3,
+          "ms": 7.71,
+          "parts": [
+            { "part": "layer", "layer": 1, "ms": 1.72 },
+            { "part": "layer", "layer": 2, "ms": 1.58 },
+            { "part": "shadows", "ms": 1.43 },
+            { "part": "ground", "ms": 1.22 },
+            { "part": "layer", "layer": 3, "ms": 0.92 },
+            { "part": "layer", "layer": 4, "ms": 0.84 }
+          ]
+        },
+        "longTasks": { "count": 2, "ms": 236.18, "worst": 174.1792917251587 },
+        "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
+        "layers": [
+          { "id": 1, "gpuMs": 1.72 },
+          { "id": 2, "gpuMs": 1.58 },
+          { "id": 3, "gpuMs": 0.92 },
+          { "id": 4, "gpuMs": 0.84 }
+        ],
+        "limit": {
+          "by": "main-thread",
+          "message": "the main thread: the engine 32.7 ms a frame, the thread held 236.2 ms by long tasks"
+        },
+        "causes": [
+          {
+            "code": "cpu-bound",
+            "severity": "high",
+            "message": "the engine works 32.7 ms a frame on the main thread",
+            "remedy": "fewer layers or features changed each frame; work done for each frame by the page (listeners of move or render) moved to a shader or a worker"
+          },
+          {
+            "code": "slow-frames",
+            "severity": "medium",
+            "message": "38 frames a second (a frame every 26.4 ms on average, 26.4 ms at the 95th percentile)",
+            "remedy": "see the causes below; the quality steps down by itself with quality: \"auto\""
+          },
+          {
+            "code": "rasters-waiting",
+            "severity": "low",
+            "message": "the raster layer 2 waits on 61 tiles from its server",
+            "remedy": "a faster server, or fewer raster layers loaded at once",
+            "layer": 2
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [
+          { "now": 1027.6366447448731, "ms": 16.02603769302368, "still": false },
+          { "now": 1047.8866447448731, "ms": 5.744786739349365, "still": false }
+        ],
+        "gpu": [
+          {
+            "frame": 0,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 11.25 },
+              { "part": "layer", "layer": 1, "ms": 3.75 },
+              { "part": "layer", "layer": 2, "ms": 26.75 },
+              { "part": "layer", "layer": 3, "ms": 30.5 },
+              { "part": "layer", "layer": 4, "ms": 4.4061338901519775 }
+            ]
+          },
+          {
+            "frame": 1,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 16.747166514396667 },
+              { "part": "layer", "layer": 1, "ms": 29.299089312553406 },
+              { "part": "layer", "layer": 2, "ms": 20.5 },
+              { "part": "layer", "layer": 3, "ms": 17.77796447277069 },
+              { "part": "layer", "layer": 4, "ms": 0.03807246685028076 },
+              { "part": "shadows", "ms": 0.5 }
+            ]
+          },
+          {
+            "frame": 2,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 20.389990210533142 },
+              { "part": "layer", "layer": 2, "ms": 16.75 },
+              { "part": "layer", "layer": 3, "ms": 27.94536590576172 }
+            ]
+          }
+        ],
+        "longTasks": [107.69, 53.47, 91.15, 91.49],
+        "requests": [],
+        "layers": [
+          { "id": 1, "kind": "point cloud" },
+          { "id": 2, "kind": "lines" },
+          { "id": 3, "kind": "vector tiles" },
+          { "id": 4, "kind": "vector tiles" }
+        ],
+        "memory": { "budget": 3670016, "held": 38397273 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 2,
+          "fps": 49,
+          "interval": { "mean": 20.25, "median": 20.25, "p95": 20.25, "worst": 20.25 },
+          "cpuMs": { "mean": 10.89, "median": 16.03, "p95": 16.03, "worst": 16.03 },
+          "still": 0
+        },
+        "gpu": {
+          "frames": 3,
+          "ms": 75.54,
+          "parts": [
+            { "part": "layer", "layer": 3, "ms": 25.41 },
+            { "part": "layer", "layer": 2, "ms": 21.33 },
+            { "part": "ground", "ms": 16.13 },
+            { "part": "layer", "layer": 1, "ms": 11.02 },
+            { "part": "layer", "layer": 4, "ms": 1.48 },
+            { "part": "shadows", "ms": 0.17 }
+          ]
+        },
+        "longTasks": { "count": 4, "ms": 343.8, "worst": 107.69 },
+        "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
+        "layers": [
+          { "id": 1, "gpuMs": 11.02 },
+          { "id": 2, "gpuMs": 21.33 },
+          { "id": 3, "gpuMs": 25.41 },
+          { "id": 4, "gpuMs": 1.48 }
+        ],
+        "limit": { "by": "gpu", "message": "the GPU: 75.5 ms of work for a frame every 20.3 ms" },
+        "causes": [
+          {
+            "code": "gpu-bound",
+            "severity": "medium",
+            "message": "the GPU takes 75.5 ms a frame: the frames wait on it",
+            "remedy": "lower the quality (setQuality), or lighten the costliest layers below"
+          },
+          {
+            "code": "cpu-bound",
+            "severity": "medium",
+            "message": "the engine works 16.0 ms a frame on the main thread",
+            "remedy": "fewer layers or features changed each frame; work done for each frame by the page (listeners of move or render) moved to a shader or a worker"
+          },
+          {
+            "code": "long-tasks",
+            "severity": "medium",
+            "message": "the main thread was held 4 times, 343.8 ms in all (107.7 ms at worst): the map stutters",
+            "remedy": "decode or compute large data in a worker, cut long work of the page's into pieces; GeoJSON of many features as vector tiles"
+          },
+          {
+            "code": "memory-full",
+            "severity": "low",
+            "message": "the layers hold 37 of the 4 MB of GPU memory allowed: tiles are evicted and fetched again",
+            "remedy": "a larger budget (GeoMapOptions.memory) on a device that has it, or fewer layers"
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [
+          { "now": 1008, "ms": 31.807834625244144, "still": false },
+          { "now": 1016.25, "ms": 0.87, "still": true }
+        ],
+        "gpu": [
+          { "frame": 0, "ms": 0, "parts": [{ "part": "ground", "ms": 1.94 }] },
+          {
+            "frame": 1,
+            "ms": 0,
+            "parts": [{ "part": "ground", "ms": 1.1312552690505981 }, { "part": "shadows", "ms": 2.66 }]
+          },
+          { "frame": 2, "ms": 0, "parts": [{ "part": "ground", "ms": 1.6504926681518555 }] }
+        ],
+        "longTasks": [551.53, 471, 60.52, 100.25],
+        "requests": [
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?request=getmapping",
+            "ms": 874.6252655982971,
+            "bytes": 6608,
+            "status": 404
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?request=getmapping",
+            "ms": 1787.1281504631042,
+            "bytes": 17397,
+            "status": 0
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/a.glb?v=1&request=GetMap",
+            "ms": 763.6585235595703,
+            "bytes": 3478849,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/a.glb?v=1&request=GetMap",
+            "ms": 115.9,
+            "bytes": 27810,
+            "status": 0
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?request=getmapping",
+            "ms": 4875.467777252197,
+            "bytes": 206724,
+            "status": 404
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?request=getmapping",
+            "ms": 2117.18,
+            "bytes": 3469604,
+            "status": 503
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/a.glb?v=1&request=GetMap",
+            "ms": 1883.5,
+            "bytes": 0,
+            "status": 503
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 511.47,
+            "bytes": 0,
+            "status": 404
+          }
+        ],
+        "layers": [],
+        "memory": { "budget": 0, "held": 9686217 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 2,
+          "fps": 121,
+          "interval": { "mean": 8.25, "median": 8.25, "p95": 8.25, "worst": 8.25 },
+          "cpuMs": { "mean": 16.34, "median": 31.81, "p95": 31.81, "worst": 31.81 },
+          "still": 1
+        },
+        "gpu": {
+          "frames": 3,
+          "ms": 2.46,
+          "parts": [{ "part": "ground", "ms": 1.57 }, { "part": "shadows", "ms": 0.89 }]
+        },
+        "longTasks": { "count": 4, "ms": 1183.3, "worst": 551.53 },
+        "requests": {
+          "count": 8,
+          "bytes": 7206992,
+          "failed": 5,
+          "hosts": [
+            {
+              "host": "wms.example.org",
+              "requests": 4,
+              "bytes": 6976263,
+              "failed": 2,
+              "ms": { "mean": 877.05, "median": 763.66, "p95": 2117.18, "worst": 2117.18 },
+              "wms": true
+            },
+            {
+              "host": "data.geopf.fr:8443",
+              "requests": 3,
+              "bytes": 213332,
+              "failed": 3,
+              "ms": { "mean": 2544.53, "median": 1883.5, "p95": 4875.47, "worst": 4875.47 },
+              "wms": true
+            },
+            {
+              "host": "tiles.example",
+              "requests": 1,
+              "bytes": 17397,
+              "failed": 0,
+              "ms": { "mean": 1787.13, "median": 1787.13, "p95": 1787.13, "worst": 1787.13 },
+              "wms": false
+            }
+          ]
+        },
+        "layers": [],
+        "limit": {
+          "by": "main-thread",
+          "message": "the main thread: the engine 31.8 ms a frame, the thread held 1183.3 ms by long tasks"
+        },
+        "causes": [
+          {
+            "code": "long-tasks",
+            "severity": "high",
+            "message": "the main thread was held 4 times, 1183.3 ms in all (551.5 ms at worst): the map stutters",
+            "remedy": "decode or compute large data in a worker, cut long work of the page's into pieces; GeoJSON of many features as vector tiles"
+          },
+          {
+            "code": "failed-requests",
+            "severity": "medium",
+            "message": "3 of 3 requests to data.geopf.fr:8443 failed",
+            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)"
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [],
+        "gpu": [
+          {
+            "frame": 0,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 4 },
+              { "part": "layer", "layer": 1, "ms": 22.04521417617798 },
+              { "part": "layer", "layer": 2, "ms": 23.354724496603012 },
+              { "part": "layer", "layer": 3, "ms": 2 },
+              { "part": "layer", "layer": 4, "ms": 22.99455165863037 },
+              { "part": "shadows", "ms": 23.98 }
+            ]
+          },
+          {
+            "frame": 1,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 8.506428003311157 },
+              { "part": "layer", "layer": 1, "ms": 33.25 },
+              { "part": "layer", "layer": 3, "ms": 20.837488770484924 },
+              { "part": "layer", "layer": 4, "ms": 20.5 }
+            ]
+          },
+          {
+            "frame": 2,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 32 },
+              { "part": "layer", "layer": 1, "ms": 8.485386967658997 },
+              { "part": "layer", "layer": 2, "ms": 15.58 },
+              { "part": "layer", "layer": 3, "ms": 18.022817373275757 },
+              { "part": "layer", "layer": 4, "ms": 26 },
+              { "part": "shadows", "ms": 1.75 }
+            ]
+          },
+          {
+            "frame": 3,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 18.578203916549683 },
+              { "part": "layer", "layer": 2, "ms": 21.75 },
+              { "part": "layer", "layer": 3, "ms": 0.7927501201629639 },
+              { "part": "layer", "layer": 4, "ms": 26.5 }
+            ]
+          },
+          {
+            "frame": 4,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 2.61 },
+              { "part": "layer", "layer": 1, "ms": 18.75 },
+              { "part": "layer", "layer": 2, "ms": 29.62 },
+              { "part": "layer", "layer": 3, "ms": 1.618945598602295 },
+              { "part": "layer", "layer": 4, "ms": 17.57 }
+            ]
+          },
+          {
+            "frame": 5,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 22.15 },
+              { "part": "layer", "layer": 1, "ms": 17.04 },
+              { "part": "layer", "layer": 2, "ms": 13.5 },
+              { "part": "layer", "layer": 3, "ms": 2.61 }
+            ]
+          },
+          {
+            "frame": 6,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 27.89835214614868 },
+              { "part": "layer", "layer": 1, "ms": 24.343227464705706 },
+              { "part": "layer", "layer": 2, "ms": 12.575134485960007 },
+              { "part": "layer", "layer": 3, "ms": 24.42 },
+              { "part": "layer", "layer": 4, "ms": 14.333276152610779 }
+            ]
+          }
+        ],
+        "longTasks": [641.8766975402832, 666.5, 62.45, 93.43615770339966],
+        "requests": [],
+        "layers": [
+          { "id": 1, "kind": "lines" },
+          { "id": 2, "kind": "lines" },
+          { "id": 3, "kind": "raster", "tilesWaiting": 60 },
+          { "id": 4, "kind": "extrusions" }
+        ],
+        "memory": { "budget": 0, "held": 71368329 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 0,
+          "fps": 0,
+          "interval": { "mean": 0, "median": 0, "p95": 0, "worst": 0 },
+          "cpuMs": { "mean": 0, "median": 0, "p95": 0, "worst": 0 },
+          "still": 0
+        },
+        "gpu": {
+          "frames": 7,
+          "ms": 82.85,
+          "parts": [
+            { "part": "layer", "layer": 4, "ms": 18.27 },
+            { "part": "layer", "layer": 1, "ms": 17.7 },
+            { "part": "layer", "layer": 2, "ms": 16.63 },
+            { "part": "ground", "ms": 16.53 },
+            { "part": "layer", "layer": 3, "ms": 10.04 },
+            { "part": "shadows", "ms": 3.68 }
+          ]
+        },
+        "longTasks": { "count": 4, "ms": 1464.26, "worst": 666.5 },
+        "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
+        "layers": [
+          { "id": 1, "gpuMs": 17.7 },
+          { "id": 2, "gpuMs": 16.63 },
+          { "id": 3, "gpuMs": 10.04 },
+          { "id": 4, "gpuMs": 18.27 }
+        ],
+        "limit": {
+          "by": "main-thread",
+          "message": "the main thread: the engine 0.0 ms a frame, the thread held 1464.3 ms by long tasks"
+        },
+        "causes": [
+          {
+            "code": "long-tasks",
+            "severity": "high",
+            "message": "the main thread was held 4 times, 1464.3 ms in all (666.5 ms at worst): the map stutters",
+            "remedy": "decode or compute large data in a worker, cut long work of the page's into pieces; GeoJSON of many features as vector tiles"
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [],
+        "gpu": [
+          {
+            "frame": 0,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 1.5 },
+              { "part": "layer", "layer": 1, "ms": 0.1468130350112915 },
+              { "part": "layer", "layer": 2, "ms": 2.4571990370750427 },
+              { "part": "layer", "layer": 3, "ms": 0.75 },
+              { "part": "layer", "layer": 4, "ms": 2.498860001564026 }
+            ]
+          }
+        ],
+        "longTasks": [98],
+        "requests": [
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/a.glb?v=1&request=GetMap",
+            "ms": 1109.3045711517334,
+            "bytes": 0,
+            "status": 503
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 1405.576229095459,
+            "bytes": 0,
+            "status": 0
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 929,
+            "bytes": 2870034,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/a.glb?v=1&request=GetMap",
+            "ms": 72.25,
+            "bytes": 48451,
+            "status": 503
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/14/1/2.png",
+            "ms": 904.5,
+            "bytes": 5286116,
+            "status": 503
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 3340.6200408935547,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 779.07,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 67.573401927948,
+            "bytes": 40699,
+            "status": 200
+          }
+        ],
+        "layers": [
+          { "id": 1, "kind": "3d tiles", "tilesDrawn": 10 },
+          { "id": 2, "kind": "models" },
+          { "id": 3, "kind": "raster", "tilesWaiting": 61 },
+          { "id": 4, "kind": "point cloud" }
+        ],
+        "memory": { "budget": 268435456, "held": 212003212 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 0,
+          "fps": 0,
+          "interval": { "mean": 0, "median": 0, "p95": 0, "worst": 0 },
+          "cpuMs": { "mean": 0, "median": 0, "p95": 0, "worst": 0 },
+          "still": 0
+        },
+        "gpu": {
+          "frames": 1,
+          "ms": 7.36,
+          "parts": [
+            { "part": "layer", "layer": 4, "ms": 2.5 },
+            { "part": "layer", "layer": 2, "ms": 2.46 },
+            { "part": "ground", "ms": 1.5 },
+            { "part": "layer", "layer": 3, "ms": 0.75 },
+            { "part": "layer", "layer": 1, "ms": 0.15 }
+          ]
+        },
+        "longTasks": { "count": 1, "ms": 98, "worst": 98 },
+        "requests": {
+          "count": 8,
+          "bytes": 8245300,
+          "failed": 3,
+          "hosts": [
+            {
+              "host": "tiles.example",
+              "requests": 5,
+              "bytes": 89150,
+              "failed": 1,
+              "ms": { "mean": 1133.02, "median": 779.07, "p95": 3340.62, "worst": 3340.62 },
+              "wms": true
+            },
+            {
+              "host": "data.geopf.fr:8443",
+              "requests": 2,
+              "bytes": 5286116,
+              "failed": 2,
+              "ms": { "mean": 1006.9, "median": 1109.3, "p95": 1109.3, "worst": 1109.3 },
+              "wms": true
+            },
+            {
+              "host": "wms.example.org",
+              "requests": 1,
+              "bytes": 2870034,
+              "failed": 0,
+              "ms": { "mean": 929, "median": 929, "p95": 929, "worst": 929 },
+              "wms": true
+            }
+          ]
+        },
+        "layers": [
+          { "id": 1, "gpuMs": 0.15 },
+          { "id": 2, "gpuMs": 2.46 },
+          { "id": 3, "gpuMs": 0.75 },
+          { "id": 4, "gpuMs": 2.5 }
+        ],
+        "limit": { "by": "network", "message": "the network: the frames are fine, tiles wait on their servers" },
+        "causes": [
+          {
+            "code": "wms",
+            "severity": "medium",
+            "message": "tiles.example draws WMS images on request",
+            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached"
+          },
+          {
+            "code": "rasters-waiting",
+            "severity": "low",
+            "message": "the raster layer 3 waits on 61 tiles from its server",
+            "remedy": "a faster server, or fewer raster layers loaded at once",
+            "layer": 3
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [{ "now": 1032.5, "ms": 13.66, "still": true }],
+        "gpu": [
+          {
+            "frame": 0,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 1.75 },
+              { "part": "layer", "layer": 1, "ms": 4.25 },
+              { "part": "shadows", "ms": 5 }
+            ]
+          },
+          {
+            "frame": 1,
+            "ms": 0,
+            "parts": [{ "part": "ground", "ms": 6.25 }, { "part": "layer", "layer": 1, "ms": 4.25 }]
+          },
+          {
+            "frame": 2,
+            "ms": 0,
+            "parts": [{ "part": "ground", "ms": 5.75 }, { "part": "layer", "layer": 1, "ms": 0.32778453826904297 }]
+          }
+        ],
+        "longTasks": [227.8907060623169, 240.38761854171753, 177.2313416004181, 223.96994158625603],
+        "requests": [
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/a.glb?v=1&request=GetMap",
+            "ms": 2111.19,
+            "bytes": 5419718,
+            "status": 503
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/14/1/2.png",
+            "ms": 46.88537120819092,
+            "bytes": 38368,
+            "status": 404
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?request=getmapping",
+            "ms": 852.5,
+            "bytes": 36602,
+            "status": 404
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/14/1/2.png",
+            "ms": 1655.6609272956848,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?request=getmapping",
+            "ms": 3030.75,
+            "bytes": 4245675,
+            "status": 0
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/a.glb?v=1&request=GetMap",
+            "ms": 1067.27,
+            "bytes": 2148128,
+            "status": 404
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 981.55,
+            "bytes": 0,
+            "status": 503
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 3283.54549407959,
+            "bytes": 0,
+            "status": 404
+          }
+        ],
+        "layers": [{ "id": 1, "kind": "raster", "tilesWaiting": 60 }],
+        "memory": { "budget": 0, "held": 113175714 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 1,
+          "fps": 0,
+          "interval": { "mean": 0, "median": 0, "p95": 0, "worst": 0 },
+          "cpuMs": { "mean": 13.66, "median": 13.66, "p95": 13.66, "worst": 13.66 },
+          "still": 1
+        },
+        "gpu": {
+          "frames": 3,
+          "ms": 9.19,
+          "parts": [
+            { "part": "ground", "ms": 4.58 },
+            { "part": "layer", "layer": 1, "ms": 2.94 },
+            { "part": "shadows", "ms": 1.67 }
+          ]
+        },
+        "longTasks": { "count": 4, "ms": 869.48, "worst": 240.38761854171753 },
+        "requests": {
+          "count": 8,
+          "bytes": 11888491,
+          "failed": 6,
+          "hosts": [
+            {
+              "host": "data.geopf.fr:8443",
+              "requests": 4,
+              "bytes": 5494688,
+              "failed": 3,
+              "ms": { "mean": 1166.56, "median": 1655.66, "p95": 2111.19, "worst": 2111.19 },
+              "wms": true
+            },
+            {
+              "host": "tiles.example",
+              "requests": 4,
+              "bytes": 6393803,
+              "failed": 3,
+              "ms": { "mean": 2090.78, "median": 3030.75, "p95": 3283.55, "worst": 3283.55 },
+              "wms": true
+            }
+          ]
+        },
+        "layers": [{ "id": 1, "gpuMs": 2.94 }],
+        "limit": {
+          "by": "main-thread",
+          "message": "the main thread: the engine 13.7 ms a frame, the thread held 869.5 ms by long tasks"
+        },
+        "causes": [
+          {
+            "code": "long-tasks",
+            "severity": "medium",
+            "message": "the main thread was held 4 times, 869.5 ms in all (240.4 ms at worst): the map stutters",
+            "remedy": "decode or compute large data in a worker, cut long work of the page's into pieces; GeoJSON of many features as vector tiles"
+          },
+          {
+            "code": "failed-requests",
+            "severity": "medium",
+            "message": "3 of 4 requests to data.geopf.fr:8443 failed",
+            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)"
+          },
+          {
+            "code": "failed-requests",
+            "severity": "medium",
+            "message": "3 of 4 requests to tiles.example failed",
+            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)"
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [
+          { "now": 1062.25, "ms": 31.63, "still": false },
+          { "now": 1108, "ms": 15.62, "still": true },
+          { "now": 1172.0038857460022, "ms": 0.8218870401382447, "still": false },
+          { "now": 1238.5038857460022, "ms": 0.82, "still": false },
+          { "now": 1297.5038857460022, "ms": 13.25, "still": false },
+          { "now": 1346.2538857460022, "ms": 13.46, "still": false },
+          { "now": 1406.3333821296692, "ms": 12.5, "still": false },
+          { "now": 1471.0833821296692, "ms": 5, "still": true },
+          { "now": 1621.0833821296692, "ms": 34.25, "still": true },
+          { "now": 1676.5236825942993, "ms": 0.97, "still": true },
+          { "now": 1751.7736825942993, "ms": 26.48, "still": true },
+          { "now": 1814.2036825942994, "ms": 12.5, "still": true }
+        ],
+        "gpu": [
+          {
+            "frame": 0,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 8 },
+              { "part": "layer", "layer": 1, "ms": 9.560048460960388 },
+              { "part": "shadows", "ms": 9.66 }
+            ]
+          }
+        ],
+        "longTasks": [263.68805170059204],
+        "requests": [
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 93.79,
+            "bytes": 19220,
+            "status": 503
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/a.glb?v=1&request=GetMap",
+            "ms": 44.3996262550354,
+            "bytes": 0,
+            "status": 503
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/14/1/2.png",
+            "ms": 758.72,
+            "bytes": 44359,
+            "status": 0
+          }
+        ],
+        "layers": [{ "id": 1, "kind": "layer" }],
+        "memory": { "budget": 268435456, "held": 244851993 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 12,
+          "fps": 17,
+          "interval": { "mean": 60.2, "median": 62.43, "p95": 75.25, "worst": 75.25 },
+          "cpuMs": { "mean": 13.94, "median": 13.25, "p95": 34.25, "worst": 34.25 },
+          "still": 6
+        },
+        "gpu": {
+          "frames": 1,
+          "ms": 27.22,
+          "parts": [
+            { "part": "shadows", "ms": 9.66 },
+            { "part": "layer", "layer": 1, "ms": 9.56 },
+            { "part": "ground", "ms": 8 }
+          ]
+        },
+        "longTasks": { "count": 1, "ms": 263.69, "worst": 263.68805170059204 },
+        "requests": {
+          "count": 3,
+          "bytes": 63579,
+          "failed": 2,
+          "hosts": [
+            {
+              "host": "tiles.example",
+              "requests": 1,
+              "bytes": 19220,
+              "failed": 1,
+              "ms": { "mean": 93.79, "median": 93.79, "p95": 93.79, "worst": 93.79 },
+              "wms": false
+            },
+            {
+              "host": "wms.example.org",
+              "requests": 1,
+              "bytes": 0,
+              "failed": 1,
+              "ms": { "mean": 44.4, "median": 44.4, "p95": 44.4, "worst": 44.4 },
+              "wms": true
+            },
+            {
+              "host": "data.geopf.fr:8443",
+              "requests": 1,
+              "bytes": 44359,
+              "failed": 0,
+              "ms": { "mean": 758.72, "median": 758.72, "p95": 758.72, "worst": 758.72 },
+              "wms": false
+            }
+          ]
+        },
+        "layers": [{ "id": 1, "gpuMs": 9.56 }],
+        "limit": {
+          "by": "main-thread",
+          "message": "the main thread: the engine 13.3 ms a frame, the thread held 263.7 ms by long tasks"
+        },
+        "causes": [
+          {
+            "code": "slow-frames",
+            "severity": "high",
+            "message": "17 frames a second (a frame every 60.2 ms on average, 75.3 ms at the 95th percentile)",
+            "remedy": "see the causes below; the quality steps down by itself with quality: \"auto\""
+          },
+          {
+            "code": "cpu-bound",
+            "severity": "high",
+            "message": "the engine works 13.3 ms a frame on the main thread",
+            "remedy": "fewer layers or features changed each frame; work done for each frame by the page (listeners of move or render) moved to a shader or a worker"
+          },
+          {
+            "code": "long-tasks",
+            "severity": "medium",
+            "message": "the main thread was held 1 times, 263.7 ms in all (263.7 ms at worst): the map stutters",
+            "remedy": "decode or compute large data in a worker, cut long work of the page's into pieces; GeoJSON of many features as vector tiles"
+          },
+          {
+            "code": "memory-full",
+            "severity": "low",
+            "message": "the layers hold 234 of the 256 MB of GPU memory allowed: tiles are evicted and fetched again",
+            "remedy": "a larger budget (GeoMapOptions.memory) on a device that has it, or fewer layers"
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [
+          { "now": 1056.5, "ms": 15.684163379669192, "still": true },
+          { "now": 1108.54, "ms": 25.166224479675293, "still": false }
+        ],
+        "gpu": [
+          {
+            "frame": 0,
+            "ms": 0,
+            "parts": [{ "part": "ground", "ms": 4.041049003601074 }, { "part": "shadows", "ms": 11.214507579803467 }]
+          },
+          {
+            "frame": 1,
+            "ms": 0,
+            "parts": [{ "part": "ground", "ms": 5.5 }, { "part": "shadows", "ms": 10.001016497612 }]
+          },
+          { "frame": 2, "ms": 0, "parts": [{ "part": "ground", "ms": 11.896351218223572 }] },
+          { "frame": 3, "ms": 0, "parts": [{ "part": "ground", "ms": 4.1844162940979 }] },
+          { "frame": 4, "ms": 0, "parts": [{ "part": "ground", "ms": 3.25 }] },
+          { "frame": 5, "ms": 0, "parts": [{ "part": "ground", "ms": 9.52776575088501 }] },
+          { "frame": 6, "ms": 0, "parts": [{ "part": "ground", "ms": 8.6076021194458 }] }
+        ],
+        "longTasks": [88.61, 573.5],
+        "requests": [
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/a.glb?v=1&request=GetMap",
+            "ms": 103.5,
+            "bytes": 4796572,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 2508.68,
+            "bytes": 12217,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?request=getmapping",
+            "ms": 3584.3262672424316,
+            "bytes": 3157600,
+            "status": 404
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?request=getmapping",
+            "ms": 1756.25,
+            "bytes": 37588,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/a.glb?v=1&request=GetMap",
+            "ms": 2119.75,
+            "bytes": 0,
+            "status": 404
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/14/1/2.png",
+            "ms": 60.5,
+            "bytes": 1809522,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?request=getmapping",
+            "ms": 2810.55,
+            "bytes": 2650545,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?request=getmapping",
+            "ms": 105.5,
+            "bytes": 0,
+            "status": 0
+          }
+        ],
+        "layers": [],
+        "memory": { "budget": 0, "held": 195509139 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 2,
+          "fps": 19,
+          "interval": { "mean": 52.04, "median": 52.04, "p95": 52.04, "worst": 52.04 },
+          "cpuMs": { "mean": 20.43, "median": 25.17, "p95": 25.17, "worst": 25.17 },
+          "still": 1
+        },
+        "gpu": {
+          "frames": 7,
+          "ms": 9.75,
+          "parts": [{ "part": "ground", "ms": 6.72 }, { "part": "shadows", "ms": 3.03 }]
+        },
+        "longTasks": { "count": 2, "ms": 662.11, "worst": 573.5 },
+        "requests": {
+          "count": 8,
+          "bytes": 12464044,
+          "failed": 2,
+          "hosts": [
+            {
+              "host": "wms.example.org",
+              "requests": 3,
+              "bytes": 7991760,
+              "failed": 1,
+              "ms": { "mean": 1814.69, "median": 1756.25, "p95": 3584.33, "worst": 3584.33 },
+              "wms": true
+            },
+            {
+              "host": "tiles.example",
+              "requests": 3,
+              "bytes": 2650545,
+              "failed": 1,
+              "ms": { "mean": 1678.6, "median": 2119.75, "p95": 2810.55, "worst": 2810.55 },
+              "wms": true
+            },
+            {
+              "host": "data.geopf.fr:8443",
+              "requests": 2,
+              "bytes": 1821739,
+              "failed": 0,
+              "ms": { "mean": 1284.59, "median": 2508.68, "p95": 2508.68, "worst": 2508.68 },
+              "wms": true
+            }
+          ]
+        },
+        "layers": [],
+        "limit": {
+          "by": "main-thread",
+          "message": "the main thread: the engine 25.2 ms a frame, the thread held 662.1 ms by long tasks"
+        },
+        "causes": [
+          {
+            "code": "slow-frames",
+            "severity": "high",
+            "message": "19 frames a second (a frame every 52.0 ms on average, 52.0 ms at the 95th percentile)",
+            "remedy": "see the causes below; the quality steps down by itself with quality: \"auto\""
+          },
+          {
+            "code": "cpu-bound",
+            "severity": "high",
+            "message": "the engine works 25.2 ms a frame on the main thread",
+            "remedy": "fewer layers or features changed each frame; work done for each frame by the page (listeners of move or render) moved to a shader or a worker"
+          },
+          {
+            "code": "long-tasks",
+            "severity": "high",
+            "message": "the main thread was held 2 times, 662.1 ms in all (573.5 ms at worst): the map stutters",
+            "remedy": "decode or compute large data in a worker, cut long work of the page's into pieces; GeoJSON of many features as vector tiles"
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [
+          { "now": 1021.2, "ms": 27.080600738525394, "still": false },
+          { "now": 1037.97, "ms": 30.05, "still": true }
+        ],
+        "gpu": [
+          {
+            "frame": 0,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 11.923578977584839 },
+              { "part": "layer", "layer": 1, "ms": 19.335723966360092 },
+              { "part": "layer", "layer": 2, "ms": 6.5 },
+              { "part": "layer", "layer": 4, "ms": 22.5 }
+            ]
+          }
+        ],
+        "longTasks": [133.25, 268.330180644989, 218.940669298172],
+        "requests": [
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?request=getmapping",
+            "ms": 3798.04,
+            "bytes": 3716,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?request=getmapping",
+            "ms": 4342.26131439209,
+            "bytes": 44775,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/a.glb?v=1&request=GetMap",
+            "ms": 111.9433331489563,
+            "bytes": 0,
+            "status": 0
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/a.glb?v=1&request=GetMap",
+            "ms": 769,
+            "bytes": 40751,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 1622.5165128707886,
+            "bytes": 0,
+            "status": 503
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/a.glb?v=1&request=GetMap",
+            "ms": 60.67322015762329,
+            "bytes": 34523,
+            "status": 404
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 49.5,
+            "bytes": 369355,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 870.5,
+            "bytes": 5881503,
+            "status": 200
+          }
+        ],
+        "layers": [
+          { "id": 1, "kind": "vector tiles" },
+          { "id": 2, "kind": "raster", "tilesWaiting": 61 },
+          { "id": 3, "kind": "models" },
+          { "id": 4, "kind": "layer" }
+        ],
+        "memory": { "budget": 0, "held": 91134960 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 2,
+          "fps": 60,
+          "interval": { "mean": 16.77, "median": 16.77, "p95": 16.77, "worst": 16.77 },
+          "cpuMs": { "mean": 28.57, "median": 30.05, "p95": 30.05, "worst": 30.05 },
+          "still": 1
+        },
+        "gpu": {
+          "frames": 1,
+          "ms": 60.26,
+          "parts": [
+            { "part": "layer", "layer": 4, "ms": 22.5 },
+            { "part": "layer", "layer": 1, "ms": 19.34 },
+            { "part": "ground", "ms": 11.92 },
+            { "part": "layer", "layer": 2, "ms": 6.5 }
+          ]
+        },
+        "longTasks": { "count": 3, "ms": 620.52, "worst": 268.330180644989 },
+        "requests": {
+          "count": 8,
+          "bytes": 6374623,
+          "failed": 2,
+          "hosts": [
+            {
+              "host": "tiles.example",
+              "requests": 5,
+              "bytes": 6330156,
+              "failed": 2,
+              "ms": { "mean": 1389.09, "median": 870.5, "p95": 4342.26, "worst": 4342.26 },
+              "wms": true
+            },
+            {
+              "host": "data.geopf.fr:8443",
+              "requests": 2,
+              "bytes": 40751,
+              "failed": 0,
+              "ms": { "mean": 440.47, "median": 769, "p95": 769, "worst": 769 },
+              "wms": true
+            },
+            {
+              "host": "wms.example.org",
+              "requests": 1,
+              "bytes": 3716,
+              "failed": 0,
+              "ms": { "mean": 3798.04, "median": 3798.04, "p95": 3798.04, "worst": 3798.04 },
+              "wms": false
+            }
+          ]
+        },
+        "layers": [{ "id": 1, "gpuMs": 19.34 }, { "id": 2, "gpuMs": 6.5 }, { "id": 3 }, { "id": 4, "gpuMs": 22.5 }],
+        "limit": {
+          "by": "main-thread",
+          "message": "the main thread: the engine 30.1 ms a frame, the thread held 620.5 ms by long tasks"
+        },
+        "causes": [
+          {
+            "code": "long-tasks",
+            "severity": "medium",
+            "message": "the main thread was held 3 times, 620.5 ms in all (268.3 ms at worst): the map stutters",
+            "remedy": "decode or compute large data in a worker, cut long work of the page's into pieces; GeoJSON of many features as vector tiles"
+          },
+          {
+            "code": "wms",
+            "severity": "medium",
+            "message": "tiles.example draws WMS images on request",
+            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached"
+          },
+          {
+            "code": "heavy-requests",
+            "severity": "medium",
+            "message": "tiles.example sends 1.2 MB a request",
+            "remedy": "compressed data (Draco or meshopt geometry, KTX2 textures, gzip), smaller tiles"
+          },
+          {
+            "code": "rasters-waiting",
+            "severity": "low",
+            "message": "the raster layer 2 waits on 61 tiles from its server",
+            "remedy": "a faster server, or fewer raster layers loaded at once",
+            "layer": 2
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [
+          { "now": 1017.69, "ms": 31.65, "still": false },
+          { "now": 1036.23, "ms": 13.25, "still": false },
+          { "now": 1052.23, "ms": 1, "still": true },
+          { "now": 1068.23, "ms": 1, "still": true },
+          { "now": 1084.23, "ms": 1, "still": true },
+          { "now": 1100.23, "ms": 1, "still": true },
+          { "now": 1116.23, "ms": 1, "still": true },
+          { "now": 1132.23, "ms": 1, "still": true },
+          { "now": 1148.23, "ms": 1, "still": true },
+          { "now": 1164.23, "ms": 1, "still": true },
+          { "now": 1180.23, "ms": 1, "still": true },
+          { "now": 1196.23, "ms": 1, "still": true },
+          { "now": 1212.23, "ms": 1, "still": true },
+          { "now": 1228.23, "ms": 1, "still": true },
+          { "now": 1244.23, "ms": 1, "still": true },
+          { "now": 1260.23, "ms": 1, "still": true },
+          { "now": 1276.23, "ms": 1, "still": true },
+          { "now": 1292.23, "ms": 1, "still": true },
+          { "now": 1308.23, "ms": 1, "still": true },
+          { "now": 1324.23, "ms": 1, "still": true },
+          { "now": 1340.23, "ms": 1, "still": true },
+          { "now": 1356.23, "ms": 1, "still": true },
+          { "now": 1372.23, "ms": 1, "still": true },
+          { "now": 1388.23, "ms": 1, "still": true },
+          { "now": 1404.23, "ms": 1, "still": true },
+          { "now": 1420.23, "ms": 1, "still": true },
+          { "now": 1436.23, "ms": 1, "still": true },
+          { "now": 1452.23, "ms": 1, "still": true },
+          { "now": 1468.23, "ms": 1, "still": true },
+          { "now": 1484.23, "ms": 1, "still": true },
+          { "now": 1500.23, "ms": 1, "still": true },
+          { "now": 1516.23, "ms": 1, "still": true },
+          { "now": 1532.23, "ms": 1, "still": true },
+          { "now": 1548.23, "ms": 1, "still": true },
+          { "now": 1564.23, "ms": 1, "still": true },
+          { "now": 1580.23, "ms": 1, "still": true },
+          { "now": 1596.23, "ms": 1, "still": true },
+          { "now": 1612.23, "ms": 1, "still": true },
+          { "now": 1628.23, "ms": 1, "still": true },
+          { "now": 1644.23, "ms": 1, "still": true },
+          { "now": 1660.23, "ms": 1, "still": true },
+          { "now": 1676.23, "ms": 1, "still": true }
+        ],
+        "gpu": [
+          {
+            "frame": 0,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 1.27 },
+              { "part": "layer", "layer": 1, "ms": 2.37 },
+              { "part": "layer", "layer": 2, "ms": 0.5 },
+              { "part": "shadows", "ms": 1.33 }
+            ]
+          }
+        ],
+        "longTasks": [249.9131202697754, 202.5, 401],
+        "requests": [
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?request=getmapping",
+            "ms": 510.26387214660645,
+            "bytes": 33546,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?request=getmapping",
+            "ms": 2678.96,
+            "bytes": 19834,
+            "status": 503
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 678.5,
+            "bytes": 733294,
+            "status": 200
+          }
+        ],
+        "layers": [{ "id": 1, "kind": "layer" }, { "id": 2, "kind": "point cloud" }],
+        "memory": { "budget": 0, "held": 52846656 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 42,
+          "fps": 62,
+          "interval": { "mean": 16.06, "median": 16, "p95": 16, "worst": 18.54 },
+          "cpuMs": { "mean": 2.02, "median": 1, "p95": 1, "worst": 31.65 },
+          "still": 40
+        },
+        "gpu": {
+          "frames": 1,
+          "ms": 5.47,
+          "parts": [
+            { "part": "layer", "layer": 1, "ms": 2.37 },
+            { "part": "shadows", "ms": 1.33 },
+            { "part": "ground", "ms": 1.27 },
+            { "part": "layer", "layer": 2, "ms": 0.5 }
+          ]
+        },
+        "longTasks": { "count": 3, "ms": 853.41, "worst": 401 },
+        "requests": {
+          "count": 3,
+          "bytes": 786674,
+          "failed": 1,
+          "hosts": [
+            {
+              "host": "wms.example.org",
+              "requests": 2,
+              "bytes": 53380,
+              "failed": 1,
+              "ms": { "mean": 1594.61, "median": 2678.96, "p95": 2678.96, "worst": 2678.96 },
+              "wms": false
+            },
+            {
+              "host": "tiles.example",
+              "requests": 1,
+              "bytes": 733294,
+              "failed": 0,
+              "ms": { "mean": 678.5, "median": 678.5, "p95": 678.5, "worst": 678.5 },
+              "wms": true
+            }
+          ]
+        },
+        "layers": [{ "id": 1, "gpuMs": 2.37 }, { "id": 2, "gpuMs": 0.5 }],
+        "limit": {
+          "by": "main-thread",
+          "message": "the main thread: the engine 1.0 ms a frame, the thread held 853.4 ms by long tasks"
+        },
+        "causes": [
+          {
+            "code": "long-tasks",
+            "severity": "medium",
+            "message": "the main thread was held 3 times, 853.4 ms in all (401.0 ms at worst): the map stutters",
+            "remedy": "decode or compute large data in a worker, cut long work of the page's into pieces; GeoJSON of many features as vector tiles"
+          },
+          {
+            "code": "still-frames",
+            "severity": "medium",
+            "message": "40 frames drawn while nothing moved nor loaded: something asks for frames all the time",
+            "remedy": "call requestRender only when something changed, not in an animation loop; a layer updated every frame only while it changes"
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [
+          { "now": 1010.86, "ms": 4.97, "still": false },
+          { "now": 1019.36, "ms": 14.37, "still": false },
+          { "now": 1026.1100000000001, "ms": 1.02, "still": false },
+          { "now": 1034.2012712097169, "ms": 34.17, "still": false },
+          { "now": 1043.4512712097169, "ms": 1.0541348576545717, "still": false },
+          { "now": 1053.7012712097169, "ms": 28, "still": true },
+          { "now": 1060.7775682067872, "ms": 11.82, "still": true },
+          { "now": 1066.5275682067872, "ms": 0.99, "still": true },
+          { "now": 1073.2475682067873, "ms": 11.5, "still": true },
+          { "now": 1078.947154121399, "ms": 5.45, "still": false },
+          { "now": 1228.947154121399, "ms": 1, "still": false },
+          { "now": 1238.752911643982, "ms": 5.5, "still": false },
+          { "now": 1388.752911643982, "ms": 0.94, "still": true },
+          { "now": 1397.9629116439821, "ms": 16.000040435791018, "still": true },
+          { "now": 1405.7624855422976, "ms": 25.57, "still": false },
+          { "now": 1414.0124855422976, "ms": 5.66, "still": true },
+          { "now": 1421.2621330642703, "ms": 28, "still": false },
+          { "now": 1430.4021330642704, "ms": 29.43, "still": true },
+          { "now": 1438.6521330642704, "ms": 33.25, "still": true },
+          { "now": 1447.7221330642703, "ms": 12.25, "still": true },
+          { "now": 1453.7221330642703, "ms": 4.99, "still": true },
+          { "now": 1603.7221330642703, "ms": 0.98, "still": true },
+          { "now": 1610.0718677043917, "ms": 12.743834400177004, "still": false },
+          { "now": 1619.3218677043917, "ms": 12, "still": false },
+          { "now": 1628.6118677043917, "ms": 25.75, "still": true },
+          { "now": 1637.1118677043917, "ms": 16.264110565185547, "still": true },
+          { "now": 1646.2618677043918, "ms": 27.54, "still": false },
+          { "now": 1651.9318677043918, "ms": 16.31, "still": true },
+          { "now": 1661.1818677043918, "ms": 14.63, "still": false },
+          { "now": 1811.1818677043918, "ms": 5.41, "still": true },
+          { "now": 1818.893621501923, "ms": 12.25, "still": true },
+          { "now": 1828.695220241547, "ms": 12.25, "still": false },
+          { "now": 1837.695220241547, "ms": 28.52834415435791, "still": true },
+          { "now": 1843.866470394135, "ms": 13.53, "still": false },
+          { "now": 1854.2364703941348, "ms": 5.5, "still": false },
+          { "now": 1859.9869201469423, "ms": 0.9227325305342675, "still": false },
+          { "now": 1868.9869201469423, "ms": 29.451706409454346, "still": true },
+          { "now": 1877.9869201469423, "ms": 4.44, "still": true },
+          { "now": 1886.7369201469423, "ms": 5.002082109451295, "still": false },
+          { "now": 1893.092537622452, "ms": 30.26, "still": true }
+        ],
+        "gpu": [
+          {
+            "frame": 0,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 7.649880409240723 },
+              { "part": "layer", "layer": 1, "ms": 7.284213066101074 },
+              { "part": "layer", "layer": 2, "ms": 8.4119371175766 },
+              { "part": "layer", "layer": 3, "ms": 8.25 }
+            ]
+          },
+          {
+            "frame": 1,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 0.5413398742675781 },
+              { "part": "layer", "layer": 1, "ms": 5.056507587432861 },
+              { "part": "layer", "layer": 2, "ms": 2.75 },
+              { "part": "layer", "layer": 3, "ms": 3.191631317138672 },
+              { "part": "layer", "layer": 4, "ms": 11.872982382774353 }
+            ]
+          },
+          {
+            "frame": 2,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 3.11 },
+              { "part": "layer", "layer": 1, "ms": 6.75 },
+              { "part": "layer", "layer": 2, "ms": 2.62 },
+              { "part": "layer", "layer": 3, "ms": 5.75 },
+              { "part": "layer", "layer": 4, "ms": 9 }
+            ]
+          }
+        ],
+        "requests": [],
+        "layers": [
+          { "id": 1, "kind": "layer" },
+          { "id": 2, "kind": "3d tiles", "tilesDrawn": 700 },
+          { "id": 3, "kind": "raster", "tilesWaiting": 61 },
+          { "id": 4, "kind": "vector tiles" }
+        ],
+        "memory": { "budget": 3670016, "held": 176777971 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 40,
+          "fps": 124,
+          "interval": { "mean": 8.06, "median": 8.5, "p95": 10.25, "worst": 10.37 },
+          "cpuMs": { "mean": 13.74, "median": 12.25, "p95": 33.25, "worst": 34.17 },
+          "still": 21
+        },
+        "gpu": {
+          "frames": 3,
+          "ms": 27.41,
+          "parts": [
+            { "part": "layer", "layer": 4, "ms": 6.96 },
+            { "part": "layer", "layer": 1, "ms": 6.36 },
+            { "part": "layer", "layer": 3, "ms": 5.73 },
+            { "part": "layer", "layer": 2, "ms": 4.59 },
+            { "part": "ground", "ms": 3.77 }
+          ]
+        },
+        "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
+        "layers": [
+          { "id": 1, "gpuMs": 6.36 },
+          { "id": 2, "gpuMs": 4.59 },
+          { "id": 3, "gpuMs": 5.73 },
+          { "id": 4, "gpuMs": 6.96 }
+        ],
+        "limit": { "by": "network", "message": "the network: the frames are fine, tiles wait on their servers" },
+        "causes": [
+          {
+            "code": "many-tiles",
+            "severity": "medium",
+            "message": "the 3D Tiles layer 2 draws 700 tiles at once",
+            "remedy": "the dataset lacks coarse levels of detail (tiles merged as they get far): build it with them; else raise its maxScreenSpaceError",
+            "layer": 2
+          },
+          {
+            "code": "rasters-waiting",
+            "severity": "low",
+            "message": "the raster layer 3 waits on 61 tiles from its server",
+            "remedy": "a faster server, or fewer raster layers loaded at once",
+            "layer": 3
+          },
+          {
+            "code": "memory-full",
+            "severity": "low",
+            "message": "the layers hold 169 of the 4 MB of GPU memory allowed: tiles are evicted and fetched again",
+            "remedy": "a larger budget (GeoMapOptions.memory) on a device that has it, or fewer layers"
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [
+          { "now": 1009.93, "ms": 34.41965103149414, "still": false },
+          { "now": 1018.43, "ms": 5.8459839820861825, "still": false },
+          { "now": 1024.44, "ms": 15.78, "still": false },
+          { "now": 1034.3, "ms": 0.96, "still": true },
+          { "now": 1041.8, "ms": 5.32, "still": true },
+          { "now": 1049.74, "ms": 4.968412399291992, "still": true },
+          { "now": 1056.3930183792115, "ms": 1.25, "still": true },
+          { "now": 1063.4298389816286, "ms": 1.1031466245651247, "still": true },
+          { "now": 1071.556050720215, "ms": 4.675690174102783, "still": false },
+          { "now": 1077.296050720215, "ms": 1.0147569298744203, "still": false },
+          { "now": 1087.3660507202148, "ms": 0.89, "still": false },
+          { "now": 1094.9084630012512, "ms": 15, "still": true },
+          { "now": 1110.9084630012512, "ms": 1, "still": true },
+          { "now": 1126.9084630012512, "ms": 1, "still": true },
+          { "now": 1142.9084630012512, "ms": 1, "still": true },
+          { "now": 1158.9084630012512, "ms": 1, "still": true },
+          { "now": 1174.9084630012512, "ms": 1, "still": true },
+          { "now": 1190.9084630012512, "ms": 1, "still": true },
+          { "now": 1206.9084630012512, "ms": 1, "still": true },
+          { "now": 1222.9084630012512, "ms": 1, "still": true },
+          { "now": 1238.9084630012512, "ms": 1, "still": true },
+          { "now": 1254.9084630012512, "ms": 1, "still": true },
+          { "now": 1270.9084630012512, "ms": 1, "still": true },
+          { "now": 1286.9084630012512, "ms": 1, "still": true },
+          { "now": 1302.9084630012512, "ms": 1, "still": true },
+          { "now": 1318.9084630012512, "ms": 1, "still": true },
+          { "now": 1334.9084630012512, "ms": 1, "still": true },
+          { "now": 1350.9084630012512, "ms": 1, "still": true },
+          { "now": 1366.9084630012512, "ms": 1, "still": true },
+          { "now": 1382.9084630012512, "ms": 1, "still": true },
+          { "now": 1398.9084630012512, "ms": 1, "still": true },
+          { "now": 1414.9084630012512, "ms": 1, "still": true },
+          { "now": 1430.9084630012512, "ms": 1, "still": true },
+          { "now": 1446.9084630012512, "ms": 1, "still": true },
+          { "now": 1462.9084630012512, "ms": 1, "still": true },
+          { "now": 1478.9084630012512, "ms": 1, "still": true },
+          { "now": 1494.9084630012512, "ms": 1, "still": true },
+          { "now": 1510.9084630012512, "ms": 1, "still": true },
+          { "now": 1526.9084630012512, "ms": 1, "still": true },
+          { "now": 1542.9084630012512, "ms": 1, "still": true },
+          { "now": 1558.9084630012512, "ms": 1, "still": true },
+          { "now": 1574.9084630012512, "ms": 1, "still": true },
+          { "now": 1590.9084630012512, "ms": 1, "still": true },
+          { "now": 1606.9084630012512, "ms": 1, "still": true },
+          { "now": 1622.9084630012512, "ms": 1, "still": true },
+          { "now": 1638.9084630012512, "ms": 1, "still": true },
+          { "now": 1654.9084630012512, "ms": 1, "still": true },
+          { "now": 1670.9084630012512, "ms": 1, "still": true },
+          { "now": 1686.9084630012512, "ms": 1, "still": true },
+          { "now": 1702.9084630012512, "ms": 1, "still": true },
+          { "now": 1718.9084630012512, "ms": 1, "still": true },
+          { "now": 1734.9084630012512, "ms": 1, "still": true }
+        ],
+        "gpu": [],
+        "longTasks": [191.4444088935852, 725.5443543195724, 70.51],
+        "requests": [
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/a.glb?v=1&request=GetMap",
+            "ms": 113.39552164077759,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/a.glb?v=1&request=GetMap",
+            "ms": 3431.28,
+            "bytes": 5899260,
+            "status": 503
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 92.71,
+            "bytes": 21990,
+            "status": 404
+          }
+        ],
+        "layers": [{ "id": 1, "kind": "lines" }, { "id": 2, "kind": "extrusions" }, { "id": 3, "kind": "point cloud" }],
+        "memory": { "budget": 268435456, "held": 29572416 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 52,
+          "fps": 70,
+          "interval": { "mean": 14.22, "median": 16, "p95": 16, "worst": 16 },
+          "cpuMs": { "mean": 2.52, "median": 1, "p95": 15, "worst": 34.42 },
+          "still": 46
+        },
+        "longTasks": { "count": 3, "ms": 987.5, "worst": 725.5443543195724 },
+        "requests": {
+          "count": 3,
+          "bytes": 5921250,
+          "failed": 2,
+          "hosts": [
+            {
+              "host": "tiles.example",
+              "requests": 2,
+              "bytes": 21990,
+              "failed": 1,
+              "ms": { "mean": 103.05, "median": 113.4, "p95": 113.4, "worst": 113.4 },
+              "wms": true
+            },
+            {
+              "host": "wms.example.org",
+              "requests": 1,
+              "bytes": 5899260,
+              "failed": 1,
+              "ms": { "mean": 3431.28, "median": 3431.28, "p95": 3431.28, "worst": 3431.28 },
+              "wms": true
+            }
+          ]
+        },
+        "layers": [{ "id": 1 }, { "id": 2 }, { "id": 3 }],
+        "limit": {
+          "by": "main-thread",
+          "message": "the main thread: the engine 1.0 ms a frame, the thread held 987.5 ms by long tasks"
+        },
+        "causes": [
+          {
+            "code": "long-tasks",
+            "severity": "high",
+            "message": "the main thread was held 3 times, 987.5 ms in all (725.5 ms at worst): the map stutters",
+            "remedy": "decode or compute large data in a worker, cut long work of the page's into pieces; GeoJSON of many features as vector tiles"
+          },
+          {
+            "code": "still-frames",
+            "severity": "medium",
+            "message": "46 frames drawn while nothing moved nor loaded: something asks for frames all the time",
+            "remedy": "call requestRender only when something changed, not in an animation loop; a layer updated every frame only while it changes"
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [{ "now": 1020.4566175460816, "ms": 4.43, "still": false }],
+        "gpu": [
+          { "frame": 0, "ms": 0, "parts": [{ "part": "ground", "ms": 2.75 }, { "part": "shadows", "ms": 0.47 }] },
+          {
+            "frame": 1,
+            "ms": 0,
+            "parts": [{ "part": "ground", "ms": 6.729726791381836 }, { "part": "shadows", "ms": 6.99 }]
+          },
+          {
+            "frame": 2,
+            "ms": 0,
+            "parts": [{ "part": "ground", "ms": 7.409731864929199 }, { "part": "shadows", "ms": 10.91 }]
+          }
+        ],
+        "requests": [
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/14/1/2.png",
+            "ms": 727.73,
+            "bytes": 3612335,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/14/1/2.png",
+            "ms": 2619.4300651550293,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?request=getmapping",
+            "ms": 4217,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?request=getmapping",
+            "ms": 85.14807913452387,
+            "bytes": 1021795,
+            "status": 0
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/a.glb?v=1&request=GetMap",
+            "ms": 737.2995615005493,
+            "bytes": 2472600,
+            "status": 503
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 105.25,
+            "bytes": 1188504,
+            "status": 0
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?request=getmapping",
+            "ms": 119.25,
+            "bytes": 2194194,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/14/1/2.png",
+            "ms": 5570.54,
+            "bytes": 0,
+            "status": 404
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/a.glb?v=1&request=GetMap",
+            "ms": 3910.68,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?request=getmapping",
+            "ms": 4466,
+            "bytes": 32707,
+            "status": 404
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 5399.94,
+            "bytes": 33840,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 2640.5,
+            "bytes": 0,
+            "status": 404
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 96.26,
+            "bytes": 4070,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 931.5,
+            "bytes": 0,
+            "status": 404
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/a.glb?v=1&request=GetMap",
+            "ms": 93.02,
+            "bytes": 5727446,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?request=getmapping",
+            "ms": 5475.25,
+            "bytes": 31268,
+            "status": 503
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 1506.69,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/a.glb?v=1&request=GetMap",
+            "ms": 836.1117124557495,
+            "bytes": 0,
+            "status": 0
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 3203,
+            "bytes": 47222,
+            "status": 404
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?request=getmapping",
+            "ms": 106.08,
+            "bytes": 2673764,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 4110.698699951172,
+            "bytes": 1152688,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/14/1/2.png",
+            "ms": 1255.75,
+            "bytes": 0,
+            "status": 0
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/a.glb?v=1&request=GetMap",
+            "ms": 5536.65,
+            "bytes": 0,
+            "status": 404
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 1233.7363958358765,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?request=getmapping",
+            "ms": 490.33151865005493,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/14/1/2.png",
+            "ms": 1215.5,
+            "bytes": 23275,
+            "status": 503
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?request=getmapping",
+            "ms": 4424.1,
+            "bytes": 0,
+            "status": 503
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 2046.5776920318604,
+            "bytes": 1992676,
+            "status": 0
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?request=getmapping",
+            "ms": 877,
+            "bytes": 2523736,
+            "status": 404
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?request=getmapping",
+            "ms": 102.77,
+            "bytes": 0,
+            "status": 200
+          }
+        ],
+        "layers": [],
+        "memory": { "budget": 268435456, "held": 127755494 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 1,
+          "fps": 0,
+          "interval": { "mean": 0, "median": 0, "p95": 0, "worst": 0 },
+          "cpuMs": { "mean": 4.43, "median": 4.43, "p95": 4.43, "worst": 4.43 },
+          "still": 0
+        },
+        "gpu": {
+          "frames": 3,
+          "ms": 11.75,
+          "parts": [{ "part": "shadows", "ms": 6.12 }, { "part": "ground", "ms": 5.63 }]
+        },
+        "requests": {
+          "count": 30,
+          "bytes": 24732120,
+          "failed": 11,
+          "hosts": [
+            {
+              "host": "wms.example.org",
+              "requests": 13,
+              "bytes": 11847581,
+              "failed": 3,
+              "ms": { "mean": 1320.52, "median": 877, "p95": 5570.54, "worst": 5570.54 },
+              "wms": true
+            },
+            {
+              "host": "tiles.example",
+              "requests": 10,
+              "bytes": 10299609,
+              "failed": 5,
+              "ms": { "mean": 2252.32, "median": 2640.5, "p95": 5536.65, "worst": 5536.65 },
+              "wms": true
+            },
+            {
+              "host": "data.geopf.fr:8443",
+              "requests": 7,
+              "bytes": 2584930,
+              "failed": 3,
+              "ms": { "mean": 3492.84, "median": 3910.68, "p95": 5475.25, "worst": 5475.25 },
+              "wms": true
+            }
+          ]
+        },
+        "layers": [],
+        "limit": { "by": "network", "message": "the network: the frames are fine, tiles.example answers in 2640.5 ms" },
+        "causes": [
+          {
+            "code": "slow-server",
+            "severity": "high",
+            "message": "data.geopf.fr:8443 answers in 3910.7 ms at its median (7 requests)",
+            "remedy": "a server closer or cached (a CDN), tiles made in advance rather than on request"
+          },
+          {
+            "code": "wms",
+            "severity": "medium",
+            "message": "wms.example.org draws WMS images on request",
+            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached"
+          },
+          {
+            "code": "failed-requests",
+            "severity": "medium",
+            "message": "3 of 13 requests to wms.example.org failed",
+            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)"
+          },
+          {
+            "code": "slow-server",
+            "severity": "medium",
+            "message": "tiles.example answers in 2640.5 ms at its median (10 requests)",
+            "remedy": "a server closer or cached (a CDN), tiles made in advance rather than on request"
+          },
+          {
+            "code": "wms",
+            "severity": "medium",
+            "message": "tiles.example draws WMS images on request",
+            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached"
+          },
+          {
+            "code": "failed-requests",
+            "severity": "medium",
+            "message": "5 of 10 requests to tiles.example failed",
+            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)"
+          },
+          {
+            "code": "wms",
+            "severity": "medium",
+            "message": "data.geopf.fr:8443 draws WMS images on request",
+            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached"
+          },
+          {
+            "code": "failed-requests",
+            "severity": "medium",
+            "message": "3 of 7 requests to data.geopf.fr:8443 failed",
+            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)"
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [{ "now": 1077.6954145431519, "ms": 1.06, "still": true }],
+        "gpu": [
+          {
+            "frame": 0,
+            "ms": 0,
+            "parts": [{ "part": "ground", "ms": 11.316956520080566 }, { "part": "shadows", "ms": 5.40572190284729 }]
+          },
+          { "frame": 1, "ms": 0, "parts": [{ "part": "ground", "ms": 0.5 }] },
+          { "frame": 2, "ms": 0, "parts": [{ "part": "ground", "ms": 5.81 }] }
+        ],
+        "requests": [
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 1716.05,
+            "bytes": 7059,
+            "status": 404
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/a.glb?v=1&request=GetMap",
+            "ms": 89.08650636672974,
+            "bytes": 3770871,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/14/1/2.png",
+            "ms": 798.01,
+            "bytes": 2271708,
+            "status": 404
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 824.1103291511536,
+            "bytes": 43319,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 1479.977309703827,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/14/1/2.png",
+            "ms": 2453.5,
+            "bytes": 1118232,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 72.5,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?request=getmapping",
+            "ms": 1169.67,
+            "bytes": 3656384,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 1081.392753124237,
+            "bytes": 41026,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?request=getmapping",
+            "ms": 1715.497612953186,
+            "bytes": 38519,
+            "status": 404
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/a.glb?v=1&request=GetMap",
+            "ms": 1012.11,
+            "bytes": 45490,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/a.glb?v=1&request=GetMap",
+            "ms": 3282.240867614746,
+            "bytes": 37922,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 946.76,
+            "bytes": 22456,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 1333.5,
+            "bytes": 18233,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/a.glb?v=1&request=GetMap",
+            "ms": 52.17,
+            "bytes": 17138,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/14/1/2.png",
+            "ms": 1795.77,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?request=getmapping",
+            "ms": 897.75,
+            "bytes": 4732174,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?request=getmapping",
+            "ms": 2125.61,
+            "bytes": 3878699,
+            "status": 0
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/14/1/2.png",
+            "ms": 1057,
+            "bytes": 3252450,
+            "status": 503
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 2657.33,
+            "bytes": 12595,
+            "status": 0
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?request=getmapping",
+            "ms": 2324.25,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/a.glb?v=1&request=GetMap",
+            "ms": 5937.237739562988,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/14/1/2.png",
+            "ms": 44.45850849151611,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/14/1/2.png",
+            "ms": 2753,
+            "bytes": 10526,
+            "status": 404
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 5378.32,
+            "bytes": 0,
+            "status": 0
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/a.glb?v=1&request=GetMap",
+            "ms": 4142.25,
+            "bytes": 5592228,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 722.25,
+            "bytes": 566499,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 941.6268110275269,
+            "bytes": 221,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/14/1/2.png",
+            "ms": 1884.75,
+            "bytes": 0,
+            "status": 503
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?request=getmapping",
+            "ms": 77.24,
+            "bytes": 4506677,
+            "status": 503
+          }
+        ],
+        "layers": [],
+        "memory": { "budget": 0, "held": 22631740 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 1,
+          "fps": 0,
+          "interval": { "mean": 0, "median": 0, "p95": 0, "worst": 0 },
+          "cpuMs": { "mean": 1.06, "median": 1.06, "p95": 1.06, "worst": 1.06 },
+          "still": 1
+        },
+        "gpu": {
+          "frames": 3,
+          "ms": 7.68,
+          "parts": [{ "part": "ground", "ms": 5.88 }, { "part": "shadows", "ms": 1.8 }]
+        },
+        "requests": {
+          "count": 30,
+          "bytes": 33640426,
+          "failed": 7,
+          "hosts": [
+            {
+              "host": "tiles.example",
+              "requests": 11,
+              "bytes": 5397496,
+              "failed": 1,
+              "ms": { "mean": 2401.68, "median": 1716.05, "p95": 5937.24, "worst": 5937.24 },
+              "wms": true
+            },
+            {
+              "host": "data.geopf.fr:8443",
+              "requests": 10,
+              "bytes": 14990512,
+              "failed": 3,
+              "ms": { "mean": 1613.83, "median": 1715.5, "p95": 4142.25, "worst": 4142.25 },
+              "wms": true
+            },
+            {
+              "host": "wms.example.org",
+              "requests": 9,
+              "bytes": 13252418,
+              "failed": 3,
+              "ms": { "mean": 912.08, "median": 824.11, "p95": 2125.61, "worst": 2125.61 },
+              "wms": true
+            }
+          ]
+        },
+        "layers": [],
+        "limit": { "by": "network", "message": "the network: the frames are fine, tiles.example answers in 1716.0 ms" },
+        "causes": [
+          {
+            "code": "slow-server",
+            "severity": "medium",
+            "message": "tiles.example answers in 1716.0 ms at its median (11 requests)",
+            "remedy": "a server closer or cached (a CDN), tiles made in advance rather than on request"
+          },
+          {
+            "code": "wms",
+            "severity": "medium",
+            "message": "tiles.example draws WMS images on request",
+            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached"
+          },
+          {
+            "code": "slow-server",
+            "severity": "medium",
+            "message": "data.geopf.fr:8443 answers in 1715.5 ms at its median (10 requests)",
+            "remedy": "a server closer or cached (a CDN), tiles made in advance rather than on request"
+          },
+          {
+            "code": "wms",
+            "severity": "medium",
+            "message": "data.geopf.fr:8443 draws WMS images on request",
+            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached"
+          },
+          {
+            "code": "failed-requests",
+            "severity": "medium",
+            "message": "3 of 10 requests to data.geopf.fr:8443 failed",
+            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)"
+          },
+          {
+            "code": "heavy-requests",
+            "severity": "medium",
+            "message": "data.geopf.fr:8443 sends 1.4 MB a request",
+            "remedy": "compressed data (Draco or meshopt geometry, KTX2 textures, gzip), smaller tiles"
+          },
+          {
+            "code": "wms",
+            "severity": "medium",
+            "message": "wms.example.org draws WMS images on request",
+            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached"
+          },
+          {
+            "code": "failed-requests",
+            "severity": "medium",
+            "message": "3 of 9 requests to wms.example.org failed",
+            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)"
+          },
+          {
+            "code": "heavy-requests",
+            "severity": "medium",
+            "message": "wms.example.org sends 1.4 MB a request",
+            "remedy": "compressed data (Draco or meshopt geometry, KTX2 textures, gzip), smaller tiles"
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [
+          { "now": 1076.63, "ms": 11.573671436309814, "still": false },
+          { "now": 1130.8587166118623, "ms": 1.0648204684257507, "still": true },
+          { "now": 1192.8268497037889, "ms": 0.8852914452552796, "still": false },
+          { "now": 1266.9012029218675, "ms": 14.577762889862063, "still": false },
+          { "now": 1310.411874537468, "ms": 1, "still": false },
+          { "now": 1355.661874537468, "ms": 13.95, "still": false },
+          { "now": 1432.411874537468, "ms": 4.08, "still": false },
+          { "now": 1485.2137353467942, "ms": 5.95, "still": false },
+          { "now": 1549.2558286237718, "ms": 1.06, "still": true },
+          { "now": 1601.0458286237717, "ms": 15.25, "still": true },
+          { "now": 1674.5658286237717, "ms": 14.32, "still": false },
+          { "now": 1747.6958286237718, "ms": 1, "still": false }
+        ],
+        "gpu": [
+          {
+            "frame": 0,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 2.25 },
+              { "part": "layer", "layer": 1, "ms": 2.78 },
+              { "part": "layer", "layer": 3, "ms": 0.45 },
+              { "part": "layer", "layer": 4, "ms": 2.75 },
+              { "part": "shadows", "ms": 1.02 }
+            ]
+          }
+        ],
+        "requests": [
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/14/1/2.png",
+            "ms": 5852,
+            "bytes": 0,
+            "status": 404
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 3639.58,
+            "bytes": 20953,
+            "status": 404
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?request=getmapping",
+            "ms": 73.5,
+            "bytes": 40594,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?request=getmapping",
+            "ms": 1084.66,
+            "bytes": 22629,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?request=getmapping",
+            "ms": 101.37556314468384,
+            "bytes": 2674024,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/a.glb?v=1&request=GetMap",
+            "ms": 859.5102310180664,
+            "bytes": 37962,
+            "status": 0
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 75.25,
+            "bytes": 37135,
+            "status": 0
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?request=getmapping",
+            "ms": 5641.75,
+            "bytes": 35345,
+            "status": 404
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 5301.389694213867,
+            "bytes": 0,
+            "status": 0
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 4769.18,
+            "bytes": 6878,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/a.glb?v=1&request=GetMap",
+            "ms": 51.274845600128174,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 69.13,
+            "bytes": 14670,
+            "status": 404
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 5295.57,
+            "bytes": 3859126,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 1888.185203075409,
+            "bytes": 48538,
+            "status": 0
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/14/1/2.png",
+            "ms": 3865.43,
+            "bytes": 1115331,
+            "status": 404
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?request=getmapping",
+            "ms": 689.63,
+            "bytes": 45443,
+            "status": 503
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/14/1/2.png",
+            "ms": 5037.552356719971,
+            "bytes": 5893736,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 5034.06,
+            "bytes": 38106,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/a.glb?v=1&request=GetMap",
+            "ms": 900,
+            "bytes": 0,
+            "status": 0
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 2129.766583442688,
+            "bytes": 11874,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/a.glb?v=1&request=GetMap",
+            "ms": 40.24,
+            "bytes": 12851,
+            "status": 0
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 2223.137855529785,
+            "bytes": 3825162,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 2621.4113235473633,
+            "bytes": 603038,
+            "status": 200
+          },
+          { "host": "tiles.example", "url": "https://tiles.example/14/1/2.png", "ms": 811.5, "bytes": 0, "status": 0 },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 947.2222208976746,
+            "bytes": 45083,
+            "status": 503
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 67.44342565536499,
+            "bytes": 19397,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 4750.59,
+            "bytes": 39841,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/14/1/2.png",
+            "ms": 56.19,
+            "bytes": 15141,
+            "status": 503
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/a.glb?v=1&request=GetMap",
+            "ms": 68.5,
+            "bytes": 3984,
+            "status": 503
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?request=getmapping",
+            "ms": 49.627535343170166,
+            "bytes": 2425006,
+            "status": 404
+          }
+        ],
+        "layers": [
+          { "id": 1, "kind": "vector tiles" },
+          { "id": 2, "kind": "extrusions" },
+          { "id": 3, "kind": "3d tiles", "tilesDrawn": 10 },
+          { "id": 4, "kind": "models" }
+        ],
+        "memory": { "budget": 3670016, "held": 180663782 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 12,
+          "fps": 16,
+          "interval": { "mean": 61.01, "median": 61.97, "p95": 76.75, "worst": 76.75 },
+          "cpuMs": { "mean": 7.06, "median": 5.95, "p95": 15.25, "worst": 15.25 },
+          "still": 3
+        },
+        "gpu": {
+          "frames": 1,
+          "ms": 9.25,
+          "parts": [
+            { "part": "layer", "layer": 1, "ms": 2.78 },
+            { "part": "layer", "layer": 4, "ms": 2.75 },
+            { "part": "ground", "ms": 2.25 },
+            { "part": "shadows", "ms": 1.02 },
+            { "part": "layer", "layer": 3, "ms": 0.45 }
+          ]
+        },
+        "requests": {
+          "count": 30,
+          "bytes": 20891847,
+          "failed": 10,
+          "hosts": [
+            {
+              "host": "tiles.example",
+              "requests": 11,
+              "bytes": 4632352,
+              "failed": 4,
+              "ms": { "mean": 1392.14, "median": 900, "p95": 5641.75, "worst": 5641.75 },
+              "wms": true
+            },
+            {
+              "host": "wms.example.org",
+              "requests": 10,
+              "bytes": 3928874,
+              "failed": 4,
+              "ms": { "mean": 2609.35, "median": 3639.58, "p95": 5852, "worst": 5852 },
+              "wms": true
+            },
+            {
+              "host": "data.geopf.fr:8443",
+              "requests": 9,
+              "bytes": 12330621,
+              "failed": 2,
+              "ms": { "mean": 2509.73, "median": 1084.66, "p95": 5295.57, "worst": 5295.57 },
+              "wms": true
+            }
+          ]
+        },
+        "layers": [{ "id": 1, "gpuMs": 2.78 }, { "id": 2 }, { "id": 3, "gpuMs": 0.45 }, { "id": 4, "gpuMs": 2.75 }],
+        "limit": {
+          "by": "other",
+          "message": "neither the GPU (9.3 ms) nor the engine (6.0 ms) for a frame every 61.0 ms: the page's work between frames, the browser slowing the tab, or the machine busy elsewhere"
+        },
+        "causes": [
+          {
+            "code": "slow-frames",
+            "severity": "high",
+            "message": "16 frames a second (a frame every 61.0 ms on average, 76.8 ms at the 95th percentile)",
+            "remedy": "neither the GPU nor the engine takes the frames: the page's own work between them (listeners, other scripts), or the browser slowing the tab down (in the background, on battery)"
+          },
+          {
+            "code": "slow-server",
+            "severity": "high",
+            "message": "wms.example.org answers in 3639.6 ms at its median (10 requests)",
+            "remedy": "a server closer or cached (a CDN), tiles made in advance rather than on request"
+          },
+          {
+            "code": "wms",
+            "severity": "medium",
+            "message": "tiles.example draws WMS images on request",
+            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached"
+          },
+          {
+            "code": "failed-requests",
+            "severity": "medium",
+            "message": "4 of 11 requests to tiles.example failed",
+            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)"
+          },
+          {
+            "code": "wms",
+            "severity": "medium",
+            "message": "wms.example.org draws WMS images on request",
+            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached"
+          },
+          {
+            "code": "failed-requests",
+            "severity": "medium",
+            "message": "4 of 10 requests to wms.example.org failed",
+            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)"
+          },
+          {
+            "code": "slow-server",
+            "severity": "medium",
+            "message": "data.geopf.fr:8443 answers in 1084.7 ms at its median (9 requests)",
+            "remedy": "a server closer or cached (a CDN), tiles made in advance rather than on request"
+          },
+          {
+            "code": "wms",
+            "severity": "medium",
+            "message": "data.geopf.fr:8443 draws WMS images on request",
+            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached"
+          },
+          {
+            "code": "heavy-requests",
+            "severity": "medium",
+            "message": "data.geopf.fr:8443 sends 1.3 MB a request",
+            "remedy": "compressed data (Draco or meshopt geometry, KTX2 textures, gzip), smaller tiles"
+          },
+          {
+            "code": "memory-full",
+            "severity": "low",
+            "message": "the layers hold 172 of the 4 MB of GPU memory allowed: tiles are evicted and fetched again",
+            "remedy": "a larger budget (GeoMapOptions.memory) on a device that has it, or fewer layers"
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [
+          { "now": 1033.25, "ms": 13.35292444229126, "still": true },
+          { "now": 1078, "ms": 0.9588508248329163, "still": true }
+        ],
+        "gpu": [
+          {
+            "frame": 0,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 2.0155876874923706 },
+              { "part": "layer", "layer": 1, "ms": 7.25 },
+              { "part": "layer", "layer": 2, "ms": 11 },
+              { "part": "shadows", "ms": 25.426374673843384 }
+            ]
+          },
+          {
+            "frame": 1,
+            "ms": 0,
+            "parts": [{ "part": "ground", "ms": 0.22 }, { "part": "layer", "layer": 1, "ms": 8.32 }]
+          },
+          {
+            "frame": 2,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 2.76491641998291 },
+              { "part": "layer", "layer": 1, "ms": 31.28949910402298 },
+              { "part": "layer", "layer": 2, "ms": 12.844895124435425 }
+            ]
+          }
+        ],
+        "longTasks": [191.4323091506958, 743.7, 691.46],
+        "requests": [
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 668.5,
+            "bytes": 851185,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 1453.8347125053406,
+            "bytes": 3312476,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 1307.88,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 49.11,
+            "bytes": 2001083,
+            "status": 404
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 711.166262626648,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 4728.829860687256,
+            "bytes": 19532,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/a.glb?v=1&request=GetMap",
+            "ms": 1241.5,
+            "bytes": 29856,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 705.5,
+            "bytes": 0,
+            "status": 404
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/14/1/2.png",
+            "ms": 1251.5,
+            "bytes": 5935606,
+            "status": 404
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 2216.04,
+            "bytes": 2227920,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/14/1/2.png",
+            "ms": 118.58,
+            "bytes": 3351591,
+            "status": 404
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/14/1/2.png",
+            "ms": 569.776725769043,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?request=getmapping",
+            "ms": 3722,
+            "bytes": 10287,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/a.glb?v=1&request=GetMap",
+            "ms": 73,
+            "bytes": 5353081,
+            "status": 404
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/a.glb?v=1&request=GetMap",
+            "ms": 461,
+            "bytes": 4626959,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/a.glb?v=1&request=GetMap",
+            "ms": 95.52319765090942,
+            "bytes": 5718604,
+            "status": 404
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/14/1/2.png",
+            "ms": 4270.26,
+            "bytes": 824305,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/14/1/2.png",
+            "ms": 621.56,
+            "bytes": 35871,
+            "status": 404
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/a.glb?v=1&request=GetMap",
+            "ms": 82.69750833511353,
+            "bytes": 0,
+            "status": 404
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/a.glb?v=1&request=GetMap",
+            "ms": 5635.75,
+            "bytes": 43107,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/a.glb?v=1&request=GetMap",
+            "ms": 1382.904052734375,
+            "bytes": 3721,
+            "status": 503
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?request=getmapping",
+            "ms": 1716.2970900535583,
+            "bytes": 0,
+            "status": 0
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/14/1/2.png",
+            "ms": 964.05,
+            "bytes": 0,
+            "status": 503
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/14/1/2.png",
+            "ms": 113.64923000335693,
+            "bytes": 0,
+            "status": 404
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?request=getmapping",
+            "ms": 806.72,
+            "bytes": 174404,
+            "status": 404
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/a.glb?v=1&request=GetMap",
+            "ms": 1272.2488760948181,
+            "bytes": 5226061,
+            "status": 404
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 1802.122950553894,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/a.glb?v=1&request=GetMap",
+            "ms": 1769.5,
+            "bytes": 0,
+            "status": 0
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?request=getmapping",
+            "ms": 1072.6942420005798,
+            "bytes": 4854744,
+            "status": 503
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 3123.24,
+            "bytes": 45937,
+            "status": 200
+          }
+        ],
+        "layers": [{ "id": 1, "kind": "extrusions" }, { "id": 2, "kind": "lines" }],
+        "memory": { "budget": 0, "held": 274995801 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 2,
+          "fps": 22,
+          "interval": { "mean": 44.75, "median": 44.75, "p95": 44.75, "worst": 44.75 },
+          "cpuMs": { "mean": 7.16, "median": 13.35, "p95": 13.35, "worst": 13.35 },
+          "still": 2
+        },
+        "gpu": {
+          "frames": 3,
+          "ms": 33.72,
+          "parts": [
+            { "part": "layer", "layer": 1, "ms": 15.62 },
+            { "part": "shadows", "ms": 8.48 },
+            { "part": "layer", "layer": 2, "ms": 7.95 },
+            { "part": "ground", "ms": 1.67 }
+          ]
+        },
+        "longTasks": { "count": 3, "ms": 1626.59, "worst": 743.7 },
+        "requests": {
+          "count": 30,
+          "bytes": 44646330,
+          "failed": 14,
+          "hosts": [
+            {
+              "host": "data.geopf.fr:8443",
+              "requests": 12,
+              "bytes": 19917331,
+              "failed": 6,
+              "ms": { "mean": 1462.71, "median": 1072.69, "p95": 5635.75, "worst": 5635.75 },
+              "wms": true
+            },
+            {
+              "host": "tiles.example",
+              "requests": 10,
+              "bytes": 10013076,
+              "failed": 4,
+              "ms": { "mean": 1628.89, "median": 1769.5, "p95": 4728.83, "worst": 4728.83 },
+              "wms": true
+            },
+            {
+              "host": "wms.example.org",
+              "requests": 8,
+              "bytes": 14715923,
+              "failed": 4,
+              "ms": { "mean": 1270.76, "median": 1272.25, "p95": 4270.26, "worst": 4270.26 },
+              "wms": true
+            }
+          ]
+        },
+        "layers": [{ "id": 1, "gpuMs": 15.62 }, { "id": 2, "gpuMs": 7.95 }],
+        "limit": {
+          "by": "main-thread",
+          "message": "the main thread: the engine 13.3 ms a frame, the thread held 1626.6 ms by long tasks"
+        },
+        "causes": [
+          {
+            "code": "cpu-bound",
+            "severity": "high",
+            "message": "the engine works 13.3 ms a frame on the main thread",
+            "remedy": "fewer layers or features changed each frame; work done for each frame by the page (listeners of move or render) moved to a shader or a worker"
+          },
+          {
+            "code": "gpu-layer",
+            "severity": "high",
+            "message": "the extrusions layer 1 takes 15.6 ms of the GPU's 33.7 ms a frame",
+            "remedy": "draw fewer or simpler buildings at this zoom, or turn their shadows off",
+            "layer": 1
+          },
+          {
+            "code": "long-tasks",
+            "severity": "high",
+            "message": "the main thread was held 3 times, 1626.6 ms in all (743.7 ms at worst): the map stutters",
+            "remedy": "decode or compute large data in a worker, cut long work of the page's into pieces; GeoJSON of many features as vector tiles"
+          },
+          {
+            "code": "slow-frames",
+            "severity": "medium",
+            "message": "22 frames a second (a frame every 44.8 ms on average, 44.8 ms at the 95th percentile)",
+            "remedy": "see the causes below; the quality steps down by itself with quality: \"auto\""
+          },
+          {
+            "code": "slow-server",
+            "severity": "medium",
+            "message": "data.geopf.fr:8443 answers in 1072.7 ms at its median (12 requests)",
+            "remedy": "a server closer or cached (a CDN), tiles made in advance rather than on request"
+          },
+          {
+            "code": "wms",
+            "severity": "medium",
+            "message": "data.geopf.fr:8443 draws WMS images on request",
+            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached"
+          },
+          {
+            "code": "failed-requests",
+            "severity": "medium",
+            "message": "6 of 12 requests to data.geopf.fr:8443 failed",
+            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)"
+          },
+          {
+            "code": "heavy-requests",
+            "severity": "medium",
+            "message": "data.geopf.fr:8443 sends 1.6 MB a request",
+            "remedy": "compressed data (Draco or meshopt geometry, KTX2 textures, gzip), smaller tiles"
+          },
+          {
+            "code": "slow-server",
+            "severity": "medium",
+            "message": "tiles.example answers in 1769.5 ms at its median (10 requests)",
+            "remedy": "a server closer or cached (a CDN), tiles made in advance rather than on request"
+          },
+          {
+            "code": "wms",
+            "severity": "medium",
+            "message": "tiles.example draws WMS images on request",
+            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached"
+          },
+          {
+            "code": "failed-requests",
+            "severity": "medium",
+            "message": "4 of 10 requests to tiles.example failed",
+            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)"
+          },
+          {
+            "code": "slow-server",
+            "severity": "medium",
+            "message": "wms.example.org answers in 1272.3 ms at its median (8 requests)",
+            "remedy": "a server closer or cached (a CDN), tiles made in advance rather than on request"
+          },
+          {
+            "code": "wms",
+            "severity": "medium",
+            "message": "wms.example.org draws WMS images on request",
+            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached"
+          },
+          {
+            "code": "failed-requests",
+            "severity": "medium",
+            "message": "4 of 8 requests to wms.example.org failed",
+            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)"
+          },
+          {
+            "code": "heavy-requests",
+            "severity": "medium",
+            "message": "wms.example.org sends 1.8 MB a request",
+            "remedy": "compressed data (Draco or meshopt geometry, KTX2 textures, gzip), smaller tiles"
+          }
+        ]
+      }
+    },
+    {
+      "recording": {
+        "frames": [
+          { "now": 1049.736243724823, "ms": 29.32, "still": false },
+          { "now": 1100.566243724823, "ms": 0.75, "still": false },
+          { "now": 1158.276243724823, "ms": 4.402010917663574, "still": false },
+          { "now": 1204.2279658699035, "ms": 15.43, "still": true },
+          { "now": 1269.0307035827636, "ms": 4.5, "still": true },
+          { "now": 1311.9607035827637, "ms": 12.75, "still": false },
+          { "now": 1373.9607035827637, "ms": 5.363629341125488, "still": true },
+          { "now": 1418.2107035827637, "ms": 1.0623438000679017, "still": true },
+          { "now": 1495.2907035827636, "ms": 1.25, "still": false },
+          { "now": 1562.0507035827636, "ms": 29.850441455841064, "still": false },
+          { "now": 1626.0751071548461, "ms": 14.186159801483155, "still": true },
+          { "now": 1670.885620174408, "ms": 5.74, "still": false }
+        ],
+        "gpu": [
+          {
+            "frame": 0,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 10.26 },
+              { "part": "layer", "layer": 1, "ms": 25.04 },
+              { "part": "layer", "layer": 2, "ms": 12.45 },
+              { "part": "layer", "layer": 3, "ms": 4.53 }
+            ]
+          },
+          {
+            "frame": 1,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 15.36 },
+              { "part": "layer", "layer": 1, "ms": 23.85163903236389 },
+              { "part": "layer", "layer": 2, "ms": 8.74 }
+            ]
+          },
+          {
+            "frame": 2,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 5.721451044082642 },
+              { "part": "layer", "layer": 3, "ms": 13.5 },
+              { "part": "shadows", "ms": 22.1 }
+            ]
+          },
+          {
+            "frame": 3,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 0.75 },
+              { "part": "layer", "layer": 1, "ms": 23.25 },
+              { "part": "layer", "layer": 2, "ms": 0.75 },
+              { "part": "layer", "layer": 3, "ms": 22.25 },
+              { "part": "shadows", "ms": 26.89 }
+            ]
+          },
+          {
+            "frame": 4,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 5.031365156173706 },
+              { "part": "layer", "layer": 1, "ms": 11.75 },
+              { "part": "layer", "layer": 2, "ms": 17.115578651428223 },
+              { "part": "layer", "layer": 3, "ms": 2.5 },
+              { "part": "shadows", "ms": 29.25 }
+            ]
+          },
+          {
+            "frame": 5,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 27.76587665081024 },
+              { "part": "layer", "layer": 1, "ms": 17.27278560400009 },
+              { "part": "layer", "layer": 2, "ms": 24.530685991048813 },
+              { "part": "layer", "layer": 3, "ms": 2.21 }
+            ]
+          },
+          {
+            "frame": 6,
+            "ms": 0,
+            "parts": [
+              { "part": "ground", "ms": 4.568053483963013 },
+              { "part": "layer", "layer": 2, "ms": 10.817124247550964 }
+            ]
+          }
+        ],
+        "requests": [
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/a.glb?v=1&request=GetMap",
+            "ms": 70.54,
+            "bytes": 47848,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/14/1/2.png",
+            "ms": 934.3351721763611,
+            "bytes": 0,
+            "status": 0
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 523.54,
+            "bytes": 311713,
+            "status": 0
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?request=getmapping",
+            "ms": 843.75,
+            "bytes": 4926,
+            "status": 404
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 894.8619961738586,
+            "bytes": 36823,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 701.3277053833008,
+            "bytes": 10348,
+            "status": 503
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/a.glb?v=1&request=GetMap",
+            "ms": 1056,
+            "bytes": 2307668,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/a.glb?v=1&request=GetMap",
+            "ms": 1993.5,
+            "bytes": 4708212,
+            "status": 404
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 59.75,
+            "bytes": 0,
+            "status": 404
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 817,
+            "bytes": 16241,
+            "status": 0
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/a.glb?v=1&request=GetMap",
+            "ms": 5752.89,
+            "bytes": 3519834,
+            "status": 0
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/14/1/2.png",
+            "ms": 1481.8775653839111,
+            "bytes": 36395,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/a.glb?v=1&request=GetMap",
+            "ms": 55.56,
+            "bytes": 5405329,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/14/1/2.png",
+            "ms": 61.001830101013184,
+            "bytes": 5430603,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/a.glb?v=1&request=GetMap",
+            "ms": 1239.1641497612,
+            "bytes": 22028,
+            "status": 0
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/14/1/2.png",
+            "ms": 1777.12,
+            "bytes": 0,
+            "status": 404
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/a.glb?v=1&request=GetMap",
+            "ms": 87.97694444656372,
+            "bytes": 48690,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/a.glb?v=1&request=GetMap",
+            "ms": 5972.098350524902,
+            "bytes": 5115370,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 522,
+            "bytes": 5200420,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 787.136435508728,
+            "bytes": 15832,
+            "status": 503
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/a.glb?v=1&request=GetMap",
+            "ms": 4834.58,
+            "bytes": 1925205,
+            "status": 503
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 4473.53,
+            "bytes": 5203262,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/a.glb?v=1&request=GetMap",
+            "ms": 5418.5,
+            "bytes": 22975,
+            "status": 200
+          },
+          {
+            "host": "wms.example.org",
+            "url": "https://wms.example.org/a.glb?v=1&request=GetMap",
+            "ms": 44.25,
+            "bytes": 0,
+            "status": 503
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?request=getmapping",
+            "ms": 5522.401809692383,
+            "bytes": 34133,
+            "status": 503
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/14/1/2.png",
+            "ms": 957.8,
+            "bytes": 0,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/a.glb?v=1&request=GetMap",
+            "ms": 50.2,
+            "bytes": 5840841,
+            "status": 503
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/a.glb?v=1&request=GetMap",
+            "ms": 4947.122573852539,
+            "bytes": 43972,
+            "status": 200
+          },
+          {
+            "host": "data.geopf.fr:8443",
+            "url": "https://data.geopf.fr:8443/ows?request=getmapping",
+            "ms": 91.3,
+            "bytes": 2668554,
+            "status": 200
+          },
+          {
+            "host": "tiles.example",
+            "url": "https://tiles.example/ows?SERVICE=WMS&REQUEST=GetMap&LAYERS=x",
+            "ms": 76.64406061172485,
+            "bytes": 4244252,
+            "status": 200
+          }
+        ],
+        "layers": [
+          { "id": 1, "kind": "vector tiles" },
+          { "id": 2, "kind": "3d tiles", "tilesDrawn": 400 },
+          { "id": 3, "kind": "3d tiles", "tilesDrawn": 700 }
+        ],
+        "memory": { "budget": 0, "held": 258456508 }
+      },
+      "analysis": {
+        "frames": {
+          "count": 12,
+          "fps": 18,
+          "interval": { "mean": 56.47, "median": 57.71, "p95": 77.08, "worst": 77.08 },
+          "cpuMs": { "mean": 10.38, "median": 5.74, "p95": 29.85, "worst": 29.85 },
+          "still": 5
+        },
+        "gpu": {
+          "frames": 7,
+          "ms": 52.61,
+          "parts": [
+            { "part": "layer", "layer": 1, "ms": 14.45 },
+            { "part": "shadows", "ms": 11.18 },
+            { "part": "layer", "layer": 2, "ms": 10.63 },
+            { "part": "ground", "ms": 9.92 },
+            { "part": "layer", "layer": 3, "ms": 6.43 }
+          ]
+        },
+        "requests": {
+          "count": 30,
+          "bytes": 52221474,
+          "failed": 10,
+          "hosts": [
+            {
+              "host": "tiles.example",
+              "requests": 15,
+              "bytes": 26647369,
+              "failed": 5,
+              "ms": { "mean": 1777.07, "median": 817, "p95": 5752.89, "worst": 5752.89 },
+              "wms": true
+            },
+            {
+              "host": "data.geopf.fr:8443",
+              "requests": 9,
+              "bytes": 20048069,
+              "failed": 2,
+              "ms": { "mean": 2359.8, "median": 1239.16, "p95": 5972.1, "worst": 5972.1 },
+              "wms": true
+            },
+            {
+              "host": "wms.example.org",
+              "requests": 6,
+              "bytes": 5526036,
+              "failed": 3,
+              "ms": { "mean": 692.26, "median": 701.33, "p95": 1777.12, "worst": 1777.12 },
+              "wms": true
+            }
+          ]
+        },
+        "layers": [{ "id": 1, "gpuMs": 14.45 }, { "id": 2, "gpuMs": 10.63 }, { "id": 3, "gpuMs": 6.43 }],
+        "limit": { "by": "gpu", "message": "the GPU: 52.6 ms of work for a frame every 56.5 ms" },
+        "causes": [
+          {
+            "code": "slow-frames",
+            "severity": "high",
+            "message": "18 frames a second (a frame every 56.5 ms on average, 77.1 ms at the 95th percentile)",
+            "remedy": "see the causes below; the quality steps down by itself with quality: \"auto\""
+          },
+          {
+            "code": "gpu-bound",
+            "severity": "high",
+            "message": "the GPU takes 52.6 ms a frame: the frames wait on it",
+            "remedy": "lower the quality (setQuality), or lighten the costliest layers below"
+          },
+          {
+            "code": "wms",
+            "severity": "medium",
+            "message": "tiles.example draws WMS images on request",
+            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached"
+          },
+          {
+            "code": "failed-requests",
+            "severity": "medium",
+            "message": "5 of 15 requests to tiles.example failed",
+            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)"
+          },
+          {
+            "code": "heavy-requests",
+            "severity": "medium",
+            "message": "tiles.example sends 1.7 MB a request",
+            "remedy": "compressed data (Draco or meshopt geometry, KTX2 textures, gzip), smaller tiles"
+          },
+          {
+            "code": "slow-server",
+            "severity": "medium",
+            "message": "data.geopf.fr:8443 answers in 1239.2 ms at its median (9 requests)",
+            "remedy": "a server closer or cached (a CDN), tiles made in advance rather than on request"
+          },
+          {
+            "code": "wms",
+            "severity": "medium",
+            "message": "data.geopf.fr:8443 draws WMS images on request",
+            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached"
+          },
+          {
+            "code": "heavy-requests",
+            "severity": "medium",
+            "message": "data.geopf.fr:8443 sends 2.1 MB a request",
+            "remedy": "compressed data (Draco or meshopt geometry, KTX2 textures, gzip), smaller tiles"
+          },
+          {
+            "code": "wms",
+            "severity": "medium",
+            "message": "wms.example.org draws WMS images on request",
+            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached"
+          },
+          {
+            "code": "failed-requests",
+            "severity": "medium",
+            "message": "3 of 6 requests to wms.example.org failed",
+            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)"
+          },
+          {
+            "code": "many-tiles",
+            "severity": "medium",
+            "message": "the 3D Tiles layer 3 draws 700 tiles at once",
+            "remedy": "the dataset lacks coarse levels of detail (tiles merged as they get far): build it with them; else raise its maxScreenSpaceError",
+            "layer": 3
+          }
+        ]
+      }
+    }
+  ]
+}

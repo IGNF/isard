@@ -11,7 +11,7 @@ import type { Layer } from './layers/layers.ts';
 import type { Clock } from './map/clock.ts';
 import type { QualitySettings } from './map/module.api.ts';
 import type { Json } from './style/style.ts';
-import type { PngEncoding } from './types.api.ts';
+import type { MapReportHost, MapReportLimit, MapReportSpread, PngEncoding } from './types.api.ts';
 import type { Engine, NetworkStats, PointCloudStats, RasterLayerStats, Tiles3dStats } from './wasm/isard_webgpu.js';
 
 export type { LonLat } from './geodesy/lon-lat.ts';
@@ -44,6 +44,9 @@ export type {
   MapEvents,
   MapHoverFeatureEvent,
   MapPointerEvent,
+  MapReportHost,
+  MapReportLimit,
+  MapReportSpread,
   PhotoOptions,
   PngEncoding,
   Point,
@@ -136,25 +139,6 @@ export interface MapReportOptions {
   seconds?: number;
 }
 
-/** Milliseconds: the mean, the median, the 95th percentile, the worst */
-export interface MapReportSpread {
-  mean: number;
-  median: number;
-  p95: number;
-  worst: number;
-}
-
-/** A server the map fetched from while it recorded: its requests, bytes (0 where it hides them: no
- * `Timing-Allow-Origin`), failures, durations (ms); `wms`: some were WMS `GetMap` */
-export interface MapReportHost {
-  host: string;
-  requests: number;
-  bytes: number;
-  failed: number;
-  ms: MapReportSpread;
-  wms: boolean;
-}
-
 /** A layer as it was at the end of the report: its kind, its mean GPU time a frame (ms, where measured), the GPU
  * memory it holds (bytes) and its counters (its `stats()`, the raster layers' `GeoMap.stats`) */
 export interface MapReportLayer {
@@ -163,15 +147,6 @@ export interface MapReportLayer {
   gpuMs?: number;
   bytes?: number;
   stats?: RasterLayerStats | Tiles3dStats | PointCloudStats | NetworkStats;
-}
-
-/** What holds a map back (`MapReport.limit`): `'gpu'`, the frames wait on the GPU; `'main-thread'`, on the engine's
- * work or the page's long tasks; `'network'`, the frames are fine but the data waits on its servers; `'other'`, the
- * frames are slow with neither the GPU nor the main thread busy: the page's own work between frames, the browser
- * slowing the tab down, the machine busy with something else; `'none'`, nothing */
-export interface MapReportLimit {
-  by: 'gpu' | 'main-thread' | 'network' | 'other' | 'none';
-  message: string;
 }
 
 /** A cause of slowness the report found: what it is, how bad, what to do about it, and its layer if it has one */
