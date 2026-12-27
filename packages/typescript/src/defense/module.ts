@@ -4,9 +4,9 @@
  * these stay synchronous and a page without a plan compiles none of it.
  */
 
-import { embeddedModule } from '../util/base64.ts';
+import { embeddedModule } from '../util/embedded-module.ts';
 import { initSync } from '../wasm/isard_defense.js';
 import embedded from '../wasm/isard_defense_wasm.js';
 
 /** The defense module ready */
-export const defenseModule = embeddedModule('defense', embedded, initSync);
+export const defenseModule = /* @__PURE__ */ embeddedModule('defense', embedded, initSync);

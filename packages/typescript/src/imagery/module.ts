@@ -8,7 +8,7 @@
  *   compiles neither the web fetch nor its readers.
  */
 
-import { embeddedModule } from '../util/base64.ts';
+import { embeddedModule } from '../util/embedded-module.ts';
 import { onRequestRules, requestRules, sendRules } from '../util/requests.ts';
 import { initSync as initImagery } from '../wasm/isard_imagery.js';
 import imageryBytes from '../wasm/isard_imagery_wasm.js';
@@ -16,10 +16,10 @@ import { initSync as initPanoramax, setRequestHeaders, setUrlCheck } from '../wa
 import panoramaxBytes from '../wasm/isard_panoramax_wasm.js';
 
 /** The imagery module ready */
-export const imageryModule = embeddedModule('imagery', imageryBytes, initImagery);
+export const imageryModule = /* @__PURE__ */ embeddedModule('imagery', imageryBytes, initImagery);
 
 /** The Panoramax module ready, its requests under the page's rules, now and as they change */
-export const panoramaxModule = embeddedModule('Panoramax', panoramaxBytes, initPanoramax, () => {
+export const panoramaxModule = /* @__PURE__ */ embeddedModule('Panoramax', panoramaxBytes, initPanoramax, () => {
   sendRules({ setRequestHeaders, setUrlCheck }, requestRules());
   onRequestRules((rules) => sendRules({ setRequestHeaders, setUrlCheck }, rules));
 });

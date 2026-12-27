@@ -5,9 +5,9 @@
  * (`mapModule()`), so that the clock, `sunPosition` and `geoplateformeWmts` stay synchronous, without a URL to resolve. The page's alone: the workers never read the map's time.
  */
 
-import { embeddedModule } from '../util/base64.ts';
+import { embeddedModule } from '../util/embedded-module.ts';
 import { initSync } from '../wasm/isard_map.js';
 import embedded from '../wasm/isard_map_wasm.js';
 
 /** The map module ready */
-export const mapModule = embeddedModule('map', embedded, initSync);
+export const mapModule = /* @__PURE__ */ embeddedModule('map', embedded, initSync);
