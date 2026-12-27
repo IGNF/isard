@@ -556,10 +556,7 @@ impl<'a> Roofs<'a> {
         let mut cells = vec![Vec::new(); ROOF_GRID * ROOF_GRID];
 
         for (b, (rings, _)) in buildings.iter().enumerate() {
-            for (r, (points, [lo, hi])) in rings.iter().enumerate() {
-                if points.is_empty() {
-                    continue;
-                }
+            for (r, (_, [lo, hi])) in rings.iter().enumerate() {
                 for cy in roof_cell(lo.y, extent)..=roof_cell(hi.y, extent) {
                     for cx in roof_cell(lo.x, extent)..=roof_cell(hi.x, extent) {
                         cells[cy * ROOF_GRID + cx].push((b, r));
@@ -1012,25 +1009,30 @@ mod tests {
         vec![[x, y], [x + side, y], [x + side, y + side], [x, y + side]]
     }
 
+    fn rings(points: &[Vec<[i32; 2]>]) -> Vec<Ring<'_>> {
+        points.iter().map(|p| (p.as_slice(), box_of(p))).collect()
+    }
+
     #[test]
     fn a_roof_is_the_highest_over_a_point_its_courtyards_left_out() {
-        // A block merged into one feature: a building with a courtyard across the grid's squares, one far from it
-        let block = [square(100, 100, 1000), square(400, 400, 400), square(3000, 3000, 200)];
         // A tower on the block's corner, partly out of the tile
         let tower = [square(-50, -50, 300)];
-        let rings = |points: &'static [Vec<[i32; 2]>]| points.iter().map(|p| (p.as_slice(), box_of(p))).collect();
-        let roofs = Roofs::of(
-            vec![
-                (rings(block.to_vec().leak()), 12.0),
-                (rings(tower.to_vec().leak()), 40.0),
-            ],
-            4096.0,
-        );
+        // A block merged into one feature: a building with a courtyard across the grid's squares, a triangle far from
+        // it, a ring without points
+        let block = [
+            square(100, 100, 1000),
+            square(400, 400, 400),
+            vec![[3000, 3000], [3200, 3000], [3000, 3200]],
+            Vec::new(),
+        ];
+        let roofs = Roofs::of(vec![(rings(&tower), 40.0), (rings(&block), 12.0)], 4096.0);
 
         for (point, height) in [
             ([200.0, 900.0], Some(12.0)),
             ([600.0, 600.0], None),
-            ([3100.0, 3100.0], Some(12.0)),
+            ([3050.0, 3050.0], Some(12.0)),
+            // In the triangle's box, out of the triangle
+            ([3180.0, 3180.0], None),
             ([150.0, 150.0], Some(40.0)),
             ([-20.0, -20.0], Some(40.0)),
             ([2000.0, 2000.0], None),
