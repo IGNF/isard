@@ -7,6 +7,7 @@
 mod frame;
 mod map_time;
 pub(crate) mod picking;
+mod report;
 pub(crate) mod scene;
 pub(crate) mod shared;
 #[cfg(target_arch = "wasm32")]

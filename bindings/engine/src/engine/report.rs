@@ -14,13 +14,10 @@ impl Engine {
     ///
     /// Throws (to JavaScript) when `recording` is not the JSON of a recording (`isard_map::report::Recording`)
     #[wasm_bindgen(js_name = analyseRecording)]
-    #[expect(
-        clippy::unused_self,
-        reason = "the engine is what the page has loaded of this module"
-    )]
     pub fn analyse_recording(&self, recording: &str) -> Result<String, crate::host::Error> {
         let analysis = Recording::from_json(recording)?.analyse();
+        let json = serde_json::to_string(&analysis).map_err(|error| error.to_string())?;
 
-        Ok(serde_json::to_string(&analysis).map_err(|error| error.to_string())?)
+        Ok(json)
     }
 }
