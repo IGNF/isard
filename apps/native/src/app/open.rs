@@ -203,10 +203,14 @@ fn add_tiles3d(
 /// (`isard_layers::xyz::nitf`), as the SDK's `addNitf` adds them. The file is read whole here, once; its tiles are then
 /// made from it
 fn add_nitf(map: &mut NativeMap<impl NativeBackend>, files: &DiskOrNetwork, url: &str) -> Result<(), String> {
-    let layers =
-        block_on(isard_layers::xyz::nitf::layers(files, url)).map_err(|error| format!("--nitf {url}: {error}"))?;
+    let found = block_on(isard_layers::xyz::nitf::layers(files, url, None))
+        .map_err(|error| format!("--nitf {url}: {error}"))?;
 
-    for layer in layers.into_iter().flatten() {
+    if let Some(unread) = found.unread {
+        eprintln!("--nitf {url}: {unread}");
+    }
+
+    for layer in found.layers {
         let corners = isard_layers::xyz::nitf::Corners::from(layer.corners);
         let grid = Grid::new(
             layer.grid.matrices.iter().map(Into::into).collect(),

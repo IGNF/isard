@@ -1817,7 +1817,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   a second one beside a grey) is transparency only when the file says so (`ExtraSamples`), so that an orthophoto of red,
   green, blue and near infrared is opaque; 16-bit floats and 64-bit integers are refused with a message instead of read
   as other numbers.
-- NITF: an image of a compression not read (JPEG 2000, `C8`) is an error naming it instead of drawn as noise.
+- NITF: an image of a compression not read (JPEG 2000, `C8`) is left out with a warning naming it instead of drawn as
+  noise, the file's other images drawn; it is an error when the file has no other, or when `images` asks for it.
 - 3D Tiles: a tile's transform scales its geometric error, as the specification asks: a model in millimetres (its root
   scaled by 0.001) was refined to its leaves, one scaled up stayed coarse. A tile of several contents draws the first one
   isard reads, where an unread one listed before it (`.geojson`, `.gltf`) left the tile empty.

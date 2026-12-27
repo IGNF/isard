@@ -49,8 +49,9 @@ pub type Corner = [f64; 2];
 pub struct File {
     /// Its version, as its header writes it (`02.10`)
     pub version: String,
-    /// Its images, in the file's order
-    pub images: Vec<Image>,
+    /// Its images, in the file's order; one of a compression not read as `Error::Compression`, the others read all the
+    /// same
+    pub images: Vec<Result<Image, Error>>,
 }
 
 /// An image of the file: what its subheader says, and where its blocks are
@@ -503,7 +504,10 @@ impl File {
             let data = number(bytes, 369 + 16 * i, 10)?;
             let data_at = at + subheader;
 
-            images.push(image(bytes, at, data_at..data_at + data, rpf_location)?);
+            images.push(match image(bytes, at, data_at..data_at + data, rpf_location) {
+                Err(error @ (Error::NotNitf | Error::Truncated)) => return Err(error),
+                read => read,
+            });
             at = data_at + data;
         }
 

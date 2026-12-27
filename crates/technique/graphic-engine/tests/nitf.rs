@@ -16,6 +16,29 @@ fn json(name: &str) -> Value {
     serde_json::from_slice(&fixture(name)).expect("a fixture is JSON")
 }
 
+/// The file of one image `bytes` with this image twice: its header counting two (`NUMI`), their lengths written twice,
+/// the header 16 bytes longer (`HL`)
+fn with_its_image_twice(bytes: &[u8]) -> Vec<u8> {
+    let number = |at: usize, digits: usize| {
+        let text = std::str::from_utf8(&bytes[at..at + digits]).expect("digits");
+
+        text.parse::<usize>().expect("a number")
+    };
+    let header = number(354, 6);
+    let image = &bytes[header..header + number(363, 6) + number(369, 10)];
+
+    [
+        &bytes[..354],
+        format!("{:06}", header + 16).as_bytes(),
+        b"002",
+        &bytes[363..379],
+        &bytes[363..header],
+        image,
+        image,
+    ]
+    .concat()
+}
+
 /// The pixels of `image` at the places `expected` lists (`[x, y, red, green, blue]` each) are those colors, within
 /// `tolerance` a channel
 fn assert_pixels(file: &str, bytes: &[u8], image: &Image, expected: &Value, tolerance: i64) {
@@ -50,6 +73,7 @@ fn images_are_read_as_gdal_reads_them() {
         let image = &File::parse(&bytes)
             .unwrap_or_else(|error| panic!("{file}: {error}"))
             .images[0];
+        let image = image.as_ref().expect("a compression read");
         let size = |key: &str| case[key].as_u64().map(|n| n as usize);
 
         assert_eq!(Some(image.columns), size("columns"), "{file}: columns");
@@ -80,6 +104,7 @@ fn a_frame_of_vector_quantization_is_read_as_the_former_reader_read_it() {
     let recorded = json("frame-pixels.json");
     let bytes = fixture("frame.ntf");
     let image = &File::parse(&bytes).expect("a NITF file").images[0];
+    let image = image.as_ref().expect("a compression read");
     let corners = serde_json::to_value(image.corners).expect("corners as JSON");
 
     assert_eq!(corners, recorded["corners"]);
@@ -96,6 +121,7 @@ fn bytes_that_are_not_a_whole_nitf_file_are_refused() {
     // Its header whole but its blocks cut: the image is described, its last block not read
     let cut = &bytes[..bytes.len() - 10];
     let image = &File::parse(cut).expect("the headers are whole").images[0];
+    let image = image.as_ref().expect("a compression read");
 
     assert!(image.block_pixels(cut, 0).is_some());
     assert_eq!(image.block_pixels(cut, 5), None);
@@ -103,11 +129,28 @@ fn bytes_that_are_not_a_whole_nitf_file_are_refused() {
 }
 
 #[test]
-fn a_compression_not_read_is_an_error_naming_it() {
-    let mut bytes = fixture("rgb.ntf");
+fn an_image_of_a_compression_not_read_leaves_the_file_s_others_read() {
+    let mut bytes = with_its_image_twice(&fixture("rgb.ntf"));
     // No comment, then no compression: JPEG 2000 in its place
     let at = bytes.windows(3).position(|w| w == b"0NC").expect("the compression");
 
     bytes[at + 1..at + 3].copy_from_slice(b"C8");
-    assert_eq!(File::parse(&bytes), Err(Error::Compression("C8".to_owned())));
+
+    let images = File::parse(&bytes).expect("a NITF file").images;
+
+    assert_eq!(images[0], Err(Error::Compression("C8".to_owned())));
+    assert_eq!(images.len(), 2);
+
+    // The second one, after it: its first block as in the file of one image
+    let alone = fixture("rgb.ntf");
+    let first_block = |bytes: &[u8], image: &Result<Image, Error>| {
+        let image = image.as_ref().expect("a compression read");
+
+        image.block_pixels(bytes, 0).expect("a block")
+    };
+
+    assert_eq!(
+        first_block(&bytes, &images[1]),
+        first_block(&alone, &File::parse(&alone).expect("a NITF file").images[0])
+    );
 }
