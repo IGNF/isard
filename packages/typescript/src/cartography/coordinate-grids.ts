@@ -44,11 +44,12 @@ export interface MgrsGrid {
   remove(): void;
 }
 
-/** What a grid needs of the map */
+/** @internal What a grid needs of the map */
 export type MgrsGridHost = Pick<
   GeoMap,
   'getBounds' | 'metersPerPixel' | 'addLines' | 'addSymbols' | 'on' | 'coordinateGridsUrl'
 >;
+/** @internal What a CRS's grid needs of the map */
 export type CrsGridHost = MgrsGridHost & Pick<GeoMap, 'addFills'>;
 
 /** A CRS grid on the map */
@@ -131,7 +132,7 @@ const loadGrids = (url: string | URL): Promise<void> => {
 const viewOf = (map: Pick<GeoMap, 'getBounds' | 'metersPerPixel'>) =>
   [...map.getBounds(), map.metersPerPixel() ?? Number.NaN] as const;
 
-/** Adds the MGRS grid to the map (see `GeoMap.addMgrsGrid`) */
+/** @internal Adds the MGRS grid to the map (see `GeoMap.addMgrsGrid`) */
 export const addMgrsGrid = (map: MgrsGridHost, options: MgrsGridOptions = {}): MgrsGrid => {
   const { color = '#7a2f2f', width = 1, opacity = 0.8, labels = true } = options;
   const lines = map.addLines({ data: [], color, width, opacity });
@@ -187,7 +188,7 @@ export const addMgrsGrid = (map: MgrsGridHost, options: MgrsGridOptions = {}): M
   };
 };
 
-/** Adds a CRS's grid to the map (see `GeoMap.addCrsGrid`) */
+/** @internal Adds a CRS's grid to the map (see `GeoMap.addCrsGrid`) */
 export const addCrsGrid = (map: CrsGridHost, options: CrsGridOptions = {}): CrsGrid => {
   const { color = '#3b4a6b', width = 1, opacity = 0.7, labels = true } = options;
   const { crs: name = 'EPSG:2154' } = options;

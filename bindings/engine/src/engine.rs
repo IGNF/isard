@@ -34,7 +34,7 @@ use wasm_bindgen::prelude::*;
 // into the SDK's `types.api.ts` next to this module's folder (`src/wasm/`, `dist/wasm/`), exported again from here
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r#"
-import type { AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, IfcElement, IfcSummary, PointCloudFiles, PointCloudFilesSource } from '../types.api.js';
+import type { AnimationOptions, Camera, ClipVolume, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, Grid, IfcElement, IfcSummary, PointCloudFiles, PointCloudFilesSource } from '../types.api.js';
 export type { AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, IfcElement, IfcSummary, PointCloudFiles, PointCloudFilesSource };
 "#;
 
