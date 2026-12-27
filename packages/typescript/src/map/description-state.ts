@@ -10,6 +10,7 @@ import { IGN_PRESETS } from '../cartography/geoplateforme.ts';
 import { VectorTiles } from '../cartography/vectortiles.ts';
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
+import { defaultBackground } from '../settings.ts';
 import type { MapDescription } from '../types.api.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { type ControlSpec, controlOf } from '../ui/control-spec.ts';
@@ -77,15 +78,17 @@ const removeLoaded = (loaded: Loaded): void => {
 const applyScene = (map: GeoMap, prev: Scene, next: Scene): void => {
   const changed = (key: keyof Scene) => !sameJson(prev[key], next[key]);
 
+  const earth = (next.body ?? 'earth') === 'earth';
+
   if (changed('body')) throw new Error('isard: a map keeps its body (the Earth, the Moon…): make another map');
   if (changed('basemap') || changed('hillshade')) {
-    map.setBasemap(next.basemap ?? ((next.body ?? 'earth') === 'earth' ? 'osm-positron' : 'none'), next.hillshade ?? 0);
+    map.setBasemap(next.basemap ?? (earth ? 'osm-positron' : 'none'), next.hillshade ?? 0);
   }
   if (changed('projection')) map.setProjection(next.projection ?? 'globe');
   if (changed('terrain')) map.setTerrain(next.terrain ?? false);
   if (changed('atmosphere')) map.setAtmosphere(next.atmosphere);
   if (changed('sky')) map.setSky(next.sky ?? true);
-  if (changed('background')) map.setBackground(next.background ?? '#f2f2f0');
+  if (changed('background')) map.setBackground(next.background ?? defaultBackground(earth));
   if (changed('sun')) map.setSun(next.sun);
   if (changed('quality') && next.quality !== undefined) map.setQuality(next.quality);
   if (changed('loading')) map.setLoading(next.loading ?? 'immediate');
