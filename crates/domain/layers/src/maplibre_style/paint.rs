@@ -84,6 +84,21 @@ impl Paint {
     /// Whether one of its values reads the feature (else every feature of a tile has the same style)
     #[must_use]
     pub fn reads_feature(&self) -> bool {
+        self.expressions().any(Expression::reads_feature)
+    }
+
+    /// The last zoom at which one of its values changes: 0 when none reads the zoom, infinite when one reads it without
+    /// stops
+    pub(super) fn last_stop(&self) -> f64 {
+        self.expressions()
+            .filter(|expression| expression.reads_zoom())
+            .filter_map(|expression| expression.zoom_stops().last().copied())
+            .map(|stop| if stop > 0.0 { stop } else { f64::INFINITY })
+            .fold(0.0, f64::max)
+    }
+
+    /// The values it is made of
+    fn expressions(&self) -> impl Iterator<Item = &Expression> {
         [
             &self.color,
             &self.feature_opacity,
@@ -102,7 +117,6 @@ impl Paint {
         ]
         .into_iter()
         .flatten()
-        .any(Expression::reads_feature)
     }
 
     /// The style of a feature's `part` (its context's zoom unread), over a tile styled at `zooms`, shown over

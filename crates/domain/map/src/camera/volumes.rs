@@ -142,7 +142,8 @@ impl View {
         })
     }
 
-    /// Whether the eye is inside `volume`: in its box where it has one, else in its sphere
+    /// Whether the eye is inside `volume`: in its box where it has one, else in its sphere (a box whose
+    /// half-axis is past 10 km has none)
     #[must_use]
     pub fn eye_is_in(&self, volume: &Volume) -> bool {
         let radius = volume.radius * self.pixels_per_metre(volume.center.y);

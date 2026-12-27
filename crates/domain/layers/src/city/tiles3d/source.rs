@@ -367,13 +367,17 @@ struct TilesSeen<'a, V> {
 
 impl<V: streaming::View> streaming::View for TilesSeen<'_, V> {
     fn measure<C>(&self, tree: &SpatialTree<C>, node: u32) -> Option<Measure> {
-        let requested = &self.source.tiles[tree.key(node) as usize].request_volume;
-
-        if requested.as_ref().is_some_and(|volume| !self.view.eye_is_in(volume)) {
+        if self.waits(tree, node) {
             return None;
         }
 
         self.volumes.measure(tree, node)
+    }
+
+    fn waits<C>(&self, tree: &SpatialTree<C>, node: u32) -> bool {
+        let requested = &self.source.tiles[tree.key(node) as usize].request_volume;
+
+        requested.as_ref().is_some_and(|volume| !self.view.eye_is_in(volume))
     }
 }
 

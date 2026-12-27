@@ -89,6 +89,9 @@ pub struct Style {
     pub layers: Vec<StyleLayer>,
     /// The names of the properties its expressions read, by number (`expression::Name::id`)
     pub names: Vec<String>,
+    /// The last zoom at which a paint value of its drawn layers changes (`f64::INFINITY`: one follows the zoom without
+    /// end)
+    pub last_stop: f64,
     /// The operators of its expressions isard does not know (they give no value)
     pub unsupported: Vec<String>,
 }
@@ -135,9 +138,14 @@ impl Style {
             _ => return Err(Error::NoLayers),
         };
         let mut compiler = Compiler::default();
-        let layers = layers.iter().map(|l| StyleLayer::compile(l, &mut compiler)).collect();
+        let layers: Vec<StyleLayer> = layers.iter().map(|l| StyleLayer::compile(l, &mut compiler)).collect();
 
         Ok(Self {
+            last_stop: layers
+                .iter()
+                .filter(|layer| layer.drawn.is_some())
+                .map(|layer| layer.paint.last_stop())
+                .fold(0.0, f64::max),
             layers,
             names: compiler.names().to_vec(),
             unsupported: compiler.unsupported.into_iter().collect(),

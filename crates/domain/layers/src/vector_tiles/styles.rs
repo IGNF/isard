@@ -116,16 +116,17 @@ pub fn reads_geometry(style: &Style, at: &TileAt) -> bool {
 }
 
 /// The zooms a tile of level `z` is styled at, whole levels: from the level before its own to two past it. A tile of
-/// the deepest level, which the map stretches, is styled at its own, two past it and four past it: of level 18, at zoom
-/// 20, where most styles' sizes stop growing, and 22, where the camera stops by default. The map draws a tile from half
-/// a level under its own to half a level past it, and the ground's pages draw its fills and lines at their own tiles'
-/// zooms, whole levels
-/// (`isard_graphic_engine::renderer::draping::tile_zoom`), a level off the tile's while either changes level before
-/// the other (each held by its own hysteresis; finer near the eye in a tilted view): a feature's size is constant past
-/// its stops (a road 8 to 9 pixels wide for 5 to 6.5 while zooming out past a level), and a style's own stops are
-/// whole levels, a size read between two of them off by up to 10 % (a road 8.8 pixels wide for 8.3 at zoom 16)
-fn style_zooms(z: f64, deepest: f64) -> [f64; 4] {
-    if z >= deepest {
+/// the deepest level, which the map stretches, is styled so too when nothing in the style changes further
+/// (`Style::last_stop`): its values are then held, exact at each whole zoom. Else at its own level, two past it and
+/// four past it: of level 18, at zooms 20 and 22, where the camera stops by default. The map draws a tile from half a
+/// level under its own to half a level past it, and the ground's pages draw its fills and lines at their own tiles'
+/// zooms, whole levels (`isard_graphic_engine::renderer::draping::tile_zoom`), a level off the tile's while either
+/// changes level before the other (each held by its own hysteresis; finer near the eye in a tilted view): a feature's
+/// size is constant past its stops (a road 8 to 9 pixels wide for 5 to 6.5 while zooming out past a level), and a
+/// style's own stops are whole levels, a size read between two of them off by up to 10 % (a road 8.8 pixels wide for
+/// 8.3 at zoom 16)
+fn style_zooms(z: f64, deepest: f64, last_stop: f64) -> [f64; 4] {
+    if z >= deepest && last_stop > z + 2.0 {
         [z - 1.0, z, z + 2.0, z + 4.0]
     } else {
         [z - 1.0, z, z + 1.0, z + 2.0]
@@ -413,7 +414,7 @@ pub fn style_tile(style: &Style, layers: &[TileLayer], at: TileAt) -> StyledTile
             extent: 0.0,
         },
         zoom,
-        zooms: style_zooms(zoom, f64::from(deepest)),
+        zooms: style_zooms(zoom, f64::from(deepest), style.last_stop),
         last: if at.z >= deepest { LAST_ZOOM } else { zoom },
         keys: keys_of(layers, &style.names),
         points: landmark_points(layers),
@@ -695,9 +696,18 @@ mod tests {
         assert_eq!(range(&child), [[15.0, 99.0]]);
         // The child it does not reach: none
         assert_eq!(away.features, []);
-        // Styled over the zooms of level 15 (not stretched: 18 the deepest), then over four levels past 18
+        // Styled over the zooms of its level, of the deepest one (18, stretched) too: nothing in the style changes past
+        // 20
         assert_eq!(child.styles.zooms, [14.0, 15.0, 16.0, 17.0]);
-        assert_eq!(tile((18, 132_800, 80_160), 18).styles.zooms, [17.0, 18.0, 20.0, 22.0]);
+        assert_eq!(tile((18, 132_800, 80_160), 18).styles.zooms, [17.0, 18.0, 19.0, 20.0]);
+
+        // A style still changing at zoom 22: up to there on the deepest level, and only there
+        let growing = r#"[{ "id": "near", "type": "line", "source-layer": "landuse",
+            "paint": { "line-width": ["interpolate", ["linear"], ["zoom"], 15, 1, 22, 8] } }]"#;
+        let zooms = |at| styled(growing, &bytes, at, 18, &[]).styles.zooms;
+
+        assert_eq!(zooms((18, 132_800, 80_160)), [17.0, 18.0, 20.0, 22.0]);
+        assert_eq!(zooms((17, 66_400, 40_080)), [16.0, 17.0, 18.0, 19.0]);
     }
 
     #[test]
@@ -763,8 +773,8 @@ mod tests {
                 blur: 0.0,
             })]
         );
-        // The source's deepest level: stretched past it
-        assert_eq!(styled.styles.zooms, [13.0, 14.0, 16.0, 18.0]);
+        // The source's deepest level, stretched past it: nothing in the style changes past zoom 16
+        assert_eq!(styled.styles.zooms, [13.0, 14.0, 15.0, 16.0]);
     }
 
     #[test]
@@ -790,8 +800,8 @@ mod tests {
         };
 
         assert_eq!([at(20.0), at(21.0), at(22.0)], [20.0; 3]);
-        // Between two of the tile's zooms, within a tenth of the style's 13.2
-        assert!((at(19.0) / 13.2 - 1.0).abs() < 0.1, "{}", at(19.0));
+        // The style's own width at zoom 19 too: nothing in it changes past zoom 20
+        assert!((at(19.0) - 13.2).abs() < 0.1, "{}", at(19.0));
     }
 
     #[test]

@@ -31,8 +31,9 @@ impl Ellipsoid {
     }
 
     /// Whether latitudes on it are WGS 84's: its axes less than a metre from WGS 84's, the accuracy to
-    /// which isard takes a datum as WGS 84's (GRS 80, a rounded flattening, the GSK-2011's). On another ellipsoid the same place has another latitude, whatever the shift between the
-    /// datums' centers: 91 m away at 45° on International 1924
+    /// which isard takes a datum as WGS 84's (GRS 80, a rounded flattening, the GSK-2011's). On another ellipsoid the
+    /// same place has another latitude, whatever the shift between the datums' centers: 91 m away at 45° on
+    /// International 1924
     #[must_use]
     pub fn is_wgs84(&self) -> bool {
         let polar = |ellipsoid: &Self| ellipsoid.a * (1.0 - ellipsoid.f);

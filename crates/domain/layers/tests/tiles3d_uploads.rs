@@ -1,9 +1,10 @@
 //! What the uploads of a decoded mesh make in the GPU's memory (`isard_graphic_engine::renderer::{meshes, images}`),
 //! against their characterization (`tests/fixtures/mesh-uploads.json`, recorded once on the uploads
-//! `isard_scene::city::{meshes, images}` made before they moved to the graphic engine): each buffer's use, bytes and
-//! checksum, each image's format and mip levels, for real content (the Lille photomesh's tiles: b3dm, quantized glb,
-//! Draco, KTX2; a point cloud; models with morph targets, a skin and a texture) and for decoded images compressed or
-//! not. The meshes are decoded by `city::tiles3d::task::decode`, as the native engine decodes them.
+//! `isard_scene::city::{meshes, images}` made before they moved to the graphic engine; the colors of its two untextured
+//! models rewritten since, their linear base color encoded for the screen): each buffer's use, bytes and checksum, each
+//! image's format and mip levels, for real content (the Lille photomesh's tiles: b3dm, quantized glb, Draco, KTX2; a
+//! point cloud; models with morph targets, a skin and a texture) and for decoded images compressed or not. The meshes
+//! are decoded by `city::tiles3d::task::decode`, as the native engine decodes them.
 
 use glam::DMat4;
 use isard_graphic_engine::renderer::images;

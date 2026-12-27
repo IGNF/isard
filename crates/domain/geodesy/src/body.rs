@@ -88,8 +88,9 @@ impl Body {
     }
 
     /// Body-centered coordinates to longitude, latitude (degrees) and ellipsoidal height (m): the latitude by
-    /// three fixed-point passes (sub-millimetre near the surface), ±90° on the polar axis, 0 at the center. Within about 43 km of the center, inside the
-    /// ellipsoid's evolute, a place has several normals: the latitude is then not to be relied on
+    /// three fixed-point passes (sub-millimetre near the surface), ±90° on the polar axis, 0 at the center. Within
+    /// about 43 km of the center, inside the ellipsoid's evolute, a place has several normals: the latitude is then not
+    /// to be relied on
     #[must_use]
     pub fn from_ecef(&self, p: DVec3) -> DVec3 {
         let (a, e2) = (self.radius, self.e2());

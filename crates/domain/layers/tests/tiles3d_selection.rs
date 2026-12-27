@@ -367,29 +367,50 @@ fn a_coarser_error_draws_what_it_draws_from_the_start() {
     }
 }
 
-/// A tile with a `viewerRequestVolume` (the rooms of a building): neither asked nor drawn while the viewer is out of
-/// it, though in view and coarse for it
-#[test]
-fn a_tile_is_asked_once_the_viewer_stands_in_its_request_volume() {
+/// The files drawn at each of `zooms` of a building refined by `refine` into its rooms, a tile with a
+/// `viewerRequestVolume` of 500 m
+fn drawn_of_a_building_and_its_rooms(refine: &str, zooms: [f64; 2]) -> [Vec<String>; 2] {
     let url = "https://s/tileset.json";
     let at = isard_geodesy::body::to_ecef(3.06, 50.63, 30.0);
     let sphere = |radius: f64| json!({ "sphere": [at.x, at.y, at.z, radius] });
     let tileset = json!({ "asset": { "version": "1.0" }, "geometricError": 500, "root": {
-        "boundingVolume": sphere(300.0), "geometricError": 100, "refine": "ADD", "content": { "uri": "walls.b3dm" },
+        "boundingVolume": sphere(300.0), "geometricError": 100, "refine": refine, "content": { "uri": "walls.b3dm" },
         "children": [{ "boundingVolume": sphere(20.0), "geometricError": 0, "viewerRequestVolume": sphere(500.0),
             "content": { "uri": "rooms.b3dm" } }] } });
     let files = HashMap::from([(url.to_owned(), tileset.to_string().into_bytes())]);
-    let drawn = |zoom: f64| {
+
+    zooms.map(|zoom| {
         let view = camera(&json!([3.06, 50.63, zoom, 0.0, 0.0, 1200.0, 800.0]));
         let mut source = Tiles3dSource::new(url);
         let mut streaming = streaming(1.0);
 
         settle(&mut streaming, &mut source, &files, (&view, None), ("all", 0));
-        streaming.drawn().len()
-    };
+        streaming
+            .drawn()
+            .iter()
+            .filter_map(|&node| match source.content(streaming.tree().key(node)) {
+                Some(Content::Mesh(url)) => Some(url.rsplit('/').next().unwrap_or_default().to_owned()),
+                _ => None,
+            })
+            .collect()
+    })
+}
 
+/// A tile with a `viewerRequestVolume` (the rooms of a building): neither asked nor drawn while the viewer is out of
+/// it, though in view and coarse for it; the walls it would replace stay until then
+#[test]
+fn a_tile_is_asked_once_the_viewer_stands_in_its_request_volume() {
     // From some 4 km up, then from some 150 m
-    assert_eq!((drawn(14.0), drawn(19.0)), (1, 2));
+    let zooms = [14.0, 19.0];
+
+    assert_eq!(
+        drawn_of_a_building_and_its_rooms("ADD", zooms),
+        [vec!["walls.b3dm"], vec!["walls.b3dm", "rooms.b3dm"]]
+    );
+    assert_eq!(
+        drawn_of_a_building_and_its_rooms("REPLACE", zooms),
+        [vec!["walls.b3dm"], vec!["rooms.b3dm"]]
+    );
 }
 
 /// A coverage far from the camera (Bâtiments 3D seen from Paris, the box in the Ardèche, some 500 km away): the view

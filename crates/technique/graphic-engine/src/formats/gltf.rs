@@ -256,13 +256,18 @@ pub fn relative(positions: &[DVec3], anchor: DVec3) -> Vec<f32> {
         .collect()
 }
 
+/// What a full channel is worth in `colors`: 1, or 255 where one is past 1 (bytes kept as floats)
+fn full_channel(colors: &[f32]) -> f32 {
+    if colors.iter().any(|&c| c > 1.0) { 255.0 } else { 1.0 }
+}
+
 /// Colors given as floats, three or four a point (0-1, or 0-255 when one passes 1), as bytes; white when they are not
 /// three or four a point
 #[must_use]
 pub fn float_colors(colors: &[f32], count: usize) -> Vec<[u8; 4]> {
     let components = colors.len().checked_div(count).unwrap_or(3);
-    let scale = if colors.iter().any(|&c| c > 1.0) { 1.0 } else { 255.0 };
-    let byte = |c: f32| (c * scale).round().clamp(0.0, 255.0) as u8;
+    let full = full_channel(colors);
+    let byte = |c: f32| (c / full * 255.0).round().clamp(0.0, 255.0) as u8;
 
     if !(3..=4).contains(&components) {
         return vec![[255; 4]; count];
@@ -354,14 +359,11 @@ static SRGB_BYTES: LazyLock<Vec<u8>> = LazyLock::new(|| {
 /// The colors of `count` points as the screen shows them: `COLOR_0` (`colors`, three or four a point, linear; none:
 /// white) times the material's base color factor (linear)
 fn point_colors(colors: &[f32], count: usize, factor: [f64; 4]) -> Vec<[u8; 4]> {
-    let scale = if colors.iter().any(|&c| c > 1.0) {
-        1.0 / 255.0
-    } else {
-        1.0
-    };
-    let [r, g, b, a] = factor.map(|f| f as f32 * scale);
+    let full = full_channel(colors);
+    let [r, g, b, a] = factor.map(|f| f as f32 / full);
+    let table = &*SRGB_BYTES;
     // A float cast to an integer stays within its bounds: a negative channel is 0
-    let encoded = |c: f32| SRGB_BYTES[((c * LINEAR_STEPS).round() as usize).min(LINEAR_STEPS as usize)];
+    let encoded = |c: f32| table[((c * LINEAR_STEPS).round() as usize).min(LINEAR_STEPS as usize)];
     let alpha = |a: f32| (a * 255.0).round() as u8;
 
     if colors.is_empty() {
