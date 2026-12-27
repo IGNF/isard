@@ -605,7 +605,6 @@ const ownFeatureLayerFile = (api: Api, model: Model, layer: FeatureLayer, import
     ...otherFileImports(path, declaredTypes(api, model), body),
     ...used(['FEATURE_DEFAULTS', 'type FeatureLayerStyle'], 'data/features.api.ts'),
     ...used(['type FeatureData', 'type Filter', 'type Position', 'type Size', 'type Styled'], 'data/features.ts'),
-    ...used(['type Placement'], 'types.ts'),
     ...used(['type Feature', 'type Properties'], 'util/geojson.ts'),
     ...layer.types.map(({ module, names }) => typeImport(names, fromHere(module))),
     `import { ${layer.classBase} } from '${layer.converters}';`,
@@ -1437,7 +1436,12 @@ const mapMethodsOf = (methods: MapMethod[]): string[] =>
     if (m.kept) return keptMethod(m, m.kept);
 
     const params = m.params
-      .map((p) => (p.default ? `${p.name} = ${p.default}` : `${p.name}${p.optional ? '?' : ''}: ${p.type}`))
+      .map((p) => {
+        // An object's type said with its default; a number's, a boolean's read from it
+        if (p.default) return p.default === '{}' ? `${p.name}: ${p.type} = {}` : `${p.name} = ${p.default}`;
+
+        return `${p.name}${p.optional ? '?' : ''}: ${p.type}`;
+      })
       .join(', ');
     const call = mapMethodCall(m);
     const change = m.on === 'model' ? `this.changed(${call})` : call;
@@ -1512,15 +1516,13 @@ const keptValues = (methods: MapMethod[]): string[] => {
   ];
 };
 
-/** The classes of `[imports]` that the map methods over a function or the map's own method take or return
+/** The classes of `[imports]` that the map methods take or return
  * (`VectorTiles`, `FollowedWfs`), imported as types */
 const returnedImports = (model: Model, imports: Record<string, string>): string[] =>
   Object.keys(imports)
     .filter((type) =>
-      model.mapMethods.some(
-        (m) =>
-          (m.on === 'function' || m.on === 'map') &&
-          new RegExp(`\\b${type}\\b`).test([m.returns ?? '', ...m.params.map((p) => p.type)].join(' ')),
+      model.mapMethods.some((m) =>
+        new RegExp(`\\b${type}\\b`).test([m.returns ?? '', ...m.params.map((p) => p.type)].join(' ')),
       ),
     )
     .map((type) => {
@@ -1699,6 +1701,7 @@ const tagOf = (api: Api, declared: Interface): { field: string; value: string } 
 const interfaceOf = (api: Api, declared: Interface): string[] => {
   const fields = declared.fields ?? [];
   const tag = tagOf(api, declared);
+  const generics = text(declared.api.generics);
   // A flattened struct is extended: as its `ts` says where it is not taken whole (`Partial<Camera>`)
   const parents = fields.filter((f) => f.api.flatten).map((f) => text(f.api.ts) ?? f.type);
   // A field `internal` is the page's to the engine (a COG source's loader), not the user's
@@ -1706,7 +1709,7 @@ const interfaceOf = (api: Api, declared: Interface): string[] => {
 
   return [
     tsDoc(declared.doc),
-    `export interface ${declared.name}${parents.length ? ` extends ${parents.join(', ')}` : ''} {`,
+    `export interface ${declared.name}${generics ? `<${generics}>` : ''}${parents.length ? ` extends ${parents.join(', ')}` : ''} {`,
     ...(tag ? [`  ${tag.field}: '${tag.value}';`] : []),
     ...own.flatMap((f) => {
       const option = /^Option<(.*)>$/.exec(f.type);
@@ -1716,7 +1719,7 @@ const interfaceOf = (api: Api, declared: Interface): string[] => {
 
       // Optional, undefined too, as the SDK's hand-written objects are (`exactOptionalPropertyTypes`)
       const alone = type.includes('=>') ? `(${type})` : type;
-      const written = optional && !type.endsWith('| undefined') ? `${alone} | undefined` : type;
+      const written = optional && type !== 'unknown' && !type.endsWith('| undefined') ? `${alone} | undefined` : type;
 
       return [tsDoc(f.doc, '  '), `  ${text(f.api.name) ?? camel(f.name)}${optional ? '?' : ''}: ${written};`];
     }),
@@ -1797,12 +1800,12 @@ const HAND_WRITTEN_TYPES: Record<string, string> = {
   LonLat: './geodesy/lon-lat.ts',
   CrsLike: './geodesy/geodesy.api.ts',
   Geometry: './util/geojson.ts',
+  Feature: './util/geojson.ts',
   FeatureData: './util/geojson.ts',
   Properties: './util/geojson.ts',
   GeoArrowTable: './data/geoarrow.ts',
   Ramp: './util/color.ts',
   Size: './data/features.ts',
-  SightPoint: './analysis/sight.ts',
   TileMatrixSet: './services/services.api.ts',
 };
 
@@ -1961,7 +1964,7 @@ const ownTypeFiles = (api: Api, model: Model): Output[] => {
 
 /** A host's events, whichever modules declare them (the map's: its time's, its camera's, its pointer's), as one
  * interface: named by the first declaration that says so (`name = "MapEvents"`), documented by it */
-const hostEvents = (api: Api): HostEvents[] => {
+export const hostEvents = (api: Api): HostEvents[] => {
   const byHost = new Map<string, HostEvents>();
 
   events(api).forEach((declared) => {
@@ -1991,7 +1994,7 @@ const typesFile = (api: Api, model: Model): string => {
 
   return joined([
     `// ${HEADER}`,
-    "/** Types made from the Rust declarations: the map's settings (`types.ts`'s `GeoMapOptions` extends them), the",
+    "/** Types made from the Rust declarations: the map's settings (`GeoMapOptions` extends them), the",
     " * objects the map's methods take and return (its camera's), a map's description */",
     '',
     ...handWritten,

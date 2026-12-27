@@ -2,7 +2,7 @@
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
 /** `<isard-map>`'s attributes (`element.ts` takes them in) */
 
-import type { GeoMapOptions } from './types.api.ts';
+import type { GeoMapOptions, MapEvents } from './types.api.ts';
 
 /** Each attribute: the option it gives, how its text is read (a number, a position `lon,lat`, a flag that may be a
  * name, text), and whether a change moves the camera rather than gives the option again */
@@ -12,3 +12,6 @@ export const ATTRIBUTES = {
   'max-tilt': { option: 'maxTilt', read: 'number', camera: false },
   ink: { option: 'ink', read: 'text', camera: false },
 } as const satisfies Record<string, { option: keyof GeoMapOptions; read: 'number' | 'position' | 'flag' | 'text'; camera: boolean }>;
+
+/** The map's events, each told as `isard-<name>` */
+export const EVENTS = ['time'] as const satisfies readonly (keyof MapEvents)[];

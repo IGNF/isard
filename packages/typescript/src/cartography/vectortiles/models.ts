@@ -6,11 +6,11 @@
  */
 
 import type { ModelLayer, ModelOptions } from '../../city/models.api.ts';
-import { type TreeColors, treeModel } from '../../city/trees.ts';
+import { treeModel } from '../../city/trees.ts';
 import { loadedEngine } from '../../engine-loader.ts';
 import type { Layer } from '../../layers/layers.ts';
 import type { StyleLayer } from '../../style/style.ts';
-import type { Placement } from '../../types.ts';
+import type { FurnitureOptions, LampsOptions, TreesOptions } from '../../types.api.ts';
 import type { TaskHost } from '../../wasm/isard_webgpu.js';
 import { isStreet } from './companions.ts';
 import type { VectorTilesContext } from './context.ts';
@@ -18,47 +18,6 @@ import type { VectorTilesContext } from './context.ts';
 /** The kinds of street furniture, a model each, in the order of their numbers
  * (`isard_layers::city::placed::furniture::Kind`) */
 const FURNITURE = ['shelter', 'bin', 'postbox', 'fountain', 'rack', 'bench'] as const;
-
-/** The options of `VectorTiles.trees` */
-export interface TreesOptions extends Placement {
-  layers?: (layer: StyleLayer) => boolean;
-  spacing?: number | ((layer: StyleLayer) => number);
-  minZoom?: number;
-  maxTiles?: number;
-  maxTrees?: number;
-  maxInstances?: number;
-  colors?: Partial<TreeColors>;
-  url?: string;
-  data?: ArrayBuffer | ArrayBufferView<ArrayBuffer>;
-}
-
-/** The options of `VectorTiles.lamps` */
-export interface LampsOptions extends Placement {
-  /** The line layers of the streets lit (default: the roads, as the streets glowing at night) */
-  layers?: (layer: StyleLayer) => boolean;
-  /** Metres between two lamps along a street (default 30, every other one on its other side) */
-  spacing?: number;
-  /** From this zoom on (default 16) */
-  minZoom?: number;
-  maxTiles?: number;
-  /** Lamps in a tile at most (default 20000) */
-  maxLamps?: number;
-  /** Lamps drawn at most (default 15000) */
-  maxInstances?: number;
-  /** The color of their light at night (CSS; default a warm white) */
-  light?: string;
-}
-
-/** The options of `VectorTiles.furniture` */
-export interface FurnitureOptions extends Placement {
-  /** From this zoom on (default 16.5) */
-  minZoom?: number;
-  maxTiles?: number;
-  /** Pieces in a tile at most (default 20000) */
-  maxObjects?: number;
-  /** Pieces drawn at most (default 12000) */
-  maxInstances?: number;
-}
 
 /** A model: a glTF binary's URL or bytes, or one isard makes */
 type Model = Pick<ModelOptions, 'url' | 'data' | 'builtIn' | 'colors'>;

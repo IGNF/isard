@@ -12,8 +12,7 @@ import { Layer } from '../layers/layers.ts';
 import { stepAtOrBefore } from '../map/module.api.ts';
 import type { GeoMap } from '../map.ts';
 import type { TileMatrixSet } from '../services/services.api.ts';
-import type { RasterStyle, RasterTime } from '../types.api.ts';
-import type { RasterMask } from '../types.ts';
+import type { PolygonsMask, RasterMask, RasterStyle, RasterTime, VectorTilesMask } from '../types.api.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import { absoluteUrl, isArchiveUrl, isCog } from './archives.ts';
 import { cogGrid } from './cog-grid.ts';
@@ -36,7 +35,6 @@ export interface EngineSource {
 }
 
 /** A mask of the polygons of a vector tiles' source layer */
-type VectorTilesMask = Extract<RasterMask, { vectorTiles: unknown }>;
 
 /** The id of the style layer a vector tiles' mask is drawn with */
 const MASK_LAYER = 'isard-raster-mask';
@@ -307,11 +305,8 @@ const polygonsOf = (geometry: Geometry | null): Position[][][] => {
   }
 };
 
-/** A mask of GeoJSON polygons */
-type PolygonMask = Extract<RasterMask, { polygons: unknown }>;
-
 /** The geometries of a mask's polygons, whichever way they are given */
-const geometriesOf = (polygons: PolygonMask['polygons']): (Geometry | null)[] => {
+const geometriesOf = (polygons: PolygonsMask['polygons']): (Geometry | null)[] => {
   if (Array.isArray(polygons)) return polygons.map((f) => f.geometry);
   if (polygons.type === 'FeatureCollection') return polygons.features.map((f) => f.geometry);
   if (polygons.type === 'Feature') return [polygons.geometry];
@@ -323,7 +318,7 @@ const geometriesOf = (polygons: PolygonMask['polygons']): (Geometry | null)[] =>
  * polygon */
 export const maskRings = ({
   polygons,
-}: PolygonMask): { coordinates: Float64Array; lengths: Uint32Array; rings: Uint32Array } => {
+}: PolygonsMask): { coordinates: Float64Array; lengths: Uint32Array; rings: Uint32Array } => {
   const all = geometriesOf(polygons).flatMap(polygonsOf);
   const rings = all.flat();
 

@@ -593,7 +593,7 @@ pub struct MapPointerEvent {
 }
 
 /// What 'hoverfeature' found under the pointer
-#[api(interface, types = "types.ts: FeatureHit")]
+#[api(interface)]
 pub struct MapHoverFeatureEvent {
     /// Where the pointer is
     #[api(flatten)]
@@ -728,4 +728,173 @@ pub struct EffectOptions {
     pub order: Option<f64>,
     /// Whether it is drawn (default true)
     pub enabled: Option<bool>,
+}
+
+/// Where a new layer goes: under `before`, or on top of the others (under the labels kept on top)
+#[api(interface, types = "layers/layers.ts: Layer")]
+pub struct Placement {
+    /// The layer it goes under
+    #[api(ts = "Layer")]
+    pub before: Option<Page>,
+}
+
+/// What a pick looks at: within `radius` CSS pixels of the point (default 0), among `layers` (default every layer;
+/// the others hide nothing)
+#[api(interface, types = "layers/layers.ts: Layer")]
+pub struct PickOptions {
+    /// CSS pixels around the point
+    pub radius: Option<f64>,
+    /// The layers looked at
+    #[api(ts = "readonly Layer[]")]
+    pub layers: Option<Page>,
+}
+
+/// A picked feature: its layer handle, its index there (in its tile or node, `node`, for vector tiles and point
+/// clouds) and, for line, circle, fill, extrusion, point cloud and 3D
+/// Tiles layers, the feature itself (a building of 3D Tiles with its properties); for a custom layer that picks, what
+/// its `pick` answers there (`isard/three`: three's nearest `Intersection`)
+#[api(interface, types = "layers/layers.ts: Layer")]
+pub struct FeatureHit {
+    /// Its layer
+    #[api(ts = "Layer")]
+    pub layer: Page,
+    /// Its index in the layer, or in its tile or node
+    pub index: f64,
+    /// Its tile or node, for vector tiles and point clouds
+    pub node: Option<f64>,
+    /// The feature itself, where the layer has it
+    #[api(ts = "Feature | undefined")]
+    pub feature: Page,
+    /// What a custom layer's `pick` answers there
+    #[api(ts = "unknown")]
+    pub object: Option<Page>,
+}
+
+/// The GPU memory of a map's layers (`GeoMap.memory`), bytes
+#[api(interface, types = "layers/layers.ts: Layer")]
+pub struct MapMemory {
+    /// What they may hold (`GeoMapOptions.memory`)
+    pub budget: f64,
+    /// What they hold: the tiles of the 3D Tiles, point clouds and vector tiles, the pools of the rasters' tiles (the
+    /// relief's included), each one's full from its creation
+    pub held: f64,
+    /// Each layer's, bottom first
+    #[api(ts = "{ layer: Layer; bytes: number }[]")]
+    pub layers: Page,
+}
+
+/// The GPU time of a frame (`GeoMap.gpuTimings`), in all and by part (ms)
+#[api(interface, types = "layers/layers.ts: Layer")]
+pub struct MapGpuTimings {
+    /// The frame's number
+    pub frame: f64,
+    /// The whole frame's
+    pub ms: f64,
+    /// The backdrop (sky, globe), the ground (the raster layers over the relief), each layer (with its handle), the
+    /// shadows, the panorama, the viewshed
+    #[api(
+        ts = "{ part: 'backdrop' | 'ground' | 'layer' | 'shadows' | 'panorama' | 'viewshed' | 'projectors' | 'effects'; layer?: Layer; ms: number }[]"
+    )]
+    pub parts: Page,
+}
+
+/// How long `GeoMap.report` records: `seconds` (default 5), the map moved meanwhile to measure its frames
+#[api(interface)]
+pub struct MapReportOptions {
+    /// How long it records (default 5)
+    pub seconds: Option<f64>,
+}
+
+/// A layer as it was at the end of the report: its kind, its mean GPU time a frame (ms, where measured), the GPU
+/// memory it holds (bytes) and its counters (its `stats()`, the raster layers' `GeoMap.stats`)
+#[api(
+    interface,
+    types = "layers/layers.ts: Layer; wasm/isard_webgpu.js: NetworkStats, PointCloudStats, RasterLayerStats, Tiles3dStats"
+)]
+pub struct MapReportLayer {
+    /// Its handle
+    #[api(ts = "Layer")]
+    pub layer: Page,
+    /// What it draws, in a word or two (`'3d tiles'`)
+    pub kind: String,
+    /// Its mean GPU time a frame, milliseconds
+    pub gpu_ms: Option<f64>,
+    /// The GPU memory it holds
+    pub bytes: Option<f64>,
+    /// Its counters
+    #[api(ts = "RasterLayerStats | Tiles3dStats | PointCloudStats | NetworkStats")]
+    pub stats: Option<Page>,
+}
+
+/// A cause of slowness the report found (`isard_map::report`): what it is, how bad, what to do about it, and its layer
+/// if it has one
+#[api(interface, types = "layers/layers.ts: Layer")]
+pub struct MapReportCause {
+    /// What it is
+    #[api(
+        ts = "'slow-frames' | 'gpu-bound' | 'cpu-bound' | 'gpu-layer' | 'long-tasks' | 'still-frames' | 'slow-server' | 'wms' | 'failed-requests' | 'heavy-requests' | 'many-tiles' | 'rasters-waiting' | 'memory-full'"
+    )]
+    pub code: String,
+    /// How bad it is
+    #[api(ts = "'high' | 'medium' | 'low'")]
+    pub severity: String,
+    /// It in a sentence, with its numbers
+    pub message: String,
+    /// What to do about it
+    pub remedy: String,
+    /// The layer it comes from
+    #[api(ts = "Layer")]
+    pub layer: Option<Page>,
+}
+
+/// The frames a report recorded
+#[api(interface)]
+pub struct MapReportFrames {
+    /// How many were drawn
+    pub count: f64,
+    /// Frames a second while drawn one after the other (from their mean interval: frames alternating between one and
+    /// two refreshes count both), 0 if the map stood still
+    pub fps: f64,
+    /// Between two frames drawn one after the other
+    pub interval: MapReportSpread,
+    /// The engine's work on the main thread a frame
+    pub cpu_ms: MapReportSpread,
+    /// Frames drawn with the camera still and nothing loading
+    pub still: f64,
+}
+
+/// Where a map spent its time while `GeoMap.report` recorded: its frames (their intervals while drawn one after the
+/// other, the engine's time on the main thread, those drawn while nothing changed), its GPU time by part (WebGPU with
+/// `timestamp-query`, the last third of the recording), the main thread's long tasks (Chromium), the requests of the
+/// page and its workers by server, its layers, its GPU memory, and the causes found with what to do. `JSON.stringify`
+/// gives it whole, its layers by id and kind, for an issue.
+#[api(interface)]
+pub struct MapReport {
+    /// How long it recorded
+    pub seconds: f64,
+    /// Its frames
+    pub frames: MapReportFrames,
+    /// The parts' mean a frame: on a GPU drawing by tiles (Apple's), more than the frame
+    #[api(ts = "{ frames: number; ms: number; parts: MapGpuTimings['parts'] }")]
+    pub gpu: Option<Page>,
+    /// The main thread's tasks over 50 ms
+    #[api(ts = "{ count: number; ms: number; worst: number }")]
+    pub long_tasks: Option<Page>,
+    /// The requests, the servers' heaviest first
+    #[api(ts = "{ count: number; bytes: number; failed: number; hosts: MapReportHost[] }")]
+    pub requests: Page,
+    /// Its layers at the end
+    #[api(required)]
+    pub layers: Vec<MapReportLayer>,
+    /// The GPU memory its layers may hold, and hold
+    #[api(ts = "{ budget: number; held: number }")]
+    pub memory: Page,
+    /// What holds the map back, in a word and a sentence with its numbers
+    pub limit: MapReportLimit,
+    /// What slows it down, the most severe first
+    #[api(required)]
+    pub causes: Vec<MapReportCause>,
+    /// It whole, its layers by id and kind: what `JSON.stringify` takes
+    #[api(name = "toJSON", ts = "() => unknown")]
+    pub to_json: Page,
 }

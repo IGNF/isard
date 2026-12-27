@@ -178,9 +178,23 @@ pub struct PanoramaOptions {
     pub opacity: Option<f32>,
 }
 
+/// A photo in the scene
+#[api(class, map_methods)]
+impl PhotoMethods {
+    /// A photo standing where it was taken, facing its way (see `PhotoOptions`): flat on a frame across its field of
+    /// view, a 360° one on a band round its camera; resolves once its image is read
+    #[api(
+        function = "addPhoto",
+        from = "imagery/photo.ts",
+        returns = "Promise<ModelLayer>",
+        python = false
+    )]
+    fn add_photo(options: PhotoOptions) {}
+}
+
 /// The options of `GeoMap.addPhoto`: a photo standing where it was taken, facing its way, its surface's shape
 /// (`PhotoShape`: flat or 360°, field of view, height, distance) made by isard's Rust (`isard-layers::imagery::photo`)
-#[api(interface, types = "types.ts: Placement; imagery/module.api.ts: PhotoShape")]
+#[api(interface, types = "imagery/module.api.ts: PhotoShape")]
 pub struct PhotoOptions {
     /// Where the photo goes among the layers
     #[api(flatten, ts = "Placement")]

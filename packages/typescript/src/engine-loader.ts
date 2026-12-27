@@ -26,7 +26,7 @@ import type {
 } from './wasm/isard_webgpu.js';
 
 /** The class of the engine: made asynchronously, its device asked for (it has no constructor); its statics */
-export type EngineClass = Pick<typeof Engine, 'customMatrix' | 'geoidHeight'> & {
+export type EngineClass = Pick<typeof Engine, 'customMatrix'> & {
   create: (canvas: HTMLCanvasElement, redraw: () => void, antialias?: boolean) => Promise<Engine>;
 };
 

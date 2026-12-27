@@ -271,3 +271,62 @@ pub struct IfcElement {
     /// Its storey's index
     pub storey: u32,
 }
+
+/// Trees at the points of the application's data
+#[api(class, map_methods)]
+impl TreeMethods {
+    /// Trees at the points of a source that has them (a city's street trees), broadleaved or conifers by their data,
+    /// scaled to their height (see `TreeOptions`); the conifers on a layer that goes with the one returned
+    #[api(
+        function = "addTrees",
+        from = "city/trees.ts",
+        generics = "P = Record<string, unknown>",
+        returns = "ModelLayer",
+        python = false
+    )]
+    fn add_trees(#[api(ts = "TreeOptions<P>")] options: TreeOptions) {}
+}
+
+/// Colors of the trees' trunk, of the broadleaved crown and of the conifers' (linear RGBA, as glTF's
+/// `baseColorFactor`); each one not given the model's own
+#[api(interface)]
+pub struct TreeColors {
+    /// The trunk's
+    #[api(ts = "[number, number, number, number]")]
+    pub trunk: [f64; 4],
+    /// The broadleaved crown's
+    #[api(ts = "[number, number, number, number]")]
+    pub crown: [f64; 4],
+    /// The conifers' crown's
+    #[api(ts = "[number, number, number, number]")]
+    pub conifer: [f64; 4],
+}
+
+/// The kind of a tree
+#[api(union, rename_all = "lowercase")]
+pub enum TreeKind {
+    /// With leaves
+    Broadleaved,
+    /// With needles
+    Conifer,
+}
+
+/// The options of `GeoMap.addTrees`
+#[api(interface, generics = "P = Properties")]
+pub struct TreeOptions {
+    #[api(flatten)]
+    pub placement: Placement,
+    /// Points (and multipoints): a tree at each
+    #[api(ts = "FeatureData<P>")]
+    pub data: Page,
+    /// A tree's kind (default: its `leaf_type`, else a conifer if its genus is one: `genre`, `genus` or `species`
+    /// starting with Pinus, Abies, Picea, Cedrus…)
+    #[api(ts = "(properties: P) => TreeKind")]
+    pub kind: Option<Page>,
+    /// A tree's height, metres (default: its `height`, `hauteur` or `hauteurenm`, else 10)
+    #[api(ts = "(properties: P) => number")]
+    pub height: Option<Page>,
+    /// The models' colors
+    #[api(ts = "Partial<TreeColors>")]
+    pub colors: Option<TreeColors>,
+}
