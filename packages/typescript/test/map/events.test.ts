@@ -39,6 +39,16 @@ describe('events', () => {
     expect(reported).toEqual([error]);
   });
 
+  test('a map destroyed by a listener tells the event to none of the next ones', async () => {
+    const { map } = await create();
+    const after = mock(() => {});
+
+    map.on('idle', () => map.destroy());
+    map.on('idle', after);
+    map.emit('idle', {});
+    expect(after).not.toHaveBeenCalled();
+  });
+
   test('movestart, move and moveend around a camera change; idle once settled', async () => {
     const { map } = await create();
     const seen: string[] = [];

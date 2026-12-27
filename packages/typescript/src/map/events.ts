@@ -36,8 +36,10 @@ export class MapListeners {
     return (this.listeners[type]?.size ?? 0) > 0;
   }
 
-  /** Forgets every listener */
+  /** Forgets every listener, an event being told stopping there */
   clear(): void {
-    this.listeners = {};
+    Object.values(this.listeners).forEach((listeners) => {
+      listeners.clear();
+    });
   }
 }
