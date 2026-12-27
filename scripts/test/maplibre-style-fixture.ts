@@ -143,7 +143,11 @@ const EXPRESSIONS: [string, string, Json, number?, Properties?][] = [
   ['get in an object of a missing property', '*', ['get', ['get', 'nope'], ['literal', { river: 1 }]]],
   ['get in an object, then a fallback', 'number', ['coalesce', ['get', 'sea', ['literal', { river: 1 }]], 7]],
   ['get in an object of an object', 'number', ['get', 'b', ['get', 'a', ['literal', { a: { b: 3 } }]]]],
-  ['get in an object bound by a let', 'number', ['let', 't', ['literal', { river: 5 }], ['get', 'river', ['var', 't']]]],
+  [
+    'get in an object bound by a let',
+    'number',
+    ['let', 't', ['literal', { river: 5 }], ['get', 'river', ['var', 't']]],
+  ],
   ['get of a property named as a key', 'number', ['get', 'width', ['literal', { width: 9 }]]],
   ['has in an object', 'boolean', ['has', ['get', 'class'], ['literal', { river: 1 }]]],
   ['has in an object of a key it does not have', 'boolean', ['has', 'name', ['literal', { river: 1 }]]],

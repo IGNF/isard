@@ -1,5 +1,5 @@
 {
-  "$comment": "Recorded once on the former TypeScript cut and tessellation (main at 228724bc); the recorder's text is in the description of the pull request that ported the cut to Rust. A characterization, never edited by hand",
+  "$comment": "Recorded once on the former TypeScript cut and tessellation (main at 228724bc); the recorder's text is in the description of the pull request that ported the cut to Rust. A characterization, never edited by hand. Except the `styles` of the level 18 tiles, recorded again from the Rust evaluation when the zooms the deepest tiles are styled at changed (`style_zooms`)",
   "sourceMaxZoom": 14,
   "deepest": 18,
   "cases": [
@@ -713,9 +713,9 @@
           "sum": 11505
         },
         "styles": {
-          "hash": "0778753e",
+          "hash": "380796c4",
           "length": 4360,
-          "sum": 6966.796691656113
+          "sum": 7170.063107132912
         }
       },
       "mesh": {
@@ -866,9 +866,9 @@
           "sum": 3689
         },
         "styles": {
-          "hash": "298ff0dc",
+          "hash": "c450921e",
           "length": 1500,
-          "sum": 2208.6305751800537
+          "sum": 2280.165357351303
         }
       },
       "mesh": {
@@ -1019,9 +1019,9 @@
           "sum": 5124
         },
         "styles": {
-          "hash": "9547865d",
+          "hash": "8da6f0f4",
           "length": 1962,
-          "sum": 2629.6042585372925
+          "sum": 2703.8877880573273
         }
       },
       "mesh": {
@@ -1478,9 +1478,9 @@
           "sum": 8344
         },
         "styles": {
-          "hash": "4e555ffc",
+          "hash": "fd768ec4",
           "length": 1566,
-          "sum": 2908.9234942793846
+          "sum": 2907.9234942793846
         }
       },
       "mesh": {
@@ -1840,7 +1840,7 @@
       }
     },
     {
-      "name": "Positron, the world, x = 2^z \u2212 1",
+      "name": "Positron, the world, x = 2^z − 1",
       "style": "tests/visual/fixtures/e313979dcb8dc34d5fa0.gz",
       "tile": "tests/visual/fixtures/1bd82b99cb537302d8b6.gz",
       "source": [1, 1, 0],
