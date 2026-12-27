@@ -1837,6 +1837,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - Vector tiles past zoom 19: roads, and every size and color a style makes follow the zoom, reach what the style says at
   zooms 20 and 22 (OpenFreeMap's Positron drew its minor roads 14.6 px wide for 20 at zoom 20). Between, at zoom 19,
   they are within a tenth of it.
+- MapLibre styles: `get` and `has` look into the object given as their second argument, a table written in the style
+  (`["get", ["get", "class"], ["literal", { "park": "#0a0" }]]`): they read the feature's property of that name, so that
+  the table's colors never showed.
 - Raster and vector tiles left unasked: when the answers to the last requests allowed at once all came between two
   frames (from a cache), or all failed, the map said it was loaded and the rest was asked at the next gesture only. The
   streaming now says that it is to be updated again (`Streaming::needs_update`) and a frame is asked for.

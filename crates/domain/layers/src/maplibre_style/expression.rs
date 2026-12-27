@@ -12,7 +12,7 @@ use super::json::Json;
 use super::value::{Value, number_text};
 use crate::mvt::GeometryType;
 use std::borrow::Cow;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::{E, PI};
 
 /// A property's name, as an expression reads it: its text, and its number among the names the style reads (the
@@ -61,7 +61,7 @@ impl Properties for NoProperties {
 
 /// A value written in the style: what a literal holds
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum Constant {
+pub enum Constant {
     /// `null`
     Null,
     /// `true` or `false`
@@ -72,10 +72,12 @@ pub(super) enum Constant {
     String(String),
     /// A list
     Array(Vec<Constant>),
+    /// An object, by its keys: a table a style writes and looks into (`get`, `has`)
+    Object(BTreeMap<String, Constant>),
 }
 
 impl Constant {
-    /// From the style's JSON (an object, which no value is, as null)
+    /// From the style's JSON (an object, which no value of a property is, as null: `literal` reads one)
     #[must_use]
     pub(super) fn of(json: &Json) -> Self {
         match json {
@@ -87,7 +89,16 @@ impl Constant {
         }
     }
 
-    /// As a value, its texts borrowed
+    /// What a `literal` holds: an object too, at any depth
+    fn literal(json: &Json) -> Self {
+        match json {
+            Json::Array(a) => Self::Array(a.iter().map(Self::literal).collect()),
+            Json::Object(o) => Self::Object(o.iter().map(|(key, v)| (key.clone(), Self::literal(v))).collect()),
+            other => Self::of(other),
+        }
+    }
+
+    /// As a value, its texts and its objects borrowed
     #[must_use]
     pub(super) fn value(&self) -> Value<'_> {
         match self {
@@ -96,6 +107,7 @@ impl Constant {
             Self::Number(n) => Value::Number(*n),
             Self::String(s) => Value::str(s),
             Self::Array(a) => Value::Array(a.iter().map(Self::value).collect()),
+            Self::Object(o) => Value::Object(o),
         }
     }
 }
@@ -172,6 +184,10 @@ enum Node {
     GetComputed(Box<Node>),
     Has(Name),
     HasComputed(Box<Node>),
+    /// `get` of a key in an object: the key, the object
+    GetIn(Box<Node>, Box<Node>),
+    /// `has` of a key in an object: the key, the object
+    HasIn(Box<Node>, Box<Node>),
     NotHas(Name),
     Id,
     GeometryType,
@@ -466,8 +482,10 @@ impl Compiler {
         let arg = |i: usize| args.get(i);
 
         match op {
-            "literal" => E::Literal(arg(0).map_or(Constant::Null, Constant::of)),
+            "literal" => E::Literal(arg(0).map_or(Constant::Null, Constant::literal)),
             "zoom" => E::Zoom,
+            "get" if args.len() > 1 => E::GetIn(self.boxed(arg(0)), self.boxed(arg(1))),
+            "has" if args.len() > 1 => E::HasIn(self.boxed(arg(0)), self.boxed(arg(1))),
             "get" => match arg(0) {
                 Some(Json::String(key)) => E::Get(self.name(key)),
                 key => E::GetComputed(self.boxed(key)),
@@ -788,7 +806,7 @@ pub(super) fn same(a: &Value, b: &Value) -> bool {
         (Value::Number(x), Value::Number(y)) => x == y,
         // Before the rest: what a `match` or a filter compares most
         (Value::String(x), Value::String(y)) => x == y,
-        (Value::Array(_), Value::Array(_)) => false,
+        (Value::Array(_), Value::Array(_)) | (Value::Object(_), Value::Object(_)) => false,
         (Value::Unsupported, other) | (other, Value::Unsupported) => {
             matches!(other, Value::Null | Value::Unsupported)
         }
@@ -918,6 +936,30 @@ impl Expression {
     }
 }
 
+/// What a key names in an object
+enum Lookup<'a> {
+    /// The object looked into: its value there, if it has the key
+    In(Option<&'a Constant>),
+    /// The key or the object is of an operator isard does not know
+    Unsupported,
+}
+
+/// What `key` names in `object`; None, an evaluation error, where the one is not a text or the other not an object
+fn looked_up<'a>(
+    key: &'a Node,
+    object: &'a Node,
+    ctx: &Context<'a>,
+    bound: &mut Vec<Option<Value<'a>>>,
+) -> Option<Lookup<'a>> {
+    let key = key.evaluate(ctx, bound)?;
+
+    match (key, object.evaluate(ctx, bound)?) {
+        (Value::String(key), Value::Object(object)) => Some(Lookup::In(object.get(key.as_ref()))),
+        (Value::Unsupported, _) | (_, Value::Unsupported) => Some(Lookup::Unsupported),
+        _ => None,
+    }
+}
+
 impl Node {
     /// Its value for a feature at a zoom, None on an evaluation error, which stops the expressions around it too
     /// (a `coalesce` does not catch it); `bound`: the values of the `let`s around (empty at the top), None for one in
@@ -938,6 +980,14 @@ impl Node {
             },
             E::Has(name) => Value::Bool(ctx.properties.get(name).is_some()),
             E::HasComputed(key) => Value::Bool(ctx.properties.get_text(&key.present(ctx, bound)?.text()).is_some()),
+            E::GetIn(key, object) => match looked_up(key, object, ctx, bound)? {
+                Lookup::In(found) => found.map_or(Value::Null, Constant::value),
+                Lookup::Unsupported => Value::Unsupported,
+            },
+            E::HasIn(key, object) => match looked_up(key, object, ctx, bound)? {
+                Lookup::In(found) => Value::Bool(found.is_some()),
+                Lookup::Unsupported => Value::Unsupported,
+            },
             E::NotHas(name) => Value::Bool(ctx.properties.get(name).is_none()),
             E::Id => ctx.id.map_or(Value::Null, |id| Value::Number(id as f64)),
             E::GeometryType => Value::str(geometry_name(ctx.geometry_type)),
@@ -1020,6 +1070,7 @@ impl Node {
                 Value::String(_) => "string",
                 Value::Color(_) => "color",
                 Value::Array(_) => "array",
+                Value::Object(_) => "object",
             }),
             E::Length(v) => match v.evaluate(ctx, bound)? {
                 Value::String(s) => Value::Number(s.chars().count() as f64),
@@ -1347,7 +1398,13 @@ impl Node {
             | E::Any(v)
             | E::Rgb(v)
             | E::Arithmetic(_, v) => v.iter().collect(),
-            E::At(a, b) | E::Equal(a, b) | E::NotEqual(a, b) | E::Compare(_, a, b) | E::In(a, b) => vec![a, b],
+            E::At(a, b)
+            | E::Equal(a, b)
+            | E::NotEqual(a, b)
+            | E::Compare(_, a, b)
+            | E::In(a, b)
+            | E::GetIn(a, b)
+            | E::HasIn(a, b) => vec![a, b],
             E::Case(branches, fallback) => branches.iter().flat_map(|(a, b)| [a, b]).chain([&**fallback]).collect(),
             E::Match(input, branches, fallback) => [&**input]
                 .into_iter()
