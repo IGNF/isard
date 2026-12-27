@@ -351,7 +351,11 @@ pub async fn describe<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result
                     .find(|(key, _)| key == name)
                     .map(|(_, value)| value.as_str())
             };
-            let zoom = |name: &str, default: u8| value(name).and_then(|z| z.trim().parse().ok()).unwrap_or(default);
+            let zoom = |name: &str| value(name).and_then(|z| z.trim().parse().ok());
+            let deepest = match zoom("maxzoom") {
+                Some(level) => level,
+                None => archive.deepest_level(&bytes).await?.unwrap_or(0),
+            };
             let tile_type = match value("format") {
                 Some("pbf") => "mvt",
                 Some("jpg") => "jpeg",
@@ -365,7 +369,7 @@ pub async fn describe<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result
 
             Ok(Description {
                 tile_type: tile_type.to_owned(),
-                zooms: (zoom("minzoom", 0), zoom("maxzoom", 19)),
+                zooms: (zoom("minzoom").unwrap_or(0), deepest),
                 metadata: format!("{{{}}}", fields.join(",")),
             })
         }

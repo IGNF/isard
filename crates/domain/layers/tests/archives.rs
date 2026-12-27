@@ -181,6 +181,35 @@ fn mbtiles_files_read_as_sqlite_answers() {
 }
 
 #[test]
+fn an_mbtiles_file_without_its_deepest_level_has_its_tiles_deepest() {
+    let (fixtures, fixture) = fixture("mbtiles.json");
+
+    for file in fixture["files"].as_array().expect("files") {
+        let path = file["file"].as_str().expect("file");
+        let mut bytes = std::fs::read(format!("{fixtures}/{path}")).expect("the file");
+
+        // Its metadata's row `maxzoom` under another name
+        let rows: Vec<usize> = (0..bytes.len() - 7)
+            .filter(|&at| &bytes[at..at + 7] == b"maxzoom")
+            .collect();
+
+        assert!(!rows.is_empty(), "{path}");
+        for at in rows {
+            bytes[at..at + 7].copy_from_slice(b"unnamed");
+        }
+
+        let served = Served {
+            bytes,
+            ranges: true,
+            requests: Cell::new(0),
+        };
+        let description = now(archive::describe(&served, &format!("mbtiles://https://bare/{path}"))).expect("read");
+
+        assert_eq!(description.zooms, (0, 3), "{path}");
+    }
+}
+
+#[test]
 fn a_geopackage_s_tile_tables_read_as_sqlite_answers() {
     let (fixtures, fixture) = fixture("geopackage.json");
     let path = fixture["file"].as_str().expect("file");
