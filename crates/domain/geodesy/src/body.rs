@@ -92,16 +92,21 @@ impl Body {
     #[must_use]
     pub fn from_ecef(&self, p: DVec3) -> DVec3 {
         let (a, e2) = (self.radius, self.e2());
+
+        // Every latitude is the center's
+        if p == DVec3::ZERO {
+            return DVec3::new(0.0, 0.0, -a);
+        }
+
         let lon = p.y.atan2(p.x);
         let r = p.x.hypot(p.y);
         let mut lat = p.z.atan2(r * (1.0 - e2));
 
-        // Without a division by r nor by cos φ: both are 0 on the polar axis. The bound is for the body's center, whose
-        // latitude is then 0
+        // Without a division by r nor by cos φ: both are 0 on the polar axis
         for _ in 0..3 {
             let n = a / (1.0 - e2 * lat.sin().powi(2)).sqrt();
 
-            lat = p.z.atan2((r - e2 * n * lat.cos()).max(0.0));
+            lat = p.z.atan2(r - e2 * n * lat.cos());
         }
 
         let (sin, cos) = lat.sin_cos();
