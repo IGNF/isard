@@ -34,8 +34,6 @@ export interface EngineSource {
   time: string | undefined;
 }
 
-/** A mask of the polygons of a vector tiles' source layer */
-
 /** The id of the style layer a vector tiles' mask is drawn with */
 const MASK_LAYER = 'isard-raster-mask';
 

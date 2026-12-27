@@ -181,7 +181,7 @@ mod tests {
         let texels = NetworkStyle::from_json(json).unwrap().ramp_texels().unwrap();
         let texel = |i: usize| [texels[i * 4], texels[i * 4 + 1], texels[i * 4 + 2], texels[i * 4 + 3]];
 
-        // The texels the page's `rampTexels` gave for this ramp
+        // The texels the page gave for this ramp when it made them
         assert_eq!(texels.len(), 1024);
         assert_eq!(texel(0), [0, 168, 107, 255]);
         assert_eq!(texel(64), [128, 189, 85, 255]);

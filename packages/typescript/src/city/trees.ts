@@ -52,7 +52,7 @@ const pointsOf = (geometry: Geometry | null): Position[] => {
   return geometry?.type === 'MultiPoint' ? geometry.coordinates : [];
 };
 
-/** The broadleaved trees' layer , the conifers' with it (`Layer.companions`) */
+/** The broadleaved trees' layer, the conifers' with it (`Layer.companions`) */
 export const addTrees = <P = Properties>(map: Pick<GeoMap, 'addModels'>, options: TreeOptions<P>): ModelLayer => {
   const kindOf = options.kind ?? ((p: P) => treeKind(isRecord(p) ? p : {}));
   const heightOf = options.height ?? ((p: P) => treeHeight(isRecord(p) ? p : {}));
