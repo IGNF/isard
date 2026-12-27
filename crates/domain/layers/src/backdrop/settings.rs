@@ -68,7 +68,9 @@ impl CelestialBody {
     ///
     /// When `json` is neither `"earth"`, `"moon"`, `"mars"` nor a body with its radius
     pub fn from_json(json: &str) -> Result<Self, String> {
-        let given = serde_json::from_str(json).map_err(|error| format!("body: {error}"))?;
+        let given = serde_json::from_str(json).map_err(|_| {
+            format!("body: {json} is none of \"earth\", \"moon\", \"mars\" and a body with its radius in metres ({{ radius, flattening, atmosphere, color, relief }}, the radius alone required)")
+        })?;
 
         Ok(match given {
             Given::Named(Name::Earth) => Self {

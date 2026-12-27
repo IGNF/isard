@@ -388,7 +388,7 @@
       ]
     },
     "setAtmosphere": {
-      "doc": "Sky over the plane (`MapLibre`'s `setSky`, `AtmosphereOptions`); undefined for none (the background color\nshows)\n\n# Errors\n\nThrows (to JavaScript) when `options` is not an atmosphere",
+      "doc": "Sky over the plane (`MapLibre`'s `setSky`, `AtmosphereOptions`); undefined or null for none (the background\ncolor shows)\n\n# Errors\n\nThrows (to JavaScript) when `options` is not an atmosphere",
       "params": [
         {
           "name": "options",

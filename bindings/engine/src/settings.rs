@@ -2,7 +2,7 @@
 
 use crate::engine::Engine;
 #[cfg(target_arch = "wasm32")]
-use crate::js::json_of;
+use crate::js::setting_json;
 use crate::layer::Loading;
 #[cfg(target_arch = "wasm32")]
 use isard_layers::backdrop::Atmosphere;
@@ -74,18 +74,14 @@ impl Engine {
 #[wasm_bindgen]
 impl Engine {
     /// The body the map is drawn on (`CelestialBody`: a name, or its radius with the rest): its size, its halo and the
-    /// color of its globe; undefined for the Earth. A body whose sizes are not ones keeps the former body's
+    /// color of its globe; undefined or null for the Earth. A body whose sizes are not ones keeps the former body's
     ///
     /// # Errors
     ///
     /// Throws (to JavaScript) when `body` is not a body
     #[wasm_bindgen(js_name = setBody)]
     pub fn set_body(&mut self, body: &JsValue) -> Result<(), crate::host::Error> {
-        let json = if body.is_undefined() {
-            "\"earth\"".to_owned()
-        } else {
-            json_of(body)
-        };
+        let json = setting_json(body).unwrap_or_else(|| "\"earth\"".to_owned());
         let CelestialBody { body, halo, color } = CelestialBody::from_json(&json)?;
 
         if body.radius.is_finite() && body.radius > 0.0 && (0.0..1.0).contains(&body.flattening) {
@@ -97,19 +93,17 @@ impl Engine {
         Ok(())
     }
 
-    /// Sky over the plane (`MapLibre`'s `setSky`, `AtmosphereOptions`); undefined for none (the background color
-    /// shows)
+    /// Sky over the plane (`MapLibre`'s `setSky`, `AtmosphereOptions`); undefined or null for none (the background
+    /// color shows)
     ///
     /// # Errors
     ///
     /// Throws (to JavaScript) when `options` is not an atmosphere
     #[wasm_bindgen(js_name = setAtmosphere)]
     pub fn set_atmosphere(&mut self, options: &JsValue) -> Result<(), crate::host::Error> {
-        self.map_view.backdrop.atmosphere = if options.is_undefined() {
-            None
-        } else {
-            Some(Atmosphere::from_json(&json_of(options))?)
-        };
+        self.map_view.backdrop.atmosphere = setting_json(options)
+            .map(|json| Atmosphere::from_json(&json))
+            .transpose()?;
 
         Ok(())
     }

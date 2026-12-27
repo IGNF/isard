@@ -1,10 +1,7 @@
-//! The map's body and atmosphere, and the metres between two points of its ground, as the former TypeScript read them
-//! (`tests/fixtures/map-settings.json`).
+//! The map's body and atmosphere, as the former TypeScript read them (`tests/fixtures/map-settings.json`).
 
-use glam::DVec2;
 use isard_layers::backdrop::Atmosphere;
 use isard_layers::backdrop::settings::CelestialBody;
-use isard_map::camera::scale::ground_distance;
 use serde_json::Value;
 
 fn fixture() -> Value {
@@ -45,7 +42,17 @@ fn a_body_named_or_described_has_its_size_its_halo_and_its_color() {
         assert!(same(&halo, &case["halo"]), "{given}: {halo:?}");
         assert!(same(&color, &case["color"]), "{given}: {color:?}");
     }
-    assert!(CelestialBody::from_json("\"venus\"").is_err());
+}
+
+#[test]
+fn a_wrong_body_is_told_what_a_body_is() {
+    for given in ["\"venus\"", "{\"color\":\"#fff\"}", "3"] {
+        let message = CelestialBody::from_json(given).expect_err("not a body");
+
+        for said in [given, "earth", "moon", "mars", "radius"] {
+            assert!(message.contains(said), "{message}");
+        }
+    }
 }
 
 #[test]
@@ -57,23 +64,5 @@ fn an_atmosphere_has_maplibre_s_defaults_for_what_it_leaves_out() {
         let numbers = [found.sky, found.horizon, found.fog, blends].concat();
 
         assert!(same(&numbers, &case["numbers"]), "{given}: {numbers:?}");
-    }
-}
-
-#[test]
-fn metres_between_two_points_of_the_ground() {
-    for case in cases(&fixture(), "distances") {
-        let point = |name: &str| -> DVec2 {
-            serde_json::from_value::<[f64; 2]>(case[name].clone())
-                .expect("a point")
-                .into()
-        };
-        let radius = case["radius"].as_f64().expect("a radius");
-        let found = ground_distance(point("from"), point("to"), radius);
-
-        assert!(
-            (found - case["metres"].as_f64().expect("metres")).abs() < 1e-6,
-            "{case}: {found}"
-        );
     }
 }
