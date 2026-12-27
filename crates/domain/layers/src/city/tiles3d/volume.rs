@@ -6,7 +6,7 @@ use super::tileset::VolumeJson;
 use glam::{DMat4, DVec3};
 use isard_geodesy::body as geodesy;
 use isard_map::camera::METRES_PER_DEGREE;
-use isard_map::camera::volumes::OrientedBox;
+use isard_map::camera::volumes::{OrientedBox, Volume as Measured};
 use std::f64::consts::TAU;
 
 /// Longest half-axis (metres) of a box the traversal measures a tile by: the view's map at the box's center, linear,
@@ -24,6 +24,14 @@ fn oriented_box(center: DVec3, axes: [DVec3; 3]) -> Option<OrientedBox> {
 
     (geodetic.is_finite() && axes.iter().all(|a| a.is_finite() && a.length() <= BOX_REACH))
         .then_some(OrientedBox { center: geodetic, axes })
+}
+
+/// The largest scale of a tile's transform, along one of its axes: its geometric error's, and its sphere's radius's
+pub(super) fn largest_scale(transform: &DMat4) -> f64 {
+    [transform.x_axis, transform.y_axis, transform.z_axis]
+        .map(|axis| axis.truncate().length())
+        .into_iter()
+        .fold(0.0, f64::max)
 }
 
 /// A bounding volume as the tileset gives it
@@ -50,12 +58,7 @@ impl Volume {
 
     /// Bounding sphere (ECEF)
     pub(super) fn sphere(&self, transform: &DMat4) -> Result<(DVec3, f64), String> {
-        let scale = transform
-            .x_axis
-            .truncate()
-            .length()
-            .max(transform.y_axis.truncate().length())
-            .max(transform.z_axis.truncate().length());
+        let scale = largest_scale(transform);
 
         let (center, radius) = match *self {
             Self::Sphere([x, y, z, r]) => (transform.transform_point3(DVec3::new(x, y, z)), r * scale),
@@ -121,6 +124,18 @@ impl Volume {
                 )
             }
         }
+    }
+
+    /// As a view measures it, without an error of its own (a `viewerRequestVolume`)
+    pub(super) fn measured(&self, transform: &DMat4) -> Result<Measured, String> {
+        let (center, radius) = self.sphere(transform)?;
+
+        Ok(Measured {
+            center: geodesy::from_ecef(center),
+            radius,
+            error: 0.0,
+            oriented: self.oriented(transform),
+        })
     }
 
     /// The ground under it: west, south, east, north (degrees) about a box's eight corners or a region's own bounds,

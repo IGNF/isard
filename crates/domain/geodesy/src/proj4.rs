@@ -4,7 +4,7 @@
 //! Read: a Lambert conformal conic of one or two standard parallels (`lcc`), a transverse Mercator (`tmerc`) or a UTM
 //! zone (`utm`), a polar stereographic (`stere` at a pole), longitudes and latitudes (`longlat`), Web Mercator (`merc`
 //! on its sphere), and `+init=epsg:N` for a CRS built in. Only on WGS 84's datum, as the rest of isard: the ellipsoid
-//! GRS 80 or WGS 84 (`+ellps`, `+datum=WGS84`, `+a` with `+rf` or `+b`), or another one with a null `+towgs84`; in
+//! GRS 80 or WGS 84 (`+ellps`, `+datum=WGS84`, or one within a metre by `+a` with `+rf` or `+b`), without a shift; in
 //! metres, on Greenwich. Any other key, method or datum is refused by name (`Proj4Error`), never approximated.
 //! Checked against PROJ on `tests/fixtures/proj4.json`.
 
@@ -21,7 +21,7 @@ pub enum Proj4Error {
     NotProj4,
     /// A method isard does not compute (`somerc`, `laea`, an oblique `stere`…)
     Method(String),
-    /// A datum other than WGS 84's: another ellipsoid without a null `+towgs84`, a shift, grids
+    /// A datum other than WGS 84's: another ellipsoid, a shift, grids
     Datum,
     /// A unit other than the metre
     Unit(String),
@@ -36,7 +36,10 @@ impl fmt::Display for Proj4Error {
         match self {
             Self::NotProj4 => write!(f, "not a proj4 definition"),
             Self::Method(method) => write!(f, "the method {method} is not computed"),
-            Self::Datum => write!(f, "only WGS 84's datum is read (GRS 80, WGS 84, or a null +towgs84)"),
+            Self::Datum => write!(
+                f,
+                "only WGS 84's datum is read (the ellipsoid GRS 80 or WGS 84, without a shift)"
+            ),
             Self::Unit(unit) => write!(f, "only metres are read, not {unit}"),
             Self::Parameter(key) => write!(f, "+{key} is not read"),
             Self::UnknownCode(code) => write!(f, "EPSG:{code} is not built in"),
@@ -111,25 +114,13 @@ impl<'a> Definition<'a> {
             (None, Some(_)) => None,
             (None, None) => self.axes()?,
         };
-        let null_shift = match self.text("towgs84") {
-            None => false,
-            Some(shift) => {
-                let zero = shift.split(',').all(|n| decimal(n.as_bytes()) == Some(0.0));
+        let shifted = self
+            .text("towgs84")
+            .is_some_and(|shift| shift.split(',').any(|n| decimal(n.as_bytes()) != Some(0.0)));
 
-                if !zero {
-                    return Err(Proj4Error::Datum);
-                }
-                true
-            }
-        };
-        let grs80_or_wgs84 = named.filter(|e| *e == Ellipsoid::GRS80 || *e == Ellipsoid::WGS84);
-
-        match (grs80_or_wgs84, null_shift) {
-            (Some(ellipsoid), _) => Ok(ellipsoid),
-            // Another ellipsoid named on WGS 84's datum: isard knows only those two by name
-            (None, true) => named.ok_or(Proj4Error::Datum),
-            (None, false) => Err(Proj4Error::Datum),
-        }
+        named
+            .filter(|ellipsoid| ellipsoid.is_wgs84() && !shifted)
+            .ok_or(Proj4Error::Datum)
     }
 
     /// The ellipsoid of `+a` with `+rf` or `+b`; none without `+a`
@@ -281,9 +272,9 @@ fn polar(definition: &Definition, ellipsoid: Ellipsoid) -> Result<CrsParameters,
         Some(_) => {
             let lat_ts = definition.number("lat_ts", lat0)?;
 
-            // The standard parallel at the pole is a scale of 1 there
+            // At the pole, the scale there is `+k`'s (a UPS as PROJ 4 wrote it: `+lat_ts=90 +k=0.994`), 1 without one
             if is(lat_ts.abs(), 90.0) {
-                (f64::NAN, 1.0)
+                (f64::NAN, definition.scale()?)
             } else {
                 (lat_ts, f64::NAN)
             }
@@ -357,9 +348,24 @@ mod tests {
     }
 
     #[test]
-    fn another_ellipsoid_with_a_null_shift_is_read() {
-        let read = parameters("+proj=tmerc +lon_0=3 +a=6378388 +rf=297 +towgs84=0,0,0").unwrap();
+    fn an_ellipsoid_by_its_axes_is_read_when_it_is_wgs_84s_within_a_metre() {
+        for axes in [
+            "+a=6378137 +b=6356752.314245",
+            "+a=6378137 +rf=298.2572221",
+            "+a=6378137 +rf=298.257",
+            "+a=6378136.5 +rf=298.2564151",
+        ] {
+            let read = parameters(&format!("+proj=tmerc +lon_0=3 {axes} +towgs84=0,0,0")).unwrap();
 
-        assert!(matches!(read, CrsParameters::Transverse { .. }));
+            assert!(matches!(read, CrsParameters::Transverse { .. }), "{axes}");
+        }
+        // International 1924 and a sphere: their latitudes are not WGS 84's, whatever the shift
+        for axes in ["+a=6378388 +rf=297", "+a=6378137 +b=6378137"] {
+            assert_eq!(
+                parameters(&format!("+proj=longlat {axes} +towgs84=0,0,0")),
+                Err(Proj4Error::Datum),
+                "{axes}"
+            );
+        }
     }
 }

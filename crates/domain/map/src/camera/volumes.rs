@@ -142,6 +142,19 @@ impl View {
         })
     }
 
+    /// Whether the eye is inside `volume`: in its box where it has one, else in its sphere (a box whose
+    /// half-axis is past 10 km has none)
+    #[must_use]
+    pub fn eye_is_in(&self, volume: &Volume) -> bool {
+        let radius = volume.radius * self.pixels_per_metre(volume.center.y);
+
+        self.geodetic(volume.center).distance(self.eye) <= radius
+            && volume
+                .oriented
+                .as_ref()
+                .is_none_or(|b| ViewBox::of(self, b).distance(self.eye) <= 1e-6)
+    }
+
     /// The angle (radians) between the line of sight (the eye to the view's center) and the eye to `center`, a point of
     /// the view's local frame (`Seen::center`): 0 in the middle of the screen
     #[must_use]
@@ -328,6 +341,31 @@ mod tests {
 
         assert!(by_box.distance > 4.0 * by_sphere.distance, "{by_box:?} {by_sphere:?}");
         assert!(by_box.error * 4.0 < by_sphere.error);
+    }
+
+    #[test]
+    fn the_eye_is_in_a_volume_it_stands_in() {
+        // Looking straight down: the eye over the center, at its height
+        let seen = view(15.0, 0.0);
+        let height = (seen.eye.z / seen.pixels_per_metre(50.63)).round();
+        let at = |height: f64, radius: f64| Volume {
+            center: DVec3::new(3.06, 50.63, height),
+            ..sphere(3.06, 50.63, radius)
+        };
+        // A box 400 m wide and 40 m high
+        let boxed = |height: f64| Volume {
+            oriented: Some(OrientedBox {
+                center: DVec3::new(3.06, 50.63, height),
+                axes: [DVec3::X * 200.0, DVec3::Y * 200.0, DVec3::Z * 20.0],
+            }),
+            ..at(height, 300.0)
+        };
+
+        assert!(seen.eye_is_in(&at(height - 90.0, 100.0)));
+        assert!(!seen.eye_is_in(&at(height - 110.0, 100.0)));
+        assert!(seen.eye_is_in(&boxed(height - 15.0)));
+        // In the sphere, out of the box
+        assert!(!seen.eye_is_in(&boxed(height - 50.0)));
     }
 
     #[test]

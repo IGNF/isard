@@ -151,6 +151,11 @@ pub trait Source {
 pub trait View {
     /// How node `node` of `tree` appears in the view; None when it is out of view
     fn measure<C>(&self, tree: &SpatialTree<C>, node: u32) -> Option<Measure>;
+
+    /// Whether node `node`, not to be asked yet though it may be in view, keeps the content it would replace drawn
+    fn waits<C>(&self, _tree: &SpatialTree<C>, _node: u32) -> bool {
+        false
+    }
 }
 
 /// The six planes of the frustum as bits (`Frustum::cover`): left, right, bottom, top, near, far
@@ -1236,7 +1241,13 @@ impl<C> Streaming<C> {
                 continue;
             }
 
-            let refine = (coarse || through) && within && !self.tree.children(node).is_empty();
+            // A content its children replace stays whole while one of them is not to be asked yet (as Cesium does)
+            let kept = coarse
+                && !adds
+                && !through
+                && self.tree.has(node, HAS_CONTENT)
+                && self.tree.children(node).any(|child| view.waits(&self.tree, child));
+            let refine = (coarse || through) && within && !kept && !self.tree.children(node).is_empty();
 
             if refine && found.selected.len() + next.len() < MAX_SELECTED {
                 if adds {

@@ -133,6 +133,13 @@ pub const fn is_geographic_epsg(code: u32) -> bool {
     matches!(code, 4326 | 4258 | 4171)
 }
 
+/// Whether EPSG gives the latitude or the northing before the longitude or the easting: its geographic CRSs, and the
+/// two UPS zones of WGS 84 (the other CRSs built in are easting first)
+#[must_use]
+pub const fn is_north_first_epsg(code: u32) -> bool {
+    is_geographic_epsg(code) || matches!(code, 32_661 | 32_761)
+}
+
 impl Crs {
     /// The CRS of an EPSG code; None if not built in
     #[must_use]

@@ -549,7 +549,7 @@ pub fn place(placing: &Placing) -> Option<Place> {
 pub struct Part {
     /// Its element's index in `Model::elements`
     pub feature: u32,
-    /// Linear RGBA
+    /// RGBA from 0 to 1, as the file gives it and the screen shows it
     pub color: [f32; 4],
     /// x, y, z per vertex
     pub positions: Vec<f32>,
@@ -561,7 +561,7 @@ pub struct Part {
 /// moved to their vertices
 #[derive(Clone, Debug, PartialEq)]
 pub struct ColorGroup {
-    /// Linear RGBA
+    /// RGBA from 0 to 1, as the file gives it and the screen shows it
     pub color: [f32; 4],
     /// x, y, z per vertex
     pub positions: Vec<f32>,

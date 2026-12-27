@@ -8,7 +8,7 @@ use glam::DVec3;
 use isard_graphic_engine::formats::gltf::{Mesh, Primitive, relative, y_up_to_z_up};
 use isard_graphic_engine::scene::solids::Solid;
 
-/// A color: linear RGBA
+/// A color as the screen shows it: sRGB-encoded RGBA, from 0 to 1
 pub type Color = [f32; 4];
 
 /// Metres from a street lamp's foot to its head: the part lit at night (`ModelLayer.setGlow`)

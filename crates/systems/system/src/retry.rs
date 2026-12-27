@@ -31,9 +31,12 @@ impl<F: Fetch, C: Clock> Fetch for Retried<'_, F, C> {
     }
 }
 
-/// Whether the same request may succeed a moment later: no answer, too many requests, the server's own failure
-const fn may_pass(error: &FetchError) -> bool {
-    matches!(error, FetchError::Network(_) | FetchError::Status(429 | 500..))
+/// Whether the same request may succeed a moment later: no answer, a request the server gave up waiting for, too many
+/// requests, the server's own failure. Never another refusal: the same request, with the same credentials, gets the
+/// same answer (RFC 9110, 15.5: a 403 is not to be repeated with them, a 400 without a change)
+#[must_use]
+pub const fn may_pass(error: &FetchError) -> bool {
+    matches!(error, FetchError::Network(_) | FetchError::Status(408 | 429 | 500..))
 }
 
 #[cfg(all(test, feature = "native"))]
@@ -107,8 +110,24 @@ mod tests {
     }
 
     #[test]
+    fn a_request_the_server_gave_up_waiting_for_or_has_too_many_of_is_asked_again() {
+        for status in [408, 429] {
+            assert_eq!(
+                retried(vec![Err(FetchError::Status(status)), Ok(Some(vec![1]))]),
+                (Ok(Some(vec![1])), 0, vec![PAUSE]),
+                "{status}"
+            );
+        }
+    }
+
+    #[test]
     fn a_file_the_server_does_not_have_or_refuses_is_asked_once() {
-        for answer in [Ok(None), Err(FetchError::Status(403)), Err(FetchError::TimedOut)] {
+        for answer in [
+            Ok(None),
+            Err(FetchError::Status(401)),
+            Err(FetchError::Status(403)),
+            Err(FetchError::TimedOut),
+        ] {
             assert_eq!(retried(vec![answer.clone(), Ok(None)]), (answer, 1, Vec::new()));
         }
     }

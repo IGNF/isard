@@ -34,6 +34,7 @@ use serde_json::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::LazyLock;
 
 /// One textured triangle mesh. A mesh used by several nodes of the scene (instances) gives a primitive per node: its
 /// positions are its own (moved by the node), its texture coordinates, triangles and image shared
@@ -46,7 +47,8 @@ pub struct Primitive {
     pub indices: Rc<[u32]>,
     /// Its image in `Mesh::images`
     pub image: Option<usize>,
-    /// Base color factor of its material (linear RGBA, white by default), which multiplies the image
+    /// Base color of its material as the screen shows it (sRGB-encoded RGBA, white by default), which multiplies the
+    /// image
     pub color: [f32; 4],
     /// The feature of each vertex (`EXT_mesh_features` feature IDs, a b3dm's `_BATCHID`), None without
     pub features: Option<Rc<[f32]>>,
@@ -254,13 +256,18 @@ pub fn relative(positions: &[DVec3], anchor: DVec3) -> Vec<f32> {
         .collect()
 }
 
+/// What a full channel is worth in `colors`: 1, or 255 where one is past 1 (bytes kept as floats)
+fn full_channel(colors: &[f32]) -> f32 {
+    if colors.iter().any(|&c| c > 1.0) { 255.0 } else { 1.0 }
+}
+
 /// Colors given as floats, three or four a point (0-1, or 0-255 when one passes 1), as bytes; white when they are not
 /// three or four a point
 #[must_use]
 pub fn float_colors(colors: &[f32], count: usize) -> Vec<[u8; 4]> {
     let components = colors.len().checked_div(count).unwrap_or(3);
-    let scale = if colors.iter().any(|&c| c > 1.0) { 1.0 } else { 255.0 };
-    let byte = |c: f32| (c * scale).round().clamp(0.0, 255.0) as u8;
+    let full = full_channel(colors);
+    let byte = |c: f32| (c / full * 255.0).round().clamp(0.0, 255.0) as u8;
 
     if !(3..=4).contains(&components) {
         return vec![[255; 4]; count];
@@ -328,6 +335,54 @@ fn uv_set(json: &Value, primitive: &Value) -> u64 {
         .as_u64()
         .or(base["texCoord"].as_u64())
         .unwrap_or(0)
+}
+
+/// A linear channel from 0 to 1 encoded in sRGB, as the images and the canvas hold it (IEC 61966-2-1)
+fn srgb_encoded(linear: f64) -> f64 {
+    if linear <= 0.003_130_8 {
+        12.92 * linear
+    } else {
+        1.055 * linear.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+/// How finely a linear channel is read in `SRGB_BYTES`: within one level of the exact byte, the darkest included
+const LINEAR_STEPS: f32 = 4095.0;
+
+/// The sRGB byte of each linear channel, `LINEAR_STEPS` apart: the points' colors, without a power for each
+static SRGB_BYTES: LazyLock<Vec<u8>> = LazyLock::new(|| {
+    (0..=LINEAR_STEPS as u32)
+        .map(|i| (srgb_encoded(f64::from(i) / f64::from(LINEAR_STEPS)) * 255.0).round() as u8)
+        .collect()
+});
+
+/// The colors of `count` points as the screen shows them: `COLOR_0` (`colors`, three or four a point, linear; none:
+/// white) times the material's base color factor (linear)
+fn point_colors(colors: &[f32], count: usize, factor: [f64; 4]) -> Vec<[u8; 4]> {
+    let full = full_channel(colors);
+    let [r, g, b, a] = factor.map(|f| f as f32 / full);
+    let table = &*SRGB_BYTES;
+    // A float cast to an integer stays within its bounds: a negative channel is 0
+    let encoded = |c: f32| table[((c * LINEAR_STEPS).round() as usize).min(LINEAR_STEPS as usize)];
+    let alpha = |a: f32| (a * 255.0).round() as u8;
+
+    if colors.is_empty() {
+        return vec![[encoded(r), encoded(g), encoded(b), alpha(a)]; count];
+    }
+
+    let opaque = alpha(factor[3] as f32);
+
+    colors
+        .chunks_exact(colors.len() / count)
+        .map(|c| {
+            [
+                encoded(c[0] * r),
+                encoded(c[1] * g),
+                encoded(c[2] * b),
+                c.get(3).map_or(opaque, |&c| alpha(c * a)),
+            ]
+        })
+        .collect()
 }
 
 /// The base color factor of a primitive's material (linear RGBA, clamped to 0-1): white without one, or with one
@@ -1057,7 +1112,10 @@ impl<'a> Gltf<'a> {
             .collect();
         let base_color = &material(self.json, primitive)["pbrMetallicRoughness"]["baseColorTexture"];
         let texture = index(&base_color["index"]);
-        let color = base_color_factor(self.json, primitive).map(|c| c as f32);
+        // Encoded once here rather than for each pixel: exact without an image; an image's texels, sRGB already, are
+        // multiplied by it as they are, which is the linear product but for sRGB's short linear part near black
+        let [r, g, b, a] = base_color_factor(self.json, primitive);
+        let color = [srgb_encoded(r), srgb_encoded(g), srgb_encoded(b), a].map(|c| c as f32);
         let transform = &base_color["extensions"]["KHR_texture_transform"];
         let uvs = if transform.is_object() {
             texture_transform(transform, &uvs)
@@ -1121,8 +1179,8 @@ impl<'a> Gltf<'a> {
             .collect()
     }
 
-    /// A point primitive (mode 0): its positions, colors (`COLOR_0` times the material's base color, else that color)
-    /// and normals, from the accessors or the Draco decoder
+    /// A point primitive (mode 0): its positions, colors (`COLOR_0` times the material's base color, else that color,
+    /// as the screen shows them) and normals, from the accessors or the Draco decoder
     fn points(
         &self,
         key: (usize, usize),
@@ -1165,16 +1223,7 @@ impl<'a> Gltf<'a> {
             return Err("inconsistent glTF points".into());
         }
 
-        let factor = base_color_factor(self.json, primitive);
-        let base = if colors.is_empty() {
-            vec![[255; 4]; count]
-        } else {
-            float_colors(&colors, count)
-        };
-        let colors = base
-            .into_iter()
-            .map(|c| std::array::from_fn(|i| (f64::from(c[i]) * factor[i]).round() as u8))
-            .collect();
+        let colors = point_colors(&colors, count, base_color_factor(self.json, primitive));
         let world_positions = positions
             .as_chunks::<3>()
             .0
@@ -1434,7 +1483,7 @@ mod tests {
     }
 
     #[test]
-    fn the_base_color_factor_of_the_material_is_kept() {
+    fn the_base_color_of_the_material_is_encoded_as_the_screen_shows_it() {
         let bin = f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
         let mut json = json!({
             "asset": {"version": "2.0"},
@@ -1446,7 +1495,15 @@ mod tests {
             "nodes": [{"mesh": 0}]
         });
 
-        assert_eq!(triangle(&json, &bin).unwrap().primitives[0].color, [0.8, 0.1, 0.2, 0.5]);
+        // The factor is linear (glTF 2.0, 3.9.2), its alpha a coverage: linear 0.8, 0.1 and 0.2 are sRGB 231, 89 and
+        // 124
+        let bytes = |json: &Value| {
+            triangle(json, &bin).unwrap().primitives[0]
+                .color
+                .map(|c| (c * 255.0).round() as u8)
+        };
+
+        assert_eq!(bytes(&json), [231, 89, 124, 128]);
         // Without material, or a factor of the wrong size: white; out of range: clamped
         json["meshes"][0]["primitives"][0]["material"] = Value::Null;
         assert_eq!(triangle(&json, &bin).unwrap().primitives[0].color, [1.0; 4]);
@@ -1454,7 +1511,7 @@ mod tests {
         json["materials"][0]["pbrMetallicRoughness"]["baseColorFactor"] = json!([0.5, 0.5]);
         assert_eq!(triangle(&json, &bin).unwrap().primitives[0].color, [1.0; 4]);
         json["materials"][0]["pbrMetallicRoughness"]["baseColorFactor"] = json!([2.0, -1.0, 0.5, 1.0]);
-        assert_eq!(triangle(&json, &bin).unwrap().primitives[0].color, [1.0, 0.0, 0.5, 1.0]);
+        assert_eq!(bytes(&json), [255, 0, 188, 255]);
     }
 
     /// The one-triangle tile of the tests below, with `nodes` and `scenes` given
@@ -1580,7 +1637,7 @@ mod tests {
     }
 
     #[test]
-    fn point_colors_take_the_base_color() {
+    fn points_without_colors_take_the_base_color() {
         let bin = f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
         let mut json = json!({
             "asset": {"version": "2.0"},
@@ -1593,7 +1650,7 @@ mod tests {
         });
         let mesh = triangle(&json, &bin).unwrap();
 
-        assert_eq!(mesh.points[0].colors, [[255, 128, 0, 255]; 2]);
+        assert_eq!(mesh.points[0].colors, [[255, 188, 0, 255]; 2]);
         assert_eq!(mesh.points[0].normals.len(), 0);
         // Colors of the wrong count: an error
         json["accessors"]
@@ -1608,6 +1665,25 @@ mod tests {
         let mesh = triangle(&json, &bin).unwrap();
 
         assert!(mesh.points.is_empty() && mesh.primitives.is_empty());
+    }
+
+    #[test]
+    fn point_colors_are_linear_and_multiplied_by_the_base_color() {
+        // Linear 0.5 is sRGB 188, a quarter 137; the alpha is not encoded
+        assert_eq!(
+            point_colors(&[1.0, 0.5, 0.0, 0.5, 0.5, 1.0], 2, [1.0, 0.5, 1.0, 1.0]),
+            [[255, 137, 0, 255], [188, 137, 255, 255]]
+        );
+        assert_eq!(point_colors(&[1.0, 1.0, 1.0, 0.5], 1, [1.0; 4]), [[255, 255, 255, 128]]);
+
+        // Every byte within one level of its exact encoding, the dark ones included
+        for byte in 0..=255u8 {
+            let linear = f32::from(byte) / 255.0;
+            let exact = srgb_encoded(f64::from(linear)) * 255.0;
+            let [r, ..] = point_colors(&[linear; 3], 1, [1.0; 4])[0];
+
+            assert!((f64::from(r) - exact).abs() < 1.0, "{byte}: {r}, exact {exact}");
+        }
     }
 
     #[test]

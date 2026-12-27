@@ -101,6 +101,9 @@ export const rgb = (color: string): [r: number, g: number, b: number] => {
   return [r, g, b];
 };
 
+/** The color behind a map given none: black off the Earth */
+export const defaultBackground = (earth: boolean): string => (earth ? '#f2f2f0' : '#000000');
+
 /** The settings of a map from its options; `earth`: the map is of the Earth */
 export const mapSettings = (options: GeoMapOptions, earth: boolean, cogTile: ReadsCogTile): Settings => {
   return {
@@ -116,7 +119,7 @@ export const mapSettings = (options: GeoMapOptions, earth: boolean, cogTile: Rea
     terrain: terrainSettings(options.terrain),
     loading: options.loading ?? 'immediate',
     memory: memoryBudget(options.memory),
-    background: rgb(options.background ?? (earth ? '#f2f2f0' : '#000000')),
+    background: rgb(options.background ?? defaultBackground(earth)),
     globeColor: earth ? seaOf('osm-positron') : undefined,
   };
 };

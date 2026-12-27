@@ -13,6 +13,7 @@ const evaluate = <T, P>(value: Styled<T, P>, properties: P, i: number): T | null
 const passes = <P>(filter: Filter<P>, properties: P, i: number): boolean =>
   styleValues({}, [properties], filter, i).keeps(0);
 const { Layer } = await import('../../src/layers/layers.ts');
+const { setAllowedOrigins, setRequestHeaders } = await import('../../src/util/requests.ts');
 
 /** The harness's answers (the engine's files), kept under the routes of a test */
 const passthrough = fetchMock.getMockImplementation();
@@ -106,8 +107,28 @@ describe('map.load', () => {
     routes.set('https://data.test/gone.geojson', () => new Response('', { status: 404 }));
     routes.set('https://data.test/not.geojson', () => Response.json({ hello: 'world' }));
 
-    expect(map.load({ type: 'circles', data: 'https://data.test/gone.geojson' })).rejects.toThrow('answered 404');
+    expect(map.load({ type: 'circles', data: 'https://data.test/gone.geojson' })).rejects.toThrow(
+      'gone.geojson: HTTP 404',
+    );
     expect(map.load({ type: 'fills', data: 'https://data.test/not.geojson' })).rejects.toThrow('no GeoJSON features');
+  });
+
+  test("a data's URL asked for with the page's headers, refused out of the allowed origins", async () => {
+    const { map } = await create();
+    const url = 'https://data.test/private.geojson';
+
+    routes.set(url, () => Response.json(collection(1)));
+    setRequestHeaders('https://data.test/', { Authorization: 'Bearer token' });
+    await map.load({ type: 'lines', data: url });
+
+    const [, init] = fetchMock.mock.calls.find(([asked]) => asked === url) ?? [];
+
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer token');
+
+    setRequestHeaders('https://data.test/');
+    setAllowedOrigins(['https://elsewhere.test'], { onRefused: () => undefined });
+    await expect(map.load({ type: 'lines', data: url })).rejects.toThrow('allowed origins');
+    setAllowedOrigins();
   });
 
   test('an archive read by its add method, waited for', async () => {

@@ -13,7 +13,7 @@
 //! (`PointNode`), the frame as numbers (`PointsFrame`), the palette and the ramp as texels.
 
 use super::draw::{Bindings, Draw, DrawList, Material, Mesh, PICK_ID_MAX, Pass, Passes, Span};
-use super::edl::{self, EyeDomeLighting, Shading};
+use super::edl::{self, DepthRange, EyeDomeLighting, Shading};
 use super::feature_tables::RAMP_TEXELS;
 use super::graph::Target;
 use super::picking::Nodes;
@@ -89,8 +89,8 @@ pub struct PointsFrame {
     pub pixel_ratio: f64,
     /// The canvas (device pixels): the size of the EDL's targets
     pub canvas: (u32, u32),
-    /// The view's near and far planes (metres)
-    pub near_far: (f64, f64),
+    /// How the view's depth spreads over the distances it shows
+    pub depth: DepthRange,
 }
 
 /// A node's uniforms (`points.wgsl`'s `Node`)
@@ -186,7 +186,7 @@ impl PointDraws {
 
         let lit = self
             .edl
-            .prepare(gpu, frame.canvas, frame.near_far, shading.filter(|_| !nodes.is_empty()));
+            .prepare(gpu, frame.canvas, frame.depth, shading.filter(|_| !nodes.is_empty()));
         let material = Material::Points { lit };
 
         self.list.clear(if nodes.is_empty() {
@@ -418,7 +418,11 @@ mod tests {
         size: (64.0, 32.0),
         pixel_ratio: 1.0,
         canvas: (64, 32),
-        near_far: (1.0, 100.0),
+        depth: DepthRange {
+            near: 1.0,
+            far: 100.0,
+            orthographic: false,
+        },
     };
 
     const LOOK: PointLook = PointLook {

@@ -87,28 +87,32 @@ impl Body {
         )
     }
 
-    /// Body-centered coordinates to longitude, latitude (degrees) and ellipsoidal height (m): Bowring's method,
-    /// refined three times (sub-millimetre near the surface)
+    /// Body-centered coordinates to longitude, latitude (degrees) and ellipsoidal height (m): the latitude by
+    /// three fixed-point passes (sub-millimetre near the surface), ±90° on the polar axis, 0 at the center. Within
+    /// about 43 km of the center, inside the ellipsoid's evolute, a place has several normals: the latitude is then not
+    /// to be relied on
     #[must_use]
     pub fn from_ecef(&self, p: DVec3) -> DVec3 {
         let (a, e2) = (self.radius, self.e2());
+
+        // Every latitude is the center's
+        if p == DVec3::ZERO {
+            return DVec3::new(0.0, 0.0, -a);
+        }
+
         let lon = p.y.atan2(p.x);
         let r = p.x.hypot(p.y);
         let mut lat = p.z.atan2(r * (1.0 - e2));
 
+        // Without a division by r nor by cos φ: both are 0 on the polar axis
         for _ in 0..3 {
             let n = a / (1.0 - e2 * lat.sin().powi(2)).sqrt();
-            let h = r / lat.cos() - n;
 
-            lat = p.z.atan2(r * (1.0 - e2 * n / (n + h)));
+            lat = p.z.atan2(r - e2 * n * lat.cos());
         }
 
-        let n = a / (1.0 - e2 * lat.sin().powi(2)).sqrt();
-        let h = if lat.cos().abs() > 1e-9 {
-            r / lat.cos() - n
-        } else {
-            p.z.abs() - n * (1.0 - e2)
-        };
+        let (sin, cos) = lat.sin_cos();
+        let h = r * cos + p.z * sin - a * (1.0 - e2 * sin * sin).sqrt();
 
         DVec3::new(lon.to_degrees(), lat.to_degrees(), h)
     }
@@ -184,6 +188,21 @@ mod tests {
             for (a, b) in at.iter().zip(enu(lon, lat)) {
                 assert!(a.angle_between(b) < 1e-6, "{lon} {lat} {h}: {a} {b}");
             }
+        }
+    }
+
+    #[test]
+    fn a_place_on_the_polar_axis_or_at_the_center_has_a_latitude_and_a_height() {
+        let polar_radius = Body::EARTH.radius * (1.0 - Body::EARTH.flattening);
+
+        for (z, lat, h) in [
+            (polar_radius, 90.0, 0.0),
+            (-polar_radius - 1000.0, -90.0, 1000.0),
+            (0.0, 0.0, -Body::EARTH.radius),
+        ] {
+            let place = from_ecef(DVec3::new(0.0, 0.0, z));
+
+            assert!((place - DVec3::new(0.0, lat, h)).length() < 1e-6, "{z}: {place}");
         }
     }
 

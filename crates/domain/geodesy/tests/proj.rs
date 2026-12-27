@@ -59,7 +59,7 @@ fn the_geoid_gives_the_heights_proj_does() {
         .iter()
         .filter_map(|point| {
             let name = point["grid"].as_str().unwrap();
-            let grid = geoid::grids().iter().find(|g| g.name == name)?;
+            let grid = geoid::grids().iter().find(|g| g.name == name).expect(name);
             let (lon, lat, expected) = (
                 point["lon"].as_f64().unwrap(),
                 point["lat"].as_f64().unwrap(),

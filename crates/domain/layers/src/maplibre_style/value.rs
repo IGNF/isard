@@ -2,8 +2,10 @@
 //! MapLibre's expressions read them.
 
 use super::color::{Color, parse_css_color};
+use super::expression::Constant;
 use crate::mvt;
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 
 /// A value of an expression: borrowed from the style or the feature where it can be
 #[derive(Clone, Debug, PartialEq)]
@@ -23,6 +25,8 @@ pub enum Value<'a> {
     Color(Color),
     /// A list
     Array(Vec<Value<'a>>),
+    /// An object the style writes (`["literal", { … }]`)
+    Object(&'a BTreeMap<String, Constant>),
 }
 
 /// The value of a vector tile's property
@@ -58,7 +62,7 @@ impl<'a> Value<'a> {
             Self::Bool(b) => f64::from(u8::from(*b)),
             Self::Number(n) => *n,
             Self::String(s) => text_number(s),
-            Self::Color(_) => f64::NAN,
+            Self::Color(_) | Self::Object(_) => f64::NAN,
             Self::Array(a) => match a.as_slice() {
                 [] => 0.0,
                 [one] => one.number(),
@@ -75,7 +79,7 @@ impl<'a> Value<'a> {
             Self::Bool(b) => *b,
             Self::Number(n) => *n != 0.0 && !n.is_nan(),
             Self::String(s) => !s.is_empty(),
-            Self::Color(_) | Self::Array(_) => true,
+            Self::Color(_) | Self::Array(_) | Self::Object(_) => true,
         }
     }
 
@@ -89,6 +93,7 @@ impl<'a> Value<'a> {
             Self::String(s) => s.clone(),
             Self::Color(c) => Cow::Owned(c.css()),
             Self::Array(a) => Cow::Owned(a.iter().map(Value::text).collect::<Vec<_>>().join(",")),
+            Self::Object(_) => Cow::Borrowed("[object Object]"),
         }
     }
 

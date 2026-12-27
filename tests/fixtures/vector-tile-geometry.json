@@ -1,5 +1,5 @@
 {
-  "$comment": "Recorded once on the former TypeScript cut and tessellation (main at 228724bc); the recorder's text is in the description of the pull request that ported the cut to Rust. A characterization, never edited by hand",
+  "$comment": "Recorded once on the former TypeScript cut and tessellation (main at 228724bc); the recorder's text is in the description of the pull request that ported the cut to Rust. The `styles` of the level 18 tiles recorded again from the Rust cut when their last zoom became 20 instead of 24, their values the same. A characterization, never edited by hand",
   "sourceMaxZoom": 14,
   "deepest": 18,
   "cases": [
@@ -713,9 +713,9 @@
           "sum": 11505
         },
         "styles": {
-          "hash": "0778753e",
+          "hash": "73c20c1e",
           "length": 4360,
-          "sum": 6966.796691656113
+          "sum": 6962.796691656113
         }
       },
       "mesh": {
@@ -866,9 +866,9 @@
           "sum": 3689
         },
         "styles": {
-          "hash": "298ff0dc",
+          "hash": "166f10fc",
           "length": 1500,
-          "sum": 2208.6305751800537
+          "sum": 2204.6305751800537
         }
       },
       "mesh": {
@@ -1019,9 +1019,9 @@
           "sum": 5124
         },
         "styles": {
-          "hash": "9547865d",
+          "hash": "2bfb01fd",
           "length": 1962,
-          "sum": 2629.6042585372925
+          "sum": 2625.6042585372925
         }
       },
       "mesh": {
@@ -1478,9 +1478,9 @@
           "sum": 8344
         },
         "styles": {
-          "hash": "4e555ffc",
+          "hash": "0f6c901c",
           "length": 1566,
-          "sum": 2908.9234942793846
+          "sum": 2904.9234942793846
         }
       },
       "mesh": {

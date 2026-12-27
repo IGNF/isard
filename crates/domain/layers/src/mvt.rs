@@ -336,6 +336,78 @@ impl<'a> TileFeature<'a> {
     }
 }
 
+/// What a ring of a polygon feature is
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RingKind {
+    /// It starts a polygon
+    Outline,
+    /// A hole of the polygon started before it
+    Hole,
+}
+
+/// The way the outlines of a polygon feature turn, from its rings in their order. The specification's turn clockwise on
+/// screen, its holes the other way; a version 1 tile's may do the opposite, so an outline is a ring turning as the
+/// feature's first one, as MapLibre reads them (`classifyRings`)
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RingTurns {
+    /// Whether the outlines turn the other way than the specification's, once a ring with an area is read
+    reversed: Option<bool>,
+}
+
+impl RingTurns {
+    /// What the next ring is, from its signed `area` (positive turning clockwise on screen, y down); none for a ring
+    /// without an area
+    pub fn kind(&mut self, area: f64) -> Option<RingKind> {
+        if area == 0.0 {
+            return None;
+        }
+
+        let turned = area < 0.0;
+
+        Some(if *self.reversed.get_or_insert(turned) == turned {
+            RingKind::Outline
+        } else {
+            RingKind::Hole
+        })
+    }
+
+    /// Whether the feature's rings turn the other way than the specification's
+    #[must_use]
+    pub fn reversed(self) -> bool {
+        self.reversed == Some(true)
+    }
+}
+
+/// Twice a ring's signed area in tile units: positive when it turns clockwise on screen (y down)
+fn twice_area(ring: &[[i32; 2]]) -> i64 {
+    let n = ring.len();
+
+    (0..n)
+        .map(|i| {
+            let ([x0, y0], [x1, y1]) = (ring[i], ring[(i + 1) % n]);
+
+            i64::from(x0) * i64::from(y1) - i64::from(x1) * i64::from(y0)
+        })
+        .sum()
+}
+
+/// The polygons of a feature's `rings`: each its outline, then its holes; the rings without an area left out
+#[must_use]
+pub fn polygons<'a>(rings: impl Iterator<Item = &'a [[i32; 2]]>) -> Vec<Vec<&'a [[i32; 2]]>> {
+    let mut polygons: Vec<Vec<&[[i32; 2]]>> = Vec::new();
+    let mut turns = RingTurns::default();
+
+    for ring in rings {
+        match (turns.kind(twice_area(ring) as f64), polygons.last_mut()) {
+            (Some(RingKind::Hole), Some(polygon)) => polygon.push(ring),
+            (Some(_), _) => polygons.push(vec![ring]),
+            (None, _) => {}
+        }
+    }
+
+    polygons
+}
+
 /// The layers of a tile whose names `wanted` takes, in the tile's order
 ///
 /// # Errors
@@ -639,6 +711,27 @@ fn read_geometry(bytes: &[u8], layer: &mut TileLayer) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_polygon_s_outline_turns_as_its_feature_s_first_ring() {
+        let outline = [[0, 0], [90, 0], [90, 90], [0, 90]];
+        let hole = [[10, 10], [10, 30], [30, 30], [30, 10]];
+        let flat = [[0, 5], [10, 5], [20, 5]];
+        let other = [[100, 0], [120, 0], [120, 20], [100, 20]];
+        let turned = |mut ring: [[i32; 2]; 4]| {
+            ring.reverse();
+
+            ring
+        };
+        let holes = |rings: &[&[[i32; 2]]]| polygons(rings.iter().copied()).iter().map(Vec::len).collect::<Vec<_>>();
+
+        assert_eq!(holes(&[&flat, &outline, &hole, &flat, &other]), [2, 1]);
+        assert_eq!(
+            holes(&[&flat, &turned(outline), &turned(hole), &flat, &turned(other)]),
+            [2, 1]
+        );
+        assert_eq!(holes(&[&flat]).len(), 0);
+    }
 
     /// A varint's bytes
     fn varint(mut v: u64) -> Vec<u8> {

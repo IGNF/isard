@@ -23,6 +23,36 @@ pub struct Shading {
     pub radius_px: f64,
 }
 
+/// How a view's depth, 0 to 1, spreads over the distances it shows
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DepthRange {
+    /// Its near plane (units of the view's local frame)
+    pub near: f64,
+    /// Its far plane
+    pub far: f64,
+    /// Seen through parallel rays: the depth goes evenly from one to the other, else as a perspective's
+    pub orthographic: bool,
+}
+
+impl DepthRange {
+    /// The terms x, y, z and w of the distance of a depth d, (x + y d) / (z + w d): one formula for both projections,
+    /// so that the shader has no case to tell apart
+    fn distance_of_depth(self) -> [f32; 4] {
+        let Self {
+            near,
+            far,
+            orthographic,
+        } = self;
+
+        if orthographic {
+            [near, far - near, 1.0, 0.0]
+        } else {
+            [near * far, 0.0, far, near - far]
+        }
+        .map(|term| term as f32)
+    }
+}
+
 /// The targets the lit draws go into, at the canvas's size: their colors and their depth packed, a depth
 struct LitTargets {
     colors: [Image; 2],
@@ -30,8 +60,8 @@ struct LitTargets {
     size: (u32, u32),
 }
 
-/// A layer's Eye-Dome Lighting: its uniforms (the view's near and far, the strength, the radius), its targets while
-/// the layer asks for it
+/// A layer's Eye-Dome Lighting: its uniforms (how the view's depth gives a distance, the strength, the radius), its
+/// targets while the layer asks for it
 pub struct EyeDomeLighting {
     uniforms: Buffer,
     targets: Option<LitTargets>,
@@ -42,37 +72,27 @@ impl EyeDomeLighting {
     #[must_use]
     pub fn new(gpu: &dyn Gpu) -> Self {
         Self {
-            uniforms: gpu.uniforms(16),
+            uniforms: gpu.uniforms(32),
             targets: None,
         }
     }
 
-    /// Sets the frame's lighting: with `shading`, its uniforms written for a view from `near` to `far` (metres) and its
+    /// Sets the frame's lighting: with `shading`, its uniforms written for a view of depth range `depth` and its
     /// targets made at the `canvas`'s size (kept while it keeps that size); without, its targets let go. Whether the
     /// targets are there: the layer then draws lit into them (a canvas past the GPU's largest texture: drawn unlit)
-    pub fn prepare(
-        &mut self,
-        gpu: &dyn Gpu,
-        canvas: (u32, u32),
-        (near, far): (f64, f64),
-        shading: Option<Shading>,
-    ) -> bool {
+    pub fn prepare(&mut self, gpu: &dyn Gpu, canvas: (u32, u32), depth: DepthRange, shading: Option<Shading>) -> bool {
         let Some(shading) = shading else {
             self.targets = None;
 
             return false;
         };
 
-        gpu.write(
-            &self.uniforms,
-            0,
-            bytemuck::cast_slice(&[
-                near as f32,
-                far as f32,
-                shading.strength as f32,
-                shading.radius_px as f32,
-            ]),
-        );
+        let uniforms = [
+            depth.distance_of_depth(),
+            [shading.strength as f32, shading.radius_px as f32, 0.0, 0.0],
+        ];
+
+        gpu.write(&self.uniforms, 0, bytemuck::cast_slice(&uniforms));
         if self.targets.as_ref().is_none_or(|targets| targets.size != canvas) {
             self.targets = make_targets(gpu, canvas).ok();
         }
@@ -130,19 +150,52 @@ fn make_targets(gpu: &dyn Gpu, size: (u32, u32)) -> Result<LitTargets, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use glam::{DMat4, DVec3, dcamera::rh::proj::opengl};
     use isard_rhi::memory::Numbers;
 
+    const DEPTH: DepthRange = DepthRange {
+        near: 1.0,
+        far: 100.0,
+        orthographic: false,
+    };
     const SHADING: Shading = Shading {
         strength: 1.0,
         radius_px: 1.4,
     };
 
     #[test]
+    fn a_depth_gives_the_distance_it_was_drawn_at_in_both_projections() {
+        let (near, far) = (12.0, 1500.0);
+        // The depth buffer holds from 0 to 1 what the projection gives from -1 to 1
+        let depth_at =
+            |projection: DMat4, distance: f64| 0.5 * projection.project_point3(DVec3::new(0.0, 0.0, -distance)).z + 0.5;
+
+        for (projection, orthographic) in [
+            (opengl::perspective(0.6, 1.5, near, far), false),
+            (opengl::orthographic(-300.0, 300.0, -200.0, 200.0, near, far), true),
+        ] {
+            let range = DepthRange {
+                near,
+                far,
+                orthographic,
+            };
+            let [x, y, z, w] = range.distance_of_depth().map(f64::from);
+
+            for distance in [12.0, 600.0, 610.0, 1499.0] {
+                let d = depth_at(projection, distance);
+                let read = (x + y * d) / (z + w * d);
+
+                assert!((read - distance).abs() < 0.01, "{orthographic}: {read} for {distance}");
+            }
+        }
+    }
+
+    #[test]
     fn asked_its_targets_are_made_and_kept_at_the_canvas_size() {
         let gpu = Numbers::default();
         let mut edl = EyeDomeLighting::new(&gpu);
 
-        assert!(edl.prepare(&gpu, (64, 32), (1.0, 100.0), Some(SHADING)));
+        assert!(edl.prepare(&gpu, (64, 32), DEPTH, Some(SHADING)));
 
         let first = edl.target().map(|t| t.colors[0].id());
 
@@ -151,9 +204,9 @@ mod tests {
             Some(super::super::draw::OFFSCREEN.0)
         );
         assert!(edl.group().is_some());
-        assert!(edl.prepare(&gpu, (64, 32), (1.0, 100.0), Some(SHADING)));
+        assert!(edl.prepare(&gpu, (64, 32), DEPTH, Some(SHADING)));
         assert_eq!(edl.target().map(|t| t.colors[0].id()), first);
-        assert!(edl.prepare(&gpu, (128, 32), (1.0, 100.0), Some(SHADING)));
+        assert!(edl.prepare(&gpu, (128, 32), DEPTH, Some(SHADING)));
         assert_ne!(edl.target().map(|t| t.colors[0].id()), first);
     }
 
@@ -162,9 +215,9 @@ mod tests {
         let gpu = Numbers::default();
         let mut edl = EyeDomeLighting::new(&gpu);
 
-        edl.prepare(&gpu, (64, 32), (1.0, 100.0), Some(SHADING));
+        edl.prepare(&gpu, (64, 32), DEPTH, Some(SHADING));
 
-        assert!(!edl.prepare(&gpu, (64, 32), (1.0, 100.0), None));
+        assert!(!edl.prepare(&gpu, (64, 32), DEPTH, None));
         assert!(edl.target().is_none() && edl.group().is_none());
     }
 

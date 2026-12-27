@@ -125,10 +125,25 @@
       "stepLat": 0.02666666666666667
     },
     {
+      "name": "corsica",
+      "territory": "Corsica",
+      "proj": "fr_ign_RAC23.tif",
+      "datum": "NGF-IGN78",
+      "every": 1,
+      "layer": "island",
+      "within": 0.006,
+      "columns": 42,
+      "rows": 83,
+      "west": 8.38333,
+      "north": 43.25,
+      "stepLon": 0.03333333333333333,
+      "stepLat": 0.025
+    },
+    {
       "name": "desirade",
       "territory": "La Désirade",
       "proj": "fr_ign_RALD2016.tif",
-      "datum": "IGN 1992 LD",
+      "datum": "IGN 2008 LD",
       "every": 5,
       "layer": "island",
       "within": 0.048,

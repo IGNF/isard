@@ -475,6 +475,7 @@ impl Implicit {
             center,
             radius,
             bounds: volume.oriented(&self.transform),
+            request_volume: None,
             ground: volume.ground(&self.transform, center, radius),
             error: self.error / f64::from(tile.level).exp2(),
             replace: self.replace,
