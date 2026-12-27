@@ -146,6 +146,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- What the TypeScript worked out a second time is read in Rust only, with the same results: the analysis of
+  `map.report()` (`isard_map::report`), the clip volume's outline and handles (`isard_analysis::visibility::clip`, one
+  call a frame instead of one a point), the metres a pixel covers, the bodies' and the atmosphere's sizes, colors and
+  defaults (`isard_layers::backdrop::settings`). `body` or `atmosphere` given a value that is not one (another name, a
+  body without its radius) throws, naming the option.
+- An MBTiles file whose metadata gives no `maxzoom` is read down to the deepest level of its tiles, on the web and
+  natively: the web stopped at level 14, the native application asked for tiles down to 19 and left blanks.
 - Vector tiles are styled and labelled faster: whether a style's expression reads the zoom or the feature is worked out
   once instead of for every feature (styling a tile of Paris under Liberty takes 45 % less time), and the roof under a
   label is searched ring by ring rather than building by building (the labels of that tile take a third less).
