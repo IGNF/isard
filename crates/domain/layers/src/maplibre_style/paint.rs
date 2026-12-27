@@ -144,9 +144,10 @@ impl Paint {
 
             [r, g, b, a * opacity].map(|c| c as f32)
         };
-        // The colors at the tile's own level and the next (its second and third zooms, whole levels): the engine mixes
-        // the two between them, the zooms its pages are mostly drawn at, and holds them past (a color's stops past them,
-        // over the four zooms, read as a line between the first and the last left a path a third lighter at zoom 16)
+        // The colors at the tile's own level and the next, or two past it for the deepest (its second and third zooms,
+        // whole levels): the engine mixes the two between them, the zooms its pages are mostly drawn at, and holds them
+        // past (a color's stops past them, over the four zooms, read as a line between the first and the last left a
+        // path a third lighter at zoom 16)
         let (color_start, color_end) = (zooms[1], zooms[2]);
         let middle = color_start;
         // Its pattern at the tile's level: its name's index in the tile's list

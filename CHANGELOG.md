@@ -1834,6 +1834,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   encoded for the screen: an untextured model was drawn too dark and too saturated (a factor of 0.5 as 128 instead of
   188). The built-in trees, lamps and furniture keep their look: their `colors` are, and are now documented as, the colors
   the screen shows (sRGB), as they were drawn. COLLADA and IFC models are drawn as before.
+- Vector tiles past zoom 19: roads, and every size and color a style makes follow the zoom, reach what the style says at
+  zooms 20 and 22 (OpenFreeMap's Positron drew its minor roads 14.6 px wide for 20 at zoom 20). Between, at zoom 19,
+  they are within a tenth of it.
 - Raster and vector tiles left unasked: when the answers to the last requests allowed at once all came between two
   frames (from a cache), or all failed, the map said it was loaded and the rest was asked at the next gesture only. The
   streaming now says that it is to be updated again (`Streaming::needs_update`) and a frame is asked for.
