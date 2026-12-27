@@ -27,8 +27,8 @@ export interface EngineStyle extends LoadedStyle {
 /**
  * An archived source's tiles and deepest level: a `pmtiles://` archive (its `url`, or a `tiles` template) read for its
  * header (by the archives module, `archives.ts`), its tiles then named `pmtiles://<absolute archive URL>/{z}/{x}/{y}`
- * for the workers; an `mbtiles://` file likewise, its deepest level from its metadata or its tiles; undefined for a source not in
- * an archive. The rest of the style is loaded by the engine (`loadVectorStyle`)
+ * for the workers; an `mbtiles://` file likewise, its deepest level from its metadata or its tiles; undefined for a
+ * source not in an archive. The rest of the style is loaded by the engine (`loadVectorStyle`)
  */
 const archiveTiles = async (given: string): Promise<{ tiles: string; maxzoom?: number } | undefined> => {
   const file = archiveUrl(given.replace(/\/\{z\}\/\{x\}\/\{y\}$/, ''));

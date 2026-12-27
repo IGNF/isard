@@ -6,18 +6,21 @@
 use isard_graphic_engine::formats::bytes::ReadBytes;
 use isard_graphic_engine::formats::sqlite::{SqlValue, SqliteFile};
 use serde_json::{Value as Json, json};
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
-/// A file's bytes in memory
-struct Bytes(Vec<u8>);
+/// A file's bytes in memory, and how many of them were read
+struct Bytes(Vec<u8>, Cell<usize>);
 
 impl ReadBytes for Bytes {
     #[expect(clippy::unused_async_trait_impl, reason = "read at once")]
     async fn read_bytes(&self, offset: u64, length: u64) -> Result<Vec<u8>, String> {
         let start = (offset as usize).min(self.0.len());
         let end = (start + length as usize).min(self.0.len());
+
+        self.1.set(self.1.get() + end - start);
 
         Ok(self.0[start..end].to_vec())
     }
@@ -110,7 +113,10 @@ fn sqlite_files_read_as_sqlite_answered() {
     assert_eq!(base64(&base64_of(b"tiles!?")), b"tiles!?");
     for database in fixture["databases"].as_array().expect("databases") {
         let name = database["file"].as_str().expect("file");
-        let bytes = Bytes(std::fs::read(format!("{fixtures}/{name}")).expect("the database"));
+        let bytes = Bytes(
+            std::fs::read(format!("{fixtures}/{name}")).expect("the database"),
+            Cell::new(0),
+        );
         let file = SqliteFile::new();
         let schema: Vec<Json> = now(file.schema(&bytes))
             .expect("schema")
@@ -159,4 +165,48 @@ fn sqlite_files_read_as_sqlite_answered() {
             );
         }
     }
+}
+
+#[test]
+fn the_first_columns_of_rows_are_theirs_without_their_overflow_pages() {
+    let path = format!(
+        "{}/../../../tests/fixtures/archives/pages-512.sqlite",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = Bytes(std::fs::read(path).expect("the database"), Cell::new(0));
+    let tables: Vec<u32> = now(SqliteFile::new().schema(&bytes))
+        .expect("schema")
+        .iter()
+        .filter(|e| e.kind == "table")
+        .map(|e| e.root_page)
+        .collect();
+    // The values and the bytes read of the first `count` columns, by a file nothing of which is read yet
+    let read = |root: u32, count: usize| {
+        bytes.1.set(0);
+
+        let rows = now(SqliteFile::new().first_columns(&bytes, root, count)).expect("rows");
+
+        (rows, bytes.1.get())
+    };
+    let mut spared = 0;
+
+    for root in tables {
+        let (whole, whole_bytes) = read(root, usize::MAX);
+        let columns = whole.first().map_or(0, |row| row.values.len());
+
+        for count in 0..=columns {
+            let (rows, rows_bytes) = read(root, count);
+
+            assert_eq!(rows.len(), whole.len());
+            for (row, whole) in rows.iter().zip(&whole) {
+                assert_eq!((row.rowid, &row.values[..]), (whole.rowid, &whole.values[..count]));
+            }
+            assert!(
+                rows_bytes <= whole_bytes,
+                "{count} columns: {rows_bytes} of {whole_bytes}"
+            );
+            spared += whole_bytes - rows_bytes;
+        }
+    }
+    assert!(spared > 0, "no overflow page spared");
 }

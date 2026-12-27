@@ -261,23 +261,16 @@ impl SqliteFile {
         index: bool,
     ) -> Result<Vec<u8>, String> {
         let (_, usable) = self.header(read).await?;
-        let max = if index {
-            (usable - 12) * 64 / 255 - 23
-        } else {
-            usable - 35
-        };
+        let local = local_size(usable, size, index);
         let local_end = |local: usize| {
             page.get(at..at + local)
                 .ok_or_else(|| "a cell past its page".to_owned())
         };
 
-        if size <= max {
+        if local == size {
             return Ok(local_end(size)?.to_vec());
         }
 
-        let min = (usable - 12) * 32 / 255 - 23;
-        let k = min + (size - min) % (usable - 4);
-        let local = if k <= max { k } else { min };
         let mut out = Vec::with_capacity(size);
 
         out.extend_from_slice(local_end(local)?);
@@ -304,6 +297,16 @@ impl SqliteFile {
     ///
     /// A page that could not be read, or a file that is not `SQLite`'s
     pub async fn rows<R: ReadBytes>(&self, read: &R, root: u32) -> Result<Vec<SqlRow>, String> {
+        self.first_columns(read, root, usize::MAX).await
+    }
+
+    /// The first `count` values of each row of the table B-tree at `root`, in the order of their ids: a row's overflow
+    /// pages (the image of a tile, after its position) are read only when one of these values goes on there
+    ///
+    /// # Errors
+    ///
+    /// A page that could not be read, or a file that is not `SQLite`'s
+    pub async fn first_columns<R: ReadBytes>(&self, read: &R, root: u32, count: usize) -> Result<Vec<SqlRow>, String> {
         let mut out = Vec::new();
         // Pages still to read, the next on top
         let mut stack = vec![root];
@@ -319,7 +322,7 @@ impl SqliteFile {
                 stack.extend(cells.offsets.iter().rev().map(|&at| be_u32(&page, at)));
             } else if cells.kind == LEAF_TABLE {
                 for at in cells.offsets {
-                    out.push(self.leaf_row(read, &page, at).await?);
+                    out.push(self.leaf_row(read, &page, at, count).await?);
                 }
             }
         }
@@ -327,15 +330,29 @@ impl SqliteFile {
         Ok(out)
     }
 
-    /// The row of a leaf table cell at `at`
-    async fn leaf_row<R: ReadBytes>(&self, read: &R, page: &[u8], at: usize) -> Result<SqlRow, String> {
+    /// The row of a leaf table cell at `at`, its first `count` values
+    async fn leaf_row<R: ReadBytes>(&self, read: &R, page: &[u8], at: usize, count: usize) -> Result<SqlRow, String> {
         let (size, a) = varint(page, at);
         let (rowid, b) = varint(page, at + a);
-        let payload = self.payload(read, page, at + a + b, size as usize, false).await?;
+        let start = at + a + b;
+        let (_, usable) = self.header(read).await?;
+        let local = local_size(usable, size as usize, false);
+
+        if local < size as usize
+            && let Some(held) = page.get(start..start + local)
+            && record_length(held, count).is_some_and(|length| length <= local)
+        {
+            return Ok(SqlRow {
+                rowid: rowid as i64,
+                values: record(held, count),
+            });
+        }
+
+        let payload = self.payload(read, page, start, size as usize, false).await?;
 
         Ok(SqlRow {
             rowid: rowid as i64,
-            values: record(&payload),
+            values: record(&payload, count),
         })
     }
 
@@ -368,7 +385,7 @@ impl SqliteFile {
                 let (_, a) = varint(&page, at);
 
                 if varint(&page, at + a).0 as i64 == rowid {
-                    return self.leaf_row(read, &page, at).await.map(Some);
+                    return self.leaf_row(read, &page, at, usize::MAX).await.map(Some);
                 }
             }
 
@@ -410,6 +427,7 @@ impl SqliteFile {
                     &self
                         .payload(read, &page, at + skip + length, size as usize, true)
                         .await?,
+                    usize::MAX,
                 );
                 let order = compare_prefix(&key, prefix);
 
@@ -641,33 +659,69 @@ fn cells(page: &[u8], n: u32) -> Cells {
     Cells { kind, offsets, right }
 }
 
-/// The values of a record: its header of serial types, then its body
-fn record(bytes: &[u8]) -> Vec<SqlValue> {
+/// How many bytes of a cell's payload of `size` bytes its page holds, the rest on overflow pages; `usable`, the bytes of
+/// a page in use
+const fn local_size(usable: usize, size: usize, index: bool) -> usize {
+    let max = if index {
+        (usable - 12) * 64 / 255 - 23
+    } else {
+        usable - 35
+    };
+
+    if size <= max {
+        return size;
+    }
+
+    let min = (usable - 12) * 32 / 255 - 23;
+    let k = min + (size - min) % (usable - 4);
+
+    if k <= max { k } else { min }
+}
+
+/// The size of a record's header, and the serial types of its first `count` values
+fn record_header(bytes: &[u8], count: usize) -> (usize, Vec<u64>) {
     let (header_size, first) = varint(bytes, 0);
     let header_size = header_size as usize;
     let mut types = Vec::new();
     let mut at = first;
 
-    while at < header_size {
+    while at < header_size && types.len() < count {
         let (kind, length) = varint(bytes, at);
 
         types.push(kind);
         at += length;
     }
 
+    (header_size, types)
+}
+
+/// The size of a value in a record's body, by its serial type
+const fn value_size(kind: u64) -> usize {
+    match kind {
+        1..=4 => kind as usize,
+        5 => 6,
+        6 | 7 => 8,
+        12.. => ((kind - 12) / 2) as usize,
+        _ => 0,
+    }
+}
+
+/// The bytes a record takes up to the end of its first `count` values; None when `bytes`, its start, cut its header
+fn record_length(bytes: &[u8], count: usize) -> Option<usize> {
+    let (header_size, types) = record_header(bytes, count);
+
+    (header_size <= bytes.len()).then(|| header_size + types.into_iter().map(value_size).sum::<usize>())
+}
+
+/// The first `count` values of a record: its header of serial types, then its body
+fn record(bytes: &[u8], count: usize) -> Vec<SqlValue> {
+    let (header_size, types) = record_header(bytes, count);
     let mut at = header_size;
 
     types
         .into_iter()
         .map(|kind| {
-            let size = match kind {
-                0 | 8 | 9 => 0,
-                1..=4 => kind as usize,
-                5 => 6,
-                6 | 7 => 8,
-                _ if kind >= 12 => ((kind - 12) / 2) as usize,
-                _ => 0,
-            };
+            let size = value_size(kind);
             let field = bytes.get(at..at + size).unwrap_or_default();
 
             at += size;
@@ -830,7 +884,7 @@ mod tests {
         bytes.push(9);
 
         assert_eq!(
-            record(&bytes),
+            record(&bytes, usize::MAX),
             [
                 SqlValue::Null,
                 SqlValue::Integer(-2),

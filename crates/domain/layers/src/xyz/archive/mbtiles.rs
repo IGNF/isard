@@ -52,7 +52,11 @@ impl Mbtiles {
     }
 
     /// The deepest level the file has tiles of, which its metadata should say (`maxzoom`) and may not: read in the
-    /// tiles' own index, or in their rows without one; None for a file without a tile
+    /// tiles' own index, or without one in their rows, their images left unread; None for a file without a tile
+    ///
+    /// # Errors
+    ///
+    /// The file could not be read, or is not `SQLite`'s
     pub async fn deepest_level(&self, bytes: &impl ReadBytes) -> Result<Option<u8>, String> {
         let name = if self.is_deduplicated(bytes).await? {
             "map"
@@ -78,11 +82,14 @@ impl Mbtiles {
         let Some(table) = self.file.table(bytes, name).await? else {
             return Ok(None);
         };
-        let rows = self.file.rows(bytes, table.root).await?;
+        let Some(column) = table.names.iter().position(|name| name == "zoom_level") else {
+            return Ok(None);
+        };
+        let rows = self.file.first_columns(bytes, table.root, column + 1).await?;
 
         Ok(rows
             .into_iter()
-            .filter_map(|row| match table.named(row).get("zoom_level") {
+            .filter_map(|row| match row.values.get(column) {
                 Some(SqlValue::Integer(level)) => u8::try_from(*level).ok(),
                 _ => None,
             })
