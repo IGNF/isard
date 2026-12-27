@@ -10,7 +10,7 @@
 use super::implicit::{Coord, Implicit, Placeholder, RootTile};
 use super::volume::{Volume, largest_scale};
 use glam::{DMat4, DVec3};
-use isard_map::camera::volumes::OrientedBox;
+use isard_map::camera::volumes::{OrientedBox, Volume as Measured};
 // A content's URI against its tileset's URL, the tileset's query kept (signed URLs)
 use isard_system::url::resolve_signed as resolve;
 use serde::Deserialize;
@@ -37,6 +37,8 @@ pub struct Tile {
     pub radius: f64,
     /// Oriented bounding box, for a box or a region small enough
     pub bounds: Option<OrientedBox>,
+    /// The volume the viewer is to stand in for it to be drawn or refined (`viewerRequestVolume`)
+    pub request_volume: Option<Measured>,
     /// The ground under it: west, south, east, north (degrees)
     pub ground: [f64; 4],
     /// Geometric error, metres
@@ -166,6 +168,11 @@ fn read_tile<T: Tiles>(
     let error = tile.geometric_error * largest_scale(&transform);
     let volume = Volume::parse(&tile.bounding_volume)?;
     let (center, radius) = volume.sphere(&transform)?;
+    let request_volume = tile
+        .request_volume
+        .as_ref()
+        .map(|given| Volume::parse(given)?.measured(&transform))
+        .transpose()?;
     let replace = tile
         .refine
         .as_deref()
@@ -199,13 +206,18 @@ fn read_tile<T: Tiles>(
         };
         let tiling = Implicit::new(implicit, url, &uris, &root)?;
 
-        return Ok(tiles.push(Placeholder::tile(Rc::new(tiling), Coord::ROOT, None, depth)));
+        let mut placeholder = Placeholder::tile(Rc::new(tiling), Coord::ROOT, None, depth);
+
+        placeholder.request_volume = request_volume;
+
+        return Ok(tiles.push(placeholder));
     }
 
     let index = tiles.push(Tile {
         center,
         radius,
         bounds: volume.oriented(&transform),
+        request_volume,
         ground: volume.ground(&transform, center, radius),
         error,
         replace,
@@ -266,6 +278,9 @@ struct TileJson {
     /// Its bounding volume (sphere, region or box)
     #[serde(rename = "boundingVolume")]
     bounding_volume: VolumeJson,
+    /// The volume the viewer is to be inside of before the tile's content is requested and the tile refined
+    #[serde(rename = "viewerRequestVolume")]
+    request_volume: Option<VolumeJson>,
     /// Metres: the error of the tile's content, the screen-space error is computed from
     #[serde(rename = "geometricError")]
     geometric_error: f64,

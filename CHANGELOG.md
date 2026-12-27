@@ -1840,6 +1840,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - MapLibre styles: `get` and `has` look into the object given as their second argument, a table written in the style
   (`["get", ["get", "class"], ["literal", { "park": "#0a0" }]]`): they read the feature's property of that name, so that
   the table's colors never showed.
+- 3D Tiles: a tile's `viewerRequestVolume` is read: it is asked for, drawn and refined only while the camera stands inside
+  (the rooms of a building, in the specification's own example); it was drawn from any distance.
 - Raster and vector tiles left unasked: when the answers to the last requests allowed at once all came between two
   frames (from a cache), or all failed, the map said it was loaded and the rest was asked at the next gesture only. The
   streaming now says that it is to be updated again (`Streaming::needs_update`) and a frame is asked for.

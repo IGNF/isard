@@ -518,7 +518,6 @@ impl Tiles3dLayer {
         let memory = loading.memory;
         let max_error = self.max_error * if coarse { MOVING_SPLATS_ERROR } else { 1.0 };
         let (source, streaming, focus) = (&self.source, &mut self.streaming, self.focus);
-        let volume = |key| source.volume(key);
 
         streaming.max_error = max_error;
         // Nothing asked past the budget: the tiles of the view are kept (`touch`), so a view wanting more than the
@@ -538,7 +537,7 @@ impl Tiles3dLayer {
             .map(|(_, destination)| destination);
 
         match flight {
-            Some(flight) => streaming.keep(source, Some(&StreamedVolumes::new(flight, focus, volume)), usize::MAX),
+            Some(flight) => streaming.keep(source, Some(&source.seen_from(flight, focus)), usize::MAX),
             None if self.flying => streaming.keep(source, None::<&StreamedVolumes<'_, fn(u64) -> &'static Volume>>, 0),
             None => {}
         }
@@ -548,7 +547,6 @@ impl Tiles3dLayer {
         let view = frame.view;
         let seen = (view.view_proj, view.center, view.world_size, max_error, focus);
         let changed = self.seen != Some(seen);
-        let view = StreamedVolumes::new(view, focus, volume);
 
         self.seen = Some(seen);
 
@@ -557,7 +555,7 @@ impl Tiles3dLayer {
 
         streaming.explore(source, |key| source.meets_any(key, asked), COVERAGE_LEVELS);
 
-        let due = streaming.update(source, &view, (changed, loading.moving), now);
+        let due = streaming.update(source, &source.seen_from(view, focus), (changed, loading.moving), now);
 
         // A frame when the streaming needs one though nothing moves (a request waiting for its turn, a retry after a
         // failure)

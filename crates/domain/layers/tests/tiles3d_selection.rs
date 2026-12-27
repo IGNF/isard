@@ -16,7 +16,7 @@ use isard_graphic_engine::spatial::{HAS_CONTENT, NO_NODE};
 use isard_graphic_engine::streaming::{Policy, SIBLINGS, Streaming};
 use isard_layers::city::tiles3d::source::{COVERAGE_LEVELS, ROOT, Tiles3dSource};
 use isard_layers::city::tiles3d::tileset::Content;
-use isard_map::camera::volumes::{Focus, StreamedVolumes};
+use isard_map::camera::volumes::Focus;
 use isard_map::camera::{Camera, View};
 use isard_system::url::resolve_signed;
 use serde_json::{Value as Json, json};
@@ -129,12 +129,7 @@ fn settle(
     for _ in 0..200 {
         let read: &Tiles3dSource = source;
 
-        streaming.update(
-            read,
-            &StreamedVolumes::new(view, focus, move |key| read.volume(key)),
-            (false, false),
-            0.0,
-        );
+        streaming.update(read, &read.seen_from(view, focus), (false, false), 0.0);
 
         let mut answered = false;
 
@@ -223,11 +218,7 @@ fn streamed(files: &HashMap<String, Vec<u8>>, url: &str, scenario: &Json, (max_e
 
             let read = &source;
 
-            streaming.keep(
-                read,
-                Some(&StreamedVolumes::new(&destination, focus, |key| read.volume(key))),
-                usize::MAX,
-            );
+            streaming.keep(read, Some(&read.seen_from(&destination, focus)), usize::MAX);
         }
         settle(&mut streaming, &mut source, files, (&view, focus), (ready, coarse));
     }
@@ -365,12 +356,7 @@ fn a_coarser_error_draws_what_it_draws_from_the_start() {
         refined.max_error = 32.0;
         let read = &source;
 
-        refined.update(
-            read,
-            &StreamedVolumes::new(&view, None, |key| read.volume(key)),
-            (true, false),
-            0.0,
-        );
+        refined.update(read, &read.seen_from(&view, None), (true, false), 0.0);
         settle(&mut refined, &mut source, &files_of, (&view, None), ("all", 0));
 
         let mut source = Tiles3dSource::new(url);
@@ -379,6 +365,31 @@ fn a_coarser_error_draws_what_it_draws_from_the_start() {
         settle(&mut coarse, &mut source, &files_of, (&view, None), ("all", 0));
         assert_eq!(drawn(&refined), drawn(&coarse), "camera {c}");
     }
+}
+
+/// A tile with a `viewerRequestVolume` (the rooms of a building): neither asked nor drawn while the viewer is out of it,
+/// though in view and coarse for it
+#[test]
+fn a_tile_is_asked_once_the_viewer_stands_in_its_request_volume() {
+    let url = "https://s/tileset.json";
+    let at = isard_geodesy::body::to_ecef(3.06, 50.63, 30.0);
+    let sphere = |radius: f64| json!({ "sphere": [at.x, at.y, at.z, radius] });
+    let tileset = json!({ "asset": { "version": "1.0" }, "geometricError": 500, "root": {
+        "boundingVolume": sphere(300.0), "geometricError": 100, "refine": "ADD", "content": { "uri": "walls.b3dm" },
+        "children": [{ "boundingVolume": sphere(20.0), "geometricError": 0, "viewerRequestVolume": sphere(500.0),
+            "content": { "uri": "rooms.b3dm" } }] } });
+    let files = HashMap::from([(url.to_owned(), tileset.to_string().into_bytes())]);
+    let drawn = |zoom: f64| {
+        let view = camera(&json!([3.06, 50.63, zoom, 0.0, 0.0, 1200.0, 800.0]));
+        let mut source = Tiles3dSource::new(url);
+        let mut streaming = streaming(1.0);
+
+        settle(&mut streaming, &mut source, &files, (&view, None), ("all", 0));
+        streaming.drawn().len()
+    };
+
+    // From some 4 km up, then from some 150 m
+    assert_eq!((drawn(14.0), drawn(19.0)), (1, 2));
 }
 
 /// A coverage far from the camera (Bâtiments 3D seen from Paris, the box in the Ardèche, some 500 km away): the view
@@ -404,7 +415,7 @@ fn a_box_far_from_the_camera_gets_its_coverage() {
             }
             streaming.update(
                 &*source,
-                &StreamedVolumes::new(&view, None, |key| source.volume(key)),
+                &source.seen_from(&view, None),
                 (now == 0, false),
                 f64::from(now),
             );

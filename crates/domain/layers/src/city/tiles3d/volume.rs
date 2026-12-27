@@ -6,7 +6,7 @@ use super::tileset::VolumeJson;
 use glam::{DMat4, DVec3};
 use isard_geodesy::body as geodesy;
 use isard_map::camera::METRES_PER_DEGREE;
-use isard_map::camera::volumes::OrientedBox;
+use isard_map::camera::volumes::{OrientedBox, Volume as Measured};
 use std::f64::consts::TAU;
 
 /// Longest half-axis (metres) of a box the traversal measures a tile by: the view's map at the box's center, linear,
@@ -124,6 +124,18 @@ impl Volume {
                 )
             }
         }
+    }
+
+    /// As a view measures it, without an error of its own (a `viewerRequestVolume`)
+    pub(super) fn measured(&self, transform: &DMat4) -> Result<Measured, String> {
+        let (center, radius) = self.sphere(transform)?;
+
+        Ok(Measured {
+            center: geodesy::from_ecef(center),
+            radius,
+            error: 0.0,
+            oriented: self.oriented(transform),
+        })
     }
 
     /// The ground under it: west, south, east, north (degrees) about a box's eight corners or a region's own bounds,
