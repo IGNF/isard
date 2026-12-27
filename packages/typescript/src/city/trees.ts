@@ -10,8 +10,8 @@ import type { Placement } from '../types.ts';
 import { isRecord } from '../util/guards.ts';
 import type { ModelLayer, ModelOptions } from './models.api.ts';
 
-/** Colors of the trees' trunk, of the broadleaved crown and of the conifers' (linear RGBA, as glTF's
- * `baseColorFactor`); each one not given the model's own */
+/** Colors of the trees' trunk, of the broadleaved crown and of the conifers' (RGBA from 0 to 1 as the screen shows them,
+ * sRGB); each one not given the model's own */
 export interface TreeColors {
   trunk: [number, number, number, number];
   crown: [number, number, number, number];

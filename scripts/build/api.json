@@ -148,7 +148,7 @@
       ]
     },
     "addModels": {
-      "doc": "A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF\nbinary, or a COLLADA document (`format` `\"collada\"`, its textures next to it), loaded by the map's model tasks\n(`setTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);\n`altitude_reference` `\"sea\"`: their altitudes above the ellipsoid, else above the relief. `built_in`: a model\nisard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a\ntree's `colors` its trunk's then its crown's (linear RGBA; not numbers: its own). A model that fails to load or decode, or a format or\na built-in model not known, leaves the layer empty. The `format` is a string, as in `TaskHost.start`",
+      "doc": "A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF\nbinary, or a COLLADA document (`format` `\"collada\"`, its textures next to it), loaded by the map's model tasks\n(`setTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);\n`altitude_reference` `\"sea\"`: their altitudes above the ellipsoid, else above the relief. `built_in`: a model\nisard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a\ntree's `colors` its trunk's then its crown's (sRGB-encoded RGBA; not numbers: its own). A model that fails to load or decode, or a format or\na built-in model not known, leaves the layer empty. The `format` is a string, as in `TaskHost.start`",
       "params": [
         {
           "name": "url",
@@ -1035,7 +1035,7 @@
       "api": {
         "interface": true
       },
-      "doc": "A built-in tree's colors in place of its own: linear RGBA, as glTF's `baseColorFactor`",
+      "doc": "A built-in tree's colors in place of its own: RGBA from 0 to 1 as the screen shows them (sRGB)",
       "fields": [
         {
           "api": {
@@ -6606,7 +6606,7 @@
             "option": true,
             "ts": "BuiltInColors | undefined"
           },
-          "doc": "A built-in tree's colors in place of its own (linear RGBA): its trunk's, its crown's",
+          "doc": "A built-in tree's colors in place of its own (sRGB, RGBA from 0 to 1): its trunk's, its crown's",
           "name": "colors",
           "type": "Option<BuiltInColors>"
         },

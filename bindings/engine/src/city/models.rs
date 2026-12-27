@@ -151,7 +151,7 @@ impl Engine {
     /// (`setTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);
     /// `altitude_reference` `"sea"`: their altitudes above the ellipsoid, else above the relief. `built_in`: a model
     /// isard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a
-    /// tree's `colors` its trunk's then its crown's (linear RGBA; not numbers: its own). A model that fails to load or decode, or a format or
+    /// tree's `colors` its trunk's then its crown's (sRGB-encoded RGBA; not numbers: its own). A model that fails to load or decode, or a format or
     /// a built-in model not known, leaves the layer empty. The `format` is a string, as in `TaskHost.start`
     #[wasm_bindgen(js_name = addModels)]
     #[expect(

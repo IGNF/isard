@@ -358,7 +358,7 @@ built_in: A model isard makes, in place of a file: a broadleaved tree or a conif
     away), a street lamp (`'lamp'`, its head from 4.6 metres up), a bus shelter, a waste basket, a post box, a
     Wallace fountain, bicycle racks, a bench (`'shelter'`, `'bin'`, `'postbox'`, `'fountain'`, `'rack'`,
     `'bench'`); low-poly and flat-shaded, as the basemap's trees, lamps and furniture
-colors: A built-in tree's colors in place of its own (linear RGBA): its trunk's, its crown's
+colors: A built-in tree's colors in place of its own (sRGB, RGBA from 0 to 1): its trunk's, its crown's
 data: The bytes of the file, in place of a URL (a COLLADA document's textures then given by `images`)
 images: With `data` in `format: 'collada'`, the bytes of its textures by their paths as the document writes
     them (a texture not given leaves its material its color)

@@ -213,7 +213,7 @@ struct Reading<'a, S> {
     images: &'a HashMap<String, Vec<u8>, S>,
     /// Each material's place in `colors` by its id
     materials: HashMap<String, usize>,
-    /// Each material's color (RGBA, linear as COLLADA's)
+    /// Each material's color (RGBA from 0 to 1, as the file gives it and the screen shows it)
     colors: Vec<[f32; 4]>,
     /// Each material's image path, if it has one and its bytes were given
     image_of_material: Vec<Option<&'a str>>,

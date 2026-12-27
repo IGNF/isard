@@ -40,6 +40,21 @@ fn uv_bounds(uvs: &[f32]) -> Value {
     serde_json::json!([min, max])
 }
 
+/// A color as the screen shows it back to glTF's linear factor
+fn linear([r, g, b, a]: [f32; 4]) -> [f64; 4] {
+    let channel = |c: f32| {
+        let c = f64::from(c);
+
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+
+    [channel(r), channel(g), channel(b), f64::from(a)]
+}
+
 /// The decoder's reading of a glTF binary, in the scene's axes
 fn summary(bytes: &[u8]) -> Summary {
     let (json, bin) = parse_glb(bytes).expect("a glTF binary");
@@ -63,7 +78,7 @@ fn summary(bytes: &[u8]) -> Summary {
                 "triangles": p.indices.len() / 3,
                 "bounds": bounds(p.positions.as_chunks::<3>().0.iter().map(at)),
                 "uvBounds": uv_bounds(&p.uvs),
-                "color": p.color,
+                "color": linear(p.color),
                 "textured": p.image.is_some(),
                 "targets": p.morph.as_ref().map_or(0, |m| m.offsets.len()),
             })

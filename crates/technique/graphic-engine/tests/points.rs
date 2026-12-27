@@ -23,7 +23,8 @@ fn point_primitives_keep_their_colors_and_normals() {
 
     // The node's translation applied: the first point at (110, 0, 0)
     assert!((at(&plain, 0) - DVec3::new(110.0, 0.0, 0.0)).length() < 1e-4);
-    assert_eq!(p.colors[0], [254, 0, 200, 255]);
+    // The file's linear 254 and 200 (glTF 2.0, `COLOR_0`), encoded in sRGB
+    assert_eq!(p.colors[0], [255, 0, 229, 255]);
     assert!((DVec3::from(p.normals[0].map(f64::from)) - DVec3::X).length() < 1e-6);
 
     let packed = decode(

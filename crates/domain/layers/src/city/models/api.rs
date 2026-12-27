@@ -88,7 +88,7 @@ pub struct ModelOptions {
         option
     )]
     pub built_in: Option<String>,
-    /// A built-in tree's colors in place of its own (linear RGBA): its trunk's, its crown's
+    /// A built-in tree's colors in place of its own (sRGB, RGBA from 0 to 1): its trunk's, its crown's
     #[api(ts = "BuiltInColors | undefined", option)]
     pub colors: Option<BuiltInColors>,
     /// The bytes of the file, in place of a URL (a COLLADA document's textures then given by `images`)
@@ -181,7 +181,7 @@ pub struct ModelAnimation {
     pub clock: Option<bool>,
 }
 
-/// A built-in tree's colors in place of its own: linear RGBA, as glTF's `baseColorFactor`
+/// A built-in tree's colors in place of its own: RGBA from 0 to 1 as the screen shows them (sRGB)
 #[api(interface)]
 pub struct BuiltInColors {
     /// Its trunk's

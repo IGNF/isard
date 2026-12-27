@@ -1830,6 +1830,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - Eye-dome lighting (`edl: true`) in an orthographic view reads the depth as parallel rays write it: a cloud turned nearly
   black at every small step. Its points sized by their spacing (`sizeMode: 'adaptive'`, the default) are there as large
   as in perspective at the center of the view; they all took the largest size.
+- glTF models: a material's `baseColorFactor` and the points' `COLOR_0` are linear, as the specification says, and are
+  encoded for the screen: an untextured model was drawn too dark and too saturated (a factor of 0.5 as 128 instead of
+  188). The built-in trees, lamps and furniture keep their look: their `colors` are, and are now documented as, the colors
+  the screen shows (sRGB), as they were drawn. COLLADA and IFC models are drawn as before.
 - Raster and vector tiles left unasked: when the answers to the last requests allowed at once all came between two
   frames (from a cache), or all failed, the map said it was loaded and the rest was asked at the next gesture only. The
   streaming now says that it is to be updated again (`Streaming::needs_update`) and a frame is asked for.
