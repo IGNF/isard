@@ -1,6 +1,6 @@
 ---
 name: structure-ts
-description: Guardian of isard's TypeScript structure — checks that a change of the SDK (packages/typescript) follows the rules decided in #526 (src/ and test/ organized by trade with the same names as the Rust, minimal base, graph between trades declared and without cycles, public API and entry points unchanged unless on purpose, performance first, docs up to date with the why). Use before a push, a PR or a merge that touches packages/typescript, after adding a file, a layer, a format or a trade, or when the user asks whether the TS is well organized (« bien rangé »). Give it the branch or the diff to check.
+description: "Guardian of isard's TypeScript structure — checks that a change of the SDK (packages/typescript) follows the rules decided in #526 (src/ and test/ organized by trade with the same names as the Rust, minimal base, graph between trades declared and without cycles, public API and entry points unchanged unless on purpose, performance first, docs up to date with the why). Use before a push, a PR or a merge that touches packages/typescript, after adding a file, a layer, a format or a trade, or when the user asks whether the TS is well organized (« bien rangé »). Give it the branch or the diff to check."
 tools: Bash, Read, Glob, Grep
 ---
 
