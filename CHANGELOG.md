@@ -1792,6 +1792,41 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- A description's data given by URL (`map.load`, `map.setSpec`, `GeoMapOptions.layers`) is asked for with the page's
+  rules: `setRequestHeaders` adds its headers and `setAllowedOrigins` refuses it; both were ignored. An error status now
+  reads `isard: <url>: HTTP <status>`, as every other request's.
+- A background taken out of a description (`map.setSpec`) goes back to the body's own color: black off the Earth, where it
+  took the Earth's light grey.
+- `isard/vite` copies `decoder.page.js`: in a production build, a map with `workers: false`, or in a browser without
+  workers, could load no 3D Tiles, point cloud nor model.
+- Altitudes in Corsica are raised by its own geoid grid (the IGN's RAC23, to NGF-IGN78, every node kept): they took the
+  edge of the mainland's and stood 0.9 to 3.7 m too low (3.2 m at Corte) under ellipsoidal data. Files prepared there by
+  `isard heights` are to be made again. The grid fades in at sea, over 1.6 km.
+- A polar stereographic of `+lat_ts=90` keeps its `+k`: a UPS as PROJ 4 wrote it (`+lat_ts=90 +k=0.994`) was placed up to
+  4 km too far from the pole.
+- An ellipsoid other than WGS 84's or GRS 80's is refused even with a null `+towgs84` (or `TOWGS84` in a `.prj`), as other
+  datums are, rather than its latitudes taken as WGS 84's (91 m away on International 1924, 21 km on a sphere).
+- A point cloud whose WKT gives no code to its projected CRS no longer takes its base CRS's, its metres read as degrees:
+  Lambert-93 is known by its name, another CRS is to be given (`crs`).
+- `wmtsGrid` reads the corners of EPSG:4258 and EPSG:4171 latitude first, as EPSG:4326's: such a WMTS (the Spanish IGN's
+  in ETRS89) asked for the wrong tiles.
+- A 3D Tiles volume centered on the Earth's axis or center has a latitude and a height; they were not numbers, and its
+  tile was never refined.
+- GeoTIFF: floating point samples differenced horizontally (`PREDICTOR=2`) are read (only the first column of each tile
+  was right); a no data of 32-bit floats is found whatever its decimals (`-9999.9`, `-3.40282347e+38`); a fourth band (or
+  a second one beside a grey) is transparency only when the file says so (`ExtraSamples`), so that an orthophoto of red,
+  green, blue and near infrared is opaque; 16-bit floats and 64-bit integers are refused with a message instead of read
+  as other numbers.
+- NITF: an image of a compression not read (JPEG 2000, `C8`) is an error naming it instead of drawn as noise.
+- 3D Tiles: a tile's transform scales its geometric error, as the specification asks: a model in millimetres (its root
+  scaled by 0.001) was refined to its leaves, one scaled up stayed coarse. A tile of several contents draws the first one
+  isard reads, where an unread one listed before it (`.geojson`, `.gltf`) left the tile empty.
+- Vector tiles: polygons whose rings turn the other way (a version 1 tile's) are drawn, their holes cut, and their trees
+  planted; they vanished, or showed their hole only.
+- MapLibre styles: `in` and `index-of` seek a missing value as "null" in a text, as MapLibre: `["in", ["get", "class"],
+  "motorway trunk"]` kept every feature without a class.
+- A tile refused by its server (400, 401, 403…) is asked once instead of three times in a row; the tiles and the styles'
+  files share one rule (408, 429 and 5xx may pass).
 - Raster and vector tiles left unasked: when the answers to the last requests allowed at once all came between two
   frames (from a cache), or all failed, the map said it was loaded and the rest was asked at the next gesture only. The
   streaming now says that it is to be updated again (`Streaming::needs_update`) and a frame is asked for.
