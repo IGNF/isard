@@ -8,7 +8,11 @@ use super::value::Value;
 
 /// A compiled filter
 #[derive(Debug)]
-pub struct Filter(Part);
+pub struct Filter {
+    part: Part,
+    /// `reads_zoom`, worked out once: it is asked for every feature of a tile
+    reads_zoom: bool,
+}
 
 /// A filter's part
 #[derive(Debug)]
@@ -67,25 +71,32 @@ fn is_legacy(f: &[Json]) -> bool {
 impl Filter {
     /// A style layer's filter (None: every feature)
     pub fn compile(json: Option<&Json>, compiler: &mut Compiler) -> Self {
-        Self(Part::compile(json, compiler))
+        let part = Part::compile(json, compiler);
+
+        Self {
+            reads_zoom: part.any(&Expression::reads_zoom),
+            part,
+        }
     }
 
-    /// Whether it holds for a feature at a zoom
+    /// Whether it holds for a feature at a zoom: not where one of its expressions has no value
+    /// (`Expression::holds`), unless a part before it settles the filter; an operator isard does not know is only
+    /// false
     #[must_use]
     pub fn holds<'a>(&'a self, ctx: &Context<'a>) -> bool {
-        self.0.holds(ctx)
+        self.part.holds(ctx).unwrap_or(false)
     }
 
     /// Whether it reads the zoom (it then holds at some zooms only)
     #[must_use]
     pub fn reads_zoom(&self) -> bool {
-        self.0.any(&Expression::reads_zoom)
+        self.reads_zoom
     }
 
     /// Whether it reads a property whose name it computes: any of them, then
     #[must_use]
     pub fn computes_names(&self) -> bool {
-        self.0.any(&Expression::computes_names)
+        self.part.any(&Expression::computes_names)
     }
 }
 
@@ -139,12 +150,13 @@ impl Part {
         Part::Legacy(test, key, f[2..].iter().map(Constant::of).collect())
     }
 
-    fn holds<'a>(&'a self, ctx: &Context<'a>) -> bool {
-        match self {
+    /// Whether it holds, None where an expression has no value; a legacy part always tells
+    fn holds<'a>(&'a self, ctx: &Context<'a>) -> Option<bool> {
+        Some(match self {
             Part::Constant(b) => *b,
-            Part::All(parts) => parts.iter().all(|p| p.holds(ctx)),
-            Part::Any(parts) => parts.iter().any(|p| p.holds(ctx)),
-            Part::None(parts) => !parts.iter().any(|p| p.holds(ctx)),
+            Part::All(parts) => !Self::one_is(parts, false, ctx)?,
+            Part::Any(parts) => Self::one_is(parts, true, ctx)?,
+            Part::None(parts) => !Self::one_is(parts, true, ctx)?,
             Part::Legacy(test, key, values) => {
                 let v = match key {
                     Key::GeometryType => Some(Value::str(super::expression::geometry_name(ctx.geometry_type))),
@@ -166,8 +178,20 @@ impl Part {
                     (LegacyTest::Equal | LegacyTest::Compare(_) | LegacyTest::In, None) => false,
                 }
             }
-            Part::Expression(e) => e.evaluate(ctx).truthy(),
+            Part::Expression(e) => e.holds(ctx)?,
+        })
+    }
+
+    /// Whether one of `parts` holds (`wanted` true) or does not (false), the parts after it not evaluated; None where
+    /// one met before does not tell
+    fn one_is<'a>(parts: &'a [Part], wanted: bool, ctx: &Context<'a>) -> Option<bool> {
+        for part in parts {
+            if part.holds(ctx)? == wanted {
+                return Some(true);
+            }
         }
+
+        Some(false)
     }
 
     /// Whether one of its expressions is one `test` takes
@@ -176,6 +200,42 @@ impl Part {
             Part::Constant(_) | Part::Legacy(..) => false,
             Part::All(parts) | Part::Any(parts) | Part::None(parts) => parts.iter().any(|p| p.any(test)),
             Part::Expression(e) => test(e),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::maplibre_style::expression::NoProperties;
+    use crate::mvt::GeometryType;
+
+    #[test]
+    fn an_operator_isard_does_not_know_does_not_hold_and_leaves_the_rest_of_the_filter() {
+        for (filter, holds) in [
+            (r#"["within", {}]"#, false),
+            (r#"["!", ["within", {}]]"#, true),
+            (r#"["any", ["within", {}], ["!", ["has", "nope"]]]"#, true),
+            (r#"["none", ["within", {}]]"#, true),
+            (r#"["all", ["within", {}], true]"#, false),
+            // A property the feature does not have is still an error
+            (r#"["none", ["get", "nope"]]"#, false),
+            (r#"["!", ["any", ["within", {}], [">", ["get", "nope"], 2]]]"#, false),
+            (r#"["none", ["any", ["within", {}], [">", ["get", "nope"], 2]]]"#, false),
+            (
+                r#"["==", ["*", ["case", ["boolean", ["feature-state", "hover"], false], 2, ["get", "nope"]], 2], 0]"#,
+                false,
+            ),
+        ] {
+            let compiled = Filter::compile(Some(&Json::parse(filter).expect("JSON")), &mut Compiler::default());
+            let context = Context {
+                zoom: 0.0,
+                geometry_type: GeometryType::Unknown,
+                id: None,
+                properties: &NoProperties,
+            };
+
+            assert_eq!(compiled.holds(&context), holds, "{filter}");
         }
     }
 }

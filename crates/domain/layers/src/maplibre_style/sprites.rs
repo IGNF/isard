@@ -4,10 +4,10 @@
 //! pixels; the index is read and the sheet cut here, the same on every host.
 
 use super::json::Json;
-use crate::xyz::download::download;
+use futures_util::future::{join_all, try_join};
 use isard_graphic_engine::renderer::glyph_atlas::IconAtlas;
 use isard_graphic_engine::scene::text::IconImage;
-use isard_system::{Clock, Fetch, IntoBytes, Priority};
+use isard_system::{Fetch, FetchError, IntoBytes, Request};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -82,59 +82,86 @@ pub struct Sprite {
     pub id: String,
     /// Its JSON index: each image's rectangle in the sheet and how it is drawn
     pub index: Json,
-    /// Its sheet's pixels
-    pub sheet: Sheet,
+    /// Its sheet's pixels, shared with the images a map cuts from it (`Sprites::add`)
+    pub sheet: Arc<Sheet>,
 }
 
-/// Loads a style's sprites (its `sprite` value) through `fetch`, each sheet decoded by the host's `decode` (PNG bytes
-/// to pixels): the `@2x` files on a high-density screen, the plain ones if a server has none. A sprite that fails is
-/// left out
+/// Loads a style's sprites (its `sprite` value) through `fetch`, all at once (one after the other natively, where a
+/// request blocks its thread), each sheet decoded by the host's `decode` (PNG bytes to pixels): the `@2x` files on a
+/// `high_density` screen, the plain ones if a server has none. A sprite that fails is left out
 pub async fn load_sprites<F: Fetch<Body: IntoBytes>>(
-    (fetch, clock): (&F, &impl Clock),
+    fetch: &F,
     sprite: &Json,
     high_density: bool,
-    decode: impl Fn(&[u8]) -> Option<Sheet>,
+    decode: impl AsyncFn(F::Body) -> Option<Sheet>,
 ) -> Vec<Sprite> {
-    let mut loaded = Vec::new();
-
-    for source in sprite_sources(sprite) {
-        let mut found = load_sprite((fetch, clock), &source, high_density, &decode).await;
-
-        if found.is_none() && high_density {
-            found = load_sprite((fetch, clock), &source, false, &decode).await;
-        }
-        loaded.extend(found);
-    }
-
-    loaded
-}
-
-/// One sprite at one density; None when a file is missing, the index is not a JSON object or the sheet not an image
-async fn load_sprite<F: Fetch<Body: IntoBytes>>(
-    (fetch, clock): (&F, &impl Clock),
-    source: &SpriteSource,
-    high_density: bool,
-    decode: &impl Fn(&[u8]) -> Option<Sheet>,
-) -> Option<Sprite> {
-    let file = async |extension: &str| {
-        let url = sprite_file(&source.url, extension, high_density);
-        let body = download(fetch, clock, &url, Priority::Auto).await.ok()??;
-
-        Some(body.into_bytes())
+    let sources = sprite_sources(sprite);
+    let load = async |source: &SpriteSource| match load_sprite(fetch, source, high_density, &decode).await {
+        Err(SpriteFailure::NotServed) if high_density => load_sprite(fetch, source, false, &decode).await,
+        loaded => loaded,
     };
 
-    let index = Json::parse(std::str::from_utf8(&file("json").await?).ok()?).ok()?;
+    join_all(sources.iter().map(load))
+        .await
+        .into_iter()
+        .filter_map(Result::ok)
+        .collect()
+}
+
+/// How many of the sprites a style names (its `sprite` value) are not among those `loaded` for it
+#[must_use]
+pub fn missing_sprites(sprite: &Json, loaded: &[Sprite]) -> usize {
+    sprite_sources(sprite).len().saturating_sub(loaded.len())
+}
+
+/// Replaces a style's sprites `loaded` before by those loaded again (`found`); one that failed this time but was
+/// loaded before stays
+pub fn update_sprites(loaded: &mut Vec<Sprite>, found: Vec<Sprite>) {
+    loaded.retain(|before| found.iter().all(|sprite| sprite.id != before.id));
+    loaded.extend(found);
+}
+
+/// Why a sprite could not be loaded at one density
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SpriteFailure {
+    /// The server has not both its files at that density, or its index is not a JSON object: another may do
+    NotServed,
+    /// No answer, an index that is not JSON or a sheet that is not an image
+    Unreadable,
+}
+
+/// One sprite at one density, its two files fetched at once
+async fn load_sprite<F: Fetch<Body: IntoBytes>>(
+    fetch: &F,
+    source: &SpriteSource,
+    high_density: bool,
+    decode: &impl AsyncFn(F::Body) -> Option<Sheet>,
+) -> Result<Sprite, SpriteFailure> {
+    let file = async |extension: &str| {
+        let request = Request::new(sprite_file(&source.url, extension, high_density));
+
+        match fetch.fetch(&request).await {
+            Ok(Some(body)) => Ok(body),
+            Ok(None) | Err(FetchError::Status(_)) => Err(SpriteFailure::NotServed),
+            Err(_) => Err(SpriteFailure::Unreadable),
+        }
+    };
+    let (index, png) = try_join(file("json"), file("png")).await?;
+    let index = String::from_utf8(index.into_bytes())
+        .ok()
+        .and_then(|text| Json::parse(&text).ok())
+        .ok_or(SpriteFailure::Unreadable)?;
 
     if !index.is_object() {
-        return None;
+        return Err(SpriteFailure::NotServed);
     }
 
-    let sheet = decode(&file("png").await?)?;
+    let sheet = decode(png).await.ok_or(SpriteFailure::Unreadable)?;
 
-    Some(Sprite {
+    Ok(Sprite {
         id: source.id.clone(),
         index,
-        sheet,
+        sheet: Arc::new(sheet),
     })
 }
 
@@ -254,15 +281,14 @@ pub struct Sprites {
 }
 
 impl Sprites {
-    /// The images of a sprite's `index` (`{"name": {"x", "y", "width", "height", "pixelRatio"}}`: an entry without
-    /// its rectangle is left out), `prefix` then their names in the style (`sprite_name` of `id`), cut from `sheet` on
+    /// The images of `sprite`, its index (`{"name": {"x", "y", "width", "height", "pixelRatio"}}`: an entry without
+    /// its rectangle is left out), `prefix` then their names in the style (`sprite_name`), cut from its sheet on
     /// first use. An image of the same name is replaced (its former place in the atlas stays taken), unless it is the
     /// same rectangle: a sprite given again (to the engine that took over another's atlas) keeps its images' places
-    pub fn add(&mut self, prefix: &str, id: &str, index: &Json, sheet: Sheet) {
-        let Json::Object(entries) = index else {
+    pub fn add(&mut self, prefix: &str, sprite: &Sprite) {
+        let Json::Object(entries) = &sprite.index else {
             return;
         };
-        let sheet = Arc::new(sheet);
 
         for (name, image) in entries {
             let pixels = |key: &str| {
@@ -276,7 +302,7 @@ impl Sprites {
                 continue;
             };
             let pixel_ratio = image.get("pixelRatio").and_then(Json::as_f64).unwrap_or(1.0);
-            let name = format!("{prefix}{}", sprite_name(id, name));
+            let name = format!("{prefix}{}", sprite_name(&sprite.id, name));
             let packing = self
                 .images
                 .get(&name)
@@ -286,7 +312,7 @@ impl Sprites {
             self.images.insert(
                 name,
                 SheetImage {
-                    sheet: sheet.clone(),
+                    sheet: sprite.sheet.clone(),
                     x,
                     y,
                     width,
@@ -388,16 +414,21 @@ mod tests {
         Json::parse(text).unwrap()
     }
 
-    /// A sheet of 4 × 2 pixels, each pixel's red its column and green its row
-    fn sheet() -> Sheet {
+    /// The style's only sprite: the images `index` lists, in a sheet of 4 × 2 pixels, each pixel's red its column and
+    /// green its row
+    fn sprite(index: &str) -> Sprite {
         let rgba = (0..2u8)
             .flat_map(|y| (0..4u8).flat_map(move |x| [x, y, 0, 255]))
             .collect();
 
-        Sheet {
-            width: 4,
-            height: 2,
-            rgba,
+        Sprite {
+            id: "default".to_owned(),
+            index: json(index),
+            sheet: Arc::new(Sheet {
+                width: 4,
+                height: 2,
+                rgba,
+            }),
         }
     }
 
@@ -432,6 +463,40 @@ mod tests {
     }
 
     #[test]
+    fn a_sprite_loaded_again_takes_the_place_of_the_one_before_and_one_that_fails_leaves_it() {
+        let named = |id: &str, index: &str| Sprite {
+            id: id.to_owned(),
+            ..sprite(index)
+        };
+        let of_style = json(
+            r#"[{"id":"default","url":"https://a"},{"id":"roads","url":"https://b"},{"id":"shops","url":"https://c"}]"#,
+        );
+        let mut loaded = vec![named("default", "{}"), named("roads", "{}")];
+
+        assert_eq!(missing_sprites(&of_style, &loaded), 1);
+
+        // `default` fails this time
+        update_sprites(
+            &mut loaded,
+            vec![named("roads", r#"{"shield":{}}"#), named("shops", "{}")],
+        );
+
+        let mut held: Vec<_> = loaded.iter().map(|s| (s.id.as_str(), s.index.to_string())).collect();
+
+        held.sort();
+        assert_eq!(
+            held,
+            [
+                ("default", "{}".to_owned()),
+                ("roads", r#"{"shield":{}}"#.to_owned()),
+                ("shops", "{}".to_owned())
+            ]
+        );
+        assert_eq!(missing_sprites(&of_style, &loaded), 0);
+        assert_eq!(missing_sprites(&Json::Null, &[]), 0, "a style without a sprite");
+    }
+
+    #[test]
     fn the_images_of_a_sprite_other_than_the_default_are_named_with_its_id() {
         let images = images_of_sprites(&json(
             r#"[{"id":"default","index":{"bus":{"x":0,"y":0,"width":2,"height":2}}},
@@ -447,13 +512,13 @@ mod tests {
     fn an_image_is_cut_from_its_sheet_on_first_use_and_keeps_its_place() {
         let mut sprites = Sprites::default();
         let mut atlas = IconAtlas::default();
-        let index = json(
+        let sprite = sprite(
             r#"{"right":{"x":2,"y":0,"width":2,"height":2,"pixelRatio":2},
                 "outside":{"x":3,"y":0,"width":2,"height":2},
                 "no rectangle":{"width":2}}"#,
         );
 
-        sprites.add("map/", "default", &index, sheet());
+        sprites.add("map/", &sprite);
 
         let place = sprites.place("map/right", &mut atlas);
 
@@ -476,7 +541,7 @@ mod tests {
         );
 
         // The same sprite given again: its images keep their places
-        sprites.add("map/", "default", &index, sheet());
+        sprites.add("map/", &sprite);
         assert_eq!(sprites.place("map/right", &mut atlas), place);
 
         sprites.remove("map/");
@@ -487,12 +552,7 @@ mod tests {
     fn an_image_s_rows_are_those_of_its_rectangle() {
         let mut sprites = Sprites::default();
 
-        sprites.add(
-            "",
-            "default",
-            &json(r#"{"right":{"x":2,"y":0,"width":2,"height":2}}"#),
-            sheet(),
-        );
+        sprites.add("", &sprite(r#"{"right":{"x":2,"y":0,"width":2,"height":2}}"#));
 
         let rows = cut(&sprites.images["right"]).unwrap();
 

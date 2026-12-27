@@ -37,7 +37,3 @@ export const latitude = (y: number): number => {
 export const toMercator = ([lon, lat]: readonly [number, number, ...unknown[]]): [x: number, y: number] => {
   return [mercatorX(lon), mercatorY(lat)];
 };
-
-/** A tile's URL from its source's template: every {z}, {x} and {y} replaced (`z` a level, or a WMTS matrix's id) */
-export const tileUrl = (template: string, z: number | string, x: number, y: number): string =>
-  template.replaceAll('{z}', String(z)).replaceAll('{x}', String(x)).replaceAll('{y}', String(y));

@@ -2,7 +2,7 @@
 //! URL through the `Fetch` port (or given as text), its first vector source resolved to its tiles' URL template and
 //! deepest level (its TileJSON fetched when the source names one instead of its tiles), its raster sources of tiles,
 //! and only the layers of those sources and the background kept. A source in an archive (`pmtiles://`, `mbtiles://`)
-//! is read by the caller (`Archives`) until the archives' slice (`layers::xyz`).
+//! is read by the host (`Archives`).
 
 use super::json::Json;
 use isard_system::{Fetch, FetchError, IntoBytes, Request};
@@ -61,8 +61,53 @@ pub struct LoadedStyle {
     pub rasters: Vec<RasterSource>,
 }
 
-/// Reads the sources the style keeps in an archive (`pmtiles://`, `mbtiles://`): the page's archive readers until the
-/// archives' slice
+impl LoadedStyle {
+    /// Its layers, in the style's order
+    #[must_use]
+    pub fn layers(&self) -> &[Json] {
+        self.style
+            .get("layers")
+            .and_then(Json::as_array)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// The style with its `fill-extrusion` layers as flat fills in their color, as a backdrop draws them (the map's
+    /// basemap): their buildings are not raised
+    #[must_use]
+    pub fn with_flat_buildings(mut self) -> Self {
+        if let Some(Json::Array(layers)) = field_mut(&mut self.style, "layers") {
+            for layer in layers.iter_mut().filter(|layer| kind(layer) == Some("fill-extrusion")) {
+                flatten_extrusion(layer);
+            }
+        }
+
+        self
+    }
+}
+
+/// Makes a `fill-extrusion` layer a `fill`: the paint properties a fill has too take its names, the others (its
+/// height, its base) are left out
+fn flatten_extrusion(layer: &mut Json) {
+    let paint = layer.get("paint").and_then(object).unwrap_or_default();
+    let flat = paint
+        .into_iter()
+        .filter_map(|(name, value)| {
+            let property = name.strip_prefix("fill-extrusion-")?;
+
+            matches!(
+                property,
+                "color" | "opacity" | "pattern" | "translate" | "translate-anchor"
+            )
+            .then(|| (format!("fill-{property}"), value))
+        })
+        .collect();
+
+    layer.set("type", Json::String("fill".to_owned()));
+    layer.set("paint", Json::Object(flat));
+}
+
+/// Reads the sources the style keeps in an archive (`pmtiles://`, `mbtiles://`): the page's archive readers, whose
+/// module (`bindings/archives`) is loaded with the first archive
 pub trait Archives {
     /// The tiles of the source given as `url` (its `url`, or its first tile template) if it is in an archive, None
     /// if it is not

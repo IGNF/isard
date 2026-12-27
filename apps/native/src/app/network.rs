@@ -3,10 +3,9 @@
 //! takes it is never made; each answer wakes the event loop. And the vector tiles' answers shared by the threads that
 //! ask for the same tile at once (`Shared`, a `Fetch` port).
 
-use isard_system::Answer;
 use isard_system::native::Network;
 use isard_system::native::local::{Abort, LocalFuture, LocalNetwork};
-use isard_system::{Fetch, FetchError, Request};
+use isard_system::{Answer, Fetch, FetchError, Request};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};

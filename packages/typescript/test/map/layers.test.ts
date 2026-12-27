@@ -197,7 +197,6 @@ describe('layers', () => {
     const tiles = {
       vectorCompanions: () => ({
         styled: () => Promise.resolve(),
-        restyled: () => undefined,
         refresh: () => undefined,
         setFacades: () => undefined,
         setDrape: (drape?: Drape) => told.push(drape),
@@ -299,15 +298,13 @@ describe('layers', () => {
     const { map, engine } = await create({ zoom: 12 });
     const style = {
       version: 8 as const,
-      sources: { v: { type: 'vector' as const, tiles: ['https://t/{z}/{x}/{y}'] } },
+      sources: {
+        v: { type: 'vector' as const, tiles: ['https://t/{z}/{x}/{y}'] },
+        relief: { type: 'raster' as const, tiles: ['https://t/shade/{z}/{x}/{y}.png'], maxzoom: 6, tileSize: 256 },
+      },
       layers: [{ id: 'shade', type: 'raster' as const, source: 'relief', maxzoom: 7 }],
     };
-    const tiles = new VectorTiles(map, { style }, async () => ({
-      style,
-      tiles: 'https://t/{z}/{x}/{y}',
-      maxzoom: 14,
-      rasters: { relief: { tiles: 'https://t/shade/{z}/{x}/{y}.png', maxzoom: 6, tileSize: 256 } },
-    }));
+    const tiles = new VectorTiles(map, { style });
     const ground = tiles.vectors();
     const before = engine.args('addRaster').length;
 
@@ -328,13 +325,7 @@ describe('layers', () => {
       sources: { v: { type: 'vector' as const, tiles: ['https://t/{z}/{x}/{y}'] } },
       layers: [{ id: 'names', type: 'symbol' as const, source: 'v', 'source-layer': 'place' }],
     };
-    // The style as the engine loads it (the fake engine loads none)
-    const tiles = new VectorTiles(map, { style }, async () => ({
-      style,
-      tiles: 'https://t/{z}/{x}/{y}',
-      maxzoom: 14,
-      rasters: {},
-    }));
+    const tiles = new VectorTiles(map, { style });
     const ground = tiles.vectors();
     const labels = tiles.labels();
     const settled = () => new Promise((r) => setTimeout(r, 20));

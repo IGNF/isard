@@ -33,6 +33,7 @@ use isard_layers::xyz::native::{Image, Images, TileLoader, Tiles, cog_grid, set_
 use isard_map::camera::Pose;
 use isard_map::camera::tiles::TileId;
 use isard_map::navigation::Movement;
+use isard_map::time::feature_time::FeatureTime;
 use isard_native::{NativeBackend as _, PickAnswer};
 use isard_system::Answer;
 use isard_system::native::local::{Abort, LocalFuture, LocalNetwork, run_tasks};
@@ -1931,6 +1932,59 @@ fn tiles3d_features() {
     compare("tiles3d_features", &frame);
 }
 
+/// A 3D Tiles layer's features shown by the date in their properties (their batch table's `Height`, 20: the year 20):
+/// none drawn before it, all from it on, without the layer asked for anything but the map's time
+#[test]
+fn tiles3d_features_stand_from_their_date() {
+    let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let (lon, lat) = features_view();
+    let year = |year: i64| isard_map::time::dates::millis(year, 1, 1, 0.0);
+
+    serve(Rc::new(Server));
+    engine.set_tiles3d_tasks(Box::new(tiles3d_threads()));
+    set_camera(&mut engine, lon, lat, FEATURES_ZOOM, 55.0, 0.0);
+
+    // The tiles faded in
+    let settle = |engine: &mut WgpuMap| {
+        draw_loaded(engine);
+
+        let start = std::time::Instant::now();
+
+        while start.elapsed() < std::time::Duration::from_millis(800) {
+            engine.render();
+        }
+
+        engine.read_frame().expect("a headless frame read back")
+    };
+    let empty = settle(&mut engine);
+    let layer = engine
+        .add_tiles3d(FEATURES_TILESET_URL.to_owned(), 16.0, None, None, None)
+        .expect("a 3D Tiles layer");
+    let undated = settle(&mut engine);
+
+    assert!(undated != empty, "the tile drawn");
+
+    engine.set_tiles3d_time(layer, year(10));
+    engine.set_tiles3d_feature_time(
+        layer,
+        Some(FeatureTime {
+            start: Some("Height".to_owned()),
+            end: None,
+        }),
+    );
+    assert!(settle(&mut engine) == empty, "none before the year 20");
+    assert!(!engine.set_tiles3d_time(layer, year(15)), "the same features stand");
+    assert!(engine.set_tiles3d_time(layer, year(30)), "others stand");
+    assert!(settle(&mut engine) == undated, "all from the year 20 on");
+}
+
 /// A 3D Tiles layer of Gaussian splats natively: 36 splats at their own depths, sorted and projected by compute, drawn
 /// back to front: the picture Metal draws the same splats to (its test `tiles3d_splats`)
 #[test]
@@ -2719,7 +2773,7 @@ fn asked_vector_tiles(engine: &mut WgpuMap, id: u32, (zoom, pitch, bearing): (f6
 
     set_camera(engine, CENTER.0, CENTER.1, zoom, pitch, bearing);
     engine.vector_tiles().0.set_tasks(id, Box::new(tasks.clone()));
-    engine.set_vector_tile_loading(id, 0, 18, f64::INFINITY);
+    engine.set_vector_tile_loading(id, 18, f64::INFINITY);
 
     let start = std::time::Instant::now();
 
@@ -4199,7 +4253,7 @@ fn vector_tile_tasks() {
 
     engine.vector_tiles().0.set_tasks(id, Box::new(tasks.clone()));
     set_vector_tile_layer(&mut engine, id, layer).expect("its style");
-    engine.set_vector_tile_loading(id, 0, 14, f64::INFINITY);
+    engine.set_vector_tile_loading(id, 14, f64::INFINITY);
     set_camera(&mut engine, CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
 
     // The frames start the tasks of the tiles they want after their draw, once the streaming's pause has passed
@@ -4326,7 +4380,7 @@ fn a_vector_tile_layer_s_labels_come_after_its_tiles() {
 
     engine.vector_tiles().0.set_tasks(id, Box::new(tasks.clone()));
     set_vector_tile_layer(&mut engine, id, layer).expect("its style");
-    engine.set_vector_tile_loading(id, 0, 14, f64::INFINITY);
+    engine.set_vector_tile_loading(id, 14, f64::INFINITY);
     set_camera(&mut engine, CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
 
     let start = std::time::Instant::now();
@@ -4430,7 +4484,7 @@ fn a_vector_tile_in_flight_during_a_restyle_is_restyled_on_arrival() {
 
     engine.vector_tiles().0.set_tasks(id, Box::new(tasks.clone()));
     set_vector_tile_layer(&mut engine, id, layer).expect("its style");
-    engine.set_vector_tile_loading(id, 0, 14, f64::INFINITY);
+    engine.set_vector_tile_loading(id, 14, f64::INFINITY);
     set_camera(&mut engine, CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
 
     let start = std::time::Instant::now();

@@ -47,10 +47,7 @@ fn vector_tiles_in_view(c: &mut Criterion) {
     for deepest in [14, 18] {
         for (name, camera, tops) in &views {
             let view = camera.view();
-            let source = VectorTileSource {
-                first_level: 0,
-                deepest,
-            };
+            let source = VectorTileSource { deepest };
             let mut streaming = Streaming::<()>::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES);
             let measure = StreamedTiles {
                 measure: TileMeasure::new(&view, tops, f64::INFINITY),

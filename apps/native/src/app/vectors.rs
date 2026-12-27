@@ -1,12 +1,12 @@
 //! The application's vector layer, as a page writes `map.vectorTiles({ style }).vectors({ layers, roofs })`: a basemap
 //! known by name (`vector_tiles::known_styles`), its style loaded once as the page loads it (`maplibre_style::load`),
-//! the style layers its options keep drawn by the layer the page draws them with (`vector_tiles::layer`, its first
-//! level and deepest level as there). The map streams its tiles and hands them to its tasks: threads
+//! the style layers its options keep drawn by the layer the page draws them with (`vector_tiles::layer`, its
+//! levels as there). The map streams its tiles and hands them to its tasks: threads
 //! (`isard_system::native::threads`) running `vector_tiles::task::download_and_run`, the steps the page's workers run
 //! (the source tile downloaded, read, styled, cut, made ready for the GPU and packed), under the style the map
 //! broadcast to them; the frame's thread only uploads what comes out, within its budget. Its labels, as a page writes
 //! `labels()`: a layer drawing none of the style's layers whose tiles bring the labels of its symbol layers, joined and
-//! shown by the map in a symbol layer of their own (`VectorTileLayer::with_style_labels`), their icons from the
+//! shown by the map in a symbol layer of their own (`VectorTileLayer::with_labels`), their icons from the
 //! style's sprites: fetched as the page fetches them, their sheets decoded here (PNG to pixels), read and cut by the
 //! map (`isard_layers::maplibre_style::sprites`).
 
@@ -17,14 +17,15 @@ use isard_layers::city::RoofMode;
 use isard_layers::labels::placement::SymbolStyle;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::load::{LoadedStyle, NoArchives, StyleInput, load_style};
-use isard_layers::maplibre_style::sprites::{Sheet, Sprite, load_sprites};
+use isard_layers::maplibre_style::sprites::{Sheet, Sprite, load_sprites, missing_sprites};
 use isard_layers::vector_tiles::known_styles::basemap_style;
-use isard_layers::vector_tiles::layer::VectorTileLayer;
+use isard_layers::vector_tiles::layer::{VectorTileLayer, shows_icons};
 use isard_layers::vector_tiles::source::VectorTileSource;
 use isard_layers::vector_tiles::task::{TaskStyle, download_and_run};
-use isard_system::Tasks;
+use isard_layers::xyz::download::{ATTEMPTS, RETRY_PAUSE};
 use isard_system::native::threads::Threads;
 use isard_system::native::{Thread, block_on};
+use isard_system::{Retried, Tasks};
 use std::sync::{Arc, OnceLock};
 
 /// The basemap the application draws: OpenFreeMap's Liberty
@@ -181,17 +182,33 @@ impl VectorLayer {
         }
     }
 
-    /// Loads the sprites of `style` on a thread (none for a style that could not be loaded), the `@2x` ones on a
-    /// `high_density` screen, then wakes the window's thread
+    /// Loads the sprites of `style` on a thread (none for a style that could not be loaded, or whose labels show no
+    /// icon), the `@2x` ones on a `high_density` screen, then wakes the window's thread. They are loaded once for the
+    /// session: a request that fails is asked again (`Retried`, as often as a tile), the sprites still missing are said
     fn load_style_sprites(&self, style: Option<&LoadedStyle>, high_density: bool) {
-        let sprite = style.and_then(|loaded| loaded.style.get("sprite")).cloned();
+        let sprite = style
+            .filter(|loaded| shows_icons(loaded))
+            .and_then(|loaded| loaded.style.get("sprite"))
+            .cloned();
         let (http, wake) = self.network.clone();
         let sprites = self.sprites.clone();
         let load = move || {
-            let found = match sprite {
-                Some(sprite) => block_on(load_sprites((&*http, &Thread), &sprite, high_density, decode_sheet)),
-                None => Vec::new(),
+            let requests = Retried {
+                fetch: &*http,
+                clock: Thread,
+                attempts: ATTEMPTS,
+                pause: RETRY_PAUSE,
             };
+            let sprite = sprite.unwrap_or(Json::Null);
+            let decode = async |png: Vec<u8>| decode_sheet(&png);
+            let found = block_on(load_sprites(&requests, &sprite, high_density, decode));
+            let missing = missing_sprites(&sprite, &found);
+
+            if missing > 0 {
+                isard_system::platform::warn(&format!(
+                    "{missing} of the basemap's sprites not loaded, its icons missing"
+                ));
+            }
 
             // Set once: this thread is the only one that loads them
             sprites.get_or_init(|| found);
@@ -204,11 +221,11 @@ impl VectorLayer {
         }
     }
 
-    /// The style layers its options keep given to the map with its threads, its tiles streamed from their first
-    /// level (as the page's layer: its tasks, its style, then its loading)
+    /// The style layers its options keep given to the map with its threads, its tiles streamed (as
+    /// the page's layer: its tasks, its style, then its loading)
     fn set_style(&mut self, map: &mut NativeMap<impl NativeBackend>, loaded: &LoadedStyle) -> Result<(), String> {
-        let layer = VectorTileLayer::of_style(loaded, self.options.layers, self.options.roofs)?;
-        let source = VectorTileSource::new(layer.first_level(), loaded.max_zoom);
+        let layer = VectorTileLayer::of_style(loaded, |_, layer| (self.options.layers)(layer), self.options.roofs);
+        let source = VectorTileSource::new(loaded.max_zoom);
         let (vector_tiles, layers) = map.vector_tiles();
 
         if let Some(tasks) = self.tasks.take() {
@@ -231,12 +248,11 @@ impl VectorLayer {
         let sprite_prefix = format!("{}/", self.id);
 
         for sprite in sprites {
-            map.sprites()
-                .add(&sprite_prefix, &sprite.id, &sprite.index, sprite.sheet.clone());
+            map.sprites().add(&sprite_prefix, sprite);
         }
 
         let (vector_tiles, layers) = map.vector_tiles();
-        let labels = VectorTileLayer::labels_of_style(loaded, |_| true, sprites, true);
+        let labels = VectorTileLayer::labels_of_style(loaded, |_, _| true, sprites, true);
 
         vector_tiles.set_label_style(layers, self.id, &labels);
         vector_tiles.set_labels(self.id, symbols, &sprite_prefix);

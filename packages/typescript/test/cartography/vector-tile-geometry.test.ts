@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { runVectors, setVectorStyle } from '../../src/cartography/worker/vectors.ts';
 import { setModules } from '../../src/decoding/task-modules.ts';
-import { isDrawnAsVectors } from '../../src/map/module.api.ts';
 import { unpacked } from '../shared/packed-tile.ts';
 import { taskInput } from '../shared/vector-tile-task.ts';
 import { type Fingerprint, fingerprint } from './vector-tile-geometry-fingerprint.ts';
@@ -64,10 +63,13 @@ globalThis.fetch = (async (url: string) => {
 }) as typeof fetch;
 setModules({ vectorTiles: MODULE });
 
+/** The types of the style layers drawn as vectors (`isard_layers::maplibre_style::Drawn`) */
+const DRAWN = ['fill', 'background', 'line', 'circle', 'fill-extrusion'];
+
 describe('the geometry of a vector tile, characterized (tests/fixtures/vector-tile-geometry.json)', () => {
   test.each(fixture.cases.map((c) => [`${c.name} ${c.at.join('/')}`, c] as const))('%s', async (_, c) => {
     const style = JSON.parse(new TextDecoder().decode(gunzipped(c.style))) as { layers: { type: string }[] };
-    const layers = style.layers.filter((l) => isDrawnAsVectors(l.type));
+    const layers = style.layers.filter((l) => DRAWN.includes(l.type));
     // The style as the engine broadcasts it (`TaskStyle::to_json`)
     const broadcast = {
       tiles: `mem://${c.tile}/{z}/{x}/{y}`,

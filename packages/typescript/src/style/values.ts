@@ -17,7 +17,7 @@ import { warnOfUnsupported } from './unsupported.ts';
 export interface StyleValues<P> {
   /** The value for feature `i` of the list, one the filter keeps, of a field of the style: null where an expression
    * gives none */
-  of<T>(value: Styled<T, P>, i: number): T;
+  of<T>(value: Styled<T, P>, i: number): T | null;
   /** Whether the filter keeps feature `i` of the list */
   keeps(i: number): boolean;
 }
@@ -204,12 +204,17 @@ export const styleValues = <P>(
   const values = valuesOf(expressions, evaluated);
 
   return {
-    of: <T>(value: Styled<T, P>, i: number): T => {
+    of: <T>(value: Styled<T, P>, i: number): T | null => {
       if (typeof value === 'function') return (value as (p: P, i: number) => T)(properties[i] as P, first + i);
 
       const given = values.get(value);
 
-      return (given ? given[given.length === 1 ? 0 : (places[i] ?? i)] : value) as T;
+      if (!given) return value as T;
+
+      const ofFeature = given[given.length === 1 ? 0 : (places[i] ?? i)];
+
+      // Among the numbers Rust gives, not a number is a feature without a value
+      return (Number.isNaN(ofFeature) ? null : ofFeature) as T | null;
     },
     keeps: (i) => !kept || Boolean(kept[i]),
   };

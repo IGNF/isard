@@ -2,7 +2,6 @@
 import { describe, expect, test } from 'bun:test';
 import { formatTime } from '../../src/cartography/raster.ts';
 import type { Feature } from '../../src/data/features.ts';
-import { dateOf, spansOf, standsAt } from '../../src/util/feature-time.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { frames, create } = await mapHarness();
@@ -53,9 +52,7 @@ describe('the clock', () => {
     expect(map.isPlaying()).toBe(false);
     expect(frames.pending).toBe(0);
   });
-});
 
-describe('dates of features', () => {
   test('steps: each time held in turn, the range from the first to the last, the first again past the last', async () => {
     const [first, second, third] = [Date.UTC(1950, 0, 1), Date.UTC(2000, 0, 1), Date.UTC(2006, 0, 1)];
     const steps = [first, second, third];
@@ -92,24 +89,24 @@ describe('dates of features', () => {
     expect(map.getClock().range).toBeUndefined();
   });
 
-  test('a year, milliseconds, a date in text; nothing else', () => {
-    expect(dateOf(1889)).toBe(Date.UTC(1889, 0, 1));
-    expect(dateOf('1889')).toBe(Date.UTC(1889, 0, 1));
-    expect(dateOf('1889-03-31')).toBe(Date.UTC(1889, 2, 31));
-    expect(dateOf(YEAR_2000)).toBe(YEAR_2000);
-    expect(dateOf('')).toBeUndefined();
-    expect(dateOf('soon')).toBeUndefined();
-    expect(dateOf(null)).toBeUndefined();
-  });
+  test('a time that is no date or no finite number is ignored: the time kept, nothing told', async () => {
+    const { map, engine } = await create({ time: YEAR_2000 });
+    const told: unknown[] = [];
+    const sent = engine.args('setMapTime').length;
 
-  test('a feature stands from its start, until its end excluded; without one, from always or for ever', () => {
-    const spans = spansOf([{ built: 1900, gone: '2000' }, { built: 1950 }, {}], { start: 'built', end: 'gone' });
+    map.on('time', (event) => told.push(event));
+    map.setTime(new Date('x'));
+    map.setTime(Number.POSITIVE_INFINITY);
+    expect(map.getTime().getTime()).toBe(YEAR_2000);
+    expect(told).toEqual([]);
+    expect(engine.args('setMapTime').length).toBe(sent);
+    // An invalid end: the range left as it was, rather than one that holds nothing
+    map.setClock({ range: [0, new Date('x')] });
+    expect(map.getClock().range).toBeUndefined();
 
-    expect(standsAt(spans, 0, Date.UTC(1899, 0, 1))).toBe(false);
-    expect(standsAt(spans, 0, Date.UTC(1900, 0, 1))).toBe(true);
-    expect(standsAt(spans, 0, YEAR_2000)).toBe(false);
-    expect(standsAt(spans, 1, YEAR_2010)).toBe(true);
-    expect(standsAt(spans, 2, 0)).toBe(true);
+    const made = await create({ time: new Date('x') });
+
+    expect(Math.abs(made.map.getTime().getTime() - Date.now())).toBeLessThan(60_000);
   });
 });
 
@@ -176,22 +173,19 @@ describe('layers following the time', () => {
     ]);
   });
 
-  test("3D Tiles: their features' colors made again when the time crosses one of their dates", async () => {
+  test("3D Tiles: the properties of their dates sent, the map's time to the engine, no color asked again", async () => {
     const { map, engine } = await create({ time: Date.UTC(1920, 0, 1) });
-    const tiles = map.addTiles3d({ url: 't.json', time: { start: 'built' } });
-    const colors = engine.last('setTiles3dFeatureColors')?.[1];
+    const tiles = map.addTiles3d({ url: 't.json', featureColor: () => '#f00', time: { start: 'built' } });
+    const asked = engine.args('setTiles3dFeatureColors').length;
 
-    if (typeof colors !== 'function') throw new Error('no colors');
-    // Built in 1900 and 1950: the second hidden (alpha 1)
-    expect([...colors([{ built: 1900 }, { built: 1950 }], 2)]).toEqual([0, 0, 0, 0, 0, 0, 0, 1]);
-
-    const sent = engine.args('setTiles3dFeatureColors').length;
-
-    map.setTime(Date.UTC(1930, 0, 1));
-    expect(engine.args('setTiles3dFeatureColors').length).toBe(sent);
+    // The features standing chosen by the engine (`city::tiles3d::layer::dated`)
+    expect(engine.last('setTiles3dTime')).toEqual([tiles.id, 'built', undefined]);
     map.setTime(Date.UTC(1960, 0, 1));
-    expect(engine.args('setTiles3dFeatureColors').length).toBe(sent + 1);
-    expect(tiles.id).toBeGreaterThanOrEqual(0);
+    expect(engine.last('setMapTime')).toEqual([Date.UTC(1960, 0, 1)]);
+    expect(engine.args('setTiles3dFeatureColors').length).toBe(asked);
+    tiles.setStyle({ time: undefined });
+    expect(engine.last('setTiles3dTime')).toEqual([tiles.id, undefined, undefined]);
+    expect(engine.args('setTiles3dFeatureColors').length).toBe(asked);
   });
 
   test("models along paths: their paths sent once, the map's time to the engine at each of the clock's changes", async () => {

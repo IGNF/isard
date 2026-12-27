@@ -108,7 +108,7 @@ does not describe yet stays the backend's at its place (`Resources::backend`).
 
 `apps/native` is this loop end to end, on wgpu and on Metal alike: the reference for a new host. Read it from
 `apps/native/src/app/event_loop.rs` (the window and its loop), then `apps/native/src/app/native_map.rs`,
-`NativeMap::render_into` and its `impl ViewHost`: what the application alone knows of a frame (its clock and wake-ups, what it feeds the
+`NativeMap::draw_frame` and its `impl ViewHost`: what the application alone knows of a frame (its clock and wake-ups, what it feeds the
 map with, its images in the scene, the window it draws into, its picking passes). The frame itself is written once
 for every host, in `isard_layers::layered_map::frame`: `ViewFrame` is the one implementation of the renderer's
 `FrameSource` (the steps in the renderer's order, then `draw_view`: the targets, the map's update, the shadows and

@@ -19,7 +19,7 @@ Engine.addPointCloud
 Engine.addRaster
 Engine.addSceneImage
 Engine.addShaderLayer
-Engine.addSprite
+Engine.addSprites
 Engine.addStreetWind
 Engine.addSymbols
 Engine.addTiles3d
@@ -55,7 +55,6 @@ Engine.labelFeatures
 Engine.lineOfSight
 Engine.linkExtrusionNetwork
 Engine.localMatrix
-Engine.maxTextureSize
 Engine.memory
 Engine.modelFeature
 Engine.modelIfc
@@ -174,6 +173,7 @@ Engine.setTiles3dFacades
 Engine.setTiles3dFeatureColors
 Engine.setTiles3dFocus
 Engine.setTiles3dStyle
+Engine.setTiles3dTime
 Engine.setUrlCheck
 Engine.setVectorLayerOpacity
 Engine.setVectorLayerPickable
@@ -216,13 +216,11 @@ Engine.vectorFeature
 Engine.vectorTileArrived
 Engine.vectorTileFailed
 Engine.vectorTileKeys
-Engine.vectorTilesDrawn
 Engine.volumeStretches
 Engine.volumesAt
 Engine.wheel
 Engine.windAt
 Engine.windFields
-Engine.zoomAt
 Engine.zoomBy
 FeatureExpressions
 FeatureExpressions.clear
@@ -249,6 +247,12 @@ FollowAsks.unload
 FollowAsks.urls
 FollowAsks.wake
 LabelAtlases
+LoadedVectorStyle
+LoadedVectorStyle.drawnLayers
+LoadedVectorStyle.labels
+LoadedVectorStyle.loadSprites
+LoadedVectorStyle.read
+LoadedVectorStyle.showsIcons
 StyleRasters
 StyleRasters.constructor
 StyleRasters.opacities

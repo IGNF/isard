@@ -58,11 +58,12 @@ pub struct MapModel(Model<Placed>);
 
 #[wasm_bindgen]
 impl MapModel {
-    /// A map without layers nor sun, its clock stopped at `time` (ms since 1970)
+    /// A map without layers nor sun, its clock stopped at `time` (ms since 1970), now if it is not finite (an invalid
+    /// `Date`)
     #[wasm_bindgen(constructor)]
     #[must_use]
     pub fn new(time: f64) -> Self {
-        Self(Model::new(time))
+        Self(Model::new(if time.is_finite() { time } else { Date::now() }))
     }
 
     // ── Layers
@@ -111,12 +112,15 @@ impl MapModel {
 
     // ── Time
 
-    /// Sets the time (a `Date` or ms since 1970), held within the clock's range when it has one
+    /// Sets the time (a `Date` or ms since 1970), held within the clock's range when it has one; an invalid `Date` or a
+    /// number that is not finite ignored
     #[wasm_bindgen(js_name = setTime)]
     pub fn set_time(&mut self, #[wasm_bindgen(unchecked_param_type = "Date | number")] time: &JsValue) -> u8 {
-        if let Some(time) = milliseconds(time) {
-            self.0.clock.set(time);
-        }
+        let Some(time) = milliseconds(time) else {
+            return 0;
+        };
+
+        self.0.clock.set(time);
         self.time_changed()
     }
 
@@ -259,9 +263,12 @@ fn rank_of(rank: LayerRank) -> Rank {
     }
 }
 
-/// A time given as a `Date` or as ms since 1970
+/// A time given as a `Date` or as ms since 1970; None for an invalid `Date` or a number that is not finite
 fn milliseconds(value: &JsValue) -> Option<f64> {
-    value.as_f64().or_else(|| value.dyn_ref::<Date>().map(Date::get_time))
+    value
+        .as_f64()
+        .or_else(|| value.dyn_ref::<Date>().map(Date::get_time))
+        .filter(|time| time.is_finite())
 }
 
 /// A field of a page's object; undefined when the object is not one

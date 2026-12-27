@@ -152,8 +152,7 @@ impl Engine {
     /// `altitude_reference` `"sea"`: their altitudes above the ellipsoid, else above the relief. `built_in`: a model
     /// isard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a
     /// tree's `colors` its trunk's then its crown's (linear RGBA; not numbers: its own). A model that fails to load or decode, or a format or
-    /// a built-in model not known, leaves the layer empty. This export and `TaskHost.start`, with their
-    /// `format` as a string, leave this binding with slice 8 (the engine and the map, `docs/contribute/target.md`)
+    /// a built-in model not known, leaves the layer empty. The `format` is a string, as in `TaskHost.start`
     #[wasm_bindgen(js_name = addModels)]
     #[expect(
         clippy::needless_pass_by_value,
@@ -318,25 +317,6 @@ impl Engine {
                 clock,
                 since,
             }));
-            (self.map_view.redraw)();
-        }
-    }
-
-    /// The map's time (ms since 1970): the instances of every model layer placed where their paths are then, a clip
-    /// following the clock moved there; kept for the model layers added after. One call a change of the time for all
-    /// of them
-    #[wasm_bindgen(js_name = setMapTime)]
-    pub fn set_map_time(&mut self, time: f64) {
-        let mut moved = false;
-
-        self.map_view.layered.map.time = time;
-        self.flows_at_map_time(time);
-        for (_, slot) in self.map_view.layered.map.layers.iter_mut() {
-            if let Some(models) = slot.as_any_mut().and_then(|layer| layer.downcast_mut::<HeldModels>()) {
-                moved |= models.models.place_at(time);
-            }
-        }
-        if moved {
             (self.map_view.redraw)();
         }
     }

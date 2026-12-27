@@ -80,9 +80,6 @@ export const archiveUrl = (url: string, base?: string): string | undefined => {
 /** Whether a URL names a tile of a PMTiles archive or an MBTiles file */
 export const isArchiveUrl = (url: string): boolean => url.startsWith('pmtiles://') || url.startsWith('mbtiles://');
 
-/** Whether a URL names a tile of a GeoPackage's tile table (in the table's own grid) */
-export const isGeoPackageUrl = (url: string): boolean => url.startsWith('gpkg://');
-
 /** A URL of a GeoTIFF (`.tif`, `.tiff`): read as a COG */
 export const isCog = (url: string): boolean => /\.tiff?(?:[?#]|$)/i.test(url);
 

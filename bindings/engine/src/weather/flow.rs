@@ -1,6 +1,7 @@
 //! The flow layer on wgpu: its page API (`FlowLayer` of `fields/flow.api.ts`, generated from `isard_layers::fields::api`).
 //! The layer itself is `isard_layers::fields::layer` (its fields at their times, its particles and trails in
-//! `isard_graphic_engine`), drawn from its list by the renderer, stepped in each frame while it plays (`render`).
+//! `isard_graphic_engine`), drawn from its list by the renderer, stepped in each frame while it plays
+//! (`ViewHost::play`).
 
 use crate::engine::Engine;
 #[cfg(target_arch = "wasm32")]
@@ -42,19 +43,6 @@ impl Engine {
         }
         if step.again {
             (self.map_view.redraw)();
-        }
-    }
-
-    /// The flow layers that follow the map's clock shown at its `time`
-    pub(crate) fn flows_at_map_time(&mut self, time: f64) {
-        for (_, layer) in self.map_view.layered.map.layers.iter_mut() {
-            let Some(layer) = layer.as_any_mut() else {
-                continue;
-            };
-
-            if let Some(flow) = layer.downcast_mut::<FlowLayer>() {
-                flow.set_map_time(time);
-            }
         }
     }
 

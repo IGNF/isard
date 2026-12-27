@@ -28,7 +28,7 @@ world (network, files, clock, threads, GPU, browser), behind ports.
 | **Vertical slices** | A notion is ported end to end (data, computation, boundary, drawing), measured against the old version, and its legacy part is deleted in the same pull request. Never a file at a time, never ten notions half ported. |
 | **Legacy frozen** | `legacy/` takes fixes only, no new notion. It is deleted once nothing uses it: done on 26 December 2026, its last crate, the page's engine, now the binding `bindings/engine`. |
 | **One `SpatialTree`** | COPC, EPT, Potree, 3D Tiles, vector tiles, terrain and rasters are all quadtrees or octrees. Each layer instantiates a common `SpatialTree` instead of having a crate and a traversal per format (below). |
-| **WebGPU only, WebGL2 removed** | On the web, isard runs on WebGPU only; the WebGL2 fallback is being removed. This replaces an earlier rule ("WebGL2 for display only, no GPU computing there"). The known risk is Firefox on Linux, where WebGPU is still behind `dom.webgpu.enabled` in release builds. |
+| **WebGPU only, WebGL2 removed** | On the web, isard runs on WebGPU only; the WebGL2 fallback was removed. This replaces an earlier rule ("WebGL2 for display only, no GPU computing there"). The known risk is Firefox on Linux, where WebGPU is still behind `dom.webgpu.enabled` in release builds. |
 | **A visualization API only** | Neither the SDK nor the crates open files or take system paths. Natively, the application does its own I/O and gives isard data, or implements isard's ports (as `apps/native` does for the network). Today `std::fs` appears only in tests and in `apps/native`. |
 | **proj4 strings read in geodesy** | No PROJ and no EPSG database. `isard-geodesy` reads proj4 definitions (lcc, tmerc, utm, stere) into its precomputed `Conic` and `Transverse` projections; proj4js stays the fallback for other families. Measured on one million Lambert-93 points, natively: proj4js about 280 ms, proj4rs about 197 ms, isard-geodesy about 41 ms. proj-core was set aside: its 1.1 MB EPSG table is always included and it fails without an EPSG code. |
 | **The API generated from Rust** | The public API is declared once in Rust and the TypeScript facade, React, the web component, Python and the reference are generated from it by wasm-facade (`bun run api`, run by `bun run build`). See the skill `generated-api`. |
@@ -201,8 +201,7 @@ changed). This follows MapLibre's `Map._render`, and Cesium, which sends its req
 
 **Tile selection.** `streaming` selects the tiles in every frame where the view or the tree changed, and skips it
 when the view is identical: one traversal by screen-space error over the `SpatialTree`. No timer drives it: the
-250 ms refresh constants of today (`VECTOR_MOVE_REFRESH_MS` in the TypeScript package, `MOVE_REFRESH_MS` natively)
-go. Requests are held back in two ways: a tile is requested only once it has been on screen long enough, and a
+250 ms refresh constant of the TypeScript package (`VECTOR_MOVE_REFRESH_MS`) goes. Requests are held back in two ways: a tile is requested only once it has been on screen long enough, and a
 request no longer wanted is cancelled. Each threshold is one constant in `streaming`.
 For vector tiles, the geometric error of a level is the tile's size in metres divided by 724, and a tile is refined
 past an error of 1 CSS pixel, as Cesium compares a level's error on screen: this gives exactly today's rule (a tile
@@ -226,12 +225,10 @@ raster or 3D Tiles layer 8 or 3 ms, so three layers can take 12 to 24 ms. Cesium
 time slice. The profiles `IMMEDIATE` and `SMOOTH` stay, as two values of that one total *(29 November 2026)*.
 Label placement takes 2 ms a step while the camera moves, and is redone in full at most every 300 ms, as MapLibre
 does. Both constants are in `renderer`. Whether uploads and placement share one budget or keep two is decided by a
-measurement. Done for the uploads that are Rust's (2 December 2026): `streaming::budgets::UPLOAD_MS` is the frame's
-total (`Map::start_uploads`) for the rasters, the relief, 3D Tiles and point clouds, still spent in the host's draw;
-the vector tiles keep the page's own 4 ms until their arrival is Rust's. The deadline is the legacy `Map`'s (`uploads_until`) until the
-uploads are the frame function's own step 4; it goes with it. The labels' placement is one version for both hosts
-(`isard_layers::labels::placing::Placement`, `renderer::frame::PLACE_STEP_MS`, 2 December 2026), still run inside the host's
-draw after the relief's uploads; it becomes step 5 once the uploads are step 4.
+measurement. Done (2 December 2026): `streaming::budgets::UPLOAD_MS` is the frame's total for the rasters, the relief,
+3D Tiles, point clouds and the vector tiles, spent in the frame function's own upload step (`FrameSource::start_uploads`
+and `upload_next`). The labels' placement is one version for both hosts (`isard_layers::labels::placing::Placement`,
+`renderer::frame::PLACE_STEP_MS`).
 
 ### Tasks and downloads
 
@@ -290,9 +287,8 @@ threads run `file::download_and_decode` (the file through `Fetch`, decoded by `f
 the page's decoding workers (or the page itself, `workers: false`) decode a glb as a 3D tile and a COLLADA document
 into the same words as natively (`bindings/collada`), and hand it back through the page's own call (`taskArrived`, the
 task named `model`) until their decoding leaves TypeScript. Since slice 27.2a the page's host is the one web `Tasks`
-host (`isard_system::web::tasks::WebTasks`, built with the task's name), given once by `setTasks`. What stays in the
-legacy engine for it, `Map::model_files` and the model's arrival, leaves it with slice 27.3b, as `DrawnModel` does. The
-page's side, `TaskHost`, stays a TypeScript section of the wasm-bindgen import: wasm-facade generates the facade of
+host (`isard_system::web::tasks::WebTasks`, built with the task's name), given once by `setTasks`. The model files'
+state is the domain's (`ModelFiles`, in `isard_layers::layered_map`). The page's side, `TaskHost`, stays a TypeScript section of the wasm-bindgen import: wasm-facade generates the facade of
 exported classes, not of an interface the page implements.
 
 Step 7.4: a vector tile layer's tasks are the domain's (`isard_layers::vector_tiles::layer::VectorTileTasks`: the
@@ -617,17 +613,15 @@ through js-sys): three times slower.
 
 ## The transition rule
 
-**Decided (26 November 2026), `legacy/` deleted since (26 December 2026).** While part of the code is still in the
-TypeScript package, a change goes to one place:
+**Decided (26 November 2026), finished on 26 December 2026 with `legacy/` deleted.** While the code moved to the target,
+a change went to one place:
 
-- **A fix** goes where the bug is.
-- **A new feature** goes to the target when its crate and module exist in `crates/`. Otherwise it goes to the
-  TypeScript package, as the rules of [the domain page](./domain) say, and its pull request says in one
-  line which vertical slice will port it (for example: "a new raster format: ported with the `isard-layers::xyz`
-  slice").
+- **A fix** went where the bug was.
+- **A new feature** went to the target when its crate and module existed in `crates/`, and otherwise to the TypeScript
+  package, its pull request saying which vertical slice would port it.
 
-This keeps the product moving without freezing features until the target is complete, and keeps a list, in the pull
-requests, of what each slice must carry over.
+The rule kept the product moving without freezing features until the target was complete. Now every change goes to
+the target's crates, and the TypeScript package holds the page's side only.
 
 ## Where to go from here
 

@@ -4,8 +4,8 @@
 //! (`super::implicit`) is read as a placeholder whose content is its first subtree file: the tiles below come from that
 //! file once loaded (`Placeholder::expand`).
 //!
-//! Only the reading is here: the tree the tiles go into and its traversal are the layer's (`graphic-engine::streaming`,
-//! slice 20). Only the fields read are declared (serde), unknown ones are ignored.
+//! Only the reading is here: the tree the tiles go into and its traversal are the layer's
+//! (`graphic-engine::streaming`). Only the fields read are declared (serde), unknown ones are ignored.
 
 use super::implicit::{Coord, Implicit, Placeholder, RootTile};
 use super::volume::Volume;

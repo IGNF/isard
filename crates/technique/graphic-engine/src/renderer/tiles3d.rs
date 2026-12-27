@@ -80,7 +80,7 @@ pub struct TilePlace {
 }
 
 /// A tile's drape once its page table is built: the table's first page (column, row), its level, and the rows that
-/// turn a point about the tile's anchor into the table's cells (`renderer::pages::drape_rows`, until slice 15)
+/// turn a point about the tile's anchor into the table's cells (`renderer::pages::drape_rows`)
 #[derive(Clone, Copy, Debug)]
 pub struct TileDrape {
     /// The table's first page (column, row)
@@ -165,6 +165,11 @@ impl Tile {
         *held = version;
 
         true
+    }
+
+    /// Its features in the layer's color again, their table let go
+    pub fn clear_feature_colors(&mut self) {
+        self.colors = None;
     }
 
     /// The version of the layer's colors its features hold (0: none)

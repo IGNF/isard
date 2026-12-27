@@ -9,7 +9,6 @@
 
 import type { Tiles3dLayer } from '../../city/tiles3d.api.ts';
 import { loadedEngine } from '../../engine-loader.ts';
-import { isDrawnAsVectors } from '../../map/module.api.ts';
 import type { StyleLayer } from '../../style/style.ts';
 import { warnOfUnsupported } from '../../style/unsupported.ts';
 import type { Drape } from '../../types.ts';
@@ -19,7 +18,7 @@ import type { RasterLayer } from '../raster.api.ts';
 import { VectorLayerCompanionsApi, type VectorsOptions } from '../vectors.api.ts';
 import type { VectorLayerBase } from '../vectors.ts';
 import type { VectorTilesContext } from './context.ts';
-import type { LoadedStyle } from './style.ts';
+import { type EngineStyle, keptLayers, type LoadedStyle } from './style.ts';
 
 /** Whether a style layer draws streets, which glow at night: its id names a road (OpenMapTiles' styles, PLAN IGN's),
  * not its casing, a railway, a path or a tunnel. Said by the engine (`isard_layers::vector_tiles::rules::is_street`):
@@ -28,7 +27,7 @@ export const isStreet = (layer: StyleLayer): boolean => loadedEngine().isStreet(
 
 /** Where a tile's patterns (`names`, its styles pointing at them by index) are in the icon atlas, as the engine's
  * `vectorTileArrived` takes them: five numbers each, x, y, width, height (texels) and pixel ratio, zeros for an image
- * the atlas does not have. The engine cuts them from the sprites given under `prefix` (`Icons.addSprite`) */
+ * the atlas does not have. The engine cuts them from the sprites given under `prefix` (`Icons.addSprites`) */
 export const patternPlaces = (names: readonly string[], engine: Engine, prefix: string): Float32Array => {
   if (names.length === 0) return new Float32Array();
 
@@ -42,24 +41,20 @@ export const patternPlaces = (names: readonly string[], engine: Engine, prefix: 
  * does, asked for again later) */
 let failureReported = false;
 
-/** The paint properties of the patterns `vectors()` draws, whose images come from the style's sprite */
-const PATTERNS = ['fill-pattern', 'background-pattern', 'line-pattern', 'fill-extrusion-pattern'];
-
 /**
  * What a vector layer's `VectorTiles` does for it (`VectorLayerCompanionsApi`, declared in Rust): its 3D buildings, its
  * patterns' places in the icon atlas, the page's side of its tiles' tasks (each run on the worker of its source tile,
- * its result handed to the engine). Each goes to its slice (3D Tiles, labels).
+ * its result handed to the engine).
  */
 export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   private readonly context: VectorTilesContext;
   private readonly vector: VectorLayerBase;
   /** The 3D buildings over the layer's ground (`buildings3d`) */
   private readonly buildings: Tiles3dLayer | undefined;
-  /** The style layers drawn, and the source they are cut from */
-  private readonly base: Promise<{ tiles: string; maxzoom: number; layers: StyleLayer[] }>;
-  /** The style's sprites among the map's icons, if a layer drawn has a pattern: waited for by the tiles that show some */
+  /** The style's sprites among the map's icons, if a layer drawn has a pattern: waited for by the tiles that show
+   * some */
   private readonly sprites: Promise<void>;
-  /** Resolved once the style is loaded and sent to the engine */
+  /** Resolved once the style is loaded and sent to the engine; rejected if either fails, already reported then */
   private readonly loaded: Promise<void>;
   /** The layer's key in the workers, under which its style is broadcast */
   private readonly key: number;
@@ -84,7 +79,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   constructor(context: VectorTilesContext, vector: VectorLayerBase, options: VectorsOptions) {
     super();
 
-    const { layers = () => true, extraLayers = [], streets, roofs = 'data' } = options;
+    const { layers = () => true } = options;
 
     this.context = context;
     this.vector = vector;
@@ -97,33 +92,17 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
       this.buildings.setFacades(options.facades ?? false);
       if (options.drape) this.buildings.setDrape(options.drape);
     }
-    this.base = context.ready.then(({ style, tiles, maxzoom }) => ({
-      tiles,
-      maxzoom,
-      // The style's layers kept, then the application's own of the same source
-      layers: [...style.layers.filter(layers), ...extraLayers].filter((l) => isDrawnAsVectors(l.type)),
-    }));
-    // Reported by the style's `ready`
-    this.base.catch(() => undefined);
-    this.sprites = context.ready
-      .then(({ style }) =>
-        [...style.layers.filter(layers), ...extraLayers].some((l) => PATTERNS.some((k) => l.paint?.[k] !== undefined))
-          ? context.addSprites()
-          : undefined,
-      )
-      .catch(() => undefined);
-    this.loaded = this.base.then(({ layers: list, tiles, maxzoom }) => {
-      if (context.destroyed()) return;
-      // Their lines glowing at night by `streets`, else the engine's streets
-      const lit = streets ? Uint8Array.from(list, (l) => (streets(l) ? 1 : 0)) : new Uint8Array();
-
-      vector.setVectorStyle({ layers: list, lit, tiles, maxzoom, roofs });
-    });
-    // Reported by the style's `ready`
-    this.loaded.catch(() => undefined);
     context.ready
       .then(({ style, rasters }) => this.addRasters(style.layers.filter(layers), rasters))
       .catch(() => undefined);
+
+    const hasPatterns = context.ready.then((loaded) => !context.destroyed() && this.sendStyle(loaded, options));
+
+    this.loaded = hasPatterns.then(() => undefined);
+    // Reported by the style's `ready`, or by `sendStyle`
+    this.loaded.catch(() => undefined);
+    // As the style; the sprites that did not load are reported by `VectorTiles`
+    this.sprites = hasPatterns.then((some) => (some ? context.addSprites() : undefined)).catch(() => undefined);
     context.layers.push(vector);
     // The engine streams the tiles once the style is known (its source's deepest level)
     this.refresh();
@@ -132,6 +111,33 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
 
   styled(): Promise<void> {
     return this.loaded;
+  }
+
+  /** Gives the vector layer the style layers it draws, as the engine works them out: the style's that `layers` keeps,
+   * then the application's own of the same source. Whether one is drawn with a pattern. A failure (`layers` or
+   * `streets`, the application's functions) is reported here */
+  private sendStyle(loaded: EngineStyle, options: VectorsOptions): boolean {
+    try {
+      return this.setStyle(loaded, options);
+    } catch (error) {
+      console.warn("isard: a vector layer's style", error);
+      throw error;
+    }
+  }
+
+  private setStyle(
+    { style, engineStyle, tiles, maxzoom }: EngineStyle,
+    { layers: keep = () => true, extraLayers = [], streets, roofs = 'data' }: VectorsOptions,
+  ): boolean {
+    const { places, patterns } = engineStyle.drawnLayers(keptLayers(style.layers, keep), JSON.stringify(extraLayers));
+    const all = [...style.layers, ...extraLayers];
+    const layers = Array.from(places).flatMap((place) => all[place] ?? []);
+    // Their lines glowing at night by `streets`, else the engine's streets
+    const lit = streets ? keptLayers(layers, streets) : new Uint8Array();
+
+    this.vector.setVectorStyle({ layers, lit, tiles, maxzoom, roofs });
+
+    return patterns;
   }
 
   /** The style's `raster` layers among `layers` (a hillshade, an ortho mixed with its vectors: `StyleRasters`) as
@@ -196,22 +202,20 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
     });
   }
 
-  restyled(): void {
-    // Its fills and lines are drawn by the engine into the ground's pages: nothing to redo here
-  }
-
   refresh(): void {
-    this.base
+    // Once the engine has the style: without it, it would ask for tiles no task can prepare
+    this.loaded
+      .then(() => this.context.ready)
       .then(({ maxzoom }) => {
         if (this.context.destroyed()) return;
         this.vector.setLoading({
-          firstLevel: 0,
           maxzoom,
           reach: this.context.map.quality.reach,
           tasks: this.tasks,
           abortAll: () => this.abortAll(),
         });
       })
+      // Reported where `loaded` fails
       .catch(() => undefined);
   }
 

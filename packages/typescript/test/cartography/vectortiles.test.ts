@@ -1,15 +1,16 @@
 /** VectorTiles: its style resolved (TileJSON, raster sources), its layers and workers, its tiles drawn as geometry */
-import { afterAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { VectorLayer } from '../../src/cartography/vectors.api.ts';
 import { patternPlaces } from '../../src/cartography/vectortiles/companions.ts';
-import type { LoadedStyle } from '../../src/cartography/vectortiles/style.ts';
 import { VectorTiles } from '../../src/cartography/vectortiles.ts';
 import type { TaskPlace } from '../../src/decoding/task-pool.ts';
 import type { TaskAsked, TaskName, TaskResult, TileVectors } from '../../src/decoding/tasks.ts';
+import { forgetEngines } from '../../src/engine-loader.ts';
 import type { GeoMap } from '../../src/map.ts';
 import type { Style } from '../../src/style/style.ts';
 import type { Engine, TaskHost } from '../../src/wasm/isard_webgpu.js';
 import { setGlobals } from '../shared/fakes.ts';
+import { loadFakeEngine } from '../shared/loaded-engine.ts';
 import { inputTile, taskInput } from '../shared/vector-tile-task.ts';
 
 /** What the tests' pool was asked, as the messages of its one worker */
@@ -71,6 +72,11 @@ const restore = setGlobals({
   requestAnimationFrame: (callback: (now: number) => void) => setTimeout(() => callback(performance.now()), 0),
 });
 afterAll(restore);
+// The styles are loaded by the engine's module
+beforeAll(async () => {
+  await loadFakeEngine();
+});
+afterAll(forgetEngines);
 
 describe('vectors', () => {
   /** A prepared tile, packed (its content the engine's to read: opaque here) */
@@ -190,14 +196,7 @@ describe('vectors', () => {
         },
       ],
     };
-    // The style as the engine loads it (the SDK's tests have no engine): its source's tiles and deepest level
-    const loaded = async (): Promise<LoadedStyle> => ({
-      style,
-      tiles: 'https://t/{z}/{x}/{y}.pbf',
-      maxzoom: 14,
-      rasters: {},
-    });
-    const tiles = new VectorTiles(map as unknown as GeoMap, { style }, loaded);
+    const tiles = new VectorTiles(map as unknown as GeoMap, { style });
     const vector = tiles.vectors();
     // A task later, then the frame that uploads the tiles come in
     const flush = () => new Promise((r) => setTimeout(r, 0)).then(() => new Promise((r) => setTimeout(r, 0)));
@@ -243,7 +242,7 @@ describe('vectors', () => {
     expect(JSON.parse(String(layer?.[1])).map((l: { id: string }) => l.id)).toEqual(['water', 'roads']);
     expect(layer?.slice(2)).toEqual([new Uint8Array(), 'https://t/{z}/{x}/{y}.pbf', 14, 'data']);
     // The engine streams the tiles: levels 0 to 18 (the source stops at 14), as far as the quality reaches
-    expect(calls.find(([n]) => n === 'setVectorTileLoading')?.[1]).toEqual([7, 0, 14, Number.POSITIVE_INFINITY]);
+    expect(calls.find(([n]) => n === 'setVectorTileLoading')?.[1]).toEqual([7, 14, Number.POSITIVE_INFINITY]);
 
     // The engine asks for two tiles, the first urgent: the other's request at a lower fetch priority, so that it
     // never takes a connection before the urgent one
@@ -500,7 +499,7 @@ describe('vectors', () => {
     map.quality.reach = 3;
     vector.qualityChanged();
     await flush();
-    expect(calls.filter(([n]) => n === 'setVectorTileLoading').at(-1)?.[1]).toEqual([7, 0, 14, 3]);
+    expect(calls.filter(([n]) => n === 'setVectorTileLoading').at(-1)?.[1]).toEqual([7, 14, 3]);
     tiles.remove();
   });
 

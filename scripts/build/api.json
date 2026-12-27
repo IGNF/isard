@@ -148,7 +148,7 @@
       ]
     },
     "addModels": {
-      "doc": "A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF\nbinary, or a COLLADA document (`format` `\"collada\"`, its textures next to it), loaded by the map's model tasks\n(`setTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);\n`altitude_reference` `\"sea\"`: their altitudes above the ellipsoid, else above the relief. `built_in`: a model\nisard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a\ntree's `colors` its trunk's then its crown's (linear RGBA; not numbers: its own). A model that fails to load or decode, or a format or\na built-in model not known, leaves the layer empty. This export and `TaskHost.start`, with their\n`format` as a string, leave this binding with slice 8 (the engine and the map, `docs/contribute/target.md`)",
+      "doc": "A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF\nbinary, or a COLLADA document (`format` `\"collada\"`, its textures next to it), loaded by the map's model tasks\n(`setTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);\n`altitude_reference` `\"sea\"`: their altitudes above the ellipsoid, else above the relief. `built_in`: a model\nisard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a\ntree's `colors` its trunk's then its crown's (linear RGBA; not numbers: its own). A model that fails to load or decode, or a format or\na built-in model not known, leaves the layer empty. The `format` is a string, as in `TaskHost.start`",
       "params": [
         {
           "name": "url",
@@ -12187,7 +12187,6 @@
         },
         {
           "api": {
-            "companion": "restyled",
             "engine": "setVectorPaintProperty",
             "keyed": "paint"
           },
@@ -12217,7 +12216,6 @@
         },
         {
           "api": {
-            "companion": "restyled",
             "engine": "setVectorLayoutProperty",
             "keyed": "layout"
           },
@@ -12252,7 +12250,7 @@
       "api": {
         "host": "VectorLayerCompanions"
       },
-      "doc": "What a vector layer's companions do, written by hand in TypeScript until their slices take them (draping, 3D\nTiles, labels): its 3D buildings, its patterns' places in the icon atlas, the page's side of its tiles' tasks",
+      "doc": "What a vector layer's companions do, written by hand in TypeScript: its 3D buildings, its patterns' places in the\nicon atlas, the page's side of its tiles' tasks",
       "kind": "host",
       "methods": [
         {
@@ -12262,16 +12260,6 @@
           "export": "styled",
           "flags": [],
           "name": "styled",
-          "params": [],
-          "returns": null
-        },
-        {
-          "api": {},
-          "async": false,
-          "doc": "A style layer's property changed",
-          "export": "restyled",
-          "flags": [],
-          "name": "restyled",
           "params": [],
           "returns": null
         },
@@ -13796,26 +13784,6 @@
       "params": [
         {
           "name": "name",
-          "type": "&str"
-        }
-      ],
-      "returns": "bool"
-    },
-    {
-      "api": {
-        "function": true,
-        "internal": true,
-        "module": "map"
-      },
-      "async": false,
-      "doc": "Whether a style layer of type `kind` is drawn as vectors (`vectors()`): a fill, a background, a line, a circle, a\nbuilding; not a symbol nor a raster",
-      "export": "isDrawnAsVectors",
-      "flags": [],
-      "kind": "function",
-      "name": "is_drawn_as_vectors",
-      "params": [
-        {
-          "name": "kind",
           "type": "&str"
         }
       ],
@@ -15372,34 +15340,6 @@
         }
       ],
       "returns": "Vec<f64>"
-    },
-    {
-      "api": {
-        "function": true,
-        "internal": true,
-        "module": "map"
-      },
-      "async": false,
-      "doc": "The URL of a sprite's index or sheet: `json` or `png` after `url`, `@2x` before it for a high-density screen, before\nthe query of the URL if it has one",
-      "export": "spriteFile",
-      "flags": [],
-      "kind": "function",
-      "name": "sprite_file",
-      "params": [
-        {
-          "name": "url",
-          "type": "&str"
-        },
-        {
-          "name": "extension",
-          "type": "&str"
-        },
-        {
-          "name": "high_density",
-          "type": "bool"
-        }
-      ],
-      "returns": "String"
     },
     {
       "api": {

@@ -131,12 +131,12 @@ buildings.set_style(feature_color=None)  # the layer's color again
 
 Each tile asks for its features' colors once, in the frame it is first drawn in, never shown a frame in the layer's
 color (one call of the function per feature, the colors kept in a small table on the GPU), and every tile asks again
-when `featureColor` changes, over a few frames, its old colors kept meanwhile: in React, keep the same
-function from one render to the next (`<Layer type="tiles3d" featureColor={byHeight}>`). The shader reads a feature's
-color by its integer number, exactly, whatever the GPU: no feature takes its neighbour's color. The properties are
-those picking gives (a b3dm's batch table, `EXT_structural_metadata`'s property table). See
-[3D Tiles features](../examples/tiles3d-features), its buildings by height, and
-[Bâtiments 3D by an attribute](../examples/batiments-3d-theme), the IGN's buildings by use, height or age
+when `featureColor` changes, over a few frames, its old colors kept meanwhile: in React, keep the same function from
+one render to the next (`<Layer type="tiles3d" featureColor={byHeight}>`). With `time`, a tile asks again too when the
+map's time crosses a date of its features. The shader reads a feature's color by its integer number, exactly, whatever
+the GPU: no feature takes its neighbour's color. The properties are those picking gives (a b3dm's batch table,
+`EXT_structural_metadata`'s property table). See [3D Tiles features](../examples/tiles3d-features), its buildings by
+height, and [Bâtiments 3D by an attribute](../examples/batiments-3d-theme), the IGN's buildings by use, height or age
 (`bun run feature-colors` checks it steady, frame by frame).
 
 `time` (in `addTiles3d` and `setStyle`, `{ start, end }`: the properties holding the dates a feature stands from and

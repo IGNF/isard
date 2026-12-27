@@ -51,10 +51,10 @@ each command.
   screen. More draws per frame, same frame time; count the tiles or features handed to the layer, and keep the old
   selection's `first_level` and `refine_pixels`.
 - **A page's entries tested against every other page**: a lookup written `pages.iter().any(...)` per entry is
-  O(entries × pages); an EPT hierarchy page lists ~40,000 of each and froze the page 1.9 s (slice 21.2). Look the
+  O(entries × pages); an EPT hierarchy page lists ~40,000 of each and froze the page 1.9 s. Look the
   key's ancestors up in a `HashSet` instead (depth ≤ ~20).
 - **A token bucket that starts full**: a second's worth of requests at once plus the next second's refill goes past
-  a server's rate (the Géoplateforme answered 429, slice 21.2); hold one token at most.
+  a server's rate (the Géoplateforme answered 429); hold one token at most.
 - **Module bytes on a slow link**: a wasm module downloaded beside the map's other files shares the bandwidth;
   on Fast 4G with ~14 requests in flight each gzip KB costs ~14 ms of first image (27.2c, `models`). A few KB of
   wasm-bindgen glue add up: one `future_to_promise` per export, one future per item. Use one `async fn` behind several

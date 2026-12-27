@@ -1,11 +1,12 @@
 /**
  * Writes the map's time contracts, read by isard-map's tests (crates/domain/map/tests/), the weather crate's
- * (crates/domain/layers/tests/fields_cf_dates.rs) and the SDK's (packages/typescript/test/map/time-contracts.test.ts), from
- * references outside isard:
+ * (crates/domain/layers/tests/fields_cf_dates.rs) and, for the sun, the SDK's
+ * (packages/typescript/test/map/time-contracts.test.ts), from references outside isard:
  *
  * - `tests/fixtures/cf-dates.json`: each GRIB2 message's validity time of `crates/domain/layers/data/fields/` as ecCodes
  *   reads it (`validityDate`, `validityTime`), the NetCDF file's times and CF units as cftime reads them
- *   (`num2date`, the proleptic Gregorian calendar), and civil dates as Python's `datetime` counts them;
+ *   (`num2date`, the proleptic Gregorian calendar), those cftime does not read, or not whole, as UDUNITS does (the
+ *   reference CF names for the units, through cf-units), and civil dates as Python's `datetime` counts them;
  * - `tests/fixtures/sun.json`: the sun's azimuth and elevation (topocentric, without refraction) at 200 dates and places
  *   from 1950 to 2050, poles included, by pvlib's `spa`, NREL's Solar Position Algorithm (Reda & Andreas 2004);
  * - `tests/fixtures/dates.json`: the dates a feature's property is read as, by the JavaScript engine's `Date.parse`
@@ -14,7 +15,7 @@
  * `tests/fixtures/clock.json` (the map's clock, what it does frame by frame) was recorded from the clock in
  * TypeScript (`packages/typescript/src/map/clock.ts` at 45652826) before it was ported: it is not written again here.
  *
- *   bun scripts/test/time-fixture.ts          PYTHON (default python3) with eccodes, cftime, netCDF4, pvlib
+ *   bun scripts/test/time-fixture.ts          PYTHON (default python3) with eccodes, cftime, cf-units, netCDF4, pvlib
  */
 
 import { execFileSync } from 'node:child_process';
@@ -37,10 +38,26 @@ const UNITS = [
   'days since 0001-01-01',
   'minutes since 2000-02-29 12:30',
   'hours since 1970-1-1 0:0:0',
+  'days since 1-1-1',
+  'hours since 1970-01-01T06:00z',
+  'hours since 1970-01-01 06:00:00 GMT',
 ];
 
+/** CF units read by UDUNITS alone: a date of digits, which cftime refuses, an hour without minutes, which it leaves
+ * out */
+const UDUNITS_UNITS = ['days since 19700101', 'hours since 20261022 06:00:00', 'hours since 1970-01-01 06'];
+
 /** Texts that are not a time's units: isard reads none of them */
-const NOT_UNITS = ['m s-1', 'fortnights since 1970-01-01', 'hours since 2026-13-01', 'hours since 2026-01-32', 'K'];
+const NOT_UNITS = [
+  'm s-1',
+  'fortnights since 1970-01-01',
+  'hours since 2026-13-01',
+  'hours since 2026-01-32',
+  'hours since 1970-01-01 25:00',
+  'days since 1970-01-01/1980-01-01',
+  'days since 19701301',
+  'K',
+];
 
 /** Civil dates and seconds into the day: leap days, a century that is not a leap year, before 1970, year 1 */
 const CIVIL: [number, number, number, number][] = [
@@ -57,7 +74,7 @@ const CIVIL: [number, number, number, number][] = [
 
 const PYTHON = `
 import calendar, datetime, json, math, random, sys
-import cftime, eccodes, netCDF4, numpy as np, pvlib.spa as spa
+import cf_units, cftime, eccodes, netCDF4, numpy as np, pvlib.spa as spa
 
 args = json.loads(sys.argv[1])
 EPOCH = datetime.datetime(1970, 1, 1)
@@ -97,6 +114,12 @@ for text in args['units']:
             pass
     units.append({'units': text, 'values': values, 'times': times})
 
+milliseconds = cf_units.Unit('milliseconds since 1970-01-01')
+for text in args['udunitsUnits']:
+    values = [0.0, 1.5, -2.0, 100.0]
+    unit = cf_units.Unit(text)
+    units.append({'units': text, 'values': values, 'times': [round(float(unit.convert(v, milliseconds)), 3) for v in values]})
+
 civil = [{'date': c, 'millis': ms(datetime.datetime(c[0], c[1], c[2]) + datetime.timedelta(seconds=c[3]))} for c in args['civil']]
 
 places = [('Paris', 2.35, 48.85), ('Quito, on the equator', -78.47, -0.18), ('Sydney', 151.21, -33.87),
@@ -115,7 +138,7 @@ for i in range(200):
     sun.append({'place': place, 'lon': lon, 'lat': lat, 'time': t * 1000, 'azimuth': round(float(phi[0]), 6), 'altitude': round(float(e0[0]), 6)})
 
 print(json.dumps({'grib': grib, 'netcdf': netcdf, 'units': units, 'civil': civil, 'sun': sun,
-                  'versions': {'eccodes': eccodes.codes_get_api_version(), 'cftime': cftime.__version__}}))
+                  'versions': {'eccodes': eccodes.codes_get_api_version(), 'cftime': cftime.__version__, 'cfUnits': cf_units.__version__}}))
 `;
 
 const python = process.env.PYTHON ?? 'python3';
@@ -131,6 +154,7 @@ const reference = JSON.parse(
         gribs: readdirSync(weather).filter((f) => f.endsWith('.grib2')),
         netcdfs: readdirSync(weather).filter((f) => f.endsWith('.nc')),
         units: UNITS,
+        udunitsUnits: UDUNITS_UNITS,
         civil: CIVIL,
       }),
     ],
@@ -144,7 +168,7 @@ const write = (name: string, value: unknown) => {
 };
 
 write('cf-dates.json', {
-  generator: `scripts/test/time-fixture.ts: GRIB2 validity times from ecCodes ${reference.versions.eccodes} (validityDate, validityTime), the NetCDF times and the CF units from cftime ${reference.versions.cftime} (num2date, calendar proleptic_gregorian), the civil dates from Python's datetime`,
+  generator: `scripts/test/time-fixture.ts: GRIB2 validity times from ecCodes ${reference.versions.eccodes} (validityDate, validityTime), the NetCDF times and the CF units from cftime ${reference.versions.cftime} (num2date, calendar proleptic_gregorian), those with a date of digits or an hour alone from UDUNITS (cf-units ${reference.versions.cfUnits}), the civil dates from Python's datetime`,
   tolerances: { milliseconds: 0.001 },
   grib: reference.grib,
   netcdf: reference.netcdf,
@@ -183,20 +207,75 @@ const VALUES: (string | number)[] = [
   '2020-03-07T10:20:30Z',
   '2020-03-07T10:20:30.123+02:00',
   '2020-03-07T10:20:30-05:30',
+  '2020-03-07T10:20:30+0200',
   '2020-03-07T10:20',
   '2020-03-07T10:20:30',
   '2020-03-07 10:20:30Z',
   '+002020-03-07T00:00:00Z',
   '-000044-03-15T00:00:00Z',
+  '-000044-03-15',
+  '0044',
+  '20200307',
+  '1583576430000',
   '2020-02-30',
   '2020-13-01',
   'March 7, 2020',
   '2020/03/07',
+  '2020-03-07Z',
+  '2020-03-07 10:20:30 GMT',
+  '2020-03-07t10:20:30z',
+  '2020-3-7',
+  '2020-03-07 10:20:30 +02:zz',
+  '2020-03-07T25:00',
+  '-631152000000',
+  '+20200307',
+  '-44-03-15',
+  '44-03-15',
+  '1900-05-10/1950-05-10',
+  '1900-1950',
+  '1900 1950',
+  '1900 12',
+  '2020-03/07',
+  '2020-003',
+  '2020.03.07',
+  '2020-03-07 10:20 PM',
+  '07/03/20',
+  '15/06/12',
+  '07/03/2020',
+  '7 March 2020',
+  'Mar 2020',
+  'c. 1900',
   'Sat, 07 Mar 2020 10:20:30 GMT',
   'soon',
   '',
   '   ',
 ];
+
+/** The first of January of the year 44 (`Date.UTC` takes a year before 100 as one of the 1900s) */
+const YEAR_44 = new Date(Date.UTC(2000, 0, 1)).setUTCFullYear(44);
+
+/** What isard reads otherwise, in milliseconds (null: no date). A year before 100 is that year, not one of the 1900s; a
+ * date with its month in letters, or its day or month first, is none: what `Date.parse` reads there depends on the
+ * browser, and `07/03/2020` on the country. None either for a year of two digits before a month, dots or two separators
+ * mixed, a month of three digits (`2020-003`, ISO 8601's third day of the year), a time of day on twelve hours */
+const READ_OTHERWISE = new Map<string | number, number | null>([
+  [44, YEAR_44],
+  ['0044', YEAR_44],
+  ['March 7, 2020', null],
+  ['07/03/2020', null],
+  ['7 March 2020', null],
+  ['Mar 2020', null],
+  ['c. 1900', null],
+  ['-44-03-15', null],
+  ['44-03-15', null],
+  ['1900 12', null],
+  ['2020-03/07', null],
+  ['2020-003', null],
+  ['2020.03.07', null],
+  ['2020-03-07 10:20 PM', null],
+  ['07/03/20', null],
+  ['Sat, 07 Mar 2020 10:20:30 GMT', null],
+]);
 
 /** A number as a feature's property gives it: a year up to 9999, else milliseconds since 1970 */
 const yearOrMillis = (value: number): number => (Math.abs(value) <= 9999 ? Date.UTC(value, 0, 1) : value);
@@ -212,11 +291,13 @@ const yearOrParsed = (value: string): number => {
 
 write('dates.json', {
   generator:
-    "scripts/test/time-fixture.ts: Bun's `Date.parse` in UTC, so that a date and time without a zone (read by `Date.parse` in the page's zone) reads in UTC (a number up to 9999 and a text of a whole year are a year, `Date.UTC(year, 0, 1)`; another number is milliseconds since 1970), null where it reads nothing",
+    "scripts/test/time-fixture.ts: Bun's `Date.parse` in UTC, so that a date and time without a zone (read by `Date.parse` in the page's zone) reads in UTC (a number up to 9999 and a text of a whole year are a year, `Date.UTC(year, 0, 1)`; another number is milliseconds since 1970), null where it reads nothing; `isard`: what isard reads where it differs",
   dates: VALUES.map((value) => {
     const parsed = typeof value === 'number' ? yearOrMillis(value) : yearOrParsed(value);
     const millis = Number.isNaN(parsed) ? null : parsed;
 
-    return { value, millis };
+    const otherwise = READ_OTHERWISE.get(value);
+
+    return otherwise === undefined ? { value, millis } : { value, millis, isard: otherwise };
   }),
 });

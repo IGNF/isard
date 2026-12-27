@@ -7,6 +7,8 @@
 //!   isard assets <folder> --base <the URL it is served at> [--only ifc,fonts,styles] [--last-code 0x24f]
 
 use crate::Args;
+use isard_layers::labels::glyphs::GLYPHS_URL;
+use isard_layers::maplibre_style::sprites::sprite_file;
 use isard_layers::vector_tiles::known_styles::style_urls;
 use isard_layers::xyz::template::encode_component;
 use serde_json::{Map, Value, json};
@@ -17,18 +19,17 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 const WEB_IFC: &str = "https://cdn.jsdelivr.net/npm/web-ifc@0.0.78/";
 /// web-ifc's files, as its worker loads them
 const IFC_FILES: [&str; 2] = ["web-ifc-api.js", "web-ifc.wasm"];
-/// The fonts of the labels by default (TS `GLYPHS_URL`, `cartography/glyphs.ts`)
-const GLYPHS_URL: &str = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
 /// The fonts of the symbol layers that name none (TS `DEFAULT_FONT` and its bold and italic, `cartography/glyphs.ts`)
 const LABEL_FONTS: [&str; 3] = ["Noto Sans Regular", "Noto Sans Bold", "Noto Sans Italic"];
 /// The last character of the fonts' ranges fetched by default: every range
 const LAST_CODE: u32 = 0xffff;
-/// A sprite's files: their extension and pixel ratio, and their suffix in the folder; its index and its image first
-const SPRITE_FILES: [(&str, u32, &str); 4] = [
-    ("json", 1, ".json"),
-    ("png", 1, ".png"),
-    ("json", 2, "@2x.json"),
-    ("png", 2, "@2x.png"),
+/// A sprite's files: their extension, whether they are a high-density screen's, and their suffix in the folder; its
+/// index and its image first
+const SPRITE_FILES: [(&str, bool, &str); 4] = [
+    ("json", false, ".json"),
+    ("png", false, ".png"),
+    ("json", true, "@2x.json"),
+    ("png", true, "@2x.png"),
 ];
 /// Files fetched at once
 const PARALLEL: usize = 8;
@@ -94,16 +95,6 @@ fn style_fonts(style: &Value) -> Vec<String> {
     fonts
 }
 
-/// A sprite's file of `extension` at `ratio` (`…@2x.png`), its query kept after it (TS `spriteFile`)
-fn sprite_file(url: &str, extension: &str, ratio: u32) -> String {
-    let suffix = format!("{}.{extension}", if ratio > 1 { "@2x" } else { "" });
-
-    match url.find(['?', '#']) {
-        Some(query) => format!("{}{suffix}{}", &url[..query], &url[query..]),
-        None => format!("{url}{suffix}"),
-    }
-}
-
 /// `task` done on each of `items`, `PARALLEL` at a time; the first error
 fn pooled<T: Sync>(items: &[T], task: impl Fn(&T) -> Result<(), String> + Sync) -> Result<(), String> {
     let next = AtomicUsize::new(0);
@@ -146,8 +137,8 @@ fn local_style(
     for (id, url) in sprites {
         let mut found = Vec::new();
 
-        for (extension, ratio, suffix) in SPRITE_FILES {
-            let bytes = get(&sprite_file(&url, extension, ratio))?;
+        for (extension, high_density, suffix) in SPRITE_FILES {
+            let bytes = get(&sprite_file(&url, extension, high_density))?;
 
             if let Some(bytes) = &bytes {
                 write(&format!("sprites/{name}/{id}{suffix}"), bytes)?;
@@ -471,15 +462,7 @@ mod tests {
     }
 
     #[test]
-    fn a_sprite_s_files_keep_its_query() {
-        assert_eq!(
-            sprite_file("https://s.org/sprite?key=1", "png", 2),
-            "https://s.org/sprite@2x.png?key=1"
-        );
-        assert_eq!(
-            sprite_file("https://s.org/sprite", "json", 1),
-            "https://s.org/sprite.json"
-        );
+    fn the_ranges_of_the_fonts_go_to_the_last_character() {
         assert_eq!(ranges(511), ["0-255", "256-511"]);
     }
 

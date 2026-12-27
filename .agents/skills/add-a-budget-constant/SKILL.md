@@ -7,7 +7,7 @@ description: The steps to add or change a budget or fine-tuning constant in isar
 
 ## The steps
 
-1. **The name carries the unit**: `UPLOAD_MS`, `CACHE_MB`, `PARKED_TILES`, `MOVE_REFRESH_MS`. In UPPERCASE, in English.
+1. **The name carries the unit**: `UPLOAD_MS`, `CACHE_MB`, `PARKED_TILES`, `CANCEL_AFTER_MS`. In UPPERCASE, in English.
 2. **The doc says what it bounds and why this value**, with the measured figure when there is one:
    ```rust
    /// Threads making the engine's requests … 24, as many as a raster layer asks at once: after a fast flight over the
@@ -19,7 +19,7 @@ description: The steps to add or change a budget or fine-tuning constant in isar
    Rust, and the TS receives it (export, or value declared and generated). Two copies are two values that end up
    diverging. Fixed example: `OVERZOOM_LEVEL`, once in
    `crates/domain/layers/src/vector_tiles/source.rs` (it was in the TS and in the native app). To fix:
-   `VECTOR_MOVE_REFRESH_MS` (TS) and `MOVE_REFRESH_MS` (native).
+   `VECTOR_MOVE_REFRESH_MS` (TS).
 4. **If it depends on the device or on quality**, it is not a constant: it is a field of `QualitySettings`
    (`crates/technique/graphic-engine/src/streaming/quality.rs`, for example `cached_megabytes`), with its value per quality.
 5. **Changing its value is a performance change**: measure before and after against main (`perf-measure`), and the new

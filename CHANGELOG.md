@@ -146,6 +146,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- Vector tiles are styled and labelled faster: whether a style's expression reads the zoom or the feature is worked out
+  once instead of for every feature (styling a tile of Paris under Liberty takes 45 % less time), and the roof under a
+  label is searched ring by ring rather than building by building (the labels of that tile take a third less).
+
 - The page's engine is a binding: the crate `isard-wgpu` of `legacy/crates/renderers/wgpu` is `isard-bindings-engine` in
   `bindings/engine`, its exports to JavaScript each in the module of its trade (`cartography`, `data`, `relief`,
   `geodesy`, `city`, `lidar`, `imagery`, `weather`, `networks`, `analysis`, their names checked by
@@ -1173,6 +1177,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   Metal too, `--fly` and touch gestures through wgpu. A layer that cannot be opened stops the application on both.
   Escape quits on Metal too, and its window is named "isard". On both a frame is drawn only when something asks for it
   (a tile arrived, a gesture, a delay over), where Metal drew at every refresh while the map loaded.
+- What a vector basemap draws of its style is worked out by the engine, the same for the page and the native
+  application (`isard_layers::vector_tiles::layer`: `drawn_layers`, `labels_of_style`; `maplibre_style::load`,
+  `maplibre_style::sprites`): the style layers of `vectors()`, the style of `labels()`, the flat buildings of the map's
+  basemap, the sprites loaded. The page only runs the application's functions (`layers`, `streets`) and decodes the
+  sprites' sheets. `loadVectorStyle` gives the engine's style (`LoadedVectorStyle`), which `Engine.addSprites` takes in
+  place of `addSprite`; `new VectorTiles` no longer takes the function that loaded its style, meant for the SDK's tests.
+- 3D Tiles' features shown by their dates (`Tiles3dOptions.time`) are chosen by the engine, from the properties its tiles
+  hold: without a `featureColor`, no JavaScript runs for a tile any more, and only the tiles whose features come or go at
+  the map's time are colored again. Their dates are read as those of the other layers (`isard_map::time::dates`), no
+  longer by `Date.parse`: a text that is not a date with its year first in four digits (`March 7, 2020`, `07/03/2020`,
+  `07/03/20`, `c. 1900`), a date with dots (`2020.03.07`) or a time on twelve hours (`2020-03-07 10:20 PM`) is no date, a
+  time without a zone is in UTC, a year before 100 is that year.
 
 ### Added
 
@@ -1944,6 +1960,58 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   taken for one inside the texture.
 - 3D Tiles over a raster basemap with a small memory budget (a phone's 256 MB) settle: the tiles were unloaded and asked
   again without end, some 80 requests a second, the layer being told a larger budget than the one the map enforces.
+- Natively, the labels of a style without `glyphs` are drawn, with OpenFreeMap's glyphs, as on the page.
+- Natively, a view tilted toward the horizon shows the buildings of its distant tiles, as the page does: vector tiles
+  of every level are streamed, a style layer's `minzoom` judged by the map's zoom alone.
+- Style expressions, of the feature layers and of the vector tiles: a property a feature does not have, given to an
+  operator that needs a number, a text or a truth, is an evaluation error, as in MapLibre: arithmetic, `<` and the other
+  comparisons of order, `!`, `all`, `any`, the tests of `case`, `interpolate` and `step` (legacy functions included),
+  `rgb`, `upcase`, `downcase`, `length`, `slice`… The feature then takes the default value of the property styled,
+  whatever is around the error (a `coalesce` does not catch it, a failed `number` or `to-number` neither), and a filter
+  leaves it out; it counted as 0, false or an empty text. Legacy filters (`["<", "lanes", 2]`) are unchanged, and so is
+  an operator isard does not know (`within`, `is-supported-script`): no value, false in a condition, the rest evaluated,
+  where a missing property is an error too.
+  A map changes where its data lacks a property its style reads without a fallback:
+  - `"fill-opacity": ["/", ["get", "height"], 24]` hid a building without `height`, now opaque;
+  - `["interpolate", ["linear"], ["get", "population"], 0, "#fff", …]` gave the first stop's color, now black, a
+    color's default;
+  - `["case", ["<", ["get", "lanes"], 2], 1, 3]` gave 3, now the default; the filter `["!", ["get", "tunnel"]]` kept a
+    road without `tunnel`, now left out (`["!", ["to-boolean", ["get", "tunnel"]]]` keeps it);
+  - in a feature layer, `radius: ["get", "size"]` gave 0, now 5, a line's `width` 1, a circle's `strokeColor` white; a
+    volume's `color` `#1c7ed6`, its `outlineWidth` 1.5; its `outlineColor` without a value is its color, no longer
+    black; a volume whose floor or ceiling has no value is still not drawn, its `ceilingReference` is `'sea'`, no longer
+    the ground;
+  - a building's `color` without a value is `#e4e1dc`, no longer black; its `roofHeight` is what its slopes make, no
+    longer 0, which flattened it; one whose `height` has no value is still not drawn;
+  - a label's `haloColor` without a value is white, no longer black.
+
+  A function of a feature layer's style that gives `null` or `undefined` for a feature takes the same defaults; a
+  volume's `floor`, `ceiling`, `radius` and `width` still read `null` as 0.
+
+  `["coalesce", ["get", "lanes"], 0]` around the property gives the former value.
+- `addMilitarySymbols` and its `setData` threw when the `sidc` expression gave no value for one feature, or a number:
+  a feature without a value now has no symbol and the others are drawn, a number is read as its text. The provider is
+  not asked for an empty code.
+- The sprites of a style of which one failed to load, loaded again by a later layer of the same `VectorTiles`: its images
+  are given to the map too. Its labels named them, but their icons stayed missing.
+- Natively, a style's sprites are loaded as on the page: only for labels that show icons, the plain files asked at once
+  when a server has not the `@2x` ones. A request without an answer, or that the server fails, is asked again twice; the
+  sprites still missing are said.
+- A `layers` or `streets` function of `tiles.vectors()` that throws is reported in the console, and the layer asks for
+  no tile. It was silent, and with `streets` the layer's tiles were still asked for.
+- A feature's date (`time`) in text is read with slashes (`2020/03/07`), a signed year (`-000044-03-15`) and a zone
+  without a colon (`+0200`, read as 200 hours before), `GMT` or `z`; digits past four without a separator (`20200307`,
+  `-631152000000`: milliseconds in text) are no year any more, which hid the feature until then, nor two dates (an
+  interval, `1900-05-10/1950-05-10`) their first one.
+- 3D Tiles whose `featureColor` throws, or answers for too few features, show again the features their dates hid once
+  `time` is removed; and many tiles crossing a date at every frame are each colored again in turn, not the first ones
+  only.
+- `setTime` ignores an invalid `Date` and a number that is not finite, as the clock's range and steps do: the map's time
+  became `NaN`, for every layer that follows it. A map created with one starts at the present time.
+- The times of a NetCDF file in units since a date of digits alone (`days since 19700101`) are read, as UDUNITS reads
+  them: they were in the year 19,700,101.
+- A vector basemap's labels whose `layers` function throws (`VectorTiles.labels({ layers })`) say so once in the console,
+  as `vectors()` does; they were missing without a word.
 
 ### Removed
 

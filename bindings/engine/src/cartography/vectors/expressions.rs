@@ -153,7 +153,7 @@ impl FeatureExpressions {
     }
 
     /// The values of the expression number `k` for `count` features, one each, or a single one if it reads nothing of
-    /// them: numbers, or else the text of a JSON list
+    /// them: numbers (NaN for a feature without a value), or else the text of a JSON list
     #[wasm_bindgen(unchecked_return_type = "Float64Array | string")]
     #[must_use]
     pub fn values(&self, k: usize, count: usize) -> JsValue {

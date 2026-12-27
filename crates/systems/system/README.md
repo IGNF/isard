@@ -14,12 +14,19 @@ cargo test -p isard-system --features native
 | `native` (feature `native`) | `Network`: HTTPS on the calling thread (ureq: rustls, gzip, `https_proxy`), its user agent the application's, with a cache on disk standing for the browser's HTTP cache; `Thread`: the thread's own sleep; `block_on`; `native::local`: what a thread that never waits asks (the application's, which draws): its tasks (`spawn`, run by `run_tasks` in the event loop), its clock (`Local`, a wait that leaves the thread free), its network answering later (`LocalNetwork`, a request given up by its `Abort`; `LocalFetch`: it as the `Fetch` port); `native::console`: the standard error; `native::threads::Threads`: `Tasks` on a few threads (those of `High` priority first, the shared state read once per version); `native::images::Images`: `ImageDecode` on a few threads with the `image` crate (JPEG, PNG), waking the application's loop when a decode is done, an image aborted by dropping its future, a decoder's panic answered as an error |
 | `ports::video_decode` and `native::video` | `VideoDecode`: a video's frame at a time the caller gives (the map's clock drives the video, as Cesium's `VideoSynchronizer`), RGBA pixels with the frame's own time, None while the frame shown is still the one; `native::video::open`: a video file through AVFoundation on Apple's systems (`AVAssetReader`, a new reader when the time goes back or far ahead), `VideoError::Unavailable` on the other systems until they have a decoder (GStreamer or FFmpeg, Media Foundation). The page's `<video>` element plays on its own clock and is not behind this port |
 | (the crate) `IntoBytes` | a body read as bytes, whatever holds it (`Vec<u8>` natively, the browser's `Uint8Array`), so that a caller reads an answer without knowing its platform |
+| `retry` | `Retried`: the requests of any `Fetch` asked again, after a pause on a `Clock`, when they fail for a reason that may pass (no answer, 429, the server's own failure), for a file nothing asks for again later (a style's sprites natively) |
 | `url` | a URL resolved against the document holding it (a tileset's content, a Virtual Point Cloud's files, an OGC API's links), the layers' and the services' alike |
 | (the crate) | `fnv1a`: the name of a cached answer's file, a blank tile's fingerprint (the former engine's too) |
 
-Who uses it: `isard-layers::xyz::download` (a tile's bytes, its timeouts and retries) through the
-vector tiles module (`bindings/vector-tiles`, `web`), and `isard-layers::xyz::archive` (tiles read from a `PMTiles` or `MBTiles` file by range requests) through the archives module (`bindings/archives`) and the native application (`apps/native`, `native`); the former
-engine reads the page's request rules from `web::rules`. `Tasks`: `isard-layers::vector_tiles::task` (the task and the style it reads), run natively by `Threads` (`apps/native`) and handed to the engine as a `Box<dyn Tasks>`; on the web the page's workers stand for it (`PageTasks` in the former renderer) until the generic task worker (slice 27). `ImageDecode`: the former engine's raster tiles and, natively, the 3D Tiles' and models' textures.
+Who uses it: `isard-layers::xyz::download` (a tile's bytes, its timeouts and retries) through the vector tiles module
+(`bindings/vector-tiles`, `web`), and `isard-layers::xyz::archive` (tiles read from a `PMTiles` or `MBTiles` file by
+range requests) through the archives module (`bindings/archives`) and the native application (`apps/native`, `native`);
+the engine reads the page's request rules from `web::rules`. `Tasks`: `isard-layers::vector_tiles::task` (the task and
+the style it reads), run natively by `Threads` (`apps/native`) and handed to the engine as a `Box<dyn Tasks>`; on the
+web the page's task workers run each task (`WebTasks`, given its host by the page's `setTasks`). `ImageDecode`: the
+engine's raster tiles and, natively, the 3D Tiles' and models' textures.
 
-The other ports decided in [the target architecture](../../../docs/contribute/target.md) (`Cache`) come with their first user, as does `reload` (past the HTTP cache) that
-the former engine's network still makes itself. Range requests are here: `Request.range` asks for those bytes of the body only (a tile archive read in place; a server that ignores ranges answers with the whole body, which the caller cuts), and `web::FetchPriority` is the browser's Fetch Priority handed to its `fetch`.
+The other port decided in [the target architecture](../../../docs/contribute/target.md) (`Cache`) comes with its first
+user. `Request.reload` asks past the HTTP cache. Range requests are here: `Request.range` asks for those bytes of the
+body only (a tile archive read in place; a server that ignores ranges answers with the whole body, which the caller
+cuts), and `web::FetchPriority` is the browser's Fetch Priority handed to its `fetch`.
