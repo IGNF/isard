@@ -1,7 +1,7 @@
 /** The listeners of the map's events: added, called, cleared with the map. */
 
 import type { MapEvents } from '../types.ts';
-import { report } from './checks.ts';
+import { report } from '../util/report.ts';
 
 type Listeners = { [K in keyof MapEvents]?: Set<(event: MapEvents[K]) => void> };
 

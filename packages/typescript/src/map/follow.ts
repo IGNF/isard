@@ -13,9 +13,9 @@ import { featuresModule, KIND_NUMBERS, takenOut } from '../data/files.ts';
 import { prepareGeodesy } from '../geodesy/module.ts';
 import type { FollowWfsOptions } from '../types.api.ts';
 import { fetchOk } from '../util/fetch.ts';
+import { report } from '../util/report.ts';
 import { FollowedTiles } from '../wasm/isard_features.js';
 import type { Engine } from '../wasm/isard_webgpu.js';
-import { report } from './checks.ts';
 import type { InScene } from './in-scene.ts';
 
 /** A WFS followed. Its features are the layer's (`layer.features()`, an extrusion layer's `properties()`); `stop` lets

@@ -2,8 +2,8 @@
 
 use super::NetworkLayer;
 use crate::engine::Engine;
-use isard_layers::networks::points_from;
 use isard_layers::networks::style::NetworkStyle;
+use isard_layers::networks::{check, points_from};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -41,18 +41,21 @@ impl Engine {
         edges: &[u32],
         line_start: Option<Box<[u32]>>,
         line_points: Option<Box<[f32]>>,
-    ) -> Result<u32, crate::host::Error> {
+    ) -> Result<u32, JsError> {
         let &[x, y] = origin else {
-            return Err("a network's origin is two numbers".into());
+            return Err(JsError::new("isard: a network's origin is two numbers"));
         };
+        let refused = |error: String| JsError::new(&format!("isard: {error}"));
+
+        // Before the points are made, which leave an odd number out
+        check(nodes.len(), edges).map_err(refused)?;
+
         let origin = glam::DVec2::new(x, y);
         let mercator = points_from(origin, nodes);
         let line_points = line_points.map(|offsets| points_from(origin, &offsets));
         let lines = line_start.as_deref().zip(line_points.as_deref());
 
-        let id = self.add_network_at(&mercator, edges, lines)?;
-
-        Ok(id)
+        self.add_network_at(&mercator, edges, lines).map_err(refused)
     }
 
     /// One value per node; negative = unreached. Undefined: every node unreached

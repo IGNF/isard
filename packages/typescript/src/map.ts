@@ -37,7 +37,6 @@ import { type CrsLike, getCrs } from './geodesy/geodesy.api.ts';
 import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
 import type { Layer } from './layers/layers.ts';
 import { createCanvas, labelCanvas, watchPixelRatio } from './map/canvas.ts';
-import { checkBasemap, report } from './map/checks.ts';
 import { Clock } from './map/clock.ts';
 import { Credits } from './map/credits.ts';
 import { DescriptionState } from './map/description-state.ts';
@@ -49,7 +48,7 @@ import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import type { InScene, SceneHost } from './map/in-scene.ts';
 import { addSpec, type LayerSpec } from './map/layer-descriptions.api.ts';
 import { type DescribedLayer, type Loaded, loadAll, loadSpec } from './map/layer-spec.ts';
-import { type QualitySettings, qualitySettings } from './map/module.api.ts';
+import { checkBasemap, type QualitySettings, qualitySettings } from './map/module.api.ts';
 import { mapModule } from './map/module.ts';
 import { OverlayHost } from './map/overlay-host.ts';
 import { record } from './map/report.ts';
@@ -82,6 +81,7 @@ import { AttributionControl, type Control, type ControlPosition } from './ui/con
 import { DEFAULT_GESTURES, Interaction, NO_GESTURES } from './ui/interaction.ts';
 import type { Positioned } from './ui/overlay.ts';
 import { touchScreen } from './util/device.ts';
+import { report } from './util/report.ts';
 import { onRequestRules, sendRules } from './util/requests.ts';
 import { LayerRank, MapChange, MapModel } from './wasm/isard_map.js';
 import type { Camera, Engine, LabelAtlases, PickHit } from './wasm/isard_webgpu.js';
@@ -1009,12 +1009,11 @@ export class GeoMap extends GeoMapApi {
   /** Replaces the basemap and the IGN hillshade, under the other layers (hillshade by default: 0, none). The former
    * names of the Géoplateforme basemaps throw, naming the new ones */
   setBasemap(basemap: Basemap, hillshade = 0): void {
-    const name = checkBasemap(basemap);
-
-    this.basemaps.replace(name);
+    checkBasemap(basemap);
+    this.basemaps.replace(basemap);
     // Off the Earth, the body's own color
     if (this.earth) {
-      const sea = seaOf(name);
+      const sea = seaOf(basemap);
 
       this.settings.globeColor = sea;
       this.engine.setGlobeColor(...sea);
