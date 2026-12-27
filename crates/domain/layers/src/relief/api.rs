@@ -7,6 +7,11 @@
 /// `GeoMap`'s relief
 #[api(class, map_methods)]
 impl ReliefMethods {
+    /// Height of the French geoid above the ellipsoid at a position (metres; 0 away from France): what turns an
+    /// altitude (NGF-IGN69: the BD TOPO's, the RGE ALTI's) into a height above the ellipsoid (`fitBounds`, `refine`)
+    #[api(engine = "geoidHeight", returns = "number", python = false)]
+    fn geoid_height(#[api(ts = "LonLat", spread)] lon_lat: LonLat) {}
+
     /// Relief under the basemap: true for the body's terrain model (on the Earth the worldwide Terrain Tiles, NASA's
     /// on the Moon and Mars), one of the Earth's models by name (`'ign'`: France, RGE ALTI), its options, or false
     /// (undefined) for none; on another body, its options with a `url`. Network layers are draped on it

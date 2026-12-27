@@ -34,6 +34,22 @@ pub fn renamed(name: &str) -> Option<&'static str> {
     }
 }
 
+/// Whether `name` is a basemap's
+///
+/// # Errors
+///
+/// A name before isard 0.5, with the one it has now; a name no basemap has
+pub fn check(name: &str) -> Result<(), String> {
+    if let Some(now) = renamed(name) {
+        return Err(format!("the basemap '{name}' is now named '{now}'"));
+    }
+    if sea(name).is_none() {
+        return Err(format!("unknown basemap '{name}'"));
+    }
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -46,6 +62,19 @@ mod tests {
         assert_eq!(sea("ortho"), None);
         assert_eq!(renamed("plan-grey"), Some("ign-plan-grey"));
         assert_eq!(renamed("ign-plan"), None);
+    }
+
+    #[test]
+    fn a_name_no_basemap_has_is_refused_a_former_one_with_the_new() {
+        assert_eq!(check("none"), Ok(()));
+        assert_eq!(check("ign-ortho"), Ok(()));
+        assert_eq!(
+            check("ortho").unwrap_err(),
+            "the basemap 'ortho' is now named 'ign-ortho'"
+        );
+        assert_eq!(check("nope").unwrap_err(), "unknown basemap 'nope'");
+        // The relief's shading, no basemap
+        assert_eq!(check("hillshade").unwrap_err(), "unknown basemap 'hillshade'");
     }
 
     #[test]

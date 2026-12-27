@@ -5,7 +5,7 @@ use crate::engine::Engine;
 use glam::DVec2;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::volumes::VolumeLayer;
-use isard_layers::city::volumes::shapes::{Shapes, VolumeFeatures, circle, stretches};
+use isard_layers::city::volumes::shapes::{CIRCLE_POINTS, Shapes, VolumeFeatures, circle, stretches};
 use wasm_bindgen::prelude::*;
 
 /// No polygons: a layer made empty, then given its shapes
@@ -52,11 +52,11 @@ fn shapes_of(
 }
 
 /// A closed ring of `points` points round a longitude and latitude at `radius` metres, the first one north of it
-/// (`shapes::circle`), longitude and latitude pairs
+/// (`shapes::circle`; `CIRCLE_POINTS` by default, a volume's), longitude and latitude pairs
 #[wasm_bindgen(js_name = circleRing)]
 #[must_use]
-pub fn circle_ring(lon: f64, lat: f64, radius: f64, points: usize) -> Vec<f64> {
-    circle(DVec2::new(lon, lat), radius, points)
+pub fn circle_ring(lon: f64, lat: f64, radius: f64, points: Option<usize>) -> Vec<f64> {
+    circle(DVec2::new(lon, lat), radius, points.unwrap_or(CIRCLE_POINTS))
         .iter()
         .flat_map(|p| [p.x, p.y])
         .collect()

@@ -18,7 +18,6 @@ import type {
   lampHead,
   lampLight,
   loadVectorStyle,
-  rampColors,
   StyleRasters,
   tileKeyBounds,
   treeInstances,
@@ -26,7 +25,7 @@ import type {
 } from './wasm/isard_webgpu.js';
 
 /** The class of the engine: made asynchronously, its device asked for (it has no constructor); its statics */
-export type EngineClass = Pick<typeof Engine, 'customMatrix' | 'geoidHeight'> & {
+export type EngineClass = Pick<typeof Engine, 'customMatrix'> & {
   create: (canvas: HTMLCanvasElement, redraw: () => void, antialias?: boolean) => Promise<Engine>;
 };
 
@@ -38,7 +37,6 @@ export interface Bindings {
   loadVectorStyle: typeof loadVectorStyle;
   StyleRasters: typeof StyleRasters;
   FeatureExpressions: typeof FeatureExpressions;
-  rampColors: typeof rampColors;
   isStreet: typeof isStreet;
   tileKeyBounds: typeof tileKeyBounds;
   isWoodland: typeof isWoodland;
@@ -223,7 +221,6 @@ export const loadEngine = (url: string | URL): Promise<Bindings> => {
       loadVectorStyle: bindings.loadVectorStyle,
       StyleRasters: bindings.StyleRasters,
       FeatureExpressions: bindings.FeatureExpressions,
-      rampColors: bindings.rampColors,
       isStreet: bindings.isStreet,
       tileKeyBounds: bindings.tileKeyBounds,
       isWoodland: bindings.isWoodland,

@@ -146,6 +146,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- More of the public API is declared in Rust and generated: `lineOfSight`, `addLineOfSight`, `geoidHeight`, `stats`,
+  `addPhoto`, `addTrees`, `addCrsGrid`, `addMgrsGrid`, `gridNorth` and `flowFieldsFromImage` of `GeoMap`, called as before,
+  and the types they name, the report's, the picks', the masks' and `VectorTiles`' options'. A raster mask's three forms have
+  their names (`PolygonsMask`, `VectorTilesMask`, `RasterTilesMask`) and so have a report's frames (`MapReportFrames`). An
+  optional field of these types takes `undefined` as the other options do; with TypeScript's `exactOptionalPropertyTypes`,
+  code passing one on (`MapReport.gpu`, `FeatureHit.node`) says `| undefined`.
+- A network's arrays, a basemap's name and a COG's `ramp` are read in Rust only, with the same results and messages;
+  `setBasemap('hillshade')`, which put the relief's shading in place of a basemap, throws as for any unknown one.
+- `<isard-map>` tells every event of the map, the list made from their declarations: `isard-time` was missing.
 - What the TypeScript worked out a second time is read in Rust only, with the same results: the analysis of
   `map.report()` (`isard_map::report`), the clip volume's outline and handles (`isard_analysis::visibility::clip`, one
   call a frame instead of one a point), the metres a pixel covers, the bodies' and the atmosphere's sizes, colors and

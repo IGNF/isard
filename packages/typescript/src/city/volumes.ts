@@ -34,16 +34,13 @@ export interface VolumeStretch {
  * standard atmosphere's, which the actual altitude departs from with the day's pressure and temperature */
 export const flightLevel = (level: number): number => level * 30.48;
 
-/** Points of a circle (`isard_layers::city::volumes::shapes::CIRCLE_POINTS`) */
-const CIRCLE = 72;
-
 /** Longitude and latitude pairs as positions */
 const positions = (numbers: Float64Array): Position[] =>
   Array.from({ length: numbers.length / 2 }, (_, i) => [numbers[2 * i] ?? 0, numbers[2 * i + 1] ?? 0]);
 
-/** A closed ring of `points` points round `center` at `radius` metres, the first one north of it, on the sphere
+/** A closed ring of `points` points (72 by default) round `center` at `radius` metres, the first one north of it, on the sphere
  * (`isard_layers::city::volumes::shapes::circle`) */
-export const circleRing = ([lon, lat]: LonLat, radius: number, points = CIRCLE): Position[] =>
+export const circleRing = ([lon, lat]: LonLat, radius: number, points?: number): Position[] =>
   positions(loadedEngine().circleRing(lon, lat, radius, points));
 
 const propertiesOf = <P>(features: readonly Feature<P>[]): P[] => features.map((f) => f.properties);

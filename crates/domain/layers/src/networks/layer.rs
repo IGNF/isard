@@ -21,7 +21,7 @@
 
 use super::levels::{level_at, levels};
 use super::style::{LineStyle, NetworkStyle};
-use super::{check_edges, clamp_costs, default_ramp, edge_scales};
+use super::{check, clamp_costs, default_ramp, edge_scales};
 use crate::Frame;
 use glam::DVec2;
 use isard_data::style::layer::stops;
@@ -173,7 +173,7 @@ impl NetworkLayer {
     ) -> Result<Self, String> {
         let nodes = mercator.len() / 2;
 
-        check_edges(edges, nodes)?;
+        check(mercator.len(), edges)?;
 
         let edge_count = edges.len() / 2;
         // The points as they came, no copy (millions for a region): pairs of f64 are a DVec2

@@ -12,7 +12,7 @@ wasm-facade generates the events interface, `on` and `emit` (`generated-api`). T
 and the web host layer.
 
 1. **Declare it in the events type**, with its doc: for the map, `MapEvents`
-   (`packages/typescript/src/types.ts:939`). The doc says when it fires and how often ("at most once per frame").
+   (`crates/domain/map/src/map/api.rs`, `MapEvents`). The doc says when it fires and how often ("at most once per frame").
 2. **Emit it after the state is applied**, with the new state read-only:
    ```ts
    this.emit('quality', { quality });   // map.ts, after changing the quality

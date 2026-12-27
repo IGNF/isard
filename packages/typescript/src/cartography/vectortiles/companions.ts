@@ -18,6 +18,7 @@ import type { RasterLayer } from '../raster.api.ts';
 import { VectorLayerCompanionsApi, type VectorsOptions } from '../vectors.api.ts';
 import type { VectorLayerBase } from '../vectors.ts';
 import type { VectorTilesContext } from './context.ts';
+import { InFlight } from './in-flight.ts';
 import { type EngineStyle, keptLayers, type LoadedStyle } from './style.ts';
 
 /** Whether a style layer draws streets, which glow at night: its id names a road (OpenMapTiles' styles, PLAN IGN's),
@@ -59,7 +60,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   /** The layer's key in the workers, under which its style is broadcast */
   private readonly key: number;
   /** The tasks the engine started, by id, each aborted if the engine cancels it */
-  private readonly inFlight = new Map<number, AbortController>();
+  private readonly inFlight = new InFlight();
   /** The page's side of the layer's tasks, which the engine starts after each frame */
   private readonly tasks: TaskHost = {
     broadcast: (_task, version, style) => {
@@ -67,13 +68,11 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
       this.context.broadcastLayerState('vectors', this.key, version, style.slice());
     },
     start: (_task, id, input, source, urgent) => {
-      // A task of the same id replaces the one in flight (a tile restyled again); the input is a view of the engine's
-      // memory: copied
-      this.abort(id);
+      // The input is a view of the engine's memory: copied
       this.run(id, input.slice(), source, urgent).catch(() => undefined);
     },
-    cancel: (_task, id) => this.abort(id),
-    forget: (_task, id) => this.abort(id),
+    cancel: (_task, id) => this.inFlight.abort(id),
+    forget: (_task, id) => this.inFlight.abort(id),
   };
 
   constructor(context: VectorTilesContext, vector: VectorLayerBase, options: VectorsOptions) {
@@ -106,7 +105,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
     context.layers.push(vector);
     // The engine streams the tiles once the style is known (its source's deepest level)
     this.refresh();
-    context.stopWith(vector, () => this.abortAll());
+    context.stopWith(vector, () => this.inFlight.abortAll());
   }
 
   styled(): Promise<void> {
@@ -212,7 +211,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
           maxzoom,
           reach: this.context.map.quality.reach,
           tasks: this.tasks,
-          abortAll: () => this.abortAll(),
+          abortAll: () => this.inFlight.abortAll(),
         });
       })
       // Reported where `loaded` fails
@@ -252,9 +251,8 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
     source: bigint | undefined,
     urgent: boolean,
   ): Promise<void> {
-    const controller = new AbortController();
+    const controller = this.inFlight.start(id);
 
-    this.inFlight.set(id, controller);
     try {
       const covered = await this.coveredOver(source);
 
@@ -295,21 +293,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
 
       this.vector.setTile(id, vectors, patternPlaces(vectors.patterns, engine, this.context.iconPrefix));
     } finally {
-      if (this.inFlight.get(id) === controller) this.inFlight.delete(id);
+      this.inFlight.ended(id, controller);
     }
-  }
-
-  /** Aborts task `id` if it is in flight */
-  private abort(id: number): void {
-    this.inFlight.get(id)?.abort();
-    this.inFlight.delete(id);
-  }
-
-  /** Aborts every task in flight */
-  private abortAll(): void {
-    this.inFlight.forEach((controller) => {
-      controller.abort();
-    });
-    this.inFlight.clear();
   }
 }

@@ -225,11 +225,6 @@ export class MapEngines {
     return read ?? readFeatureFile(absolute, kind, module);
   }
 
-  /** Height of the geoid above the ellipsoid at a position, in metres */
-  geoidHeight(lon: number, lat: number): number {
-    return this.engineClass.geoidHeight(lon, lat);
-  }
-
   /** The matrix of a custom layer's model at a position */
   customMatrix(lon: number, lat: number, altitude: number): Float32Array | undefined {
     return this.engineClass.customMatrix(lon, lat, altitude);

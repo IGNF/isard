@@ -1,7 +1,6 @@
 /** Web host · networks — a network's nodes and lines projected by the page for the engine; knows nothing of how they
  * are drawn (the layer, its options and its style are declared in Rust: `network.api.ts`). */
 
-import { validateNetwork } from '../map/checks.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
 import type { NetworkOptions } from './network.api.ts';
 
@@ -10,8 +9,6 @@ import type { NetworkOptions } from './network.api.ts';
  * centimetre across a region, half the memory of 64-bit numbers: millions of points for a region). Projected here:
  * `Math.tan` and `Math.log` run natively, several times faster than in WebAssembly */
 export const networkGeometry = ({ nodes, edges, lines }: NetworkOptions) => {
-  validateNetwork(nodes, edges);
-
   const origin = Float64Array.of(mercatorX(nodes[0] ?? 0), mercatorY(nodes[1] ?? 0));
 
   return {

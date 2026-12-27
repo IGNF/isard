@@ -234,4 +234,20 @@ impl FieldsMethods {
         #[api(ts = "LonLat")] lon_lat: Page,
     ) {
     }
+
+    /// The fields of an image (PNG, as wind maps ship them), a flow layer's `fields`: the east component in red, the north
+    /// in green, each scaled from 0-255 to its range (`u`, `v`, m/s), none where the image is transparent, its pixels the
+    /// grid's points over `bounds`; `count` fields one under the other (a model's hours, the first at the top; default 1)
+    #[api(
+        function = "flowFieldsFromImage",
+        from = "weather/image-fields.ts",
+        returns = "Promise<FlowField[]>",
+        python = false
+    )]
+    fn flow_fields_from_image(
+        #[api(ts = "string | URL")] url: Page,
+        #[api(ts = "ImageFields")] fields: Page,
+        #[api(ts = "RequestInit", optional)] init: Option<Page>,
+    ) {
+    }
 }

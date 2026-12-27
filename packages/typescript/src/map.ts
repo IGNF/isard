@@ -7,24 +7,15 @@
  */
 
 import { ClipVolumeHandles } from './analysis/clip-volume.ts';
-import { drawSights, LineOfSight, measureSight, type SightHost } from './analysis/sight.ts';
+import { drawSights, type LineOfSight } from './analysis/sight.ts';
 import { BasemapLayers } from './cartography/basemap-layers.ts';
 import { seaOf } from './cartography/basemaps.ts';
-import {
-  addCrsGrid,
-  addMgrsGrid,
-  type CrsGrid,
-  type CrsGridOptions,
-  type MgrsGrid,
-  type MgrsGridOptions,
-} from './cartography/coordinate-grids.ts';
 import { IGN_PRESETS } from './cartography/geoplateforme.ts';
 import { Glyphs } from './cartography/glyphs.ts';
-import { Icons, type ImageOptions, type Pixels, readPixels } from './cartography/icons.ts';
+import { Icons, type Pixels, readPixels } from './cartography/icons.ts';
 import { SymbolLayer } from './cartography/symbols.api.ts';
 import { VectorTiles, type VectorTilesOptions } from './cartography/vectortiles.ts';
 import { ModelLayer } from './city/models.api.ts';
-import { addTrees, type TreeOptions } from './city/trees.ts';
 import type { GeometryKind } from './data/columns.ts';
 import type { Feature, Properties } from './data/features.ts';
 import type { FeatureFileRead, FeatureFileSource } from './data/files.ts';
@@ -42,12 +33,10 @@ import {
   servicesUrl,
   vectorTilesUrl,
 } from './engine-loader.ts';
-import { type CrsLike, getCrs, gridNorth } from './geodesy/geodesy.api.ts';
-import { photoModel } from './imagery/module.api.ts';
+import { type CrsLike, getCrs } from './geodesy/geodesy.api.ts';
 import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
 import type { Layer } from './layers/layers.ts';
 import { createCanvas, labelCanvas, watchPixelRatio } from './map/canvas.ts';
-import { checkBasemap, report } from './map/checks.ts';
 import { Clock } from './map/clock.ts';
 import { Credits } from './map/credits.ts';
 import { DescriptionState } from './map/description-state.ts';
@@ -59,7 +48,7 @@ import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import type { InScene, SceneHost } from './map/in-scene.ts';
 import { addSpec, type LayerSpec } from './map/layer-descriptions.api.ts';
 import { type DescribedLayer, type Loaded, loadAll, loadSpec } from './map/layer-spec.ts';
-import { type QualitySettings, qualitySettings } from './map/module.api.ts';
+import { checkBasemap, type QualitySettings, qualitySettings } from './map/module.api.ts';
 import { mapModule } from './map/module.ts';
 import { OverlayHost } from './map/overlay-host.ts';
 import { record } from './map/report.ts';
@@ -67,15 +56,7 @@ import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/x
 import { GeoMapApi } from './map.api.ts';
 import { setServicesUrl } from './services/module.ts';
 import { mapSettings, planeCode, type Settings, terrainSettings } from './settings.ts';
-import type {
-  FlowField,
-  FollowWfsOptions,
-  ImageFields,
-  LineOfSightEnds,
-  LineOfSightOptions,
-  LineOfSightResult,
-  MapDescription,
-} from './types.api.ts';
+import type { FollowWfsOptions, ImageOptions, MapDescription } from './types.api.ts';
 import type {
   Basemap,
   ClipVolume,
@@ -84,13 +65,11 @@ import type {
   FollowOptions,
   GeoMapOptions,
   Gestures,
-  LonLat,
   MapEvents,
   MapGpuTimings,
   MapMemory,
   MapReport,
   MapReportOptions,
-  PhotoOptions,
   PickOptions,
   Point,
   Quality,
@@ -102,11 +81,10 @@ import { AttributionControl, type Control, type ControlPosition } from './ui/con
 import { DEFAULT_GESTURES, Interaction, NO_GESTURES } from './ui/interaction.ts';
 import type { Positioned } from './ui/overlay.ts';
 import { touchScreen } from './util/device.ts';
-import { fetchOk } from './util/fetch.ts';
-import { imagePixels } from './util/image-pixels.ts';
+import { report } from './util/report.ts';
 import { onRequestRules, sendRules } from './util/requests.ts';
 import { LayerRank, MapChange, MapModel } from './wasm/isard_map.js';
-import type { Camera, Engine, LabelAtlases, PickHit, RasterLayerStats } from './wasm/isard_webgpu.js';
+import type { Camera, Engine, LabelAtlases, PickHit } from './wasm/isard_webgpu.js';
 
 export type { LayerSpec } from './map/layer-descriptions.api.ts';
 
@@ -555,7 +533,7 @@ export class GeoMap extends GeoMapApi {
     this.inScene.forEach((item) => {
       item.attach(this.engine);
     });
-    if (this.sightLines.size > 0) drawSights(this.engine, [...this.sightLines]);
+    if (this.sightLines.size > 0) drawSights(this);
     this.sendKept();
     this.applySun();
     this.resize();
@@ -736,12 +714,6 @@ export class GeoMap extends GeoMapApi {
     this.unfollow = this.on('time', () => place(false));
   }
 
-  /** Height of the French geoid above the ellipsoid at a position (metres; 0 away from France): what turns an
-   * altitude (NGF-IGN69: the BD TOPO's, the RGE ALTI's) into a height above the ellipsoid (`fitBounds`, `refine`) */
-  geoidHeight([lon, lat]: LonLat): number {
-    return this.engines.geoidHeight(lon, lat);
-  }
-
   // ── Time ──
 
   /** @internal What a change of the map module's object changed (`MapModel`'s answers): the time told (the layers
@@ -758,8 +730,8 @@ export class GeoMap extends GeoMapApi {
 
   /** The effects and the followed WFS, given again to a new engine */
   private readonly inScene = new Set<InScene>();
-  /** The lines of sight drawn, given again to a new engine */
-  private readonly sightLines = new Set<LineOfSight>();
+  /** @internal The lines of sight drawn, given again to a new engine */
+  readonly sightLines = new Set<LineOfSight>();
   /** @internal What the effects need of the map */
   protected readonly scene: SceneHost = {
     requestRender: () => this.requestRender(),
@@ -788,35 +760,6 @@ export class GeoMap extends GeoMapApi {
     this.engine.setSun(azimuth, altitude, opacity, night);
     this.requestRender();
   }
-
-  /** Whether a point sees another: the solid scene's depth drawn from the one looking at the other (the relief, the 3D
-   * Tiles, the extrusions, the models; what the map has loaded for its view only: `addLineOfSight` loads the relief
-   * along its line), the first surface in the way placed along the line, the relief's profile under it. Resolves once
-   * the map has loaded what it was loading, and a frame or two later; nothing drawn (`addLineOfSight` draws one) */
-  lineOfSight(ends: LineOfSightEnds, { timeout = 5000 } = {}): Promise<LineOfSightResult> {
-    return measureSight(this.sightHost, ends, timeout);
-  }
-
-  /** A line of sight drawn in the scene: in one color up to the first surface in the way, in another past it, faint
-   * behind what hides it; the relief along it loaded for it, wherever the view is, and measured again as the tiles
-   * arrive (`measure()` gives what it measured once the map has loaded them) */
-  addLineOfSight(options: LineOfSightOptions): LineOfSight {
-    const line = new LineOfSight(this.sightHost, options);
-
-    this.sightLines.add(line);
-    drawSights(this.engine, [...this.sightLines]);
-
-    return line;
-  }
-
-  /** What a line of sight needs of the map */
-  private readonly sightHost: SightHost = {
-    engine: () => this.engine,
-    requestRender: () => this.requestRender(),
-    whenIdle: () => this.whenIdle(),
-    drawSights: () => drawSights(this.engine, [...this.sightLines]),
-    forget: (line) => this.sightLines.delete(line),
-  };
 
   /** The clipping volume's handles over the map, while it has them */
   private clipHandles: ClipVolumeHandles | undefined;
@@ -922,11 +865,6 @@ export class GeoMap extends GeoMapApi {
       },
       options.seconds,
     );
-  }
-
-  /** Tile counters of the raster layers, for diagnostics */
-  stats(): RasterLayerStats[] {
-    return this.engine.stats();
   }
 
   /** Times the parts of each frame on the GPU (`gpuTimings`): timestamps, read a few frames later, each part drawn in
@@ -1071,12 +1009,11 @@ export class GeoMap extends GeoMapApi {
   /** Replaces the basemap and the IGN hillshade, under the other layers (hillshade by default: 0, none). The former
    * names of the Géoplateforme basemaps throw, naming the new ones */
   setBasemap(basemap: Basemap, hillshade = 0): void {
-    const name = checkBasemap(basemap);
-
-    this.basemaps.replace(name);
+    checkBasemap(basemap);
+    this.basemaps.replace(basemap);
     // Off the Earth, the body's own color
     if (this.earth) {
-      const sea = seaOf(name);
+      const sea = seaOf(basemap);
 
       this.settings.globeColor = sea;
       this.engine.setGlobeColor(...sea);
@@ -1275,64 +1212,6 @@ export class GeoMap extends GeoMapApi {
     if (before) this.moveLayer(layer, before);
 
     return layer;
-  }
-
-  /**
-   * The fields of an image (PNG, as wind maps ship them), a flow layer's `fields`: the east component in red, the north
-   * in green, each scaled from 0-255 to its range (`u`, `v`, m/s), none where the image is transparent, its pixels the
-   * grid's points over `bounds`; `count` fields one under the other (a model's hours, the first at the top; default 1)
-   */
-  async flowFieldsFromImage(url: string | URL, fields: ImageFields, init?: RequestInit): Promise<FlowField[]> {
-    const { data, width } = await imagePixels(url, init);
-
-    return this.engine.flowFieldsFromPixels(new Uint8Array(data.buffer), width, fields);
-  }
-
-  /** Trees at the points of a source that has them (a city's street trees), broadleaved or conifers by their data,
-   * scaled to their height (see `TreeOptions`); the conifers on a layer that goes with the one returned */
-  addTrees<P = Record<string, unknown>>(options: TreeOptions<P>): ModelLayer {
-    return addTrees((o) => this.addModels(o), options);
-  }
-
-  /** A photo standing where it was taken, facing its way (see `PhotoOptions`): flat on a frame across its field of
-   * view, a 360° one on a band round its camera; resolves once its image is read */
-  async addPhoto(options: PhotoOptions): Promise<ModelLayer> {
-    const { url, data, lonLat, heading = 0, before, ...shape } = options;
-    const bytes = async (): Promise<Uint8Array> => {
-      if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-      if (data) return new Uint8Array(data);
-      if (!url) throw new Error('isard: a photo needs a url or data');
-
-      return new Uint8Array(await (await fetchOk(url)).arrayBuffer());
-    };
-
-    return this.addModels({
-      data: photoModel(await bytes(), shape),
-      instances: [{ lonLat, heading }],
-      ...(before && { before }),
-    });
-  }
-
-  /**
-   * The grid of a projected CRS over the map (see `CrsGridOptions`): Lambert-93's kilometric grid by default, its lines
-   * every round step fitted to the zoom, labelled with their coordinate along the view's west and south edges, made
-   * again as the camera stops, kept to the CRS's area of use (`extent`), that area's rectangle shaded under them on
-   * request (`footprint`). `grid.remove()` takes it away
-   */
-  addCrsGrid(options: CrsGridOptions = {}): CrsGrid {
-    return addCrsGrid(this, options);
-  }
-
-  /** The MGRS grid (#263): the UTM zones and latitude bands far out, then the 100 km squares named, then their 10 km
-   * and 1 km lines labelled with their kilometres; made again as the camera stops */
-  addMgrsGrid(options: MgrsGridOptions = {}): MgrsGrid {
-    return addMgrsGrid(this, options);
-  }
-
-  /** The bearing (degrees) at which a projected CRS's grid north points up at a position (default the view's
-   * center): `map.easeTo({ bearing: map.gridNorth('EPSG:2154') })` faces Lambert-93's north */
-  gridNorth(crs: CrsLike, lonLat?: LonLat): number {
-    return gridNorth(crs, lonLat ?? this.getCamera().center);
   }
 
   /** @internal A WFS followed into a layer (`followWfs`), given again to a new engine, stopped with the layer */

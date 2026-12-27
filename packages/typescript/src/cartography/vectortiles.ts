@@ -19,20 +19,14 @@ import type { TaskAsked } from '../decoding/tasks.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import type { Style, StyleLayer } from '../style/style.ts';
+import type { FurnitureOptions, LabelsOptions, LampsOptions, TreesOptions } from '../types.api.ts';
 import { decodeSheet } from './icons.ts';
 import type { SymbolLayer } from './symbols.api.ts';
 import { VectorLayer, type VectorsOptions } from './vectors.api.ts';
 import { VectorLayerBase } from './vectors.ts';
 import { VectorLayerCompanions } from './vectortiles/companions.ts';
 import type { PlacementLayers, VectorTilesContext } from './vectortiles/context.ts';
-import {
-  type FurnitureOptions,
-  furniture,
-  type LampsOptions,
-  lamps,
-  type TreesOptions,
-  trees,
-} from './vectortiles/models.ts';
+import { furniture, lamps, trees } from './vectortiles/models.ts';
 import { keptLayers, type LoadedStyle, loadVectorStyle } from './vectortiles/style.ts';
 import { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS } from './vectortiles/styles.api.ts';
 
@@ -49,15 +43,6 @@ const labelsKept = (all: readonly StyleLayer[], layers: (layer: StyleLayer) => b
 
 // The names the package and its tests import from here, now made in `vectortiles/`
 export { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS };
-
-/** The options of `VectorTiles.labels` */
-export interface LabelsOptions {
-  /** The style's symbol layers shown (default: all) */
-  layers?: (layer: StyleLayer) => boolean;
-  /** Hidden by the solids before them (the buildings, the trees, the models) and lifted onto the roofs (default: when
-   * these tiles raise buildings; `true` for buildings raised by others, a `<VectorGeometry>` of the same style) */
-  occluded?: boolean;
-}
 
 /** Whether a layer of the basemap raises its buildings: its extrusions, or a style layer `fill-extrusion` of its
  * vectors shown */

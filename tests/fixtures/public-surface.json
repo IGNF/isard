@@ -67,7 +67,7 @@
       "ArchiveOptions": {
         "": "interface",
         "attribution?": "string | undefined",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "kind?": "'raster' | 'vector' | undefined",
         "opacity?": "number | undefined",
         "size?": "number | undefined",
@@ -189,7 +189,7 @@
       "CircleOptions": {
         "": "interface<P = Properties>",
         "alignment?": "'viewport' | 'map'",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "blur?": "number",
         "color?": "Styled<string, P>",
         "data": "FeatureLayerData<P>",
@@ -334,14 +334,14 @@
       },
       "CrsGridOptions": {
         "": "interface",
-        "color?": "string",
-        "crs?": "CrsLike",
-        "extent?": "[ west: number, south: number, east: number, north: number ]",
-        "footprint?": "boolean | { color?: string; opacity?: number; }",
-        "labels?": "boolean",
-        "opacity?": "number",
-        "spacing?": "number",
-        "width?": "number"
+        "color?": "string | undefined",
+        "crs?": "CrsLike | undefined",
+        "extent?": "[ west: number, south: number, east: number, north: number ] | undefined",
+        "footprint?": "boolean | { color?: string; opacity?: number; } | undefined",
+        "labels?": "boolean | undefined",
+        "opacity?": "number | undefined",
+        "spacing?": "number | undefined",
+        "width?": "number | undefined"
       },
       "CrsLike": "type = string | Crs | ApplicationCrs",
       "CustomFrame": {
@@ -473,7 +473,7 @@
       "ExtrusionOptions": {
         "": "interface<P = Properties>",
         "base?": "Styled<number, P>",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "color?": "Styled<string, P>",
         "data?": "FeatureData<P>",
         "drape?": "Drape | undefined",
@@ -548,7 +548,7 @@
         "feature": "Feature | undefined",
         "index": "number",
         "layer": "Layer",
-        "node?": "number",
+        "node?": "number | undefined",
         "object?": "unknown"
       },
       "FeatureLayer": {
@@ -684,7 +684,7 @@
       },
       "FillOptions": {
         "": "interface<P = Properties>",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "color?": "Styled<string, P>",
         "data": "FeatureLayerData<P>",
         "filter?": "Filter<P> | undefined",
@@ -779,7 +779,7 @@
       },
       "FlowOptions": {
         "": "interface",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "clock?": "boolean | undefined",
         "colors?": "Ramp",
         "density?": "number | undefined",
@@ -833,11 +833,11 @@
       },
       "FurnitureOptions": {
         "": "interface",
-        "before?": "Layer",
-        "maxInstances?": "number",
-        "maxObjects?": "number",
-        "maxTiles?": "number",
-        "minZoom?": "number"
+        "before?": "Layer | undefined",
+        "maxInstances?": "number | undefined",
+        "maxObjects?": "number | undefined",
+        "maxTiles?": "number | undefined",
+        "minZoom?": "number | undefined"
       },
       "GLYPHS_URL": "const: \"https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf\"",
       "GeoArrowTable": {
@@ -908,7 +908,7 @@
         "follow": "(layer?: ModelLayer, index?: number, options?: FollowOptions) => void",
         "followWfs": "<P = Properties>(layer: FollowedLayer<P>, options: FollowWfsOptions) => FollowedWfs",
         "frameDue": "(now: number) => boolean",
-        "geoidHeight": "([lon, lat]: LonLat) => number",
+        "geoidHeight": "(lonLat: LonLat) => number",
         "getBounds": "() => [ west: number, south: number, east: number, north: number ]",
         "getCamera": "() => Camera",
         "getCanvas": "() => HTMLCanvasElement",
@@ -932,7 +932,7 @@
         "icons": "Icons",
         "isPlaying": "() => boolean",
         "keepOnTop": "(layer: Layer) => void",
-        "lineOfSight": "(ends: LineOfSightEnds, { timeout = 5000 }?: { timeout?: number | undefined; }) => Promise<LineOfSightResult>",
+        "lineOfSight": "(ends: LineOfSightEnds, options?: { timeout?: number; }) => Promise<LineOfSightResult>",
         "load": "(spec: DescribedLayer) => Promise<Loaded>",
         "memory": "() => MapMemory",
         "metersPerPixel": "(point?: Point) => number | undefined",
@@ -971,6 +971,7 @@
         "readonly clock": "Clock",
         "readonly coordinateGridsUrl": "string | URL",
         "readonly gridUrl": "string",
+        "readonly sightLines": "Set<LineOfSight>",
         "rebuildLayer": "<P = Record<string, unknown>>(old: Layer, spec: LayerSpec<P>) => Layer",
         "removeControl": "(control: Control) => this",
         "removeImage": "(name: string) => void",
@@ -1093,7 +1094,7 @@
       "GeoPackageOptions": {
         "": "interface",
         "attribution?": "string | undefined",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "opacity?": "number | undefined",
         "tables?": "string[] | undefined",
         "url": "string"
@@ -1171,7 +1172,7 @@
       "GroundOptions": {
         "": "interface",
         "anchor": "LonLat",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "bounds?": "[ west: number, south: number, east: number, north: number ]",
         "code": "string",
         "textures?": "Record<string, GroundTexture> | undefined",
@@ -1227,7 +1228,14 @@
         "u": "[ min: number, max: number ]",
         "v": "[ min: number, max: number ]"
       },
-      "ImageOptions": "type = Omit<SpriteIcon, 'x' | 'y' | 'width' | 'height'>",
+      "ImageOptions": {
+        "": "interface",
+        "content?": "[ number, number, number, number ] | undefined",
+        "pixelRatio?": "number | undefined",
+        "sdf?": "boolean | undefined",
+        "stretchX?": "[ number, number ][] | undefined",
+        "stretchY?": "[ number, number ][] | undefined"
+      },
       "InScene": {
         "": "interface",
         "attach": "(engine: Engine) => void",
@@ -1274,8 +1282,8 @@
       "LIDAR_HD_FOOTPRINTS": "const: { blocks: Style; tiles: Style; }",
       "LabelsOptions": {
         "": "interface",
-        "layers?": "(layer: StyleLayer) => boolean",
-        "occluded?": "boolean"
+        "layers?": "((layer: StyleLayer) => boolean) | undefined",
+        "occluded?": "boolean | undefined"
       },
       "LambertConformalConicParameters": {
         "": "interface",
@@ -1290,14 +1298,14 @@
       },
       "LampsOptions": {
         "": "interface",
-        "before?": "Layer",
-        "layers?": "(layer: StyleLayer) => boolean",
-        "light?": "string",
-        "maxInstances?": "number",
-        "maxLamps?": "number",
-        "maxTiles?": "number",
-        "minZoom?": "number",
-        "spacing?": "number"
+        "before?": "Layer | undefined",
+        "layers?": "((layer: StyleLayer) => boolean) | undefined",
+        "light?": "string | undefined",
+        "maxInstances?": "number | undefined",
+        "maxLamps?": "number | undefined",
+        "maxTiles?": "number | undefined",
+        "minZoom?": "number | undefined",
+        "spacing?": "number | undefined"
       },
       "Layer": {
         "": "class",
@@ -1371,7 +1379,7 @@
       },
       "LineOfSight": {
         "": "type of the class",
-        "measure": "({ timeout = 5000 }?: { timeout?: number | undefined; }) => Promise<LineOfSightResult>",
+        "measure": "(options?: { timeout?: number; }) => Promise<LineOfSightResult>",
         "options": "LineOfSightOptions",
         "remove": "() => void",
         "setEnds": "(ends: LineOfSightEnds) => void"
@@ -1400,7 +1408,7 @@
       "LineOptions": {
         "": "interface<P = Properties>",
         "altitudeReference?": "'ground' | 'sea' | undefined",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "color?": "Styled<string, P>",
         "dash?": "[ dash: number, gap: number ] | undefined",
         "data": "FeatureLayerData<P>",
@@ -1481,11 +1489,11 @@
       "MapReport": {
         "": "interface",
         "causes": "MapReportCause[]",
-        "frames": "{ count: number; fps: number; interval: MapReportSpread; cpuMs: MapReportSpread; still: number; }",
-        "gpu?": "{ frames: number; ms: number; parts: MapGpuTimings['parts']; }",
+        "frames": "MapReportFrames",
+        "gpu?": "{ frames: number; ms: number; parts: MapGpuTimings['parts']; } | undefined",
         "layers": "MapReportLayer[]",
         "limit": "MapReportLimit",
-        "longTasks?": "{ count: number; ms: number; worst: number; }",
+        "longTasks?": "{ count: number; ms: number; worst: number; } | undefined",
         "memory": "{ budget: number; held: number; }",
         "requests": "{ count: number; bytes: number; failed: number; hosts: MapReportHost[]; }",
         "seconds": "number",
@@ -1494,10 +1502,18 @@
       "MapReportCause": {
         "": "interface",
         "code": "'slow-frames' | 'gpu-bound' | 'cpu-bound' | 'gpu-layer' | 'long-tasks' | 'still-frames' | 'slow-server' | 'wms' | 'failed-requests' | 'heavy-requests' | 'many-tiles' | 'rasters-waiting' | 'memory-full'",
-        "layer?": "Layer",
+        "layer?": "Layer | undefined",
         "message": "string",
         "remedy": "string",
         "severity": "'high' | 'medium' | 'low'"
+      },
+      "MapReportFrames": {
+        "": "interface",
+        "count": "number",
+        "cpuMs": "MapReportSpread",
+        "fps": "number",
+        "interval": "MapReportSpread",
+        "still": "number"
       },
       "MapReportHost": {
         "": "interface",
@@ -1510,11 +1526,11 @@
       },
       "MapReportLayer": {
         "": "interface",
-        "bytes?": "number",
-        "gpuMs?": "number",
+        "bytes?": "number | undefined",
+        "gpuMs?": "number | undefined",
         "kind": "string",
         "layer": "Layer",
-        "stats?": "RasterLayerStats | Tiles3dStats | PointCloudStats | NetworkStats"
+        "stats?": "RasterLayerStats | Tiles3dStats | PointCloudStats | NetworkStats | undefined"
       },
       "MapReportLimit": {
         "": "interface",
@@ -1523,7 +1539,7 @@
       },
       "MapReportOptions": {
         "": "interface",
-        "seconds?": "number"
+        "seconds?": "number | undefined"
       },
       "MapReportSpread": {
         "": "interface",
@@ -1593,10 +1609,10 @@
       },
       "MgrsGridOptions": {
         "": "interface",
-        "color?": "string",
-        "labels?": "boolean",
-        "opacity?": "number",
-        "width?": "number"
+        "color?": "string | undefined",
+        "labels?": "boolean | undefined",
+        "opacity?": "number | undefined",
+        "width?": "number | undefined"
       },
       "MgrsPosition": {
         "": "interface",
@@ -1681,7 +1697,7 @@
         "": "interface",
         "altitudeReference?": "'ground' | 'sea'",
         "animation?": "ModelAnimation | undefined",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "builtIn?": "'broadleaved' | 'conifer' | 'broadleaved-far' | 'conifer-far' | 'lamp' | 'shelter' | 'bin' | 'postbox' | 'fountain' | 'rack' | 'bench'",
         "colors?": "BuiltInColors | undefined",
         "data?": "ArrayBuffer | ArrayBufferView<ArrayBuffer>",
@@ -1750,7 +1766,7 @@
       },
       "NetworkOptions": {
         "": "interface",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "contour?": "number",
         "costs?": "Float32Array | undefined",
         "edgeWidths?": "Float32Array | undefined",
@@ -1786,7 +1802,7 @@
       "NitfOptions": {
         "": "interface",
         "attribution?": "string | undefined",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "images?": "number[] | undefined",
         "opacity?": "number | undefined",
         "url": "string"
@@ -1870,7 +1886,7 @@
       "PanoramaOptions": {
         "": "interface",
         "backgroundDistance?": "number | undefined",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "calibrationUrl?": "string | undefined",
         "crs?": "string | undefined",
         "geoid?": "boolean | undefined",
@@ -1949,7 +1965,7 @@
       },
       "PhotoOptions": {
         "": "interface",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "data?": "ArrayBuffer | ArrayBufferView<ArrayBuffer> | undefined",
         "distance?": "number",
         "fov?": "number",
@@ -1976,8 +1992,8 @@
       },
       "PickOptions": {
         "": "interface",
-        "layers?": "readonly Layer[]",
-        "radius?": "number"
+        "layers?": "readonly Layer[] | undefined",
+        "radius?": "number | undefined"
       },
       "PickResult": {
         "": "interface",
@@ -1995,7 +2011,7 @@
       "PlaceKind": "type = 'address' | 'place' | 'coordinates'",
       "Placement": {
         "": "interface",
-        "before?": "Layer"
+        "before?": "Layer | undefined"
       },
       "PngEncoding": "type = Exclude<TerrainEncoding, 'float32'>",
       "Point": "type = [ x: number, y: number ]",
@@ -2041,7 +2057,7 @@
       },
       "PointCloudOptions": {
         "": "interface",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "classifications?": "Record<number, ClassStyle>",
         "colorBy?": "PointColor | undefined",
         "crs?": "CrsLike | undefined",
@@ -2119,6 +2135,11 @@
         "polygonStart": "Uint32Array",
         "ringStart": "Uint32Array"
       },
+      "PolygonsMask": {
+        "": "interface",
+        "outside?": "boolean | undefined",
+        "polygons": "Geometry | FeatureData"
+      },
       "Popup": {
         "": "class",
         "addTo": "(map: GeoMap) => this",
@@ -2179,7 +2200,7 @@
       },
       "ProjectedImageOptions": {
         "": "interface",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "camera": "ProjectorCamera",
         "image": "string | HTMLImageElement | Blob | ImageBitmap",
         "opacity?": "number | undefined"
@@ -2214,7 +2235,7 @@
         "id": "number",
         "moveBefore": "(other: Layer | undefined) => void",
         "protected create": "(engine: Engine) => number",
-        "protected engineValues": "() => { loader: ((z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null>) | undefined; minZ: number | undefined; maxZ: number | undefined; grid: { open: (url: string) => Promise<{ forward: (points: Float64Array<ArrayBufferLike>) => void; inverse: (points: Float64Array<ArrayBufferLike>) => void; colors?: { rgba: Uint8Array<ArrayBufferLike>; min: number; max: number; }; ids: Array<string>; numbers: Float64Array<ArrayBufferLike>; extent: Float64Array<ArrayBufferLike>; }>; } | { corners: Float64Array<ArrayBuffer>; bounds: Float64Array<ArrayBuffer>; ids: Array<string>; numbers: Float64Array<ArrayBufferLike>; } | { corners: Float64Array<ArrayBuffer>; bounds?: never; ids: Array<string>; numbers: Float64Array<ArrayBufferLike>; } | { forward: (points: Float64Array<ArrayBufferLike>) => void; inverse: (points: Float64Array<ArrayBufferLike>) => void; ids: Array<never>; numbers: Float64Array<ArrayBuffer>; equirectangular: [number, number]; } | { forward: (points: Float64Array<ArrayBufferLike>) => void; inverse: (points: Float64Array<ArrayBufferLike>) => void; bounds?: Float64Array<ArrayBuffer>; ids: Array<string>; numbers: Float64Array<ArrayBufferLike>; } | undefined; opacity: number; saturation: number; size: number | undefined; ground: boolean; blank: Uint32Array<ArrayBuffer> | undefined; url: string; time: string | undefined; }",
+        "protected engineValues": "() => { loader: ((z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null>) | undefined; minZ: number | undefined; maxZ: number | undefined; grid: { open: (url: string) => Promise<{ forward: (points: Float64Array<ArrayBufferLike>) => void; inverse: (points: Float64Array<ArrayBufferLike>) => void; colors?: { values: Float64Array<ArrayBufferLike>; css: Array<string>; }; ids: Array<string>; numbers: Float64Array<ArrayBufferLike>; extent: Float64Array<ArrayBufferLike>; }>; } | { corners: Float64Array<ArrayBuffer>; bounds: Float64Array<ArrayBuffer>; ids: Array<string>; numbers: Float64Array<ArrayBufferLike>; } | { corners: Float64Array<ArrayBuffer>; bounds?: never; ids: Array<string>; numbers: Float64Array<ArrayBufferLike>; } | { forward: (points: Float64Array<ArrayBufferLike>) => void; inverse: (points: Float64Array<ArrayBufferLike>) => void; ids: Array<never>; numbers: Float64Array<ArrayBuffer>; equirectangular: [number, number]; } | { forward: (points: Float64Array<ArrayBufferLike>) => void; inverse: (points: Float64Array<ArrayBufferLike>) => void; bounds?: Float64Array<ArrayBuffer>; ids: Array<string>; numbers: Float64Array<ArrayBufferLike>; } | undefined; opacity: number; saturation: number; size: number | undefined; ground: boolean; blank: Uint32Array<ArrayBuffer> | undefined; url: string; time: string | undefined; }",
         "protected maskChanged": "(mask: RasterMask | undefined) => void",
         "protected readonly map": "LayerHost",
         "protected until": "<T>(answer: () => T | undefined, timeout: number, called: string) => Promise<T>",
@@ -2242,11 +2263,11 @@
         "queued": "number",
         "standIns": "number"
       },
-      "RasterMask": "type = { polygons: Geometry | FeatureData; outside?: boolean; } | { vectorTiles: VectorTiles; layer: string; filter?: Json; outside?: boolean; } | { raster: RasterLayer; range?: [ min: number, max: number ]; encoding?: PngEncoding; outside?: boolean; }",
+      "RasterMask": "type = PolygonsMask | VectorTilesMask | RasterTilesMask",
       "RasterOptions": {
         "": "interface",
         "attribution?": "string | undefined",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "blankTiles?": "BlankTile[]",
         "corners?": "number[]",
         "crs?": "CrsLike",
@@ -2273,6 +2294,13 @@
         "": "interface",
         "opacity": "number",
         "saturation": "number"
+      },
+      "RasterTilesMask": {
+        "": "interface",
+        "encoding?": "PngEncoding | undefined",
+        "outside?": "boolean | undefined",
+        "range?": "[ min: number, max: number ] | undefined",
+        "raster": "RasterLayer"
       },
       "RasterTime": {
         "": "interface",
@@ -2364,7 +2392,7 @@
         "altitude?": "number | undefined",
         "anchor": "LonLat",
         "attributes?": "Record<string, ShaderAttribute> | undefined",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "blend?": "'alpha' | 'additive' | 'opaque'",
         "code": "string",
         "cull?": "boolean | undefined",
@@ -2400,7 +2428,7 @@
       "Size": "type = number | Stops",
       "SplatsOptions": {
         "": "interface",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "heading?": "number | undefined",
         "opacity?": "number | undefined",
         "position": "[ lon: number, lat: number, height?: number ]",
@@ -2411,12 +2439,12 @@
       },
       "SpriteIcon": {
         "": "interface",
-        "content?": "[ number, number, number, number ]",
+        "content?": "[ number, number, number, number ] | undefined",
         "height": "number",
-        "pixelRatio?": "number",
-        "sdf?": "boolean",
-        "stretchX?": "[ number, number ][]",
-        "stretchY?": "[ number, number ][]",
+        "pixelRatio?": "number | undefined",
+        "sdf?": "boolean | undefined",
+        "stretchX?": "[ number, number ][] | undefined",
+        "stretchY?": "[ number, number ][] | undefined",
         "width": "number",
         "x": "number",
         "y": "number"
@@ -2453,7 +2481,7 @@
       },
       "StreetWindOptions": {
         "": "interface",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "cell?": "number | undefined",
         "colors?": "Ramp",
         "density?": "number | undefined",
@@ -2546,7 +2574,7 @@
       "SymbolOptions": {
         "": "interface<P = Properties>",
         "anchor?": "Styled<Anchor, P>",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "color?": "Styled<string, P>",
         "data": "FeatureData<P>",
         "filter?": "Filter<P> | undefined",
@@ -2712,7 +2740,7 @@
       },
       "Tiles3dOptions": {
         "": "interface",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "color?": "string | undefined",
         "compressTextures?": "boolean | undefined",
         "drape?": "Drape | undefined",
@@ -2784,24 +2812,24 @@
       "TreeKind": "type = 'broadleaved' | 'conifer'",
       "TreeOptions": {
         "": "interface<P = Properties>",
-        "before?": "Layer",
-        "colors?": "Partial<TreeColors>",
+        "before?": "Layer | undefined",
+        "colors?": "Partial<TreeColors> | undefined",
         "data": "FeatureData<P>",
-        "height?": "(properties: P) => number",
-        "kind?": "(properties: P) => TreeKind"
+        "height?": "((properties: P) => number) | undefined",
+        "kind?": "((properties: P) => TreeKind) | undefined"
       },
       "TreesOptions": {
         "": "interface",
-        "before?": "Layer",
-        "colors?": "Partial<TreeColors>",
-        "data?": "ArrayBuffer | ArrayBufferView<ArrayBuffer>",
-        "layers?": "(layer: StyleLayer) => boolean",
-        "maxInstances?": "number",
-        "maxTiles?": "number",
-        "maxTrees?": "number",
-        "minZoom?": "number",
-        "spacing?": "number | ((layer: StyleLayer) => number)",
-        "url?": "string"
+        "before?": "Layer | undefined",
+        "colors?": "Partial<TreeColors> | undefined",
+        "data?": "ArrayBuffer | ArrayBufferView<ArrayBuffer> | undefined",
+        "layers?": "((layer: StyleLayer) => boolean) | undefined",
+        "maxInstances?": "number | undefined",
+        "maxTiles?": "number | undefined",
+        "maxTrees?": "number | undefined",
+        "minZoom?": "number | undefined",
+        "spacing?": "(number | ((layer: StyleLayer) => number)) | undefined",
+        "url?": "string | undefined"
       },
       "Utm": {
         "": "interface",
@@ -2883,6 +2911,13 @@
         "vectorCompanions": "(layer: VectorLayerBase, options: VectorsOptions) => VectorLayerCompanions",
         "vectors": "(options?: VectorsOptions) => VectorLayer"
       },
+      "VectorTilesMask": {
+        "": "interface",
+        "filter?": "Json | undefined",
+        "layer": "string",
+        "outside?": "boolean | undefined",
+        "vectorTiles": "VectorTiles"
+      },
       "VectorTilesOptions": {
         "": "interface",
         "attribution?": "string",
@@ -2892,7 +2927,7 @@
       },
       "VectorsOptions": {
         "": "interface",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "buildings3d?": "Tiles3dOptions",
         "drape?": "Drape",
         "extraLayers?": "StyleLayer[]",
@@ -2936,7 +2971,7 @@
       },
       "VideoOptions": {
         "": "interface",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "camera?": "ProjectorCamera",
         "corners?": "QuadCorners",
         "klv?": "string | ArrayBuffer | Uint8Array",
@@ -3018,7 +3053,7 @@
       },
       "VolumeOptions": {
         "": "interface<P = Properties>",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "ceiling?": "Styled<number, P>",
         "ceilingReference?": "Styled<'ground' | 'sea', P>",
         "color?": "Styled<string, P>",
@@ -3354,7 +3389,7 @@
         "static new": "new (): IsardMapElement",
         "static readonly observedAttributes": "Array<string>"
       },
-      "IsardMapEventMap": "type = { [K in ElementEvent as `isard-${K}`]: CustomEvent<MapEvents[K]>; } & { 'isard-load': CustomEvent<GeoMap>; 'isard-error': CustomEvent<unknown>; }",
+      "IsardMapEventMap": "type = { [K in keyof MapEvents as `isard-${K}`]: CustomEvent<MapEvents[K]>; } & { 'isard-load': CustomEvent<GeoMap>; 'isard-error': CustomEvent<unknown>; }",
       "defineIsardMap": "const: (tag?: string) => typeof IsardMapElement"
     },
     "isard/three": {
@@ -3387,7 +3422,7 @@
       },
       "MilitarySymbolOptions": {
         "": "interface<P = Properties>",
-        "before?": "Layer",
+        "before?": "Layer | undefined",
         "data": "FeatureData<P>",
         "height?": "Styled<number, P>",
         "overlap?": "Styled<Overlap, P>",
@@ -3496,11 +3531,11 @@
       "FirstPersonProps": "type = FirstPersonOptions",
       "Furniture": "const: (props: PartProps<FurnitureOptions, ModelLayer>) => ReactNode",
       "Furniture(props: PartProps)": {
-        "before?": "Layer",
-        "maxInstances?": "number",
-        "maxObjects?": "number",
-        "maxTiles?": "number",
-        "minZoom?": "number",
+        "before?": "Layer | undefined",
+        "maxInstances?": "number | undefined",
+        "maxObjects?": "number | undefined",
+        "maxTiles?": "number | undefined",
+        "minZoom?": "number | undefined",
         "onLayer?": "(layer: L) => void",
         "ref?": "Ref<L | undefined>"
       },
@@ -3557,7 +3592,7 @@
         "follow": "(layer?: ModelLayer, index?: number, options?: FollowOptions) => void",
         "followWfs": "<P = Properties>(layer: FollowedLayer<P>, options: FollowWfsOptions) => FollowedWfs",
         "frameDue": "(now: number) => boolean",
-        "geoidHeight": "([lon, lat]: LonLat) => number",
+        "geoidHeight": "(lonLat: LonLat) => number",
         "getBounds": "() => [ west: number, south: number, east: number, north: number ]",
         "getCamera": "() => Camera",
         "getCanvas": "() => HTMLCanvasElement",
@@ -3581,7 +3616,7 @@
         "icons": "Icons",
         "isPlaying": "() => boolean",
         "keepOnTop": "(layer: Layer) => void",
-        "lineOfSight": "(ends: LineOfSightEnds, { timeout = 5000 }?: { timeout?: number | undefined; }) => Promise<LineOfSightResult>",
+        "lineOfSight": "(ends: LineOfSightEnds, options?: { timeout?: number; }) => Promise<LineOfSightResult>",
         "load": "(spec: DescribedLayer) => Promise<Loaded>",
         "memory": "() => MapMemory",
         "metersPerPixel": "(point?: Point) => number | undefined",
@@ -3620,6 +3655,7 @@
         "readonly clock": "Clock",
         "readonly coordinateGridsUrl": "string | URL",
         "readonly gridUrl": "string",
+        "readonly sightLines": "Set<LineOfSight>",
         "rebuildLayer": "<P = Record<string, unknown>>(old: Layer, spec: LayerSpec<P>) => Layer",
         "removeControl": "(control: Control) => this",
         "removeImage": "(name: string) => void",
@@ -3747,23 +3783,23 @@
       },
       "Labels": "const: (props: PartProps<LabelsOptions, SymbolLayer<Properties>>) => ReactNode",
       "Labels(props: PartProps)": {
-        "layers?": "(layer: StyleLayer) => boolean",
-        "occluded?": "boolean",
+        "layers?": "((layer: StyleLayer) => boolean) | undefined",
+        "occluded?": "boolean | undefined",
         "onLayer?": "(layer: L) => void",
         "ref?": "Ref<L | undefined>"
       },
       "Lamps": "const: (props: PartProps<LampsOptions, ModelLayer>) => ReactNode",
       "Lamps(props: PartProps)": {
-        "before?": "Layer",
-        "layers?": "(layer: StyleLayer) => boolean",
-        "light?": "string",
-        "maxInstances?": "number",
-        "maxLamps?": "number",
-        "maxTiles?": "number",
-        "minZoom?": "number",
+        "before?": "Layer | undefined",
+        "layers?": "((layer: StyleLayer) => boolean) | undefined",
+        "light?": "string | undefined",
+        "maxInstances?": "number | undefined",
+        "maxLamps?": "number | undefined",
+        "maxTiles?": "number | undefined",
+        "minZoom?": "number | undefined",
         "onLayer?": "(layer: L) => void",
         "ref?": "Ref<L | undefined>",
-        "spacing?": "number"
+        "spacing?": "number | undefined"
       },
       "Layer": "const: <P = Record<string, unknown>, T extends LayerType = \"ground\" | \"tiles3d\" | \"splats\" | \"volumes\" | \"circles\" | \"fills\" | \"lines\" | \"flow\" | \"models\" | \"network\" | \"pointcloud\" | \"raster\" | \"shader\" | \"streetWind\" | \"extrusions\" | \"symbols\" | \"trees\">(props: LayerProps<P, T>) => ReactNode",
       "LayerHandle": {
@@ -3939,18 +3975,18 @@
       "Symbols": "const: <P = Record<string, unknown>>(props: Omit<LayerProps<P, 'symbols'>, 'type'>) => ReactNode",
       "Trees": "const: (props: PartProps<TreesOptions, ModelLayer>) => ReactNode",
       "Trees(props: PartProps)": {
-        "before?": "Layer",
-        "colors?": "Partial<TreeColors>",
-        "data?": "ArrayBuffer | ArrayBufferView<ArrayBuffer>",
-        "layers?": "(layer: StyleLayer) => boolean",
-        "maxInstances?": "number",
-        "maxTiles?": "number",
-        "maxTrees?": "number",
-        "minZoom?": "number",
+        "before?": "Layer | undefined",
+        "colors?": "Partial<TreeColors> | undefined",
+        "data?": "ArrayBuffer | ArrayBufferView<ArrayBuffer> | undefined",
+        "layers?": "((layer: StyleLayer) => boolean) | undefined",
+        "maxInstances?": "number | undefined",
+        "maxTiles?": "number | undefined",
+        "maxTrees?": "number | undefined",
+        "minZoom?": "number | undefined",
         "onLayer?": "(layer: L) => void",
         "ref?": "Ref<L | undefined>",
-        "spacing?": "number | ((layer: StyleLayer) => number)",
-        "url?": "string"
+        "spacing?": "(number | ((layer: StyleLayer) => number)) | undefined",
+        "url?": "string | undefined"
       },
       "VectorGeometry": "const: (props: VectorGeometryProps) => ReactNode",
       "VectorGeometryProps": {
