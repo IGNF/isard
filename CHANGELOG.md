@@ -1827,6 +1827,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   "motorway trunk"]` kept every feature without a class.
 - A tile refused by its server (400, 401, 403…) is asked once instead of three times in a row; the tiles and the styles'
   files share one rule (408, 429 and 5xx may pass).
+- Eye-dome lighting (`edl: true`) in an orthographic view reads the depth as parallel rays write it: a cloud turned nearly
+  black at every small step. Its points sized by their spacing (`sizeMode: 'adaptive'`, the default) are there as large
+  as in perspective at the center of the view; they all took the largest size.
 - Raster and vector tiles left unasked: when the answers to the last requests allowed at once all came between two
   frames (from a cache), or all failed, the map said it was loaded and the rest was asked at the next gesture only. The
   streaming now says that it is to be updated again (`Streaming::needs_update`) and a frame is asked for.

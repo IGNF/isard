@@ -2861,7 +2861,11 @@ fn copc_picture(name: &str, style: Option<&str>, clip: Option<&[f64; 7]>) {
         size: frame.camera.size,
         pixel_ratio: frame.pixel_ratio,
         canvas: frame.canvas,
-        near_far: (view.near, view.far),
+        depth: isard_graphic_engine::renderer::edl::DepthRange {
+            near: view.near,
+            far: view.far,
+            orthographic: view.orthographic,
+        },
     };
     let defaults = PointCloudStyle::default();
     let mut draws = PointDraws::new(gpu, &defaults.palette(), &defaults.ramp()).expect("the points' tables");

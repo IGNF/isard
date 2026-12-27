@@ -1445,7 +1445,7 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
         },
         Shader::Edl => Reflected {
             resources: vec![
-                (0, 0, Binding::Uniforms(16)),
+                (0, 0, Binding::Uniforms(32)),
                 (
                     0,
                     1,
