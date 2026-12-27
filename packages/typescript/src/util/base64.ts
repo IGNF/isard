@@ -15,3 +15,24 @@ export const bytesOfBase64 = (base64: string): Uint8Array<ArrayBuffer> => {
 
   return bytes;
 };
+
+/**
+ * What makes the embedded module `name` ready, once: compiled from the package's bytes (`embedded`) at the first call
+ * that needs it, so that these stay synchronous, on the page (a worker's bundle holds no bytes); `started` then runs
+ */
+export const embeddedModule = (
+  name: string,
+  embedded: string | undefined,
+  start: (from: { module: WebAssembly.Module }) => unknown,
+  started: () => void = () => undefined,
+): (() => void) => {
+  let ready = false;
+
+  return () => {
+    if (ready) return;
+    if (embedded === undefined) throw new Error(`isard: the ${name} module is the page's, not a worker's`);
+    start({ module: new WebAssembly.Module(bytesOfBase64(embedded)) });
+    ready = true;
+    started();
+  };
+};
