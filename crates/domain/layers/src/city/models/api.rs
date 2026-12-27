@@ -26,7 +26,7 @@ impl ModelLayer {
 
     /// An IFC model's storeys shown, from the lowest up to this one (an index of `getIfc().storeys`), those above not
     /// drawn nor picked; undefined: all
-    #[api(setting = "storeys", convert = "sendStoreys")]
+    #[api(setting = "storeys", engine = "setModelStoreys")]
     fn set_storeys(#[api(ts = "number | undefined")] storeys: Option<u32>) {}
 
     /// Its glow at night: the part of the model from `from` metres above its foot (a street lamp's head) lit in a CSS

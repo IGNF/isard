@@ -7348,7 +7348,7 @@
         },
         {
           "api": {
-            "convert": "sendStoreys",
+            "engine": "setModelStoreys",
             "setting": "storeys"
           },
           "async": false,
@@ -14884,6 +14884,26 @@
       "api": {
         "function": true,
         "internal": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "Throws unless `name` is a basemap's (`ign-plan`), a former name with the one it has now\n\n# Errors\n\nWhen no basemap has this name",
+      "export": "checkBasemap",
+      "flags": [],
+      "kind": "function",
+      "name": "check_basemap",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<(), JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
         "module": "geodesy-texts"
       },
       "async": false,
@@ -16813,26 +16833,6 @@
         }
       ],
       "returns": "Result<(), JsError>"
-    },
-    {
-      "api": {
-        "function": true,
-        "internal": true,
-        "module": "map"
-      },
-      "async": false,
-      "doc": "The name now of a Géoplateforme basemap named as before isard 0.5 (`plan` is `ign-plan`); none for another name",
-      "export": "renamedBasemap",
-      "flags": [],
-      "kind": "function",
-      "name": "renamed_basemap",
-      "params": [
-        {
-          "name": "name",
-          "type": "&str"
-        }
-      ],
-      "returns": "Option<String>"
     },
     {
       "api": {
