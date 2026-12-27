@@ -14,7 +14,7 @@ use crate::city::{RoofMode, roof_number};
 use crate::maplibre_style::Drawn;
 use crate::maplibre_style::paint::Part;
 use crate::maplibre_style::value::Value as StyleValue;
-use crate::mvt::{GeometryType, TileFeature, TileLayer, Value};
+use crate::mvt::{GeometryType, RingKind, RingTurns, TileFeature, TileLayer, Value};
 use glam::DVec2;
 use isard_geodesy::crs::web_mercator_metres_at;
 use isard_graphic_engine::scene::clip::{clip_line, clip_ring};
@@ -335,52 +335,44 @@ impl Sink {
         self.run = run;
     }
 
-    /// A feature's polygons cut to the tile, each ring an outline when it turns as the feature's first (a hole otherwise,
-    /// dropped with an outline cut away), clockwise on screen from here, with their roof; a building with a sloped roof the tile cuts keeps its whole
-    /// outline
+    /// A feature's polygons cut to the tile (`mvt::RingTurns`: a hole is dropped with an outline cut away), their
+    /// outlines clockwise on screen from here, with their roof; a building with a sloped roof the tile cuts keeps its
+    /// whole outline
     fn polygons(&mut self, rings: &Parts, f: u32, roof: (u8, f32), extent: f64) {
         let mut outline = false;
-        // The specification's outlines turn clockwise on screen; a version 1 tile's may turn the other way, all of them
-        let mut reversed = None;
+        let mut turns = RingTurns::default();
 
         for ring in rings.iter() {
-            // Twice the signed area: positive for a ring turning clockwise on screen
-            let area = shapes::area(ring);
-
-            if area == 0.0 {
+            let Some(kind) = turns.kind(shapes::area(ring)) else {
                 continue;
-            }
+            };
+            let starts = kind == RingKind::Outline;
 
-            let reversed = *reversed.get_or_insert(area < 0.0);
-            let area = if reversed { -area } else { area };
-
-            if area < 0.0 && !outline {
+            if !starts && !outline {
                 continue;
             }
 
             let mut ring = ring.to_vec();
 
-            if reversed {
+            // The walls of its extrusion face outwards by the way it turns
+            if turns.reversed() {
                 ring.reverse();
             }
 
-            let whole = (area > 0.0 && roof.0 > 1).then(|| ring.clone());
+            // A sloped roof (or one to generate) over a building the tile cuts: its whole outline
+            let crosses = |p: &DVec2| p.x < 0.0 || p.y < 0.0 || p.x > extent || p.y > extent;
+            let whole = (starts && roof.0 > 1 && ring.iter().any(crosses)).then(|| ring.clone());
             let clipped = clip_ring(ring, DVec2::ZERO, DVec2::splat(extent));
 
-            if area > 0.0 {
+            if starts {
                 outline = clipped.len() >= 3;
             }
             if clipped.len() < 3 {
                 continue;
             }
-            if area > 0.0 {
+            if starts {
                 self.polygon(f, roof);
-                // A sloped roof (or one to generate) over a building the tile cuts: its whole outline
-                if let Some(whole) = whole
-                    && whole
-                        .iter()
-                        .any(|p| p.x < 0.0 || p.y < 0.0 || p.x > extent || p.y > extent)
-                {
+                if let Some(whole) = whole {
                     let frame = self.frame;
 
                     self.out
@@ -506,6 +498,26 @@ mod tests {
         assert_eq!(expected.polygon_start, [0, 2]);
         assert_eq!(fills.polygon_start, expected.polygon_start);
         assert_eq!(fills.ring_start, expected.ring_start);
+
+        // Each ring turns as the specification's, the way the walls of a building face
+        let turns = |fills: &Fills| {
+            let points: Vec<DVec2> = fills
+                .points
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|&p| DVec2::from(p))
+                .collect();
+
+            fills
+                .ring_start
+                .windows(2)
+                .map(|ends| shapes::area(&points[ends[0] as usize..ends[1] as usize]) > 0.0)
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(turns(&expected), [true, false]);
+        assert_eq!(turns(&fills), [true, false]);
     }
 
     #[test]

@@ -6,7 +6,7 @@ use super::{Placed, hash, in_tile, is, kept, layer_named, lon_lat, positive, til
 use crate::city::in_rings;
 use crate::city::models::Instance;
 use crate::maplibre_style::Style;
-use crate::mvt::{GeometryType, TileFeature, TileLayer, Value};
+use crate::mvt::{self, GeometryType, TileFeature, TileLayer, Value};
 use isard_map::camera::tiles::TileId;
 
 /// Whether a style layer is OpenMapTiles' grass (the lawns of parks and gardens among it)
@@ -76,41 +76,6 @@ pub fn conifer_share(feature: TileFeature<'_>) -> f64 {
     } else {
         0.0
     }
-}
-
-/// Twice a ring's signed area: positive for a ring turning clockwise on screen (y down), an outline
-fn twice_area(ring: &[[i32; 2]]) -> f64 {
-    let n = ring.len();
-
-    (0..n)
-        .map(|i| {
-            let ([xi, yi], [xj, yj]) = (ring[i].map(f64::from), ring[(i + 1) % n].map(f64::from));
-
-            xi * yj - xj * yi
-        })
-        .sum()
-}
-
-/// A feature's polygons: each an outline, turning as the feature's first ring does (clockwise on screen, or the other way
-/// in a version 1 tile), and the holes after it
-fn polygons_of(feature: TileFeature<'_>) -> Vec<Vec<&[[i32; 2]]>> {
-    let mut polygons: Vec<Vec<&[[i32; 2]]>> = Vec::new();
-    let mut reversed = None;
-
-    for ring in feature.geometry() {
-        let area = twice_area(ring);
-
-        if area == 0.0 {
-            continue;
-        }
-        if *reversed.get_or_insert(area < 0.0) == (area < 0.0) {
-            polygons.push(vec![ring]);
-        } else if let Some(last) = polygons.last_mut() {
-            last.push(ring);
-        }
-    }
-
-    polygons
 }
 
 /// A point scattered over a polygon: where (tile units), and a number in [0, 1) for its size and heading
@@ -199,7 +164,7 @@ pub fn trees(layers: &[TileLayer], style: &Style, tile: TileId, spacing: &[f64],
 
             let conifers = conifer_share(feature);
 
-            for rings in polygons_of(feature) {
+            for rings in mvt::polygons(feature.geometry()) {
                 for point in scatter(&rings, extent, cell, tile, max_trees as f64 * 4.0) {
                     found.push((point, extent, conifers));
                 }
@@ -237,6 +202,7 @@ pub fn trees(layers: &[TileLayer], style: &Style, tile: TileId, spacing: &[f64],
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mvt::writer::LayerWriter;
 
     #[test]
     fn woods_and_grass_grow_trees_by_default_closer_in_woods() {
@@ -256,5 +222,47 @@ mod tests {
 
         assert_eq!(trees[0].scale, 2.0);
         assert_eq!(trees[0].heading, turned(3.0));
+    }
+
+    /// The trees every 25 m over the wood of the tile (15, 16600, 11270), its one polygon of `rings`
+    fn wood(rings: &[Vec<[i32; 2]>]) -> Vec<Placed> {
+        let style = Style::parse(
+            r##"[{ "id": "wood", "type": "fill", "source-layer": "landcover", "paint": { "fill-color": "#0a0" } }]"##,
+        )
+        .expect("a style");
+        let mut writer = LayerWriter::default();
+        let mut tile = Vec::new();
+
+        writer.feature(None, GeometryType::Polygon, std::iter::empty(), rings);
+        writer.finish("landcover", 4096, &mut tile);
+
+        let layers = mvt::decode(&tile, |_| true).expect("a tile");
+
+        trees(
+            &layers,
+            &style,
+            TileId {
+                z: 15,
+                x: 16_600,
+                y: 11_270,
+            },
+            &[25.0],
+            5000,
+        )
+    }
+
+    #[test]
+    fn a_wood_whose_rings_turn_the_other_way_grows_the_same_trees_none_in_its_clearing() {
+        let square = |a: i32, b: i32| vec![[a, a], [b, a], [b, b], [a, b]];
+        let turned = |mut ring: Vec<[i32; 2]>| {
+            ring.reverse();
+
+            ring
+        };
+        let whole = wood(&[square(0, 4096)]);
+        let with_clearing = wood(&[square(0, 4096), turned(square(1000, 3000))]);
+
+        assert!(!with_clearing.is_empty() && with_clearing.len() < whole.len());
+        assert_eq!(wood(&[turned(square(0, 4096)), square(1000, 3000)]), with_clearing);
     }
 }
