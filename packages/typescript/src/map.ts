@@ -515,7 +515,7 @@ export class GeoMap extends GeoMapApi {
     this.lostAtlases = undefined;
     this.#engine.free();
     this.#engine = engine;
-    this.sendSettings();
+    this.giveSettings();
     if (atlases) engine.adoptAtlases(atlases);
     // The vector basemaps' sprites, after the atlases: those the old engine handed over keep their places
     this.icons.attach(engine);
@@ -538,6 +538,21 @@ export class GeoMap extends GeoMapApi {
     this.applySun();
     this.resize();
     this.requestRender();
+  }
+
+  /**
+   * The settings kept, given to the new engine. An atmosphere set while the device was lost met no engine to refuse it:
+   * one that is not valid is reported and left out here, the map drawn again without it
+   */
+  private giveSettings(): void {
+    try {
+      this.sendSettings();
+    } catch (error) {
+      if (!this.lost) throw error;
+      report(error);
+      this.settings.atmosphere = undefined;
+      this.sendSettings();
+    }
   }
 
   /** Creates the layers in the new engine, in their order; a layer that fails is reported and left out */

@@ -3,7 +3,7 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { FakeElement, type FakeEngine, TERRAIN_CREDITS } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
-const { GeoMap, create, canvasOf, maps, loseDevice, restoreDevice } = await mapHarness();
+const { GeoMap, create, canvasOf, maps, loseDevice, restoreDevice, reported } = await mapHarness();
 const { memoryBudget, reportingFirstFailure } = await import('../../src/settings.ts');
 const { geoplateformeWms, geoplateformeWmts } = await import('../../src/cartography/geoplateforme.ts');
 const { IGN_ATTRIBUTION, OPENFREEMAP_ATTRIBUTION } = await import('../../src/cartography/basemaps.ts');
@@ -219,6 +219,22 @@ describe('options', () => {
 
     expect(fresh).not.toBe(engine);
     expect(fresh.last('setAtmosphere')).toEqual([atmosphere]);
+  });
+
+  test('a wrong atmosphere set while the device is lost is reported, the map restored without it', async () => {
+    const { map } = await create({ background: '#ff0000' });
+
+    await loseDevice(map);
+    map.setAtmosphere({ fogGroundBlend: Number.NaN });
+    await restoreDevice();
+
+    const fresh = map.engine as unknown as FakeEngine;
+
+    expect(reported.map(String)).toEqual(['Error: isard: atmosphere: not a number']);
+    expect(fresh.last('setAtmosphere')).toEqual([undefined]);
+    // The settings after it given too, the map drawn again
+    expect(fresh.last('setProjection')).toBeDefined();
+    expect(fresh.last('setCamera')).toBeDefined();
   });
 
   test('an unknown background color is black', async () => {

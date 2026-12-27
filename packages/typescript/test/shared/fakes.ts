@@ -102,6 +102,10 @@ export class FakeEngine {
 
     const own: Record<string, (...args: never[]) => unknown> = {
       gpuDevice: () => this.device,
+      // The engine reads it and refuses what is not a number
+      setAtmosphere: (atmosphere?: { fogGroundBlend?: number }) => {
+        if (Number.isNaN(atmosphere?.fogGroundBlend)) throw new Error('isard: atmosphere: not a number');
+      },
       // The credits of the relief the engine read (`TERRAIN_CREDITS`), none without one
       setTerrain: (options?: string) => (options === undefined ? [] : [TERRAIN_CREDITS]),
       camera: () => ({ ...this.cam, center: [...this.cam.center] }),
