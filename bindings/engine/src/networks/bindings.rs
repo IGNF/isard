@@ -6,6 +6,22 @@ use isard_layers::networks::style::NetworkStyle;
 use isard_layers::networks::{check, points_from};
 use wasm_bindgen::prelude::*;
 
+/// An error of a network's arrays, as the page reads it
+fn refused(error: &str) -> JsError {
+    JsError::new(&format!("isard: {error}"))
+}
+
+/// Throws unless `edges` are pairs of the nodes given by `numbers` numbers (`networks::check`): asked before the layer
+/// is made, which waits for an engine while the GPU is lost
+///
+/// # Errors
+///
+/// When a count is odd or an edge names a node past the last
+#[wasm_bindgen(js_name = checkNetwork)]
+pub fn check_network(numbers: usize, edges: &[u32]) -> Result<(), JsError> {
+    check(numbers, edges).map_err(|error| refused(&error))
+}
+
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r"
 /** Pieces of a network layer: its edges cut along their lines, sorted by square; only the squares in view are drawn */
@@ -45,17 +61,18 @@ impl Engine {
         let &[x, y] = origin else {
             return Err(JsError::new("isard: a network's origin is two numbers"));
         };
-        let refused = |error: String| JsError::new(&format!("isard: {error}"));
 
-        // Before the points are made, which leave an odd number out
-        check(nodes.len(), edges).map_err(refused)?;
+        // The count of the nodes only, before their points are made, which leave an odd number out: the layer checks
+        // the edges
+        check(nodes.len(), &[]).map_err(|error| refused(&error))?;
 
         let origin = glam::DVec2::new(x, y);
         let mercator = points_from(origin, nodes);
         let line_points = line_points.map(|offsets| points_from(origin, &offsets));
         let lines = line_start.as_deref().zip(line_points.as_deref());
 
-        self.add_network_at(&mercator, edges, lines).map_err(refused)
+        self.add_network_at(&mercator, edges, lines)
+            .map_err(|error| refused(&error))
     }
 
     /// One value per node; negative = unreached. Undefined: every node unreached

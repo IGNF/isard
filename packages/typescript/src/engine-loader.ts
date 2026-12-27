@@ -10,6 +10,7 @@ import { compileModule } from './util/compile.ts';
 import { touchScreen } from './util/device.ts';
 import type {
   Camera,
+  checkNetwork,
   circleRing,
   Engine,
   FeatureExpressions,
@@ -25,7 +26,7 @@ import type {
 } from './wasm/isard_webgpu.js';
 
 /** The class of the engine: made asynchronously, its device asked for (it has no constructor); its statics */
-export type EngineClass = Pick<typeof Engine, 'customMatrix'> & {
+export type EngineClass = Pick<typeof Engine, 'customMatrix' | 'geoidHeight'> & {
   create: (canvas: HTMLCanvasElement, redraw: () => void, antialias?: boolean) => Promise<Engine>;
 };
 
@@ -45,6 +46,7 @@ export interface Bindings {
   lampHead: typeof lampHead;
   lampLight: typeof lampLight;
   circleRing: typeof circleRing;
+  checkNetwork: typeof checkNetwork;
 }
 
 /**
@@ -229,6 +231,7 @@ export const loadEngine = (url: string | URL): Promise<Bindings> => {
       lampHead: bindings.lampHead,
       lampLight: bindings.lampLight,
       circleRing: bindings.circleRing,
+      checkNetwork: bindings.checkNetwork,
     };
 
     return loaded;

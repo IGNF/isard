@@ -8,6 +8,8 @@ import { readFileSync } from 'node:fs';
 import type { LineOfSightResult } from '../../src/types.api.ts';
 import {
   type Camera,
+  checkNetwork,
+  Engine,
   FeatureExpressions,
   type FirstPersonView,
   initSync,
@@ -29,6 +31,8 @@ export class FakeEngine {
   static customMatrix(_lon: number, _lat: number, _altitude: number): Float32Array | undefined {
     return FakeEngine.matrix;
   }
+  /** The geoid's height, the real one: computed without a GPU */
+  static readonly geoidHeight = Engine.geoidHeight;
   /** Methods that throw in the next engine created */
   static failNext = new Set<string>();
   calls: Call[] = [];
@@ -315,7 +319,7 @@ export class FakeStyleRasters {
 
 /** What the engine's module computes without a GPU, the real one: a style loaded, its expressions, the colors of a
  * ramp */
-const computed = { FeatureExpressions, loadVectorStyle };
+const computed = { checkNetwork, FeatureExpressions, loadVectorStyle };
 
 initSync({ module: readFileSync(new URL('../../src/wasm/isard_webgpu_bg.wasm', import.meta.url)) });
 

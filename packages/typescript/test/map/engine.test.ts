@@ -276,6 +276,31 @@ describe('device loss', () => {
   });
 });
 
+describe('a map without its engine', () => {
+  test("the geoid's height is known while the GPU is lost and once the map is destroyed", async () => {
+    const { map } = await create();
+    // A point of tests/fixtures/geoid.json, PROJ's height there (metres)
+    const height = () => map.geoidHeight([2.35, 48.85]);
+
+    expect(height()).toBeCloseTo(43.7955, 1);
+    await loseDevice(map);
+    expect(height()).toBeCloseTo(43.7955, 1);
+    await restoreDevice();
+    map.destroy();
+    expect(height()).toBeCloseTo(43.7955, 1);
+  });
+
+  test('no scale, no counters and no relief to read, as before the engine is there', async () => {
+    const { map } = await create();
+    const answers = () => [map.metersPerPixel(), map.stats(), map.elevationAt([2.35, 48.85])];
+
+    await loseDevice(map);
+    expect(answers()).toEqual([undefined, undefined, undefined]);
+    map.destroy();
+    expect(answers()).toEqual([undefined, undefined, undefined]);
+  });
+});
+
 describe('the sun', () => {
   test('set at creation from a date over the center, by hand, removed; set again in a new engine', async () => {
     // Paris's solar noon at the summer solstice: due south, some 64.6° up

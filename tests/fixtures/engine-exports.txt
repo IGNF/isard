@@ -263,6 +263,7 @@ StyleRasters.opacities
 StyleRasters.sources
 StyleRasters.under
 StyleRasters.unsupported
+checkNetwork
 circleRing
 isStreet
 isWoodland

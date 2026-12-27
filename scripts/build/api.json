@@ -10133,7 +10133,8 @@
       "methods": [
         {
           "api": {
-            "engine": "geoidHeight",
+            "from": "relief/geoid.ts",
+            "function": "geoidHeight",
             "python": false,
             "returns": "number"
           },
@@ -10145,7 +10146,6 @@
           "params": [
             {
               "api": {
-                "spread": true,
                 "ts": "LonLat"
               },
               "name": "lon_lat",
