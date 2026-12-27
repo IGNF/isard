@@ -526,6 +526,20 @@ impl Engine {
             .into()
     }
 
+    /// Metres on the ground a CSS pixel covers at a screen point, across the screen; undefined above the horizon
+    #[wasm_bindgen(js_name = metersPerPixel)]
+    pub fn metres_per_pixel(&mut self, x: f64, y: f64) -> Option<f64> {
+        let left = self.ground_mercator(x - 0.5, y)?;
+        let right = self.ground_mercator(x + 0.5, y)?;
+        let [left, right] = [left, right].map(isard_geodesy::crs::lon_lat);
+
+        Some(isard_map::camera::scale::ground_distance(
+            left,
+            right,
+            self.map_view.layered.map.nav.camera.body.radius,
+        ))
+    }
+
     /// Position under a screen point (CSS pixels), undefined above the horizon
     #[wasm_bindgen(unchecked_return_type = "[lon: number, lat: number] | undefined")]
     pub fn ground(&mut self, x: f64, y: f64) -> JsValue {

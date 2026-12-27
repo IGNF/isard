@@ -1,6 +1,8 @@
 //! The scale of a view as a map shows it: the round length a scale bar or a grid's spacing takes for some metres.
 //! The scale bar (`isard-widgets`) and the coordinate grids (`isard-layers`) both read it here, the crate they share.
 
+use glam::DVec2;
+
 /// A length rounded down to 1, 2 or 5 times a power of ten: the scale bar's lengths, a coordinate grid's steps
 #[must_use]
 pub fn round_length(metres: f64) -> f64 {
@@ -11,6 +13,15 @@ pub fn round_length(metres: f64) -> f64 {
         .unwrap_or(1.0);
 
     step * power
+}
+
+/// Metres between two points of the ground (degrees), along the sphere of a body of `radius` metres
+#[must_use]
+pub fn ground_distance(from: DVec2, to: DVec2, radius: f64) -> f64 {
+    let half = ((to - from) / 2.0).map(|degrees| degrees.to_radians().sin().powi(2));
+    let haversine = half.y + from.y.to_radians().cos() * to.y.to_radians().cos() * half.x;
+
+    2.0 * radius * haversine.sqrt().min(1.0).asin()
 }
 
 #[cfg(test)]

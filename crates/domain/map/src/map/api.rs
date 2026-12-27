@@ -31,7 +31,6 @@ pub struct MapSettings {
     /// (`MapLibre`'s `setSky`); default none: the background color; undefined removes them
     #[api(
         store = "atmosphere",
-        convert = "atmosphereSettings",
         engine = "setAtmosphere",
         ts = "AtmosphereOptions | undefined",
         py = "dict[str, Any] | None",

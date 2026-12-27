@@ -9,7 +9,7 @@ const { geoplateformeWms, geoplateformeWmts } = await import('../../src/cartogra
 const { IGN_ATTRIBUTION, OPENFREEMAP_ATTRIBUTION } = await import('../../src/cartography/basemaps.ts');
 
 describe('options', () => {
-  test('GPU timing: none on a device without timestamp-query; its flat timings read as parts, the layers as handles, a part of several passes summed', async () => {
+  test('GPU timing: none on a device without timestamp-query; its flat timings read as parts, the layers as handles', async () => {
     const { map, engine } = await create();
 
     expect(map.setGpuTiming(true)).toBe(false);
@@ -28,18 +28,6 @@ describe('options', () => {
       parts: [
         { part: 'ground', ms: 1.5 },
         { part: 'layer', ms: 2.5, layer: lines },
-      ],
-    });
-
-    // A part timed in several passes (a layer's passes off the frame, its draws in the frame's): their sum, where it
-    // came first
-    fake.gpuTimings = () => Float64Array.of(8, 2, lines.id, 3, 1, -1, 1.5, 2, lines.id, 0.5);
-    expect(map.gpuTimings()).toEqual({
-      frame: 8,
-      ms: 5,
-      parts: [
-        { part: 'layer', ms: 3.5, layer: lines },
-        { part: 'ground', ms: 1.5 },
       ],
     });
   });
@@ -85,10 +73,7 @@ describe('options', () => {
     const { engine, map } = await create();
 
     // The Earth, WGS 84, first: the layers' shaders may take its size
-    expect(engine.calls[0]).toEqual([
-      'setBody',
-      [6378137, 1 / 298.257223563, Float32Array.of(0.42, 0.66, 1, 1), -450, 8900],
-    ]);
+    expect(engine.calls[0]).toEqual(['setBody', [undefined]]);
     expect(engine.last('setZoomRange')).toEqual([0, 22]);
     expect(engine.last('setMaxPitch')).toEqual([70]);
     expect(engine.last('setProjection')?.[0]).toBe(true);
@@ -210,16 +195,11 @@ describe('options', () => {
     expect(map.attributions()).toContain(TERRAIN_CREDITS);
   });
 
-  test('atmosphere: colors as RGB 0-1, then the three blends', async () => {
-    const { engine, map } = await create({ atmosphere: { skyColor: '#ff0000', fogGroundBlend: 0.25 } });
-    const sky = engine.last('setAtmosphere')?.[0] as Float32Array;
+  test('atmosphere: given to the engine as it is; taken off', async () => {
+    const atmosphere = { skyColor: '#ff0000', fogGroundBlend: 0.25 };
+    const { engine, map } = await create({ atmosphere });
 
-    expect(sky).toBeInstanceOf(Float32Array);
-    expect(sky.length).toBe(12);
-    expect([...sky.slice(0, 3)]).toEqual([1, 0, 0]);
-    expect(sky[9]).toBeCloseTo(0.6, 6);
-    expect(sky[10]).toBeCloseTo(0.7, 6);
-    expect(sky[11]).toBeCloseTo(0.25, 6);
+    expect(engine.last('setAtmosphere')).toEqual([atmosphere]);
     map.setAtmosphere(undefined);
     expect(engine.last('setAtmosphere')).toEqual([undefined]);
   });
@@ -333,10 +313,11 @@ describe('options', () => {
 
     const engine = map.engine as unknown as FakeEngine;
 
-    expect(engine.last('setBody')).toEqual([1737400, 0, undefined, -9200, 10800]);
+    // Its size, its halo and its globe's color are the engine's to read
+    expect(engine.last('setBody')).toEqual(['moon']);
+    expect(engine.args('setGlobeColor')).toEqual([]);
     expect(engine.args('addRaster')).toEqual([]);
     expect(engine.last('setBackground')).toEqual([0, 0, 0]);
-    expect((engine.last('setGlobeColor') as number[]).map((v) => Math.round(v * 255))).toEqual([0x77, 0x75, 0x6f]);
     expect(map.getCamera()).toEqual({ center: [0, 0], zoom: 2, pitch: 0, bearing: 0 });
 
     // The credits of the page only
@@ -355,34 +336,15 @@ describe('options', () => {
     ]);
   });
 
-  test('another body: its radius and flattening, its atmosphere and color', async () => {
-    const { engine } = await create({
-      body: { radius: 3396190, flattening: 0.00589, atmosphere: true, color: '#c1440e' },
-    });
+  test('another body: given to the engine as it is', async () => {
+    const body = { radius: 3396190, flattening: 0.00589, atmosphere: true, color: '#c1440e' };
+    const { engine } = await create({ body });
 
-    // The Earth's halo
-    expect(engine.last('setBody')).toEqual([3396190, 0.00589, Float32Array.of(0.42, 0.66, 1, 1), -33961.9, 33961.9]);
-    expect(engine.last('setGlobeColor')).toEqual([0xc1 / 255, 0x44 / 255, 0x0e / 255]);
-
-    const { engine: sphere } = await create({ body: { radius: 1000 } });
-
-    expect(sphere.last('setBody')).toEqual([1000, 0, undefined, -10, 10]);
-
-    const { engine: rough } = await create({ body: { radius: 1000, relief: [-50, 120] } });
-
-    expect(rough.last('setBody')?.slice(3)).toEqual([-50, 120]);
-
-    // A halo of its own color, its alpha the strength; none for what is not a color
-    const { engine: tinted } = await create({ body: { radius: 1000, atmosphere: 'rgb(255 102 0 / 50%)' } });
-
-    expect(tinted.last('setBody')).toEqual([1000, 0, Float32Array.of(1, 0.4, 0, 0.5), -10, 10]);
-
-    const { engine: wrong } = await create({ body: { radius: 1000, atmosphere: 'dusty' } });
-
-    expect(wrong.last('setBody')).toEqual([1000, 0, undefined, -10, 10]);
+    expect(engine.last('setBody')).toEqual([body]);
+    expect(engine.args('setGlobeColor')).toEqual([]);
   });
 
-  test("Mars: the sphere of its equatorial radius, a thin dusty halo, none of the Earth's defaults", async () => {
+  test("Mars: none of the Earth's defaults", async () => {
     const container = new FakeElement('div');
     const map = await GeoMap.create(container as unknown as HTMLElement, { body: 'mars', workers: false });
 
@@ -390,20 +352,9 @@ describe('options', () => {
 
     const engine = map.engine as unknown as FakeEngine;
 
-    expect(engine.calls[0]).toEqual([
-      'setBody',
-      [3396190, 0, Float32Array.of(232 / 255, 168 / 255, 120 / 255, 0.6), -8300, 21300],
-    ]);
-
-    // Butterscotch, warmer and fainter than the Earth's blue
-    const [r = 0, g = 0, b = 0, strength = 0] = (engine.last('setBody')?.[2] ?? []) as Float32Array;
-
-    expect(r).toBeGreaterThan(g);
-    expect(g).toBeGreaterThan(b);
-    expect(strength).toBeLessThan(1);
+    expect(engine.calls[0]).toEqual(['setBody', ['mars']]);
     expect(engine.args('addRaster')).toEqual([]);
     expect(engine.last('setBackground')).toEqual([0, 0, 0]);
-    expect((engine.last('setGlobeColor') as number[]).map((v) => Math.round(v * 255))).toEqual([0xb5, 0x71, 0x4a]);
     expect(map.getCamera()).toEqual({ center: [0, 0], zoom: 2, pitch: 0, bearing: 0 });
     map.setTerrain({ exaggeration: 2 });
     expect(engine.last('setTerrain')).toEqual(['{"exaggeration":2}', [], []]);

@@ -9,12 +9,16 @@
     {
       "what": "created, restored, steps, afterSteps: setGlobe(g) and setPlane(p) are one call setProjection(g, p), sent with the declared settings once the map adopts the engine (after the relief and the globe color, before the atlases, camera and layers) instead of at its creation; every other call identical (quality, pickSurface, setTargetFrameRate)",
       "why": "27.7f: the projection a declared setting (one engine call, its setter, its live option and its sending to a new engine generated); the camera and the layers still come after it"
+    },
+    {
+      "what": "created, restored, steps, afterSteps: setBody and setAtmosphere take the page's own value, no setGlobeColor off the Earth, metersPerPixel is one call",
+      "why": "The sizes, colors and defaults of the bodies and of the atmosphere are read in Rust only (isard_layers::backdrop::settings, held to tests/fixtures/map-settings.json), as the metres a pixel covers (isard_map::camera::scale)"
     }
   ],
   "recorded": {
     "created": {
       "defaults": [
-        "setBody(6378137,0.0034,[0.42,0.66,1,1],-450,8900)",
+        "setBody(null)",
         "setRequestHeaders([],[],[])",
         "setUrlCheck(null)",
         "setArchiveReader(\"fn\")",
@@ -40,7 +44,7 @@
         "setSun(\"NaN\",\"NaN\",0,0)"
       ],
       "scene": [
-        "setBody(6378137,0.0034,[0.42,0.66,1,1],-450,8900)",
+        "setBody(null)",
         "setRequestHeaders([],[],[])",
         "setUrlCheck(null)",
         "setArchiveReader(\"fn\")",
@@ -54,7 +58,7 @@
         "setBackground(0.0706,0.2039,0.3373)",
         "setOrthographic(true)",
         "setSky(false)",
-        "setAtmosphere([1,0,0,0.9098,0.9451,0.9725,0.949,0.9608,0.9725,0.6,0.7,0.4])",
+        "setAtmosphere({\"skyColor\":\"#ff0000\"})",
         "setImmediateLoading(false)",
         "setCollisions(true,true,5)",
         "setProjection(false,2154)",
@@ -66,13 +70,12 @@
         "setSun(\"NaN\",\"NaN\",0,0)"
       ],
       "moon": [
-        "setBody(1737400,0,null,-9200,10800)",
+        "setBody(\"moon\")",
         "setRequestHeaders([],[],[])",
         "setUrlCheck(null)",
         "setArchiveReader(\"fn\")",
         "setMemoryBudget(1073741824)",
         "setTerrain(null,[],[])",
-        "setGlobeColor(0.4667,0.4588,0.4353)",
         "textureFormats()",
         "setTasks({\"broadcast\":\"fn\",\"start\":\"fn\",\"cancel\":\"fn\",\"forget\":\"fn\"})",
         "setZoomRange(0,22)",
@@ -94,7 +97,7 @@
     },
     "restored": {
       "defaults": [
-        "setBody(6378137,0.0034,[0.42,0.66,1,1],-450,8900)",
+        "setBody(null)",
         "setRequestHeaders([],[],[])",
         "setUrlCheck(null)",
         "setArchiveReader(\"fn\")",
@@ -120,7 +123,7 @@
         "setSun(\"NaN\",\"NaN\",0,0)"
       ],
       "scene": [
-        "setBody(6378137,0.0034,[0.42,0.66,1,1],-450,8900)",
+        "setBody(null)",
         "setRequestHeaders([],[],[])",
         "setUrlCheck(null)",
         "setArchiveReader(\"fn\")",
@@ -133,7 +136,7 @@
         "setBackground(0.0706,0.2039,0.3373)",
         "setOrthographic(true)",
         "setSky(false)",
-        "setAtmosphere([1,0,0,0.9098,0.9451,0.9725,0.949,0.9608,0.9725,0.6,0.7,0.4])",
+        "setAtmosphere({\"skyColor\":\"#ff0000\"})",
         "setImmediateLoading(false)",
         "setCollisions(true,true,5)",
         "setProjection(false,2154)",
@@ -146,13 +149,12 @@
         "setSun(\"NaN\",\"NaN\",0,0)"
       ],
       "moon": [
-        "setBody(1737400,0,null,-9200,10800)",
+        "setBody(\"moon\")",
         "setRequestHeaders([],[],[])",
         "setUrlCheck(null)",
         "setArchiveReader(\"fn\")",
         "setMemoryBudget(536870912)",
         "setTerrain(null,[],[])",
-        "setGlobeColor(0.4667,0.4588,0.4353)",
         "setTasks({\"broadcast\":\"fn\",\"start\":\"fn\",\"cancel\":\"fn\",\"forget\":\"fn\"})",
         "setZoomRange(0,22)",
         "setMaxPitch(70)",
@@ -179,7 +181,7 @@
       "setSky": ["setSky(false)"],
       "setLoading": ["setImmediateLoading(false)"],
       "setCollisions": ["setCollisions(false,false,2)"],
-      "setAtmosphere": ["setAtmosphere([0.6118,0.7804,0.9255,0.9098,0.9451,0.9725,0,1,0,0.6,0.2,0.4])"],
+      "setAtmosphere": ["setAtmosphere({\"fogColor\":\"#00ff00\",\"horizonFogBlend\":0.2})"],
       "setAtmosphere undefined": ["setAtmosphere(null)"],
       "setBackground": ["setBackground(1,0.5333,0)"],
       "setMaxPitch": ["setMaxPitch(45)"],
@@ -195,10 +197,10 @@
       "stats": ["stats()"],
       "memory": ["memory()"],
       "projected": ["ground(10,20)"],
-      "metersPerPixel": ["ground(399.5,300)", "ground(400.5,300)"]
+      "metersPerPixel": ["metersPerPixel(400,300)"]
     },
     "afterSteps": [
-      "setBody(6378137,0.0034,[0.42,0.66,1,1],-450,8900)",
+      "setBody(null)",
       "setRequestHeaders([],[],[])",
       "setUrlCheck(null)",
       "setArchiveReader(\"fn\")",

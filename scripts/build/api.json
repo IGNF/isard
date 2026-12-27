@@ -388,11 +388,11 @@
       ]
     },
     "setAtmosphere": {
-      "doc": "Sky over the plane (`MapLibre`'s `setSky`): colors of the sky, the horizon and the fog (RGB 0-1, 9 numbers),\nthen the sky-horizon, horizon-fog and fog-ground blends; `undefined` for none (the background color shows)",
+      "doc": "Sky over the plane (`MapLibre`'s `setSky`, `AtmosphereOptions`); undefined for none (the background color\nshows)\n\n# Errors\n\nThrows (to JavaScript) when `options` is not an atmosphere",
       "params": [
         {
-          "name": "settings",
-          "type": "Option<Box<[f32]>>"
+          "name": "options",
+          "type": "&JsValue"
         }
       ]
     },
@@ -6017,7 +6017,6 @@
         {
           "api": {
             "attribute": false,
-            "convert": "atmosphereSettings",
             "engine": "setAtmosphere",
             "py": "dict[str, Any] | None",
             "store": "atmosphere",

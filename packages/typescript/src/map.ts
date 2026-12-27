@@ -103,7 +103,6 @@ import { DEFAULT_GESTURES, Interaction, NO_GESTURES } from './ui/interaction.ts'
 import type { Positioned } from './ui/overlay.ts';
 import { touchScreen } from './util/device.ts';
 import { fetchOk } from './util/fetch.ts';
-import { RAD } from './util/geo.ts';
 import { imagePixels } from './util/image-pixels.ts';
 import { onRequestRules, sendRules } from './util/requests.ts';
 import { LayerRank, MapChange, MapModel } from './wasm/isard_map.js';
@@ -838,9 +837,8 @@ export class GeoMap extends GeoMapApi {
   private addClipHandles(volume: ClipVolume): ClipVolumeHandles {
     const handles = new ClipVolumeHandles(
       {
-        project: (lonLat, height) => this.project(lonLat, height),
+        engine: () => this.engine,
         unproject: (point) => this.unproject(point),
-        elevationAt: (lonLat) => this.elevationAt(lonLat),
         getCanvas: () => this.canvas,
         moved: (moved) => {
           this.setClipVolume(moved);
@@ -848,7 +846,6 @@ export class GeoMap extends GeoMapApi {
         },
       },
       volume,
-      this.settings.body.radius,
     );
 
     this.overlays.attach(handles, handles.element);
@@ -947,21 +944,8 @@ export class GeoMap extends GeoMapApi {
 
     if (flat.length === 0) return undefined;
 
-    // A part timed in several passes (a layer's passes off the frame, the scene's depths and its shadows): their sum,
-    // where it came first
-    const summed = Array.from({ length: (flat.length - 1) / 3 }, (_, k) => flat.subarray(1 + k * 3, 4 + k * 3)).reduce(
-      (sums, [code = 0, id = -1, ms = 0]) => {
-        const key = `${code}|${id}`;
-        const sum = sums.get(key);
-
-        if (sum) sum.ms += ms;
-        else sums.set(key, { code, id, ms });
-
-        return sums;
-      },
-      new Map<string, { code: number; id: number; ms: number }>(),
-    );
-    const parts = [...summed.values()].map(({ code, id, ms }) => {
+    const parts = Array.from({ length: (flat.length - 1) / 3 }, (_, k) => {
+      const [code = 0, id = -1, ms = 0] = flat.subarray(1 + k * 3, 4 + k * 3);
       const layer = id >= 0 ? this.layers.find((l) => l.id === id) : undefined;
 
       return { part: GPU_PARTS[code] ?? 'layer', ms, ...(layer && { layer }) };
@@ -1034,16 +1018,8 @@ export class GeoMap extends GeoMapApi {
    * scale bar; undefined above the horizon */
   metersPerPixel(point?: Point): number | undefined {
     const [x, y] = point ?? [this.canvas.clientWidth / 2, this.canvas.clientHeight / 2];
-    const a = this.unproject([x - 0.5, y]);
-    const b = this.unproject([x + 0.5, y]);
 
-    if (!a || !b) return undefined;
-
-    // Haversine, on the mean radius of the body
-    const [dLat, dLon] = [(b[1] - a[1]) * RAD, (b[0] - a[0]) * RAD];
-    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * RAD) * Math.cos(b[1] * RAD) * Math.sin(dLon / 2) ** 2;
-
-    return 2 * this.settings.body.radius * Math.asin(Math.min(1, Math.sqrt(h)));
+    return this.engine.metersPerPixel(x, y);
   }
 
   /** The camera's gestures now (`Gestures`): each one on or off, their speeds */
@@ -1098,8 +1074,12 @@ export class GeoMap extends GeoMapApi {
 
     this.basemaps.replace(name);
     // Off the Earth, the body's own color
-    if (this.earth) this.settings.globeColor = seaOf(name);
-    this.engine.setGlobeColor(...this.settings.globeColor);
+    if (this.earth) {
+      const sea = seaOf(name);
+
+      this.settings.globeColor = sea;
+      this.engine.setGlobeColor(...sea);
+    }
     this.basemaps.addHillshade(hillshade);
     this.credits.changed();
   }

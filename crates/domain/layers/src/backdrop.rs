@@ -9,6 +9,8 @@
 //! Here, the settings and what a frame draws of it (`Backdrop::prepare`); how each part is drawn is the renderer's
 //! (`isard_graphic_engine::renderer::backdrop`).
 
+pub mod settings;
+
 use isard_graphic_engine::renderer::backdrop::{AtmosphereUniforms, BackdropDraws, GlobeUniforms, SpaceUniforms};
 use isard_graphic_engine::renderer::ground::Grid;
 use isard_graphic_engine::renderer::view::{axis, clip_matrix, matrix};

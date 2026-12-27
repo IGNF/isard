@@ -229,7 +229,7 @@ describe('device loss', () => {
 
     expect(fresh).not.toBe(engine);
     expect(engine.freed).toBe(true);
-    expect(fresh.calls[0]).toEqual(['setBody', [1737400, 0, undefined, -9200, 10800]]);
+    expect(fresh.calls[0]).toEqual(['setBody', ['moon']]);
     expect(fresh.last('setZoomRange')).toEqual([3, 22]);
     expect(fresh.last('setMaxPitch')).toEqual([50]);
     expect(fresh.last('setProjection')?.[0]).toBe(false);

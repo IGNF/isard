@@ -8,6 +8,8 @@
 //! (a probe, a viewshed) not. The faces seen from behind through the cut, the inside of closed meshes, are filled with
 //! the sections' color. Every backend's: wgpu's, Metal's.
 
+pub mod handles;
+
 use glam::{DVec2, DVec3};
 use isard_graphic_engine::renderer::view::{Clip, NO_CLIP};
 use isard_map::camera::View;
@@ -198,7 +200,8 @@ impl ClipVolume {
     }
 
     /// Its foot's center (degrees): a box's or a cylinder's position, the mean of a polygon's vertices
-    fn center(&self) -> DVec2 {
+    #[must_use]
+    pub fn center(&self) -> DVec2 {
         match self {
             Self::Box(ClipBox { position, .. }) | Self::Cylinder(ClipCylinder { position, .. }) => {
                 DVec2::from_array(*position)

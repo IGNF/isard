@@ -54,3 +54,7 @@ pub fn camera(pose: isard_map::camera::Pose) -> JsValue {
         ("bearing", pose.bearing.into()),
     ])
 }
+/// The page's object as JSON, read by serde; what JSON cannot hold (a function, a cycle) reads as an empty object
+pub fn json_of(value: &JsValue) -> String {
+    js_sys::JSON::stringify(value).map_or_else(|_| "{}".to_owned(), String::from)
+}
