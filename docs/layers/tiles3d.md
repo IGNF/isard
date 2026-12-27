@@ -22,7 +22,7 @@ mesh.stats(then=print)  # { drawn, loaded, inFlight, prefetching, gpuMb, tiles, 
 as its feature; cmpt, its tiles drawn together; and pnts point clouds: positions plain or quantized, RGB, RGBA, RGB565
 or one color, normals plain or oct-encoded, Draco-compressed with `3DTILES_draco_point_compression`, drawn in their
 colors, lit by their normals, `pointSize` wide) and 1.1 (glb, triangles, points and [Gaussian splats](#gaussian-splats)), external tilesets, implicit tiling (quadtree and octree, binary or JSON subtrees,
-box or region volumes), several contents per tile, compressed or not: meshopt and mesh quantization decoded in Rust,
+box or region volumes), of several contents in a tile the first one isard reads, compressed or not: meshopt and mesh quantization decoded in Rust,
 Draco geometry and KTX2 (Basis Universal) textures decoded in workers by isard's own modules (the same Rust decoders
 natively: `draco-core`, `basisu`), loaded on first use;
 KTX2 textures stay compressed on the GPU (ASTC, BC7, ETC2 or S3TC). An opaque JPEG or PNG texture (a photomesh's)

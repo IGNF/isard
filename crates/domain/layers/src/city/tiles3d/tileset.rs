@@ -8,7 +8,7 @@
 //! (`graphic-engine::streaming`). Only the fields read are declared (serde), unknown ones are ignored.
 
 use super::implicit::{Coord, Implicit, Placeholder, RootTile};
-use super::volume::Volume;
+use super::volume::{Volume, largest_scale};
 use glam::{DMat4, DVec3};
 use isard_map::camera::volumes::OrientedBox;
 // A content's URI against its tileset's URL, the tileset's query kept (signed URLs)
@@ -162,6 +162,8 @@ fn read_tile<T: Tiles>(
     let transform = tile.transform.map_or(inherited.transform, |t| {
         inherited.transform * DMat4::from_cols_array(&t)
     });
+    // "The transform property scales the geometricError by the largest scaling factor from the matrix" (3D Tiles 1.1)
+    let error = tile.geometric_error * largest_scale(&transform);
     let volume = Volume::parse(&tile.bounding_volume)?;
     let (center, radius) = volume.sphere(&transform)?;
     let replace = tile
@@ -190,7 +192,7 @@ fn read_tile<T: Tiles>(
     if let Some(implicit) = tile.implicit_tiling.as_ref().or(extension.as_ref()) {
         let root = RootTile {
             volume,
-            error: tile.geometric_error,
+            error,
             transform,
             replace,
             y_up,
@@ -205,7 +207,7 @@ fn read_tile<T: Tiles>(
         radius,
         bounds: volume.oriented(&transform),
         ground: volume.ground(&transform, center, radius),
-        error: tile.geometric_error,
+        error,
         replace,
         contents: uris.iter().map(|uri| classify(url, uri)).collect(),
         transform,
@@ -439,5 +441,22 @@ mod tests {
 
         assert!(read_list(tileset(&deep).as_bytes(), "", &inherited).is_err_and(|e| e.contains("too deep")));
         assert!(read_list(tileset(&deep).as_bytes(), "", &Inherited::ROOT).is_ok());
+    }
+
+    #[test]
+    fn a_transform_scales_the_geometric_error() {
+        // A model in millimetres, its root scaled by 0.001 and one of its children by 2 more
+        let json = r#"{"root":{"boundingVolume":{"sphere":[0,0,0,1000]},"geometricError":5000,
+            "transform":[0.001,0,0,0,0,0.001,0,0,0,0,0.001,0,6378137,0,0,1],"children":[
+            {"boundingVolume":{"sphere":[0,0,0,500]},"geometricError":1000},
+            {"boundingVolume":{"sphere":[0,0,0,500]},"geometricError":1000,
+             "transform":[1,0,0,0,0,2,0,0,0,0,1,0,0,0,0,1]}]}}"#;
+        let tiles = read_list(json.as_bytes(), "https://example.org/tileset.json", &Inherited::ROOT).unwrap();
+        let errors: Vec<f64> = tiles.iter().map(|tile| tile.error).collect();
+
+        assert!(
+            errors.iter().zip([5.0, 1.0, 2.0]).all(|(a, b)| (a - b).abs() < 1e-9),
+            "{errors:?}"
+        );
     }
 }

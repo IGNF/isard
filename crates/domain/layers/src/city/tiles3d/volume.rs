@@ -26,6 +26,14 @@ fn oriented_box(center: DVec3, axes: [DVec3; 3]) -> Option<OrientedBox> {
         .then_some(OrientedBox { center: geodetic, axes })
 }
 
+/// The largest scale of a tile's transform, along one of its axes: its geometric error's, and its sphere's radius's
+pub(super) fn largest_scale(transform: &DMat4) -> f64 {
+    [transform.x_axis, transform.y_axis, transform.z_axis]
+        .map(|axis| axis.truncate().length())
+        .into_iter()
+        .fold(0.0, f64::max)
+}
+
 /// A bounding volume as the tileset gives it
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Volume {
@@ -50,12 +58,7 @@ impl Volume {
 
     /// Bounding sphere (ECEF)
     pub(super) fn sphere(&self, transform: &DMat4) -> Result<(DVec3, f64), String> {
-        let scale = transform
-            .x_axis
-            .truncate()
-            .length()
-            .max(transform.y_axis.truncate().length())
-            .max(transform.z_axis.truncate().length());
+        let scale = largest_scale(transform);
 
         let (center, radius) = match *self {
             Self::Sphere([x, y, z, r]) => (transform.transform_point3(DVec3::new(x, y, z)), r * scale),

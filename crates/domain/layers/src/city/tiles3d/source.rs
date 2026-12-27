@@ -45,7 +45,7 @@ struct Entry {
     center: DVec3,
     /// REPLACE refinement (its children replace it), else ADD
     replace: bool,
-    /// Its contents (the first one loaded: several are one task's)
+    /// Its contents (one is loaded: `content`)
     contents: Vec<Content>,
     /// The world transform of its contents, and the up axis of their glTF
     transform: DMat4,
@@ -134,10 +134,15 @@ impl Tiles3dSource {
         &self.tiles[key as usize].volume
     }
 
-    /// The content of tile `key` to load (its first), none for an empty tile
+    /// The content of tile `key` to load (the first one isard reads), none for an empty tile
     #[must_use]
     pub fn content(&self, key: u64) -> Option<&Content> {
-        self.tiles[key as usize].contents.first()
+        let contents = &self.tiles[key as usize].contents;
+
+        contents
+            .iter()
+            .find(|content| !matches!(content, Content::Unsupported))
+            .or(contents.first())
     }
 
     /// The world transform of tile `key`'s content, and whether its glTF is y-up
@@ -173,7 +178,7 @@ impl Tiles3dSource {
     #[must_use]
     pub fn node(&self, key: u64) -> Node {
         let entry = &self.tiles[key as usize];
-        let content = match entry.contents.first() {
+        let content = match self.content(key) {
             Some(Content::Mesh(_)) => HAS_CONTENT,
             Some(Content::Tileset(_)) => HAS_CONTENT | CHILDREN_IN_CONTENT,
             Some(Content::Unsupported) | None => 0,
@@ -550,5 +555,24 @@ mod tests {
                 .is_ok()
         );
         assert_eq!(source.len(), 6);
+    }
+
+    #[test]
+    fn a_content_not_read_does_not_hide_the_next_one() {
+        let json = format!(
+            r#"{{"root":{}}}"#,
+            sphere_tile(
+                3.06,
+                50.63,
+                800.0,
+                2.0,
+                r#","contents":[{"uri":"a.geojson"},{"uri":"b.glb"}]"#
+            )
+        );
+        let mut source = Tiles3dSource::new(URL);
+        let root = source.read(ROOT, json.as_bytes(), URL).unwrap()[0];
+
+        assert_eq!(root.flags, HAS_CONTENT);
+        assert!(matches!(source.content(root.key), Some(Content::Mesh(url)) if url.contains("b.glb")));
     }
 }
