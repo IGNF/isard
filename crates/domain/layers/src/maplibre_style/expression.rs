@@ -156,7 +156,12 @@ const STEP_BEFORE: f64 = 0.01;
 
 /// A compiled expression (or legacy function, or literal)
 #[derive(Debug)]
-pub struct Expression(Node);
+pub struct Expression {
+    node: Node,
+    /// `reads_zoom` and `reads_feature`, worked out once: they are asked for every feature of a tile
+    reads_zoom: bool,
+    reads_feature: bool,
+}
 
 /// What an expression is, operator by operator
 #[derive(Debug)]
@@ -412,7 +417,7 @@ impl Compiler {
     /// A property's value, its legacy function stepping between its stops where the property does not interpolate (a
     /// pattern's image), as MapLibre reads it
     pub fn property(&mut self, json: &Json, interpolated: bool) -> Expression {
-        Expression(if is_legacy(json) {
+        Expression::of(if is_legacy(json) {
             self.compile(&function::converted(json, interpolated))
         } else if json.is_array() && !is_expression(json) {
             Node::Literal(Constant::of(json))
@@ -834,10 +839,29 @@ fn position(i: f64, length: usize) -> usize {
 }
 
 impl Expression {
+    fn of(node: Node) -> Self {
+        Self {
+            reads_zoom: node.any(&|e| matches!(e, Node::Zoom)),
+            reads_feature: node.any(&|e| {
+                matches!(
+                    e,
+                    Node::Get(_)
+                        | Node::GetComputed(_)
+                        | Node::Has(_)
+                        | Node::HasComputed(_)
+                        | Node::NotHas(_)
+                        | Node::Id
+                        | Node::GeometryType
+                )
+            }),
+            node,
+        }
+    }
+
     /// Its value for a feature at a zoom; null where it has none, an evaluation error included
     #[must_use]
     pub fn evaluate<'a>(&'a self, ctx: &Context<'a>) -> Value<'a> {
-        match self.0.evaluate(ctx, &mut Vec::new()) {
+        match self.node.evaluate(ctx, &mut Vec::new()) {
             None | Some(Value::Unsupported) => Value::Null,
             Some(value) => value,
         }
@@ -846,7 +870,7 @@ impl Expression {
     /// Whether it holds for a feature at a zoom, as a condition: false for an operator isard does not know, None where
     /// it has no value otherwise, an evaluation error included
     pub(super) fn holds<'a>(&'a self, ctx: &Context<'a>) -> Option<bool> {
-        self.0.present(ctx, &mut Vec::new()).map(|value| value.truthy())
+        self.node.present(ctx, &mut Vec::new()).map(|value| value.truthy())
     }
 
     /// The zooms a value of the zoom alone is sampled at to follow it as a curve, linear between them: its
@@ -856,7 +880,7 @@ impl Expression {
     pub fn zoom_stops(&self) -> Vec<f64> {
         let mut zooms = Vec::new();
 
-        self.0.zoom_stops(&mut zooms);
+        self.node.zoom_stops(&mut zooms);
         zooms.retain(|z| z.is_finite());
 
         let (low, high) = zooms
@@ -877,31 +901,20 @@ impl Expression {
     /// Whether it reads the zoom (a filter that does holds at some zooms only)
     #[must_use]
     pub fn reads_zoom(&self) -> bool {
-        self.0.any(&|e| matches!(e, Node::Zoom))
+        self.reads_zoom
     }
 
     /// Whether it reads a property whose name it computes (`["get", ["concat", …]]`): any of them, then
     #[must_use]
     pub fn computes_names(&self) -> bool {
-        self.0
+        self.node
             .any(&|e| matches!(e, Node::GetComputed(_) | Node::HasComputed(_)))
     }
 
     /// Whether it reads the feature (else it is the same for every feature at a zoom)
     #[must_use]
     pub fn reads_feature(&self) -> bool {
-        self.0.any(&|e| {
-            matches!(
-                e,
-                Node::Get(_)
-                    | Node::GetComputed(_)
-                    | Node::Has(_)
-                    | Node::HasComputed(_)
-                    | Node::NotHas(_)
-                    | Node::Id
-                    | Node::GeometryType
-            )
-        })
+        self.reads_feature
     }
 }
 
@@ -1271,7 +1284,12 @@ impl Node {
 
     /// Its number, where the operator needs one (`present`)
     fn operand<'a>(&'a self, ctx: &Context<'a>, bound: &mut Vec<Option<Value<'a>>>) -> Option<f64> {
-        self.present(ctx, bound).map(|value| value.number())
+        match self {
+            // The numbers written in the style and the zoom, the most frequent, without a value made then dropped
+            Node::Literal(Constant::Number(n)) => Some(*n),
+            Node::Zoom => Some(ctx.zoom),
+            _ => self.present(ctx, bound).map(|value| value.number()),
+        }
     }
 
     /// Whether it or one of its parts is one `test` takes
@@ -1391,20 +1409,20 @@ mod tests {
             let mut compiler = Compiler::default();
             let expression = compiler.value(&Json::Array(vec![Json::String((*op).to_owned())]));
 
-            assert!(!matches!(expression.0, Node::Unsupported), "{op}");
+            assert!(!matches!(expression.node, Node::Unsupported), "{op}");
             assert!(compiler.unsupported.is_empty(), "{op}");
         }
 
         let mut compiler = Compiler::default();
         let state = compiler.value(&Json::parse(r#"["feature-state", "hover"]"#).expect("JSON"));
 
-        assert!(matches!(state.0, Node::Unsupported));
+        assert!(matches!(state.node, Node::Unsupported));
         assert_eq!(compiler.unsupported.iter().collect::<Vec<_>>(), ["feature-state"]);
         // A list of texts that names no operator is a literal (`text-font`)
         assert!(matches!(
             compiler
                 .value(&Json::parse(r#"["Noto Sans Regular"]"#).expect("JSON"))
-                .0,
+                .node,
             Node::Literal(_)
         ));
     }
@@ -1419,7 +1437,7 @@ mod tests {
             properties: &NoProperties,
         };
         let expression = Compiler::default().value(&Json::parse(expression).expect("JSON"));
-        let outcome = expression.0.evaluate(&context, &mut Vec::new());
+        let outcome = expression.node.evaluate(&context, &mut Vec::new());
 
         // Outside the evaluator, an error and an operator isard does not know are both null
         if matches!(outcome, None | Some(Value::Unsupported)) {

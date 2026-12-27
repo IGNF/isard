@@ -495,9 +495,11 @@ impl LabelTile {
 /// `fill-extrusion` layers shown at the zoom, at their `fill-extrusion-height`; None outside them. Found through a
 /// grid of the tile's squares
 struct Roofs<'a> {
-    /// Each building's rings with their boxes, its height and its box (lowest and highest corners)
-    buildings: Vec<(Vec<Ring<'a>>, f64, [DVec2; 2])>,
-    cells: Vec<Vec<usize>>,
+    /// Each building's rings with their boxes, and its height
+    buildings: Vec<(Vec<Ring<'a>>, f64)>,
+    /// Per square, the rings whose box reaches it (their building, their index in it), building after building: a ring
+    /// at a time, as `OpenMapTiles` merges a block's buildings into one feature of hundreds of rings
+    cells: Vec<Vec<(usize, usize)>>,
     extent: f64,
 }
 
@@ -537,45 +539,57 @@ impl<'a> Roofs<'a> {
                     continue;
                 }
 
-                let rings: Vec<Ring<'_>> = feature.geometry().map(|points| (points, box_of(points))).collect();
-                let lo = rings.iter().fold(DVec2::INFINITY, |lo, (_, b)| lo.min(b[0]));
-                let hi = rings.iter().fold(DVec2::NEG_INFINITY, |hi, (_, b)| hi.max(b[1]));
-
-                buildings.push((rings, height, [lo, hi]));
+                buildings.push((
+                    feature
+                        .geometry()
+                        .map(|points| (points, box_of(points)))
+                        .collect::<Vec<Ring<'_>>>(),
+                    height,
+                ));
             }
         }
 
-        let mut roofs = Self {
-            buildings,
-            cells: vec![Vec::new(); ROOF_GRID * ROOF_GRID],
-            extent,
-        };
+        Self::of(buildings, extent)
+    }
 
-        let boxes: Vec<[DVec2; 2]> = roofs.buildings.iter().map(|b| b.2).collect();
+    fn of(buildings: Vec<(Vec<Ring<'a>>, f64)>, extent: f64) -> Self {
+        let mut cells = vec![Vec::new(); ROOF_GRID * ROOF_GRID];
 
-        for (b, [lo, hi]) in boxes.into_iter().enumerate() {
-            for cy in roofs.cell(lo.y)..=roofs.cell(hi.y) {
-                for cx in roofs.cell(lo.x)..=roofs.cell(hi.x) {
-                    roofs.cells[cy * ROOF_GRID + cx].push(b);
+        for (b, (rings, _)) in buildings.iter().enumerate() {
+            for (r, (points, [lo, hi])) in rings.iter().enumerate() {
+                if points.is_empty() {
+                    continue;
+                }
+                for cy in roof_cell(lo.y, extent)..=roof_cell(hi.y, extent) {
+                    for cx in roof_cell(lo.x, extent)..=roof_cell(hi.x, extent) {
+                        cells[cy * ROOF_GRID + cx].push((b, r));
+                    }
                 }
             }
         }
 
-        roofs
-    }
-
-    fn cell(&self, v: f64) -> usize {
-        ((v / self.extent * ROOF_GRID as f64).floor().max(0.0) as usize).min(ROOF_GRID - 1)
+        Self {
+            buildings,
+            cells,
+            extent,
+        }
     }
 
     fn at(&self, p: DVec2) -> Option<f64> {
-        self.cells[self.cell(p.y) * ROOF_GRID + self.cell(p.x)]
-            .iter()
-            .map(|&b| &self.buildings[b])
-            .filter(|(rings, _, [lo, hi])| p.cmpge(*lo).all() && p.cmple(*hi).all() && inside(rings, p))
-            .map(|b| b.1)
+        self.cells[roof_cell(p.y, self.extent) * ROOF_GRID + roof_cell(p.x, self.extent)]
+            .chunk_by(|(a, _), (b, _)| a == b)
+            .filter_map(|reaching| {
+                let (rings, height) = &self.buildings[reaching.first()?.0];
+
+                inside(reaching.iter().map(|&(_, r)| &rings[r]), p).then_some(*height)
+            })
             .reduce(f64::max)
     }
+}
+
+/// The row or column of the roofs' grid a tile's coordinate is in, the nearest for one outside the tile
+fn roof_cell(v: f64, extent: f64) -> usize {
+    ((v / extent * ROOF_GRID as f64).floor().max(0.0) as usize).min(ROOF_GRID - 1)
 }
 
 /// A ring's points and its box
@@ -591,12 +605,10 @@ fn box_of(points: &[[i32; 2]]) -> [DVec2; 2] {
 }
 
 /// Whether a point is inside rings (even-odd: the holes left out). A ring whose box does not hold the point is crossed
-/// an even number of times, if at all: left out (`OpenMapTiles` merges a block's buildings into one feature of
-/// hundreds of rings)
-fn inside(rings: &[Ring<'_>], p: DVec2) -> bool {
+/// an even number of times, if at all: left out
+fn inside<'a>(rings: impl Iterator<Item = &'a Ring<'a>>, p: DVec2) -> bool {
     let mut odd = false;
     let holding = rings
-        .iter()
         .filter(|(_, [lo, hi])| p.cmpge(*lo).all() && p.cmple(*hi).all())
         .map(|(points, _)| points);
 
@@ -989,5 +1001,41 @@ impl Along<'_> {
         }
 
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn square(x: i32, y: i32, side: i32) -> Vec<[i32; 2]> {
+        vec![[x, y], [x + side, y], [x + side, y + side], [x, y + side]]
+    }
+
+    #[test]
+    fn a_roof_is_the_highest_over_a_point_its_courtyards_left_out() {
+        // A block merged into one feature: a building with a courtyard across the grid's squares, one far from it
+        let block = [square(100, 100, 1000), square(400, 400, 400), square(3000, 3000, 200)];
+        // A tower on the block's corner, partly out of the tile
+        let tower = [square(-50, -50, 300)];
+        let rings = |points: &'static [Vec<[i32; 2]>]| points.iter().map(|p| (p.as_slice(), box_of(p))).collect();
+        let roofs = Roofs::of(
+            vec![
+                (rings(block.to_vec().leak()), 12.0),
+                (rings(tower.to_vec().leak()), 40.0),
+            ],
+            4096.0,
+        );
+
+        for (point, height) in [
+            ([200.0, 900.0], Some(12.0)),
+            ([600.0, 600.0], None),
+            ([3100.0, 3100.0], Some(12.0)),
+            ([150.0, 150.0], Some(40.0)),
+            ([-20.0, -20.0], Some(40.0)),
+            ([2000.0, 2000.0], None),
+        ] {
+            assert_eq!(roofs.at(DVec2::from(point)), height, "{point:?}");
+        }
     }
 }

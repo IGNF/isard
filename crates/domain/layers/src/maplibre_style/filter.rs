@@ -8,7 +8,11 @@ use super::value::Value;
 
 /// A compiled filter
 #[derive(Debug)]
-pub struct Filter(Part);
+pub struct Filter {
+    part: Part,
+    /// `reads_zoom`, worked out once: it is asked for every feature of a tile
+    reads_zoom: bool,
+}
 
 /// A filter's part
 #[derive(Debug)]
@@ -67,7 +71,12 @@ fn is_legacy(f: &[Json]) -> bool {
 impl Filter {
     /// A style layer's filter (None: every feature)
     pub fn compile(json: Option<&Json>, compiler: &mut Compiler) -> Self {
-        Self(Part::compile(json, compiler))
+        let part = Part::compile(json, compiler);
+
+        Self {
+            reads_zoom: part.any(&Expression::reads_zoom),
+            part,
+        }
     }
 
     /// Whether it holds for a feature at a zoom: not where one of its expressions has no value
@@ -75,19 +84,19 @@ impl Filter {
     /// false
     #[must_use]
     pub fn holds<'a>(&'a self, ctx: &Context<'a>) -> bool {
-        self.0.holds(ctx).unwrap_or(false)
+        self.part.holds(ctx).unwrap_or(false)
     }
 
     /// Whether it reads the zoom (it then holds at some zooms only)
     #[must_use]
     pub fn reads_zoom(&self) -> bool {
-        self.0.any(&Expression::reads_zoom)
+        self.reads_zoom
     }
 
     /// Whether it reads a property whose name it computes: any of them, then
     #[must_use]
     pub fn computes_names(&self) -> bool {
-        self.0.any(&Expression::computes_names)
+        self.part.any(&Expression::computes_names)
     }
 }
 

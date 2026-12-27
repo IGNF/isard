@@ -146,6 +146,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- Vector tiles are styled and labelled faster: whether a style's expression reads the zoom or the feature is worked out
+  once instead of for every feature (styling a tile of Paris under Liberty takes 45 % less time), and the roof under a
+  label is searched ring by ring rather than building by building (the labels of that tile take a third less).
+
 - The page's engine is a binding: the crate `isard-wgpu` of `legacy/crates/renderers/wgpu` is `isard-bindings-engine` in
   `bindings/engine`, its exports to JavaScript each in the module of its trade (`cartography`, `data`, `relief`,
   `geodesy`, `city`, `lidar`, `imagery`, `weather`, `networks`, `analysis`, their names checked by
