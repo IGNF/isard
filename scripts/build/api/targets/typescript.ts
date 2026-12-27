@@ -1370,19 +1370,31 @@ const addSceneObjects = (objects: SceneObject[]): string[] =>
 /** A setting's TypeScript type: its `ts`, else its Rust type's */
 const settingType = (api: Api, s: Setting): string => s.ts ?? tsType(api, s.field.type);
 
-/** A setting's engine call with the value kept: as it is, its elements (`spread`), or what `args` makes of it */
-const settingCall = (s: Setting): string => {
-  if (s.args) return `this.engine.${s.engine}(...${s.args}(this.settings.${s.store}))`;
-  if (s.spread) return `this.engine.${s.engine}(...this.settings.${s.spread})`;
+/** A setting's engine call with its `value`, by default the one kept: as it is, its elements (`spread`), or what `args`
+ * makes of it */
+const settingCall = (s: Setting, value = `this.settings.${s.spread ?? s.store}`): string => {
+  if (s.args) return `this.engine.${s.engine}(...${s.args}(${value}))`;
 
-  return `this.engine.${s.engine}(this.settings.${s.store})`;
+  return `this.engine.${s.engine}(${s.spread ? '...' : ''}${value})`;
+};
+
+/** What a setting's setter does with the value given: the engine first, which throws on a value it refuses, then the
+ * settings, so that a new engine is never given a value refused. One kept in a part of what the engine takes (a bound
+ * of `zoomRange`) goes there first, the call reading the whole */
+const settingSet = (s: Setting): string[] => {
+  const store = `this.settings.${s.store}`;
+  const converted = s.convert ? `${s.convert}(${s.name})` : s.name;
+
+  if (s.spread && s.spread !== s.store) return [`${store} = ${converted};`, `${settingCall(s)};`];
+  if (!s.convert) return [`${settingCall(s, s.name)};`, `${store} = ${s.name};`];
+
+  return [`const kept = ${converted};`, '', `${settingCall(s, 'kept')};`, `${store} = kept;`];
 };
 
 /** GeoMap's setters and getters of the settings */
 const settingMethods = (api: Api, settings: Setting[]): string[] =>
   settings.flatMap((s) => {
     const type = settingType(api, s);
-    const kept = s.convert ? `${s.convert}(${s.name})` : s.name;
     const getter = s.getter
       ? [tsDoc(s.field.doc, '  '), `  ${s.getter}(): ${type} {`, `    return this.settings.${s.store};`, '  }', '']
       : [];
@@ -1390,8 +1402,7 @@ const settingMethods = (api: Api, settings: Setting[]): string[] =>
     return [
       tsDoc(s.field.doc, '  '),
       `  ${s.setter}(${s.name}: ${type}): void {`,
-      `    this.settings.${s.store} = ${kept};`,
-      `    ${settingCall(s)};`,
+      ...settingSet(s).map((line) => line && `    ${line}`),
       '    this.requestRender();',
       '  }',
       '',
@@ -1401,7 +1412,7 @@ const settingMethods = (api: Api, settings: Setting[]): string[] =>
 
 /** The settings given again to a new engine (at its creation, after a GPU loss), each engine call once */
 const settingsSent = (settings: Setting[]): string[] => {
-  const calls = [...new Set(settings.map(settingCall))];
+  const calls = [...new Set(settings.map((s) => settingCall(s)))];
 
   return [
     '  /** @internal Gives a new engine the settings kept: at its creation, after a GPU loss */',

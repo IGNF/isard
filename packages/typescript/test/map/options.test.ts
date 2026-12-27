@@ -3,7 +3,7 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { FakeElement, type FakeEngine, TERRAIN_CREDITS } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
-const { GeoMap, create, canvasOf, maps } = await mapHarness();
+const { GeoMap, create, canvasOf, maps, loseDevice, restoreDevice } = await mapHarness();
 const { memoryBudget, reportingFirstFailure } = await import('../../src/settings.ts');
 const { geoplateformeWms, geoplateformeWmts } = await import('../../src/cartography/geoplateforme.ts');
 const { IGN_ATTRIBUTION, OPENFREEMAP_ATTRIBUTION } = await import('../../src/cartography/basemaps.ts');
@@ -202,6 +202,23 @@ describe('options', () => {
     expect(engine.last('setAtmosphere')).toEqual([atmosphere]);
     map.setAtmosphere(undefined);
     expect(engine.last('setAtmosphere')).toEqual([undefined]);
+  });
+
+  test('a setting the engine refuses throws and is not kept: an engine made after a device loss has the one before', async () => {
+    const atmosphere = { skyColor: '#ff0000' };
+    const { engine, map } = await create({ atmosphere });
+
+    engine.failing.add('setAtmosphere');
+    expect(() => map.setAtmosphere({ skyColor: '#0000ff', fogGroundBlend: Number.NaN })).toThrow(
+      'setAtmosphere failed',
+    );
+    await loseDevice(map);
+    await restoreDevice();
+
+    const fresh = map.engine as unknown as FakeEngine;
+
+    expect(fresh).not.toBe(engine);
+    expect(fresh.last('setAtmosphere')).toEqual([atmosphere]);
   });
 
   test('an unknown background color is black', async () => {

@@ -363,8 +363,8 @@ export abstract class GeoMapApi {
 
   /** Highest tilt (default 60) */
   setMaxTilt(maxTilt: number): void {
+    this.engine.setMaxTilt(maxTilt);
     this.settings.maxTilt = maxTilt;
-    this.engine.setMaxTilt(this.settings.maxTilt);
     this.requestRender();
   }
 
@@ -375,8 +375,10 @@ export abstract class GeoMapApi {
 
   /** The ink */
   setInk(ink: string): void {
-    this.settings.ink = rgb(ink);
-    this.engine.setInk(...this.settings.ink);
+    const kept = rgb(ink);
+
+    this.engine.setInk(...kept);
+    this.settings.ink = kept;
     this.requestRender();
   }
 
