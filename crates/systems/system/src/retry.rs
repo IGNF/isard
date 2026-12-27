@@ -31,9 +31,11 @@ impl<F: Fetch, C: Clock> Fetch for Retried<'_, F, C> {
     }
 }
 
-/// Whether the same request may succeed a moment later: no answer, too many requests, the server's own failure
-const fn may_pass(error: &FetchError) -> bool {
-    matches!(error, FetchError::Network(_) | FetchError::Status(429 | 500..))
+/// Whether the same request may succeed a moment later: no answer, a request the server gave up waiting for, too many
+/// requests, the server's own failure. Never another refusal (400, 401, 403: RFC 9110 asks for them not to be repeated)
+#[must_use]
+pub const fn may_pass(error: &FetchError) -> bool {
+    matches!(error, FetchError::Network(_) | FetchError::Status(408 | 429 | 500..))
 }
 
 #[cfg(all(test, feature = "native"))]
