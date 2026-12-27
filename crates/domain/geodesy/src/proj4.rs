@@ -4,7 +4,7 @@
 //! Read: a Lambert conformal conic of one or two standard parallels (`lcc`), a transverse Mercator (`tmerc`) or a UTM
 //! zone (`utm`), a polar stereographic (`stere` at a pole), longitudes and latitudes (`longlat`), Web Mercator (`merc`
 //! on its sphere), and `+init=epsg:N` for a CRS built in. Only on WGS 84's datum, as the rest of isard: the ellipsoid
-//! GRS 80 or WGS 84 (`+ellps`, `+datum=WGS84`, `+a` with `+rf` or `+b`), or another one with a null `+towgs84`; in
+//! GRS 80 or WGS 84 (`+ellps`, `+datum=WGS84`, or one within a metre by `+a` with `+rf` or `+b`), without a shift; in
 //! metres, on Greenwich. Any other key, method or datum is refused by name (`Proj4Error`), never approximated.
 //! Checked against PROJ on `tests/fixtures/proj4.json`.
 
@@ -21,7 +21,7 @@ pub enum Proj4Error {
     NotProj4,
     /// A method isard does not compute (`somerc`, `laea`, an oblique `stere`…)
     Method(String),
-    /// A datum other than WGS 84's: another ellipsoid without a null `+towgs84`, a shift, grids
+    /// A datum other than WGS 84's: another ellipsoid, a shift, grids
     Datum,
     /// A unit other than the metre
     Unit(String),
@@ -36,7 +36,10 @@ impl fmt::Display for Proj4Error {
         match self {
             Self::NotProj4 => write!(f, "not a proj4 definition"),
             Self::Method(method) => write!(f, "the method {method} is not computed"),
-            Self::Datum => write!(f, "only WGS 84's datum is read (GRS 80, WGS 84, or a null +towgs84)"),
+            Self::Datum => write!(
+                f,
+                "only WGS 84's datum is read (the ellipsoid GRS 80 or WGS 84, without a shift)"
+            ),
             Self::Unit(unit) => write!(f, "only metres are read, not {unit}"),
             Self::Parameter(key) => write!(f, "+{key} is not read"),
             Self::UnknownCode(code) => write!(f, "EPSG:{code} is not built in"),
@@ -345,8 +348,13 @@ mod tests {
     }
 
     #[test]
-    fn an_ellipsoid_by_its_axes_is_read_when_it_is_wgs_84s_to_the_millimetre() {
-        for axes in ["+a=6378137 +b=6356752.314245", "+a=6378137 +rf=298.2572221"] {
+    fn an_ellipsoid_by_its_axes_is_read_when_it_is_wgs_84s_within_a_metre() {
+        for axes in [
+            "+a=6378137 +b=6356752.314245",
+            "+a=6378137 +rf=298.2572221",
+            "+a=6378137 +rf=298.257",
+            "+a=6378136.5 +rf=298.2564151",
+        ] {
             let read = parameters(&format!("+proj=tmerc +lon_0=3 {axes} +towgs84=0,0,0")).unwrap();
 
             assert!(matches!(read, CrsParameters::Transverse { .. }), "{axes}");

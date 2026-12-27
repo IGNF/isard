@@ -1799,17 +1799,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   it took the Earth's light grey.
 - `isard/vite` copies `decoder.page.js`: in a production build, a map with `workers: false`, or in a browser without
   workers, could load no 3D Tiles, point cloud nor model.
-- Altitudes in Corsica are raised by its own geoid grid (the IGN's RAC23, to NGF-IGN78, every node kept): they took the
-  edge of the mainland's and stood 0.9 to 3.7 m too low (3.2 m at Corte) under ellipsoidal data. Files prepared there by
-  `isard heights` are to be made again. The grid fades in at sea, over 1.6 km.
 - A polar stereographic of `+lat_ts=90` keeps its `+k`: a UPS as PROJ 4 wrote it (`+lat_ts=90 +k=0.994`) was placed up
   to 4 km too far from the pole.
 - An ellipsoid other than WGS 84's or GRS 80's is refused even with a null `+towgs84` (or `TOWGS84` in a `.prj`), as
   other datums are, rather than its latitudes taken as WGS 84's (91 m away on International 1924, 21 km on a sphere).
 - A point cloud whose WKT gives no code to its projected CRS no longer takes its base CRS's, its metres read as degrees:
   Lambert-93 is known by its name, another CRS is to be given (`crs`).
-- `wmtsGrid` reads the corners of EPSG:4258 and EPSG:4171 latitude first, as EPSG:4326's: such a WMTS (the Spanish IGN's
-  in ETRS89) asked for the wrong tiles.
 - A 3D Tiles volume centered on the Earth's axis or center has a latitude and a height; they were not numbers, and its
   tile was never refined.
 - GeoTIFF: floating point samples differenced horizontally (`PREDICTOR=2`) are read (only the first column of each tile
@@ -2066,6 +2061,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   them: they were in the year 19,700,101.
 - A vector basemap's labels whose `layers` function throws (`VectorTiles.labels({ layers })`) say so once in the console,
   as `vectors()` does; they were missing without a word.
+- Altitudes in Corsica are raised by its own geoid grid (the IGN's RAC23, to NGF-IGN78, every node kept): they took the
+  edge of the mainland's and stood 0.9 to 3.7 m too low (3.2 m at Corte) under ellipsoidal data. Files prepared there by
+  `isard heights` are to be made again. The grid fades in over 1.6 km at its edges: at sea, and over the
+  north of Sardinia.
+- An ellipsoid a metre or more from WGS 84's is refused even with a null `+towgs84` (or `TOWGS84` in a `.prj`), as other
+  datums are, rather than its latitudes taken as WGS 84's (91 m away on International 1924, 21 km on a sphere).
+- `wmtsGrid` reads the corners of EPSG:4258 and EPSG:4171 latitude first, as EPSG:4326's, and those of the UPS zones
+  (EPSG:32661, 32761) northing first: such a WMTS (the Spanish IGN's
+  in ETRS89) asked for the wrong tiles.
 
 ### Removed
 
