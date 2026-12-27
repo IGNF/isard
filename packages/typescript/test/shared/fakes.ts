@@ -13,7 +13,6 @@ import {
   initSync,
   loadVectorStyle,
   type PickResult,
-  rampColors,
 } from '../../src/wasm/isard_webgpu.js';
 import { fakeAtlases } from '../cartography/fake-atlases.ts';
 
@@ -316,7 +315,7 @@ export class FakeStyleRasters {
 
 /** What the engine's module computes without a GPU, the real one: a style loaded, its expressions, the colors of a
  * ramp */
-const computed = { FeatureExpressions, loadVectorStyle, rampColors };
+const computed = { FeatureExpressions, loadVectorStyle };
 
 initSync({ module: readFileSync(new URL('../../src/wasm/isard_webgpu_bg.wasm', import.meta.url)) });
 

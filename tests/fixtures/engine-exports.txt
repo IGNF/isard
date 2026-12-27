@@ -269,7 +269,6 @@ isWoodland
 lampHead
 lampLight
 loadVectorStyle
-rampColors
 tileKeyBounds
 treeInstances
 treeSpacing

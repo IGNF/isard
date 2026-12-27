@@ -3,6 +3,7 @@
 //! (`isard_system::web::images`), the page's loaders (functions returning promises). The clock, the timers and the
 //! console are `isard_system::web`'s.
 
+use isard_layers::feature_layers::style::ramp_of;
 use isard_layers::xyz::archive::ArchivedTile;
 use isard_layers::xyz::blank::{is_blank, may_be_blank};
 use isard_layers::xyz::file_grid::FileGrid;
@@ -56,10 +57,10 @@ extern "C" {
     /// (what replaces `{z}`) and `GRID_NUMBERS` numbers each, its bounds (west, south, east, north), or the levels of
     /// tiles in longitudes and latitudes; its CRS's conversions of a batch of points in place, the page's geodesy
     /// module's. A Cloud-Optimized `GeoTIFF`'s: `open(url)`, a promise of its grid once its head is read
-    /// (`cartography/archives.ts`, `cogGrid`), with the box of its image in its CRS (`extent`) in place of bounds and the colors of
+    /// (`cartography/archives.ts`, `cogGrid`), with the box of its image in its CRS (`extent`) in place of bounds and the ramp of
     /// its one sample
     #[wasm_bindgen(
-        typescript_type = "{ ids: string[]; numbers: Float64Array; bounds?: Float64Array; equirectangular?: [min: number, max: number]; extent?: Float64Array; corners?: Float64Array; colors?: { rgba: Uint8Array; min: number; max: number }; forward?(points: Float64Array): void; inverse?(points: Float64Array): void } | { open(url: string): Promise<unknown> }"
+        typescript_type = "{ ids: string[]; numbers: Float64Array; bounds?: Float64Array; equirectangular?: [min: number, max: number]; extent?: Float64Array; corners?: Float64Array; colors?: { values: Float64Array; css: string[] }; forward?(points: Float64Array): void; inverse?(points: Float64Array): void } | { open(url: string): Promise<unknown> }"
     )]
     pub type PageGrid;
 
@@ -199,16 +200,19 @@ impl PageGrid {
 
         // A COG's: the box of its image in its CRS, and the colors of its one sample
         if let Some(extent) = self.extent().and_then(|e| <[f64; 4]>::try_from(e.as_slice()).ok()) {
-            let colors = self.colors();
-            let field = |name: &str| js_sys::Reflect::get(&colors, &JsValue::from_str(name)).ok();
-            let colors = field("rgba")
-                .and_then(|rgba| rgba.dyn_into::<js_sys::Uint8Array>().ok())
-                .map(|rgba| isard_layers::xyz::cog::Colors {
-                    rgba: rgba.to_vec(),
-                    min: field("min").and_then(|v| v.as_f64()).unwrap_or(0.0),
-                    max: field("max").and_then(|v| v.as_f64()).unwrap_or(1.0),
-                })
-                .filter(|colors| colors.rgba.len() == 1024);
+            let ramp = self.colors();
+            let values: Option<Vec<f64>> = crate::js::get(&ramp, "values")
+                .dyn_into::<js_sys::Float64Array>()
+                .ok()
+                .map(|values| values.to_vec());
+            let colors = values.map(|values| {
+                let css = js_sys::Array::from(&crate::js::get(&ramp, "css"));
+                let css: Vec<String> = css.iter().map(|c| c.as_string().unwrap_or_default()).collect();
+
+                let rgba = ramp_of(values.iter().copied().zip(css.iter().map(String::as_str)));
+
+                isard_layers::xyz::cog::Colors::over(&values, rgba)
+            });
 
             return Some(std::rc::Rc::new(Grid::of_cog(matrices, extent, crs, colors)));
         }
