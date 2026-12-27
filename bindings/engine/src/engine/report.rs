@@ -1,6 +1,6 @@
 //! The reading of what `GeoMap.report` recorded (`isard_map::report`), once a report: JSON in, JSON out, the layers
-//! named by their ids. Here and not in the map module, which every page compiles before its first image and which reads
-//! no JSON: with it, that module would be more than twice as big.
+//! named by their places in the recording. Here and not in the map module, which every page compiles before its first
+//! image and which reads no JSON: with it, that module would be more than twice as big.
 
 use crate::engine::Engine;
 use isard_map::report::Recording;

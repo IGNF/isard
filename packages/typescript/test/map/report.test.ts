@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { Layer } from '../../src/layers/layers.ts';
 import type { DrawnFrame } from '../../src/map/frame-loop.ts';
 import { type ReportHost, record } from '../../src/map/report.ts';
 
@@ -52,6 +53,41 @@ describe('a report recorded', () => {
     expect(gpu[0]).toEqual({ parts: [{ part: 'ground', ms: 3 }] });
     expect(timing).toEqual([true, false]);
     expect(report.gpu?.parts).toEqual([{ part: 'ground', ms: 3 }]);
+  });
+
+  test('a layer removed, added or working for another while recording keeps its handle on its GPU time', async () => {
+    const [kept, removed, added, inner] = [1, 2, 3, 4].map((id) => ({ id }) as unknown as Layer) as [
+      Layer,
+      Layer,
+      Layer,
+      Layer,
+    ];
+    const { map, recordings } = host(false);
+    const parts = [kept, removed, added, inner].map((layer) => ({ part: 'layer' as const, layer, ms: 1 }));
+
+    map.layers = [kept, removed];
+    map.gpuTimings = () => ({ frame: 1, ms: 4, parts });
+    // Removed before the end
+    setTimeout(() => Object.assign(removed, { id: -1 }), 250);
+    // The engine's reading, the layers of the parts as the recording names them
+    map.analyse = (text) => {
+      const recording = JSON.parse(text);
+
+      recordings.push(recording);
+
+      return JSON.stringify({
+        gpu: { frames: 1, ms: 4, parts: recording.gpu[0].parts },
+        layers: [{ gpuMs: 1 }],
+        causes: [{ code: 'gpu-layer', layer: 0 }],
+      });
+    };
+
+    const report = await record(map, 0.3);
+
+    expect(recordings[0]?.gpu).toEqual([{ parts: [0, 1, 2, 3].map((layer) => ({ part: 'layer', layer, ms: 1 })) }]);
+    expect(report.gpu?.parts.map((part) => part.layer)).toEqual([kept, removed, added, inner]);
+    expect(report.layers).toMatchObject([{ layer: kept, gpuMs: 1 }]);
+    expect(report.causes[0]?.layer).toBe(kept);
   });
 
   test('in JSON whole', async () => {

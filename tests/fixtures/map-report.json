@@ -1,5 +1,5 @@
 {
-  "about": "Recordings of a map (GeoMap.report) and what was read from them: recorded from the former TypeScript analysis (packages/typescript/src/map/report.ts) when it moved to isard_map::report",
+  "about": "Recordings of a map (GeoMap.report) and what was read from them: recorded from the former TypeScript analysis (packages/typescript/src/map/report.ts) when it moved to isard_map::report; a layer is named by its place among those recorded",
   "cases": [
     {
       "recording": {
@@ -25,7 +25,7 @@
         },
         "longTasks": { "count": 1, "ms": 143.53, "worst": 143.53426694869995 },
         "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
-        "layers": [{ "id": 1 }, { "id": 2 }, { "id": 3 }, { "id": 4 }],
+        "layers": [{}, {}, {}, {}],
         "limit": { "by": "none", "message": "nothing: the map stood still" },
         "causes": []
       }
@@ -37,21 +37,21 @@
           {
             "frame": 0,
             "ms": 0,
-            "parts": [{ "part": "ground", "ms": 1.0588735342025757 }, { "part": "layer", "layer": 1, "ms": 32.34 }]
+            "parts": [{ "part": "ground", "ms": 1.0588735342025757 }, { "part": "layer", "layer": 0, "ms": 32.34 }]
           },
           {
             "frame": 1,
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 2.25 },
-              { "part": "layer", "layer": 1, "ms": 7.14 },
+              { "part": "layer", "layer": 0, "ms": 7.14 },
               { "part": "shadows", "ms": 28.09564158320427 }
             ]
           },
           {
             "frame": 2,
             "ms": 0,
-            "parts": [{ "part": "ground", "ms": 0.95 }, { "part": "layer", "layer": 1, "ms": 30.21 }]
+            "parts": [{ "part": "ground", "ms": 0.95 }, { "part": "layer", "layer": 0, "ms": 30.21 }]
           }
         ],
         "requests": [],
@@ -70,13 +70,13 @@
           "frames": 3,
           "ms": 34.02,
           "parts": [
-            { "part": "layer", "layer": 1, "ms": 23.23 },
+            { "part": "layer", "layer": 0, "ms": 23.23 },
             { "part": "shadows", "ms": 9.37 },
             { "part": "ground", "ms": 1.42 }
           ]
         },
         "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
-        "layers": [{ "id": 1, "gpuMs": 23.23 }],
+        "layers": [{ "gpuMs": 23.23 }],
         "limit": { "by": "none", "message": "nothing: the map stood still" },
         "causes": [
           {
@@ -84,7 +84,7 @@
             "severity": "low",
             "message": "the point cloud layer 1 takes 23.2 ms of the GPU's 34.0 ms a frame",
             "remedy": "lower its pointBudget or its point size, or raise its maxScreenSpaceError",
-            "layer": 1
+            "layer": 0
           }
         ]
       }
@@ -111,7 +111,7 @@
         },
         "longTasks": { "count": 2, "ms": 258.02, "worst": 158.42573642730713 },
         "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
-        "layers": [{ "id": 1 }, { "id": 2 }, { "id": 3 }],
+        "layers": [{}, {}, {}],
         "limit": {
           "by": "main-thread",
           "message": "the main thread: the engine 13.0 ms a frame, the thread held 258.0 ms by long tasks"
@@ -201,8 +201,8 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 2.5 },
-              { "part": "layer", "layer": 2, "ms": 2.786637783050537 },
-              { "part": "layer", "layer": 3, "ms": 0.25 },
+              { "part": "layer", "layer": 1, "ms": 2.786637783050537 },
+              { "part": "layer", "layer": 2, "ms": 0.25 },
               { "part": "shadows", "ms": 0.5 }
             ]
           }
@@ -228,15 +228,15 @@
           "frames": 1,
           "ms": 6.04,
           "parts": [
-            { "part": "layer", "layer": 2, "ms": 2.79 },
+            { "part": "layer", "layer": 1, "ms": 2.79 },
             { "part": "ground", "ms": 2.5 },
             { "part": "shadows", "ms": 0.5 },
-            { "part": "layer", "layer": 3, "ms": 0.25 }
+            { "part": "layer", "layer": 2, "ms": 0.25 }
           ]
         },
         "longTasks": { "count": 4, "ms": 645.28, "worst": 272.55382537841797 },
         "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
-        "layers": [{ "id": 1 }, { "id": 2, "gpuMs": 2.79 }, { "id": 3, "gpuMs": 0.25 }],
+        "layers": [{}, { "gpuMs": 2.79 }, { "gpuMs": 0.25 }],
         "limit": {
           "by": "main-thread",
           "message": "the main thread: the engine 31.0 ms a frame, the thread held 645.3 ms by long tasks"
@@ -331,39 +331,39 @@
           {
             "frame": 0,
             "ms": 0,
-            "parts": [{ "part": "ground", "ms": 7 }, { "part": "layer", "layer": 1, "ms": 2.848301410675049 }]
+            "parts": [{ "part": "ground", "ms": 7 }, { "part": "layer", "layer": 0, "ms": 2.848301410675049 }]
           },
           {
             "frame": 1,
             "ms": 0,
-            "parts": [{ "part": "ground", "ms": 6.25 }, { "part": "layer", "layer": 1, "ms": 5.422857284545898 }]
+            "parts": [{ "part": "ground", "ms": 6.25 }, { "part": "layer", "layer": 0, "ms": 5.422857284545898 }]
           },
           { "frame": 2, "ms": 0, "parts": [{ "part": "ground", "ms": 2.4282517433166504 }] },
           {
             "frame": 3,
             "ms": 0,
-            "parts": [{ "part": "ground", "ms": 7.41 }, { "part": "layer", "layer": 1, "ms": 5.75 }]
+            "parts": [{ "part": "ground", "ms": 7.41 }, { "part": "layer", "layer": 0, "ms": 5.75 }]
           },
           {
             "frame": 4,
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 8.162612915039062 },
-              { "part": "layer", "layer": 1, "ms": 7.408005952835083 },
+              { "part": "layer", "layer": 0, "ms": 7.408005952835083 },
               { "part": "shadows", "ms": 9.32 }
             ]
           },
           {
             "frame": 5,
             "ms": 0,
-            "parts": [{ "part": "ground", "ms": 5.25 }, { "part": "layer", "layer": 1, "ms": 3.0470380783081055 }]
+            "parts": [{ "part": "ground", "ms": 5.25 }, { "part": "layer", "layer": 0, "ms": 3.0470380783081055 }]
           },
           {
             "frame": 6,
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 3.5 },
-              { "part": "layer", "layer": 1, "ms": 10.51 },
+              { "part": "layer", "layer": 0, "ms": 10.51 },
               { "part": "shadows", "ms": 2.09 }
             ]
           }
@@ -386,13 +386,13 @@
           "ms": 12.34,
           "parts": [
             { "part": "ground", "ms": 5.71 },
-            { "part": "layer", "layer": 1, "ms": 5 },
+            { "part": "layer", "layer": 0, "ms": 5 },
             { "part": "shadows", "ms": 1.63 }
           ]
         },
         "longTasks": { "count": 1, "ms": 368.5, "worst": 368.5 },
         "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
-        "layers": [{ "id": 1, "gpuMs": 5 }],
+        "layers": [{ "gpuMs": 5 }],
         "limit": {
           "by": "main-thread",
           "message": "the main thread: the engine 12.3 ms a frame, the thread held 368.5 ms by long tasks"
@@ -409,7 +409,7 @@
             "severity": "low",
             "message": "the lines layer 1 takes 5.0 ms of the GPU's 12.3 ms a frame",
             "remedy": "draw it at fewer zooms, or simplify what it draws",
-            "layer": 1
+            "layer": 0
           }
         ]
       }
@@ -423,9 +423,9 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 14.25 },
-              { "part": "layer", "layer": 2, "ms": 13.31 },
-              { "part": "layer", "layer": 3, "ms": 34.124316573143005 },
-              { "part": "layer", "layer": 4, "ms": 24.828356355428696 },
+              { "part": "layer", "layer": 1, "ms": 13.31 },
+              { "part": "layer", "layer": 2, "ms": 34.124316573143005 },
+              { "part": "layer", "layer": 3, "ms": 24.828356355428696 },
               { "part": "shadows", "ms": 24.15298614418134 }
             ]
           },
@@ -434,10 +434,10 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 20 },
-              { "part": "layer", "layer": 1, "ms": 10.413418412208557 },
-              { "part": "layer", "layer": 2, "ms": 13.615595418959856 },
-              { "part": "layer", "layer": 3, "ms": 17.75 },
-              { "part": "layer", "layer": 4, "ms": 28.66 }
+              { "part": "layer", "layer": 0, "ms": 10.413418412208557 },
+              { "part": "layer", "layer": 1, "ms": 13.615595418959856 },
+              { "part": "layer", "layer": 2, "ms": 17.75 },
+              { "part": "layer", "layer": 3, "ms": 28.66 }
             ]
           },
           {
@@ -445,10 +445,10 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 22.31 },
-              { "part": "layer", "layer": 1, "ms": 19.240806698799133 },
-              { "part": "layer", "layer": 2, "ms": 29.88 },
-              { "part": "layer", "layer": 3, "ms": 29.5 },
-              { "part": "layer", "layer": 4, "ms": 25 },
+              { "part": "layer", "layer": 0, "ms": 19.240806698799133 },
+              { "part": "layer", "layer": 1, "ms": 29.88 },
+              { "part": "layer", "layer": 2, "ms": 29.5 },
+              { "part": "layer", "layer": 3, "ms": 25 },
               { "part": "shadows", "ms": 18.65 }
             ]
           }
@@ -474,21 +474,16 @@
           "frames": 3,
           "ms": 115.22,
           "parts": [
-            { "part": "layer", "layer": 3, "ms": 27.12 },
-            { "part": "layer", "layer": 4, "ms": 26.16 },
-            { "part": "layer", "layer": 2, "ms": 18.94 },
+            { "part": "layer", "layer": 2, "ms": 27.12 },
+            { "part": "layer", "layer": 3, "ms": 26.16 },
+            { "part": "layer", "layer": 1, "ms": 18.94 },
             { "part": "ground", "ms": 18.85 },
             { "part": "shadows", "ms": 14.27 },
-            { "part": "layer", "layer": 1, "ms": 9.88 }
+            { "part": "layer", "layer": 0, "ms": 9.88 }
           ]
         },
         "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
-        "layers": [
-          { "id": 1, "gpuMs": 9.88 },
-          { "id": 2, "gpuMs": 18.94 },
-          { "id": 3, "gpuMs": 27.12 },
-          { "id": 4, "gpuMs": 26.16 }
-        ],
+        "layers": [{ "gpuMs": 9.88 }, { "gpuMs": 18.94 }, { "gpuMs": 27.12 }, { "gpuMs": 26.16 }],
         "limit": { "by": "none", "message": "nothing: the map stood still" },
         "causes": [
           {
@@ -496,7 +491,7 @@
             "severity": "medium",
             "message": "the 3D Tiles layer 2 draws 401 tiles at once",
             "remedy": "the dataset lacks coarse levels of detail (tiles merged as they get far): build it with them; else raise its maxScreenSpaceError",
-            "layer": 2
+            "layer": 1
           },
           {
             "code": "memory-full",
@@ -516,9 +511,9 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 0.47 },
-              { "part": "layer", "layer": 1, "ms": 2.75 },
-              { "part": "layer", "layer": 2, "ms": 3 },
-              { "part": "layer", "layer": 3, "ms": 3.5115966796875 }
+              { "part": "layer", "layer": 0, "ms": 2.75 },
+              { "part": "layer", "layer": 1, "ms": 3 },
+              { "part": "layer", "layer": 2, "ms": 3.5115966796875 }
             ]
           },
           {
@@ -526,8 +521,8 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 0.46 },
-              { "part": "layer", "layer": 1, "ms": 4.922616362571716 },
-              { "part": "layer", "layer": 3, "ms": 10.754913210868835 }
+              { "part": "layer", "layer": 0, "ms": 4.922616362571716 },
+              { "part": "layer", "layer": 2, "ms": 10.754913210868835 }
             ]
           },
           {
@@ -535,9 +530,9 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 3 },
-              { "part": "layer", "layer": 1, "ms": 0.22454917430877686 },
-              { "part": "layer", "layer": 2, "ms": 6.76 },
-              { "part": "layer", "layer": 3, "ms": 4.29 }
+              { "part": "layer", "layer": 0, "ms": 0.22454917430877686 },
+              { "part": "layer", "layer": 1, "ms": 6.76 },
+              { "part": "layer", "layer": 2, "ms": 4.29 }
             ]
           }
         ],
@@ -561,14 +556,14 @@
           "frames": 3,
           "ms": 13.38,
           "parts": [
-            { "part": "layer", "layer": 3, "ms": 6.19 },
-            { "part": "layer", "layer": 2, "ms": 3.25 },
-            { "part": "layer", "layer": 1, "ms": 2.63 },
+            { "part": "layer", "layer": 2, "ms": 6.19 },
+            { "part": "layer", "layer": 1, "ms": 3.25 },
+            { "part": "layer", "layer": 0, "ms": 2.63 },
             { "part": "ground", "ms": 1.31 }
           ]
         },
         "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
-        "layers": [{ "id": 1, "gpuMs": 2.63 }, { "id": 2, "gpuMs": 3.25 }, { "id": 3, "gpuMs": 6.19 }],
+        "layers": [{ "gpuMs": 2.63 }, { "gpuMs": 3.25 }, { "gpuMs": 6.19 }],
         "limit": {
           "by": "other",
           "message": "neither the GPU (13.4 ms) nor the engine (5.4 ms) for a frame every 33.3 ms: the page's work between frames, the browser slowing the tab, or the machine busy elsewhere"
@@ -579,7 +574,7 @@
             "severity": "high",
             "message": "the 3d tiles layer 3 takes 6.2 ms of the GPU's 13.4 ms a frame",
             "remedy": "raise its maxScreenSpaceError (coarser tiles), or keep it to a smaller area",
-            "layer": 3
+            "layer": 2
           },
           {
             "code": "slow-frames",
@@ -592,7 +587,7 @@
             "severity": "medium",
             "message": "the 3D Tiles layer 3 draws 401 tiles at once",
             "remedy": "the dataset lacks coarse levels of detail (tiles merged as they get far): build it with them; else raise its maxScreenSpaceError",
-            "layer": 3
+            "layer": 2
           }
         ]
       }
@@ -706,7 +701,7 @@
             }
           ]
         },
-        "layers": [{ "id": 1 }, { "id": 2 }],
+        "layers": [{}, {}],
         "limit": { "by": "main-thread", "message": "the main thread: the engine 30.9 ms a frame" },
         "causes": [
           {
@@ -736,10 +731,10 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 1.75 },
-              { "part": "layer", "layer": 1, "ms": 1 },
+              { "part": "layer", "layer": 0, "ms": 1 },
+              { "part": "layer", "layer": 1, "ms": 0.25 },
               { "part": "layer", "layer": 2, "ms": 0.25 },
-              { "part": "layer", "layer": 3, "ms": 0.25 },
-              { "part": "layer", "layer": 4, "ms": 0.75 },
+              { "part": "layer", "layer": 3, "ms": 0.75 },
               { "part": "shadows", "ms": 1 }
             ]
           },
@@ -748,10 +743,10 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 0.16343164443969727 },
-              { "part": "layer", "layer": 1, "ms": 2.4199874103069305 },
-              { "part": "layer", "layer": 2, "ms": 2.8923962116241455 },
-              { "part": "layer", "layer": 3, "ms": 2.25 },
-              { "part": "layer", "layer": 4, "ms": 1 },
+              { "part": "layer", "layer": 0, "ms": 2.4199874103069305 },
+              { "part": "layer", "layer": 1, "ms": 2.8923962116241455 },
+              { "part": "layer", "layer": 2, "ms": 2.25 },
+              { "part": "layer", "layer": 3, "ms": 1 },
               { "part": "shadows", "ms": 1.76 }
             ]
           },
@@ -760,10 +755,10 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 1.75 },
-              { "part": "layer", "layer": 1, "ms": 1.75 },
-              { "part": "layer", "layer": 2, "ms": 1.6 },
-              { "part": "layer", "layer": 3, "ms": 0.25 },
-              { "part": "layer", "layer": 4, "ms": 0.7748433351516724 },
+              { "part": "layer", "layer": 0, "ms": 1.75 },
+              { "part": "layer", "layer": 1, "ms": 1.6 },
+              { "part": "layer", "layer": 2, "ms": 0.25 },
+              { "part": "layer", "layer": 3, "ms": 0.7748433351516724 },
               { "part": "shadows", "ms": 1.531462401151657 }
             ]
           }
@@ -790,22 +785,17 @@
           "frames": 3,
           "ms": 7.71,
           "parts": [
-            { "part": "layer", "layer": 1, "ms": 1.72 },
-            { "part": "layer", "layer": 2, "ms": 1.58 },
+            { "part": "layer", "layer": 0, "ms": 1.72 },
+            { "part": "layer", "layer": 1, "ms": 1.58 },
             { "part": "shadows", "ms": 1.43 },
             { "part": "ground", "ms": 1.22 },
-            { "part": "layer", "layer": 3, "ms": 0.92 },
-            { "part": "layer", "layer": 4, "ms": 0.84 }
+            { "part": "layer", "layer": 2, "ms": 0.92 },
+            { "part": "layer", "layer": 3, "ms": 0.84 }
           ]
         },
         "longTasks": { "count": 2, "ms": 236.18, "worst": 174.1792917251587 },
         "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
-        "layers": [
-          { "id": 1, "gpuMs": 1.72 },
-          { "id": 2, "gpuMs": 1.58 },
-          { "id": 3, "gpuMs": 0.92 },
-          { "id": 4, "gpuMs": 0.84 }
-        ],
+        "layers": [{ "gpuMs": 1.72 }, { "gpuMs": 1.58 }, { "gpuMs": 0.92 }, { "gpuMs": 0.84 }],
         "limit": {
           "by": "main-thread",
           "message": "the main thread: the engine 32.7 ms a frame, the thread held 236.2 ms by long tasks"
@@ -828,7 +818,7 @@
             "severity": "low",
             "message": "the raster layer 2 waits on 61 tiles from its server",
             "remedy": "a faster server, or fewer raster layers loaded at once",
-            "layer": 2
+            "layer": 1
           }
         ]
       }
@@ -845,10 +835,10 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 11.25 },
-              { "part": "layer", "layer": 1, "ms": 3.75 },
-              { "part": "layer", "layer": 2, "ms": 26.75 },
-              { "part": "layer", "layer": 3, "ms": 30.5 },
-              { "part": "layer", "layer": 4, "ms": 4.4061338901519775 }
+              { "part": "layer", "layer": 0, "ms": 3.75 },
+              { "part": "layer", "layer": 1, "ms": 26.75 },
+              { "part": "layer", "layer": 2, "ms": 30.5 },
+              { "part": "layer", "layer": 3, "ms": 4.4061338901519775 }
             ]
           },
           {
@@ -856,10 +846,10 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 16.747166514396667 },
-              { "part": "layer", "layer": 1, "ms": 29.299089312553406 },
-              { "part": "layer", "layer": 2, "ms": 20.5 },
-              { "part": "layer", "layer": 3, "ms": 17.77796447277069 },
-              { "part": "layer", "layer": 4, "ms": 0.03807246685028076 },
+              { "part": "layer", "layer": 0, "ms": 29.299089312553406 },
+              { "part": "layer", "layer": 1, "ms": 20.5 },
+              { "part": "layer", "layer": 2, "ms": 17.77796447277069 },
+              { "part": "layer", "layer": 3, "ms": 0.03807246685028076 },
               { "part": "shadows", "ms": 0.5 }
             ]
           },
@@ -868,8 +858,8 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 20.389990210533142 },
-              { "part": "layer", "layer": 2, "ms": 16.75 },
-              { "part": "layer", "layer": 3, "ms": 27.94536590576172 }
+              { "part": "layer", "layer": 1, "ms": 16.75 },
+              { "part": "layer", "layer": 2, "ms": 27.94536590576172 }
             ]
           }
         ],
@@ -895,22 +885,17 @@
           "frames": 3,
           "ms": 75.54,
           "parts": [
-            { "part": "layer", "layer": 3, "ms": 25.41 },
-            { "part": "layer", "layer": 2, "ms": 21.33 },
+            { "part": "layer", "layer": 2, "ms": 25.41 },
+            { "part": "layer", "layer": 1, "ms": 21.33 },
             { "part": "ground", "ms": 16.13 },
-            { "part": "layer", "layer": 1, "ms": 11.02 },
-            { "part": "layer", "layer": 4, "ms": 1.48 },
+            { "part": "layer", "layer": 0, "ms": 11.02 },
+            { "part": "layer", "layer": 3, "ms": 1.48 },
             { "part": "shadows", "ms": 0.17 }
           ]
         },
         "longTasks": { "count": 4, "ms": 343.8, "worst": 107.69 },
         "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
-        "layers": [
-          { "id": 1, "gpuMs": 11.02 },
-          { "id": 2, "gpuMs": 21.33 },
-          { "id": 3, "gpuMs": 25.41 },
-          { "id": 4, "gpuMs": 1.48 }
-        ],
+        "layers": [{ "gpuMs": 11.02 }, { "gpuMs": 21.33 }, { "gpuMs": 25.41 }, { "gpuMs": 1.48 }],
         "limit": { "by": "gpu", "message": "the GPU: 75.5 ms of work for a frame every 20.3 ms" },
         "causes": [
           {
@@ -1092,10 +1077,10 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 4 },
-              { "part": "layer", "layer": 1, "ms": 22.04521417617798 },
-              { "part": "layer", "layer": 2, "ms": 23.354724496603012 },
-              { "part": "layer", "layer": 3, "ms": 2 },
-              { "part": "layer", "layer": 4, "ms": 22.99455165863037 },
+              { "part": "layer", "layer": 0, "ms": 22.04521417617798 },
+              { "part": "layer", "layer": 1, "ms": 23.354724496603012 },
+              { "part": "layer", "layer": 2, "ms": 2 },
+              { "part": "layer", "layer": 3, "ms": 22.99455165863037 },
               { "part": "shadows", "ms": 23.98 }
             ]
           },
@@ -1104,9 +1089,9 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 8.506428003311157 },
-              { "part": "layer", "layer": 1, "ms": 33.25 },
-              { "part": "layer", "layer": 3, "ms": 20.837488770484924 },
-              { "part": "layer", "layer": 4, "ms": 20.5 }
+              { "part": "layer", "layer": 0, "ms": 33.25 },
+              { "part": "layer", "layer": 2, "ms": 20.837488770484924 },
+              { "part": "layer", "layer": 3, "ms": 20.5 }
             ]
           },
           {
@@ -1114,10 +1099,10 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 32 },
-              { "part": "layer", "layer": 1, "ms": 8.485386967658997 },
-              { "part": "layer", "layer": 2, "ms": 15.58 },
-              { "part": "layer", "layer": 3, "ms": 18.022817373275757 },
-              { "part": "layer", "layer": 4, "ms": 26 },
+              { "part": "layer", "layer": 0, "ms": 8.485386967658997 },
+              { "part": "layer", "layer": 1, "ms": 15.58 },
+              { "part": "layer", "layer": 2, "ms": 18.022817373275757 },
+              { "part": "layer", "layer": 3, "ms": 26 },
               { "part": "shadows", "ms": 1.75 }
             ]
           },
@@ -1126,9 +1111,9 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 18.578203916549683 },
-              { "part": "layer", "layer": 2, "ms": 21.75 },
-              { "part": "layer", "layer": 3, "ms": 0.7927501201629639 },
-              { "part": "layer", "layer": 4, "ms": 26.5 }
+              { "part": "layer", "layer": 1, "ms": 21.75 },
+              { "part": "layer", "layer": 2, "ms": 0.7927501201629639 },
+              { "part": "layer", "layer": 3, "ms": 26.5 }
             ]
           },
           {
@@ -1136,10 +1121,10 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 2.61 },
-              { "part": "layer", "layer": 1, "ms": 18.75 },
-              { "part": "layer", "layer": 2, "ms": 29.62 },
-              { "part": "layer", "layer": 3, "ms": 1.618945598602295 },
-              { "part": "layer", "layer": 4, "ms": 17.57 }
+              { "part": "layer", "layer": 0, "ms": 18.75 },
+              { "part": "layer", "layer": 1, "ms": 29.62 },
+              { "part": "layer", "layer": 2, "ms": 1.618945598602295 },
+              { "part": "layer", "layer": 3, "ms": 17.57 }
             ]
           },
           {
@@ -1147,9 +1132,9 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 22.15 },
-              { "part": "layer", "layer": 1, "ms": 17.04 },
-              { "part": "layer", "layer": 2, "ms": 13.5 },
-              { "part": "layer", "layer": 3, "ms": 2.61 }
+              { "part": "layer", "layer": 0, "ms": 17.04 },
+              { "part": "layer", "layer": 1, "ms": 13.5 },
+              { "part": "layer", "layer": 2, "ms": 2.61 }
             ]
           },
           {
@@ -1157,10 +1142,10 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 27.89835214614868 },
-              { "part": "layer", "layer": 1, "ms": 24.343227464705706 },
-              { "part": "layer", "layer": 2, "ms": 12.575134485960007 },
-              { "part": "layer", "layer": 3, "ms": 24.42 },
-              { "part": "layer", "layer": 4, "ms": 14.333276152610779 }
+              { "part": "layer", "layer": 0, "ms": 24.343227464705706 },
+              { "part": "layer", "layer": 1, "ms": 12.575134485960007 },
+              { "part": "layer", "layer": 2, "ms": 24.42 },
+              { "part": "layer", "layer": 3, "ms": 14.333276152610779 }
             ]
           }
         ],
@@ -1186,22 +1171,17 @@
           "frames": 7,
           "ms": 82.85,
           "parts": [
-            { "part": "layer", "layer": 4, "ms": 18.27 },
-            { "part": "layer", "layer": 1, "ms": 17.7 },
-            { "part": "layer", "layer": 2, "ms": 16.63 },
+            { "part": "layer", "layer": 3, "ms": 18.27 },
+            { "part": "layer", "layer": 0, "ms": 17.7 },
+            { "part": "layer", "layer": 1, "ms": 16.63 },
             { "part": "ground", "ms": 16.53 },
-            { "part": "layer", "layer": 3, "ms": 10.04 },
+            { "part": "layer", "layer": 2, "ms": 10.04 },
             { "part": "shadows", "ms": 3.68 }
           ]
         },
         "longTasks": { "count": 4, "ms": 1464.26, "worst": 666.5 },
         "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
-        "layers": [
-          { "id": 1, "gpuMs": 17.7 },
-          { "id": 2, "gpuMs": 16.63 },
-          { "id": 3, "gpuMs": 10.04 },
-          { "id": 4, "gpuMs": 18.27 }
-        ],
+        "layers": [{ "gpuMs": 17.7 }, { "gpuMs": 16.63 }, { "gpuMs": 10.04 }, { "gpuMs": 18.27 }],
         "limit": {
           "by": "main-thread",
           "message": "the main thread: the engine 0.0 ms a frame, the thread held 1464.3 ms by long tasks"
@@ -1225,10 +1205,10 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 1.5 },
-              { "part": "layer", "layer": 1, "ms": 0.1468130350112915 },
-              { "part": "layer", "layer": 2, "ms": 2.4571990370750427 },
-              { "part": "layer", "layer": 3, "ms": 0.75 },
-              { "part": "layer", "layer": 4, "ms": 2.498860001564026 }
+              { "part": "layer", "layer": 0, "ms": 0.1468130350112915 },
+              { "part": "layer", "layer": 1, "ms": 2.4571990370750427 },
+              { "part": "layer", "layer": 2, "ms": 0.75 },
+              { "part": "layer", "layer": 3, "ms": 2.498860001564026 }
             ]
           }
         ],
@@ -1311,11 +1291,11 @@
           "frames": 1,
           "ms": 7.36,
           "parts": [
-            { "part": "layer", "layer": 4, "ms": 2.5 },
-            { "part": "layer", "layer": 2, "ms": 2.46 },
+            { "part": "layer", "layer": 3, "ms": 2.5 },
+            { "part": "layer", "layer": 1, "ms": 2.46 },
             { "part": "ground", "ms": 1.5 },
-            { "part": "layer", "layer": 3, "ms": 0.75 },
-            { "part": "layer", "layer": 1, "ms": 0.15 }
+            { "part": "layer", "layer": 2, "ms": 0.75 },
+            { "part": "layer", "layer": 0, "ms": 0.15 }
           ]
         },
         "longTasks": { "count": 1, "ms": 98, "worst": 98 },
@@ -1350,12 +1330,7 @@
             }
           ]
         },
-        "layers": [
-          { "id": 1, "gpuMs": 0.15 },
-          { "id": 2, "gpuMs": 2.46 },
-          { "id": 3, "gpuMs": 0.75 },
-          { "id": 4, "gpuMs": 2.5 }
-        ],
+        "layers": [{ "gpuMs": 0.15 }, { "gpuMs": 2.46 }, { "gpuMs": 0.75 }, { "gpuMs": 2.5 }],
         "limit": { "by": "network", "message": "the network: the frames are fine, tiles wait on their servers" },
         "causes": [
           {
@@ -1369,7 +1344,7 @@
             "severity": "low",
             "message": "the raster layer 3 waits on 61 tiles from its server",
             "remedy": "a faster server, or fewer raster layers loaded at once",
-            "layer": 3
+            "layer": 2
           }
         ]
       }
@@ -1383,19 +1358,19 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 1.75 },
-              { "part": "layer", "layer": 1, "ms": 4.25 },
+              { "part": "layer", "layer": 0, "ms": 4.25 },
               { "part": "shadows", "ms": 5 }
             ]
           },
           {
             "frame": 1,
             "ms": 0,
-            "parts": [{ "part": "ground", "ms": 6.25 }, { "part": "layer", "layer": 1, "ms": 4.25 }]
+            "parts": [{ "part": "ground", "ms": 6.25 }, { "part": "layer", "layer": 0, "ms": 4.25 }]
           },
           {
             "frame": 2,
             "ms": 0,
-            "parts": [{ "part": "ground", "ms": 5.75 }, { "part": "layer", "layer": 1, "ms": 0.32778453826904297 }]
+            "parts": [{ "part": "ground", "ms": 5.75 }, { "part": "layer", "layer": 0, "ms": 0.32778453826904297 }]
           }
         ],
         "longTasks": [227.8907060623169, 240.38761854171753, 177.2313416004181, 223.96994158625603],
@@ -1473,7 +1448,7 @@
           "ms": 9.19,
           "parts": [
             { "part": "ground", "ms": 4.58 },
-            { "part": "layer", "layer": 1, "ms": 2.94 },
+            { "part": "layer", "layer": 0, "ms": 2.94 },
             { "part": "shadows", "ms": 1.67 }
           ]
         },
@@ -1501,7 +1476,7 @@
             }
           ]
         },
-        "layers": [{ "id": 1, "gpuMs": 2.94 }],
+        "layers": [{ "gpuMs": 2.94 }],
         "limit": {
           "by": "main-thread",
           "message": "the main thread: the engine 13.7 ms a frame, the thread held 869.5 ms by long tasks"
@@ -1550,7 +1525,7 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 8 },
-              { "part": "layer", "layer": 1, "ms": 9.560048460960388 },
+              { "part": "layer", "layer": 0, "ms": 9.560048460960388 },
               { "part": "shadows", "ms": 9.66 }
             ]
           }
@@ -1595,7 +1570,7 @@
           "ms": 27.22,
           "parts": [
             { "part": "shadows", "ms": 9.66 },
-            { "part": "layer", "layer": 1, "ms": 9.56 },
+            { "part": "layer", "layer": 0, "ms": 9.56 },
             { "part": "ground", "ms": 8 }
           ]
         },
@@ -1631,7 +1606,7 @@
             }
           ]
         },
-        "layers": [{ "id": 1, "gpuMs": 9.56 }],
+        "layers": [{ "gpuMs": 9.56 }],
         "limit": {
           "by": "main-thread",
           "message": "the main thread: the engine 13.3 ms a frame, the thread held 263.7 ms by long tasks"
@@ -1833,9 +1808,9 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 11.923578977584839 },
-              { "part": "layer", "layer": 1, "ms": 19.335723966360092 },
-              { "part": "layer", "layer": 2, "ms": 6.5 },
-              { "part": "layer", "layer": 4, "ms": 22.5 }
+              { "part": "layer", "layer": 0, "ms": 19.335723966360092 },
+              { "part": "layer", "layer": 1, "ms": 6.5 },
+              { "part": "layer", "layer": 3, "ms": 22.5 }
             ]
           }
         ],
@@ -1918,10 +1893,10 @@
           "frames": 1,
           "ms": 60.26,
           "parts": [
-            { "part": "layer", "layer": 4, "ms": 22.5 },
-            { "part": "layer", "layer": 1, "ms": 19.34 },
+            { "part": "layer", "layer": 3, "ms": 22.5 },
+            { "part": "layer", "layer": 0, "ms": 19.34 },
             { "part": "ground", "ms": 11.92 },
-            { "part": "layer", "layer": 2, "ms": 6.5 }
+            { "part": "layer", "layer": 1, "ms": 6.5 }
           ]
         },
         "longTasks": { "count": 3, "ms": 620.52, "worst": 268.330180644989 },
@@ -1956,7 +1931,7 @@
             }
           ]
         },
-        "layers": [{ "id": 1, "gpuMs": 19.34 }, { "id": 2, "gpuMs": 6.5 }, { "id": 3 }, { "id": 4, "gpuMs": 22.5 }],
+        "layers": [{ "gpuMs": 19.34 }, { "gpuMs": 6.5 }, {}, { "gpuMs": 22.5 }],
         "limit": {
           "by": "main-thread",
           "message": "the main thread: the engine 30.1 ms a frame, the thread held 620.5 ms by long tasks"
@@ -1985,7 +1960,7 @@
             "severity": "low",
             "message": "the raster layer 2 waits on 61 tiles from its server",
             "remedy": "a faster server, or fewer raster layers loaded at once",
-            "layer": 2
+            "layer": 1
           }
         ]
       }
@@ -2042,8 +2017,8 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 1.27 },
-              { "part": "layer", "layer": 1, "ms": 2.37 },
-              { "part": "layer", "layer": 2, "ms": 0.5 },
+              { "part": "layer", "layer": 0, "ms": 2.37 },
+              { "part": "layer", "layer": 1, "ms": 0.5 },
               { "part": "shadows", "ms": 1.33 }
             ]
           }
@@ -2087,10 +2062,10 @@
           "frames": 1,
           "ms": 5.47,
           "parts": [
-            { "part": "layer", "layer": 1, "ms": 2.37 },
+            { "part": "layer", "layer": 0, "ms": 2.37 },
             { "part": "shadows", "ms": 1.33 },
             { "part": "ground", "ms": 1.27 },
-            { "part": "layer", "layer": 2, "ms": 0.5 }
+            { "part": "layer", "layer": 1, "ms": 0.5 }
           ]
         },
         "longTasks": { "count": 3, "ms": 853.41, "worst": 401 },
@@ -2117,7 +2092,7 @@
             }
           ]
         },
-        "layers": [{ "id": 1, "gpuMs": 2.37 }, { "id": 2, "gpuMs": 0.5 }],
+        "layers": [{ "gpuMs": 2.37 }, { "gpuMs": 0.5 }],
         "limit": {
           "by": "main-thread",
           "message": "the main thread: the engine 1.0 ms a frame, the thread held 853.4 ms by long tasks"
@@ -2188,9 +2163,9 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 7.649880409240723 },
-              { "part": "layer", "layer": 1, "ms": 7.284213066101074 },
-              { "part": "layer", "layer": 2, "ms": 8.4119371175766 },
-              { "part": "layer", "layer": 3, "ms": 8.25 }
+              { "part": "layer", "layer": 0, "ms": 7.284213066101074 },
+              { "part": "layer", "layer": 1, "ms": 8.4119371175766 },
+              { "part": "layer", "layer": 2, "ms": 8.25 }
             ]
           },
           {
@@ -2198,10 +2173,10 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 0.5413398742675781 },
-              { "part": "layer", "layer": 1, "ms": 5.056507587432861 },
-              { "part": "layer", "layer": 2, "ms": 2.75 },
-              { "part": "layer", "layer": 3, "ms": 3.191631317138672 },
-              { "part": "layer", "layer": 4, "ms": 11.872982382774353 }
+              { "part": "layer", "layer": 0, "ms": 5.056507587432861 },
+              { "part": "layer", "layer": 1, "ms": 2.75 },
+              { "part": "layer", "layer": 2, "ms": 3.191631317138672 },
+              { "part": "layer", "layer": 3, "ms": 11.872982382774353 }
             ]
           },
           {
@@ -2209,10 +2184,10 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 3.11 },
-              { "part": "layer", "layer": 1, "ms": 6.75 },
-              { "part": "layer", "layer": 2, "ms": 2.62 },
-              { "part": "layer", "layer": 3, "ms": 5.75 },
-              { "part": "layer", "layer": 4, "ms": 9 }
+              { "part": "layer", "layer": 0, "ms": 6.75 },
+              { "part": "layer", "layer": 1, "ms": 2.62 },
+              { "part": "layer", "layer": 2, "ms": 5.75 },
+              { "part": "layer", "layer": 3, "ms": 9 }
             ]
           }
         ],
@@ -2237,20 +2212,15 @@
           "frames": 3,
           "ms": 27.41,
           "parts": [
-            { "part": "layer", "layer": 4, "ms": 6.96 },
-            { "part": "layer", "layer": 1, "ms": 6.36 },
-            { "part": "layer", "layer": 3, "ms": 5.73 },
-            { "part": "layer", "layer": 2, "ms": 4.59 },
+            { "part": "layer", "layer": 3, "ms": 6.96 },
+            { "part": "layer", "layer": 0, "ms": 6.36 },
+            { "part": "layer", "layer": 2, "ms": 5.73 },
+            { "part": "layer", "layer": 1, "ms": 4.59 },
             { "part": "ground", "ms": 3.77 }
           ]
         },
         "requests": { "count": 0, "bytes": 0, "failed": 0, "hosts": [] },
-        "layers": [
-          { "id": 1, "gpuMs": 6.36 },
-          { "id": 2, "gpuMs": 4.59 },
-          { "id": 3, "gpuMs": 5.73 },
-          { "id": 4, "gpuMs": 6.96 }
-        ],
+        "layers": [{ "gpuMs": 6.36 }, { "gpuMs": 4.59 }, { "gpuMs": 5.73 }, { "gpuMs": 6.96 }],
         "limit": { "by": "network", "message": "the network: the frames are fine, tiles wait on their servers" },
         "causes": [
           {
@@ -2258,14 +2228,14 @@
             "severity": "medium",
             "message": "the 3D Tiles layer 2 draws 700 tiles at once",
             "remedy": "the dataset lacks coarse levels of detail (tiles merged as they get far): build it with them; else raise its maxScreenSpaceError",
-            "layer": 2
+            "layer": 1
           },
           {
             "code": "rasters-waiting",
             "severity": "low",
             "message": "the raster layer 3 waits on 61 tiles from its server",
             "remedy": "a faster server, or fewer raster layers loaded at once",
-            "layer": 3
+            "layer": 2
           },
           {
             "code": "memory-full",
@@ -2392,7 +2362,7 @@
             }
           ]
         },
-        "layers": [{ "id": 1 }, { "id": 2 }, { "id": 3 }],
+        "layers": [{}, {}, {}],
         "limit": {
           "by": "main-thread",
           "message": "the main thread: the engine 1.0 ms a frame, the thread held 987.5 ms by long tasks"
@@ -3095,9 +3065,9 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 2.25 },
-              { "part": "layer", "layer": 1, "ms": 2.78 },
-              { "part": "layer", "layer": 3, "ms": 0.45 },
-              { "part": "layer", "layer": 4, "ms": 2.75 },
+              { "part": "layer", "layer": 0, "ms": 2.78 },
+              { "part": "layer", "layer": 2, "ms": 0.45 },
+              { "part": "layer", "layer": 3, "ms": 2.75 },
               { "part": "shadows", "ms": 1.02 }
             ]
           }
@@ -3328,11 +3298,11 @@
           "frames": 1,
           "ms": 9.25,
           "parts": [
-            { "part": "layer", "layer": 1, "ms": 2.78 },
-            { "part": "layer", "layer": 4, "ms": 2.75 },
+            { "part": "layer", "layer": 0, "ms": 2.78 },
+            { "part": "layer", "layer": 3, "ms": 2.75 },
             { "part": "ground", "ms": 2.25 },
             { "part": "shadows", "ms": 1.02 },
-            { "part": "layer", "layer": 3, "ms": 0.45 }
+            { "part": "layer", "layer": 2, "ms": 0.45 }
           ]
         },
         "requests": {
@@ -3366,7 +3336,7 @@
             }
           ]
         },
-        "layers": [{ "id": 1, "gpuMs": 2.78 }, { "id": 2 }, { "id": 3, "gpuMs": 0.45 }, { "id": 4, "gpuMs": 2.75 }],
+        "layers": [{ "gpuMs": 2.78 }, {}, { "gpuMs": 0.45 }, { "gpuMs": 2.75 }],
         "limit": {
           "by": "other",
           "message": "neither the GPU (9.3 ms) nor the engine (6.0 ms) for a frame every 61.0 ms: the page's work between frames, the browser slowing the tab, or the machine busy elsewhere"
@@ -3447,23 +3417,23 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 2.0155876874923706 },
-              { "part": "layer", "layer": 1, "ms": 7.25 },
-              { "part": "layer", "layer": 2, "ms": 11 },
+              { "part": "layer", "layer": 0, "ms": 7.25 },
+              { "part": "layer", "layer": 1, "ms": 11 },
               { "part": "shadows", "ms": 25.426374673843384 }
             ]
           },
           {
             "frame": 1,
             "ms": 0,
-            "parts": [{ "part": "ground", "ms": 0.22 }, { "part": "layer", "layer": 1, "ms": 8.32 }]
+            "parts": [{ "part": "ground", "ms": 0.22 }, { "part": "layer", "layer": 0, "ms": 8.32 }]
           },
           {
             "frame": 2,
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 2.76491641998291 },
-              { "part": "layer", "layer": 1, "ms": 31.28949910402298 },
-              { "part": "layer", "layer": 2, "ms": 12.844895124435425 }
+              { "part": "layer", "layer": 0, "ms": 31.28949910402298 },
+              { "part": "layer", "layer": 1, "ms": 12.844895124435425 }
             ]
           }
         ],
@@ -3695,9 +3665,9 @@
           "frames": 3,
           "ms": 33.72,
           "parts": [
-            { "part": "layer", "layer": 1, "ms": 15.62 },
+            { "part": "layer", "layer": 0, "ms": 15.62 },
             { "part": "shadows", "ms": 8.48 },
-            { "part": "layer", "layer": 2, "ms": 7.95 },
+            { "part": "layer", "layer": 1, "ms": 7.95 },
             { "part": "ground", "ms": 1.67 }
           ]
         },
@@ -3733,7 +3703,7 @@
             }
           ]
         },
-        "layers": [{ "id": 1, "gpuMs": 15.62 }, { "id": 2, "gpuMs": 7.95 }],
+        "layers": [{ "gpuMs": 15.62 }, { "gpuMs": 7.95 }],
         "limit": {
           "by": "main-thread",
           "message": "the main thread: the engine 13.3 ms a frame, the thread held 1626.6 ms by long tasks"
@@ -3750,7 +3720,7 @@
             "severity": "high",
             "message": "the extrusions layer 1 takes 15.6 ms of the GPU's 33.7 ms a frame",
             "remedy": "draw fewer or simpler buildings at this zoom, or turn their shadows off",
-            "layer": 1
+            "layer": 0
           },
           {
             "code": "long-tasks",
@@ -3855,9 +3825,9 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 10.26 },
-              { "part": "layer", "layer": 1, "ms": 25.04 },
-              { "part": "layer", "layer": 2, "ms": 12.45 },
-              { "part": "layer", "layer": 3, "ms": 4.53 }
+              { "part": "layer", "layer": 0, "ms": 25.04 },
+              { "part": "layer", "layer": 1, "ms": 12.45 },
+              { "part": "layer", "layer": 2, "ms": 4.53 }
             ]
           },
           {
@@ -3865,8 +3835,8 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 15.36 },
-              { "part": "layer", "layer": 1, "ms": 23.85163903236389 },
-              { "part": "layer", "layer": 2, "ms": 8.74 }
+              { "part": "layer", "layer": 0, "ms": 23.85163903236389 },
+              { "part": "layer", "layer": 1, "ms": 8.74 }
             ]
           },
           {
@@ -3874,7 +3844,7 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 5.721451044082642 },
-              { "part": "layer", "layer": 3, "ms": 13.5 },
+              { "part": "layer", "layer": 2, "ms": 13.5 },
               { "part": "shadows", "ms": 22.1 }
             ]
           },
@@ -3883,9 +3853,9 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 0.75 },
-              { "part": "layer", "layer": 1, "ms": 23.25 },
-              { "part": "layer", "layer": 2, "ms": 0.75 },
-              { "part": "layer", "layer": 3, "ms": 22.25 },
+              { "part": "layer", "layer": 0, "ms": 23.25 },
+              { "part": "layer", "layer": 1, "ms": 0.75 },
+              { "part": "layer", "layer": 2, "ms": 22.25 },
               { "part": "shadows", "ms": 26.89 }
             ]
           },
@@ -3894,9 +3864,9 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 5.031365156173706 },
-              { "part": "layer", "layer": 1, "ms": 11.75 },
-              { "part": "layer", "layer": 2, "ms": 17.115578651428223 },
-              { "part": "layer", "layer": 3, "ms": 2.5 },
+              { "part": "layer", "layer": 0, "ms": 11.75 },
+              { "part": "layer", "layer": 1, "ms": 17.115578651428223 },
+              { "part": "layer", "layer": 2, "ms": 2.5 },
               { "part": "shadows", "ms": 29.25 }
             ]
           },
@@ -3905,9 +3875,9 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 27.76587665081024 },
-              { "part": "layer", "layer": 1, "ms": 17.27278560400009 },
-              { "part": "layer", "layer": 2, "ms": 24.530685991048813 },
-              { "part": "layer", "layer": 3, "ms": 2.21 }
+              { "part": "layer", "layer": 0, "ms": 17.27278560400009 },
+              { "part": "layer", "layer": 1, "ms": 24.530685991048813 },
+              { "part": "layer", "layer": 2, "ms": 2.21 }
             ]
           },
           {
@@ -3915,7 +3885,7 @@
             "ms": 0,
             "parts": [
               { "part": "ground", "ms": 4.568053483963013 },
-              { "part": "layer", "layer": 2, "ms": 10.817124247550964 }
+              { "part": "layer", "layer": 1, "ms": 10.817124247550964 }
             ]
           }
         ],
@@ -4150,11 +4120,11 @@
           "frames": 7,
           "ms": 52.61,
           "parts": [
-            { "part": "layer", "layer": 1, "ms": 14.45 },
+            { "part": "layer", "layer": 0, "ms": 14.45 },
             { "part": "shadows", "ms": 11.18 },
-            { "part": "layer", "layer": 2, "ms": 10.63 },
+            { "part": "layer", "layer": 1, "ms": 10.63 },
             { "part": "ground", "ms": 9.92 },
-            { "part": "layer", "layer": 3, "ms": 6.43 }
+            { "part": "layer", "layer": 2, "ms": 6.43 }
           ]
         },
         "requests": {
@@ -4188,7 +4158,7 @@
             }
           ]
         },
-        "layers": [{ "id": 1, "gpuMs": 14.45 }, { "id": 2, "gpuMs": 10.63 }, { "id": 3, "gpuMs": 6.43 }],
+        "layers": [{ "gpuMs": 14.45 }, { "gpuMs": 10.63 }, { "gpuMs": 6.43 }],
         "limit": { "by": "gpu", "message": "the GPU: 52.6 ms of work for a frame every 56.5 ms" },
         "causes": [
           {
@@ -4256,7 +4226,7 @@
             "severity": "medium",
             "message": "the 3D Tiles layer 3 draws 700 tiles at once",
             "remedy": "the dataset lacks coarse levels of detail (tiles merged as they get far): build it with them; else raise its maxScreenSpaceError",
-            "layer": 3
+            "layer": 2
           }
         ]
       }

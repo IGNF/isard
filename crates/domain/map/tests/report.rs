@@ -2,7 +2,7 @@
 //! (`tests/fixtures/map-report.json`).
 
 use isard_map::report::Recording;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// `found` as `expected`, the numbers to a billionth: an integer and its float are the same in the page's JSON
 fn same(found: &Value, expected: &Value) -> bool {
@@ -33,4 +33,54 @@ fn a_recording_is_read_as_the_former_typescript_did() {
             assert!(same(found, expected), "case {k}, {key}: {found}\ninstead of {expected}");
         }
     }
+}
+
+/// The analysis of a recording without frames, its `gpu`, `layers` and nothing else given, as the page reads it
+fn analysis(gpu: &Value, layers: &Value) -> Value {
+    let recording = json!({
+        "frames": [], "gpu": gpu, "requests": [], "layers": layers, "memory": { "budget": 0, "held": 0 }
+    });
+
+    serde_json::to_value(
+        Recording::from_json(&recording.to_string())
+            .expect("a recording")
+            .analyse(),
+    )
+    .expect("JSON")
+}
+
+#[test]
+fn a_part_of_a_layer_no_longer_recorded_keeps_its_place() {
+    let gpu =
+        json!([{ "parts": [{ "part": "layer", "layer": 1, "ms": 9 }, { "part": "layer", "layer": 0, "ms": 5 }] }]);
+    let found = analysis(&gpu, &json!([{ "id": 7, "kind": "lines" }]));
+
+    assert_eq!(found["gpu"]["parts"][0]["layer"], 1);
+    assert_eq!(found["layers"], json!([{ "gpuMs": 5.0 }]));
+}
+
+#[test]
+fn a_layer_s_cause_names_its_id_and_gives_its_place() {
+    let gpu = json!([{ "parts": [{ "part": "layer", "layer": 1, "ms": 9 }] }]);
+    let layers = json!([{ "id": 7, "kind": "lines" }, { "id": 9, "kind": "raster", "tilesWaiting": 61 }]);
+    let causes = analysis(&gpu, &layers)["causes"].clone();
+    let causes = causes.as_array().expect("causes");
+
+    assert_eq!(causes.len(), 2);
+    for cause in causes {
+        assert_eq!(cause["layer"], 1, "{cause}");
+        assert!(
+            cause["message"].as_str().is_some_and(|m| m.contains("layer 9 ")),
+            "{cause}"
+        );
+    }
+}
+
+#[test]
+fn a_recording_without_a_request_counts_zero_bytes() {
+    let bytes = analysis(&json!([]), &json!([]))["requests"]["bytes"]
+        .as_f64()
+        .expect("a number");
+
+    assert!(bytes.to_bits() == 0, "{bytes}");
 }

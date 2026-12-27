@@ -2,7 +2,7 @@
  * The performance report of a map (`GeoMap.report`): what it records for a few seconds (its frames, their GPU time by
  * part, the main thread's long tasks, the requests of the page and its workers) and its layers as they are at the end.
  * The engine reads the recording (`isard_map::report`: the causes of slowness, each with what to do about it), the
- * layers named by their ids; here they get their handles back.
+ * layers named by their place in the recording; here they get their handles back.
  */
 
 import { RasterLayer } from '../cartography/raster.api.ts';
@@ -41,15 +41,15 @@ export interface ReportHost {
 const SECONDS = 5;
 
 /** What the engine reads in a recording (`isard_map::report::Analysis`): the report's numbers, a layer named by its
- * id */
+ * place in the recording */
 interface Analysis extends Pick<MapReport, 'frames' | 'longTasks' | 'requests' | 'limit'> {
-  gpu?: { frames: number; ms: number; parts: ById<MapGpuTimings['parts'][number]>[] };
+  gpu?: { frames: number; ms: number; parts: ByPlace<MapGpuTimings['parts'][number]>[] };
   /** One a layer recorded, in their order */
-  layers: { id: number; gpuMs?: number }[];
-  causes: ById<MapReportCause>[];
+  layers: { gpuMs?: number }[];
+  causes: ByPlace<MapReportCause>[];
 }
 
-type ById<T> = Omit<T, 'layer'> & { layer?: number };
+type ByPlace<T> = Omit<T, 'layer'> & { layer?: number };
 
 /** A layer's kind, as the report names it */
 const kindOf = (layer: Layer): string => {
@@ -119,12 +119,17 @@ export const record = async (host: ReportHost, seconds = SECONDS): Promise<MapRe
 
       return { layer, kind: kindOf(layer), ...(bytes !== undefined && { bytes }), ...(stats && { stats }) };
     });
+  // A layer's place among them names it in the recording: an id changes when its layer is removed. The layers reported
+  // first, then those timed that are not among them (removed or added meanwhile, working for another)
+  const timedLayers = [...timed.values()].flatMap(({ parts }) => parts.flatMap(({ layer }) => layer ?? []));
+  const handles = [...new Set([...layers.map(({ layer }) => layer), ...timedLayers])];
+  const places = new Map(handles.map((layer, place) => [layer, place]));
   const { gpu, causes, ...analysis }: Analysis = JSON.parse(
     host.analyse(
       JSON.stringify({
         frames,
         gpu: [...timed.values()].map(({ parts }) => ({
-          parts: parts.map(({ part, layer, ms }) => ({ part, layer: layer?.id, ms })),
+          parts: parts.map(({ part, layer, ms }) => ({ part, layer: layer && places.get(layer), ms })),
         })),
         longTasks: longObserver && longTasks,
         requests: requests.map((r) => ({ ...r, host: URL.canParse(r.url) ? new URL(r.url).host : r.url })),
@@ -138,9 +143,9 @@ export const record = async (host: ReportHost, seconds = SECONDS): Promise<MapRe
       }),
     ),
   );
-  /** A part or a cause with its layer's handle in place of its id */
-  const withHandle = <T extends { layer?: number }>({ layer: id, ...rest }: T) => {
-    const layer = id === undefined ? undefined : host.layers.find((l) => l.id === id);
+  /** A part or a cause with its layer's handle for its place */
+  const withHandle = <T extends { layer?: number }>({ layer: place, ...rest }: T) => {
+    const layer = place === undefined ? undefined : handles[place];
 
     return { ...rest, ...(layer && { layer }) };
   };

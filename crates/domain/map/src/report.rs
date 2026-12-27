@@ -1,6 +1,7 @@
 //! What a map recorded for a few seconds (`GeoMap.report`), read: its frames, their GPU time by part, the main
 //! thread's long tasks, the requests by server, and the causes of slowness found in them, each with what to do about it.
-//! The page records and gives everything at once, as JSON; a layer is named by its id in the engine.
+//! The page records and gives everything at once, as JSON; a layer is named by its place in the page's list: the layers
+//! recorded (`Recording::layers`), then those timed that are not among them (removed or added meanwhile).
 
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -50,12 +51,12 @@ struct GpuFrame {
     parts: Vec<GpuPart>,
 }
 
-/// The GPU time of a part of the frame (ms), with its layer's id if it is a layer's
+/// The GPU time of a part of the frame (ms), with its layer's place if it is a layer's
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 struct GpuPart {
     part: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    layer: Option<u32>,
+    layer: Option<usize>,
     ms: f64,
 }
 
@@ -72,6 +73,7 @@ struct Request {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RecordedLayer {
+    /// Its id in the engine, as the messages name it
     id: u32,
     kind: String,
     /// The tiles a 3D Tiles layer draws
@@ -136,11 +138,10 @@ struct Requests {
     hosts: Vec<MapReportHost>,
 }
 
-/// A layer's mean GPU time a frame (ms), where measured
+/// A layer's mean GPU time a frame (ms), where measured; in the order of the layers recorded
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct LayerTime {
-    id: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     gpu_ms: Option<f64>,
 }
@@ -200,7 +201,7 @@ enum Severity {
     Low,
 }
 
-/// A cause of slowness: what it is, how bad, what to do about it, and its layer if it has one
+/// A cause of slowness: what it is, how bad, what to do about it, and its layer's place if it has one
 #[derive(Debug, PartialEq, Serialize)]
 struct Cause {
     code: &'static str,
@@ -208,7 +209,7 @@ struct Cause {
     message: String,
     remedy: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    layer: Option<u32>,
+    layer: Option<usize>,
 }
 
 /// Milliseconds as the messages write them: to the tenth, a half rounded up
@@ -278,9 +279,9 @@ impl Recording {
         let layers: Vec<LayerTime> = self
             .layers
             .iter()
-            .map(|layer| LayerTime {
-                id: layer.id,
-                gpu_ms: gpu.as_ref().and_then(|gpu| gpu.of_layer(layer.id)),
+            .enumerate()
+            .map(|(place, _)| LayerTime {
+                gpu_ms: gpu.as_ref().and_then(|gpu| gpu.of_layer(place)),
             })
             .collect();
 
@@ -290,7 +291,12 @@ impl Recording {
         causes.extend(long_tasks.as_ref().and_then(held_thread));
         causes.extend(still_frames(&frames));
         causes.extend(hosts.iter().flat_map(host_causes));
-        causes.extend(self.layers.iter().filter_map(tiles_cause));
+        causes.extend(
+            self.layers
+                .iter()
+                .enumerate()
+                .filter_map(|(place, layer)| tiles_cause(place, layer)),
+        );
         causes.extend(self.memory.full());
         causes.sort_by_key(|cause| cause.severity);
 
@@ -298,7 +304,8 @@ impl Recording {
             limit: limit_of(&frames, gpu.as_ref(), long_tasks.as_ref(), &hosts, &causes),
             requests: Requests {
                 count: self.requests.len(),
-                bytes: self.requests.iter().map(|r| r.bytes).sum(),
+                // Not `sum()`, which is -0 without a request
+                bytes: self.requests.iter().fold(0.0, |sum, r| sum + r.bytes),
                 failed: self.requests.iter().filter(|r| r.failed()).count(),
                 hosts,
             },
@@ -399,9 +406,10 @@ impl Recording {
         self.layers
             .iter()
             .zip(times)
-            .filter_map(|(layer, time)| Some((layer, time.gpu_ms?)))
-            .filter(|&(_, ms)| ms > 4.0 && ms > 0.4 * gpu.ms)
-            .map(|(layer, ms)| Cause {
+            .enumerate()
+            .filter_map(|(place, (layer, time))| Some((place, layer, time.gpu_ms?)))
+            .filter(|&(_, _, ms)| ms > 4.0 && ms > 0.4 * gpu.ms)
+            .map(|(place, layer, ms)| Cause {
                 code: "gpu-layer",
                 severity,
                 message: format!(
@@ -412,7 +420,7 @@ impl Recording {
                     Ms(gpu.ms)
                 ),
                 remedy: gpu_remedy(&layer.kind),
-                layer: Some(layer.id),
+                layer: Some(place),
             })
             .collect()
     }
@@ -436,11 +444,11 @@ fn is_wms(url: &str) -> bool {
 
 impl Gpu {
     /// The time of a layer's parts (ms); None for a layer without a part of its own (a raster, drawn in the ground's)
-    fn of_layer(&self, id: u32) -> Option<f64> {
+    fn of_layer(&self, place: usize) -> Option<f64> {
         let own: Vec<f64> = self
             .parts
             .iter()
-            .filter(|p| p.layer == Some(id))
+            .filter(|p| p.layer == Some(place))
             .map(|p| p.ms)
             .collect();
 
@@ -648,7 +656,7 @@ fn host_causes(host: &MapReportHost) -> Vec<Cause> {
 }
 
 /// Too many 3D Tiles drawn at once, or a raster waiting on its server
-fn tiles_cause(layer: &RecordedLayer) -> Option<Cause> {
+fn tiles_cause(place: usize, layer: &RecordedLayer) -> Option<Cause> {
     if let Some(drawn) = layer.tiles_drawn.filter(|&drawn| drawn > MANY_TILES) {
         return Some(Cause {
             code: "many-tiles",
@@ -656,7 +664,7 @@ fn tiles_cause(layer: &RecordedLayer) -> Option<Cause> {
             message: format!("the 3D Tiles layer {} draws {drawn} tiles at once", layer.id),
             remedy: "the dataset lacks coarse levels of detail (tiles merged as they get far): build it with them; \
                      else raise its maxScreenSpaceError",
-            layer: Some(layer.id),
+            layer: Some(place),
         });
     }
 
@@ -667,7 +675,7 @@ fn tiles_cause(layer: &RecordedLayer) -> Option<Cause> {
         severity: Severity::Low,
         message: format!("the raster layer {} waits on {waiting} tiles from its server", layer.id),
         remedy: "a faster server, or fewer raster layers loaded at once",
-        layer: Some(layer.id),
+        layer: Some(place),
     })
 }
 
