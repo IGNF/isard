@@ -51,7 +51,6 @@ fn last_unit(node: &Node) -> Option<f64> {
 /// unit of z
 #[must_use]
 pub fn read(wkt: &str) -> FileCrs {
-    let text = wkt.as_bytes();
     let root = wkt::parse(wkt);
     let section = |keywords: &[&str]| root.as_ref().and_then(|root| root.find(keywords));
     let projected = section(&["PROJCS", "PROJCRS"]);
@@ -61,10 +60,7 @@ pub fn read(wkt: &str) -> FileCrs {
     let code = projected
         .or(geographic)
         .and_then(Node::epsg_code)
-        .or_else(|| {
-            (find(text, b"lambert-93", (0, true)).is_some() || find(text, b"lambert 93", (0, true)).is_some())
-                .then_some(2154)
-        })
+        .or_else(|| names_lambert_93(wkt).then_some(2154))
         .or_else(|| match crate::proj4::parse(wkt) {
             // A proj4 definition (a Potree's): the code of the built-in CRS it is, or the one `+init=epsg:N` names
             Ok(crs) => crs.built_in_code(),
@@ -399,11 +395,17 @@ mod tests {
         let placed = |ellipsoid: &str| read_prj(&geographic(ellipsoid)).crs.is_some();
 
         assert!(placed("6378137,298.257222101"));
+        assert!(placed("6378137,298.257"));
         assert!(!placed("6378388,297"));
     }
 
     #[test]
     fn lambert_93_by_its_names() {
+        // As ESRI and the IGN name it, its code not given: its base CRS's code is not taken either
+        let esri = r#"PROJCS["RGF93_Lambert_93",GEOGCS["RGF93",AUTHORITY["EPSG","4171"]],UNIT["metre",1]]"#;
+
+        assert_eq!(read(esri).code, Some(2154));
+
         for name in ["RGF93_Lambert_93", "RGF93 / Lambert-93", "Lambert93", "LAMBERT 93"] {
             assert!(names_lambert_93(name), "{name}");
         }

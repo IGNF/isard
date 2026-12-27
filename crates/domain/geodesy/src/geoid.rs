@@ -8,7 +8,7 @@
 //! (`build.rs`): a grid is added or replaced there and in its file, no code. `data/geoid/*.bin`: nodes of PROJ's `fr_ign_*.tif` grids (converted by IGN, Licence Ouverte), every few ones, in
 //! centimetres, northern row first, each as its difference from the plane of its west, north and north-west neighbours
 //! (from its west one on the first row, its north one in the first column), zigzagged in 7-bit groups (LEB128): small
-//! numbers on a smooth surface, most of them a byte, 11 KB gzipped for all (25 KB as `i16` heights). Made by
+//! numbers on a smooth surface, most of them a byte, 13 KB gzipped for all. Made by
 //! `scripts/dev/geoid.ts`, decoded at the first call. Bilinear interpolation of them stays within 0.33 m of the full
 //! grid for RAF20 (every fourth node), within 0.1 m elsewhere.
 
@@ -293,38 +293,69 @@ pub fn height(lon: f64, lat: f64) -> f64 {
         return 0.0;
     }
 
-    let grids = &*GRIDS;
-    let below = around(&grids.around, lon, lat);
+    let near_islands = GRIDS.islands_regions.iter().any(|region| region.contains(lon, lat));
+    let islands: &[Grid] = if near_islands { &GRIDS.islands } else { &[] };
 
-    if !grids.islands_regions.iter().any(|region| region.contains(lon, lat)) {
-        return below;
-    }
-
-    grids.islands.iter().fold(below, |below, island| {
-        let inside = island.bounds.inside(lon, lat);
-
-        if inside <= 0.0 {
-            return below;
-        }
-
-        below + (island.value(lon, lat) - below) * smoothstep(inside / ISLAND_EDGE)
-    })
+    height_among(islands.iter(), lon, lat)
 }
 
-/// Whether the geoid height can be other than 0 over a box of longitudes and latitudes (degrees): a grid in reach
-#[must_use]
-pub fn reaches(west: f64, south: f64, east: f64, north: f64) -> bool {
-    let bounds = Bounds {
-        west,
-        east,
-        south,
-        north,
-    };
+/// The geoid over a box of longitudes and latitudes (degrees), its islands' grids chosen once: for many places close to
+/// one another (a relief tile's pixels)
+pub struct GeoidOver {
+    islands: Vec<&'static Grid>,
+}
 
-    GRIDS
-        .around
-        .iter()
-        .any(|grid| grid.bounds.apart(&bounds) < MARGIN + FADE)
+impl GeoidOver {
+    /// None when every height is 0 there: no grid in reach
+    #[must_use]
+    pub fn new(west: f64, south: f64, east: f64, north: f64) -> Option<Self> {
+        let bounds = Bounds {
+            west,
+            east,
+            south,
+            north,
+        };
+        let grids = &*GRIDS;
+        let reached = grids
+            .around
+            .iter()
+            .any(|grid| grid.bounds.apart(&bounds) < MARGIN + FADE);
+
+        reached.then(|| Self {
+            islands: grids
+                .islands
+                .iter()
+                .filter(|island| island.bounds.apart(&bounds) <= 0.0)
+                .collect(),
+        })
+    }
+
+    /// The geoid height (m) at a place of the box (degrees, finite), as `height` gives it
+    #[must_use]
+    pub fn height(&self, lon: f64, lat: f64) -> f64 {
+        height_among(self.islands.iter().copied(), lon, lat)
+    }
+}
+
+/// The height at a place, the islands' grids laid over the territories'. From the last laid to the first, each hides
+/// what is below it by its weight: where it hides all, nothing below is read
+#[inline]
+fn height_among(islands: impl DoubleEndedIterator<Item = &'static Grid>, lon: f64, lat: f64) -> f64 {
+    let (mut height, mut seen) = (0.0, 1.0);
+
+    for island in islands.rev() {
+        let weight = smoothstep(island.bounds.inside(lon, lat) / ISLAND_EDGE);
+
+        if weight > 0.0 {
+            height += seen * weight * island.value(lon, lat);
+            seen *= 1.0 - weight;
+        }
+        if seen <= 0.0 {
+            return height;
+        }
+    }
+
+    height + seen * around(&GRIDS.around, lon, lat)
 }
 
 /// The height of grids at a place: the grid it is in, else those in reach blended
@@ -390,6 +421,8 @@ mod tests {
         }
 
         // A box reached where a grid is in reach of it, and only there
+        let reaches = |west, south, east, north| GeoidOver::new(west, south, east, north).is_some();
+
         assert!(
             reaches(9.0, 41.0, 12.4, 45.0) && reaches(-58.0, 10.0, -57.0, 20.0) && reaches(58.0, -25.0, 59.0, -15.0)
         );
@@ -399,6 +432,22 @@ mod tests {
         // Nothing far from France, nor for non-finite input
         assert!(height(-40.0, 0.0).abs() < f64::EPSILON && height(100.0, 30.0).abs() < f64::EPSILON);
         assert!(height(f64::NAN, 45.0).abs() < f64::EPSILON && height(2.0, f64::INFINITY).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn a_box_gives_the_heights_of_its_places() {
+        // Across Corsica's edges, over the Antilles' islands, in the Alps
+        for (west, south) in [(8.3, 41.1), (9.3, 42.9), (-61.4, 15.7), (6.8, 45.8)] {
+            let over = GeoidOver::new(west, south, west + 0.6, south + 0.6).unwrap();
+
+            for i in 0..=30 {
+                for j in 0..=30 {
+                    let (lon, lat) = (west + 0.02 * f64::from(i), south + 0.02 * f64::from(j));
+
+                    assert!((over.height(lon, lat) - height(lon, lat)).abs() < 1e-12, "{lon} {lat}");
+                }
+            }
+        }
     }
 
     /// No jump between two places `step` apart larger than `most` along a line from `from`, `steps` times

@@ -5,7 +5,7 @@
 use glam::DVec2;
 use isard_geodesy::body::Body;
 use isard_geodesy::crs::lon_lat;
-use isard_geodesy::geoid;
+use isard_geodesy::geoid::GeoidOver;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::kept::SIDE;
 use isard_map::ground::kept::bilinear;
@@ -144,9 +144,9 @@ pub fn to_ellipsoid(tile: TileId, heights: &mut [f32]) {
     // Mercator's y grows southward: `min` is the north-west corner
     let (north_west, south_east) = (lon_lat(min), lon_lat(max));
 
-    if !geoid::reaches(north_west.x, south_east.y, south_east.x, north_west.y) {
+    let Some(geoid) = GeoidOver::new(north_west.x, south_east.y, south_east.x, north_west.y) else {
         return;
-    }
+    };
 
     let size = SIDE;
     let at = |k: usize, lo: f64, hi: f64| lo + (hi - lo) * (k as f64 + 0.5) / size as f64;
@@ -158,7 +158,7 @@ pub fn to_ellipsoid(tile: TileId, heights: &mut [f32]) {
         let lat = lon_lat(glam::DVec2::new(0.5, at(row, min.y, max.y))).y;
 
         for (h, &lon) in line.iter_mut().zip(&lons) {
-            *h += geoid::height(lon, lat) as f32;
+            *h += geoid.height(lon, lat) as f32;
         }
     }
 }

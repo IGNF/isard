@@ -5,7 +5,7 @@
  * them), in centimetres, northern row first, into `crates/domain/geodesy/data/geoid/<name>.bin`: each node as its difference from
  * the plane of its west, north and north-west neighbours (from its west one on the first row, its north one in the
  * first column), zigzagged and written in 7-bit groups (LEB128): a smooth surface's differences are small, most of
- * them a byte, and compress well (the 40 KB of the heights as `i16` are 25 KB gzipped, their differences 11 KB).
+ * them a byte, and compress well (the 40 KB of the heights as `i16` are 25 KB gzipped, their differences 13 KB).
  *
  * The grids are those of the manifest, `crates/domain/geodesy/data/geoid/grids.json`: each its `name`, `territory`, `proj`
  * grid, `datum`, `every` (one node in so many kept) and `layer` (base or island) written by hand; this script writes

@@ -5,7 +5,7 @@
 //! grid is planned into the map's Web Mercator tiles is the reprojection's (`super::reprojection`, a matrix made of a
 //! `TileMatrix` by `Matrix::from`).
 
-use isard_geodesy::crs::{WEB_MERCATOR_WORLD, epsg_code, is_geographic_epsg};
+use isard_geodesy::crs::{WEB_MERCATOR_WORLD, epsg_code, is_geographic_epsg, is_north_first_epsg};
 use serde::{Deserialize, Serialize};
 
 /// The size of a pixel by which WMTS turns scale denominators into resolutions, metres (OGC 07-057r7, 6.1)
@@ -74,15 +74,20 @@ pub struct TileMatrixSet {
     pub name: Option<String>,
 }
 
+/// Whether a CRS's corners are written latitude or northing first: as EPSG orders its axes when named by its code there
+/// (`CRS:84` and the IGN's `IGNF:WGS84G`, the same CRS, are longitude first)
+fn north_first(crs: &str) -> bool {
+    crs.to_ascii_uppercase().contains("EPSG") && epsg_code(crs).is_some_and(is_north_first_epsg)
+}
+
 impl TileMatrix {
     /// A matrix of a WMTS in `crs`, its tiles 256 pixels and unbounded until set: its resolution from its scale
     /// denominator (in degrees for a geographic CRS), its origin from its top-left corner as the capabilities write it,
-    /// latitude first in EPSG's geographic CRSs (`CRS:84` and the IGN's `IGNF:WGS84G` longitude first)
+    /// latitude first in EPSG's geographic CRSs, northing first in its UPS zones (`CRS:84` and the IGN's `IGNF:WGS84G` longitude first)
     #[must_use]
     pub fn from_wmts(id: &str, crs: &str, scale_denominator: f64, top_left: [f64; 2]) -> Self {
         let code = epsg_code(crs);
         let geographic = code.is_some_and(is_geographic_epsg);
-        let latitude_first = geographic && crs.to_ascii_uppercase().contains("EPSG");
         let unit = if geographic { METRES_PER_DEGREE } else { 1.0 };
         let [a, b] = top_left;
 
@@ -90,7 +95,7 @@ impl TileMatrix {
             id: id.to_owned(),
             resolution: scale_denominator * WMTS_PIXEL / unit,
             resolution_y: None,
-            origin: if latitude_first { [b, a] } else { [a, b] },
+            origin: if north_first(crs) { [b, a] } else { [a, b] },
             tile_width: TILE_SIZE,
             tile_height: TILE_SIZE,
             matrix_width: None,
@@ -116,9 +121,7 @@ impl TileMatrixSet {
         };
         let latitude_first = match set.ordered_axes.first() {
             Some(axis) => ["lat", "latitude", "n", "north", "northing"].contains(&axis.to_ascii_lowercase().as_str()),
-            None => ["4326", "4258", "4171"]
-                .iter()
-                .any(|code| crs.ends_with(&format!("EPSG/0/{code}"))),
+            None => north_first(&crs),
         };
         let mut matrices = Vec::with_capacity(set.tile_matrices.len());
 
@@ -244,6 +247,25 @@ mod tests {
             );
         }
         assert!((TileMatrix::from_wmts("6", "EPSG:2154", 1.0e7, [0.0, 1.0]).resolution - 2800.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_corner_northing_first_in_the_ups_zones_and_in_a_set_naming_its_crs_by_urn() {
+        assert_eq!(
+            TileMatrix::from_wmts("0", "EPSG:32661", 1.0e8, [7.0, -3.0]).origin,
+            [-3.0, 7.0]
+        );
+        assert_eq!(
+            TileMatrix::from_wmts("0", "EPSG:3413", 1.0e8, [-3.0, 7.0]).origin,
+            [-3.0, 7.0]
+        );
+
+        let set = TileMatrixSet::from_ogc_json(
+            br#"{"crs":"urn:ogc:def:crs:EPSG::4326","tileMatrices":[{"id":"0","cellSize":1,"pointOfOrigin":[90,-180]}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(set.matrices[0].origin, [-180.0, 90.0]);
     }
 
     #[test]
