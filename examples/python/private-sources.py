@@ -24,7 +24,15 @@ STYLE = {
             "source-layer": LAYER,
             "paint": {
                 # Hectares of forest in a commune, its least and its most
-                "fill-color": ["interpolate", ["linear"], ["coalesce", ["get", "total_forest"], 0], 1700, "#c7e9c0", 21700, "#006d2c"],
+                "fill-color": [
+                    "interpolate",
+                    ["linear"],
+                    ["coalesce", ["get", "total_forest"], 0],
+                    1700,
+                    "#c7e9c0",
+                    21700,
+                    "#006d2c",
+                ],
                 "fill-opacity": 0.75,
             },
         },
