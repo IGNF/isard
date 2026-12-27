@@ -91,18 +91,21 @@ fn twice_area(ring: &[[i32; 2]]) -> f64 {
         .sum()
 }
 
-/// A feature's polygons: each an outline and the holes after it
+/// A feature's polygons: each an outline, turning as the feature's first ring does (clockwise on screen, or the other way
+/// in a version 1 tile), and the holes after it
 fn polygons_of(feature: TileFeature<'_>) -> Vec<Vec<&[[i32; 2]]>> {
     let mut polygons: Vec<Vec<&[[i32; 2]]>> = Vec::new();
+    let mut reversed = None;
 
     for ring in feature.geometry() {
         let area = twice_area(ring);
 
-        if area > 0.0 {
+        if area == 0.0 {
+            continue;
+        }
+        if *reversed.get_or_insert(area < 0.0) == (area < 0.0) {
             polygons.push(vec![ring]);
-        } else if area < 0.0
-            && let Some(last) = polygons.last_mut()
-        {
+        } else if let Some(last) = polygons.last_mut() {
             last.push(ring);
         }
     }

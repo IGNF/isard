@@ -335,21 +335,37 @@ impl Sink {
         self.run = run;
     }
 
-    /// A feature's polygons cut to the tile, each ring an outline when it turns clockwise on screen (a hole otherwise,
-    /// dropped with an outline cut away), with their roof; a building with a sloped roof the tile cuts keeps its whole
+    /// A feature's polygons cut to the tile, each ring an outline when it turns as the feature's first (a hole otherwise,
+    /// dropped with an outline cut away), clockwise on screen from here, with their roof; a building with a sloped roof the tile cuts keeps its whole
     /// outline
     fn polygons(&mut self, rings: &Parts, f: u32, roof: (u8, f32), extent: f64) {
         let mut outline = false;
+        // The specification's outlines turn clockwise on screen; a version 1 tile's may turn the other way, all of them
+        let mut reversed = None;
 
         for ring in rings.iter() {
-            // Twice the signed area: positive for a ring turning clockwise on screen, an outline
+            // Twice the signed area: positive for a ring turning clockwise on screen
             let area = shapes::area(ring);
 
-            if area == 0.0 || (area < 0.0 && !outline) {
+            if area == 0.0 {
                 continue;
             }
 
-            let clipped = clip_ring(ring.to_vec(), DVec2::ZERO, DVec2::splat(extent));
+            let reversed = *reversed.get_or_insert(area < 0.0);
+            let area = if reversed { -area } else { area };
+
+            if area < 0.0 && !outline {
+                continue;
+            }
+
+            let mut ring = ring.to_vec();
+
+            if reversed {
+                ring.reverse();
+            }
+
+            let whole = (area > 0.0 && roof.0 > 1).then(|| ring.clone());
+            let clipped = clip_ring(ring, DVec2::ZERO, DVec2::splat(extent));
 
             if area > 0.0 {
                 outline = clipped.len() >= 3;
@@ -360,8 +376,8 @@ impl Sink {
             if area > 0.0 {
                 self.polygon(f, roof);
                 // A sloped roof (or one to generate) over a building the tile cuts: its whole outline
-                if roof.0 > 1
-                    && ring
+                if let Some(whole) = whole
+                    && whole
                         .iter()
                         .any(|p| p.x < 0.0 || p.y < 0.0 || p.x > extent || p.y > extent)
                 {
@@ -370,7 +386,7 @@ impl Sink {
                     self.out
                         .fills
                         .roof_outlines
-                        .extend(ring.iter().flat_map(|&p| frame.mercator(p, extent)));
+                        .extend(whole.iter().flat_map(|&p| frame.mercator(p, extent)));
                 }
             }
 
@@ -470,6 +486,26 @@ mod tests {
         assert_eq!(out.fills.feature, [7]);
         assert_eq!(out.fills.ring_start, [0, 4]);
         assert!(out.fills.points.iter().all(|&v| (0.0..=0.1).contains(&v)));
+    }
+
+    #[test]
+    fn a_polygon_whose_rings_turn_the_other_way_is_the_same_polygon() {
+        // An outline and its hole, then the same turning the other way (a version 1 tile's may)
+        let outline = ring(&[[10.0, 10.0], [90.0, 10.0], [90.0, 90.0], [10.0, 90.0], [10.0, 10.0]]);
+        let hole = ring(&[[20.0, 20.0], [20.0, 30.0], [30.0, 30.0], [30.0, 20.0], [20.0, 20.0]]);
+        let reversed = [&outline, &hole].map(|ring| ring.iter().rev().copied().collect::<Vec<_>>());
+        let cut = |rings: &[Vec<DVec2>]| {
+            let mut s = sink();
+
+            s.polygons(&parts(rings), 7, (0, f32::NAN), 100.0);
+
+            s.done().fills
+        };
+        let (expected, fills) = (cut(&[outline, hole]), cut(&reversed));
+
+        assert_eq!(expected.polygon_start, [0, 2]);
+        assert_eq!(fills.polygon_start, expected.polygon_start);
+        assert_eq!(fills.ring_start, expected.ring_start);
     }
 
     #[test]

@@ -1100,7 +1100,7 @@ impl Node {
                 let needle = needle.evaluate(ctx, bound)?;
 
                 Value::Bool(match haystack.evaluate(ctx, bound)? {
-                    Value::String(s) => s.contains(needle.text().as_ref()),
+                    Value::String(s) => s.contains(sought(&needle).as_ref()),
                     Value::Array(a) => a.iter().any(|v| same(v, &needle)),
                     _ => false,
                 })
@@ -1240,7 +1240,7 @@ impl Node {
 
                 match haystack {
                     Value::String(s) => {
-                        let text = needle.text();
+                        let text = sought(&needle);
                         let start = s.char_indices().nth(from).map_or(s.len(), |(i, _)| i);
 
                         Value::Number(
@@ -1362,6 +1362,16 @@ impl Node {
             E::Slice(a, b, c) | E::IndexOf(a, b, c) => [&**a, &**b].into_iter().chain(c.as_deref()).collect(),
             E::Let(values, body) => values.iter().chain([&**body]).collect(),
         }
+    }
+}
+
+/// What `in` and `index-of` seek in a text: a missing value as "null", as JavaScript's `indexOf` reads it (its text
+/// elsewhere, an empty one, is in every text)
+fn sought<'a>(needle: &Value<'a>) -> Cow<'a, str> {
+    if needle.is_null() {
+        Cow::Borrowed("null")
+    } else {
+        needle.text()
     }
 }
 
@@ -1507,5 +1517,23 @@ mod tests {
 
         assert_eq!(outcome_of(lanes), "Some(Null)");
         assert_eq!(outcome_of(&format!(r#"["*", {lanes}, 2]"#)), "None");
+    }
+
+    #[test]
+    fn a_missing_needle_is_sought_as_null_in_a_text() {
+        // JavaScript's `indexOf(null)` seeks "null" in a text; in a list, null itself
+        assert_eq!(
+            outcome_of(r#"["in", ["get", "nope"], "motorway trunk"]"#),
+            "Some(Bool(false))"
+        );
+        assert_eq!(
+            outcome_of(r#"["index-of", ["get", "nope"], "motorway"]"#),
+            "Some(Number(-1.0))"
+        );
+        assert_eq!(
+            outcome_of(r#"["in", ["get", "nope"], "null and void"]"#),
+            "Some(Bool(true))"
+        );
+        assert_eq!(outcome_of(r#"["in", "", "motorway"]"#), "Some(Bool(true))");
     }
 }
