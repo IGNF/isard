@@ -28,6 +28,7 @@ mod layer;
 mod lidar;
 mod networks;
 mod relief;
+mod report;
 mod settings;
 mod weather;
 #[cfg(target_arch = "wasm32")]

@@ -22,8 +22,6 @@ isard-map = { path = "../../crates/domain/map" }
 # The widgets' logic (`scale`), the SDK's controls drawing it
 isard-widgets = { path = "../../crates/domain/widgets" }
 js-sys.workspace = true
-# The report of a map, answered as JSON
-serde_json.workspace = true
 wasm-bindgen.workspace = true
 
 [lints]

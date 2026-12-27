@@ -1,7 +1,7 @@
 /**
  * The performance report of a map (`GeoMap.report`): what it records for a few seconds (its frames, their GPU time by
  * part, the main thread's long tasks, the requests of the page and its workers) and its layers as they are at the end.
- * The map module reads the recording (`isard_map::report`: the causes of slowness, each with what to do about it), the
+ * The engine reads the recording (`isard_map::report`: the causes of slowness, each with what to do about it), the
  * layers named by their ids; here they get their handles back.
  */
 
@@ -21,7 +21,6 @@ import type { MapGpuTimings, MapMemory, MapReport, MapReportCause, MapReportLaye
 import { recordRequests } from '../util/request-timing.ts';
 import type { RasterLayerStats } from '../wasm/isard_webgpu.js';
 import type { DrawnFrame } from './frame-loop.ts';
-import { analyseRecording } from './module.api.ts';
 
 /** What the report needs of its map */
 export interface ReportHost {
@@ -34,12 +33,14 @@ export interface ReportHost {
   gpuTimings(): MapGpuTimings | undefined;
   rasterStats(): RasterLayerStats[];
   memory(): MapMemory;
+  /** The engine's reading of a recording, JSON in and out (`isard_map::report`) */
+  analyse(recording: string): string;
 }
 
 /** Seconds recorded by default */
 const SECONDS = 5;
 
-/** What the map module reads in a recording (`isard_map::report::Analysis`): the report's numbers, a layer named by its
+/** What the engine reads in a recording (`isard_map::report::Analysis`): the report's numbers, a layer named by its
  * id */
 interface Analysis extends Pick<MapReport, 'frames' | 'longTasks' | 'requests' | 'limit'> {
   gpu?: { frames: number; ms: number; parts: ById<MapGpuTimings['parts'][number]>[] };
@@ -119,7 +120,7 @@ export const record = async (host: ReportHost, seconds = SECONDS): Promise<MapRe
       return { layer, kind: kindOf(layer), ...(bytes !== undefined && { bytes }), ...(stats && { stats }) };
     });
   const { gpu, causes, ...analysis }: Analysis = JSON.parse(
-    analyseRecording(
+    host.analyse(
       JSON.stringify({
         frames,
         gpu: [...timed.values()].map(({ parts }) => ({

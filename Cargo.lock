@@ -1001,7 +1001,6 @@ dependencies = [
  "isard-map",
  "isard-widgets",
  "js-sys",
- "serde_json",
  "wasm-bindgen",
 ]
 

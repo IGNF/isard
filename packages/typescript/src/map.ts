@@ -918,6 +918,7 @@ export class GeoMap extends GeoMapApi {
         gpuTimings: () => this.gpuTimings(),
         rasterStats: () => this.stats(),
         memory: () => this.memory(),
+        analyse: (recording) => this.engine.analyseRecording(recording),
       },
       options.seconds,
     );

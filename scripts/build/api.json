@@ -13409,26 +13409,6 @@
       "api": {
         "function": true,
         "internal": true,
-        "module": "map"
-      },
-      "async": false,
-      "doc": "A recording read, as JSON (`isard_map::report::Analysis`)\n\n# Errors\n\nWhen `recording` is not the JSON of a recording (`isard_map::report::Recording`)",
-      "export": "analyseRecording",
-      "flags": [],
-      "kind": "function",
-      "name": "analyse_recording",
-      "params": [
-        {
-          "name": "recording",
-          "type": "&str"
-        }
-      ],
-      "returns": "Result<String, JsError>"
-    },
-    {
-      "api": {
-        "function": true,
-        "internal": true,
         "module": "geodesy"
       },
       "async": false,
