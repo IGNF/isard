@@ -101,3 +101,13 @@ fn bytes_that_are_not_a_whole_nitf_file_are_refused() {
     assert_eq!(image.block_pixels(cut, 5), None);
     assert_eq!(image.block_pixels(cut, 6), None);
 }
+
+#[test]
+fn a_compression_not_read_is_an_error_naming_it() {
+    let mut bytes = fixture("rgb.ntf");
+    // No comment, then no compression: JPEG 2000 in its place
+    let at = bytes.windows(3).position(|w| w == b"0NC").expect("the compression");
+
+    bytes[at + 1..at + 3].copy_from_slice(b"C8");
+    assert_eq!(File::parse(&bytes), Err(Error::Compression("C8".to_owned())));
+}
