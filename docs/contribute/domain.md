@@ -100,7 +100,8 @@ plumbing (`decoding/`: the tasks' protocol, the page's pool, the worker's runner
 belongs to no trade:
 `wasm/`, the bindings the build generates for every module. A file used by several trades goes to the base, or to
 `data/` when it is a format. In Rust, what every trade uses is mostly in crates of its own: the camera and the tiles in
-view (`crates/domain/map/src/camera/`), and in `crates/technique/graphic-engine/src/` the tiles' loading (`streaming`),
+view (`crates/domain/map/src/camera/`), the reading of what `GeoMap.report` recorded
+(`crates/domain/map/src/report.rs`), and in `crates/technique/graphic-engine/src/` the tiles' loading (`streaming`),
 the raster tiles' pool and its page tables (`renderer/pages`: the ground's imagery, the relief and the draped layers
 share it), the draw list (`renderer/frame`) and picking (`renderer/picking`). In `isard-layers`, the base is
 `backdrop` (the sky and the body), `custom` (an application's own layer) and `maplibre_style` (the style expressions).
@@ -284,9 +285,9 @@ terrain in tiles are in `isard-layers::xyz` (**Decided**, [the target architectu
 
 |              | Files                                                                                                                                                                                                                                                                                      |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Computation  | `crates/domain/analysis/src/visibility/viewshed.rs` (the observers, their views), `crates/domain/analysis/src/visibility/sight.rs` (lines of sight: the page's objects read, the narrow view, a line's result and the relief's profile under it), `crates/domain/analysis/src/visibility/clip.rs` (the page's clipping volume read and placed, then in a view's frame, every backend's) |
+| Computation  | `crates/domain/analysis/src/visibility/viewshed.rs` (the observers, their views), `crates/domain/analysis/src/visibility/sight.rs` (lines of sight: the page's objects read, the narrow view, a line's result and the relief's profile under it), `crates/domain/analysis/src/visibility/clip.rs` (the page's clipping volume read and placed, then in a view's frame, every backend's), `crates/domain/analysis/src/visibility/clip/handles.rs` (its edges and handles on the screen, what dragging one changes) |
 | Drawing      | `crates/technique/graphic-engine/src/renderer/viewshed.rs` and `crates/technique/graphic-engine/src/shaders/analysis/viewshed/*.wgsl` (the passes the analysis declares, run on wgpu and Metal: a depth cube per observer, its faces drawn by the frame's walk, its comparison, the tint a fill of the hook `filter_color`), `crates/domain/analysis/src/visibility/viewshed/drawn.rs` (the state every backend shares); the lines of sight kept by the engine (`crates/domain/analysis/src/visibility/sight/drawn.rs`) and drawn as outlines (`crates/technique/graphic-engine/src/renderer/outlines.rs`) for wgpu and Metal alike; the clipping volume kept beside the map (`crates/domain/layers/src/layered_map.rs`) for wgpu and Metal alike |
-| API and data | `crates/domain/analysis/src/visibility/api.rs` (declared, generated into `map.api.ts`), `analysis/sight.ts` (the wait for a line's measure, the lines drawn), `analysis/clip-volume.ts` (the volume's handles) |
+| API and data | `crates/domain/analysis/src/visibility/api.rs` (declared, generated into `map.api.ts`), `analysis/sight.ts` (the wait for a line's measure, the lines drawn), `analysis/clip-volume.ts` (the volume's handles drawn and dragged) |
 
 ### Panoramas
 
