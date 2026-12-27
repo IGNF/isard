@@ -37,10 +37,14 @@ const HAND_WRITTEN: Record<string, readonly string[]> = {
     'emit',
     'track',
     'whenIdle',
+    'attributions',
+    'onAttributionChange',
+    'hover',
   ],
   // The layers' order and the page's objects the map holds (images, glyphs, icons, vector tiles' workers)
   layers: [
     'reorderLayers',
+    'rebuildLayer',
     'detach',
     'hasLayer',
     'keepOnTop',
@@ -65,8 +69,6 @@ const HAND_WRITTEN: Record<string, readonly string[]> = {
     'geoidHeight',
     'lineOfSight',
     'addLineOfSight',
-    'attributions',
-    'onAttributionChange',
     'memory',
     'report',
     'stats',
@@ -77,6 +79,8 @@ const HAND_WRITTEN: Record<string, readonly string[]> = {
     'projected',
     'metersPerPixel',
     'setBasemap',
+    'add',
+    'addTrees',
     'load',
     'toSpec',
     'setSpec',
@@ -86,13 +90,12 @@ const HAND_WRITTEN: Record<string, readonly string[]> = {
     'addMgrsGrid',
     'gridNorth',
     'addCustomLayer',
-    'hover',
   ],
 };
 
 /** A member of the class at its indentation: its modifiers and its name, a method or an accessor */
 const MEMBER =
-  /^ {2}((?:(?:static|async|get|set|private|protected|public|override)\s+)*)(#?[A-Za-z_]\w*)\s*(?:<[^>]*>)?\(/;
+  /^ {2}((?:(?:static|async|get|set|private|protected|public|override)\s+)*)(#?[A-Za-z_]\w*)\s*(?:<.*?>)?\(/;
 
 const publicMethods = (source: string): string[] => {
   const start = source.indexOf('export class GeoMap ');

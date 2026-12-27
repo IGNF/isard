@@ -94,8 +94,8 @@ pub const MAX_SELECTED: usize = 400;
 /// still view, a node is asked for at once
 pub const REQUEST_AFTER_MS: f64 = 200.0;
 /// A request no longer wanted is cancelled once it has stayed unwanted this long (ms): a node at the edge of the view,
-/// wanted and unwanted from frame to frame, keeps its download. The pace of the former updates of the vector tiles
-/// (`VECTOR_MOVE_REFRESH_MS`), which dropped the requests out of view at each one
+/// wanted and unwanted from frame to frame, keeps its download. The pace of the former updates of the vector tiles,
+/// which dropped the requests out of view at each one
 pub const CANCEL_AFTER_MS: f64 = 250.0;
 /// Requests in flight at most: the others wait for a turn, in the order of the view's wants. Cesium's
 /// `RequestScheduler.maximumRequests` (50); 64 keeps a tilted city view's first tiles all asked at once

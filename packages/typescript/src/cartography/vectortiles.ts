@@ -33,12 +33,8 @@ import {
   type TreesOptions,
   trees,
 } from './vectortiles/models.ts';
-import type { TileRequests } from './vectortiles/requests.ts';
 import { keptLayers, type LoadedStyle, loadVectorStyle } from './vectortiles/style.ts';
 import { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS } from './vectortiles/styles.api.ts';
-
-/** Milliseconds between two updates of the tiles of a layer while the camera moves */
-const VECTOR_MOVE_REFRESH_MS = 250;
 
 /** Which of the style's symbol layers `layers`, the application's function, keeps (`keptLayers`). Its failure is
  * reported here */
@@ -151,9 +147,6 @@ export class VectorTiles {
       runTileTask: (asked, signal, affinity) => this.runTileTask(asked, signal, affinity),
       broadcastPlacementLayers: (select) => this.broadcastPlacementLayers(select),
       addSprites: () => this.addSprites(),
-      followView: (layer, update, requests, moving) => {
-        this.followView(layer, update, requests, moving);
-      },
       stopWith: (layer, stop) => {
         this.stopWith(layer, stop);
       },
@@ -376,41 +369,6 @@ export class VectorTiles {
     refresh();
 
     return symbols;
-  }
-
-  /**
-   * Makes a layer's tiles follow the view: `update` now and where the camera stops (`moveend`), `moving` every
-   * `VECTOR_MOVE_REFRESH_MS` while it moves, and again after a pause when tiles failed; the `requests` aborted when
-   * destroyed or the layer removed
-   */
-  private followView(
-    layer: Layer,
-    update: () => Promise<unknown>,
-    requests: TileRequests,
-    moving: () => unknown,
-  ): void {
-    const refresh = () => {
-      update().catch(() => undefined);
-    };
-    const pace = { timer: 0 };
-    const follow = () => {
-      if (pace.timer) return;
-      pace.timer = window.setTimeout(() => {
-        pace.timer = 0;
-        Promise.resolve(moving()).catch(() => undefined);
-      }, VECTOR_MOVE_REFRESH_MS);
-    };
-    const [offMove, offEnd] = [this.map.on('move', follow), this.map.on('moveend', refresh)];
-
-    requests.retryWith(refresh);
-
-    this.stopWith(layer, () => {
-      offMove();
-      offEnd();
-      clearTimeout(pace.timer);
-      requests.abortAll();
-    });
-    refresh();
   }
 
   /** Calls `stop` when destroyed or once `layer` is removed, whichever comes first */

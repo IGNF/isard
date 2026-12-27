@@ -119,17 +119,14 @@ const BODY_START: Camera = { center: [0, 0], zoom: 2, pitch: 0, bearing: 0 };
 /** The least GPU memory budget a lost device leaves the map (bytes, `lighten`) */
 const MIN_MEMORY = 64 * 2 ** 20;
 
-/** A network's defaults: the values past which it is unreached (half an hour of travel, in seconds), its halo's
- * opacity at the middle of a line (a glow, not a second line) */
-
 /** A layer whose picked features come back with their properties (lines, circles, fills, extrusions, 3D Tiles…) */
 const hasFeatures = (layer: Layer): layer is Layer & { featureAt(index: number, node?: number): Feature | undefined } =>
   'featureAt' in layer && typeof layer.featureAt === 'function';
 
-/** A map (see `GeoMap.create`); layers take it as their host */
 /** The parts of a frame by their code in the engine's GPU timings (`Engine.gpuTimings`) */
 const GPU_PARTS = ['backdrop', 'ground', 'layer', 'shadows', 'panorama', 'viewshed', 'projectors', 'effects'] as const;
 
+/** A map (see `GeoMap.create`); layers take it as their host */
 export class GeoMap extends GeoMapApi {
   readonly canvas: HTMLCanvasElement;
   #engine: Engine;
@@ -154,7 +151,6 @@ export class GeoMap extends GeoMapApi {
   #orderToSend = false;
   /** The basemap and the hillshade */
   private readonly basemaps: BasemapLayers;
-  /** The glyphs and icons of the symbol layers */
   /** The glyphs and icons of the symbol layers, made on first use */
   #glyphs: Glyphs | undefined;
   #icons: Icons | undefined;
@@ -188,7 +184,6 @@ export class GeoMap extends GeoMapApi {
   /** The picking for 'hoverfeature', its answer emitted on a later frame */
   private readonly hoverPick = new HoverPick(
     () => this.engine,
-    () => this.lost,
     (result) =>
       this.emit('hoverfeature', {
         point: [result.x, result.y],

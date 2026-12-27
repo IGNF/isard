@@ -56,5 +56,5 @@ First the verdict, in one sentence: the class is consistent, or not, and why. Th
 - A budget, a cache or a queue kept in the TS class while the native app (`apps/native`) needs it too (the upload
   queue under `UPLOAD_MS`, the parked tiles): it belongs to the engine, for both.
 - An `emit` ("each setter emits `change`") without a public `on` method or an events type in the signature.
-- An interface that cites a member its type does not declare ("`followView` comes from the source" without
-  `followView` in the source's type).
+- An interface that cites a member its type does not declare ("`stopWith` comes from the source" without
+  `stopWith` in the source's type).
