@@ -140,14 +140,23 @@ impl Cog {
         };
         let code = key(key::PROJECTED_CRS).or_else(|| key(key::GEOGRAPHIC_CRS));
         let (origin, resolution) = placement(full, key(key::RASTER_TYPE) == Some(2))?;
+        let decoding = full.decoding(tiff.little)?;
+        // In 32-bit floats, the pixels hold the float nearest the decimal text (`-9999.9`, `-3.40282347e+38`)
+        let as_stored = |value: f64| match (decoding.format, decoding.bits) {
+            (SampleFormat::Float, 32) => f64::from(value as f32),
+            _ => value,
+        };
 
         Ok(Self {
             levels,
-            decoding: full.decoding(tiff.little)?,
             epsg: code.filter(|&code| code != key::USER_DEFINED),
             origin,
             resolution,
-            no_data: full.text(tag::NO_DATA).and_then(|text| text.trim().parse().ok()),
+            no_data: full
+                .text(tag::NO_DATA)
+                .and_then(|text| text.trim().parse().ok())
+                .map(as_stored),
+            decoding,
         })
     }
 
@@ -208,13 +217,14 @@ impl Cog {
     }
 
     /// The pixels of a tile within the image as RGBA, `within.0` × `within.1`, from its `samples` (a tile of `tile`
-    /// pixels): RGB and its alpha, of 8 or 16 bits, or the first sample (grey and its alpha) colored by `colors`, else
-    /// grey. No data transparent
+    /// pixels): RGB, of 8 or 16 bits, or the first sample (grey) colored by `colors`, else grey, with the alpha the
+    /// file has. No data transparent
     #[must_use]
     pub fn rgba(&self, samples: &Samples, tile: (u32, u32), within: (u32, u32), colors: Option<&Colors>) -> Vec<u8> {
         let s = self.decoding.samples;
         let shift = if self.decoding.bits == 16 { 8 } else { 0 };
         let byte = |value: f64| (value as i64 >> shift).clamp(0, 255) as u8;
+        let alpha_of = |at: usize| self.decoding.alpha.map_or(255, |alpha| byte(samples.get(at + alpha)));
         let rgb = s >= 3 && self.decoding.photometric != 1;
         let scale = colors.map(|c| 255.0 / if c.max > c.min { c.max - c.min } else { 1.0 });
         let mut out = vec![0; within.0 as usize * within.1 as usize * 4];
@@ -233,7 +243,7 @@ impl Cog {
                         continue;
                     }
 
-                    let alpha = if s >= 4 { byte(samples.get(at + 3)) } else { 255 };
+                    let alpha = alpha_of(at);
 
                     pixel.copy_from_slice(&[byte(first), byte(green), byte(blue), alpha]);
                     continue;
@@ -242,7 +252,7 @@ impl Cog {
                     continue;
                 }
 
-                let alpha = if s == 2 { byte(samples.get(at + 1)) } else { 255 };
+                let alpha = alpha_of(at);
 
                 match (colors, scale) {
                     (Some(colors), Some(scale)) => {
