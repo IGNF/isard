@@ -251,7 +251,8 @@ reads the file itself). Its CRS comes from its GeoTIFF keys
 - Tiles compressed with Deflate, LZW, JPEG, WebP or not at all, their predictors (horizontal, floating point); bytes,
   integers of 16 or 32 bits and floats of 32 or 64 bits; TIFF and BigTIFF, either byte order. Not read, with an error
   saying so: 16-bit floats, 64-bit integers, separate planes, a rotation, striped images (not a COG), ZSTD and LERC.
-- RGB as it is, a fourth band its alpha only when the file says so (`ExtraSamples`: else a near infrared, not shown); its no-data value (GDAL's) transparent.
+- RGB as it is, a fourth band its alpha only when the file says so (`ExtraSamples`: else a near infrared, not shown);
+  its no-data value (GDAL's) transparent.
 - One sample (elevations, a simulation's values) colored by `ramp`, `[[value, color], …]` in its units; by default
   grey, from the least to the greatest value of its coarsest overview (bytes grey as they are).
 

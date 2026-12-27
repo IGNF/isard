@@ -127,7 +127,7 @@ describe('map.load', () => {
 
     setRequestHeaders('https://data.test/');
     setAllowedOrigins(['https://elsewhere.test'], { onRefused: () => undefined });
-    expect(map.load({ type: 'lines', data: url })).rejects.toThrow();
+    await expect(map.load({ type: 'lines', data: url })).rejects.toThrow('allowed origins');
     setAllowedOrigins();
   });
 

@@ -16,8 +16,8 @@ use wasm_bindgen::prelude::*;
 ///
 /// # Errors
 ///
-/// `isard: <url>: …`: the file could not be read, is not a NITF file, or no image, or one asked for, is of a compression
-/// isard reads
+/// `isard: <url>: …`: the file could not be read, is not a NITF file, or no image, or one asked for, is of a
+/// compression isard reads
 #[wasm_bindgen(js_name = nitfLayers)]
 pub async fn nitf_layers(url: String, images: Option<Vec<usize>>) -> Result<String, JsError> {
     let failed = |error: String| JsError::new(&format!("isard: {url}: {error}"));

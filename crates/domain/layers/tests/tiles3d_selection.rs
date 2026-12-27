@@ -367,8 +367,8 @@ fn a_coarser_error_draws_what_it_draws_from_the_start() {
     }
 }
 
-/// A tile with a `viewerRequestVolume` (the rooms of a building): neither asked nor drawn while the viewer is out of it,
-/// though in view and coarse for it
+/// A tile with a `viewerRequestVolume` (the rooms of a building): neither asked nor drawn while the viewer is out of
+/// it, though in view and coarse for it
 #[test]
 fn a_tile_is_asked_once_the_viewer_stands_in_its_request_volume() {
     let url = "https://s/tileset.json";

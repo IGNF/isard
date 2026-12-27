@@ -1493,7 +1493,8 @@ mod tests {
             "nodes": [{"mesh": 0}]
         });
 
-        // The factor is linear (glTF 2.0, 3.9.2), its alpha a coverage: linear 0.8, 0.1 and 0.2 are sRGB 231, 89 and 124
+        // The factor is linear (glTF 2.0, 3.9.2), its alpha a coverage: linear 0.8, 0.1 and 0.2 are sRGB 231, 89 and
+        // 124
         let bytes = |json: &Value| {
             triangle(json, &bin).unwrap().primitives[0]
                 .color

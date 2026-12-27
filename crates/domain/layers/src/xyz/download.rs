@@ -48,7 +48,8 @@ pub async fn download_or_read<F: Fetch<Body: IntoBytes + for<'a> From<&'a [u8]>>
 
 /// The bytes of the tile at `url`, `priority` its place among the page's requests; None when there is no tile there
 /// (204, 404, 410), or the page's rules refuse the URL (`setAllowedOrigins`: reported by them, never asked again). An
-/// error status that may pass (`may_pass`) is asked again after `RETRY_PAUSE`, then twice as long, `ATTEMPTS` requests in all
+/// error status that may pass (`may_pass`) is asked again after `RETRY_PAUSE`, then twice as long, `ATTEMPTS` requests
+/// in all
 ///
 /// # Errors
 ///

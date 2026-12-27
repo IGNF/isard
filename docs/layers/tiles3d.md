@@ -21,17 +21,19 @@ mesh.stats(then=print)  # { drawn, loaded, inFlight, prefetching, gpuMb, tiles, 
 3D Tiles 1.0 (b3dm; i3dm, a model repeated at its instances, east-north-up or by their normals, scaled, each picked
 as its feature; cmpt, its tiles drawn together; and pnts point clouds: positions plain or quantized, RGB, RGBA, RGB565
 or one color, normals plain or oct-encoded, Draco-compressed with `3DTILES_draco_point_compression`, drawn in their
-colors, lit by their normals, `pointSize` wide) and 1.1 (glb, triangles, points and [Gaussian splats](#gaussian-splats)), external tilesets, tiles drawn only from inside their `viewerRequestVolume`, implicit tiling (quadtree and octree, binary or JSON subtrees,
-box or region volumes), of several contents in a tile the first one isard reads, compressed or not: meshopt and mesh quantization decoded in Rust,
-Draco geometry and KTX2 (Basis Universal) textures decoded in workers by isard's own modules (the same Rust decoders
-natively: `draco-core`, `basisu`), loaded on first use;
-KTX2 textures stay compressed on the GPU (ASTC, BC7, ETC2 or S3TC). An opaque JPEG or PNG texture (a photomesh's)
-whose sides are multiples of 4 is compressed in the workers too, with its mipmaps, in BC1 or else ETC1 (as ETC2 RGB),
-where the GPU has one of them: an eighth of its memory in RGBA8 (Strasbourg's photomesh in 151 MB of GPU memory in
-place of 713), a slight loss (some 40 dB); `compressTextures: false` keeps them as decoded. Traversal by screen-space error, children
-replacing their parent only once all are ready (with `loading: 'smooth'`, the two levels cross-faded over 200 ms,
-dithered: no pop as the camera moves in or out), downloads aborted when they leave the view, the meshes kept within the
-map's GPU memory budget ([`memory`](../guide/devices#gpu-memory)), shared with the other layers' tiles.
+colors, lit by their normals, `pointSize` wide) and 1.1 (glb, triangles, points and [Gaussian
+splats](#gaussian-splats)), external tilesets, tiles drawn only from inside their `viewerRequestVolume`, implicit tiling
+(quadtree and octree, binary or JSON subtrees, box or region volumes), of several contents in a tile the first one isard
+reads, compressed or not: meshopt and mesh quantization decoded in Rust, Draco geometry and KTX2 (Basis Universal)
+textures decoded in workers by isard's own modules (the same Rust decoders natively: `draco-core`, `basisu`), loaded on
+first use; KTX2 textures stay compressed on the GPU (ASTC, BC7, ETC2 or S3TC). An opaque JPEG or PNG texture (a
+photomesh's) whose sides are multiples of 4 is compressed in the workers too, with its mipmaps, in BC1 or else ETC1 (as
+ETC2 RGB), where the GPU has one of them: an eighth of its memory in RGBA8 (Strasbourg's photomesh in 151 MB of GPU
+memory in place of 713), a slight loss (some 40 dB); `compressTextures: false` keeps them as decoded. Traversal by
+screen-space error, children replacing their parent only once all are ready (with `loading: 'smooth'`, the two levels
+cross-faded over 200 ms, dithered: no pop as the camera moves in or out), downloads aborted when they leave the view,
+the meshes kept within the map's GPU memory budget ([`memory`](../guide/devices#gpu-memory)), shared with the other
+layers' tiles.
 
 ## Picking and properties
 

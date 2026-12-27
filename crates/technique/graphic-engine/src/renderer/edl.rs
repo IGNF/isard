@@ -60,8 +60,8 @@ struct LitTargets {
     size: (u32, u32),
 }
 
-/// A layer's Eye-Dome Lighting: its uniforms (how the view's depth gives a distance, the strength, the radius), its targets while
-/// the layer asks for it
+/// A layer's Eye-Dome Lighting: its uniforms (how the view's depth gives a distance, the strength, the radius), its
+/// targets while the layer asks for it
 pub struct EyeDomeLighting {
     uniforms: Buffer,
     targets: Option<LitTargets>,
