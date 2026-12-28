@@ -20,6 +20,7 @@ use isard_layers::vector_tiles::drawn::VectorLayer;
 use isard_layers::vector_tiles::loading::VectorTileLoading;
 use isard_layers::xyz::layer::{RasterLayer, RasterOptions};
 use isard_layers::xyz::native::Native;
+use isard_map::ground::AltitudeReference;
 use isard_map::map::layer::Layer;
 use isard_map::map::layers::Rank;
 
@@ -139,7 +140,12 @@ impl<B: NativeBackend> NativeMap<B> {
     ///
     /// When the backend refuses its buffers
     pub fn add_lines(&mut self, lines: &Polylines, feature_count: usize) -> Result<u32, String> {
-        let layer = LineLayer::new(self.backend.memory(), lines, (&[], false), feature_count)?;
+        let layer = LineLayer::new(
+            self.backend.memory(),
+            lines,
+            (&[], AltitudeReference::Ground),
+            feature_count,
+        )?;
 
         Ok(self.add_layer(layer))
     }

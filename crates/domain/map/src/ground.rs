@@ -43,6 +43,17 @@ pub enum AltitudeReference {
 }
 
 impl AltitudeReference {
+    /// The reference of this name, as the page gives it; None for a name that is none
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "ground" => Some(Self::Ground),
+            "sea" => Some(Self::Sea),
+            "ellipsoid" => Some(Self::Ellipsoid),
+            _ => None,
+        }
+    }
+
     /// Where an altitude above it is counted from (metres): `ground` the relief's altitude as drawn, `sea` the sea
     /// level's (`sea_level`), each read only for its own reference
     pub fn origin(self, ground: impl FnOnce() -> f64, sea: impl FnOnce() -> f64) -> f64 {

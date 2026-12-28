@@ -50,7 +50,7 @@ A casing is a wider line under another.
 ```ts [TypeScript]
 map.addLines({
   data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[2.3219, 48.8421, 210], [2.3195, 48.8412, 0]] } },
-  altitudeReference: 'ground', // or 'sea': the third coordinates as altitudes
+  altitudeReference: 'ground', // or 'sea', 'ellipsoid': the third coordinates as altitudes
   color: '#ffcc33',
   width: 4,
 });
@@ -60,7 +60,7 @@ map.addLines({
 line = {"type": "LineString", "coordinates": [[2.3219, 48.8421, 210], [2.3195, 48.8412, 0]]}
 m.add_lines(
     {"type": "Feature", "properties": {}, "geometry": line},
-    altitude_reference="ground",  # or "sea": the third coordinates as altitudes
+    altitude_reference="ground",  # or "sea", "ellipsoid": the third coordinates as altitudes
     color="#ffcc33",
     width=4,
 )
@@ -68,8 +68,9 @@ m.add_lines(
 
 :::
 
-With `altitudeReference`, each point stands at its third coordinate: metres above the ground (`'ground'`), or above the
-sea (`'sea'`, scaled with the relief's exaggeration); a point without one at 0. The line goes straight from point to
+With `altitudeReference`, each point stands at its third coordinate: metres above the ground (`'ground'`), above the
+sea (`'sea'`: the geoid, where the relief is raised by it, as the IGN's), or above the ellipsoid (`'ellipsoid'`, a GNSS
+height), the last two scaled with the relief's exaggeration; a point without one at 0. The line goes straight from point to
 point in space, drawn in the scene's depth: the buildings, 3D Tiles and hills in front of it hide it, as they hide
 what stands on the ground (add it after them). A measure from a roof to the street, a flight path, a cable. Without
 `altitudeReference`, the lines lie on the ground and their third coordinates are left out. See

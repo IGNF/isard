@@ -382,8 +382,8 @@ export const styleJson = <P>(style: object, properties: (index: number) => P, co
 export const engineArrays = {
   points: <P>(rows: FeatureLayerRows<P>) => circleArrays(rowsGeometry(rows, 'points')),
   polygons: <P>(rows: FeatureLayerRows<P>) => fillArrays(rowsGeometry(rows, 'polygons')),
-  /** The lines, and in space (`altitudeReference`) their points' heights (0 for those without) and whether they are
-   * above the sea; none for lines on the ground */
+  /** The lines, and in space (`altitudeReference`) their points' heights (0 for those without) and what they are
+   * above; none for lines on the ground */
   lines: <P>(
     rows: FeatureLayerRows<P>,
     { altitudeReference }: { altitudeReference?: 'ground' | 'sea' | 'ellipsoid' | undefined },
@@ -394,7 +394,7 @@ export const engineArrays = {
     return {
       ...lineArrays(geometry),
       heights: altitudeReference ? (heights ?? new Float64Array(positions.length / 2)) : undefined,
-      sea: altitudeReference !== undefined && altitudeReference !== 'ground',
+      reference: altitudeReference,
     };
   },
 };

@@ -32,7 +32,7 @@ m.add_video(
 | `camera` | |
 |---|---|
 | `position`, `height` | where the camera stands, metres above the ground (default 10) |
-| `altitudeReference` | what `height` is above: `'ground'` (the default) or `'sea'` (an aircraft's altitude) |
+| `altitudeReference` | what `height` is above: `'ground'` (the default), `'sea'` (an aircraft's altitude) or `'ellipsoid'` (a GNSS height) |
 | `direction`, `tilt`, `roll` | degrees clockwise from north it looks, above the horizon (negative below), about its axis (its right side down) |
 | `fov`, `verticalFov` | its angles of view across and up (default 60, and the angle up from the video's width and height) |
 | `range` | metres it throws the video to (default 500) |

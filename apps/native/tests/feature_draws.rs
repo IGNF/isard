@@ -23,6 +23,7 @@ use isard_layers::feature_layers::lines::LineLayer;
 use isard_map::camera::tiles::TileId;
 use isard_map::camera::visible::layer_camera;
 use isard_map::camera::{Camera, View};
+use isard_map::ground::AltitudeReference;
 use isard_map::ground::kept::{KEPT_SIDE, KeptAltitudes, KeptTile, RANGE_CELLS};
 use isard_rhi::memory::{ArrayFormat, Gpu, Numbers, Object};
 use scenes::comparison::{CENTER, HEIGHT, WIDTH};
@@ -167,7 +168,8 @@ fn lines(gpu: &dyn Gpu, spread: f64, opaque: bool) -> LineLayer {
         start: &start,
         feature: &feature,
     };
-    let mut layer = LineLayer::new(gpu, &geometry, (&[], false), LINES.len()).expect("a line layer");
+    let mut layer =
+        LineLayer::new(gpu, &geometry, (&[], AltitudeReference::Ground), LINES.len()).expect("a line layer");
     let style: Vec<f32> = LINES
         .iter()
         .flat_map(|&(_, _, width, [r, g, b, a])| line_style([r, g, b, if opaque { 1.0 } else { a }], width))
@@ -189,7 +191,7 @@ fn space_line(gpu: &dyn Gpu) -> LineLayer {
         start: &start,
         feature: &feature,
     };
-    let mut layer = LineLayer::new(gpu, &geometry, (&heights, true), 1).expect("a line layer");
+    let mut layer = LineLayer::new(gpu, &geometry, (&heights, AltitudeReference::Ellipsoid), 1).expect("a line layer");
 
     layer.features.set_style(gpu, &line_style([0.2, 0.4, 0.9, 1.0], 6.0));
 

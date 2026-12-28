@@ -67,6 +67,7 @@ use isard_map::camera::sunlight;
 use isard_map::camera::tiles::ReliefTops;
 use isard_map::camera::tiles::TileId;
 use isard_map::camera::{Camera, View};
+use isard_map::ground::AltitudeReference;
 use isard_map::ground::kept::KeptAltitudes;
 use isard_map::ground::tiles::ground_view;
 use isard_map::map::layer::Layer as _;
@@ -1805,7 +1806,8 @@ fn feature_lines_over_relief() {
         start: &start,
         feature: &feature,
     };
-    let mut layer = LineLayer::new(gpu, &geometry, (&[], false), lines.len()).expect("a line layer");
+    let mut layer =
+        LineLayer::new(gpu, &geometry, (&[], AltitudeReference::Ground), lines.len()).expect("a line layer");
     let style: Vec<f32> = [
         line_style([0.1, 0.1, 0.5, 1.0], 4.0),
         line_style([0.8, 0.1, 0.1, 1.0], 4.0),
@@ -2076,7 +2078,8 @@ fn picking() {
         start: &start,
         feature: &feature,
     };
-    let mut lines = LineLayer::new(gpu, &geometry, (&[], false), LINES.len()).expect("a line layer");
+    let mut lines =
+        LineLayer::new(gpu, &geometry, (&[], AltitudeReference::Ground), LINES.len()).expect("a line layer");
     let style: Vec<f32> = LINES
         .iter()
         .flat_map(|&(_, _, width, color)| line_style(color, width))
@@ -2235,7 +2238,8 @@ fn effect_ids() {
         start: &start,
         feature: &feature,
     };
-    let mut lines = LineLayer::new(gpu, &geometry, (&[], false), LINES.len()).expect("a line layer");
+    let mut lines =
+        LineLayer::new(gpu, &geometry, (&[], AltitudeReference::Ground), LINES.len()).expect("a line layer");
     let style: Vec<f32> = LINES
         .iter()
         .flat_map(|&(_, _, width, color)| line_style(color, width))
@@ -2962,7 +2966,8 @@ fn feature_lines() {
         start: &start,
         feature: &feature,
     };
-    let mut on_ground = LineLayer::new(gpu, &geometry, (&[], false), LINES.len()).expect("a line layer");
+    let mut on_ground =
+        LineLayer::new(gpu, &geometry, (&[], AltitudeReference::Ground), LINES.len()).expect("a line layer");
     let style: Vec<f32> = LINES
         .iter()
         .flat_map(|&(_, _, width, color)| line_style(color, width))
@@ -2978,7 +2983,7 @@ fn feature_lines() {
         start: &start,
         feature: &feature,
     };
-    let mut in_space = LineLayer::new(gpu, &geometry, (&heights, false), 1).expect("a line layer");
+    let mut in_space = LineLayer::new(gpu, &geometry, (&heights, AltitudeReference::Ground), 1).expect("a line layer");
 
     in_space.features.set_style(gpu, &line_style([0.2, 0.4, 0.9, 1.0], 6.0));
 

@@ -325,16 +325,11 @@ impl WgpuMap {
         feature: &[u32],
         feature_count: usize,
         heights: Option<Vec<f64>>,
-        sea: Option<bool>,
+        reference: isard_map::ground::AltitudeReference,
     ) -> Result<u32, String> {
         let geometry = Polylines { points, start, feature };
         let heights = heights.unwrap_or_default();
-        let scene = LineLayer::new(
-            self.backend.memory(),
-            &geometry,
-            (&heights, sea.unwrap_or(false)),
-            feature_count,
-        )?;
+        let scene = LineLayer::new(self.backend.memory(), &geometry, (&heights, reference), feature_count)?;
         Ok(self.add_layer(scene))
     }
 

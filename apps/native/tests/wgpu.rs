@@ -32,6 +32,7 @@ use isard_layers::xyz::host::FetchFailure;
 use isard_layers::xyz::native::{Image, Images, TileLoader, Tiles, cog_grid, set_images, set_network};
 use isard_map::camera::Pose;
 use isard_map::camera::tiles::TileId;
+use isard_map::ground::AltitudeReference;
 use isard_map::navigation::Movement;
 use isard_map::time::feature_time::FeatureTime;
 use isard_native::{NativeBackend as _, PickAnswer};
@@ -1008,7 +1009,7 @@ fn feature_lines_over_relief() {
     ];
     let (points, start, feature) = line_geometry(center, unit, &lines);
     let layer = engine
-        .add_lines(&points, &start, &feature, lines.len(), None, None)
+        .add_lines(&points, &start, &feature, lines.len(), None, AltitudeReference::Ground)
         .expect("a line layer");
     let style: Vec<f32> = [
         line_style([0.1, 0.1, 0.5, 1.0], 4.0),
@@ -1263,7 +1264,7 @@ fn add_picked_layers(engine: &mut WgpuMap) -> Vec<u32> {
     let ground: Vec<&[(f64, f64)]> = LINES.iter().map(|&(_, points, ..)| points).collect();
     let (points, start, feature) = line_geometry(center, unit, &ground);
     let lines = engine
-        .add_lines(&points, &start, &feature, LINES.len(), None, None)
+        .add_lines(&points, &start, &feature, LINES.len(), None, AltitudeReference::Ground)
         .expect("a line layer");
     let style: Vec<f32> = LINES
         .iter()
@@ -2420,7 +2421,7 @@ fn feature_lines() {
         .flat_map(|&(_, _, width, color)| line_style(color, width))
         .collect();
     let on_ground = engine
-        .add_lines(&points, &start, &feature, LINES.len(), None, None)
+        .add_lines(&points, &start, &feature, LINES.len(), None, AltitudeReference::Ground)
         .expect("a line layer");
 
     engine.set_feature_style(on_ground, &style, None);
@@ -2429,7 +2430,7 @@ fn feature_lines() {
     let (points, start, feature) = line_geometry(center, unit, &[&rising]);
     let heights: Vec<f64> = SPACE_LINE.iter().map(|&(.., h)| h).collect();
     let in_space = engine
-        .add_lines(&points, &start, &feature, 1, Some(heights), None)
+        .add_lines(&points, &start, &feature, 1, Some(heights), AltitudeReference::Ground)
         .expect("a line layer");
 
     engine.set_feature_style(in_space, &line_style([0.2, 0.4, 0.9, 1.0], 6.0), None);

@@ -27,11 +27,11 @@ describe('lines in space', () => {
       altitudeReference: 'ground',
     });
 
-    expect(engine.last('addLines')?.slice(4)).toEqual([Float64Array.of(210, 0), false]);
+    expect(engine.last('addLines')?.slice(4)).toEqual([Float64Array.of(210, 0), 'ground']);
     map.addLines({ data: path([[2.3, 48.8, 35]]), altitudeReference: 'sea' });
-    expect(engine.last('addLines')?.slice(4)).toEqual([Float64Array.of(35), true]);
+    expect(engine.last('addLines')?.slice(4)).toEqual([Float64Array.of(35), 'sea']);
     map.addLines({ data: path([[2.3, 48.8, 35]]) });
-    expect(engine.last('addLines')?.slice(4)).toEqual([undefined, false]);
+    expect(engine.last('addLines')?.slice(4)).toEqual([undefined, undefined]);
     // New points keep the layer in space
     measure.setData(
       path([
@@ -39,7 +39,7 @@ describe('lines in space', () => {
         [2.321, 48.841, 50],
       ]),
     );
-    expect(engine.last('setLines')?.slice(4)).toEqual([Float64Array.of(100, 50), false]);
+    expect(engine.last('setLines')?.slice(4)).toEqual([Float64Array.of(100, 50), 'ground']);
   });
 });
 
