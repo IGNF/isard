@@ -23,6 +23,17 @@ pub fn web_mercator_metres_at(y: f64) -> f64 {
 /// at the antimeridian; past it the poles do not project
 pub const WEB_MERCATOR_MAX_LATITUDE: f64 = 85.051_128_779_806_59;
 
+/// An angle (degrees) brought between -180 and 180, one already there unchanged: of a longitude less another, the short
+/// way from one to the other, across the antimeridian where it is shorter
+#[must_use]
+pub fn wrap_degrees(angle: f64) -> f64 {
+    if angle.abs() <= 180.0 {
+        angle
+    } else {
+        (angle + 180.0).rem_euclid(360.0) - 180.0
+    }
+}
+
 /// Longitude and latitude (degrees) to Mercator coordinates in [0, 1], y towards the south
 #[must_use]
 pub fn mercator(lon: f64, lat: f64) -> DVec2 {

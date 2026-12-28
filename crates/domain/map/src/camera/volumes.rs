@@ -90,6 +90,9 @@ impl Focus {
     #[must_use]
     pub fn meets(&self, volume: &Volume) -> bool {
         let [lon, lat, height] = volume.center.to_array();
+        // The way round the Earth that is nearest the box: one across the antimeridian is met from either side
+        let middle = f64::midpoint(self.west, self.east);
+        let lon = middle + isard_geodesy::crs::wrap_degrees(lon - middle);
         let dlat = volume.radius / METRES_PER_DEGREE;
         let dlon = dlat / lat.to_radians().cos().max(1e-6);
 

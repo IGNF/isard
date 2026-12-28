@@ -10,6 +10,7 @@ use crate::maplibre_style::Style;
 use crate::maplibre_style::json::Json;
 use crate::mvt::TileLayer;
 use glam::DVec2;
+use isard_geodesy::crs::wrap_degrees;
 use isard_graphic_engine::renderer::view::FOV;
 use isard_map::camera::Camera;
 use isard_map::camera::tiles::{TileId, tile_key};
@@ -495,7 +496,7 @@ impl PlacedLayer {
             .filter_map(|t| t.found.as_deref())
             .flatten()
             .filter_map(|p| {
-                let dx = (p.lon - lon) * METRES_PER_DEGREE * cos - east;
+                let dx = wrap_degrees(p.lon - lon) * METRES_PER_DEGREE * cos - east;
                 let dy = (p.lat - lat) * METRES_PER_DEGREE - north;
                 let distance = (dx * dx + dy * dy) / (near * near);
 
@@ -726,6 +727,33 @@ mod tests {
         let layers = layer.choose(&camera);
 
         assert_eq!(layers.iter().map(Vec::len).collect::<Vec<_>>(), [0, 1, 1, 0]);
+    }
+
+    #[test]
+    fn things_across_the_antimeridian_are_drawn_from_either_side() {
+        let options = PlacedOptions::parse(
+            r#"{"furniture":{"max":100},"models":1,"far":false,"near":[100,16],"minZoom":0,"maxTiles":1,"maxInstances":1000,"level":16}"#,
+        )
+        .unwrap();
+        let mut layer = PlacedLayer::new(options, Box::new(Nowhere));
+
+        layer.tiles.insert(
+            TileId::new(16, 0, 0),
+            PlacedTile {
+                task: 1,
+                found: Some(vec![Placed {
+                    lon: -179.9999,
+                    lat: 0.0,
+                    scale: 1.0,
+                    heading: 0.0,
+                    rank: 0.9,
+                    kind: 0,
+                }]),
+            },
+        );
+
+        // 22 metres away
+        assert_eq!(layer.choose(&Camera::new(179.9999, 0.0, 16.0))[0].len(), 1);
     }
 
     /// A host that runs nothing

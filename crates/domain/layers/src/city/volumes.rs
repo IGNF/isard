@@ -1,5 +1,5 @@
-//! A volume layer without a GPU: polygons between a floor and a ceiling (airspace, corridors, range rings),
-//! translucent, hidden by what stands before them, picked per feature.
+//! A volume layer: polygons between a floor and a ceiling (airspace, corridors, range rings), translucent, hidden by what
+//! stands before them, picked per feature. What it keeps on the GPU is by handle (`isard_rhi::memory`).
 //!
 //! Each polygon is its prism (`mesh`): ceiling, floor and walls, its rings cut short so that a
 //! wall on the relief follows it. The floor's and the ceiling's heights are the features' (`set_heights`, a table read

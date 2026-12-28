@@ -5,6 +5,7 @@ use super::implicit::Coord;
 use super::tileset::VolumeJson;
 use glam::{DMat4, DVec3};
 use isard_geodesy::body as geodesy;
+use isard_geodesy::crs::wrap_degrees;
 use isard_map::camera::METRES_PER_DEGREE;
 use isard_map::camera::volumes::{OrientedBox, Volume as Measured};
 use std::f64::consts::TAU;
@@ -141,12 +142,16 @@ impl Volume {
     /// The ground under it: west, south, east, north (degrees) about a box's eight corners or a region's own bounds,
     /// about its sphere for a sphere (`center`, ECEF, and `radius`: its radius as degrees at its latitude). A tileset's
     /// coverage (`Tiles3dSource::coverage`): a département's box of the IGN's Bâtiments 3D, too large for `oriented`,
-    /// is kept tight (its sphere's box would spill over its neighbours)
+    /// is kept tight (its sphere's box would spill over its neighbours). Across the antimeridian, its east is past 180
+    /// (or its west before -180)
     pub(super) fn ground(&self, transform: &DMat4, center: DVec3, radius: f64) -> [f64; 4] {
         match *self {
-            Self::Region([west, south, east, north, ..]) => [west, south, east, north].map(f64::to_degrees),
+            Self::Region([west, south, east, north, ..]) => {
+                [west, south, eastward(west, east), north].map(f64::to_degrees)
+            }
             Self::Box(b) => {
                 let axis = |k: usize| DVec3::new(b[k], b[k + 1], b[k + 2]);
+                let middle = geodesy::from_ecef(center).x;
                 let mut ground = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
 
                 for i in [-1.0, 1.0] {
@@ -154,11 +159,12 @@ impl Volume {
                         for k in [-1.0, 1.0] {
                             let corner = axis(0) + axis(3) * i + axis(6) * j + axis(9) * k;
                             let at = geodesy::from_ecef(transform.transform_point3(corner));
+                            let lon = middle + wrap_degrees(at.x - middle);
 
                             ground = [
-                                ground[0].min(at.x),
+                                ground[0].min(lon),
                                 ground[1].min(at.y),
-                                ground[2].max(at.x),
+                                ground[2].max(lon),
                                 ground[3].max(at.y),
                             ];
                         }
@@ -199,7 +205,7 @@ impl Volume {
                 Self::Box([c.x, c.y, c.z, x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z])
             }
             Self::Region([west, south, east, north, low, high]) => {
-                let east = if east < west { east + TAU } else { east };
+                let east = eastward(west, east);
                 let part = |lo: f64, hi: f64, i: u32| {
                     let step = (hi - lo) / divisions;
 
@@ -216,9 +222,15 @@ impl Volume {
     }
 }
 
+/// The eastern longitude (radians) of a region going east from `west`: past 180° where the region crosses the
+/// antimeridian (its east then written smaller than its west)
+fn eastward(west: f64, east: f64) -> f64 {
+    if east < west { east + TAU } else { east }
+}
+
 /// The middle of a region (radians and metres, ECEF), and its east-north-up axes there
 fn region_middle([west, south, east, north, low, high]: [f64; 6]) -> (DVec3, [DVec3; 3]) {
-    let east = if east < west { east + TAU } else { east };
+    let east = eastward(west, east);
     let (lon, lat) = (
         f64::midpoint(west, east).to_degrees(),
         f64::midpoint(south, north).to_degrees(),
@@ -233,7 +245,7 @@ fn region_middle([west, south, east, north, low, high]: [f64; 6]) -> (DVec3, [DV
 /// Points of a region's curved box (ECEF): a 5 × 5 grid of its longitudes and latitudes at its bottom and top (in
 /// loops: chained iterators unrolled into kilobytes of the engine's module)
 fn region_samples([west, south, east, north, low, high]: [f64; 6]) -> Vec<DVec3> {
-    let east = if east < west { east + TAU } else { east };
+    let east = eastward(west, east);
     let mut points = Vec::with_capacity(50);
 
     for i in 0..=4 {
@@ -285,6 +297,24 @@ mod tests {
                 .oriented(&DMat4::IDENTITY)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn the_ground_of_a_volume_across_the_antimeridian_is_its_own_not_the_whole_parallel() {
+        // Taveuni, Fiji: 179.8° E to 179.8° W, given as a region then as a box about it
+        let [w, s, e, n] = [179.8f64, -17.0, -179.8, -16.7].map(f64::to_radians);
+        let region = Volume::Region([w, s, e, n, 0.0, 1241.0]);
+        let c = geodesy::to_ecef(180.0, -16.85, 600.0);
+        let [east, north, up] = geodesy::enu(180.0, -16.85);
+        let (x, y, z) = (east * 21_000.0, north * 16_000.0, up * 700.0);
+        let box_ = Volume::Box([c.x, c.y, c.z, x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z]);
+
+        for volume in [region, box_] {
+            let (center, radius) = volume.sphere(&DMat4::IDENTITY).unwrap();
+            let [west, _, east, _] = volume.ground(&DMat4::IDENTITY, center, radius);
+
+            assert!((east - west - 0.4).abs() < 0.02, "{west} to {east}");
+        }
     }
 
     #[test]

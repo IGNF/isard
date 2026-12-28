@@ -40,40 +40,41 @@ pub fn circle(center: DVec2, radius: f64, points: usize) -> Vec<DVec2> {
 }
 
 /// A line's corridor `width` metres across, a closed ring: its sides offset and joined (mitered, a miter at most twice
-/// the half width), its ends round; laid out in metres east and north of its first point. A single point: its circle
+/// the half width), its ends round; each point's offset laid out in metres east and north of it, at its own latitude. A
+/// point repeated in a row counts once. A single point: its circle
 #[must_use]
 pub fn corridor(line: &[DVec2], width: f64) -> Vec<DVec2> {
     let half = width / 2.0;
-    let &[first, ..] = line else { return Vec::new() };
+    let mut line = line.to_vec();
 
-    if line.len() < 2 {
-        return circle(first, half, CIRCLE_POINTS);
-    }
+    line.dedup();
 
+    let (first, last) = match line.as_slice() {
+        [] => return Vec::new(),
+        &[only] => return circle(only, half, CIRCLE_POINTS),
+        &[first, .., last] => (first, last),
+    };
     let metres_per_degree = EARTH_RADIUS * 1f64.to_radians();
-    let east = first.y.to_radians().cos() * metres_per_degree;
-    let local: Vec<DVec2> = line
-        .iter()
-        .map(|p| DVec2::new((p.x - first.x) * east, (p.y - first.y) * metres_per_degree))
-        .collect();
-    let back = |p: DVec2| DVec2::new(first.x + p.x / east, first.y + p.y / metres_per_degree);
-    let direction = |a: DVec2, b: DVec2| (b - a).try_normalize().unwrap_or(DVec2::ZERO);
-    let last = local.len() - 1;
+    // Metres east and north in a degree at `p`
+    let scale = |p: DVec2| DVec2::new(p.y.to_radians().cos().max(1e-6), 1.0) * metres_per_degree;
+    // The way from `a` to `b` as it runs at `p`, one of them
+    let direction = |a: DVec2, b: DVec2, p: DVec2| ((b - a) * scale(p)).normalize_or_zero();
+    let moved = |p: DVec2, metres: DVec2| p + metres / scale(p);
+    let end = line.len() - 1;
     // The points of one side (`side`: 1 on the left, -1 on the right), from the first point to the last
     let side = |side: f64| -> Vec<DVec2> {
-        local
-            .iter()
+        line.iter()
             .enumerate()
             .map(|(i, &p)| {
-                let before = direction(local[i.saturating_sub(1)], local[if i == 0 { 1 } else { i }]);
-                let after = direction(local[if i == last { i - 1 } else { i }], local[(i + 1).min(last)]);
-                let normal = DVec2::new(-(before.y + after.y), before.x + after.x);
-                let length = normal.length();
-                let normal = if length > 0.0 { normal / length } else { normal };
+                let into = i.max(1);
+                let out = i.min(end - 1);
+                let before = direction(line[into - 1], line[into], p);
+                let after = direction(line[out], line[out + 1], p);
+                let normal = DVec2::new(-(before.y + after.y), before.x + after.x).normalize_or_zero();
                 let cos = normal.x * -before.y + normal.y * before.x;
                 let miter = half / cos.abs().max(0.5);
 
-                back(p + side * normal * miter)
+                moved(p, side * normal * miter)
             })
             .collect()
     };
@@ -84,21 +85,22 @@ pub fn corridor(line: &[DVec2], width: f64) -> Vec<DVec2> {
                 let angle = std::f64::consts::FRAC_PI_2 - std::f64::consts::PI * i as f64 / CAP_POINTS as f64;
                 let (sin, cos) = angle.sin_cos();
 
-                back(p + half * DVec2::new(towards.x * cos - towards.y * sin, towards.y * cos + towards.x * sin))
+                moved(
+                    p,
+                    half * DVec2::new(towards.x * cos - towards.y * sin, towards.y * cos + towards.x * sin),
+                )
             })
             .collect()
     };
-    let end = direction(local[last - 1], local[last]);
-    let start = direction(local[1], local[0]);
     let mut right = side(-1.0);
 
     right.reverse();
 
     let mut ring = side(1.0);
 
-    ring.extend(cap(local[last], end));
+    ring.extend(cap(last, direction(line[end - 1], last, last)));
     ring.extend(right);
-    ring.extend(cap(local[0], start));
+    ring.extend(cap(first, direction(line[1], first, first)));
     ring.push(ring[0]);
     ring
 }
@@ -118,13 +120,18 @@ fn ring_holds(ring: &[DVec2], p: DVec2) -> bool {
     inside
 }
 
-/// Whether a polygon holds a point: inside its outline, out of its holes
+/// Whether a polygon holds a point: inside its outline, out of its holes; the point looked for a turn away too, as a
+/// circle across the antimeridian goes past 180° (one round a pole is not a ring of the map, and holds nothing right)
 #[must_use]
 pub fn holds(polygon: &Polygon, p: DVec2) -> bool {
-    match polygon.split_first() {
-        Some((outline, holes)) => ring_holds(outline, p) && !holes.iter().any(|hole| ring_holds(hole, p)),
-        None => false,
-    }
+    let Some((outline, holes)) = polygon.split_first() else {
+        return false;
+    };
+
+    [0.0, 360.0, -360.0]
+        .map(|turn| p + DVec2::new(turn, 0.0))
+        .iter()
+        .any(|&p| ring_holds(outline, p) && !holes.iter().any(|hole| ring_holds(hole, p)))
 }
 
 /// The features of a volume layer as the page gives them, in longitudes and latitudes: their polygons, their points
@@ -311,6 +318,39 @@ mod tests {
         assert!(ring.iter().map(|p| metres(*p, line[0])).fold(0.0, f64::max) > 990.0);
         assert_eq!(ring.first(), ring.last());
         assert_eq!(corridor(&line[..1], 2000.0).len(), CIRCLE_POINTS + 1);
+    }
+
+    #[test]
+    fn a_point_repeated_in_a_line_changes_nothing() {
+        let (a, b, c) = (DVec2::new(5.0, 45.0), DVec2::new(5.1, 45.0), DVec2::new(5.1, 45.1));
+
+        assert_eq!(corridor(&[a, a, b, b, b, c, c], 2000.0), corridor(&[a, b, c], 2000.0));
+        assert_eq!(corridor(&[a, a], 2000.0), circle(a, 1000.0, CIRCLE_POINTS));
+    }
+
+    #[test]
+    fn a_corridor_keeps_its_width_far_from_its_first_point() {
+        // Due north from the equator to 60°, where a degree of longitude is half as long
+        let line = [DVec2::new(5.0, 0.0), DVec2::new(5.0, 60.0)];
+        let ring = corridor(&line, 2000.0);
+
+        for at in line {
+            let across = ring
+                .iter()
+                .filter(|p| (p.y - at.y).abs() < 1e-9)
+                .map(|p| metres(*p, at));
+
+            assert!((across.fold(0.0, f64::max) - 1000.0).abs() < 1.0);
+        }
+    }
+
+    #[test]
+    fn a_circle_across_the_antimeridian_holds_the_points_on_both_sides() {
+        let circle = vec![circle(DVec2::new(179.9, 0.0), 100_000.0, CIRCLE_POINTS)];
+
+        assert!(holds(&circle, DVec2::new(179.5, 0.0)));
+        assert!(holds(&circle, DVec2::new(-179.9, 0.0)));
+        assert!(!holds(&circle, DVec2::new(-178.0, 0.0)));
     }
 
     #[test]
