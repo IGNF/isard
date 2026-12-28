@@ -6,6 +6,7 @@
  */
 
 import type { LonLat } from '../types.ts';
+import { RAD } from '../util/geo.ts';
 
 /** Where the map stands in the room, every number set */
 export interface Placed {
@@ -18,27 +19,26 @@ export interface Placed {
 
 export type Vec3 = readonly [x: number, y: number, z: number];
 
-/** WGS84 */
+/** WGS84's semi-major axis (metres) and squared eccentricity */
 const A = 6_378_137;
 const E2 = 6.694_379_990_14e-3;
-const RADIANS = Math.PI / 180;
 
 /** Metres east and north of the map's point at the room's origin, for a horizontal offset of the room */
 const metres = (p: Placed, [x, , z]: Vec3): [east: number, north: number] => {
   const [e, n] = [x * p.scale, -z * p.scale];
-  const [cos, sin] = [Math.cos(p.heading * RADIANS), Math.sin(p.heading * RADIANS)];
+  const [cos, sin] = [Math.cos(p.heading * RAD), Math.sin(p.heading * RAD)];
 
   return [e * cos + n * sin, -e * sin + n * cos];
 };
 
 /** Degrees of longitude and latitude a metre east and north at `latitude` (the ellipsoid's radii of curvature) */
 const degreesPerMetre = (latitude: number): [lon: number, lat: number] => {
-  const sin = Math.sin(latitude * RADIANS);
+  const sin = Math.sin(latitude * RAD);
   const w = 1 - E2 * sin * sin;
   const normal = A / Math.sqrt(w);
   const meridian = (A * (1 - E2)) / (w * Math.sqrt(w));
 
-  return [1 / (normal * Math.cos(latitude * RADIANS) * RADIANS), 1 / (meridian * RADIANS)];
+  return [1 / (normal * Math.cos(latitude * RAD) * RAD), 1 / (meridian * RAD)];
 };
 
 /** The point of the map under a point of the room (its height left out) */
@@ -174,7 +174,7 @@ export class Hands<K> {
     const pinch = this.pinch;
     const scale = (pinch.scale * pinch.distance) / Math.max(Math.hypot(dx, dz), MIN_PINCH);
     // The hands turned by some angle in the room (from x toward z): the map turns with them
-    const heading = pinch.heading - (Math.atan2(dz, dx) - pinch.angle) / RADIANS;
+    const heading = pinch.heading - (Math.atan2(dz, dx) - pinch.angle) / RAD;
     const lift = pinch.lift + middle[1] - pinch.height;
 
     return anchor({ ...p, scale, heading, lift }, middle, pinch.middle);
