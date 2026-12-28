@@ -112,13 +112,27 @@ describe('.prj reading against tests/fixtures/wkt.json', () => {
     }
   });
 
-  test('read latitude first only when asked to honour its axes (a WFS), never from a file', () => {
-    for (const c of fixture.cases.filter(({ read }) => read !== null)) {
+  test('its axes honoured when asked (a WFS, a file given `axisOrder`): latitude first, for a CRS isard places', () => {
+    for (const c of fixture.cases) {
       const honoured = crsOfWkt(c.wkt, { axisOrder: true });
       const swaps = typeof honoured === 'object' && honoured.forward([1, 2])[0] === 2;
 
-      expect([c.what, swaps]).toEqual([c.what, c.latitudeFirst]);
+      expect([c.what, swaps]).toEqual([c.what, c.latitudeFirst && c.read !== null]);
     }
+  });
+
+  test.each([
+    [4275, 'NTF', 'Clarke 1880 (IGN)', 6378249.2, 293.466021293627],
+    [4230, 'ED50', 'International 1924', 6378388, 297],
+    [4277, 'OSGB36', 'Airy 1830', 6377563.396, 299.3249646],
+  ])('a latitude-first .prj on EPSG:%i (%s) is refused, not placed as WGS 84', (code, name, ellipsoid, a, f) => {
+    const wkt =
+      `GEOGCS["${name}",DATUM["${name}",SPHEROID["${ellipsoid}",${a},${f}]],PRIMEM["Greenwich",0],` +
+      `UNIT["degree",0.0174532925199433],AXIS["Latitude",NORTH],AXIS["Longitude",EAST],AUTHORITY["EPSG","${code}"]]`;
+    const crs = crsOfWkt(wkt, { axisOrder: true });
+
+    expect(typeof crs).not.toBe('object');
+    if (crs !== undefined) expect(() => getCrs(crs)).toThrow('registerCrs');
   });
 });
 

@@ -48,8 +48,6 @@ export type { Feature, FeatureCollection, FeatureData, GeoArrowTable, Geometry, 
 export type Stops = [zoom: number, value: number][];
 /** A size: CSS pixels, or zoom stops */
 export type Size = number | Stops;
-/** A value for all features, or a function of each feature (its properties and its index in the data) */
-// Where they were, for the layers and the API
 export { parseColor, type Ramp };
 
 /** A MapLibre expression of a feature's properties, as a JSON description holds it: `["get", "color"]`,
@@ -61,6 +59,7 @@ export type Expression = Json[];
  * (`["==", ["get", "kind"], "river"]`) */
 export type Filter<P = Properties> = ((properties: P, index: number) => boolean) | Expression;
 
+/** A value for all features, a function of each feature (its properties and its index in the data), or an expression */
 export type Styled<T, P = Properties> = T | ((properties: P, index: number) => T) | Expression;
 
 // ── Geometry ──
@@ -149,8 +148,7 @@ export const readColumns = <P>(read: FeatureFileRead, kind: GeometryKind, crs?: 
 /** How the lines, circles and fills keep their data: a table in columns, GeoJSON as it is */
 export type FeatureLayerRows<P> = FeatureColumns<P> | GeoJsonRows<P>;
 
-/** A layer's data as it keeps it, a table's geometry read in the layer's kind */
-/** @internal */
+/** @internal A layer's data as it keeps it, a table's geometry read in the layer's kind */
 export const rowsOf = <P>(data: FeatureLayerData<P>, kind: GeometryKind): FeatureLayerRows<P> => {
   if (isGeoArrowTable(data)) return geoArrowColumns<P>(data, kind);
   if (isFeatureFile(data))
@@ -295,6 +293,8 @@ export abstract class FeatureLayerBase<
     const before = this.rows.length;
 
     this.rows = rows;
+    // Data that came after its removal: not drawn again
+    if (this.removed) return;
     if (this.rows.length !== before) this.values = undefined;
     // A new feature count needs new textures: the layer is created again at its place
     if (this.rows.length !== before) this.recreate();
