@@ -30,6 +30,7 @@ export type Tiles3dEngineOptions = Pick<
   | 'workerUrl'
   | 'pointsWasmUrl'
   | 'tiles3dWasmUrl'
+  | 'gridWasmUrl'
   | 'vectorTilesWasmUrl'
   | 'assetsUrl'
   | 'quality'

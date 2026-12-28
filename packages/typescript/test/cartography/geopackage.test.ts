@@ -49,7 +49,7 @@ describe('GeoPackage', () => {
 
   test('a CRS by its id, an error for one it does not have', async () => {
     expect(await openGeoPackage(file).crs(2154)).toBe('EPSG:2154');
-    expect(openGeoPackage(file).crs(27572)).rejects.toThrow('isard: GeoPackage SRS 27572: not in the file');
+    await expect(openGeoPackage(file).crs(27572)).rejects.toThrow('isard: GeoPackage SRS 27572: not in the file');
   });
 
   test('a feature table as GeoJSON in longitudes and latitudes, its other columns its properties', async () => {
@@ -74,7 +74,7 @@ describe('GeoPackage', () => {
     expect((await openGeoPackage(file).features('notes')).features).toEqual(notes.features);
   });
 
-  test('a table the file does not have is an error', () => {
-    expect(openGeoPackage(file).features('roads')).rejects.toThrow('no table roads');
+  test('a table the file does not have is an error', async () => {
+    await expect(openGeoPackage(file).features('roads')).rejects.toThrow('no table roads');
   });
 });

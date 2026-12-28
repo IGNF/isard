@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { archiveDescription, tileBytes } from '../../src/cartography/archives.ts';
+import { archiveDescription, isCog, tileBytes } from '../../src/cartography/archives.ts';
 import { setModules } from '../../src/decoding/task-modules.ts';
 
 /** A fixture of tests/fixtures (scripts/test/archives-fixture.ts) */
@@ -73,4 +73,10 @@ describe('archives', () => {
       }
     }
   });
+});
+
+test('a GeoTIFF by its URL is a COG; a template of tiles that are GeoTIFFs is not', () => {
+  expect(isCog('https://t/ortho.tif')).toBe(true);
+  expect(isCog('https://t/ortho.tiff?v=2')).toBe(true);
+  expect(isCog('https://t/{z}/{x}/{y}.tif')).toBe(false);
 });

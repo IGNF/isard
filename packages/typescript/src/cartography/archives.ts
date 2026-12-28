@@ -10,6 +10,7 @@
  */
 
 import type { Priority } from '../decoding/tasks.ts';
+import { absoluteUrl } from '../util/absolute-url.ts';
 import { isRecord } from '../util/guards.ts';
 import initArchives, {
   __wbg_reset_state,
@@ -34,8 +35,7 @@ const archives = moduleBeside({
 /** The page's request rules given to the archives module when they change, once it is loaded */
 export const sendRulesToArchives = archives.sendRules;
 
-/** A call of the archives module, loaded first */
-/** @internal */
+/** @internal A call of the archives module, loaded first */
 export const withArchives = archives.call;
 
 /** What a file of tiles holds, as its header or metadata says */
@@ -48,24 +48,6 @@ export interface ArchiveDescription {
    * `metadata` table as strings */
   metadata: Record<string, unknown>;
 }
-
-/** The URL of the page (or of the worker); undefined out of a browser */
-const pageUrl = (): string | undefined => {
-  const location: unknown = Reflect.get(globalThis, 'location');
-
-  return isRecord(location) && typeof location.href === 'string' ? location.href : undefined;
-};
-
-/** A file's URL made absolute (relative to `base`, the page by default), as the workers need it */
-export const absoluteUrl = (url: string, base?: string): string => {
-  const from = base ?? pageUrl();
-
-  try {
-    return from ? new URL(url, from).href : url;
-  } catch {
-    return url;
-  }
-};
 
 /** A `pmtiles://` or `mbtiles://` URL with its file's URL made absolute (relative to `base`, the page by default), as
  * the workers need it; undefined for another URL */
@@ -80,8 +62,8 @@ export const archiveUrl = (url: string, base?: string): string | undefined => {
 /** Whether a URL names a tile of a PMTiles archive or an MBTiles file */
 export const isArchiveUrl = (url: string): boolean => url.startsWith('pmtiles://') || url.startsWith('mbtiles://');
 
-/** A URL of a GeoTIFF (`.tif`, `.tiff`): read as a COG */
-export const isCog = (url: string): boolean => /\.tiff?(?:[?#]|$)/i.test(url);
+/** A URL of a GeoTIFF (`.tif`, `.tiff`): read as a COG; not a template of tiles that are GeoTIFFs (`{z}`) */
+export const isCog = (url: string): boolean => !url.includes('{z}') && /\.tiff?(?:[?#]|$)/i.test(url);
 
 /** How a COG's tile is read: its values (a relief's altitudes), or an image, its one sample colored by 256 colors
  * from `min` to `max` (none: grey) */

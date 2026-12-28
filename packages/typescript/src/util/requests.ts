@@ -9,9 +9,10 @@
  *   goes out and reported.
  */
 
+import { absoluteUrl, baseUrl } from './absolute-url.ts';
 import { isRecord } from './guards.ts';
 
-/** Rules: a URL prefix and its headers, the shortest prefix first */
+/** Rules: a URL prefix (absolute: a host ends with its `/`, so that no longer host's name starts with it) and its headers, the shortest prefix first */
 export type HeaderRules = [prefix: string, headers: Record<string, string>][];
 
 /** The rules of the page's requests: headers by prefix, the origins allowed (undefined: any), and the channel the
@@ -60,11 +61,9 @@ const publish = (next: RequestRules): void => {
  * worker's (none in a test) */
 const here = (): { base: string; origin: string } | undefined => {
   const at: unknown = Reflect.get(globalThis, 'location');
-  const doc: unknown = Reflect.get(globalThis, 'document');
-  const base = isRecord(doc) && typeof doc.baseURI === 'string' ? doc.baseURI : undefined;
 
   return isRecord(at) && 'href' in at && 'origin' in at
-    ? { base: base ?? String(at.href), origin: String(at.origin) }
+    ? { base: baseUrl() ?? String(at.href), origin: String(at.origin) }
     : undefined;
 };
 
@@ -79,15 +78,20 @@ const originOf = (url: string | URL): string | undefined => {
   return protocol === 'data:' || protocol === 'blob:' ? undefined : origin;
 };
 
+/** A prefix as the requests' URLs are compared with it: absolute, a host with its `/` (out of a browser too) */
+const absolutePrefix = (prefix: string): string => (URL.canParse(prefix) ? new URL(prefix).href : absoluteUrl(prefix));
+
 /**
  * Adds `headers` to every request isard makes to a URL starting with `prefix` (in the page and its workers), or with
  * no headers, stops: `setRequestHeaders('https://data.geopf.fr/private/', { Authorization: 'Bearer …' })`. The
- * server must allow these headers (CORS). For the whole page: every map, the ones to come too
+ * server must allow these headers (CORS). For the whole page: every map, the ones to come too. A relative prefix is
+ * the page's own (`'/private/'`), and a request asked by a relative URL matches as by its absolute one
  */
 export const setRequestHeaders = (prefix: string, headers?: Record<string, string>): void => {
-  const kept = rules.headers.filter(([p]) => p !== prefix);
+  const from = absolutePrefix(prefix);
+  const kept = rules.headers.filter(([p]) => p !== from);
 
-  if (headers && Object.keys(headers).length > 0) kept.push([prefix, { ...headers }]);
+  if (headers && Object.keys(headers).length > 0) kept.push([from, { ...headers }]);
   kept.sort(([p], [q]) => p.length - q.length);
   publish({ ...rules, headers: kept });
 };
@@ -176,7 +180,9 @@ export const checkUrl = (url: string | URL): void => {
 
 /** @internal `init` with the headers of the rules matching `url` (unchanged when none does), the URL already checked */
 export const ruleHeaders = (url: string | URL, init: RequestInit = {}): RequestInit => {
-  const href = String(url);
+  if (rules.headers.length === 0) return init;
+
+  const href = absolutePrefix(String(url));
   const matching = rules.headers.filter(([prefix]) => href.startsWith(prefix));
 
   if (matching.length === 0) return init;

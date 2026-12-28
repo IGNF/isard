@@ -21,8 +21,7 @@ const nitf = moduleBeside({
 /** The page's request rules given to the NITF module when they change, once it is loaded */
 export const sendRulesToNitf = nitf.sendRules;
 
-/** A call of the NITF module, loaded first */
-/** @internal */
+/** @internal A call of the NITF module, loaded first */
 export const withNitf = nitf.call;
 
 /** Whether a URL names a tile of a NITF file's image (`nitf://<file>/<image>/{z}/{x}/{y}`) */

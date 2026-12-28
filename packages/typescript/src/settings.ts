@@ -4,7 +4,7 @@
  * `sendSettings`, the others (the body, the relief, the files' reader) by `applySettings`.
  */
 
-import { absoluteUrl, type CogRead, type CogTile, isCog, tileBytes } from './cartography/archives.ts';
+import { type CogRead, type CogTile, isCog, tileBytes } from './cartography/archives.ts';
 import { seaOf } from './cartography/basemaps.ts';
 import { cogGrid } from './cartography/cog-grid.ts';
 import { isNitfTile } from './cartography/nitf.ts';
@@ -20,6 +20,7 @@ import type {
   LoadingMode,
   Projection,
 } from './types.ts';
+import { absoluteUrl } from './util/absolute-url.ts';
 import { parseCssColor } from './util/color.ts';
 import { touchScreen } from './util/device.ts';
 import { requestRules, sendRules } from './util/requests.ts';

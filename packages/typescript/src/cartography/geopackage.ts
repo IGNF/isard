@@ -17,8 +17,9 @@ import { crsOfWkt } from '../geodesy/wkt.ts';
 import type { GeoMap } from '../map.ts';
 import type { TileMatrix } from '../services/services.api.ts';
 import type { GeoPackageContent, GeoPackageOptions } from '../types.api.ts';
+import { absoluteUrl } from '../util/absolute-url.ts';
 import { geoPackageContents, geoPackageFeatures, geoPackageSrs, geoPackageTiles } from '../wasm/isard_archives.js';
-import { absoluteUrl, withArchives } from './archives.ts';
+import { withArchives } from './archives.ts';
 import type { RasterLayer } from './raster.api.ts';
 
 /** A GeoPackage read in place */

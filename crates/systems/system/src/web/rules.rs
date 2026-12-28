@@ -53,6 +53,12 @@ pub fn allowed_url(url: &str) -> bool {
     })
 }
 
+/// `url` as the rules' prefixes are written: absolute, as the browser resolves it in this page or worker (a raster's
+/// template may be relative); as it is when the browser cannot
+fn absolute(url: &str) -> String {
+    web_sys::Request::new_with_str(url).map_or_else(|_| url.to_owned(), |request| request.url())
+}
+
 /// The headers of the rules matching `url`, in order (a longer prefix after, so that it wins); none when no rule
 /// applies. The URL checked before (`allowed_url`)
 ///
@@ -60,6 +66,11 @@ pub fn allowed_url(url: &str) -> bool {
 ///
 /// The browser refused a header
 pub fn headers(url: &str) -> Result<Option<web_sys::Headers>, JsValue> {
+    if REQUEST_HEADERS.with(|r| r.borrow().is_empty()) {
+        return Ok(None);
+    }
+
+    let url = absolute(url);
     let matching: Vec<(String, String)> = REQUEST_HEADERS.with(|r| {
         r.borrow()
             .iter()
