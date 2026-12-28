@@ -30,7 +30,7 @@ the style it reads), run natively by `Threads` (`apps/native`) and handed to the
 web the page's task workers run each task (`WebTasks`, given its host by the page's `setTasks`). `ImageDecode`: the
 engine's raster tiles and, natively, the 3D Tiles' and models' textures.
 
-The other port decided in [the target architecture](../../../docs/contribute/target.md) (`Cache`) comes with its first
-user. `Request.reload` asks past the HTTP cache. Range requests are here: `Request.range` asks for those bytes of the
+The network's cache is not a port: natively `native::Network` keeps its own on disk, in a browser the HTTP cache is the
+browser's. `Request.reload` asks past the HTTP cache. Range requests are here: `Request.range` asks for those bytes of the
 body only (a tile archive read in place; a server that ignores ranges answers with the whole body, which the caller
 cuts), and `web::FetchPriority` is the browser's Fetch Priority handed to its `fetch`.

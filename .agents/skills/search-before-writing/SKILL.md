@@ -22,7 +22,7 @@ Each new copy makes the problem worse.
 2. **The pure crates first** (`crates/domain/layers`, `crates/domain/geodesy`): what is there does not have to be rewritten in TS.
    Call it through its wasm module.
 3. **The docs and the rules**: `docs/contribute/domain.md` (section "By subject"), `docs/architecture.md`.
-4. **The decisions**: `docs/contribute/target.md` (the target's crates, the shared notions, what is decided and what
+4. **The decisions**: `docs/contribute/decisions.md` (the target's crates, the shared notions, what is decided and what
    is proposed), the issues cited in `docs/architecture.md` ("Directions").
 
 ## Report

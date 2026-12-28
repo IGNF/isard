@@ -1,7 +1,7 @@
 //! A picked feature of a vector tile, read from its source tile's own bytes, as MapLibre and maplibre-native read it:
 //! the task hands the source tile's MVT bytes over once with the tile, the engine keeps them with the tile (shared by
 //! the tiles cut from it past the source's deepest level), and the feature touched is read on demand by `mvt`. No copy
-//! of the properties is kept per tile (`docs/contribute/target.md`, "Picking").
+//! of the properties is kept per tile (`docs/contribute/decisions.md`, "Picking").
 
 use crate::mvt::{self, Value};
 use isard_data::features::PropertyValue;

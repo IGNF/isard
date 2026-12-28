@@ -108,7 +108,7 @@ const nativeApplicationProblems = async (): Promise<string[]> => {
 const fromRoot = (path: string) => relative(root, path).split('\\').join('/');
 
 /**
- * The target's three levels, one folder each in `crates/` (docs/contribute/target.md): the domain says what to show,
+ * The target's three levels, one folder each in `crates/` (docs/contribute/decisions.md): the domain says what to show,
  * the technique how to draw or compute without knowing what a map is, the systems touch the outside. A level depends
  * only on the levels below it, and on its own: the domain on everything, the technique on the systems, the systems on
  * nothing of `crates/`
@@ -171,7 +171,7 @@ const builtOnProblems = metadata.packages.flatMap((pkg) => {
 /**
  * The browser in the target's crates: the crates of `crates/` are pure libraries, but `isard-system`, whose `web`
  * feature is the browser's side of the ports, and `isard-rhi`, whose `wgpu` feature is WebGPU in the browser
- * (docs/contribute/target.md: `js_sys` and `web_sys` only in `isard-system::web` and the RHI's backends). Checked by
+ * (docs/contribute/decisions.md: `js_sys` and `web_sys` only in `isard-system::web` and the RHI's backends). Checked by
  * folder, every crate of `crates/` with every feature, those two without that feature: wasm-bindgen, web-sys and js-sys
  * nowhere in their trees, and declared by those two only optional, behind that feature
  */

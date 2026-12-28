@@ -14,7 +14,7 @@
 //! page's layers, the viewsheds' depths. It does not know the camera, the layers nor a GPU API.
 //! What a layer receives to prepare its draws is `LayerFrame`.
 //!
-//! The frame's work in the decided order (`docs/contribute/target.md`, "The frame") is `frame`'s: the results of the
+//! The frame's work in the decided order (`docs/contribute/decisions.md`, "The frame") is `frame`'s: the results of the
 //! tasks that finished, the changes, the tiles' selection, their uploads within the frame's budget (`upload`), the
 //! draw, then the purge; a host (the page, the native app)
 //! only asks for a frame and draws another while a flag is raised, or at the time `frame` gives.
@@ -32,7 +32,7 @@ use glam::DVec2;
 use isard_rhi::memory::{Gpu, Image, Object, TargetFormat};
 
 /// The main thread's time a frame gives a placement of the labels worked out over several frames while the camera
-/// moves (ms; `docs/contribute/target.md`, "Budgets"): a city's thousands of candidates take 3 to 14 ms at once
+/// moves (ms; `docs/contribute/decisions.md`, "Budgets"): a city's thousands of candidates take 3 to 14 ms at once
 /// (`vector-3d`), a frame's worth on a phone
 pub const PLACE_STEP_MS: f64 = 2.0;
 
@@ -210,7 +210,7 @@ pub struct Next {
 }
 
 /// Runs a frame of `source` into `into`: its results, its changes, its tiles' selection, its draw, its purge
-/// (`docs/contribute/target.md`, "The frame"); when the next frame is wanted
+/// (`docs/contribute/decisions.md`, "The frame"); when the next frame is wanted
 ///
 /// # Errors
 ///
@@ -230,7 +230,7 @@ pub fn frame<S: FrameSource>(source: &mut S, into: S::Into<'_>) -> Result<Next, 
 }
 
 /// The frame's upload step: the tiles come from their tasks uploaded until the frame's budget ends, one at least so
-/// that the tiles never stop coming, the others on the next frames (`docs/contribute/target.md`, "Budgets")
+/// that the tiles never stop coming, the others on the next frames (`docs/contribute/decisions.md`, "Budgets")
 pub fn upload<S: FrameSource + ?Sized>(source: &mut S) {
     let until = source.start_uploads();
 

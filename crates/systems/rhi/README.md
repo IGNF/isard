@@ -35,4 +35,4 @@ Pitfalls met on Metal:
 The dependency rule (`scripts/lint/dependency-rule.ts`) holds it to this: without a feature, no GPU API in its tree;
 with `metal` alone, no wgpu (the second backend proves the renderer does not need wgpu, #529). Vulkan goes through
 wgpu: a backend written with ash comes only if a measurement of the draw list shows wgpu's CPU cost past the frame's
-budget ([the target architecture](../../../docs/contribute/target.md)).
+budget ([the architecture decisions](../../../docs/contribute/decisions.md)).

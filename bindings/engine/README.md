@@ -87,7 +87,7 @@ flowchart TB
   (`isard_graphic_engine::scene::prisms`; their picking in `isard_graphic_engine::scene::shapes`), the raster tiles' pool and a 3D tile's drape rows are
   `isard_graphic_engine::renderer::pages`, the relief's altitudes `isard_layers::relief`; and each trade's folder: the labels, their placement and fading (`isard_layers::labels::placement::Labels`:
   the engine uploads what it holds), the vector tiles' sublayers' translation and patterns' origin
-  (`isard_graphic_engine::scene::sublayers`), the extruded blocks (`city::extrusion`), the
+  (`isard_layers::vector_tiles::style_layers`), the extruded blocks (`city::extrusion`), the
   network's style, costs, default ramp and levels of detail (`networks`). The flows' field, particles and trails are
   `isard_graphic_engine`'s (`scene::flow`, `renderer::flow`), their layer `isard_layers::fields::layer`.
 - What is under a point (`engine/picking/surface.rs`): the camera's depth of the solid scene copied every frame and read back
@@ -128,8 +128,9 @@ flowchart TB
 
 ## Its place, and why
 
-- **The page's engine, one crate.** The GPU is known by `isard-rhi`, behind its ports, and by what this crate still
-  draws through wgpu itself (`custom/`, `cartography/raster/pass.rs`): replacing the renderer one day touches these alone. One frame encodes every layer together on one device (shared shadows, picking, the
+- **The page's engine, one crate.** The GPU is known by `isard-rhi`, behind its ports, and here by what is the page's:
+  the canvas and its frame (`engine/`), an immersive session (`xr.rs`) and the layers the page draws itself
+  (`custom/page_layers.rs`). Replacing the renderer one day touches these alone. One frame encodes every layer together on one device (shared shadows, picking, the
   order of the passes), so it is not cut into crates by trade; its exports are grouped a module a trade.
 - **What it uses.** The pure crates: `isard-geodesy`, `isard-map`, `isard-graphic-engine`, `isard-analysis` and
   `isard-layers` (natively with their decoders: Draco, KTX2, LAZ, Brotli). No pure crate depends on it (`scripts/lint/dependency-rule.ts`).

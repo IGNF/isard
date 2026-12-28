@@ -16,8 +16,9 @@ goes from the setup to a first pull request, editors and visual tests included.
 
 ## Where new code goes
 
-The repository is cut by layer into crates (the domain and the graphic engine, pure; the renderer, the only code that knows the GPU; the tools)
-and by trade into folders, the same English names in every layer: geodesy, data, networks, relief, weather, lidar,
+The repository is cut by layer into crates (the domain and the graphic engine, pure; the systems, the only code that
+knows the GPU and the browser; what builds on them) and by trade into folders, the same English names in every layer:
+geodesy, services, data, networks, relief, weather, lidar,
 city, cartography, imagery, defense, analysis. New code goes to its trade's folder (`packages/typescript/src/<trade>/`,
 its tests in `packages/typescript/test/<trade>/`, the Rust layers' `crates/domain/layers/src/<module>/`); the base (`map/`, `layers/`, `ui/`,
 `util/`…) takes only what every trade uses. A trade imports another only as `scripts/lint/trades.json` declares, without
@@ -35,7 +36,7 @@ table of the trades: [Trades, and where their code lives](https://ideal-adventur
    ```sh
    bun run check                       # build, lint, typecheck, test, test:tools, test:qgis, test:python, docs:check, docs:site, then a table
    bun run check --visual              # and the examples in a headless browser, against recorded data
-   bun run perf                        # frames, long tasks and heap of the 3D vector and wind examples while dragged
+   bun run perf                        # frames, long tasks and heap of the heavy examples while dragged
    bun run perf:main                   # the same on main and on the branch, alternated: a before/after table
    ```
 

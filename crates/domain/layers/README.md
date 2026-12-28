@@ -89,7 +89,7 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 | `city::tiles3d::content` | a 3D tile's content read into the meshes, points and splats the engine uploads: b3dm, pnts and glb always, i3dm and cmpt with `instanced`, SOG files with `sog`, Draco geometry with `draco`; positions in ECEF as f32 around an anchor, every size and offset checked (a malformed tile is an error, never a panic); the glTF itself is read by `isard-graphic-engine::formats::gltf`, SOG by `formats::sog` |
 | `city::tiles3d::metadata` | the properties of a tile's features (`EXT_mesh_features`, `EXT_structural_metadata`, a b3dm's batch table), as `isard_data::features::PropertyValue` |
 | `city::tiles3d::layer` (`dated`) | the 3D Tiles layer without a GPU (`Tiles3dLayer`): its tiles streamed, loaded and listed each frame, its features' colors; its features shown at the map's time only (`set_feature_time`), by the dates in their properties, a tile colored again when the time crosses one of them |
-| `coordinate_grids` | the MGRS grid (`mgrs`) and a projected CRS's grid (`crs`): a view's lines and labels, made with `isard-geodesy`'s projections and squares; the SDK's `addMgrsGrid` and `addCrsGrid` through the geodesy module (`bindings/geodesy`), checked against `tests/fixtures/coordinate-grids.json` |
+| `coordinate_grids` | the MGRS grid (`mgrs`) and a projected CRS's grid (`crs`): a view's lines and labels, made with `isard-geodesy`'s projections and squares; the SDK's `addMgrsGrid` and `addCrsGrid` through a module of its own (`bindings/coordinate-grids`), checked against `tests/fixtures/coordinate-grids.json` |
 | `labels::placing` | the symbol layers of a map placed together each frame, the top layer first: a label shows only where none placed before it is; over several frames while the camera moves, in full once it stops |
 | `fields::step` (feature `fields`) | the flow layers stepped each frame, whatever draws them: a street wind's square following the view, then the particles of every flow layer that plays |
 | `custom` | a layer an application draws with its own WGSL (`addShaderLayer`): placed at an anchor, its vertices in metres east, north and up there, drawn by `isard_graphic_engine::renderer::custom`; its public API in `custom::api` |
@@ -189,18 +189,17 @@ for the edges. It is made by `bun scripts/test/mvt-fixture.ts`, never by hand, a
 `tests/fixtures/maplibre-style.json` holds what `@maplibre/maplibre-gl-style-spec` (MapLibre GL JS's own evaluation)
 gives of expressions and filters written for the edges and of the values and filters of recorded styles (Liberty,
 Positron, PLAN IGN) on features of recorded tiles. It is made by `bun scripts/test/maplibre-style-fixture.ts` and read
-by `tests/maplibre_style.rs`. `tests/fixtures/vector-tile-styles.json` holds the texels the former
-TypeScript evaluation gave the features of recorded tiles: `tests/vector_tile_styles.rs` checks that the Rust one
-gives them again. `tests/fixtures/vector-tile-geometry.json` holds what the former TypeScript cut and the tessellation
-gave the engine for recorded tiles (each array's length, a hash of its bytes, its sum), at their level and past it:
+by `tests/maplibre_style.rs`. `tests/fixtures/vector-tile-styles.json` freezes the texels of the features of recorded tiles
+(`tests/vector_tile_styles.rs`), and `tests/fixtures/vector-tile-geometry.json` the geometry made of recorded tiles for
+the engine (each array's length, a hash of its bytes, its sum), at their level and past it. Both were recorded with an
+earlier implementation, in TypeScript, so that a change of the Rust one that changes a map is seen:
 `tests/vector_tile_geometry.rs` and the SDK's `packages/typescript/test/cartography/vector-tile-geometry.test.ts` check
 that the task gives them again, bit for bit but for one difference they state (the roofs' metres from
 `isard-geodesy`).
 
-`tests/fixtures/model-instances.json` holds what the former TypeScript converters gave the engine for model instances
-(standing, on paths, across the antimeridian and at a pole) and the floats, origin, footprint and places the former
-Rust gave (the floats since in the order of the instances' blocks, each with its index; `visible` the instances of the
-blocks a view shows): `tests/models.rs` and the SDK's `packages/typescript/test/city/models.test.ts` check
+`tests/fixtures/model-instances.json` freezes what the engine gets for model instances (standing, on paths, across the
+antimeridian and at a pole) and the floats, origin, footprint and places it makes of them (the floats in the order of the
+instances' blocks, each with its index; `visible` the instances of the blocks a view shows): `tests/models.rs` and the SDK's `packages/typescript/test/city/models.test.ts` check
 that both sides give them again.
 
 `isard-layers` depends on `isard-map` for the camera's view (`camera::View`: its frustum, the surface a point stands

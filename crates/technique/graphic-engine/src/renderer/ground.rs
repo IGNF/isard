@@ -21,7 +21,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 /// The side of a page layers draw a vector style into (texels): twice a tile of 256 CSS pixels, the style as sharp as
-/// on a screen of two device pixels a CSS pixel (`docs/contribute/target.md`, Draping: vectors at twice the tile)
+/// on a screen of two device pixels a CSS pixel (`docs/contribute/decisions.md`, Draping: vectors at twice the tile)
 pub const OVERLAID_SIDE: u32 = 512;
 
 /// The pages of a ground no raster layer draws, under a vector style alone, at least: the tiles of a tilted view of

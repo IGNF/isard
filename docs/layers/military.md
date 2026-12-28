@@ -53,8 +53,8 @@ Natively the contract is the same, a trait: `isard_layers::defense::symbol_image
 size and the fields in, `SymbolImage` out), given by the application; `SymbolImages::resolve` asks it for a layer's
 missing images and gives each point's icon. Without a provider nothing is asked and nothing is reported: the symbols
 are simply absent. isard's own symbols are such a provider (`isard_layers::defense::symbols::DrawnSymbols`, feature
-`military-symbols`: the symbol from its code, its fields written around it as milsymbol writes them). The native application (`apps/native`) gives
-none yet and draws no military symbols.
+`military-symbols`: the symbol from its code, its fields written around it as milsymbol writes them). The native application (`apps/native`)
+gives it, and draws the symbols of `--military` with it.
 
 ## Tactical graphics
 

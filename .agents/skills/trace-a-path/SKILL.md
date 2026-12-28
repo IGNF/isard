@@ -23,7 +23,7 @@ Rules for writing it:
 - Keep it high level: 8 to 12 steps. A step that needs sub-steps to be understood is a sign of a module that mixes.
 - On a step still in the TypeScript package, the column "Family · module" says where it is, as
   "TypeScript · <folder>/<file>", and, after an arrow, the family and module it belongs to in the target
-  (`docs/contribute/target.md`), for example "TypeScript · cartography/vectors.ts → Domain · layers::vector_tiles".
+  (`docs/contribute/decisions.md`), for example "TypeScript · cartography/vectors.ts → Domain · layers::vector_tiles".
   The gap, if there is one, is the finding.
 
 ## The reference shape: every tiled source goes through the same stages

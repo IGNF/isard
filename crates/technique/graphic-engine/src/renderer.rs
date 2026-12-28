@@ -16,7 +16,7 @@
 //! feature).
 //!
 //! Technique level: it describes, the backends of `isard-rhi` draw, driven by one renderer of the walked nodes
-//! (`frame::nodes`). See `docs/contribute/target.md`.
+//! (`frame::nodes`). See `docs/contribute/decisions.md`.
 
 pub mod backdrop;
 pub mod collisions;

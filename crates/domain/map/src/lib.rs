@@ -1,6 +1,6 @@
 //! The map of isard, pure: no GPU, no browser, no I/O, tested natively. For now its camera, its navigation, its time
 //! and its layers' drawing order; the layers themselves join it with the slices that port them
-//! (`docs/contribute/target.md`).
+//! (`docs/contribute/decisions.md`).
 //!
 //! - `camera`: the camera as the page sets it (`MapLibre` conventions), the view of a frame it makes (Web Mercator,
 //!   the globe, the flat views of a projected CRS, the first person), rays and the ground under a point, framing a box,

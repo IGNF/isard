@@ -7,7 +7,7 @@ description: Where a notion, a module or a file goes in isard's crates — syste
 
 The structure **in force** is in `docs/contribute/domain.md` and `scripts/lint/trades.json` (authoritative for the
 current code, in `crates/`, `bindings/` and the TypeScript package). The **target** structure is in
-`docs/contribute/target.md`: its crates and modules, the shared notions, the rules that go with them, each point
+`docs/contribute/decisions.md`: its crates and modules, the shared notions, the rules that go with them, each point
 Decided or Proposed (to confirm). That page is the source; reread it before placing a notion, and when this skill and
 it differ, it wins. The questions below apply to both.
 
@@ -22,7 +22,7 @@ Answer each one before moving to the next; the first one that decides gives the 
    format) → **technique**. Otherwise → **domain**.
 3. **In the domain, what kind?**
 
-   Target crates as decided in `docs/contribute/target.md` (30 November 2026; networks and defense are layers):
+   Target crates as decided in `docs/contribute/decisions.md` (30 November 2026; networks and defense are layers):
 
    | The notion is… | Target crate |
    |---|---|
@@ -46,7 +46,7 @@ Answer each one before moving to the next; the first one that decides gives the 
 ## The shared notions and the target's modules
 
 A notion with a "what" and a "how" has one place for each half: the table "Where each shared notion goes" of
-`docs/contribute/target.md` (text, relief, backdrop, fields, time, budgets, formats, service or source, widgets,
+`docs/contribute/decisions.md` (text, relief, backdrop, fields, time, budgets, formats, service or source, widgets,
 collisions). The target's crates and their modules are in its table "ten crates". A data type that is in neither is a
 new module: propose it, do not file it in a neighbour. What is not displayed on the map (a frames-per-second counter,
 a debugging tool) is not a widget: its value comes from the engine, its display from the entry points.

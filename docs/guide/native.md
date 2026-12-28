@@ -33,10 +33,13 @@ properties (`--pick X,Y` with `--screenshot` prints the one at a point).
 On wgpu and on Metal it draws the same picture (Lille's photomesh 0.00 % of the pixels apart). `--profile` prints the
 frame times of the moves `bun run profile` makes in a page, to compare the two.
 
+It also shows, on demand, models, point clouds, photos and videos thrown onto the scene, panoramas, the wind, NITF
+images, trees and street lamps, military symbols and tactical graphics: `--help` lists the options, and
+[its README](https://github.com/IGNF/isard/tree/main/apps/native) gives examples.
+
 ## What is not native yet
 
-The application reads no MapLibre style (its
-building and label layers are written by hand), and has no WebXR, nor the page's raw WebGPU custom layers, nor the
-page's images and videos (projectors, quads, panoramas fed from a video or a canvas). The details,
-the measures against Chrome and how it is built: [its README](https://github.com/IGNF/isard/tree/main/apps/native).
+WebXR's immersive views, the custom layers a page draws on its own `GPUDevice`, and images fed from a canvas. The
+application itself draws of a MapLibre style its buildings and its labels only, over a raster basemap. The details, the
+measures against Chrome and how it is built: [its README](https://github.com/IGNF/isard/tree/main/apps/native#what-is-not-native-yet).
 Drawing isard's scene from another engine: [the host contract](../contribute/host-contract).

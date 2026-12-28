@@ -80,8 +80,8 @@ cargo run --release -p isard-native -- --center -104.851006,41.106802 --zoom 18 
 as JSON (`isard/military`), on either backend: `data` a GeoJSON feature collection or a file's path, `sidc` and each
 field of `symbol` a MapLibre expression of a feature's properties where the page gives a function, `size`, `height`,
 `overlap`. The provider is isard's own symbols (`isard_layers::defense::symbols::DrawnSymbols`), asked through the
-same `defense::symbol_images::SymbolImages` as the page's milsymbol; it does not draw the fields yet (a designation
-beside the frame). The `military` example's units (`examples/shared/military.ts`), over its camera:
+same `defense::symbol_images::SymbolImages` as the page's milsymbol, its fields (a designation…) written round the
+frame. The `military` example's units (`examples/shared/military.ts`), over its camera:
 
 ```sh
 cargo run --release -p isard-native -- --basemap plan --center 4.35,49.11 --zoom 10.2 --pitch 35 --bearing 0 \
@@ -163,6 +163,9 @@ Public data, no key:
 - **the sun of a summer evening** casting their shadows (N: the night, its blue tint, the labels light on dark);
 - **the places named**: Liberty's place labels (cities, towns, villages, neighbourhoods; its fonts, sizes, colors and
   halos), OpenFreeMap's glyphs, placed and faded by the engine's symbol layer;
+- on demand, **models** (`--model`), **point clouds** (`--pointcloud`), **trees, street lamps and furniture** (`--trees`,
+  `--lamps`, `--furniture`), **wind** (`--wind` from a GRIB2 or NetCDF file, `--street-wind` round the buildings),
+  **NITF images** (`--nitf`), photos, videos, panoramas and military symbols (above); `--help` lists them all;
 - **3D Tiles** on demand (`--tiles3d URL`, again for more): a tileset loaded by the engine (`isard_layers::city::tiles3d::layer`:
   fetched through the application's network, decoded here, Draco, KTX2 and splats included), drawn the same on wgpu
   and on Metal (Lille's photomesh 0.00 % of the pixels apart):
@@ -179,7 +182,7 @@ Public data, no key:
 | what each backend does its own way: device, surface, GPU times | `src/app/backend.rs` |
 | the map: its frame, its layers, the camera's gestures, picking | `src/app/native_map.rs` and its folder |
 | the layers asked for in the command line | `src/app/open.rs`, `src/app/models.rs` (`--model`), `src/app/map.rs` (the sources) |
-| requests: isard's native network (`isard_system::native::Network`: ureq, rustls, gzip, `https_proxy`, a cache on disk in `~/Library/Caches/isard-native`, `~/.cache`, `%LOCALAPPDATA%`; `--no-cache`); the layers' on a pool of threads through the host's `Network` port, the vector tiles through the `Fetch` port (`isard_layers::vector_tiles::download`, as the workers) | `src/app/network.rs` |
+| requests: isard's native network (`isard_system::native::Network`: ureq, rustls, gzip, `https_proxy`, a cache on disk in `~/Library/Caches/isard-native`, `~/.cache`, `%LOCALAPPDATA%`; `--no-cache`); the layers' on a pool of threads through the host's `Network` port, the vector tiles through the `Fetch` port (`isard_layers::xyz::download`, as the workers) | `src/app/network.rs` |
 | images: JPEG and PNG decoded on threads, the `ImageDecode` port | `isard_system::native::images` (`set_images`) |
 | vector layer: a basemap known by name (`vector_tiles::known_styles`, Liberty) and the style layers its options keep (`VectorsOptions`, as the SDK's `vectors({ layers, roofs })`: the buildings), drawn by the page's layer (`vector_tiles::layer::VectorTileLayer::of_style`, its first and deepest levels as there); the engine streams its tiles (reached on wgpu and Metal alike through `isard_layers::vector_tiles::loading::VectorTileLoading`) and its tasks (`vector_tiles::layer::VectorTileTasks`) hand them to threads (`isard_system::native::threads::Threads`) running the steps the page's workers run (`vector_tiles::task::download_and_run`), under the style the engine broadcast; the frame uploads what they give back within its budget | `src/app/vectors.rs` |
 | labels: a second vector layer drawing none of the style's layers (`vectors.rs`'s `LABELS`, as the SDK's `labels()`), whose tiles bring the labels of all the style's symbol layers (`VectorTileLayer::with_labels`), joined by the engine into a symbol layer of their own (`isard_layers::labels::layer::join`) | `src/app/vectors.rs` |
@@ -188,7 +191,7 @@ Public data, no key:
 It is a host, not a layer ([rule 2](../../docs/contribute/domain.md#2-the-crates-follow-the-layers)): it depends on
 the crates of `crates/` (never on `bindings/` nor `isard-tools`), nothing depends on it, and what it would compute (a tile's
 polygons cut, a name shaped, the tiles in view, where a style's floats lie) is in the crates of `crates/`, tested there. It keeps its
-window, its requests, its sources and Liberty's layers written by hand. Its layout is a crate's (`src/`, the unit
+window, its requests, its sources and the choice of the style's layers it shows. Its layout is a crate's (`src/`, the unit
 tests at the end of their module): `cargo test -p isard-native`.
 
 Every answer wakes the event loop, which runs the engine's tasks (`run_tasks`) and asks for a frame; the engine asks
@@ -219,25 +222,17 @@ not wall time.
 
 ## What is not native yet
 
-The engine's layers that are not built natively ([#516](https://github.com/IGNF/isard/issues/516)), so absent here:
+On the web only ([#516](https://github.com/IGNF/isard/issues/516)):
 
-- **models** and **point clouds** in the application (the engine draws them natively, the application adds none yet;
-  3D Tiles it adds, `--tiles3d`);
-- **the page's raw WebGPU custom layers** (its own `GPUDevice`; its WGSL layers are native, `add_wgsl_layer`) and
-  **the page's images** fed from a canvas (projectors, quads, panoramas);
-- **immersive sessions** (WebXR);
-- **picking's details** (`describePick`'s JavaScript value): the application tells the hit itself (`take_pick`).
+- **the custom layers the page draws itself**, on its own `GPUDevice` (the layers described by their WGSL are drawn
+  natively: `add_wgsl_layer`);
+- **images fed from a canvas** (a photo, a video and panoramas are native: `--projected-image`, `--video`,
+  `--panoramas`);
+- **immersive sessions** (WebXR).
 
-What the application does not do that the SDK does (the SDK's code, in TypeScript, is not run natively):
-
-- only the buildings of Liberty's style are drawn as geometry (`vectors.rs`'s `BUILDINGS`), with the labels of its
-  symbol layers (`LABELS`); the other style layers (roads, water, land use as geometry) and the labels' icons (no
-  sprite natively) are not drawn;
-- the generated roofs of `vectorTiles()` and Bâtiments 3D;
-
-The MVT reader is the browser's workers' too (`isard-layers::mvt`, through the vector tiles module), and
-so is the cut of the polygons. The glyph reader and the shaping of a text are the page's too
-(`isard-layers::labels`).
+Not shown by this application, though the engine draws them natively: of Liberty's style, only its buildings (in 3D)
+and its labels with their icons, over a raster basemap; its roads, water and land use are not drawn as geometry. The
+SDK's generated roofs and the data of Bâtiments 3D are not offered either.
 
 ## Its tests
 

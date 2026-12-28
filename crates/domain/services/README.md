@@ -23,7 +23,7 @@ Who uses it: the SDK through the services module (`bindings/services`, `isard_se
 is first asked), whose declarations generate the SDK's functions (`geoplateformeGeocode`, `geoplateformeRoute`,
 `wmtsCapabilities`…). What the map displays continuously (WMTS, WMS, 3D Tiles, point clouds, the Géoplateforme's
 too) is a source, in `isard-layers`; neither `isard-map` nor `isard-layers` imports this crate
-([the target architecture](../../../docs/contribute/target.md)).
+([the architecture decisions](../../../docs/contribute/decisions.md)).
 
 ## Checked against the servers
 

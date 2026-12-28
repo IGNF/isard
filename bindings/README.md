@@ -1,11 +1,12 @@
 # The WebAssembly modules' bindings
 
-`isard-bindings`: the entry points through which the SDK loads the target's crates in the browser. Each crate here
-builds one WebAssembly file, loaded on its own (`scripts/build/build.ts` builds it, `scripts/build/size.ts` holds its
-size budget).
+The entry points through which the SDK loads the crates of [`crates/`](../crates/README.md) in the browser. Each crate
+here builds one WebAssembly file, loaded on its own (`scripts/build/build.ts` builds it, `scripts/build/size.ts` holds
+its size budget; the sizes, and when each is loaded, side by side: `docs/architecture.md`, "The engines").
 
 | Crate | Folder | Its file | What it exposes |
 |---|---|---|---|
+| `isard-bindings-engine` | [`engine/`](engine/) | `isard_webgpu_bg.wasm`, loaded by every map | the page's engine: the map, its camera and its layers, a module a trade, over `crates/`; it holds the frame's host and what the page draws through WebGPU itself |
 | `isard-bindings-geodesy` | [`geodesy/`](geodesy/) | `isard_geodesy_bg.wasm`, embedded in the package | the SDK's built-in CRSs (`packages/typescript/src/geodesy/module.ts`) on `isard-geodesy`'s projections |
 | `isard-bindings-report` | [`report/`](report/) | `isard_report_bg.wasm`, fetched by the page with the first `GeoMap.report` | what a report recorded read, JSON in and out (`isard-map::report`, `analyseRecording`; `packages/typescript/src/map/report.ts`), so that the engine every page downloads does not hold it |
 | `isard-bindings-services` | [`services/`](services/) | `isard_services_bg.wasm`, fetched by the page with the first service asked, or at idle beside a search box | the SDK's remote services on `isard-services`: their requests written (`…Urls`) and their answers read (`read…`, numbers in a `Float64Array` and texts joined in a string), the page downloading them between the two with its own `fetch`: geocoding, reverse geocoding, routes, isochrones, altitudes, WMTS capabilities, OGC API collections; their SDK functions generated from the declarations here (`services/services.api.ts`) |
@@ -26,6 +27,10 @@ size budget).
 | `isard-bindings-potree` | [`potree/`](potree/) | `isard_potree_bg.wasm`, loaded by the decoding workers with the first Potree 2.0 `BROTLI` node | the point cloud module's exports built with Brotli (`isard-layers`' feature `brotli`), so that the point cloud module does not carry Brotli and its dictionary |
 | `isard-bindings-collada` | [`collada/`](collada/) | `isard_collada_bg.wasm`, loaded by the decoding workers with the first COLLADA model | `runColladaTask`: a COLLADA document downloaded with its textures, read (`isard-graphic-engine::formats::collada`, quick-xml) and its images decoded by the browser, in one call (`ColladaOutput`), so that the 3D Tiles module does not carry the XML reader |
 | `isard-bindings-ktx2` | [`ktx2/`](ktx2/) | `isard_ktx2_bg.wasm`, loaded by the decoding workers with the first file the 3D Tiles module hands over for its KTX2 images | the 3D Tiles module (`bindings/tiles3d`) built with KTX2 images (Basis Universal) transcoded into the best format the page's GPU reads (`isard-graphic-engine::formats::ktx2`, basisu) and Draco geometry decoded |
+| `isard-bindings-tiles3d` | [`tiles3d/`](tiles3d/) | `isard_tiles3d_bg.wasm`, loaded by the decoding workers with the first 3D Tiles content or glTF model | the task of a 3D tile's content or of a model's glTF binary, in one call: downloaded, decoded, its images prepared for the GPU (`runTiles3dTask`, `runModelTask`: `isard-layers::city::tiles3d::task`); a file that needs Draco, KTX2 or SOG handed over to the module that has the decoder |
+| `isard-bindings-sog` | [`sog/`](sog/) | `isard_sog_bg.wasm`, loaded by the decoding workers with the first SOG file of splats | the 3D Tiles module's exports built with SOG files read (their WebP images decoded), so that the 3D Tiles module does not carry the WebP decoder |
+| `isard-bindings-fields` | [`fields/`](fields/) | `isard_grid_bg.wasm`, loaded by the decoding workers with the first GRIB2 or NetCDF file, or the first square of a city's wind | a file of grids downloaded and read (`isard-layers::fields::task`), the wind round a square's buildings solved (`isard-layers::fields::street_wind`) |
+| `isard-bindings-ifc` | [`ifc/`](ifc/) | `isard_ifc_bg.wasm`, loaded by the decoding workers with the first IFC model | an IFC file kept open (`IfcFile`): its storeys, elements and place read (`isard-layers::city::ifc`), the shapes web-ifc meshes put together storey by storey, an element's properties read when it is picked |
 
 ## What goes here
 
@@ -42,13 +47,9 @@ size budget).
 - A computation. A projection, a decoder, a traversal is written in its crate of `crates/` and tested there, natively;
   the binding only calls it. A function that does more than convert its arguments, call the crate and convert the
   result is in the wrong place.
-- `wasm-bindgen` in a crate of `crates/`: the target's crates stay pure libraries, without a `module` feature or a
-  `cdylib` crate type. The one exception is `isard-system`'s `web` feature, the browser's side of the ports, which a
-  binding turns on.
-
-The page's engine is a binding too: [`engine`](engine/) (`isard-bindings-engine`, the module `isard_webgpu`), the
-exports of the map, its camera and its layers, one module a trade, over `crates/`; it holds the frame's host and what
-the page draws through WebGPU itself.
+- `wasm-bindgen` in a crate of `crates/`: they stay pure libraries, without a `cdylib` crate type. The exceptions are
+  two optional features a binding turns on: `isard-system`'s `web`, the browser's side of the ports, and `isard-rhi`'s
+  `wgpu`, WebGPU in the browser.
 
 The rules for a crate's folder are those of every crate: Cargo's layout (`scripts/lint/crate-layout.ts`) and the unit
 tests inline (`scripts/lint/inline-tests.ts`).

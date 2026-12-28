@@ -8,7 +8,7 @@
 //!
 //! An application plugs its own service by implementing the trait. What the map displays continuously (WMTS, WMS,
 //! 3D Tiles and point clouds, the Géoplateforme's too) is a source, in `isard-layers`, not a service. Neither
-//! `isard-map` nor `isard-layers` imports this crate (`docs/contribute/target.md`).
+//! `isard-map` nor `isard-layers` imports this crate (`docs/contribute/decisions.md`).
 
 #![forbid(unsafe_code)]
 

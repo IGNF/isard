@@ -2,17 +2,15 @@
 
 What isard may do next. Nothing here is started, unless its **Today** says so.
 
-**Decided: WebGPU only.** On the web, isard is moving to WebGPU only, and its WebGL2 fallback is being removed
-(decided on 26 November 2026). The mentions of the fallback below describe the code until that removal lands. The
-known risk is Firefox on Linux, where WebGPU is still behind a setting in release builds. The other decisions and the
-crates the code is moving to: [the target architecture](../contribute/target).
+On the web, isard draws through WebGPU only. The known risk is Firefox on Linux, where WebGPU is still behind a setting in
+release builds. What was decided about the architecture, and why: [the architecture decisions](../contribute/decisions).
 
 ## Priorities
 
 | | Priority | What | In the engine, or in an application |
 |---|---|---|---|
 | <Badge type="danger" text="P1" /> | next | [The memory budget measured on a phone](#on-phones-a-memory-budget) ([#248](https://github.com/IGNF/isard/issues/248)) | engine |
-| <Badge type="danger" text="P1" /> | next | [WebXR](#immersive-views-and-new-captures) ([#185](https://github.com/IGNF/isard/issues/185)) | engine |
+| <Badge type="danger" text="P1" /> | next | [WebXR: what is left](#immersive-views-and-new-captures) ([#185](https://github.com/IGNF/isard/issues/185)) | engine |
 | <Badge type="warning" text="P2" /> | then | [DTED, GeoPackage, MBTiles and NITF: what is left](#defence-and-civil-security) ([#267](https://github.com/IGNF/isard/issues/267)) | engine |
 | <Badge type="warning" text="P2" /> | then | [Several projections on the globe](#several-projections-on-the-globe) ([#252](https://github.com/IGNF/isard/issues/252)) | engine |
 | <Badge type="tip" text="P3" /> | later | [Gaussian splats, further](#immersive-views-and-new-captures) ([#253](https://github.com/IGNF/isard/issues/253)) | engine |
@@ -140,18 +138,15 @@ GeoArrow tables (a GeoParquet file's, read by the application), GPX, KML, TopoJS
 **Today.** `vectorTiles().vectors()` draws the fills, lines and circles of the tiles as geometry on the globe and the relief
 (see [Basemaps and relief](./basemaps)): sharp at any zoom and pitch, restyled at run time, picked by feature. The
 workers cut the tiles and make them ready for the GPU (the vector tiles module), the main thread only uploads them;
-over the relief, each tile's fills reach no higher nor lower than the ground under it, which keeps them at the frame
-rate of the raster path. The style's `fill-extrusion` layers rise into buildings in the same tiles; the fills' outlines,
+over the relief, each tile's fills reach no higher nor lower than the ground under it, which keeps them cheap. The style's `fill-extrusion` layers rise into buildings in the same tiles; the fills' outlines,
 the lines' caps, joins (`miter`, `bevel`, `round`) and offset (`line-offset`), the colors and opacities following the
 camera's zoom, the filters reading it (at the whole zoom under the camera's), the patterns, the lines' blur and
 the translations match MapLibre's drawing. Past the
 source's deepest level, its tiles are cut again into deeper ones down to level 18 (overzoom), their styles those of
-their level, no wall rising where a building is cut at a tile's edge. The rest of the style is still drawn into images
-by `raster()`.
+their level, no wall rising where a building is cut at a tile's edge.
 
 The fills' patterns are read on the ground under each pixel over the relief, on the globe too, and the translations
-move the geometry along the ground, as Mapbox GL and MapLibre draw them (#255). The raster path stays, as a fallback
-for heavy styles and small devices.
+move the geometry along the ground, as Mapbox GL and MapLibre draw them (#255).
 
 **Standards.** The [Mapbox Vector Tile specification](https://github.com/mapbox/vector-tile-spec), the
 [MapLibre style specification](https://maplibre.org/maplibre-style-spec/),
@@ -258,10 +253,11 @@ link), reprojected the same way: a vector tileset's tiles redrawn as Web Mercato
   in a SOG file placed by hand (`addSplats`), a capture of millions cut into 3D Tiles with levels of detail by
   `bun run splats:tiles`; sorted and projected on the GPU on WebGPU. Next: a PLY or a splat glTF read directly, the
   sort across tiles, the colors' spherical harmonics past degree 0, picking.
-- <Badge type="danger" text="P1" /> **WebXR** ([#185](https://github.com/IGNF/isard/issues/185)): immersive VR (a headset walking in a city model) and AR (a building or a network laid on a
+- <Badge type="danger" text="P1" /> **WebXR, what is left** ([#185](https://github.com/IGNF/isard/issues/185)): immersive VR (a headset walking in a city model) and AR (a building or a network laid on a
   table or in place). Today `map.enterXR` draws each eye (through WebGPU, where the browser binds WebXR to it), the
   controllers' rays pick, teleport and move the map, and AR lays it on a real surface
-  ([Immersive views](./xr)); the issue stays open for what is left of it. Not in the native app yet.
+  ([Immersive views](./xr)). Left: trying it on headsets as browsers ship the binding of WebXR to WebGPU (still behind a
+  flag in Chrome), and the native application, which has no immersive view.
 
 **Standards.** [WebXR](https://www.w3.org/TR/webxr/), glTF's `KHR_gaussian_splatting`.
 

@@ -43,6 +43,4 @@ Features: `animation` (the rig read, else a model at rest), `draco`, `ktx2` (in 
 alone: [`bindings/draco`](../../../bindings/draco/); a build of the 3D Tiles module: [`bindings/ktx2`](../../../bindings/ktx2/)). COLLADA is read with
 `quick-xml` (without its encodings: COLLADA is UTF-8), the reader that streams events with the least code; in the
 browser it is its own module too, [`bindings/collada`](../../../bindings/collada/), so that the 3D Tiles module does
-not carry it. Its other modules (the rest of `scene`
-and of `renderer`, `time`, and the other generic formats: SQLite) come here as they are ported: see
-[the target architecture](../../../docs/contribute/target.md).
+not carry it.
