@@ -540,7 +540,7 @@ mod tests {
         let settings =
             Settings::from_json(r#"{ "position": [2.35, 48.85], "altitude": 3000 }"#, rgb).expect("an observer");
         let view = isard_map::camera::Camera::new(2.35, 48.85, 14.0).view();
-        // RAF20's height in Paris, 44.6 m (PROJ's fr_ign_RAF20.tif), on a relief drawn at twice its height
+        // RAF20's height in Paris, 43.8 m (PROJ's fr_ign_RAF20.tif), on a relief drawn at twice its height
         let height = |sea: f64| match settings
             .frame(&view, |_, _| 0.0, (|_, _| sea, Some(2.0)), 1.0)
             .passes
@@ -552,7 +552,7 @@ mod tests {
         let at = |metres: f64| view.geodetic(DVec3::new(2.35, 48.85, metres)).z;
 
         assert!((height(0.0) - at(6000.0)).abs() < 1e-6);
-        assert!((height(2.0 * 44.6) - at(6089.2)).abs() < 1e-6);
+        assert!((height(2.0 * 43.8) - at(6087.6)).abs() < 1e-6);
     }
 
     #[test]

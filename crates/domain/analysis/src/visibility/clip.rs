@@ -441,4 +441,16 @@ mod tests {
         assert!(ClipVolume::from_json(r#"{"shape":"cone","height":3}"#).is_err());
         assert!(ClipVolume::from_json(r#"{"shape":"box","position":[2,48],"height":3}"#).is_err());
     }
+
+    #[test]
+    fn sizes_below_0_are_lengths_for_the_cut_and_its_handles_alike() {
+        let volume = |width: f64, length: f64, height: f64| {
+            ClipVolume::from_json(&format!(
+                r#"{{"shape":"box","position":[2,48],"width":{width},"length":{length},"height":{height}}}"#
+            ))
+            .expect("a box")
+        };
+
+        assert_eq!(volume(-30.0, -20.0, -12.0), volume(30.0, 20.0, 12.0));
+    }
 }

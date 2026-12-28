@@ -32,7 +32,7 @@ pub const BLOCK: u32 = 2 * AROUND + 1;
 pub const CORNER: u32 = SIDE / 2 - AROUND;
 /// A probe's answer measured again after this long (ms)
 const PROBE_MS: f64 = 250.0;
-/// Positions of `surface_at` kept at most
+/// Positions of `surface_at`, of `relief_drawn` and lines of sight kept at most, the oldest measured dropped past it
 const KEPT: usize = 256;
 /// Metres under the relief's copy a top measured is taken for the plane drawn before the relief arrived there
 const UNDER_RELIEF: f64 = 50.0;
@@ -240,6 +240,12 @@ impl Probe {
         let Some(pending) = self.pending.take() else {
             return false;
         };
+
+        self.arrived(&pending, read, now)
+    }
+
+    /// What the GPU read of a probe on its way back, or why it could not: whether an answer changed
+    fn arrived(&mut self, pending: &Pending, read: Result<Vec<u8>, String>, now: f64) -> bool {
         // The block's depths (0 to 1), rows from the top; None where nothing was drawn
         let depths: Vec<Option<f64>> = match read {
             Ok(bytes) if bytes.len() >= (BLOCK * BLOCK * 4) as usize => bytes
@@ -248,10 +254,16 @@ impl Probe {
                 .iter()
                 .map(|&texel| isard_graphic_engine::renderer::depth_copy::unpack_depth(texel))
                 .collect(),
-            _ => Vec::new(),
+            // Nothing read (the GPU lost, a buffer it could not map) is not "nothing there": a sight would be answered
+            // as clear. Asked again, for the next frame drawn
+            _ => {
+                self.ask(pending.ask);
+
+                return false;
+            }
         };
 
-        self.answer(&pending, &depths, now)
+        self.answer(pending, &depths, now)
     }
 
     /// The answer of `pending` from its block's `depths`, kept; whether it changed
@@ -296,8 +308,8 @@ impl Probe {
                 // A frame asked for only when the answer changed: measured again with nothing new, the map rests
                 let changed = self.tops.get(&key).is_none_or(|(_, was)| *was != top);
 
-                if self.tops.len() >= KEPT {
-                    self.tops.clear();
+                if !self.tops.contains_key(&key) {
+                    make_room(&mut self.tops, |(when, _)| *when);
                 }
                 self.tops.insert(key, (now, top));
 
@@ -537,8 +549,8 @@ impl Probe {
 
         let key = [lon.to_bits(), lat.to_bits()];
 
-        if self.grounds.len() >= KEPT && !self.grounds.contains_key(&key) {
-            self.grounds.clear();
+        if !self.grounds.contains_key(&key) {
+            make_room(&mut self.grounds, |ground| ground.when);
         }
 
         let known = *self.grounds.entry(key).or_insert(ReliefDrawn {
@@ -569,6 +581,22 @@ impl Probe {
                 .unwrap_or(0.0),
             due,
         )
+    }
+}
+
+/// Drops the answer measured the longest ago (`when`, ms) from a map of `KEPT`, for a new one
+fn make_room<A>(answers: &mut HashMap<[u64; 2], A>, when: impl Fn(&A) -> f64) {
+    if answers.len() < KEPT {
+        return;
+    }
+
+    let oldest = answers
+        .iter()
+        .min_by(|(_, a), (_, b)| when(a).total_cmp(&when(b)))
+        .map(|(key, _)| *key);
+
+    if let Some(key) = oldest {
+        answers.remove(&key);
     }
 }
 
@@ -860,5 +888,33 @@ mod tests {
 
         assert_eq!(look.solid, super::Solid::All);
         assert_eq!(probe.asked, Vec::new());
+    }
+
+    #[test]
+    fn a_failed_read_is_asked_again_not_taken_for_nothing_there() {
+        let mut probe = Probe::default();
+        let view = Camera::new(2.35, 48.85, 15.0).view();
+        let ask = Ask::At([2.35f64.to_bits(), 48.85f64.to_bits()]);
+        let pending = Pending {
+            ask,
+            views: (super::looking_down(glam::DVec2::new(2.35, 48.85), &view, &Flat), view),
+            line: None,
+            read: isard_rhi::memory::Read::new(0, std::rc::Rc::default()),
+        };
+
+        assert!(!probe.arrived(&pending, Err("the device is lost".to_owned()), 0.0));
+        assert!(probe.tops.is_empty());
+        assert_eq!(probe.asked, [ask]);
+    }
+
+    #[test]
+    fn past_the_most_kept_only_the_oldest_answer_goes() {
+        let mut answers: super::HashMap<[u64; 2], f64> =
+            (0..super::KEPT as u64).map(|k| ([k, 0], 1000.0 - k as f64)).collect();
+
+        super::make_room(&mut answers, |when| *when);
+
+        assert_eq!(answers.len(), super::KEPT - 1);
+        assert!(!answers.contains_key(&[super::KEPT as u64 - 1, 0]));
     }
 }

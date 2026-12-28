@@ -3,13 +3,14 @@
 //! middle pixel is that of the first surface along the line, read back as a fraction of it (`fraction`). What the page
 //! gives and gets is read and built here: a line's ends (`LineOfSightEnds`), what it measured with the relief's
 //! profile under it (`LineOfSightResult`), a line drawn (`LineOfSightOptions`, kept as a `SightLine`). The relief's
-//! altitude comes from a function the engine gives: this crate does not know the layers. The lines a map
-//! draws are `drawn::SightLines`
+//! altitude comes from a function the engine gives: this crate does not know the layers. The lines a map draws are
+//! `drawn::SightLines`
 
 pub mod drawn;
 
 use super::viewshed::Reach;
 use glam::{DVec2, DVec3, DVec4};
+use isard_geodesy::crs::longitude_near;
 use isard_map::camera::View;
 use serde::{Deserialize, Serialize};
 
@@ -36,8 +37,8 @@ pub fn view(view: &View, (from, to): (DVec3, DVec3), per_metre: f64) -> Option<V
     Some(view.looking((from, forward, up), (ANGLE.to_radians(), 1.0), (near, far)))
 }
 
-/// The fraction of the line from `from` to `to` before the surface at `depth` (0 to 1, WebGL's depth of `sight`) seen at
-/// the middle of `sight`
+/// The fraction of the line from `from` to `to` before the surface at `depth` (0 to 1, the depth buffer's of `sight`)
+/// seen at the middle of `sight`
 #[must_use]
 pub fn fraction(sight: &View, (from, to): (DVec3, DVec3), depth: f64) -> f64 {
     let p = sight.inverse * DVec4::new(0.0, 0.0, 2.0 * depth - 1.0, 1.0);
@@ -192,7 +193,9 @@ impl LineOfSightEnds {
 /// None where none is loaded
 #[must_use]
 pub fn result(ends: [f64; 6], measure: &SightMeasure, ground: impl Fn(f64, f64) -> Option<f64>) -> LineOfSightResult {
-    let (from, to) = (DVec2::new(ends[0], ends[1]), DVec2::new(ends[3], ends[4]));
+    let from = DVec2::new(ends[0], ends[1]);
+    // The short way round, as the line runs: across the antimeridian, past ±180°
+    let to = DVec2::new(longitude_near(ends[3], from.x), ends[4]);
     let [start, end] = measure.altitudes;
     // The line's altitude from its ends' (the engine's: their heights over the surfaces drawn under them)
     let line_at = |fraction: f64| start + (end - start) * fraction;
@@ -212,7 +215,7 @@ pub fn result(ends: [f64; 6], measure: &SightMeasure, ground: impl Fn(f64, f64) 
         let at = from.lerp(to, measure.fraction);
 
         SightObstacle {
-            lon_lat: [at.x, at.y],
+            lon_lat: [longitude_near(at.x, 0.0), at.y],
             height: ground(at.x, at.y).map(|relief| line_at(measure.fraction) - relief),
             distance: measure.metres * measure.fraction,
         }
@@ -331,6 +334,21 @@ mod tests {
         assert_eq!(result.profile.len(), PROFILE);
         assert!((result.profile[PROFILE - 1].line - 110.0).abs() < 1e-9);
         assert!((result.profile[PROFILE - 1].distance - 1000.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_line_across_the_antimeridian_stays_on_its_short_way() {
+        // Fiji: 179.9° E to 179.9° W, a fifth of a degree
+        let longitudes = std::cell::RefCell::new(Vec::new());
+        let result = result([179.9, -17.0, 1.7, -179.9, -17.0, 10.0], &STOPPED, |lon, _| {
+            longitudes.borrow_mut().push(lon);
+
+            Some(100.0)
+        });
+        let [lon, _] = result.obstacle.expect("an obstacle").lon_lat;
+
+        assert!((lon - 179.95).abs() < 1e-9, "{lon}");
+        assert!(longitudes.borrow().iter().all(|lon| (179.9..=180.1).contains(lon)));
     }
 
     #[test]
