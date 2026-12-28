@@ -8,6 +8,7 @@ use super::backend::NativeBackend;
 use super::native_map::NativeMap;
 use super::network::{Shared, Wake};
 use super::vectors::SharedStyle;
+use isard_geodesy::body::Body;
 use isard_layers::city::models::Glow;
 use isard_layers::city::placed::layer::{self, PlacingTask};
 use isard_layers::city::placed::models::{LAMP_HEAD, LAMP_LIGHT};
@@ -19,6 +20,7 @@ use isard_layers::maplibre_style::load::LoadedStyle;
 use isard_layers::mvt;
 use isard_layers::vector_tiles::rules::is_street;
 use isard_layers::xyz::download::download_or_read;
+use isard_layers::xyz::template::tile_url;
 use isard_system::Priority;
 use isard_system::native::threads::Threads;
 use isard_system::native::{Thread, block_on};
@@ -185,11 +187,7 @@ impl PlaceTask {
     async fn run(&self, input: &[u8]) -> isard_system::Output {
         let task = PlacingTask::from_bytes(input)?;
         let tile = task.tile;
-        let url = self
-            .tiles
-            .replace("{z}", &tile.z.to_string())
-            .replace("{x}", &tile.x.to_string())
-            .replace("{y}", &tile.y.to_string());
+        let url = tile_url(&self.tiles, (tile.z, tile.x, tile.y), &Body::EARTH);
         let body = download_or_read(&*self.http, &Thread, &url, Priority::Auto)
             .await
             .map_err(|e| format!("{url}: {e}"))?;

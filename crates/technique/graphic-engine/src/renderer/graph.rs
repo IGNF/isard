@@ -269,6 +269,8 @@ pub mod timed {
     pub const PROJECTORS: u32 = 6;
     /// The page's effects over the frame, the features' ids they read
     pub const EFFECTS: u32 = 7;
+    /// The whole frame, from a backend that times its command buffers and not their parts (Metal)
+    pub const WHOLE_FRAME: u32 = 8;
 }
 
 /// The part of the frame the time of `listed` is counted to when it is drawn in a part of the graph's node named

@@ -12,7 +12,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::task::Poll;
 
-/// Threads making the map's requests, a blocking request each: the orthophotos, the relief and the labels share
+/// Threads making the map's requests, a blocking request each: the orthophotos and the relief share
 /// them (the buildings have their own). 24, as many as a raster layer asks at once (`LoadingProfile::raster_requests`):
 /// after a fast flight over the orthophotos on the globe, everything in view loads in 1.1 to 1.3 s, 1.3 to 2.0 s with 8
 const THREADS: usize = 24;
@@ -136,7 +136,7 @@ type Fetched = Result<Option<Vec<u8>>, FetchError>;
 
 /// The answers of `network` for the application's threads: the last `capacity` of them by URL, each fetched once
 /// however many ask for it at the same time (the vector tiles of a level past the source's deepest share their source
-/// tile). A request blocks the thread that asks
+/// tile). A request blocks the thread that asks. Kept by URL alone, `range` and `reload` not looked at: for whole files
 pub struct Shared {
     network: Network,
     capacity: usize,

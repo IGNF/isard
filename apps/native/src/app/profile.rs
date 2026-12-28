@@ -10,6 +10,7 @@
 use super::backend::NativeBackend;
 use super::native_map::NativeMap;
 use isard_geodesy::crs::lon_lat;
+use isard_graphic_engine::renderer::graph::timed;
 use isard_map::camera::Pose;
 use isard_map::navigation::Movement;
 use isard_map::navigation::flight::Easing;
@@ -46,13 +47,26 @@ const MOVES: [Move; 6] = [
     (
         "tilt",
         |s, c, _| Pose {
-            pitch: (s.pitch + 15.0).min(70.0),
+            pitch: tilted(s.pitch),
             ..c
         },
         1500.0,
     ),
     ("back", |s, _, _| s, 2500.0),
 ];
+/// The camera's highest pitch, degrees (the map's `maxPitch`)
+const MAX_PITCH: f64 = 70.0;
+
+/// The pitch the tilt goes to from `pitch`: 15° more, up to the camera's limit; 15° less from the limit itself, where
+/// the camera would not move
+fn tilted(pitch: f64) -> f64 {
+    if pitch >= MAX_PITCH {
+        pitch - 15.0
+    } else {
+        (pitch + 15.0).min(MAX_PITCH)
+    }
+}
+
 /// Milliseconds after a move before the next (the page's script waits as long)
 const SETTLE_MS: f64 = 150.0;
 
@@ -118,16 +132,14 @@ impl Profile {
             return true;
         }
 
-        let start = *self.start.get_or_insert_with(|| {
-            let camera = Pose::of(&map.camera_as_moved());
+        let Some(start) = self.start else {
+            let start = Pose::of(&map.camera_as_moved());
 
-            self.camera = camera;
-            camera
-        });
-
-        if self.last.is_none() {
+            (self.start, self.camera) = (Some(start), start);
             self.begin(map, now, start, size);
-        }
+
+            return true;
+        };
 
         let (_, _, duration) = MOVES[self.phase];
 
@@ -163,11 +175,14 @@ impl Profile {
         self.last = Some(now);
     }
 
-    /// After a frame: its CPU times (ms)
+    /// After a frame: its CPU times (ms). The frames drawn while the map loads, before the moves, are not measured
     pub fn frame(&mut self, map: &NativeMap<impl NativeBackend>, now: f64, render: f64, whole: f64) {
-        let Some(last) = self.last.replace(now) else {
+        let Some(last) = self.last.filter(|_| self.start.is_some()) else {
             return;
         };
+
+        self.last = Some(now);
+
         let timings = map.backend.measured();
         let gpu = timings
             .first()
@@ -232,12 +247,15 @@ impl Profile {
 
             for part in frame {
                 let name = match part[0] as u32 {
-                    0 => "backdrop".to_owned(),
-                    1 => "ground".to_owned(),
-                    2 => format!("layer {}", part[1]),
-                    3 => "shadows".to_owned(),
-                    // The frame's whole, a backend timing its command buffers alone (Metal)
-                    8 => "frame".to_owned(),
+                    timed::BACKDROP => "backdrop".to_owned(),
+                    timed::GROUND => "ground".to_owned(),
+                    timed::LAYER => format!("layer {}", part[1]),
+                    timed::SHADOWS => "shadows".to_owned(),
+                    timed::PANORAMA => "panorama".to_owned(),
+                    timed::VIEWSHED => "viewshed".to_owned(),
+                    timed::PROJECTORS => "projectors".to_owned(),
+                    timed::EFFECTS => "effects".to_owned(),
+                    timed::WHOLE_FRAME => "frame".to_owned(),
                     code => format!("part {code}"),
                 };
 
@@ -279,5 +297,42 @@ fn spread(values: &[f64]) -> String {
         "–".to_owned()
     } else {
         format!("{:.1}/{:.1}", at(0.5), at(0.95))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use isard_rhi::wgpu::frame::Wgpu;
+
+    #[test]
+    fn the_moves_start_once_the_map_has_loaded() {
+        let mut map = match NativeMap::<Wgpu>::headless((80, 60), 1.0) {
+            Ok(map) => map,
+            Err(error) => return eprintln!("skipped: nothing to draw natively with ({error})"),
+        };
+        let size = (80.0, 60.0);
+        let mut profile = Profile::new(0.0, 1000.0);
+
+        // The frames of the loading are neither moved nor measured
+        for now in [0.0, 500.0, 900.0] {
+            assert!(profile.step(&mut map, now, size));
+            profile.frame(&map, now, 1.0, 1.0);
+        }
+        assert!(profile.start.is_none() && profile.frames.is_empty());
+
+        // The pan starts when the wait ends, and lasts its 2 s from there
+        assert!(profile.step(&mut map, 1000.0, size));
+        assert_eq!((profile.phase, profile.phase_at), (0, 1000.0));
+        profile.frame(&map, 1000.0, 1.0, 1.0);
+        assert!(profile.step(&mut map, 2900.0, size));
+        assert_eq!(profile.phase, 0);
+        assert!(profile.step(&mut map, 3200.0, size));
+        assert_eq!((profile.phase, profile.phase_at), (1, 3200.0));
+    }
+
+    #[test]
+    fn the_tilt_moves_the_camera_from_any_pitch() {
+        assert_eq!((tilted(40.0), tilted(60.0), tilted(70.0)), (55.0, 70.0, 55.0));
     }
 }

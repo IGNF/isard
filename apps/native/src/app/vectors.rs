@@ -29,7 +29,7 @@ use isard_system::{Retried, Tasks};
 use std::sync::{Arc, OnceLock};
 
 /// The basemap the application draws: OpenFreeMap's Liberty
-const BASEMAP: &str = "osm-liberty";
+pub(super) const BASEMAP: &str = "osm-liberty";
 /// Tiles prepared at the same time
 const THREADS: usize = 4;
 
@@ -270,13 +270,20 @@ fn decode_sheet(png: &[u8]) -> Option<Sheet> {
     })
 }
 
-/// The basemap's style loaded (once), its failure said once
+/// The basemap's style loaded (once; a request that fails is asked again, `Retried`, as often as a tile), its failure
+/// said once
 pub fn loaded_style<'a>(http: &Shared, style: &'a OnceLock<Option<LoadedStyle>>) -> Option<&'a LoadedStyle> {
     style
         .get_or_init(|| {
             let url = basemap_style(BASEMAP)?;
+            let requests = Retried {
+                fetch: http,
+                clock: Thread,
+                attempts: ATTEMPTS,
+                pause: RETRY_PAUSE,
+            };
 
-            block_on(load_style(http, &NoArchives, StyleInput::Url(&url)))
+            block_on(load_style(&requests, &NoArchives, StyleInput::Url(&url)))
                 .inspect_err(|error| isard_system::platform::warn(&format!("the basemap: {url}: {error}")))
                 .ok()
         })

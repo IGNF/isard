@@ -138,6 +138,9 @@ pub struct ShownPanorama {
     pub radius: f64,
     pub opacity: f32,
     pub image: Image,
+    /// Once shown: its set in the map's `panoramas`, the height it stands at (metres above the ellipsoid), when it was
+    /// first shown (ms)
+    pub placed: Option<(usize, f64, f64)>,
 }
 
 impl ShownPanorama {
@@ -177,6 +180,7 @@ pub fn panorama(json: &str, network: &Network) -> Result<ShownPanorama, String> 
         radius: options.background_distance.unwrap_or(BACKGROUND_DISTANCE),
         opacity: options.opacity.unwrap_or(1.0),
         image: read_image(&photo.url, network)?,
+        placed: None,
     })
 }
 
@@ -212,16 +216,28 @@ fn video_file(at: &str, network: &Network) -> Result<PathBuf, String> {
         return Ok(PathBuf::from(at));
     }
 
-    let name = at.rsplit('/').next().unwrap_or(at);
-    let extension = name.rsplit_once('.').map_or("mp4", |(_, extension)| extension);
+    let extension = video_extension(at);
     let hash = isard_system::fnv1a(at.as_bytes());
     let file = std::env::temp_dir().join(format!("isard-video-{hash:016x}.{extension}"));
 
     if !file.exists() {
-        std::fs::write(&file, read(at, network)?).map_err(|e| format!("{}: {e}", file.display()))?;
+        // Written aside, then named: a copy interrupted, or another application's under way, is never read as the video
+        let part = file.with_extension(format!("{}.part", std::process::id()));
+
+        std::fs::write(&part, read(at, network)?)
+            .and_then(|()| std::fs::rename(&part, &file))
+            .map_err(|e| format!("{}: {e}", file.display()))?;
     }
 
     Ok(file)
+}
+
+/// The extension of the file at a URL, its query and fragment left out; `mp4` when it has none
+fn video_extension(url: &str) -> &str {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    let name = path.rsplit('/').next().unwrap_or(path);
+
+    name.rsplit_once('.').map_or("mp4", |(_, extension)| extension)
 }
 
 /// The bytes at a URL or in a file
@@ -245,4 +261,16 @@ fn read_image(at: &str, network: &Network) -> Result<Image, String> {
     let (width, height) = rgba.dimensions();
 
     Image::new(width, height, rgba.into_raw()).ok_or_else(|| format!("{at}: an empty image"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_video_s_extension_is_its_path_s() {
+        assert_eq!(video_extension("https://a.fr/drone/truck.ts?token=a/b.c"), "ts");
+        assert_eq!(video_extension("https://a.fr/truck.mp4#t=10.5"), "mp4");
+        assert_eq!(video_extension("https://a.fr/v1.2/stream"), "mp4");
+    }
 }

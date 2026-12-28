@@ -7,6 +7,7 @@ use super::backend::NativeBackend;
 use super::native_map::{NativeMap, PickAnswer};
 use isard_data::features::PropertyValue;
 use isard_graphic_engine::renderer::picking::Hit;
+use isard_layers::lidar::layer::PointCloudLayer;
 use isard_layers::vector_tiles::drawn::VectorLayer;
 
 /// Polls a picking waits for its answer at most (usually one or two), as the page's frames
@@ -132,7 +133,8 @@ fn answer(map: &mut NativeMap<impl NativeBackend>, awaited: &mut Option<Awaited>
     }))
 }
 
-/// A feature picked, as printed: its layer, its index; a vector tile's, its style layer, source layer and properties
+/// A feature picked, as printed: its layer, its index and its node (a tile, a cloud's node); a vector tile's, its style
+/// layer, source layer and properties
 fn describe(map: &mut NativeMap<impl NativeBackend>, hit: Hit) -> String {
     let Hit { layer, node, index } = hit;
     let Some(node) = node else {
@@ -140,11 +142,16 @@ fn describe(map: &mut NativeMap<impl NativeBackend>, hit: Hit) -> String {
     };
 
     let (_, layers) = map.vector_tiles();
-    let feature = layers
-        .layer_of::<VectorLayer>(layer)
-        .map_or(Ok(None), |vectors| vectors.feature(node, index));
 
-    match feature {
+    if layers.layer_of::<PointCloudLayer>(layer).is_some() {
+        return format!("layer {layer}, point {index} of node {node}");
+    }
+
+    let Some(vectors) = layers.layer_of::<VectorLayer>(layer) else {
+        return format!("layer {layer}, feature {index} of node {node}");
+    };
+
+    match vectors.feature(node, index) {
         Ok(Some((sublayer, feature))) => {
             let properties: Vec<String> = feature
                 .properties

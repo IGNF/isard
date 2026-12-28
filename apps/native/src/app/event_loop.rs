@@ -33,7 +33,7 @@ struct Arrived;
 ///
 /// # Errors
 ///
-/// When the window's event loop could not run
+/// When the window's event loop could not run, the map could not be opened or a frame could not be drawn
 pub fn run<B: NativeBackend>(options: Options) -> Result<(), String> {
     // iOS 27 stops an app without a scene: its scene's delegate, which the Info.plist names, registered first
     #[cfg(target_os = "ios")]
@@ -47,9 +47,12 @@ pub fn run<B: NativeBackend>(options: Options) -> Result<(), String> {
         proxy: event_loop.create_proxy(),
         woken: Arc::default(),
         running: None,
+        failed: None,
     };
 
-    event_loop.run_app(&mut app).map_err(|e| e.to_string())
+    event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
+
+    app.failed.map_or(Ok(()), Err)
 }
 
 /// The application: its options, its window and map once the event loop runs
@@ -59,6 +62,8 @@ struct App<B: NativeBackend> {
     /// Set by the threads when they wake the loop, cleared when it handles it: one event for many answers
     woken: Arc<AtomicBool>,
     running: Option<Running<B>>,
+    /// What stopped it, told once the event loop has ended (`run`)
+    failed: Option<String>,
 }
 
 /// The map in its window
@@ -70,6 +75,8 @@ struct Running<B: NativeBackend> {
     /// Device pixels per CSS pixel asked for (`--pixel-ratio`), else the screen's
     pixel_ratio: Option<f64>,
     night: bool,
+    /// Where the map opened (longitude, latitude): its sun is the one there
+    center: [f64; 2],
     /// The mouse, the trackpad and the keys moving the camera
     controls: Controls,
     /// The fingers on the screen: where each is and how far it moved since the gesture began (CSS pixels)
@@ -83,6 +90,15 @@ struct Running<B: NativeBackend> {
 }
 
 impl<B: NativeBackend> App<B> {
+    /// Stops the application on `error`
+    fn fail(&mut self, event_loop: &ActiveEventLoop, error: String) {
+        // On iOS the event loop never returns: told here
+        #[cfg(target_os = "ios")]
+        eprintln!("isard-native: {error}");
+        self.failed = Some(error);
+        event_loop.exit();
+    }
+
     /// What the threads call once something is in
     fn wake(&self) -> Wake {
         let (proxy, woken) = (self.proxy.clone(), self.woken.clone());
@@ -122,6 +138,7 @@ impl<B: NativeBackend> App<B> {
             map,
             pixel_ratio: options.pixel_ratio,
             night: options.night,
+            center: options.view.center,
             controls: Controls::default(),
             touches: Vec::new(),
             touch_ids: Vec::new(),
@@ -140,10 +157,7 @@ impl<B: NativeBackend> ApplicationHandler<Arrived> for App<B> {
         }
         match self.start(event_loop) {
             Ok(running) => self.running = Some(running),
-            Err(error) => {
-                eprintln!("isard-native: {error}");
-                event_loop.exit();
-            }
+            Err(error) => self.fail(event_loop, error),
         }
     }
 
@@ -196,10 +210,7 @@ impl<B: NativeBackend> ApplicationHandler<Arrived> for App<B> {
             WindowEvent::RedrawRequested => match running.profiled_frame() {
                 Ok(true) => {}
                 Ok(false) => event_loop.exit(),
-                Err(error) => {
-                    eprintln!("isard-native: {error}");
-                    event_loop.exit();
-                }
+                Err(error) => self.fail(event_loop, error),
             },
             event => {
                 if running.moved(&event) {
@@ -268,7 +279,7 @@ impl<B: NativeBackend> Running<B> {
             } => {
                 if *state == ElementState::Pressed && !repeat {
                     self.night = !self.night;
-                    map.set_sun(light(self.night));
+                    map.set_sun(light(self.night, self.center));
                 }
                 false
             }
@@ -276,11 +287,12 @@ impl<B: NativeBackend> Running<B> {
                 event:
                     KeyEvent {
                         physical_key: PhysicalKey::Code(code),
+                        logical_key,
                         state,
                         ..
                     },
                 ..
-            } => self.controls.key(map, *code, *state),
+            } => self.controls.key(map, (*code, logical_key), *state),
             WindowEvent::Focused(false) => {
                 Controls::unfocused(map);
                 false

@@ -487,22 +487,30 @@ impl<B: NativeBackend> ViewHost for NativeMap<B> {
         let [r, g, b] = BACKGROUND.map(f64::from);
         let mut renderer = self.map_view.renderer.borrow_mut();
 
-        self.backend
+        let drawn = self
+            .backend
             .draw_into(surface, self.map_view.pixel_ratio, |backend, output| {
                 renderer
                     .draw(backend, (frame.nodes, &effects), [r, g, b, 1.0], output)
                     .map(|_| ())
-            })
+            })?;
+
+        // Skipped: asked for again, unless the window has no size (it asks for a frame once it has one)
+        if !drawn && self.size.0 > 0 && self.size.1 > 0 {
+            (self.map_view.redraw)();
+        }
+
+        Ok(())
     }
 }
 
-/// The light of the application's map (`map::sun`) by day; at `night` the sun is under the horizon: no shadows, the
+/// The light of the application's map over `center` (`map::sun`) by day; at `night` the sun is under the horizon: no shadows, the
 /// night's tint, the lights
-pub(super) fn light(night: bool) -> Option<Sun> {
+pub(super) fn light(night: bool, center: [f64; 2]) -> Option<Sun> {
     let (azimuth, altitude, opacity, dusk) = if night {
         (f64::NAN, f64::NAN, 0.0, 1.0)
     } else {
-        super::map::sun()
+        super::map::sun(center)
     };
 
     sunlight::sunlight(azimuth, altitude, opacity, dusk)

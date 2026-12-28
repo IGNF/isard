@@ -47,7 +47,7 @@ impl Atmosphere {
 }
 
 /// The Earth's halo, a light blue at full strength
-const HALO: [f32; 4] = [0.42, 0.66, 1.0, 1.0];
+pub const HALO: [f32; 4] = [0.42, 0.66, 1.0, 1.0];
 
 /// A halo from the page (RGB 0-1 and its strength), clamped; none without its 4 numbers
 #[must_use]

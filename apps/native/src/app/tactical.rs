@@ -15,8 +15,9 @@ use isard_layers::labels::candidates::DEFAULT_FONT;
 use isard_layers::labels::glyphs::GLYPHS_URL;
 use isard_layers::labels::placement::SymbolStyle;
 use isard_layers::maplibre_style::color::parse_css_color;
-use isard_system::Request;
-use isard_system::native::Network;
+use isard_layers::xyz::download::{ATTEMPTS, RETRY_PAUSE};
+use isard_system::native::{Network, Thread, block_on};
+use isard_system::{Fetch as _, Request, Retried};
 use serde::Deserialize;
 use serde_json::{Value as JsonValue, json};
 
@@ -92,14 +93,31 @@ pub fn add_tactical_graphics(
 }
 
 /// The glyph ranges read through `http` from `OpenFreeMap`'s fonts, as the page's `Glyphs` fetches them: none for a
-/// range not found, its characters then blank
+/// range not found, its characters then blank. A request that fails is asked again (`Retried`, as often as a tile); one
+/// that still fails is said, once for all the ranges
 pub fn glyphs_from(http: &Network) -> impl FnMut(&str, u32) -> Option<Vec<u8>> {
+    let mut told = false;
+
     move |font, start| {
         let url = GLYPHS_URL
             .replace("{fontstack}", &font.replace(' ', "%20"))
             .replace("{range}", &format!("{start}-{}", start + RANGE - 1));
 
-        http.get_blocking(&Request::new(url)).ok().flatten()
+        let requests = Retried {
+            fetch: http,
+            clock: Thread,
+            attempts: ATTEMPTS,
+            pause: RETRY_PAUSE,
+        };
+
+        block_on(requests.fetch(&Request::new(&*url)))
+            .inspect_err(|error| {
+                if !std::mem::replace(&mut told, true) {
+                    isard_system::platform::warn(&format!("--tactical: labels incomplete, {url}: {error}"));
+                }
+            })
+            .ok()
+            .flatten()
     }
 }
 

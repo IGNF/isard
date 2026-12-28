@@ -17,19 +17,14 @@ const SUMMER_EVENING: f64 = 1_782_063_000_000.0;
 /// The shadows' opacity (the SDK's default)
 const SHADOWS: f32 = 0.35;
 
-/// The application's sun, as the SDK's `setSun({ date })` sets it: where it stands on a summer evening over the first
-/// view's center (azimuth, altitude, degrees), the shadows' opacity and the night under it
-pub(super) fn sun() -> (f64, f64, f32, f32) {
-    let [lon, lat] = View::default().center;
+/// The application's sun, as the SDK's `setSun({ date })` sets it: where it stands on a summer evening over `center`
+/// (longitude, latitude), the first view's (azimuth, altitude, degrees), the shadows' opacity and the night under it
+pub(super) fn sun([lon, lat]: [f64; 2]) -> (f64, f64, f32, f32) {
     let sun = isard_map::time::sun::position(SUMMER_EVENING, lon, lat);
     let night = isard_map::time::sun::night(sun.altitude) as f32;
 
     (sun.azimuth, sun.altitude, SHADOWS * (1.0 - night), night)
 }
-/// The Earth's halo (RGB, strength) and the lowest and highest altitudes of its relief, as the SDK sets the body
-pub(super) const EARTH: (f64, f64) = (6_378_137.0, 1.0 / 298.257_223_563);
-pub(super) const HALO: [f32; 4] = [0.42, 0.66, 1.0, 1.0];
-pub(super) const RELIEF: (f64, f64) = (-450.0, 8900.0);
 /// The page's background (the SDK's default)
 pub(super) const BACKGROUND: [f32; 3] = [0.949, 0.949, 0.941];
 
@@ -133,5 +128,24 @@ impl Basemap {
         basemaps::sea(name)
             .unwrap_or_else(|| unreachable!("{name} is a basemap"))
             .map(|channel| channel as f32)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sun_stands_where_it_does_over_the_view() {
+        // 21 June 2026 at 17:30 UTC (13:30 in New York, about 34 minutes after its solar noon): the sun high in the
+        // south-west, 90° - 40.71° + 23.44° = 72.7° up at noon; at Grenoble, a low sun in the west
+        let (azimuth, altitude, ..) = sun([-74.006, 40.7128]);
+        let (_, grenoble, ..) = sun([5.7245, 45.185]);
+
+        assert!(
+            (66.0..72.7).contains(&altitude) && (180.0..240.0).contains(&azimuth),
+            "{azimuth} {altitude}"
+        );
+        assert!((10.0..25.0).contains(&grenoble), "{grenoble}");
     }
 }

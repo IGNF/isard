@@ -119,7 +119,8 @@ const MOVES = `async () => {
     ['zoom out', { zoom: start.zoom - 3 }, 2000],
     ['zoom in', { zoom: start.zoom }, 2000],
     ['turn', { bearing: start.bearing + 60 }, 2000],
-    ['tilt', { pitch: Math.min(start.pitch + 15, 70) }, 1500],
+    // At the limit already, the camera would not move: tilted the other way
+    ['tilt', { pitch: start.pitch >= 70 ? start.pitch - 15 : Math.min(start.pitch + 15, 70) }, 1500],
     ['back', start, 2500],
   ];
   let cpu = [];
