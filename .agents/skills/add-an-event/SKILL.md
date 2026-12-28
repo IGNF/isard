@@ -7,9 +7,9 @@ description: The steps to add an isard event (map.on('…'), a change of a layer
 
 ## The steps
 
-In the target, a public event is declared in Rust: an enum with `api(events, host = "…")`, one variant per event.
-wasm-facade generates the events interface, `on` and `emit` (`generated-api`). The steps below apply to `main` code
-and the web host layer.
+A public event is declared in Rust: an enum with `api(events, host = "…")`, one variant per event.
+wasm-facade generates the events interface, `on` and `emit` (`generated-api`). The steps below apply to the
+web host layer.
 
 1. **Declare it in the events type**, with its doc: for the map, `MapEvents`
    (`crates/domain/map/src/map/api.rs`, `MapEvents`). The doc says when it fires and how often ("at most once per frame").

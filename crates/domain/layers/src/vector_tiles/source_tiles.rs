@@ -1,4 +1,4 @@
-//! The source tiles a worker keeps for its tasks (`target.md`, "The decoded tiles a worker keeps"): the bytes of each
+//! The source tiles a worker keeps for its tasks (`docs/contribute/decisions.md`, "Tasks and downloads"): the bytes of each
 //! source tile it downloaded, by URL, and what the tasks read of them more than once (the layers things are placed
 //! from). A vector tile's task, the tasks of the tiles cut from the same source tile past the source's deepest level,
 //! a restyling, a labels task and the tasks placing trees, lamps and furniture all find the tile here instead of

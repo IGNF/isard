@@ -5,11 +5,9 @@ description: Where a notion, a module or a file goes in isard's crates — syste
 
 # Placing the code
 
-The structure **in force** is in `docs/contribute/domain.md` and `scripts/lint/trades.json` (authoritative for the
-current code, in `crates/`, `bindings/` and the TypeScript package). The **target** structure is in
-`docs/contribute/decisions.md`: its crates and modules, the shared notions, the rules that go with them, each point
-Decided or Proposed (to confirm). That page is the source; reread it before placing a notion, and when this skill and
-it differ, it wins. The questions below apply to both.
+The structure is in `docs/contribute/domain.md` (the rules, the shared notions, what is where) and
+`scripts/lint/trades.json` (the trades and their dependencies); why it is so, in `docs/contribute/decisions.md`. Reread
+them before placing a notion: when this skill and they differ, they win.
 
 ## The questions, in order
 
@@ -22,9 +20,9 @@ Answer each one before moving to the next; the first one that decides gives the 
    format) → **technique**. Otherwise → **domain**.
 3. **In the domain, what kind?**
 
-   Target crates as decided in `docs/contribute/decisions.md` (30 November 2026; networks and defense are layers):
+   Networks and defense are layers.
 
-   | The notion is… | Target crate |
+   | The notion is… | Crate |
    |---|---|
    | reference frames, projections, geoid | `isard-geodesy` |
    | the base of every map: layers and their order, geo camera, navigation, the map's dates and clock | `isard-map` |
@@ -43,11 +41,11 @@ Answer each one before moving to the next; the first one that decides gives the 
 6. **No obvious place?** It is an architecture decision: put it (skill `architecture-decision`), do not create a
    crate or a "utils" module yourself.
 
-## The shared notions and the target's modules
+## The shared notions
 
-A notion with a "what" and a "how" has one place for each half: the table "Where each shared notion goes" of
-`docs/contribute/decisions.md` (text, relief, backdrop, fields, time, budgets, formats, service or source, widgets,
-collisions). The target's crates and their modules are in its table "ten crates". A data type that is in neither is a
+A notion with a "what" and a "how" has one place for each half: rule 8 of
+`docs/contribute/domain.md` (text, relief, backdrop, fields, time, budgets, formats, service or source, widgets,
+collisions). The crates are in `docs/contribute/decisions.md`. A data type that has no module is a
 new module: propose it, do not file it in a neighbour. What is not displayed on the map (a frames-per-second counter,
 a debugging tool) is not a widget: its value comes from the engine, its display from the entry points.
 
@@ -74,7 +72,7 @@ The second half of the sentence says **what the module does not know**: it is wh
 header does not fit in one sentence of this kind mixes two notions (`class-review`, check 1).
 
 The names of the crates and folders carry the same family as the header, and the lint checks that the technique
-never imports the domain (`scripts/lint/dependency-rule.ts`, to be extended to the target's families).
+never imports the domain (`scripts/lint/dependency-rule.ts`).
 
 ## Common mistakes
 

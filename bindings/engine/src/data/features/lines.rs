@@ -1,4 +1,4 @@
-//! The line layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is the target's
+//! The line layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is `isard-layers`'
 //! (`isard_layers::feature_layers::lines`), drawn from its lists by the renderer,
 //! those into the ground's pages over the relief among them (`isard_graphic_engine::renderer::draping`).
 

@@ -14,7 +14,7 @@ Loading the first time, reloading after GPU loss, and re-cutting after a style c
 invalidate (everything, or the nodes concerned)  →  the usual traversal sees empty nodes  →  it requests them again
 ```
 
-- In the target, with the `SpatialTree` (decision of 25/11): `tree.invalidate_all()` or `tree.invalidate(nodes)`
+- With the `SpatialTree`: `tree.invalidate_all()` or `tree.invalidate(nodes)`
   resets the nodes' state to "not loaded". There is no other reloading code.
 - In main, the ad hoc equivalent is `recut` (`cartography/vectors.ts`): it forgets the parked tiles, cancels the
   requests and runs `update` again. It is called by three paths (engine recreated, draped, fill outline). It is the

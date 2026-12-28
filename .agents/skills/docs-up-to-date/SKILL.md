@@ -23,7 +23,7 @@ Start from the diff (`git diff main...HEAD --stat`) and go through this table:
 | Performance, low-end devices | `docs/guide/performance.md`, `devices.md` |
 | Commands, build, release, repo structure | `docs/guide/develop.md` (and CONTRIBUTING) |
 | Split of the engine, crates, workers, passes | `docs/architecture.md` |
-| A target crate or module ported, an architecture decision | `docs/contribute/decisions.md` (its point marked Decided or Proposed), `crates/README.md` ("Where to start") |
+| A crate or a module moved, an architecture decision | `docs/contribute/decisions.md`, `crates/README.md` ("Where to start") |
 | React, Python, the Expo app | `docs/react/`, `docs/python/`, `docs/mobile/` |
 | A roadmap feature done or started | `docs/guide/roadmap.md` (the line removed, or its **Today**) |
 | Any visible change | `CHANGELOG.md` under `[Unreleased]` (`docs/changelog.md` includes it) |

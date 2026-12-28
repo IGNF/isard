@@ -1,4 +1,4 @@
-//! The fill layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is the target's
+//! The fill layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is `isard-layers`'
 //! (`isard_layers::feature_layers::fills`), drawn from its list by the renderer.
 
 use crate::engine::Engine;

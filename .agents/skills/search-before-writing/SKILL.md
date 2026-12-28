@@ -6,10 +6,8 @@ description: What to search for in isard before writing a function, a type, a co
 # Search before writing
 
 Code generated without looking at what exists duplicates. In isard, the same notion often already exists in two or
-three versions. Tile selection has three: `select_lifted` (the legacy grids' and the recorded views', since deleted), `tilesAround` (the page's labels', since deleted) and
-`tiles_around` (the native app's, since deleted with its own labels). MVT decoding had two (a
-TypeScript reader and a Rust one, until `isard-layers::mvt` replaced both), and `OVERZOOM_LEVEL` is in
-two files.
+three versions: the choice of the tiles in view was once written three times (the layers', the page's labels', the native
+application's), the reading of a vector tile twice (in TypeScript and in Rust).
 Each new copy makes the problem worse.
 
 ## Where to search, in this order
@@ -22,8 +20,7 @@ Each new copy makes the problem worse.
 2. **The pure crates first** (`crates/domain/layers`, `crates/domain/geodesy`): what is there does not have to be rewritten in TS.
    Call it through its wasm module.
 3. **The docs and the rules**: `docs/contribute/domain.md` (section "By subject"), `docs/architecture.md`.
-4. **The decisions**: `docs/contribute/decisions.md` (the target's crates, the shared notions, what is decided and what
-   is proposed), the issues cited in `docs/architecture.md` ("Directions").
+4. **The decisions**: `docs/contribute/decisions.md` (the crates, and why), the issues cited in `docs/architecture.md` ("Directions").
 
 ## Report
 

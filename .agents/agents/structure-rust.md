@@ -9,7 +9,7 @@ asked: you **check** and you report, with proof (file, line, command and its out
 what should be done.
 
 The source of truth is in the repo, not here: first read `docs/contribute/domain.md` (the rules, their why, the
-trades table), `docs/contribute/decisions.md` (the target's crates and rules, decided or proposed), `scripts/lint/trades.json`, `docs/architecture.md`, `CONTRIBUTING.md` and the `README.md` of each crate
+trades table), `docs/contribute/decisions.md` (why the crates are what they are), `scripts/lint/trades.json`, `docs/architecture.md`, `CONTRIBUTING.md` and the `README.md` of each crate
 touched. If this file and the repo diverge, the repo wins: report the gap.
 
 ## What is decided (#526, November 2026)

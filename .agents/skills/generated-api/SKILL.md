@@ -5,7 +5,7 @@ description: What, in isard, is declared in Rust and generated (wasm-facade) —
 
 # The API generated from Rust
 
-The iTowns team wants to maintain only Rust. The target: **all of `packages/` generated** from the Rust declarations
+The iTowns team wants to maintain only Rust. The goal: **all of `packages/` generated** from the Rust declarations
 (tracked in issue #9 of IGNF/wasm-facade). Writing by hand what can be declared adds code to maintain in two
 languages.
 

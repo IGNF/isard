@@ -1,6 +1,6 @@
 //! The symbol layer on wgpu: its page API and the glyphs and icons it adds to the map's atlases (packed by the
 //! renderer, `isard_graphic_engine::renderer::glyph_atlas`); its labels placed by the engine's
-//! `isard_layers::labels::placing::Placement`. The layer itself, without a GPU, is the target's (`isard_layers::labels::layer`),
+//! `isard_layers::labels::placing::Placement`. The layer itself, without a GPU, is `isard-layers`' (`isard_layers::labels::layer`),
 //! drawn from its list by the renderer.
 
 use crate::engine::Engine;
