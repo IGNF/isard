@@ -203,6 +203,24 @@ const HAND_WRITTEN: [what: string, wkt: string, read: string | null, latitudeFir
     'EPSG:4326',
     false,
   ],
+  ...(['WKT2_2019', 'WKT1_GDAL', 'WKT1_ESRI'] as const).map((flavour): [string, string, null, boolean] => [
+    `a shift given by a grid's file, ${flavour}`,
+    projinfo('+proj=longlat +ellps=GRS80 +nadgrids=foo.gsb +type=crs', flavour),
+    null,
+    false,
+  ]),
+  // ESRI's WKT gives a shift in the datum's name alone
+  ...(
+    [
+      ['-199,74,246', null],
+      ['0,0,0', 'EPSG:4326'],
+    ] as const
+  ).map(([shift, read]): [string, string, string | null, boolean] => [
+    `a shift of ${shift} in the datum's name, WKT1_ESRI`,
+    projinfo(`+proj=longlat +ellps=GRS80 +towgs84=${shift} +type=crs`, 'WKT1_ESRI'),
+    read,
+    false,
+  ]),
   ['not WKT', 'Lambert 93, more or less', null, false],
   ['Lambert-93 with NGF-IGN69 altitudes, WKT1', projinfo('EPSG:5698', 'WKT1_GDAL'), 'EPSG:2154', false],
   ['Lambert-93 with NGF-IGN69 altitudes, WKT2', projinfo('EPSG:5698', 'WKT2_2019'), 'EPSG:2154', false],

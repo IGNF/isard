@@ -389,11 +389,11 @@ fn polygons(rings: Vec<Vec<Position>>) -> Vec<Vec<Vec<Position>>> {
     outers
 }
 
-/// The lowest Z read as a height, in metres: under the deepest sea (-10,935 m). What is lower stands for no Z: -32,768,
-/// -99,999, ESRI's no-data under -10³⁸ (Shapefile Technical Description, "Numeric Types")
-const LOWEST_Z: f64 = -12_000.0;
-/// The Z written for none within the depths of the sea: the IGN's for an object of its BD TOPO, and the usual -9999
-const NO_Z: [f64; 2] = [-1000.0, -9999.0];
+/// A number under it stands for no data (ESRI Shapefile Technical Description, "Numeric Types"). The description says
+/// only measures use it; it is applied to Z too, no height being that low in any unit
+const NO_DATA: f64 = -1e38;
+/// The Z the IGN writes for an object of its BD TOPO without one, in metres
+const BD_TOPO_NO_Z: f64 = -1000.0;
 
 /// The `.shp`'s numbers, little-endian, those past its end NaN
 struct Shp<'a>(&'a [u8]);
@@ -421,11 +421,12 @@ impl Shp<'_> {
     }
 
     /// Position `k` of a shape whose points start at `points` and Z values at `heights` (None without Z). A Z that
-    /// stands for none (`LOWEST_Z`, `NO_Z`) is none; the depths of the sea are kept
+    /// stands for none (`NO_DATA`, `BD_TOPO_NO_Z`) is none. Every other one is kept, -9999 included, as GDAL does: the
+    /// file does not say the unit of Z, so a low number may be a depth in feet or a deep borehole
     fn position(&self, points: usize, heights: Option<usize>, k: usize) -> Position {
         let z = heights
             .map(|at| self.f64(at + 8 * k))
-            .filter(|z| *z >= LOWEST_Z && !NO_Z.contains(z));
+            .filter(|&z| z >= NO_DATA && z != BD_TOPO_NO_Z);
 
         (self.f64(points + 16 * k), self.f64(points + 16 * k + 8), z)
     }
@@ -651,7 +652,7 @@ mod tests {
     }
 
     #[test]
-    fn the_depths_of_the_sea_are_kept_and_the_no_data_left_out() {
+    fn low_heights_are_kept_and_the_no_data_left_out() {
         let height = |z: f64| {
             let mut content = 11i32.to_le_bytes().to_vec();
 
@@ -659,10 +660,11 @@ mod tests {
             read_shp(&content, Kind::Points).heights
         };
 
-        for depth in [-4300.0, -10_935.0] {
-            assert_eq!(height(depth), Some(vec![depth]));
+        // Depths of the sea in metres, its deepest in feet, then -9999, a height for GDAL too
+        for low in [-4300.0, -10_935.0, -35_876.0, -9999.0] {
+            assert_eq!(height(low), Some(vec![low]));
         }
-        for no_data in [-1000.0, -9999.0, -32_768.0, -99_999.0, -1.7e308] {
+        for no_data in [-1000.0, -1.7e308] {
             assert_eq!(height(no_data), None, "{no_data}");
         }
     }

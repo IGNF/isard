@@ -25,6 +25,8 @@ serde_json.workspace = true
 workspace = true
 
 [dev-dependencies]
+# The memory without a GPU (`Numbers`) a test's relief has its pool in
+isard-rhi = { path = "../../systems/rhi", features = ["testing"] }
 # Benchmarks (benches/, criterion): `cargo bench -p isard-map`
 criterion.workspace = true
 # The anchor's uniforms read as floats by the characterization of what a layer over the ground reads of the view

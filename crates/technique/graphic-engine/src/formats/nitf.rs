@@ -99,10 +99,10 @@ pub struct Image {
     pub corners_at_pixel_centers: bool,
     /// The first band's look-up tables, where they are in the file (red, green, blue; grey alone for one)
     pub luts: Vec<Range<usize>>,
-    /// Where each block's data starts in the file, none for a block missing. For three bands laid one after the other
-    /// (`S`), every block of the first, then of the second, then of the third
+    /// Where each block's data starts in the file, none for a block missing. For bands laid one after the other (`S`),
+    /// every block of the first, then of the second, then of the third: the bands past it are not drawn
     pub block_offsets: Vec<Option<usize>>,
-    /// Where the image's data ends in the file
+    /// Where the image's data ends in the file: at the file's end for one cut short
     pub data_end: usize,
     /// A CADRG or CIB frame's four compression tables, where they are in the file: a code's 4 × 4 kernel, its row `t`
     /// in table `t`, 4 bytes a code
@@ -347,15 +347,13 @@ fn mask(bytes: &[u8], table_at: usize, blocks: usize) -> Result<Mask, Error> {
 /// (`FFD8`) to its end (`FFD9`)
 fn jpeg_offsets(bytes: &[u8], data: Range<usize>, blocks: usize) -> Vec<Option<usize>> {
     let marker = |at: usize, second: u8| bytes.get(at) == Some(&0xff) && bytes.get(at + 1) == Some(&second);
-    // The length the file announces may go past it
-    let end = data.end.min(bytes.len());
     let mut offsets = Vec::with_capacity(blocks);
     let mut at = data.start;
 
-    while at + 1 < end && offsets.len() < blocks {
+    while at + 1 < data.end && offsets.len() < blocks {
         if marker(at, 0xd8) {
             offsets.push(Some(at));
-            while at + 1 < end && !marker(at, 0xd9) {
+            while at + 1 < data.end && !marker(at, 0xd9) {
                 at += 1;
             }
         }
@@ -380,6 +378,8 @@ struct Reading<'a> {
 #[expect(clippy::too_many_lines, reason = "the subheader's fields in their order")]
 fn image(reading: &mut Reading, at: usize, data: Range<usize>) -> Result<Image, Error> {
     let bytes = reading.bytes;
+    // The length the header announces goes past the end of a file cut short: its first blocks are still read
+    let data = data.start..data.end.min(bytes.len());
     let mut h = Fields { bytes, at: at + 333 };
 
     if reading.older && field(bytes, at + 284, 6)? == DOWNGRADED_BY_EVENT {
@@ -668,43 +668,50 @@ impl Image {
         let size = bounds::decoded_size(&[width, self.block_height, 4]).ok()?;
         let pixels = size / 4;
 
+        // From a band's sample to its next one along the row, and from one row to the next: as GDAL computes them
+        // (`nPixelOffset` and `nLineOffset` of its `frmts/nitf/nitfimage.c`)
+        let (pixel_step, row_step) = match self.mode.as_str() {
+            "P" => (self.bands, width.checked_mul(self.bands)?),
+            "R" => (1, width.checked_mul(self.bands)?),
+            _ => (1, width),
+        };
+        let last_sample = (self.block_height.checked_sub(1)?)
+            .checked_mul(row_step)?
+            .checked_add(width.checked_sub(1)?.checked_mul(pixel_step)?)?;
+        // A band's samples, from its first one in the block to its last
+        let band_from = |start: usize| field(bytes, start, last_sample.checked_add(1)?).ok();
+        let mut out = Vec::with_capacity(size);
+
+        // One band, or the first of two: grey, or colors through its look-up tables
         if self.bands < 3 {
             let palette = Palette::new(bytes, self);
-            let values = field(bytes, offset, pixels).ok()?;
+            let values = band_from(offset)?;
 
-            return Some(values.iter().flat_map(|&value| palette.color(value)).collect());
+            for row in 0..self.block_height {
+                for column in 0..width {
+                    out.extend_from_slice(&palette.color(values[row * row_step + column * pixel_step]));
+                }
+            }
+
+            return Some(out);
         }
 
-        // Each band's samples from its first pixel's, and the samples from one pixel to the next, and from the end of a
-        // row to the start of the next
-        let (starts, step, row_gap) = match self.mode.as_str() {
-            "P" => ([offset, offset + 1, offset + 2], self.bands, 0),
-            "R" => (
-                [offset, offset + width, offset + 2 * width],
-                1,
-                (self.bands - 1) * width,
-            ),
+        let [red_at, green_at, blue_at] = match self.mode.as_str() {
+            "P" => [offset, offset + 1, offset + 2],
+            "R" => [offset, offset + width, offset + 2 * width],
             "S" => {
                 let blocks = self.blocks_per_row * self.blocks_per_column;
                 let band = |b: usize| *self.block_offsets.get(b * blocks + index)?;
 
-                ([offset, band(1)?, band(2)?], 1, 0)
+                [offset, band(1)?, band(2)?]
             }
-            _ => ([offset, offset + pixels, offset + 2 * pixels], 1, 0),
+            _ => [offset, offset + pixels, offset + 2 * pixels],
         };
-        let row_length = width.checked_mul(step)?.checked_add(row_gap)?;
-        // From a band's first sample to its last
-        let span = (self.block_height.checked_sub(1)?)
-            .checked_mul(row_length)?
-            .checked_add(width.checked_sub(1)?.checked_mul(step)?)?
-            .checked_add(1)?;
-        let [red, green, blue] = starts.map(|start| field(bytes, start, span).ok());
-        let (red, green, blue) = (red?, green?, blue?);
-        let mut out = Vec::with_capacity(size);
+        let (red, green, blue) = (band_from(red_at)?, band_from(green_at)?, band_from(blue_at)?);
 
         for row in 0..self.block_height {
             for column in 0..width {
-                let at = row * row_length + column * step;
+                let at = row * row_step + column * pixel_step;
 
                 out.extend_from_slice(&[red[at], green[at], blue[at], 255]);
             }

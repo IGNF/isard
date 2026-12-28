@@ -58,21 +58,30 @@ const PROJECTED: [&str; 2] = ["PROJCS", "PROJCRS"];
 const GEOGRAPHIC: [&str; 3] = ["GEOGCS", "GEOGCRS", "GEODCRS"];
 const VERTICAL: [&str; 3] = ["VERT_CS", "VERTCS", "VERTCRS"];
 
-/// Whether a WKT2 bound CRS's shift to its target is null: translations and rotations of 0, a scale of 0 or, as WKT2
-/// writes it, 1
+/// Whether a WKT2 bound CRS's shift to its target is known to be null: its parameters are given, and are translations
+/// and rotations of 0 and a scale of 1, as WKT2 writes it (OGC 18-010r7, 20.2.3), or of 0. A shift read from a grid's
+/// file (`PARAMETERFILE`, 20.2.4) is not: the file is not at hand
 fn shift_is_null(bound: &Node) -> bool {
-    bound.child("ABRIDGEDTRANSFORMATION").is_some_and(|shift| {
-        shift.children("PARAMETER").all(|parameter| {
-            let value = parameter.values.get(1).and_then(Value::number);
+    let Some(shift) = bound.child("ABRIDGEDTRANSFORMATION") else {
+        return false;
+    };
+    let is_null = |parameter: &Node| {
+        let value = parameter.values.get(1).and_then(Value::number);
+        let is_scale = parameter.name().is_some_and(|name| key(name).starts_with("scale"));
 
-            value == Some(0.0)
-                || value == Some(1.0) && parameter.name().is_some_and(|name| key(name).starts_with("scale"))
-        })
-    })
+        value == Some(0.0) || is_scale && value == Some(1.0)
+    };
+    let mut parameters = shift.children("PARAMETER").peekable();
+
+    shift.child("PARAMETERFILE").is_none() && parameters.peek().is_some() && parameters.all(is_null)
 }
 
-/// The projected or geographic CRS of a WKT's node: itself, or the one inside a compound or a bound CRS. A bound CRS
-/// without a code is the one inside only if its shift is null: PROJ's name for the datum does not say it is far
+/// The projected or geographic CRS of a WKT's node: itself, or the one inside a compound or a bound CRS (a CRS given
+/// with its shift to another one).
+///
+/// Inside a bound CRS, one without an EPSG code counts only if the shift is null. It cannot be left to the datum's
+/// check (`datum::taken_as_wgs84`), which knows the datums far from WGS 84 by their names: PROJ names this one after its
+/// ellipsoid (`Unknown based on GRS 1980 ellipsoid using towgs84=…`), a name on no list
 fn horizontal(node: &Node) -> Option<&Node> {
     if node.keyword == "BOUNDCRS" {
         let source = node.child("SOURCECRS").and_then(horizontal)?;
@@ -282,6 +291,15 @@ fn on_wgs84(geographic: &Node) -> bool {
         return false;
     };
     let name = datum.name().unwrap_or_default();
+    // GDAL and PROJ write in WKT1 the grid file of a shift to WGS 84 (proj4's `+nadgrids`) as this extension. The shift
+    // is not null, and `proj4` refuses it too
+    let shifted_by_a_grid = datum
+        .children("EXTENSION")
+        .any(|extension| extension.name() == Some("PROJ4_GRIDS"));
+
+    if shifted_by_a_grid {
+        return false;
+    }
 
     if let Some(ellipsoid) = ellipsoid_of(datum) {
         let shift = datum

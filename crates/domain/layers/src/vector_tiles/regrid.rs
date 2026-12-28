@@ -240,102 +240,29 @@ impl Regrid {
     /// # Errors
     ///
     /// A source tile is malformed
-    #[expect(
-        clippy::too_many_lines,
-        reason = "a feature's way from its source tile to this one, in order"
-    )]
     pub fn tile(
         &self,
         (z, x, y): MercatorTile,
         sources: &[SourceTile],
         bodies: &[impl AsRef<[u8]>],
     ) -> Result<Vec<u8>, mvt::Error> {
-        let tiles = f64::from(1_u32 << z.min(31));
-        let tile_corner = DVec2::new(f64::from(x), f64::from(y));
+        let tile_made = TileMade::new((z, x, y));
         let mut made: Vec<(String, LayerWriter)> = Vec::new();
-        // The world across, and its north and south edges, in the units of the tile made
-        let world = tiles * EXTENT;
-        let (north, south) = (-tile_corner.y * EXTENT, (tiles - tile_corner.y) * EXTENT);
-        // Each point of the lists brought within half a world of the one before it, a list's first of the first
-        // list's: a line or a ring across ±180° goes on past the world's edge instead of back across it
-        let follow_across_180 = |lists: &mut [Vec<DVec2>]| {
-            let mut first = lists.first().and_then(|list| list.first()).map_or(0.0, |p| p.x);
-
-            for list in lists {
-                let mut last = first;
-
-                for p in list.iter_mut() {
-                    p.x -= ((p.x - last) / world).round() * world;
-                    last = p.x;
-                }
-                first = list.first().map_or(first, |p| p.x);
-            }
-        };
-        // Past the edge of the Mercator world on a pole's side, and past the tile's buffer
-        let past_the_edge = |north_pole: bool| {
-            if north_pole {
-                north - 2.0 * BUFFER
-            } else {
-                south + 2.0 * BUFFER
-            }
-        };
-        let past_the_world = |p: DVec2| p.y < north - BUFFER || p.y > south + BUFFER;
-        // A ring round a pole does not come back to its first point but a world away: closed along the edge of the
-        // Mercator world on that pole's side, past the tile's buffer; so is one with a corner at the pole, which is at
-        // every longitude. Whether there is one of either
-        let close_round_the_pole = |rings: &mut [Vec<DVec2>]| {
-            let mut closed = false;
-
-            for ring in rings {
-                // At the pole (`pole_first`): from its last point's longitude to its first's
-                if let &[pole, .., last] = ring.as_slice()
-                    && past_the_world(pole)
-                {
-                    ring.push(DVec2::new(last.x, pole.y));
-                    closed = true;
-                    continue;
-                }
-
-                let (Some(&first), Some(&last)) = (ring.first(), ring.last()) else {
-                    continue;
-                };
-                let round = ((last.x - first.x) / world).round() * world;
-
-                if round == 0.0 {
-                    continue;
-                }
-
-                let middle = ring.iter().map(|p| p.y).sum::<f64>() / ring.len() as f64;
-                let edge = past_the_edge(middle < f64::midpoint(north, south));
-                let end = first.x + round;
-
-                ring.extend([
-                    DVec2::new(end, first.y),
-                    DVec2::new(end, edge),
-                    DVec2::new(first.x, edge),
-                ]);
-                closed = true;
-            }
-
-            closed
-        };
 
         for (source, body) in sources.iter().zip(bodies) {
             let straight = self.meridians_are_vertical(source);
             for layer in mvt::decode(body.as_ref(), |_| true)? {
                 let extent = f64::from(layer.extent);
-                // A point of the source tile (its units) in the units of the tile made; of a ring (`round`), past the
-                // world's edge at a pole
-                let placed = |p: DVec2, round: bool| {
+                // A point of the source tile (its units), in the units of the tile made
+                let placed = |p: DVec2, of_ring: bool| {
                     let in_crs = source.corner + DVec2::new(p.x, -p.y) / extent * source.size;
                     let degrees = self.crs.inverse(in_crs);
-                    let mut at = (mercator(degrees.x, degrees.y) * tiles - tile_corner) * EXTENT;
 
-                    if round && degrees.y.abs() > POLE {
-                        at.y = past_the_edge(degrees.y > 0.0);
+                    if of_ring && degrees.y.abs() > POLE {
+                        tile_made.pole(degrees)
+                    } else {
+                        tile_made.place(degrees)
                     }
-
-                    at
                 };
                 let at = made
                     .iter()
@@ -357,21 +284,22 @@ impl Regrid {
                         .collect();
                     // Lists cut to the source tile (`rings`, or not), at their place in the tile made
                     let place = |lists: Vec<Vec<DVec2>>, rings: bool| {
-                        let round = rings && !straight;
+                        // Where meridians are vertical no ring goes round a pole, nor crosses ±180°
+                        let of_ring = rings && !straight;
                         let mut lists: Vec<Vec<DVec2>> = lists
                             .into_iter()
-                            .map(|list| list.into_iter().map(|p| placed(p, round)).collect::<Vec<DVec2>>())
+                            .map(|list| list.into_iter().map(|p| placed(p, of_ring)).collect::<Vec<DVec2>>())
                             .filter(|list| list.iter().all(|p| p.is_finite()))
                             .collect();
 
-                        if round {
+                        if of_ring {
                             for ring in &mut lists {
-                                pole_first(ring, past_the_world);
+                                tile_made.start_at_the_pole(ring);
                             }
                         }
 
                         if !straight && kind != GeometryType::Point {
-                            follow_across_180(&mut lists);
+                            tile_made.follow_across_180(&mut lists);
                         }
 
                         lists
@@ -379,7 +307,7 @@ impl Regrid {
                     let in_tile_made = |kind: GeometryType, lists: &[Vec<DVec2>]| -> Vec<Vec<[i32; 2]>> {
                         (if straight { &[0.0][..] } else { &[-1.0, 0.0, 1.0] })
                             .iter()
-                            .flat_map(|worlds| cut_copy(kind, lists, worlds * world))
+                            .flat_map(|worlds| cut_copy(kind, lists, worlds * tile_made.world))
                             .map(|list| list.iter().map(|p| p.round().as_ivec2().to_array()).collect())
                             .collect()
                     };
@@ -391,7 +319,7 @@ impl Regrid {
                     let mut placed_lists = place(cut_to_source, polygon);
                     // Whether its rings have edges that are not its own: along the source tile's, or round a pole
                     let edges_added = polygon
-                        && ((!straight && close_round_the_pole(&mut placed_lists))
+                        && ((!straight && tile_made.close_round_the_pole(&mut placed_lists))
                             || source_lists.iter().flatten().any(|&p| !within(p, extent)));
                     let lists = in_tile_made(kind, &placed_lists);
 
@@ -425,18 +353,131 @@ impl Regrid {
     }
 }
 
-/// A ring with a corner at a pole (`at_pole`) begun there, at its next point's longitude: the pole's own would bring the
-/// ring near it, and the ring's longitudes go on from one to the next everywhere else
-fn pole_first(ring: &mut Vec<DVec2>, at_pole: impl Fn(DVec2) -> bool) {
-    let Some(first) = ring.iter().position(|&p| at_pole(p)) else {
-        return;
-    };
-    let y = ring[first].y;
+/// The Mercator tile being made: where points fall in it, in its own units (`EXTENT` across, y down), and what becomes
+/// there of the lines that cross ±180° and of the rings that go round a pole
+#[derive(Clone, Copy)]
+struct TileMade {
+    /// The tiles across the world at its level
+    tiles: f64,
+    /// Its column and row
+    corner: DVec2,
+    /// The world across
+    world: f64,
+    /// The world's north and south edges
+    edges: [f64; 2],
+}
 
-    ring.rotate_left(first);
-    ring.retain(|&p| !at_pole(p));
-    if let Some(next) = ring.first() {
-        ring.insert(0, DVec2::new(next.x, y));
+impl TileMade {
+    fn new((z, x, y): MercatorTile) -> Self {
+        let tiles = f64::from(1_u32 << z.min(31));
+        let corner = DVec2::new(f64::from(x), f64::from(y));
+
+        Self {
+            tiles,
+            corner,
+            world: tiles * EXTENT,
+            edges: [-corner.y * EXTENT, (tiles - corner.y) * EXTENT],
+        }
+    }
+
+    /// Where a longitude and latitude (degrees) fall; on the world's edge past Web Mercator's highest latitude
+    fn place(&self, degrees: DVec2) -> DVec2 {
+        (mercator(degrees.x, degrees.y) * self.tiles - self.corner) * EXTENT
+    }
+
+    /// Where the rings that reach a pole are closed (y): beyond the world's edge on its side, farther than the tile's
+    /// buffer shows
+    fn beyond_the_edge(&self, north: bool) -> f64 {
+        if north {
+            self.edges[0] - 2.0 * BUFFER
+        } else {
+            self.edges[1] + 2.0 * BUFFER
+        }
+    }
+
+    /// Where a corner of a ring at a pole falls (`degrees`: a latitude past `POLE`)
+    fn pole(&self, degrees: DVec2) -> DVec2 {
+        DVec2::new(self.place(degrees).x, self.beyond_the_edge(degrees.y > 0.0))
+    }
+
+    /// Whether a ring's point is one `pole` gave: only it puts points that far, `mercator` keeping the latitudes past
+    /// Web Mercator's (88° north) on the world's edge
+    fn is_pole(&self, p: DVec2) -> bool {
+        p.y < self.edges[0] - BUFFER || p.y > self.edges[1] + BUFFER
+    }
+
+    /// Makes the ring's corner at a pole, if it has one, its first point, at the longitude of the corner after it. A
+    /// pole is at every longitude, and the projection gives it any one: `follow_across_180`, which goes from each point
+    /// to the next, would take the ring there
+    fn start_at_the_pole(&self, ring: &mut Vec<DVec2>) {
+        let Some(at) = ring.iter().position(|&p| self.is_pole(p)) else {
+            return;
+        };
+        let y = ring[at].y;
+
+        ring.rotate_left(at);
+        // Given twice where the ring closes on it
+        ring.retain(|&p| !self.is_pole(p));
+        if let Some(next) = ring.first() {
+            ring.insert(0, DVec2::new(next.x, y));
+        }
+    }
+
+    /// Brings each point of the lists within half a world of the one before it, a list's first point of the first
+    /// list's: a line or a ring across ±180° goes on past the world's edge instead of back across the whole world
+    fn follow_across_180(&self, lists: &mut [Vec<DVec2>]) {
+        let mut first = lists.first().and_then(|list| list.first()).map_or(0.0, |p| p.x);
+
+        for list in lists {
+            let mut last = first;
+
+            for p in list.iter_mut() {
+                p.x -= ((p.x - last) / self.world).round() * self.world;
+                last = p.x;
+            }
+            first = list.first().map_or(first, |p| p.x);
+        }
+    }
+
+    /// Closes the rings that go round a pole, or have a corner there (`start_at_the_pole`), beyond the world's edge on
+    /// that pole's side: followed across ±180°, a ring round a pole ends a world away from where it started. Whether
+    /// there is such a ring
+    fn close_round_the_pole(&self, rings: &mut [Vec<DVec2>]) -> bool {
+        let [north, south] = self.edges;
+        let mut closed = false;
+
+        for ring in rings {
+            let &[first, .., last] = ring.as_slice() else {
+                continue;
+            };
+
+            if self.is_pole(first) {
+                // From the pole at the last corner's longitude to the pole at the second's
+                ring.push(DVec2::new(last.x, first.y));
+                closed = true;
+                continue;
+            }
+
+            let worlds_round = ((last.x - first.x) / self.world).round() * self.world;
+
+            if worlds_round == 0.0 {
+                continue;
+            }
+
+            // The pole on the side of the ring's middle
+            let middle = ring.iter().map(|p| p.y).sum::<f64>() / ring.len() as f64;
+            let edge = self.beyond_the_edge(middle < f64::midpoint(north, south));
+            let end = first.x + worlds_round;
+
+            ring.extend([
+                DVec2::new(end, first.y),
+                DVec2::new(end, edge),
+                DVec2::new(first.x, edge),
+            ]);
+            closed = true;
+        }
+
+        closed
     }
 }
 
@@ -866,6 +907,37 @@ mod tests {
 
         assert_eq!([45.0, 135.0, -135.0].map(covered), [true; 3]);
         assert_eq!([-80.0, -45.0, -10.0].map(covered), [false; 3]);
+    }
+
+    /// Whether the tile of the whole world made from a ring in EPSG:3413 covers the point at `lon` and `lat` (degrees)
+    fn covers(ring: &[[f64; 2]], lon: f64, lat: f64) -> bool {
+        let at = mercator(lon, lat) * EXTENT;
+
+        arctic_rings(ring, (0, 0, 0))
+            .iter()
+            .any(|ring| is_inside(ring, at.x, at.y))
+    }
+
+    #[test]
+    fn a_corner_past_web_mercators_latitudes_but_not_at_the_pole_is_a_corner_like_any_other() {
+        // Projected by PROJ (cs2cs EPSG:4326 EPSG:3413)
+        // 0° E and 40° E, both at 70° N
+        let (west_corner, east_corner) = ([1_547_098.478, -1_547_098.478], [2_179_601.924, -190_690.459]);
+        let one_peak = [west_corner, east_corner, [196_374.923, -91_571.130]]; // 20° E, 88° N
+        let two_peaks = [
+            west_corner,
+            [177_490.387, -124_280.107],   // 10° E, 88° N
+            [1_480_797.712, -690_507.313], // 20° E, 75° N
+            [209_292.707, -56_079.812],    // 30° E, 88° N
+            east_corner,
+        ];
+
+        // A triangle, not the rectangle a corner at the pole would make
+        assert!(covers(&one_peak, 20.0, 84.0));
+        assert_eq!([2.0, 38.0].map(|lon| covers(&one_peak, lon, 84.0)), [false; 2]);
+        // Both peaks, and the hollow between them
+        assert_eq!([10.0, 30.0].map(|lon| covers(&two_peaks, lon, 84.0)), [true; 2]);
+        assert_eq!([2.0, 20.0, 38.0].map(|lon| covers(&two_peaks, lon, 84.0)), [false; 3]);
     }
 
     /// The URL of Mercator tile `tile` of the source in `grid`

@@ -174,8 +174,9 @@ class Map(MapApi, anywidget.AnyWidget):
 
     def _message(self, _widget: Any, content: dict[str, Any], _buffers: Any) -> None:
         if content.get("kind") == "ready":
+            calls = self._replay.messages(animated=not self._shown)
             self._shown = True
-            self.send({"kind": "replay", "view": content.get("view"), "messages": self._replay.messages})
+            self.send({"kind": "replay", "view": content.get("view"), "messages": calls})
         if content.get("kind") == "event" and content.get("callback") in self._callbacks:
             self._callbacks[content["callback"]](*content.get("args", []))
         if content.get("kind") == "result" and content.get("id") in self._answers:

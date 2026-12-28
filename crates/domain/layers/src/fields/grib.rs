@@ -172,8 +172,8 @@ fn lat_lon(s: &[u8]) -> Result<LatLon, String> {
         ));
     }
 
-    // Octets 39 to 46: the unit of the angles, a basic angle (degrees) over its subdivisions; a millionth of a degree
-    // when the angle is 0 or missing
+    // Octets 39 to 46 of template 3.0 (WMO Manual on Codes, FM 92 GRIB): the unit of the angles, a basic angle (degrees)
+    // over its subdivisions; a millionth of a degree when the angle is 0 or missing
     let unit = match (u32_at(s, 38)?, u32_at(s, 42)?) {
         (0 | u32::MAX, _) => 1e-6,
         (_, 0 | u32::MAX) => return Err("a grid whose basic angle has no subdivisions".into()),

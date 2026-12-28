@@ -22,8 +22,11 @@ impl Stops {
         }
     }
 
-    /// Zoom stops (`[zoom, value]` in increasing zooms, linear between them): up to four kept, the last repeated;
-    /// more resampled at four zooms over their range
+    /// Zoom stops (`[zoom, value]` in increasing zooms, linear between them): up to four kept, the last repeated.
+    ///
+    /// The shaders hold four stops, so more are resampled at four zooms spread evenly over their range: between them,
+    /// the size is not that of the stops given. MapLibre differs: it evaluates every stop (its style specification's
+    /// `interpolate` expression)
     #[must_use]
     pub fn of(stops: &[[f64; 2]]) -> Self {
         let resampled: Vec<[f64; 2]>;
@@ -77,10 +80,66 @@ pub fn value_at(stops: &[[f64; 2]], zoom: f64) -> f64 {
 
     match stops.iter().skip(1).position(|s| zoom <= s[0]) {
         Some(k) => {
+            // Never a division by 0: `zoom` is past the first of these stops, and not past the second
             let ([z0, v0], [z1, v1]) = (stops[k], stops[k + 1]);
 
-            v0 + (v1 - v0) * (zoom - z0) / (z1 - z0).max(1e-9)
+            v0 + (v1 - v0) * (zoom - z0) / (z1 - z0)
         }
         None => stops[stops.len() - 1][1],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const STOPS: [[f64; 2]; 3] = [[10.0, 1.0], [12.0, 5.0], [16.0, 7.0]];
+
+    #[test]
+    fn a_value_is_linear_between_two_stops_and_constant_past_the_ends() {
+        let at = |zoom: f64| value_at(&STOPS, zoom);
+
+        assert_eq!([at(3.0), at(10.0)], [1.0, 1.0]);
+        assert_eq!([at(11.0), at(12.0), at(13.0)], [3.0, 5.0, 5.5]);
+        assert_eq!([at(16.0), at(20.0)], [7.0, 7.0]);
+        assert_eq!(value_at(&[], 11.0), 0.0);
+    }
+
+    #[test]
+    fn two_stops_at_the_same_zoom_are_a_step() {
+        let step = [[10.0, 1.0], [12.0, 1.0], [12.0, 5.0], [14.0, 5.0]];
+
+        assert_eq!([12.0, 12.000_001].map(|zoom| value_at(&step, zoom)), [1.0, 5.0]);
+        // At the first zoom too
+        assert_eq!(
+            [10.0, 10.5].map(|zoom| value_at(&[[10.0, 1.0], [10.0, 5.0]], zoom)),
+            [1.0, 5.0]
+        );
+    }
+
+    #[test]
+    fn up_to_four_stops_are_kept_the_last_repeated() {
+        assert_eq!(
+            Stops::of(&STOPS),
+            Stops {
+                zooms: [10.0, 12.0, 16.0, 16.0],
+                values: [1.0, 5.0, 7.0, 7.0],
+            }
+        );
+        assert_eq!(Stops::of(&[]), Stops::constant(0.0));
+    }
+
+    #[test]
+    fn more_than_four_stops_are_resampled_at_four_zooms_over_their_range() {
+        // Zooms 0, 3, 6 and 9 of a peak at zoom 1, which none of them sees
+        let peak = [[0.0, 0.0], [1.0, 9.0], [2.0, 0.0], [6.0, 4.0], [9.0, 10.0]];
+
+        assert_eq!(
+            Stops::of(&peak),
+            Stops {
+                zooms: [0.0, 3.0, 6.0, 9.0],
+                values: [0.0, 1.0, 4.0, 10.0],
+            }
+        );
     }
 }

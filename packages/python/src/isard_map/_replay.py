@@ -1,11 +1,12 @@
 """The calls sent again to each new view of a map (a cell run again, the page reloaded), which makes its map anew: those
 that bring it to where the map is now, not every call since the widget was made. A call is left out only when a later
-one undoes all it did; in doubt it is kept."""
+one sets again all it set, and no call between the two depends on it; in doubt it is kept."""
 
 from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator
+from itertools import takewhile
 from typing import Any
 
 from ._js import GEOJSON
@@ -17,11 +18,14 @@ CAMERA = {"center", "zoom", "pitch", "bearing"}
 #: The street-level eye's
 EYE = {"lonLat", "height", "bearing", "pitch", "fov"}
 #: What a camera call given all of a camera's parts sets: the street-level view left too
-ALL = {*CAMERA, *(f"eye.{part}" for part in EYE), "no eye"}
+EVERY_CAMERA_PART = {*CAMERA, *(f"eye.{part}" for part in EYE), "no eye"}
 #: The map's methods that place its camera
 CAMERA_CALLS = {"setCamera", "easeTo", "flyTo", "fitBounds", "setFirstPerson"}
-#: Setters that make layers other calls may ask the map for
-MAKES_LAYERS = {"setSpec", "setBasemap"}
+#: Of those, the ones that take time
+ANIMATED = {"easeTo", "flyTo", "fitBounds"}
+#: Setters always kept: those that make layers other calls may ask the map for, and the camera's limits, which move the
+#: camera when they are set and hold it back afterwards (the next limit does not undo either)
+ALWAYS_KEPT = {"setSpec", "setBasemap", "setMinZoom", "setMaxZoom", "setMaxPitch", "setProjection"}
 
 
 def handles_in(value: Any) -> Iterator[str]:
@@ -53,8 +57,9 @@ def _options(value: Any) -> bool:
     return isinstance(value, dict) and value.get("type") not in GEOJSON and not any(k.startswith("$") for k in value)
 
 
-def placed(message: Message) -> set[str]:
-    """What a camera call sets of the camera, the rest left as it was"""
+def camera_parts_set(message: Message) -> set[str]:
+    """What a camera call is given of the camera. The rest is the camera's of the moment (a street-level eye's
+    default)"""
     args = message["args"]
     given = args[0] if args else None
     if message["method"] == "setFirstPerson":
@@ -64,7 +69,21 @@ def placed(message: Message) -> set[str]:
         parts = {"center", "zoom", *(CAMERA & options.keys())}
     else:
         parts = CAMERA & (given or {}).keys()
-    return ALL if parts == CAMERA else parts
+    return EVERY_CAMERA_PART if parts == CAMERA else parts
+
+
+def frames_as_seen(message: Message) -> bool:
+    """Whether a call frames a box at the pitch or bearing the camera has then: its center and zoom depend on them"""
+    return message["method"] == "fitBounds" and not {"pitch", "bearing"} <= camera_parts_set(message)
+
+
+def at_once(message: Message) -> Message:
+    """A camera call without its animation: the camera put where it led"""
+    if message["method"] not in ANIMATED or message.get("target", "map") != "map":
+        return message
+    target, *rest = message["args"]
+    options = rest[0] if rest and isinstance(rest[0], dict) else {}
+    return {**message, "args": [target, {**options, "duration": 0}]}
 
 
 class Replay:
@@ -79,11 +98,14 @@ class Replay:
         # The calls a later one may replace, by what they set
         self._setters: defaultdict[tuple[Any, ...], list[int]] = defaultdict(list)
         # How many of the calls kept refer to each handle
-        self._uses: Counter[str] = Counter()
+        self._handle_uses: Counter[str] = Counter()
 
-    @property
-    def messages(self) -> list[Message]:
-        return list(self._calls.values())
+    def messages(self, *, animated: bool) -> list[Message]:
+        """The calls kept, in order. `animated`: the camera's moves played, for the map's first view; else made at once,
+        for a view of a map already seen, whose moves are over. The next call would stop a move just begun, and take
+        the parts of the camera it is not given from where the move started"""
+        calls = list(self._calls.values())
+        return calls if animated else [at_once(message) for message in calls]
 
     def add(self, message: Message) -> None:
         """Keeps a call, those it replaces left out"""
@@ -91,11 +113,11 @@ class Replay:
         if key:
             for id in list(self._setters[key]):
                 old = self._calls[id]
-                if self._replaces(message, old) and self._free(old):
+                if self._replaces(message, old) and self._only_sets(old) and not self._read_since(old):
                     self._drop(id)
             self._setters[key].append(message["id"])
         self._calls[message["id"]] = message
-        self._uses.update(self._used(message))
+        self._handle_uses.update(self._handles_of(message))
 
     def remove(self, handle: str) -> set[str] | None:
         """Leaves out a layer removed: the call that added it and those made on it or on what they gave. The handles
@@ -112,8 +134,8 @@ class Replay:
                 calls.append(message)
         if any(self._awaited(message["id"]) for message in calls):
             return None
-        within = Counter(used for message in calls for used in self._used(message))
-        if any(self._uses[used] > within[used] for used in gone):
+        within = Counter(used for message in calls for used in self._handles_of(message))
+        if any(self._handle_uses[used] > within[used] for used in gone):
             return None
 
         for message in calls:
@@ -122,22 +144,21 @@ class Replay:
 
     def _key(self, message: Message) -> tuple[Any, ...] | None:
         """What a setter sets: calls of the same key may replace one another; none for any other call"""
-        target, method = message.get("target", "map"), message["method"]
-        if target == "map" and method in CAMERA_CALLS and not message.get("access"):
+        target, method, access = message.get("target", "map"), message["method"], message.get("access")
+        if access == "set":
+            return (target, method, access)
+        if access or message.get("construct"):
+            return None
+        if target == "map" and method in CAMERA_CALLS:
             return ("camera",)
-        if message.get("access") == "set" or (
-            not message.get("access")
-            and not message.get("construct")
-            and method.startswith("set")
-            and method not in MAKES_LAYERS
-        ):
-            return (target, method, message.get("access"))
+        if method.startswith("set") and method not in ALWAYS_KEPT:
+            return (target, method, access)
         return None
 
     @staticmethod
     def _replaces(new: Message, old: Message) -> bool:
         if new["method"] in CAMERA_CALLS and new.get("target", "map") == "map":
-            return placed(new) >= placed(old)
+            return camera_parts_set(new) >= camera_parts_set(old)
         if new["kind"] == "call":
             # A map's setter: one value, none given taking it away
             return covers(next(iter(new["args"]), None), next(iter(old["args"]), None))
@@ -148,14 +169,24 @@ class Replay:
         # Before its value, what a setter sets (a layer and a property's name)
         return new["args"][:-1] == old["args"][:-1] and covers(new["args"][-1], old["args"][-1])
 
-    def _free(self, message: Message) -> bool:
-        """Whether nothing needs a call but for what it sets: no other call nor the notebook the object it gave, no
-        function its answer"""
+    def _read_since(self, old: Message) -> bool:
+        """Whether a call made after `old` depends on what it set: for a camera call, a box framed from its angles"""
+        if self._key(old) != ("camera",):
+            return False
+        since = takewhile(lambda message: message is not old, reversed(self._calls.values()))
+        return any(frames_as_seen(message) for message in since if message.get("target", "map") == "map")
+
+    def _only_sets(self, message: Message) -> bool:
+        """Whether a call is needed for what it sets alone: no other call nor the notebook uses the object it gave, no
+        function awaits its answer"""
         handle = message.get("handle")
-        return not self._awaited(message["id"]) and (handle is None or not (self._uses[handle] or self._held(handle)))
+        return not self._awaited(message["id"]) and (
+            handle is None or not (self._handle_uses[handle] or self._held(handle))
+        )
 
     @staticmethod
-    def _used(message: Message) -> set[str]:
+    def _handles_of(message: Message) -> set[str]:
+        """The handles a call names: its target's and its arguments'"""
         return {message.get("target", "map"), *handles_in(message["args"])}
 
     def _drop(self, id: int) -> None:
@@ -165,7 +196,7 @@ class Replay:
             self._setters[key].remove(id)
             if not self._setters[key]:
                 del self._setters[key]
-        for handle in self._used(message):
-            self._uses[handle] -= 1
-            if not self._uses[handle]:
-                del self._uses[handle]
+        for handle in self._handles_of(message):
+            self._handle_uses[handle] -= 1
+            if not self._handle_uses[handle]:
+                del self._handle_uses[handle]

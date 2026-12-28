@@ -236,8 +236,12 @@ fn a_nitf_image_whose_data_is_said_longer_than_the_file_is_looked_for_in_the_fil
     bytes.truncate(bytes.len() - 100);
 
     let file = File::parse(&bytes).expect("its headers are whole");
+    let image = file.images[0].as_ref().expect("an image");
 
-    assert_eq!(file.images[0].as_ref().expect("an image").block_offsets.len(), 2);
+    // What bounds the search: without it, ten thousand million places are looked at past the file's end
+    assert_eq!(image.data_end, bytes.len());
+    assert_eq!(image.block_offsets.len(), 2);
+    assert!(image.block_pixels(&bytes, 0).is_some(), "the first block, whole");
 }
 
 #[test]

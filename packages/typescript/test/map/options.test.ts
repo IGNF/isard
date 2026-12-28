@@ -557,13 +557,15 @@ describe("the tiles of files' failures", () => {
     await expect(read('cog://https://h/b.tif/2/0/0', 'auto')).rejects.toBe(failure);
     expect(warn).toHaveBeenCalledTimes(2);
 
-    // One never asked again: its layer says it
-    const refusal = errorAskingAgain('isard: cog://https://h/c.tif/0/0/0: HTTP 403', 'never');
-    const refused = reportingFirstFailure(async (_url: string) => {
-      throw refusal;
-    });
+    // One never asked again, one whose credentials are refused: their layer says them
+    for (const askAgain of ['never', 'refused'] as const) {
+      const failure = errorAskingAgain(`isard: cog://https://h/${askAgain}.tif/0/0/0: it failed`, askAgain);
+      const failing = reportingFirstFailure(async (_url: string) => {
+        throw failure;
+      });
 
-    await expect(refused('cog://https://h/c.tif/0/0/0')).rejects.toBe(refusal);
+      await expect(failing(`cog://https://h/${askAgain}.tif/0/0/0`)).rejects.toBe(failure);
+    }
     expect(warn).toHaveBeenCalledTimes(2);
     warn.mockRestore();
   });

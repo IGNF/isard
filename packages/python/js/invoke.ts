@@ -124,7 +124,9 @@ export class Invoker {
     return Object.fromEntries(entries);
   }
 
-  /** Runs a call after those before it: what it gives back kept under `handle`, answered as plain data */
+  /** Runs a call after those before it: what it gives back kept under `handle`, answered as plain data. A promise is
+   * waited for before the next call, which may need what it loads (a projection's grids), but for `whenIdle`: it loads
+   * nothing, and a map that plays a video is never idle */
   run(call: {
     target: string;
     method: string;
@@ -168,7 +170,7 @@ export class Invoker {
     });
 
     // A failed call does not stop the next ones
-    this.queue = done.catch(() => undefined);
+    if (call.method !== 'whenIdle') this.queue = done.catch(() => undefined);
 
     return done;
   }

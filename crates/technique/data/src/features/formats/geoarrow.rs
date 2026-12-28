@@ -182,10 +182,14 @@ fn name_of(object: &Value) -> Option<&str> {
     object.get("name")?.as_str()
 }
 
-/// The starts of the names (lowered, letters and digits alone) of the datums read as WGS 84 without a code, as EPSG,
-/// ESRI (`D_WGS_1984`) and PROJ write them. This crate knows no geodesy: a CRS with a code has its datum checked by the
-/// layer (`isard_geodesy`)
-const WGS84_DATUMS: [&str; 11] = [
+/// The starts of the names (lowered, letters and digits alone) of the datums read as WGS 84 without a code, as EPSG
+/// and ESRI (`D_WGS_1984`) write them, each followed or not by a realization (`ETRS89-FRA [RGF93 v1]`).
+///
+/// `isard_geodesy::datum` has the opposite rule for the text of a CRS: it compares the ellipsoid and takes any datum on
+/// it as WGS 84 but a list of far ones. This crate cannot call it (it is under the domain's crates), so it knows no
+/// ellipsoid and takes these names alone; any other is an error the application answers by naming the CRS. A CRS with a
+/// code has its datum checked by the layer, with `isard_geodesy`
+const WGS84_DATUMS: [&str; 9] = [
     "wgs84",
     "wgs1984",
     "worldgeodeticsystem1984",
@@ -195,12 +199,15 @@ const WGS84_DATUMS: [&str; 11] = [
     "rgf93",
     "rgf1993",
     "reseaugeodesiquefrancais1993",
-    "unknownbasedonwgs84ellipsoid",
-    "unknownbasedongrs1980ellipsoid",
 ];
 
-/// Whether a PROJJSON object is a geographic CRS in degrees from Greenwich, on a datum of `WGS84_DATUMS`. The order of
-/// its axes does not count: GeoArrow and GeoParquet always write the longitude first
+/// The whole names of the datums PROJ makes for a CRS given by an ellipsoid alone (`+ellps=GRS80`). A longer name is
+/// another datum: `Unknown based on GRS 1980 ellipsoid using towgs84=-199.87,74.79,246.62` is shifted from WGS 84
+const ELLIPSOID_ALONE_DATUMS: [&str; 2] = ["unknownbasedonwgs84ellipsoid", "unknownbasedongrs1980ellipsoid"];
+
+/// Whether a PROJJSON object is a geographic CRS in degrees from Greenwich, on a datum of `WGS84_DATUMS` or
+/// `ELLIPSOID_ALONE_DATUMS`. The order of its axes does not count: GeoArrow and GeoParquet always write the longitude
+/// first
 fn in_degrees_on_wgs84(crs: &Value) -> bool {
     let Some(datum) = crs.get("datum").or_else(|| crs.get("datum_ensemble")) else {
         return false;
@@ -213,6 +220,8 @@ fn in_degrees_on_wgs84(crs: &Value) -> bool {
         .filter(char::is_ascii_alphanumeric)
         .map(|c| c.to_ascii_lowercase())
         .collect();
+    let on_wgs84 = WGS84_DATUMS.iter().any(|known| datum_name.starts_with(known))
+        || ELLIPSOID_ALONE_DATUMS.contains(&datum_name.as_str());
     let from_greenwich = datum
         .get("prime_meridian")
         .and_then(|meridian| meridian.get("longitude"))
@@ -228,10 +237,7 @@ fn in_degrees_on_wgs84(crs: &Value) -> bool {
                 .all(|unit| unit.as_str().or_else(|| name_of(unit)) == Some("degree"))
         });
 
-    crs.get("type").and_then(Value::as_str) == Some("GeographicCRS")
-        && WGS84_DATUMS.iter().any(|known| datum_name.starts_with(known))
-        && from_greenwich
-        && in_degrees
+    crs.get("type").and_then(Value::as_str) == Some("GeographicCRS") && on_wgs84 && from_greenwich && in_degrees
 }
 
 /// The authority and code of a PROJJSON object's `id` (`EPSG:2154`)
@@ -783,6 +789,7 @@ mod tests {
         for crs in [
             r#"{"type":"GeographicCRS","name":"unknown","datum":{"name":"European Datum 1950"}}"#,
             r#"{"type":"GeographicCRS","name":"unknown","datum":{"name":"Unknown based on Airy 1830 ellipsoid"}}"#,
+            r#"{"type":"GeographicCRS","name":"unknown","datum":{"name":"Unknown based on GRS 1980 ellipsoid using towgs84=-199.87,74.79,246.62"}}"#,
             r#"{"type":"GeographicCRS","name":"unknown"}"#,
             r#"{"type":"GeographicCRS","name":"unknown","datum":{"name":"WGS 84","prime_meridian":{"longitude":2.33722917}}}"#,
             r#"{"type":"GeographicCRS","name":"unknown","datum":{"name":"WGS 84"},"coordinate_system":{"axis":[{"unit":{"name":"grad"}}]}}"#,

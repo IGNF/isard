@@ -145,12 +145,15 @@ impl GivesGrid<Browser> for PageGrid {
 
 /// Why a file of the page could not be read, from the error its module or its worker threw
 fn failure(thrown: &JsValue) -> FetchFailure {
-    // The layer says it, with its own `isard: `
-    let said = |why: String| why.split_once("isard: ").map_or(why.as_str(), |(_, why)| why).into();
+    // The layer writes its own `isard: ` before the message
+    let without_prefix = |message: String| match message.split_once("isard: ") {
+        Some((_, sentence)) => sentence.into(),
+        None => message.into(),
+    };
 
     match failures::caught(thrown) {
-        (AskAgain::Never, why) => FetchFailure::Final(said(why)),
-        (AskAgain::Refused, why) => FetchFailure::Refused(said(why)),
+        (AskAgain::Never, message) => FetchFailure::Final(without_prefix(message)),
+        (AskAgain::Refused, message) => FetchFailure::Refused(without_prefix(message)),
         (AskAgain::Slower, _) => FetchFailure::Throttled,
         (AskAgain::Later, _) => FetchFailure::Transient,
     }

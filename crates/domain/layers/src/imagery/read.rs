@@ -8,6 +8,7 @@ use super::panorama::Camera;
 use glam::{DMat3, DVec3};
 use isard_geodesy::orientation::Attitude;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// The CRS of the positions when neither the page nor the GeoJSON names one: Lambert-93
 const DEFAULT_CRS: &str = "EPSG:2154";
@@ -135,18 +136,18 @@ struct Orientations {
     features: Vec<Feature>,
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct NamedCrs {
     #[serde(default)]
     properties: CrsName,
 }
 
-/// Its name, or its EPSG code (iTowns' samples), a number or its digits; a code of another form says nothing
+/// Its name, or its EPSG code (iTowns' samples)
 #[derive(Default, Deserialize)]
 struct CrsName {
     name: Option<String>,
     #[serde(default)]
-    code: serde_json::Value,
+    code: Value,
 }
 
 #[derive(Deserialize)]
@@ -193,20 +194,26 @@ pub fn orientations(text: &str) -> Result<PanoramaOrientations, String> {
             }
         })
         .collect();
-    let crs = file
-        .crs
-        .and_then(|crs| {
-            let CrsName { name, code } = crs.properties;
-
-            let code = code
-                .as_u64()
-                .or_else(|| code.as_str().and_then(|digits| digits.parse().ok()));
-
-            name.or_else(|| code.map(|code| format!("EPSG:{code}")))
-        })
-        .unwrap_or_else(|| DEFAULT_CRS.to_owned());
+    let CrsName { name, code } = file.crs.unwrap_or_default().properties;
+    let crs = match (name, code) {
+        (Some(name), _) => name,
+        (None, Value::Null) => DEFAULT_CRS.to_owned(),
+        (None, code) => {
+            epsg(&code).ok_or_else(|| format!("orientations: a CRS of code {code} (an EPSG code is read)"))?
+        }
+    };
 
     Ok(PanoramaOrientations { crs, panoramas })
+}
+
+/// The CRS of an EPSG code: a number, or a text of its digits, after `EPSG:` or not. None for any other value
+fn epsg(code: &Value) -> Option<String> {
+    let number = match code {
+        Value::String(text) => text.strip_prefix("EPSG:").unwrap_or(text).parse().ok(),
+        code => code.as_u64(),
+    }?;
+
+    Some(format!("EPSG:{number}"))
 }
 
 /// A panorama's heading from true north (0 to 360 degrees) and its frame to east, north, up (row-major), from the
@@ -264,15 +271,15 @@ mod tests {
 
         assert_eq!(orientations(coded).unwrap().crs, "EPSG:2154");
         assert_eq!(orientations(&coded.replace("2154", "32631")).unwrap().crs, "EPSG:32631");
-        assert_eq!(
-            orientations(&coded.replace("2154", "\"32631\"")).unwrap().crs,
-            "EPSG:32631"
-        );
-        // Neither a number nor its digits: as without a CRS
-        assert_eq!(
-            orientations(&coded.replace("2154", "[32631]")).unwrap().crs,
-            DEFAULT_CRS
-        );
+        for text in ["\"32631\"", "\"EPSG:32631\""] {
+            assert_eq!(orientations(&coded.replace("2154", text)).unwrap().crs, "EPSG:32631");
+        }
+        // A code that cannot be read is an error: taken as no code, the panoramas would be placed in Lambert-93
+        for unreadable in ["[32631]", "\"IGNF:LAMB93\"", "-1"] {
+            let error = orientations(&coded.replace("2154", unreadable)).unwrap_err();
+
+            assert!(error.contains("EPSG"), "{error}");
+        }
     }
 
     #[test]

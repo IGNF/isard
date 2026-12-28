@@ -36,7 +36,8 @@ impl<F: Fetch, C: Clock> Fetch for Retried<'_, F, C> {
 pub enum AskAgain {
     /// The same request gets the same answer: a request the server does not understand, a file that cannot be read
     Never,
-    /// Later, and worth a word: the server wants other credentials (401, 403), that the page may give since
+    /// Later: the server refuses these credentials (401, 403), and the page may have renewed them since. Worth a word to
+    /// the user
     Refused,
     /// Later, with fewer requests at once: the server asks for it (429, 503)
     Slower,

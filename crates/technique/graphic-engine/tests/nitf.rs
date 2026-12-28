@@ -156,9 +156,9 @@ fn an_image_of_a_compression_not_read_leaves_the_file_s_others_read() {
     );
 }
 
-#[test]
-fn two_bands_one_after_the_other_are_a_block_of_each() {
-    // The image of three bands with two of its band descriptions (13 bytes each), its mode `S`
+/// The image of three bands made one of two: two of its band descriptions (13 bytes each) are kept, and its bands are
+/// laid as `mode` says
+fn with_two_bands(mode: u8) -> Vec<u8> {
     let mut bytes = fixture("rgb.ntf");
     let bands = bytes.windows(4).position(|w| w == b"0NC3").expect("the compression") + 3;
     let subheader_length = 363..369;
@@ -171,8 +171,14 @@ fn two_bands_one_after_the_other_are_a_block_of_each() {
     bytes.drain(bands + 1..bands + 14);
     bytes[subheader_length].copy_from_slice(format!("{:06}", length - 13).as_bytes());
     // After the two descriptions and ISYNC
-    bytes[bands + 1 + 2 * 13 + 1] = b'S';
+    bytes[bands + 1 + 2 * 13 + 1] = mode;
 
+    bytes
+}
+
+#[test]
+fn two_bands_one_after_the_other_are_a_block_of_each() {
+    let bytes = with_two_bands(b'S');
     let image = &File::parse(&bytes).expect("a NITF file").images[0];
     let image = image.as_ref().expect("a compression read");
     let block_size = image.block_width * image.block_height;
@@ -182,4 +188,32 @@ fn two_bands_one_after_the_other_are_a_block_of_each() {
 
     assert_eq!((image.bands, image.mode.as_str()), (2, "S"));
     assert!(pixels.iter().step_by(4).eq(second_block));
+}
+
+#[test]
+fn the_first_of_two_bands_is_drawn_however_they_are_laid() {
+    // Where the first band's sample of a pixel is in its block, 2 samples a pixel: the
+    // layouts of GDAL's `frmts/nitf/nitfimage.c`
+    type SampleAt = fn(row: usize, column: usize, width: usize) -> usize;
+
+    let layouts: [(u8, SampleAt); 3] = [
+        (b'B', |row, column, width| row * width + column),
+        (b'P', |row, column, width| 2 * (row * width + column)),
+        (b'R', |row, column, width| 2 * row * width + column),
+    ];
+
+    for (mode, sample_at) in layouts {
+        let bytes = with_two_bands(mode);
+        let image = &File::parse(&bytes).expect("a NITF file").images[0];
+        let image = image.as_ref().expect("a compression read");
+        let block = &bytes[image.block_offsets[0].expect("a block")..];
+        let width = image.block_width;
+        let expected: Vec<u8> = (0..image.block_height)
+            .flat_map(|row| (0..width).map(move |column| block[sample_at(row, column, width)]))
+            .collect();
+        let pixels = image.block_pixels(&bytes, 0).expect("the first block");
+        let reds: Vec<u8> = pixels.iter().step_by(4).copied().collect();
+
+        assert_eq!(reds, expected, "mode {}", char::from(mode));
+    }
 }

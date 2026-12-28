@@ -364,7 +364,6 @@ export class Layers {
     return handles;
   }
 
-  /** XYZ vector tiles: their layers' names given, or read from the tile at the view's center */
   /** A PMTiles archive. Its description is read before its layer is added: read after, its failure would leave on the map
    * a layer nothing removes */
   private async pmtiles(m: Extract<HostMessage, { type: 'addPmtiles' }>, entry: Entry): Promise<Handle[]> {
@@ -381,6 +380,7 @@ export class Layers {
     return [layer];
   }
 
+  /** XYZ vector tiles: their layers' names given, or read from the tile at the view's center */
   private async vectorTiles(m: Extract<HostMessage, { type: 'addVectorTiles' }>): Promise<Handle[]> {
     const url = absolute(m.url);
     const [minZoom, maxZoom] = [m.minZoom ?? 0, m.maxZoom ?? 14];

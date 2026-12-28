@@ -36,12 +36,22 @@ def test_a_loop_setting_a_layer_data_keeps_the_last():
 
 def test_a_map_setter_replaced_by_its_next_value_none_included():
     m = Map()
-    m.set_max_pitch(60)
+    m.set_quality("low")
     m.set_sun(azimuth=90, altitude=30)
-    m.set_max_pitch(75)
+    m.set_quality("high")
     m.set_sun()
 
-    assert [(c["method"], c["args"]) for c in replayed(m)] == [("setMaxPitch", [75]), ("setSun", [])]
+    assert [(c["method"], c["args"]) for c in replayed(m)] == [("setQuality", ["high"]), ("setSun", [])]
+
+
+def test_the_limits_of_the_camera_are_all_kept():
+    m = Map()
+    # The zoom stays 14: with the last limit alone, it would be 16
+    m.set_max_zoom(14)
+    m.set_camera(zoom=16)
+    m.set_max_zoom(20)
+
+    assert names(m) == ["setMaxZoom", "setCamera", "setMaxZoom"]
 
 
 def test_a_setter_of_a_named_property_replaces_that_property_alone():
@@ -124,7 +134,7 @@ def test_an_object_that_can_be_put_back_is_removed_in_a_new_view_too():
     ("place", "expected"),
     [
         (lambda m: m.set_camera((3, 49), 12, 0, 0), ["setCamera"]),
-        # In part: what it leaves out comes from the flight before it
+        # In part: what it leaves out is where the flight before it led
         (lambda m: m.set_camera(bearing=45), ["flyTo", "setCamera"]),
         (lambda m: m.fit_bounds([2, 48, 3, 49]), ["flyTo", "fitBounds"]),
         (lambda m: m.fit_bounds([2, 48, 3, 49], pitch=0, bearing=0), ["fitBounds"]),
@@ -138,6 +148,31 @@ def test_the_camera_placements_a_later_one_covers_are_left_out(place, expected):
     place(m)
 
     assert names(m) == expected
+
+
+def test_a_camera_call_a_box_was_framed_from_is_kept():
+    m = Map()
+    # The box's center and zoom are those of a view tilted by 60 degrees
+    m.set_camera(pitch=60)
+    m.fit_bounds([2, 48, 3, 49])
+    m.set_camera(pitch=0)
+
+    assert names(m) == ["setCamera", "fitBounds", "setCamera"]
+
+
+def test_the_moves_are_played_for_the_first_view_alone():
+    m = Map()
+    m.fly_to((2.35, 48.85), bearing=10, curve=1.2)
+    m.ease_to(pitch=60)
+    m.fit_bounds([2, 48, 3, 49], padding=20, duration=500)
+
+    assert [c["args"][1:] for c in replayed(m)] == [[{"curve": 1.2}], [{}], [{"padding": 20, "duration": 500}]]
+    # Over by now: put where they led, for the next call to go on from there
+    assert [c["args"][1:] for c in replayed(m)] == [
+        [{"curve": 1.2, "duration": 0}],
+        [{"duration": 0}],
+        [{"padding": 20, "duration": 0}],
+    ]
 
 
 def test_a_loop_moving_the_camera_in_part_does_not_grow():

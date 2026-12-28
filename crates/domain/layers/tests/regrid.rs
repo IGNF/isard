@@ -12,7 +12,7 @@
 //!   `libm`, so a point may fall on the other side of a half before it is rounded;
 //! - a ring's last point: the tile made is bytes now, and the reader gives each ring closed (its first point again),
 //!   where the former code gave its rings as it cut them. The test leaves that point out;
-//! - the point a ring starts at: one with a corner at a pole now starts there;
+//! - the point a ring starts at: one with a corner at the pole itself now starts there (Greenland's tile);
 //! - a feature's id: the former code dropped it, this one keeps it (intended: a pick and a feature state name a
 //!   feature by it). The test asks for the source feature's id.
 

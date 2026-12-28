@@ -59,8 +59,8 @@ const RETRY_PAUSES_MS: [f64; download::ATTEMPTS as usize] = [
     0.0,
 ];
 
-/// What a raster source loads and how it is shown, from the page (`addRaster` and the other raster layers); `A`: where its tiles'
-/// altitudes come from, for one of altitudes (the relief)
+/// What a raster source loads and how it is shown, from the page (`addRaster` and the other raster layers); `A`: where
+/// its tiles' altitudes come from, for one of altitudes (the relief)
 pub struct RasterOptions<H: RasterHost, A: AltitudeSource<H> = ImagesOnly> {
     /// Template: `{z}`, `{x}`, `{y}` (WMTS, XYZ) or `{bbox}` (WMS `GetMap` in EPSG:3857, `ArcGIS` `exportImage`: west,
     /// south, east, north in Mercator metres of the body)
@@ -311,7 +311,8 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
         }
     }
 
-    /// Says a refusal or a failure for good on the console: the first since the source was set, the others being most often the same
+    /// Says a refusal or a failure for good on the console: the first since the source was set, the others being most
+    /// often the same
     pub(super) fn say_failure(&mut self, why: &str) {
         if !self.failure_said {
             H::warn(&format!(

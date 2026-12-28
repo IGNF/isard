@@ -88,4 +88,30 @@ describe('glyph ranges', () => {
     ]);
     expect(pauses).toEqual([undefined, 5000, 5000]);
   });
+
+  test('a range refused is asked for again (the page may renew its credentials), the refusal said once', async () => {
+    const { failed, engine } = recording();
+    const said: unknown[] = [];
+    const warn = console.warn;
+
+    console.warn = (...what: unknown[]) => said.push(what);
+    try {
+      await withFetch(
+        () => new Response(null, { status: 403 }),
+        async () => {
+          const glyphs = new Glyphs(() => engine, '{fontstack}/{range}');
+
+          expect(await glyphs.load(['f'], Uint32Array.of(0))).toBe(5000);
+          expect(await glyphs.load(['f'], Uint32Array.of(0))).toBe(5000);
+        },
+      );
+    } finally {
+      console.warn = warn;
+    }
+    expect(failed).toEqual([
+      ['f', 0],
+      ['f', 0],
+    ]);
+    expect(said).toHaveLength(1);
+  });
 });

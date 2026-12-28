@@ -1213,6 +1213,46 @@
       "lat": 49.2
     },
     {
+      "what": "a shift given by a grid's file, WKT2_2019",
+      "wkt": "BOUNDCRS[SOURCECRS[GEOGCRS[\"unknown\",DATUM[\"Unknown based on GRS 1980 ellipsoid using nadgrids=foo.gsb\",ELLIPSOID[\"GRS 1980\",6378137,298.257222101,LENGTHUNIT[\"metre\",1],ID[\"EPSG\",7019]]],PRIMEM[\"Greenwich\",0,ANGLEUNIT[\"degree\",0.0174532925199433],ID[\"EPSG\",8901]],CS[ellipsoidal,2],AXIS[\"longitude\",east,ORDER[1],ANGLEUNIT[\"degree\",0.0174532925199433,ID[\"EPSG\",9122]]],AXIS[\"latitude\",north,ORDER[2],ANGLEUNIT[\"degree\",0.0174532925199433,ID[\"EPSG\",9122]]]]],TARGETCRS[GEOGCRS[\"WGS 84\",DATUM[\"World Geodetic System 1984\",ELLIPSOID[\"WGS 84\",6378137,298.257223563,LENGTHUNIT[\"metre\",1]]],PRIMEM[\"Greenwich\",0,ANGLEUNIT[\"degree\",0.0174532925199433]],CS[ellipsoidal,2],AXIS[\"latitude\",north,ORDER[1],ANGLEUNIT[\"degree\",0.0174532925199433]],AXIS[\"longitude\",east,ORDER[2],ANGLEUNIT[\"degree\",0.0174532925199433]],ID[\"EPSG\",4326]]],ABRIDGEDTRANSFORMATION[\"unknown to WGS84\",METHOD[\"NTv2\",ID[\"EPSG\",9615]],PARAMETERFILE[\"Latitude and longitude difference file\",\"foo.gsb\",ID[\"EPSG\",8656]]]]",
+      "read": null,
+      "latitudeFirst": false,
+      "lon": 3.1,
+      "lat": 49.2
+    },
+    {
+      "what": "a shift given by a grid's file, WKT1_GDAL",
+      "wkt": "GEOGCS[\"unknown\",DATUM[\"Unknown based on GRS 1980 ellipsoid using nadgrids=foo.gsb\",SPHEROID[\"GRS 1980\",6378137,298.257222101,AUTHORITY[\"EPSG\",\"7019\"]],EXTENSION[\"PROJ4_GRIDS\",\"foo.gsb\"]],PRIMEM[\"Greenwich\",0,AUTHORITY[\"EPSG\",\"8901\"]],UNIT[\"degree\",0.0174532925199433,AUTHORITY[\"EPSG\",\"9122\"]]]",
+      "read": null,
+      "latitudeFirst": false,
+      "lon": 3.1,
+      "lat": 49.2
+    },
+    {
+      "what": "a shift given by a grid's file, WKT1_ESRI",
+      "wkt": "GEOGCS[\"GCS_unknown\",DATUM[\"D_Unknown_based_on_GRS_1980_ellipsoid_using_nadgrids_foo_gsb\",SPHEROID[\"GRS_1980\",6378137.0,298.257222101],EXTENSION[\"PROJ4_GRIDS\",\"foo.gsb\"]],PRIMEM[\"Greenwich\",0.0],UNIT[\"Degree\",0.0174532925199433]]",
+      "read": null,
+      "latitudeFirst": false,
+      "lon": 3.1,
+      "lat": 49.2
+    },
+    {
+      "what": "a shift of -199,74,246 in the datum's name, WKT1_ESRI",
+      "wkt": "GEOGCS[\"GCS_unknown\",DATUM[\"D_Unknown_based_on_GRS_1980_ellipsoid_using_towgs84_-199_74_246\",SPHEROID[\"GRS_1980\",6378137.0,298.257222101]],PRIMEM[\"Greenwich\",0.0],UNIT[\"Degree\",0.0174532925199433]]",
+      "read": null,
+      "latitudeFirst": false,
+      "lon": 3.1,
+      "lat": 49.2
+    },
+    {
+      "what": "a shift of 0,0,0 in the datum's name, WKT1_ESRI",
+      "wkt": "GEOGCS[\"GCS_unknown\",DATUM[\"D_Unknown_based_on_GRS_1980_ellipsoid_using_towgs84_0_0_0\",SPHEROID[\"GRS_1980\",6378137.0,298.257222101]],PRIMEM[\"Greenwich\",0.0],UNIT[\"Degree\",0.0174532925199433]]",
+      "read": "EPSG:4326",
+      "latitudeFirst": false,
+      "lon": 3.1,
+      "lat": 49.2
+    },
+    {
       "what": "not WKT",
       "wkt": "Lambert 93, more or less",
       "read": null,

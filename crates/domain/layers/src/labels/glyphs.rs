@@ -55,7 +55,8 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Glyph>, String> {
 }
 
 /// A glyph, None if it is malformed: a bitmap shorter or longer than its size would shift the bitmaps of the glyphs after
-/// it. One without a bitmap has no ink, its advance alone moves the next ones
+/// it. One without a bitmap (a space) has no ink, its advance alone moves the next ones, as in `MapLibre`
+/// (`parseGlyphPbf`)
 fn read_glyph(bytes: &[u8]) -> Option<Glyph> {
     let mut reader = Reader::new(bytes);
     let mut glyph = Glyph::default();

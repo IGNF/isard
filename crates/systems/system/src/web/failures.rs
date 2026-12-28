@@ -1,6 +1,7 @@
-//! A failed request as it goes from one module to another through the page or its workers: an `Error` with an `askAgain`
-//! property (`"never"`, `"refused"`, `"slower"`, `"later"`: `AskAgain`), which the worker protocol carries beside its message
-//! (`decoding/tasks.ts`), so that the module that asked follows the one retry rule.
+//! A failed request as it goes from one module to another through the page or its workers: an `Error` with an
+//! `askAgain` property (`"never"`, `"refused"`, `"slower"`, `"later"`: `AskAgain`), which the worker protocol carries
+//! beside its message (`decoding/tasks.ts`), so that the module that asked follows the one retry rule. TypeScript reads
+//! the same four words (`util/fetch.ts`).
 
 use crate::FetchError;
 use crate::retry::{AskAgain, ask_again};

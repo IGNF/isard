@@ -107,6 +107,11 @@ impl Fonts {
 
         asked.again - now
     }
+
+    /// Whether a range failed and has not been read since
+    fn has_failed(&self, range: &GlyphRange) -> bool {
+        self.asked.get(range).is_some_and(|asked| asked.failures > 0)
+    }
 }
 
 /// The glyphs read, as a labelling looks them up: the ranges it needs and that are to be asked for noted
@@ -180,9 +185,9 @@ impl GlyphRanges {
             .replace("{range}", &format!("{start}-{}", start + RANGE - 1))
     }
 
-    /// Fetches `ranges` and keeps their glyphs. A range that is not there, refused or malformed stays without glyphs
-    /// (its characters blank), not asked for again; one that failed for a passing reason is after a pause
-    /// (`Fonts::failed`). What to say in the console of those refused or malformed
+    /// Fetches `ranges` and keeps their glyphs. The characters of a range that is not there or malformed stay blank; a
+    /// range that failed for a reason that may pass, a refusal included (401, 403: the credentials may be renewed), is
+    /// asked for again after a pause (`Fonts::failed`). What to say in the console: of each range, its first failure
     pub async fn load<F: Fetch<Body: IntoBytes>>(
         &self,
         fetch: &F,
@@ -205,13 +210,15 @@ impl GlyphRanges {
             let said = match answer {
                 Ok(file) => fonts.read(range.clone(), file.as_deref()),
                 Err(error) => {
+                    let told = fonts.has_failed(range);
+
                     if ask_again(&error) == AskAgain::Never {
                         fonts.add(range.clone(), Vec::new());
                     } else {
                         fonts.failed(range.clone(), clock.now());
                     }
 
-                    Err(error.to_string())
+                    if told { Ok(()) } else { Err(error.to_string()) }
                 }
             };
 

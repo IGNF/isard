@@ -233,8 +233,8 @@ impl ReliefSource {
                 let cell = self
                     .cells
                     .get(k, async {
-                        // Kept as a tile that is not there is, not asked again: it lives as long as this relief, set
-                        // anew to read the file again (a NITF's, kept past its layers, is not: `xyz::nitf`)
+                        // An error is kept like the cell read: the file is not asked for again until the relief is set
+                        // anew
                         let Some(bytes) = downloads.bytes(url, true).await? else {
                             return Err(unreadable(url, &"no file there"));
                         };

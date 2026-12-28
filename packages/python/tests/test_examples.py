@@ -45,6 +45,6 @@ def test_an_example_makes_its_map(path, monkeypatch):
     assert m.options["center"]
     # Its layers, the calls of isard's API it makes once shown, or the layers of its description (`layers` among its
     # options: a map described in one object)
-    assert m.layers or m._replay.messages or m.options.get("layers"), "nothing on the map"
+    assert m.layers or m._replay.messages(animated=True) or m.options.get("layers"), "nothing on the map"
     assert all("id" in layer and "type" in layer for layer in m.layers)
-    assert all(message["kind"] in ("call", "invoke") for message in m._replay.messages)
+    assert all(message["kind"] in ("call", "invoke") for message in m._replay.messages(animated=True))

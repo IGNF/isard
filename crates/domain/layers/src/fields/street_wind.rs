@@ -358,7 +358,7 @@ impl Streets {
         serde_json::from_str(json).map_err(|e| format!("a street wind layer's streets: {e}"))
     }
 
-    /// Cells a side of a square: 8 at least, those of no size over no size (NaN, 0 as an integer) too
+    /// Cells a side of a square: 8 to `MAX_SIDE`. A square and cells of size 0 give NaN, which is 0 as an integer: 8
     fn cells_a_side(&self) -> u32 {
         ((self.size / self.cell).round() as u32).clamp(8, MAX_SIDE)
     }

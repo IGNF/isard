@@ -53,7 +53,8 @@ pub struct Corners(pub [[f64; 2]; 4]);
 impl Corners {
     /// Corners at these longitudes and latitudes, each within half a turn of the first: an image across the
     /// antimeridian goes on past 180° rather than back round the world. The right corners of an image wider than half
-    /// a turn (the whole world's) stay where they are given: brought near the left ones, they would mirror it
+    /// a turn (the whole world's) stay where they are given: brought near the left ones, they would mirror it. One that
+    /// wide and across the antimeridian is read as narrower and mirrored: four corners do not tell the two apart
     #[must_use]
     pub fn new(corners: [[f64; 2]; 4]) -> Self {
         let [tl, tr, br, bl] = corners;

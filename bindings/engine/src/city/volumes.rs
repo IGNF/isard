@@ -72,6 +72,16 @@ pub fn circle_ring(lon: f64, lat: f64, radius: f64, points: Option<usize>) -> Ve
     .collect()
 }
 
+impl Engine {
+    /// What the points of a track are compared with at a position in degrees: the ground's altitude above the sea, 0
+    /// where no relief is loaded, and the sea level's height above the ellipsoid (`Map::true_heights`)
+    fn ground_and_sea(&self, lon: f64, lat: f64) -> (f64, f64) {
+        let (ground, sea) = self.map_view.layered.map.true_heights(lon, lat);
+
+        (ground.unwrap_or(0.0), sea)
+    }
+}
+
 #[wasm_bindgen]
 impl Engine {
     // Volume layer of `feature_count` features: their polygons, their points as circles of their `radius`, their
@@ -194,15 +204,8 @@ impl Engine {
             return Vec::new();
         };
 
-        let map = &self.map_view.layered.map;
-        let heights = |lon, lat| {
-            let (ground, sea) = map.true_heights(lon, lat);
-
-            (ground.unwrap_or(0.0), sea)
-        };
-
         layer
-            .at_each(track.as_chunks().0, heights, shown)
+            .at_each(track.as_chunks().0, |lon, lat| self.ground_and_sea(lon, lat), shown)
             .into_iter()
             .flat_map(|found| std::iter::once(found.len() as u32).chain(found))
             .collect()
@@ -217,14 +220,8 @@ impl Engine {
         let Some(layer) = self.layer::<VolumeLayer>(id) else {
             return Vec::new();
         };
-        let map = &self.map_view.layered.map;
-        let heights = |lon, lat| {
-            let (ground, sea) = map.true_heights(lon, lat);
 
-            (ground.unwrap_or(0.0), sea)
-        };
-
-        stretches(&layer.at_each(track.as_chunks().0, heights, shown))
+        stretches(&layer.at_each(track.as_chunks().0, |lon, lat| self.ground_and_sea(lon, lat), shown))
             .iter()
             .flat_map(|s| [s.feature, s.from, s.to])
             .collect()

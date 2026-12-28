@@ -38,7 +38,7 @@ def snapshot(slug: str) -> dict[str, str]:
     """The files of an example's live page: the state its Python leaves, and the page"""
     names = runpy.run_path(str(ROOT / "examples" / "python" / f"{slug}.py"))
     m = names["m"]
-    state = {"options": m.options, "layers": m.layers, "height": "100vh", "messages": m._replay.messages}
+    state = {"options": m.options, "layers": m.layers, "height": "100vh", "messages": m._replay.messages(animated=True)}
     title = (names.get("__doc__") or slug).strip().split(":")[0].split(".")[0]
     return {
         "state.json": json.dumps(state, indent=1, ensure_ascii=False) + "\n",

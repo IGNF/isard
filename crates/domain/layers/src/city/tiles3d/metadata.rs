@@ -246,9 +246,11 @@ pub(super) fn property_table(gltf: &Gltf, table: usize) -> Result<Option<Propert
 }
 
 /// The values of one property for the `count` features: its default (null without) where it has none, the whole
-/// property left out of the table (`property` null) or its no-data value stored. An
-/// integer is a number in every tile, as in the other formats: past 2^53, the nearest an f64 holds (a filter finds
-/// nothing in the tiles where a property would be a text)
+/// property left out of the table (`property` null) or its no-data value stored.
+///
+/// An integer is a number whatever its size: past 2^53, the nearest an f64 holds (isard's choice; Cesium gives a
+/// `BigInt` there). Given as a text in the tiles that hold such large values and as a number in the others, a filter
+/// comparing it to a number would miss the features of the former
 fn column(
     gltf: &Gltf,
     schema: &Value,
@@ -271,14 +273,13 @@ fn column(
             let component = definition["componentType"].as_str().unwrap_or("FLOAT32");
             let transform = Transform::of(definition, property, component);
 
-            let stored: Vec<Option<Stored>> = numbers(&bytes, component, count)
+            numbers(&bytes, component, count)
                 .into_iter()
-                .map(|stored| stored.filter(|stored| !stored.is(no_data)))
-                .collect();
-
-            stored
-                .into_iter()
-                .map(|stored| Some(transform.apply(stored?)))
+                .map(|stored| {
+                    stored
+                        .filter(|stored| !stored.is(no_data))
+                        .map(|stored| transform.apply(stored))
+                })
                 .collect()
         }
         Some("BOOLEAN") => (0..count)

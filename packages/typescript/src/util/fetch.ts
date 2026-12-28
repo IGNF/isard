@@ -7,15 +7,19 @@ import { requestInit } from './requests.ts';
 export const httpError = (url: string | URL, status: number): Error =>
   new Error(`isard: ${String(url)}: HTTP ${status}`);
 
-/** When what failed is worth asking again (`isard_system::retry::AskAgain`): never for a refusal or a file that cannot
- * be read, the same request getting the same answer; slower when the server asks for fewer requests */
-export type AskAgain = 'never' | 'slower' | 'later';
+/** The words a module's error says when to ask again with (`isard_system::web::failures`) */
+const ASK_AGAIN = ['never', 'refused', 'slower', 'later'] as const;
+
+/** When what failed is worth asking again (`isard_system::retry::AskAgain`): never when the same request would get the
+ * same answer (a file that cannot be read); refused when the server refuses the credentials (401, 403), which the page
+ * may renew; slower when the server asks for fewer requests */
+export type AskAgain = (typeof ASK_AGAIN)[number];
 
 /** What a module's error says of asking again (its `askAgain`); undefined for another error */
 export const askAgainOf = (error: unknown): AskAgain | undefined => {
   const again = error instanceof Error && isRecord(error) ? error.askAgain : undefined;
 
-  return again === 'never' || again === 'slower' || again === 'later' ? again : undefined;
+  return ASK_AGAIN.find((word) => word === again);
 };
 
 /** An error that says when to ask again (nothing for undefined) */

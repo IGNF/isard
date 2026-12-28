@@ -1,6 +1,6 @@
 //! The coordinate reference systems built in, by EPSG code or name, as the SDK knows them (`getCrs`): longitudes
-//! and latitudes (EPSG:4326, and the geographic ETRS89 and RGF93: 4258, 4171, 9777, 9782), Web Mercator (3857) and the projections
-//! of `projection`. WGS 84, ETRS89 and RGF93 are taken as one datum: they differ by less than a metre.
+//! and latitudes (EPSG:4326, and the geographic ETRS89 and RGF93: 4258, 4171, 9777, 9782), Web Mercator (3857) and the
+//! projections of `projection`. WGS 84, ETRS89 and RGF93 are taken as one datum: they differ by less than a metre.
 
 use crate::projection::{Conic, Ellipsoid, Projection, Transverse};
 use glam::{DVec2, DVec3};

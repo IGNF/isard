@@ -174,7 +174,8 @@ export type NitfTiles = (
 /** A reader of the tiles of files (`Engine.setArchiveReader`) that says the first failure of each file on the
  * console: the engine asks a failed tile again after a pause without a word, so that a file that cannot be read at
  * all (its module not found, a format not read) would otherwise fail in silence for ever. A request given up is no
- * failure; one that will not be asked again is said by its layer */
+ * failure; one that will not be asked again, or whose credentials are refused, is said by its layer
+ * (`FetchFailure::Final` and `Refused` of `isard-layers`) */
 export const reportingFirstFailure = <A extends [url: string, ...rest: unknown[]], T>(
   read: (...args: A) => Promise<T>,
 ): ((...args: A) => Promise<T>) => {
@@ -187,10 +188,11 @@ export const reportingFirstFailure = <A extends [url: string, ...rest: unknown[]
       // The file: the tile's URL without its level, column and row
       const file = args[0].replace(/(?:\/[^/]+){3}$/, '');
 
-      const saidElsewhere =
-        (error instanceof DOMException && error.name === 'AbortError') || askAgainOf(error) === 'never';
+      const givenUp = error instanceof DOMException && error.name === 'AbortError';
+      const askAgain = askAgainOf(error);
+      const saidByItsLayer = askAgain === 'never' || askAgain === 'refused';
 
-      if (!saidElsewhere && !reported.has(file)) {
+      if (!givenUp && !saidByItsLayer && !reported.has(file)) {
         reported.add(file);
         console.warn(`isard: ${file}: a tile could not be read (its next failures not reported)`, error);
       }

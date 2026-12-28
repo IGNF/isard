@@ -178,7 +178,8 @@ impl<H: RasterHost> Caps<H> {
 }
 
 /// The mosaic of a pole, asked again as a tile is (`isard_graphic_engine::streaming`) while it fails for a reason that
-/// may pass, after `retry_pause`
+/// may pass, after `retry_pause`. A refusal is not said here: the layer's tiles, of the same URL, meet it too and say it
+/// once (`RasterLayer::say_failure`)
 async fn cap<H: RasterHost>(
     grid: &Grid<H>,
     (url, blank): (&str, &Rc<[(u32, u64)]>),

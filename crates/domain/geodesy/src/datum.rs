@@ -4,7 +4,7 @@
 use crate::projection::Ellipsoid;
 
 /// The datums on WGS 84's ellipsoid or GRS 80 that are far from WGS 84, by their names (`key`) as EPSG, ESRI
-/// and proj4 write them. ESRI's WKT never gives a shift, so only the name tells them from the others.
+/// and proj4 write them. ESRI's WKT never gives a shift in its parameters, so only the name tells them from the others.
 ///
 /// They are those EPSG's registry gives a shift of more than 5 m, and no null one (PROJ 9.8's `proj.db`). All its
 /// others on these ellipsoids have a null shift (RGF93, ETRS89, NAD83, GDA94, GDA2020: up to 4 m of accuracy), a
@@ -54,6 +54,12 @@ pub(crate) fn taken_as_wgs84(
 
     // ESRI's datums start with `D_`
     let name = key(name.strip_prefix("D_").unwrap_or(name));
+
+    // PROJ writes in ESRI's WKT the shift of a datum without a name at the end of the one it makes:
+    // `D_Unknown_based_on_GRS_1980_ellipsoid_using_towgs84_-199_74_246`
+    if let Some((_, shift)) = name.split_once("usingtowgs84") {
+        return shift.chars().all(|digit| digit == '0');
+    }
 
     !FAR_FROM_WGS84.contains(&name.as_str())
 }

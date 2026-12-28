@@ -62,7 +62,7 @@ CASES: dict[str, tuple[dict[str, Any], Callable[[Map], Any]]] = {
 def told(keywords: dict[str, Any], act: Callable[[Map], Any]) -> dict[str, Any]:
     m = Map(**keywords)
     act(m)
-    return {"options": m.options, "layers": m.layers, "height": m.height, "messages": m._replay.messages}
+    return {"options": m.options, "layers": m.layers, "height": m.height, "messages": m._replay.messages(animated=True)}
 
 
 def test_the_widget_tells_the_page_what_the_fixture_records():
