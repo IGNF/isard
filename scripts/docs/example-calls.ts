@@ -12,12 +12,13 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer, { type Target } from 'puppeteer-core';
+import { readArgs } from '../shared/args.ts';
 import { proxyFlags, systemChrome } from '../shared/chrome.ts';
 import { serveFiles } from '../shared/server.ts';
 
 const root = join(import.meta.dir, '../..');
 const out = join(root, 'docs/examples/calls.json');
-const named = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const { named } = readArgs();
 const all = readdirSync(join(root, 'examples'))
   .filter((d) => !d.startsWith('zz-') && existsSync(join(root, 'examples', d, 'main.ts')))
   .sort();
@@ -84,8 +85,8 @@ const WORKER: Record<string, string> = {
   isard_ktx2: 'decoding',
   isard_collada: 'decoding',
   isard_ifc: 'decoding',
-  isard_vector_tiles: 'basemap',
-  isard_grid: 'basemap',
+  isard_vector_tiles: 'decoding',
+  isard_grid: 'decoding',
 };
 
 /** The functions that load something: a layer, a source, a file, a module; and the report, what its example shows (the

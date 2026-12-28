@@ -1,5 +1,5 @@
 //! The camera's flights against the TypeScript animations they replace (`data/camera-trajectories.json`, its
-//! `flights`, recorded by `packages/typescript/test/util/animation.test.ts` before it went): each scenario's flight
+//! `flights`, recorded from them before they went): each scenario's flight
 //! started at time 0 from its first camera and its camera compared at each recorded time, angles modulo 360°, the
 //! tolerance in the file. The fits' scenarios start from their destination, as `Navigation::framing` gives it.
 

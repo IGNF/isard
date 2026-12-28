@@ -129,7 +129,8 @@ of up to 64 MB instead is read from memory. `blob:` URLs work too: a file droppe
 AVIF) give a raster layer, vector tiles a [vector source](../guide/basemaps#vector-tiles-of-your-own-style) drawn with
 `style`, or by default `basicStyle` of the archive's layers (`vector_layers` of its metadata): each layer's polygons,
 lines and points in a color, the `name` of points as labels. The archive's `attribution` is credited, as text.
-`PMTiles` (the reader: `header()`, `metadata()`, `tile(z, x, y)`) is exported for other uses.
+`archiveDescription('pmtiles://https://…/archive.pmtiles')` gives what the archive holds without adding it: the type of
+its tiles, its levels, its bounds (to frame the map on it) and its metadata; an `mbtiles://` file's too.
 
 ## MBTiles
 

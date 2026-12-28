@@ -66,6 +66,14 @@
         "forward": "(lonLat: [ number, number ]) => readonly number[]",
         "inverse": "(xy: [ number, number ]) => readonly number[]"
       },
+      "ArchiveDescription": {
+        "": "interface",
+        "bounds": "[ west: number, south: number, east: number, north: number ] | undefined",
+        "maxZoom": "number",
+        "metadata": "Record<string, unknown>",
+        "minZoom": "number",
+        "tileType": "string"
+      },
       "ArchiveOptions": {
         "": "interface",
         "attribution?": "string | undefined",
@@ -3206,6 +3214,7 @@
         "hand": "'left' | 'right' | 'none'",
         "lonLat?": "LonLat"
       },
+      "archiveDescription": "const: (url: string) => Promise<ArchiveDescription>",
       "basicStyle": "const: (source: { url?: string; tiles?: string[]; minzoom?: number; maxzoom?: number; }, layers: readonly string[]) => Promise<Style>",
       "batiments3d": "const: (options?: Partial<Tiles3dOptions>) => Tiles3dOptions",
       "bdtopoBuildings": "const: (box: [ number, number, number, number ], options?: Partial<ExtrusionOptions<BdTopoBuilding>> & { defaultHeight?: number; signal?: AbortSignal; }) => Promise<ExtrusionOptions<BdTopoBuilding>>",
@@ -3271,6 +3280,14 @@
       "wmtsGrid": "const: (capabilities: string, layer: string, options?: { matrixSet?: string | undefined; signal?: AbortSignal; }) => Promise<TileMatrixSet>"
     },
     "isard/formats": {
+      "ArchiveDescription": {
+        "": "interface",
+        "bounds": "[ west: number, south: number, east: number, north: number ] | undefined",
+        "maxZoom": "number",
+        "metadata": "Record<string, unknown>",
+        "minZoom": "number",
+        "tileType": "string"
+      },
       "KlvFrame": {
         "": "interface",
         "frameCenter?": "KlvFrameCenter",
@@ -3279,6 +3296,7 @@
         "time": "number",
         "timestamp?": "number"
       },
+      "archiveDescription": "const: (url: string) => Promise<ArchiveDescription>",
       "crsOfWkt": "const: (wkt: string, options?: { axisOrder?: boolean; }) => CrsLike | undefined",
       "klvCamera": "const: (frame: KlvFrame, groundAt?: (lonLat: LonLat) => number | undefined) => ProjectorCamera | undefined",
       "klvCameraAt": "const: (frames: readonly KlvFrame[], seconds: number, groundAt?: (lonLat: LonLat) => number | undefined) => ProjectorCamera | undefined",

@@ -8,6 +8,15 @@ import isard_map
 from isard_map import Map, prop, to_geojson
 
 
+def shown(m: Map) -> list[dict]:
+    """The map shown: the messages sent to the page from then on"""
+    sent = []
+    m.send = sent.append
+    m._message(m, {"kind": "ready", "view": "first"}, [])
+    sent.clear()
+    return sent
+
+
 def test_options_in_camel_case_without_the_unset():
     m = Map(center=(2.35, 48.85), zoom=15, pitch=60, basemap="ign-plan", max_pitch=80)
 
@@ -77,19 +86,49 @@ def test_camera_calls_sent_as_the_page_reads_them_once_the_map_is_there():
 
     m.fly_to(center=(2.35, 48.85), zoom=16, pitch=60, duration=3000)
     assert sent == []
-    m._message(m, {"kind": "ready"}, [])
+    m._message(m, {"kind": "ready", "view": "first"}, [])
     m.set_camera(bearing=45)
 
-    assert sent[0]["kind"] == "call" and sent[0]["method"] == "flyTo"
-    assert sent[0]["args"] == [{"zoom": 16, "pitch": 60, "center": [2.35, 48.85]}, {"duration": 3000}]
-    assert sent[1]["method"] == "setCamera" and sent[1]["args"] == [{"bearing": 45}]
+    replay, camera = sent
+    assert replay["kind"] == "replay" and replay["view"] == "first"
+    fly = replay["messages"][0]
+    assert fly["kind"] == "call" and fly["method"] == "flyTo"
+    assert fly["args"] == [{"zoom": 16, "pitch": 60, "center": [2.35, 48.85]}, {"duration": 3000}]
+    assert camera["method"] == "setCamera" and camera["args"] == [{"bearing": 45}]
+
+
+def test_a_map_shown_again_gets_every_call_made_before_in_order():
+    m = Map()
+    m.add_raster(url="https://example.org/{z}/{x}/{y}.png")
+    sent = shown(m)
+    m.set_camera(bearing=45)
+    sent.clear()
+
+    m._message(m, {"kind": "ready", "view": "second"}, [])
+
+    [replay] = sent
+    assert replay["view"] == "second"
+    assert [message["method"] for message in replay["messages"]] == ["addRaster", "setCamera"]
+
+
+def test_what_went_wrong_in_the_page_printed_and_a_failed_call_forgotten(capsys):
+    m = Map()
+    shown(m)
+    answers = []
+    m.elevation_at([6.86, 45.83], then=answers.append)
+    asked = m._ids
+
+    m._message(m, {"kind": "failed", "id": asked, "message": "no relief"}, [])
+    m._message(m, {"kind": "result", "id": asked, "value": 4806.3}, [])
+    m._message(m, {"kind": "error", "message": "no WebGPU"}, [])
+
+    assert capsys.readouterr().out == "isard: no relief\nisard: no WebGPU\n"
+    assert answers == []
 
 
 def test_camera_options_taken_as_keywords():
     m = Map()
-    sent = []
-    m.send = sent.append
-    m._message(m, {"kind": "ready"}, [])
+    sent = shown(m)
 
     m.fit_bounds([2, 48, 3, 49], max_zoom=15, padding={"top": 100}, fly=True)
     m.set_first_person((2.35, 48.85), bearing=90)
@@ -137,9 +176,7 @@ def test_isard_api_invoked_on_handles_with_references():
     from isard_map import js, ref
 
     m = Map()
-    sent = []
-    m.send = sent.append
-    m._message(m, {"kind": "ready"}, [])
+    sent = shown(m)
 
     tiles = m.vector_tiles(style=ref("OPENFREEMAP_STYLES.liberty"))
     tiles.vectors(roofs="generated", layers=js("(l) => l.type === 'fill-extrusion'"))
@@ -166,8 +203,7 @@ def test_isard_api_invoked_on_handles_with_references():
 
 def test_an_answer_given_to_then():
     m = Map()
-    m.send = lambda message: None
-    m._message(m, {"kind": "ready"}, [])
+    shown(m)
     answers = []
 
     m.elevation_at([6.86, 45.83], then=answers.append)
@@ -178,9 +214,7 @@ def test_an_answer_given_to_then():
 
 def test_an_object_as_plain_data_given_to_then():
     m = Map()
-    sent = []
-    m.send = sent.append
-    m._message(m, {"kind": "ready"}, [])
+    sent = shown(m)
     places = []
 
     place = m.add_models(url="house.ifc", format="ifc").get_ifc().get("place")
@@ -227,9 +261,7 @@ def test_ogc_features_follows_the_next_links(monkeypatch):
 
 def test_a_shader_layer_attributes_as_numbers_their_names_kept():
     m = Map()
-    sent = []
-    m.send = sent.append
-    m._message(m, {"kind": "ready"}, [])
+    sent = shown(m)
 
     m.add_shader_layer(
         code="",

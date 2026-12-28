@@ -1,16 +1,18 @@
 /**
- * Records the tile matrix sets' characterization fixture (`tests/fixtures/tile-matrix-sets.json`): the tile matrix
- * sets the SDK reads from real WMTS capabilities (`tests/fixtures/services/wmts-capabilities.xml`, the Géoplateforme's),
- * from OGC's official 2D Tile Matrix Sets in JSON (`tests/fixtures/tile-matrix-sets/`, from
- * https://schemas.opengis.net/tms/2.0/json/examples/tilematrixset/) and from OGC API - Tiles tilesets, and the errors
- * it throws. First recorded on the TypeScript readers (`wmts.ts`, `tms.ts`, `ogcapi.ts`) before the Rust ones
- * (`isard-layers::xyz::tile_matrix_set`, `isard-services::catalog::ogc_api::tileset`) replaced them; run again after a
- * change, and the diff says what moved.
+ * Writes the tile matrix sets' fixture (`tests/fixtures/tile-matrix-sets.json`): real WMTS capabilities
+ * (`tests/fixtures/services/wmts-capabilities.xml`, the Géoplateforme's), OGC's official 2D Tile Matrix Sets in JSON
+ * (`tests/fixtures/tile-matrix-sets/`, from https://schemas.opengis.net/tms/2.0/json/examples/tilematrixset/) and OGC
+ * API - Tiles tilesets, with the grids they give.
+ *
+ * Where each matrix is (its resolution, its origin, its sizes, a layer's limits and bounds) comes from other tools
+ * (`tests/fixtures/tile-matrix-sets/reference.json`, made by `scripts/test/tile-matrix-sets-reference.py`), never from isard.
+ * The rest (the URL templates, the levels, the names, the errors) is recorded from isard's reader: the diff of a run says what
+ * moved, not whether it is right.
  *
  *   bun scripts/test/tile-matrix-sets-fixture.ts   (after `bun run build`: the services module)
  *
  * Read by `packages/typescript/test/cartography/tile-matrix-sets.test.ts` and
- * `crates/domain/layers/tests/tile_matrix_sets.rs`. A matrix without a width or a height (unbounded) has none written.
+ * `bindings/services/tests/tile_matrix_sets.rs`. A matrix without a width or a height (unbounded) has none written.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -33,9 +35,55 @@ const plain = (value: unknown): unknown =>
   JSON.parse(JSON.stringify(value, (_, v: unknown) => (v === Number.POSITIVE_INFINITY ? undefined : v)));
 
 /** What a reading gives: its result, or the message it throws */
+interface Matrix {
+  id: string;
+  [member: string]: unknown;
+}
+interface Grid {
+  name: string;
+  matrices: Matrix[];
+  [member: string]: unknown;
+}
+const isGrid = (value: unknown): value is Grid =>
+  typeof value === 'object' && value !== null && 'matrices' in value && 'name' in value;
+const { sets }: { sets: Record<string, { matrices: Record<string, Omit<Matrix, 'id'>>; bounds?: number[] }> } =
+  JSON.parse(read('tile-matrix-sets/reference.json'));
+
+/** EPSG_4326's matrix, by hand: the world's 360° in two tiles of 256 pixels, from 180° W and 90° N */
+const BY_HAND: typeof sets = { q: { matrices: { '0': { resolution: 360 / 512, origin: [-180, 90] } } } };
+
+/** A grid placed as the reference places it: of what isard read, only what no other tool was asked for is kept */
+const placed = (grid: Grid): Grid => {
+  const reference = BY_HAND[grid.name] ?? sets[grid.name];
+
+  return {
+    ...grid,
+    matrices: grid.matrices.map((matrix) => {
+      const outside = reference?.matrices[matrix.id];
+
+      if (!outside) throw new Error(`${grid.name}, matrix ${matrix.id}: not in the reference`);
+
+      // A size the case left out stays out
+      return { ...matrix, ...Object.fromEntries(Object.entries(outside).filter(([key]) => key in matrix)) };
+    }),
+    ...(reference?.bounds ? { bounds: reference.bounds } : {}),
+  };
+};
+
+/** What a reading gave, its grids placed by the reference */
+const expectedOf = (value: unknown): unknown => {
+  const read = plain(value);
+
+  if (isGrid(read)) return placed(read);
+  if (typeof read === 'object' && read !== null && 'grid' in read && isGrid(read.grid))
+    return { ...read, grid: placed(read.grid) };
+
+  return read;
+};
+
 const outcome = async (reading: () => Promise<unknown> | unknown) => {
   try {
-    return { expected: plain(await reading()) };
+    return { expected: expectedOf(await reading()) };
   } catch (error) {
     return { error: (error as Error).message };
   }
@@ -129,7 +177,17 @@ for (const c of ogcCases) {
     };
   };
 
-  ogc.push({ ...c, json, ...(await outcome(limited)) });
+  const result = await outcome(limited);
+  const whole = Object.keys(sets[c.file.replace(/^.*\/|\.json$/g, '')]?.matrices ?? {});
+
+  if (
+    json === JSON.stringify(tms) &&
+    !c.limits &&
+    isGrid(result.expected) &&
+    result.expected.matrices.length !== whole.length
+  )
+    throw new Error(`${c.file}: ${result.expected.matrices.length} matrices read, ${whole.length} in the reference`);
+  ogc.push({ ...c, json, ...result });
 }
 
 /** OGC API - Tiles answers: a vector tileset in Web Mercator listed with another, a map tileset, a map tileset in
@@ -241,7 +299,7 @@ writeFileSync(
   `${JSON.stringify(
     {
       $comment:
-        'Made by scripts/test/tile-matrix-sets-fixture.ts, do not edit. Numbers equal within `tolerance` (relative: the TypeScript reader took a degree as 40 075 016.686 m / 360, the Rust one the exact Web Mercator sphere); an error matches by its message containing `error`.',
+        'Made by scripts/test/tile-matrix-sets-fixture.ts, do not edit. Numbers equal within `tolerance` (relative: the scale denominators are written with 13 to 16 digits); an error matches by its message containing `error`.',
       tolerance: 1e-9,
       wmts,
       ogc,

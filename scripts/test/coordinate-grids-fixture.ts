@@ -3,7 +3,7 @@
  * and the SDK's (packages/typescript/test/geodesy/contracts.test.ts): what the SDK's TypeScript grids drew on recorded
  * views before their port to Rust (each line's points, each label's place and text, the step, the area of a CRS grid),
  * a characterization: no reference outside isard draws these grids. It runs that TypeScript, so it takes a checkout
- * where it still is (commit 9f1c002d, `git worktree add <folder> 9f1c002d`, then `bun install` and `bun run build`
+ * where it still is (commit d6f364bb3, `git worktree add <folder> d6f364bb3`, then `bun install` and `bun run build`
  * there):
  *
  *   bun scripts/test/coordinate-grids-fixture.ts <that checkout>
@@ -15,7 +15,7 @@ import { join } from 'node:path';
 const root = join(import.meta.dir, '../..');
 const before = process.argv[2];
 
-if (!before) throw new Error('usage: bun scripts/test/coordinate-grids-fixture.ts <a checkout of 9f1c002d, built>');
+if (!before) throw new Error('usage: bun scripts/test/coordinate-grids-fixture.ts <a checkout of d6f364bb3, built>');
 
 const { addMgrsGrid } = await import(join(before, 'packages/typescript/src/cartography/mgrs-grid.ts'));
 const { addCrsGrid } = await import(join(before, 'packages/typescript/src/cartography/crs-grid.ts'));
@@ -112,7 +112,7 @@ const crs = CRS_VIEWS.map(([what, bounds, perPixel, options]) => {
   };
 });
 const GENERATOR =
-  "scripts/test/coordinate-grids-fixture.ts: what the SDK's TypeScript grids (cartography/mgrs-grid.ts, crs-grid.ts at 9f1c002d) drew on these views before their port to isard-layers::coordinate_grids: each line's longitudes and latitudes, each label's place and text, the step, the area of the CRS grid. Far out (a step of 0), the MGRS grid now draws the zones of the whole Earth, the same for every view: there the recorded labels must all be among its names";
+  "scripts/test/coordinate-grids-fixture.ts: what the SDK's TypeScript grids (cartography/mgrs-grid.ts, crs-grid.ts at d6f364bb3) drew on these views before their port to isard-layers::coordinate_grids: each line's longitudes and latitudes, each label's place and text, the step, the area of the CRS grid. Far out (a step of 0), the MGRS grid now draws the zones of the whole Earth, the same for every view: there the recorded labels must all be among its names";
 
 writeFileSync(
   join(root, 'tests/fixtures/coordinate-grids.json'),

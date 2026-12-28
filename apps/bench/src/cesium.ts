@@ -1,5 +1,5 @@
 /**
- * CesiumJS (1.147.0) running the benchmark's 3D Tiles scenes, without Cesium ion: the ortho of the Géoplateforme on the
+ * CesiumJS running the benchmark's 3D Tiles scenes, without Cesium ion: the ortho of the Géoplateforme on the
  * ellipsoid, the RGE ALTI under the buildings as iTowns reads it (`relief`). It reads no COPC: no `lidar` scene. Cesium is the
  * build's global (`cesium.html` loads `Cesium.js` and its workers from `dist/cesium/`).
  */
@@ -8,7 +8,8 @@ import { countGpuMemory } from './gpu-memory.ts';
 import { benchmark, FOV, LILLE_MESH, ORTHO, type Pose, SSE, START, scenario } from './scenario.ts';
 import { BUILDINGS, buildingColor, ELEVATION } from './scenes.ts';
 
-declare const Cesium: typeof CesiumModule;
+/** Its types leave its version out */
+declare const Cesium: typeof CesiumModule & { VERSION: string };
 
 const container = document.getElementById('view');
 if (!(container instanceof HTMLDivElement)) throw new Error('#view missing');
@@ -190,7 +191,7 @@ const selected = (): number => {
 Object.assign(window, { bench: { widget, tiles } });
 
 await benchmark({
-  name: 'CesiumJS 1.147.0',
+  name: `CesiumJS ${Cesium.VERSION}`,
   setPose,
   idle: () => ({ ground: scene.globe.tilesLoaded, mesh: tiles?.tilesLoaded ?? true }),
   shown: () => orthoShown,

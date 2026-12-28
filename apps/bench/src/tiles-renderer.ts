@@ -1,4 +1,4 @@
-/** 3DTilesRendererJS (0.5.3, three.js 0.182) running the benchmark scenario: ortho on a generated ellipsoid surface */
+/** 3DTilesRendererJS running the benchmark scenario: ortho on a generated ellipsoid surface */
 import { TilesRenderer, WGS84_ELLIPSOID } from '3d-tiles-renderer';
 import { GeneratedSurfacePlugin, XYZTilesOverlay } from '3d-tiles-renderer/plugins';
 import {
@@ -7,12 +7,16 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   PerspectiveCamera,
+  REVISION,
   Scene,
   Vector3,
   WebGLRenderer,
 } from 'three';
 import { countGpuMemory } from './gpu-memory.ts';
 import { benchmark, FOV, LILLE_MESH, ORTHO, type Pose, SSE } from './scenario.ts';
+
+/** The version installed, given by the build (`scripts/build/build.ts`): the package does not export it */
+declare const TILES_RENDERER_VERSION: string;
 
 const found = document.getElementById('view');
 if (!(found instanceof HTMLDivElement)) throw new Error('#view missing');
@@ -104,7 +108,7 @@ renderer.setAnimationLoop(() => {
 });
 
 await benchmark({
-  name: '3DTilesRendererJS 0.5.3',
+  name: `3DTilesRendererJS ${TILES_RENDERER_VERSION} (three.js ${REVISION})`,
   setPose,
   idle: () => ({ ground: ground.loadProgress === 1, mesh: mesh.loadProgress === 1 }),
   // Some ground tile drawn

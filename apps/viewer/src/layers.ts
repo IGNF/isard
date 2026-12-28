@@ -5,16 +5,16 @@
  */
 
 import {
+  archiveDescription,
   basicStyle,
   type FeatureCollection,
   type FeatureFile,
   type GeoMap,
   type Layer,
-  type LonLat,
   type Style,
   VectorTiles,
 } from 'isard';
-import { PMTiles } from 'pmtiles';
+import { reproject } from 'isard/projections';
 import { collectionBounds } from './bounds.ts';
 import {
   type AddMessage,
@@ -24,6 +24,7 @@ import {
   type HostMessage,
   isRecord,
 } from './protocol.ts';
+import { tileLayerNames } from './tile-layer-names.ts';
 
 type Handle = Layer | VectorTiles;
 
@@ -61,54 +62,6 @@ const isStyle = (value: unknown): value is Style =>
 const COLOR = '#2f6fd1';
 const HIGHLIGHT = '#ff8c00';
 
-/** The names of a vector tile's layers (protobuf: field 3, a layer; its field 1, the name) */
-export const tileLayerNames = (bytes: Uint8Array): string[] => {
-  const names: string[] = [];
-  let pos = 0;
-  const varint = () => {
-    let value = 0;
-    let scale = 1;
-
-    for (;;) {
-      const b = bytes[pos++];
-
-      if (b === undefined) throw new Error('truncated');
-      value += (b & 0x7f) * scale;
-      if (b < 0x80) return value;
-      scale *= 128;
-    }
-  };
-  const skip = (wire: number) => {
-    if (wire === 0) varint();
-    else if (wire === 1) pos += 8;
-    else if (wire === 2) pos += varint();
-    else if (wire === 5) pos += 4;
-    else throw new Error(`wire type ${wire}`);
-  };
-
-  while (pos < bytes.length) {
-    const key = varint();
-
-    if (key >> 3 === 3 && (key & 7) === 2) {
-      const end = varint() + pos;
-
-      while (pos < end) {
-        const k = varint();
-
-        if (k >> 3 === 1 && (k & 7) === 2) {
-          const length = varint();
-
-          names.push(new TextDecoder().decode(bytes.subarray(pos, pos + length)));
-          pos += length;
-        } else skip(k & 7);
-      }
-      pos = end;
-    } else skip(key & 7);
-  }
-
-  return names;
-};
-
 /** An absolute URL, its `{z}`-like placeholders kept as they are (the workers resolve nothing) */
 export const absolute = (url: string): string => {
   return new URL(url, location.href).href.replace(/%7B/gi, '{').replace(/%7D/gi, '}');
@@ -121,6 +74,8 @@ const lat2y = (lat: number) =>
 export class Layers {
   readonly entries = new Map<string, Entry>();
   private highlight: Handle[] = [];
+  /** The layer of the feature highlighted */
+  private highlighted: string | undefined;
   /** Told when the list changes */
   onChange: () => void = () => undefined;
 
@@ -188,6 +143,7 @@ export class Layers {
       this.removeHandle(h);
     });
     this.highlight = [];
+    this.highlighted = undefined;
 
     const entry = this.entries.get(id);
 
@@ -200,6 +156,7 @@ export class Layers {
     const data = { type: 'FeatureCollection', features: [feature] } as FeatureCollection;
     const width = (entry.message.style?.width ?? 2) + 3;
 
+    this.highlighted = id;
     this.highlight = [
       this.map.addLines({ data, color: HIGHLIGHT, width }),
       this.map.addCircles({
@@ -218,6 +175,7 @@ export class Layers {
   }
 
   private hide(entry: Entry): void {
+    if (this.highlighted === entry.id) this.select(entry.id, null);
     entry.generation += 1;
     entry.handles.forEach((h) => {
       this.removeHandle(h);
@@ -270,6 +228,8 @@ export class Layers {
 
     switch (m.type) {
       case 'addGeoJSON':
+        // In longitudes and latitudes from here on (a `crs` member applied), for its bounds and its highlight too
+        m.data = reproject(m.data as unknown as FeatureCollection) as unknown as GeoJsonCollection;
         entry.bounds = collectionBounds(m.data);
 
         return this.geojson(m.data, m.style ?? {});
@@ -297,12 +257,9 @@ export class Layers {
             ...(isStyle(m.style) ? { style: m.style } : {}),
           })
           .then(async (handle) => {
-            // The archive's bounds from its header, read by Protomaps' reader (the map reads its tiles itself)
-            const header = await new PMTiles(absolute(m.url.replace(/^pmtiles:\/\//, '')))
-              .getHeader()
-              .catch(() => undefined);
+            const { bounds } = await archiveDescription(`pmtiles://${m.url.replace(/^pmtiles:\/\//, '')}`);
 
-            if (header) entry.bounds = [header.minLon, header.minLat, header.maxLon, header.maxLat];
+            if (bounds) entry.bounds = bounds;
 
             return [handle];
           });
@@ -463,20 +420,3 @@ export class Layers {
     return [tiles];
   }
 }
-
-/** The camera that shows bounds in a viewport (Web Mercator, 512 px tiles as the map's zooms) */
-export const boundsCamera = (
-  [west, south, east, north]: Bounds,
-  [width, height]: [number, number],
-  padding = 40,
-): { center: LonLat; zoom: number } => {
-  const dx = Math.max(1e-9, lon2x(east) - lon2x(west));
-  const dy = Math.max(1e-9, lat2y(south) - lat2y(north));
-  const w = Math.max(1, width - 2 * padding);
-  const h = Math.max(1, height - 2 * padding);
-  const zoom = Math.log2(Math.min(w / (dx * 512), h / (dy * 512)));
-  const cy = (lat2y(south) + lat2y(north)) / 2;
-  const lat = (Math.atan(Math.sinh(Math.PI * (1 - 2 * cy))) * 180) / Math.PI;
-
-  return { center: [(west + east) / 2, lat], zoom: Math.max(0, Math.min(18, zoom)) };
-};

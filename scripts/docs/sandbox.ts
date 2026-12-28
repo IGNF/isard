@@ -11,7 +11,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { join, relative } from 'node:path';
 import { EXAMPLES } from '../../docs/examples/catalog.ts';
 import { readBricks } from './bricks.ts';
-import { collect } from './example-files.ts';
+import { collect, VERSIONS } from './example-files.ts';
 
 const root = join(import.meta.dir, '../..');
 const dist = join(root, 'packages/typescript/dist');
@@ -122,12 +122,6 @@ writeFileSync(
   ),
 );
 
-/** The versions the sandbox runs: their folder in `examples/` and their script */
-const VERSIONS: Record<string, { folder: (slug: string) => string; script: string }> = {
-  typescript: { folder: (slug) => slug, script: 'main.ts' },
-  element: { folder: (slug) => `element/${slug}`, script: 'main.ts' },
-  react: { folder: (slug) => `react/${slug}`, script: 'main.tsx' },
-};
 let examples = 0;
 
 mkdirSync(join(target, 'examples'));

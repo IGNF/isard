@@ -3,8 +3,8 @@ import { parseTileMatrixSet, parseWmtsGrid } from '../../src/projections.ts';
 import { ogcMapTiles, ogcTiles } from '../../src/services/services.api.ts';
 import { loadServices } from '../shared/services.ts';
 
-/** The tile matrix sets read from WMTS capabilities, OGC's JSON and OGC API - Tiles tilesets, as first recorded on
- * the TypeScript readers (`scripts/test/tile-matrix-sets-fixture.ts`); the Rust test reads the same file */
+/** The tile matrix sets read from WMTS capabilities, OGC's JSON and OGC API - Tiles tilesets, placed where other tools
+ * place them (`scripts/test/tile-matrix-sets-fixture.ts`); the Rust test reads the same file */
 interface Case {
   expected?: unknown;
   error?: string;

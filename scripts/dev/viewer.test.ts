@@ -1,7 +1,7 @@
 /** The local viewer's server: ranges, MBTiles rows flipped, the bridge's replay and relay, startup files, refusals */
 import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -123,6 +123,40 @@ beforeAll(async () => {
 });
 
 afterAll(() => viewer.stop());
+
+test('the parts beside a .shp are served by their name alone, never by a path', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'isard-viewer-shp-'));
+
+  mkdirSync(join(folder, 'given'));
+  writeFileSync(join(folder, 'given/commune.shp'), 'shp');
+  writeFileSync(join(folder, 'given/commune.prj'), 'prj');
+  writeFileSync(join(folder, 'secret.prj'), 'secret');
+
+  const server = await createViewerServer({
+    port: 0,
+    root,
+    print: false,
+    files: [join(folder, 'given/commune.shp')],
+  });
+  const reader = (await fetch(`${server.url}bridge/events`)).body?.getReader();
+  let text = '';
+
+  while (!/files\/[^/"]+\//.test(text)) {
+    const read = await reader?.read();
+
+    if (!read || read.done) break;
+    text += new TextDecoder().decode(read.value);
+  }
+  await reader?.cancel();
+
+  const token = /files\/([^/"]+)\//.exec(text)?.[1];
+  const status = async (name: string) => (await fetch(`${server.url}files/${token}/${name}`)).status;
+
+  expect(await status('commune.prj')).toBe(200);
+  expect(await status('..%2Fsecret.prj')).toBe(404);
+  expect(await status('..%5Csecret.prj')).toBe(404);
+  server.stop();
+});
 
 describe('static files', () => {
   test('the viewer page and its wasm', async () => {

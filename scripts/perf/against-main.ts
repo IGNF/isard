@@ -21,8 +21,7 @@
  *
  * What it does, in order:
  *
- * 1. The lock: `/tmp/isard-perf.lock` (a folder, its holder's pid inside), shared by every measure on the machine; it
- *    waits while another holds it and takes over one whose holder died. Released on exit, Ctrl+C included.
+ * 1. The lock every measure on the machine takes (`scripts/shared/measure-lock.ts`), waited for while another runs.
  * 2. A quiet machine: it refuses while a build or another measure runs (`BUILDS`), and stops, unless `--force`, while
  *    a game is played (`GAMES`, over `IDLE_GAME_CPU`: a launcher left open is not) or the 1-minute load average is over `maxLoad`. Checked again before each measure: one
  *    started meanwhile voids the numbers, and it stops.
@@ -56,6 +55,7 @@ import { cpus, loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { $ } from 'bun';
 import { readArgs } from '../shared/args.ts';
+import { takeMeasureLock } from '../shared/measure-lock.ts';
 import { median } from '../shared/stats.ts';
 import { PERF_EXAMPLES } from './examples.ts';
 
@@ -259,8 +259,25 @@ export const markdownTable = (rows: Row[]): string =>
     }),
   ].join('\n');
 
-/** One line: no path slower, or each slower one beyond its noise */
+/** The examples a side gave no number for: `main` or `branch`, the other one having some */
+export const lost = (rows: Row[], side: 'main' | 'branch'): string[] =>
+  [...new Set(rows.map((r) => r.example))].filter((example) =>
+    rows.every((r) => r.example !== example || r[side] === undefined),
+  );
+
+/** One line: no path slower, or each slower one beyond its noise; what could not be compared is named after it */
 export const conclusion = (rows: Row[]): string => {
+  if (!rows.length) return 'nothing measured: no number read from the outputs';
+
+  const alone = [
+    ...lost(rows, 'main').map((example) => `${example} (not on main)`),
+    ...lost(rows, 'branch').map((example) => `${example} (not on the branch)`),
+  ];
+
+  return `${comparison(rows)}${alone.length ? `; not compared: ${alone.join(', ')}` : ''}`;
+};
+
+const comparison = (rows: Row[]): string => {
   const worse = rows.filter((r) => r.verdict === 'WORSE');
   const better = rows.filter((r) => r.verdict === 'better').length;
 
@@ -282,6 +299,8 @@ export const BUILDS = [
   'vitepress build',
   'perf.ts',
   'profile.ts',
+  'perf/bench.ts',
+  'feature-colors.ts',
   'cargo bench',
 ];
 /** Games and game streaming: the GPU and the cores taken, whatever the load average says (a game may hold it low) */
@@ -339,44 +358,9 @@ const maxLoad = async (): Promise<number> => {
   return Number(performance) || Math.max(2, Math.floor(cpus().length / 2));
 };
 
-const LOCK = '/tmp/isard-perf.lock';
 const CACHE = join(tmpdir(), 'isard-perf');
 const MAIN = join(CACHE, 'main');
 const STAMP = join(CACHE, 'main.built');
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-let locked = false;
-
-/** The machine's measuring lock, waited for; one whose holder died is taken over */
-const takeLock = async (said = false): Promise<void> => {
-  try {
-    mkdirSync(LOCK);
-    writeFileSync(join(LOCK, 'pid'), String(process.pid));
-    locked = true;
-    return;
-  } catch {
-    const holder = Number(existsSync(join(LOCK, 'pid')) ? readFileSync(join(LOCK, 'pid'), 'utf8') : 0);
-
-    if (holder && !alive(holder)) {
-      console.log(`${LOCK}: its holder ${holder} is gone, taken over`);
-      rmSync(LOCK, { recursive: true, force: true });
-      return takeLock(said);
-    }
-    if (!said) console.log(`${LOCK} held${holder ? ` by ${holder}` : ''}: another measure runs, waiting…`);
-    await sleep(15_000);
-    return takeLock(true);
-  }
-};
 
 /** The constant one-core load of the runs (see `holdClock`), killed on every way out */
 let spinner: ReturnType<typeof Bun.spawn> | undefined;
@@ -393,10 +377,7 @@ const holdClock = () => {
 
 process.on('exit', () => {
   spinner?.kill();
-  if (locked) rmSync(LOCK, { recursive: true, force: true });
 });
-process.on('SIGINT', () => process.exit(130));
-process.on('SIGTERM', () => process.exit(143));
 
 const fail = (message: string): never => {
   console.error(`\n${message}`);
@@ -448,7 +429,8 @@ const step = async (command: string[], cwd: string, env: Record<string, string> 
 const measure = async (command: string[], cwd: string): Promise<string> => {
   console.log(`\n$ ${command.join(' ')}   (${cwd})`);
 
-  const child = Bun.spawn(command, { cwd, stdout: 'pipe', stderr: 'pipe' });
+  // The environment given: it names the lock's holder (`measure-lock.ts`)
+  const child = Bun.spawn(command, { cwd, env: process.env, stdout: 'pipe', stderr: 'pipe' });
   const collect = async (stream: ReadableStream<Uint8Array>, out: NodeJS.WriteStream) => {
     const decoder = new TextDecoder();
     const chunks: string[] = [];
@@ -525,7 +507,7 @@ const main = async () => {
 
   if (!Number.isInteger(runs) || runs < 1) fail(`--runs=${args.option('runs')}: a whole number, 1 or more`);
 
-  await takeLock();
+  await takeMeasureLock();
   await checkQuiet('Before building', { load, games: !buildOnly, force });
 
   const branch = (await $`git -C ${root} rev-parse --abbrev-ref HEAD`.text()).trim();
@@ -574,11 +556,20 @@ const main = async () => {
       .flatMap((o) => (o.command.includes(' profile ') ? parseProfile(o.output) : parsePerf(o.output)));
   const rows = compareAll(samples('main'), samples('branch'));
   const verdict = conclusion(rows);
+  // An example new on the branch has no number on main; one the branch no longer measures, or no number at all, fails
+  const unread = outputs.filter(
+    (o) => (o.command.includes(' profile ') ? parseProfile : parsePerf)(o.output).length === 0,
+  );
+
+  if (!rows.length || unread.length || lost(rows, 'branch').length) process.exitCode = 1;
   const stamp = new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-');
   const report = join(CACHE, 'reports', `${stamp}-${branch.replace(/[^\w.-]/g, '-')}.md`);
   const machine = `${cpus()[0]?.model ?? 'unknown CPU'}, ${cpus().length} cores, load ${loadavg()[0]?.toFixed(1)} at the end`;
 
   console.log(`\n${textTable(rows)}\n\n${verdict}\n`);
+  unread.forEach((o) => {
+    console.error(`run ${o.run}, ${o.side}: no number read from the output of ${o.command}`);
+  });
   mkdirSync(join(CACHE, 'reports'), { recursive: true });
   writeFileSync(
     report,

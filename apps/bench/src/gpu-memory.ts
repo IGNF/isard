@@ -313,5 +313,7 @@ export const countGpuMemory = (): void => {
   countWebGl();
 };
 
-/** The GPU memory held now, MB: the engine's allocations and a WebGL canvas's samples */
-export const gpuMb = (): number => Math.round((bytes + canvasSamples()) / 1048576);
+/** The GPU memory held now, MB: the engine's allocations and a WebGL canvas's samples; undefined when no allocation was
+ * seen (an engine drawing from a worker), which is not 0 */
+export const gpuMb = (): number | undefined =>
+  bytes > 0 ? Math.round((bytes + canvasSamples()) / 1048576) : undefined;

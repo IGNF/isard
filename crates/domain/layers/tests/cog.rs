@@ -1,6 +1,6 @@
 //! `xyz::cog` on files made by GDAL (`tests/fixtures/cog`): the head read into levels, a CRS and a place, the tiles
 //! decoded to the pixels GDAL wrote. Their samples against the `tiff` crate: `isard-graphic-engine`'s
-//! `tests/tiff_reference.rs`; read by range requests: `tests/archives.rs`.
+//! `crates/technique/graphic-engine/tests/tiff_reference.rs`; read by range requests: `tests/archives.rs`.
 
 use isard_graphic_engine::formats::bytes::ReadBytes;
 use isard_graphic_engine::formats::tiff::Samples;

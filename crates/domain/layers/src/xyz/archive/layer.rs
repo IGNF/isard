@@ -105,6 +105,7 @@ mod tests {
         Description {
             tile_type: tile_type.to_owned(),
             zooms,
+            bounds: None,
             metadata: metadata.to_owned(),
         }
     }

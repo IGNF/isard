@@ -89,7 +89,8 @@ def _numbers(value: Any) -> bool:
 
 def to_js(widget: Map, value: Any, key: str | None = None) -> Any:
     """A Python value as the page reads it: the map and its objects as handles, dates, functions as callbacks, frames
-    as GeoJSON, columns as lists; the keys of options in camelCase (not those of data)"""
+    as GeoJSON, columns as lists; the keys of options in camelCase (not those of data). A `datetime` without a time zone
+    is taken in UTC, whatever the kernel's: a notebook gives the same map on every machine"""
     from ._map import Map
 
     if isinstance(value, Map):

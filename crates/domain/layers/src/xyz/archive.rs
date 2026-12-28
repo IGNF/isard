@@ -105,6 +105,8 @@ pub struct Description {
     pub tile_type: String,
     /// Its shallowest and deepest levels
     pub zooms: (u8, u8),
+    /// `[west, south, east, north]`, degrees: a `PMTiles` archive's header's, an `MBTiles` file's `bounds` when it has them
+    pub bounds: Option<[f64; 4]>,
     /// Its JSON metadata as text: a `PMTiles` archive's own, an `MBTiles` file's `metadata` table as an object of strings
     pub metadata: String,
 }
@@ -340,6 +342,7 @@ pub async fn describe<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result
                     .unwrap_or(&"unknown")
                     .to_string(),
                 zooms: (header.min_zoom, header.max_zoom),
+                bounds: Some(header.bounds),
                 metadata: archive.metadata(&bytes).await?,
             })
         }
@@ -370,11 +373,21 @@ pub async fn describe<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result
             Ok(Description {
                 tile_type: tile_type.to_owned(),
                 zooms: (zoom("minzoom").unwrap_or(0), deepest),
+                bounds: value("bounds").and_then(bounds_of),
                 metadata: format!("{{{}}}", fields.join(",")),
             })
         }
         Archive::Geopackage(_) | Archive::Cog(_) => Err("not a file of tiles in one grid".to_owned()),
     }
+}
+
+/// An `MBTiles` file's `bounds` row, `west,south,east,north`; none when it is not four numbers
+fn bounds_of(text: &str) -> Option<[f64; 4]> {
+    let values: Vec<f64> = text.split(',').filter_map(|value| value.trim().parse().ok()).collect();
+
+    <[f64; 4]>::try_from(values)
+        .ok()
+        .filter(|bounds| bounds.iter().all(|value| value.is_finite()))
 }
 
 /// Text as a JSON string, quoted and escaped

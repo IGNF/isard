@@ -102,7 +102,7 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 | `instanced` | `.i3dm` and `.cmpt` tiles: the decoding workers' module and the native engine read them; the web engine, which decodes only the tiles it reads without workers, leaves them out (without it they fail with "i3dm and cmpt tiles need the decoding workers") |
 | `draco` | a tile's Draco geometry decoded here (`tiles3d::task::decode`): the native engine's; in a browser the Draco module (`isard_draco_bg.wasm`) is loaded apart by the workers |
 | `sog` | SOG splats as a tile's content: the SOG module's (`isard_sog_bg.wasm`, loaded apart with the first SOG file) and the native engine's; the web engine leaves out its WebP decoder |
-| `military-symbols` | the military symbols drawn from their code (`defense::symbols`): the symbols module's (`isard_military_symbols_bg.wasm`, loaded apart) and the native applications'; off, the crate holds neither the symbols' tables (2.5 MB) nor `tiny-skia` |
+| `military-symbols` | the military symbols drawn from their code (`defense::symbols`): the symbols module's (`bindings/military-symbols`, not in the package yet) and the native applications'; off, the crate holds neither the symbols' tables (2.5 MB) nor `tiny-skia` |
 
 ## Military symbols
 

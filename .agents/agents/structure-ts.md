@@ -16,7 +16,7 @@ diverge, the repo wins: report the gap.
 
 1. **Performance above everything.** A change of the data path, the workers or the loading is measured against main
    (skill `perf-measure`: `bun run perf`, first image, size table). A byte cost can be accepted on purpose
-   (`scripts/build/size.ts`, its history line); a time cost cannot.
+   (`scripts/build/size.ts`, its reason); a time cost cannot.
 2. **`src/` is organized by trade**, same English names as the Rust: `geodesy`, `data`, `cartography`, `relief`,
    `city`, `lidar`, `imagery`, `weather`, `networks`, `defense`, `analysis` (the table in `scripts/lint/trades.json` is
    authoritative). The base (`map/`, base `layers/`, `style/`, `ui/`, `react/`, `bind/`, `workers/`, `decoding/`, `util/`, the
@@ -52,7 +52,7 @@ between main and the branch (after `bun run build`).
 - **New edge** in `uses`: justified by the code? consistent with the direction on the Rust side? a workaround (going
   through the base to avoid declaring the edge) is a deviation.
 - **Test in the right place**: `test/<trade>/` of the tested code's trade; no shared helper copied into a trade.
-- **Size**: the `bun run build` table read in full; a module or a worker that grows without a history line.
+- **Size**: the `bun run build` table read in full; a module or a worker that grows without its reason corrected.
 - **Docs**: `docs/contribute/domain.md` (generated table: `bun scripts/lint/trades.ts --write`), `docs/architecture.md`,
   `docs/guide/develop.md` (source tree), the page of the layer or format concerned, `CHANGELOG.md`
   `[Unreleased]`; each new rule written **with its why**.

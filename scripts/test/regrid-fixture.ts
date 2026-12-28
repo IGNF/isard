@@ -2,11 +2,11 @@
  * Records the characterization fixture of the vector tiles of another grid (`tests/fixtures/regrid.json`): for real
  * grids (Lambert-93 as the Géoplateforme tiles it, with and without limits, the polar grid of EPSG:3413,
  * WorldCRS84Quad, the German surveys' `AdV_25832` of the `ogc-grid` example) and some Mercator tiles of each, the
- * source tiles the former TypeScript code asked for (`packages/typescript/src/cartography/regrid.ts`, deleted when
+ * source tiles the TypeScript code replaced asked for (`packages/typescript/src/cartography/regrid.ts`, deleted when
  * `isard_layers::vector_tiles::regrid` replaced it) and the tile it made of them, every source tile holding the same
  * features (`sourceLayers` below, written in the fixture).
  *
- * The former code is no longer in the repository: the script takes a checkout that still has it, built
+ * That code is no longer in the repository: the script takes a checkout that still has it, built
  * (`git worktree add <folder> 71f4b84e`, then `bun run build` there, or the generated `src/wasm/` and `*.api.ts`
  * copied in):
  *
@@ -19,7 +19,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** A matrix and a grid as both the former code (`TileGrid`) and the Rust one (`TileMatrixSet`) read them */
+/** A matrix and a grid as both the TypeScript code (`TileGrid`) and the Rust one (`TileMatrixSet`) read them */
 interface Matrix {
   id: string;
   resolution: number;
@@ -48,7 +48,7 @@ interface RecordedGrid {
 }
 
 /** A feature of a source tile or of a tile made: its geometry type (1 points, 2 lines, 3 polygons), its properties,
- * its point lists (x, y, x, y…); its id in a source tile (the former code dropped it, the Rust one keeps it) */
+ * its point lists (x, y, x, y…); its id in a source tile (the TypeScript code dropped it, the Rust one keeps it) */
 interface Feature {
   id?: number;
   type: 1 | 2 | 3;
@@ -56,7 +56,7 @@ interface Feature {
   geometry: number[][];
 }
 
-/** What the script uses of the former code */
+/** What the script uses of the TypeScript code */
 interface Former {
   regridTiles: (tiles: string, grid: Grid) => string;
   regriddedTile: (
@@ -227,7 +227,7 @@ const made = await Promise.all(
 writeFileSync(
   join(root, 'tests/fixtures/regrid.json'),
   `${JSON.stringify({
-    recorded: 'packages/typescript/src/cartography/regrid.ts (TypeScript) at 71f4b84e, before slice 13.5',
+    recorded: 'packages/typescript/src/cartography/regrid.ts (TypeScript) at 71f4b84e',
     tiles: TILES,
     sourceExtent: EXTENT,
     sourceLayers,

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "3d-tiles-renderer": "0.5.4",
+    "3d-tiles-renderer": "0.5.3",
     "@siradel-oss/horizon-api": "26.1.1",
     "@siradel-oss/horizon-core": "26.1.1",
     "@siradel-oss/horizon-protocol": "26.1.1",

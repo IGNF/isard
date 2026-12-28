@@ -14,7 +14,7 @@ Why isard is built this way, against what other engines do, is in [the architect
 
 Nothing gets slower: no data path, frame or load, measured against `main` before a change merges (`bun run perf:main`, the
 first frame, `bun run profile` when a number moves; [Performance](../guide/performance)). A cost in bytes can be
-accepted on purpose, written down where the budget is raised (`scripts/build/size.ts`, its history line); a cost in time
+accepted on purpose, written down where the budget is raised (`scripts/build/size.ts`, its reason); a cost in time
 cannot. A change that cannot keep its numbers is reported with them, not merged.
 
 **Why.** Speed and lightness are what isard is for: a map that stutters while dragged is a map nobody uses, whatever

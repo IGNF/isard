@@ -39,9 +39,11 @@ class Map(MapApi, anywidget.AnyWidget):
         options it was given, those left as None out"""
         self._clicks: list[Callable[[dict[str, Any]], None]] = []
         self._ids = 0
-        # The calls made before the map is shown, sent once it is there
-        self._ready = False
-        self._pending: list[dict[str, Any]] = []
+        # Every call made, in order: sent again to each view of the map as it is shown (a cell run again, the page
+        # reloaded), which makes its map anew
+        self._calls: list[dict[str, Any]] = []
+        # Whether a view was shown: before, there is nobody to send to
+        self._shown = False
         # The functions given to the page (`{ $callback }`), and what waits for a call's answer, by number
         self._callbacks: dict[int, Callable[..., Any]] = {}
         self._answers: dict[int, Callable[[Any], Any]] = {}
@@ -140,10 +142,9 @@ class Map(MapApi, anywidget.AnyWidget):
         return self._ids
 
     def _post(self, message: dict[str, Any]) -> None:
-        if self._ready:
+        self._calls.append(message)
+        if self._shown:
             self.send(message)
-        else:
-            self._pending.append(message)
 
     def _call(self, method: str, *args: Any) -> None:
         self._ids += 1
@@ -153,15 +154,16 @@ class Map(MapApi, anywidget.AnyWidget):
 
     def _message(self, _widget: Any, content: dict[str, Any], _buffers: Any) -> None:
         if content.get("kind") == "ready":
-            self._ready = True
-            for message in self._pending:
-                self.send(message)
-            self._pending.clear()
+            self._shown = True
+            self.send({"kind": "replay", "view": content.get("view"), "messages": self._calls})
         if content.get("kind") == "event" and content.get("callback") in self._callbacks:
             self._callbacks[content["callback"]](*content.get("args", []))
         if content.get("kind") == "result" and content.get("id") in self._answers:
             self._answers.pop(content["id"])(content.get("value"))
         if content.get("kind") == "failed":
+            self._answers.pop(content.get("id"), None)
+            print(f"isard: {content.get('message')}")
+        if content.get("kind") == "error":
             print(f"isard: {content.get('message')}")
         if content.get("kind") == "click":
             click = content["click"]

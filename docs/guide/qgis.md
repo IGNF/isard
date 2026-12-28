@@ -36,7 +36,7 @@ connects). `ISARD_QGIS_BROWSER=1` in QGIS's environment forces the browser.
 | Camera | the view follows the map canvas (**Follow the QGIS map**); with **Move the QGIS map with the 3D view**, the canvas follows the viewer too, without the two chasing each other |
 | Basemap and relief | OpenStreetMap Positron or Liberty, PLAN IGN, IGN orthophotos or none; relief off, worldwide or IGN (France) |
 | Vector layers | **Send selected layer**: the features in WGS84 as GeoJSON, up to **Max. features** (a warning says how many were left out), simplified by a tolerance in metres if asked; points as circles, lines, polygons as fills or extruded by a numeric field (**Extrude by**) |
-| Their style | single symbol: its color, opacity, width or size; categorized and graduated renderers: each feature's color; simple labels: their field; other renderers: their first symbol |
+| Their style | single symbol: its color, opacity, width or size; categorized and graduated renderers: each feature's color, those QGIS does not draw left out (in no category or class, or in one unticked); simple labels: their field; other renderers: their first symbol |
 | Raster layers | XYZ connections (their URL template), WMS (GetMap in Web Mercator) and WMTS (Web Mercator matrix sets named by zoom), MBTiles files (served as tiles) |
 | Vector tiles | XYZ vector tile connections, MBTiles and PMTiles files |
 | Point clouds | COPC files (`.copc.laz`, local or by URL), colored by RGB, class, altitude or intensity; a LAS / LAZ once QGIS has indexed it (QGIS writes the `.copc.laz` next to it) |
@@ -51,7 +51,8 @@ Layers removed from the project are removed from the viewer; **Remove** and **Cl
 - Styles are simplified: rule-based renderers, data-defined properties, symbol layers past the first, label
   expressions are not translated.
 - Local raster files (GeoTIFF and others) are not sent, only MBTiles; WMS and WMTS in another projection than Web
-  Mercator are not drawn.
+  Mercator are not drawn. A WMTS whose matrices are not named by their zoom (GeoServer's `EPSG:900913:12`) gives no
+  tile: the layer source does not say it, the plugin only reminds it.
 - The viewer's basemaps and relief come from the web (OpenFreeMap, the Géoplateforme): an internet connection is
   needed for them.
 

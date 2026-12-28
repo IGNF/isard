@@ -1,4 +1,4 @@
-/** iTowns (2.46.1-next.74, the version of junn-apps) running the benchmark's 3D scenes */
+/** iTowns (the version of junn-apps) running the benchmark's 3D scenes */
 import * as itowns from 'itowns';
 import { BufferAttribute, type Material, Mesh, type Object3D, PerspectiveCamera } from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -154,7 +154,7 @@ const points =
 if (points) void itowns.View.prototype.addLayer.call(view, points);
 
 const engine = {
-  name: 'iTowns 2.46.1-next.74',
+  name: `iTowns ${itowns.REVISION}`,
   setPose(pose: Pose): void {
     void view.controls?.lookAtCoordinate(
       {

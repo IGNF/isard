@@ -8,7 +8,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { EXAMPLES } from '../../docs/examples/catalog.ts';
-import { collect } from './example-files.ts';
+import { collect, VERSIONS } from './example-files.ts';
 
 const root = join(import.meta.dir, '../..');
 const examples = join(root, 'examples');
@@ -17,20 +17,10 @@ const { version }: { version: string } = JSON.parse(
   readFileSync(join(root, 'packages/typescript/package.json'), 'utf8'),
 );
 
-/** The versions exported, their folder and script in `examples/` */
-const VERSIONS = {
-  typescript: { folder: (slug: string) => slug, script: 'main.ts' },
-  react: { folder: (slug: string) => `react/${slug}`, script: 'main.tsx' },
-  element: { folder: (slug: string) => `element/${slug}`, script: 'main.ts' },
-} as const;
-
-/** The npm packages an example may import besides isard, and their versions */
-const PACKAGES: Record<string, string> = {
-  react: '^19.0.0',
-  'react-dom': '^19.0.0',
-  three: '^0.187.0',
-  milsymbol: '3.0.5',
-};
+/** The npm packages an example may import besides isard, at the versions the examples are checked with */
+const { isard: _isard, ...PACKAGES }: Record<string, string> = JSON.parse(
+  readFileSync(join(examples, 'package.json'), 'utf8'),
+).dependencies;
 
 rmSync(target, { recursive: true, force: true });
 

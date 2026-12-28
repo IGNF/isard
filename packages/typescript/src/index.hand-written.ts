@@ -6,6 +6,7 @@
 
 export type { LineOfSight } from './analysis/sight.ts';
 export { basicStyle } from './cartography/archive-layer.ts';
+export { type ArchiveDescription, archiveDescription } from './cartography/archives.ts';
 export { OPENFREEMAP_ATTRIBUTION } from './cartography/basemaps.ts';
 export type { CrsGrid, MgrsGrid } from './cartography/coordinate-grids.ts';
 export {

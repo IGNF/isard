@@ -1,0 +1,799 @@
+{
+  "$comment": "scripts/test/tile-matrix-sets-reference.py: morecantile 7.1.0, OWSLib 0.36.0",
+  "sets": {
+    "WebMercatorQuad": {
+      "matrices": {
+        "0": {
+          "resolution": 156543.03392804076,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 1,
+          "matrixHeight": 1
+        },
+        "1": {
+          "resolution": 78271.51696402022,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 2,
+          "matrixHeight": 2
+        },
+        "2": {
+          "resolution": 39135.75848201011,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 4,
+          "matrixHeight": 4
+        },
+        "3": {
+          "resolution": 19567.879241005117,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 8,
+          "matrixHeight": 8
+        },
+        "4": {
+          "resolution": 9783.939620502542,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 16,
+          "matrixHeight": 16
+        },
+        "5": {
+          "resolution": 4891.969810251271,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 32,
+          "matrixHeight": 32
+        },
+        "6": {
+          "resolution": 2445.9849051256383,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 64,
+          "matrixHeight": 64
+        },
+        "7": {
+          "resolution": 1222.9924525628178,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 128,
+          "matrixHeight": 128
+        },
+        "8": {
+          "resolution": 611.4962262814075,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 256,
+          "matrixHeight": 256
+        },
+        "9": {
+          "resolution": 305.7481131407024,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 512,
+          "matrixHeight": 512
+        },
+        "10": {
+          "resolution": 152.8740565703523,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 1024,
+          "matrixHeight": 1024
+        },
+        "11": {
+          "resolution": 76.43702828517615,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 2048,
+          "matrixHeight": 2048
+        },
+        "12": {
+          "resolution": 38.21851414258808,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 4096,
+          "matrixHeight": 4096
+        },
+        "13": {
+          "resolution": 19.10925707129404,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 8192,
+          "matrixHeight": 8192
+        },
+        "14": {
+          "resolution": 9.55462853564699,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 16384,
+          "matrixHeight": 16384
+        },
+        "15": {
+          "resolution": 4.777314267823495,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 32768,
+          "matrixHeight": 32768
+        },
+        "16": {
+          "resolution": 2.388657133911756,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 65536,
+          "matrixHeight": 65536
+        },
+        "17": {
+          "resolution": 1.1943285669558765,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 131072,
+          "matrixHeight": 131072
+        },
+        "18": {
+          "resolution": 0.5971642834779383,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 262144,
+          "matrixHeight": 262144
+        },
+        "19": {
+          "resolution": 0.29858214173896913,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 524288,
+          "matrixHeight": 524288
+        },
+        "20": {
+          "resolution": 0.14929107086948457,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 1048576,
+          "matrixHeight": 1048576
+        },
+        "21": {
+          "resolution": 0.07464553543474216,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 2097152,
+          "matrixHeight": 2097152
+        },
+        "22": {
+          "resolution": 0.03732276771737108,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 4194304,
+          "matrixHeight": 4194304
+        },
+        "23": {
+          "resolution": 0.018661383858685567,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 8388608,
+          "matrixHeight": 8388608
+        },
+        "24": {
+          "resolution": 0.009330691929342784,
+          "origin": [-20037508.3427892, 20037508.3427892],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 16777216,
+          "matrixHeight": 16777216
+        }
+      }
+    },
+    "WorldCRS84Quad": {
+      "matrices": {
+        "0": {
+          "resolution": 0.7031249999999977,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 2,
+          "matrixHeight": 1
+        },
+        "1": {
+          "resolution": 0.35156249999999883,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 4,
+          "matrixHeight": 2
+        },
+        "2": {
+          "resolution": 0.17578124999999997,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 8,
+          "matrixHeight": 4
+        },
+        "3": {
+          "resolution": 0.08789062499999983,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 16,
+          "matrixHeight": 8
+        },
+        "4": {
+          "resolution": 0.04394531249999992,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 32,
+          "matrixHeight": 16
+        },
+        "5": {
+          "resolution": 0.021972656249999983,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 64,
+          "matrixHeight": 32
+        },
+        "6": {
+          "resolution": 0.01098632812499998,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 128,
+          "matrixHeight": 64
+        },
+        "7": {
+          "resolution": 0.0054931640624999774,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 256,
+          "matrixHeight": 128
+        },
+        "8": {
+          "resolution": 0.0027465820312499766,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 512,
+          "matrixHeight": 256
+        },
+        "9": {
+          "resolution": 0.0013732910156249983,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 1024,
+          "matrixHeight": 512
+        },
+        "10": {
+          "resolution": 0.0006866455078124991,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 2048,
+          "matrixHeight": 1024
+        },
+        "11": {
+          "resolution": 0.00034332275390624957,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 4096,
+          "matrixHeight": 2048
+        },
+        "12": {
+          "resolution": 0.00017166137695312478,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 8192,
+          "matrixHeight": 4096
+        },
+        "13": {
+          "resolution": 8.583068847656213e-5,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 16384,
+          "matrixHeight": 8192
+        },
+        "14": {
+          "resolution": 4.291534423828107e-5,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 32768,
+          "matrixHeight": 16384
+        },
+        "15": {
+          "resolution": 2.1457672119140608e-5,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 65536,
+          "matrixHeight": 32768
+        },
+        "16": {
+          "resolution": 1.072883605957029e-5,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 131072,
+          "matrixHeight": 65536
+        },
+        "17": {
+          "resolution": 5.364418029785145e-6,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 262144,
+          "matrixHeight": 131072
+        },
+        "18": {
+          "resolution": 2.6822090148925726e-6,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 524288,
+          "matrixHeight": 262144
+        },
+        "19": {
+          "resolution": 1.3411045074462863e-6,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 1048576,
+          "matrixHeight": 524288
+        },
+        "20": {
+          "resolution": 6.70552253723142e-7,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 2097152,
+          "matrixHeight": 1048576
+        },
+        "21": {
+          "resolution": 3.35276126861571e-7,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 4194304,
+          "matrixHeight": 2097152
+        },
+        "22": {
+          "resolution": 1.6763806343078576e-7,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 8388608,
+          "matrixHeight": 4194304
+        },
+        "23": {
+          "resolution": 8.381903171539288e-8,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 16777216,
+          "matrixHeight": 8388608
+        }
+      }
+    },
+    "EuropeanETRS89_LAEAQuad": {
+      "matrices": {
+        "0": {
+          "resolution": 17578.12499999998,
+          "origin": [2000000.0, 5500000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 1,
+          "matrixHeight": 1
+        },
+        "1": {
+          "resolution": 8789.06249999999,
+          "origin": [2000000.0, 5500000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 2,
+          "matrixHeight": 2
+        },
+        "2": {
+          "resolution": 4394.531249999995,
+          "origin": [2000000.0, 5500000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 4,
+          "matrixHeight": 4
+        },
+        "3": {
+          "resolution": 2197.2656249999977,
+          "origin": [2000000.0, 5500000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 8,
+          "matrixHeight": 8
+        },
+        "4": {
+          "resolution": 1098.6328124999975,
+          "origin": [2000000.0, 5500000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 16,
+          "matrixHeight": 16
+        },
+        "5": {
+          "resolution": 549.3164062499987,
+          "origin": [2000000.0, 5500000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 32,
+          "matrixHeight": 32
+        },
+        "6": {
+          "resolution": 274.65820312499994,
+          "origin": [2000000.0, 5500000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 64,
+          "matrixHeight": 64
+        },
+        "7": {
+          "resolution": 137.32910156249983,
+          "origin": [2000000.0, 5500000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 128,
+          "matrixHeight": 128
+        },
+        "8": {
+          "resolution": 68.66455078124991,
+          "origin": [2000000.0, 5500000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 256,
+          "matrixHeight": 256
+        },
+        "9": {
+          "resolution": 34.33227539062496,
+          "origin": [2000000.0, 5500000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 512,
+          "matrixHeight": 512
+        },
+        "10": {
+          "resolution": 17.16613769531248,
+          "origin": [2000000.0, 5500000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 1024,
+          "matrixHeight": 1024
+        },
+        "11": {
+          "resolution": 8.58306884765624,
+          "origin": [2000000.0, 5500000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 2048,
+          "matrixHeight": 2048
+        },
+        "12": {
+          "resolution": 4.29153442382812,
+          "origin": [2000000.0, 5500000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 4096,
+          "matrixHeight": 4096
+        },
+        "13": {
+          "resolution": 2.1457672119140625,
+          "origin": [2000000.0, 5500000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 8192,
+          "matrixHeight": 8192
+        },
+        "14": {
+          "resolution": 1.07288360595703,
+          "origin": [2000000.0, 5500000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 16384,
+          "matrixHeight": 16384
+        },
+        "15": {
+          "resolution": 0.5364418029785135,
+          "origin": [2000000.0, 5500000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 32768,
+          "matrixHeight": 32768
+        }
+      }
+    },
+    "2154_10cm_6_20": {
+      "matrices": {
+        "6": {
+          "resolution": 3276.7999999999997,
+          "origin": [0.0, 12000000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 2,
+          "matrixHeight": 13,
+          "limits": [0, 5, 1, 7]
+        },
+        "7": {
+          "resolution": 1638.3999999999999,
+          "origin": [0.0, 12000000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 4,
+          "matrixHeight": 26,
+          "limits": [0, 11, 2, 14]
+        },
+        "8": {
+          "resolution": 819.1999999999999,
+          "origin": [0.0, 12000000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 7,
+          "matrixHeight": 52,
+          "limits": [0, 23, 5, 28]
+        },
+        "9": {
+          "resolution": 409.59999999999997,
+          "origin": [0.0, 12000000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 13,
+          "matrixHeight": 103,
+          "limits": [0, 46, 11, 56]
+        },
+        "10": {
+          "resolution": 204.79999999999998,
+          "origin": [0.0, 12000000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 25,
+          "matrixHeight": 206,
+          "limits": [0, 92, 23, 113]
+        },
+        "11": {
+          "resolution": 102.39999999999999,
+          "origin": [0.0, 12000000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 50,
+          "matrixHeight": 411,
+          "limits": [0, 185, 47, 227]
+        },
+        "12": {
+          "resolution": 51.199999999999996,
+          "origin": [0.0, 12000000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 99,
+          "matrixHeight": 822,
+          "limits": [1, 370, 95, 455]
+        },
+        "13": {
+          "resolution": 25.599999999999998,
+          "origin": [0.0, 12000000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 197,
+          "matrixHeight": 1643,
+          "limits": [2, 741, 190, 911]
+        },
+        "14": {
+          "resolution": 12.799999999999999,
+          "origin": [0.0, 12000000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 394,
+          "matrixHeight": 3285,
+          "limits": [5, 1483, 381, 1823]
+        },
+        "15": {
+          "resolution": 6.3999999999999995,
+          "origin": [0.0, 12000000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 788,
+          "matrixHeight": 6569,
+          "limits": [10, 2966, 762, 3646]
+        },
+        "16": {
+          "resolution": 3.1999999999999997,
+          "origin": [0.0, 12000000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 1575,
+          "matrixHeight": 13138,
+          "limits": [21, 5932, 1525, 7293]
+        },
+        "17": {
+          "resolution": 1.5999999999999999,
+          "origin": [0.0, 12000000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 3150,
+          "matrixHeight": 26276,
+          "limits": [42, 11865, 3051, 14587]
+        },
+        "18": {
+          "resolution": 0.7999999999999999,
+          "origin": [0.0, 12000000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 6300,
+          "matrixHeight": 52552,
+          "limits": [85, 23730, 6103, 29174]
+        },
+        "19": {
+          "resolution": 0.39999999999999997,
+          "origin": [0.0, 12000000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 12600,
+          "matrixHeight": 105102,
+          "limits": [171, 47461, 12207, 58349]
+        },
+        "20": {
+          "resolution": 0.19999999999999998,
+          "origin": [0.0, 12000000.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 25200,
+          "matrixHeight": 210205,
+          "limits": [342, 94923, 24415, 116698]
+        }
+      },
+      "bounds": [-5.14151, 41.3274, 9.55802, 51.0897]
+    },
+    "WGS84G_PO_0_12": {
+      "matrices": {
+        "0": {
+          "resolution": 0.703125,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 2,
+          "matrixHeight": 1,
+          "limits": [0, 0, 2, 0]
+        },
+        "1": {
+          "resolution": 0.3515625,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 4,
+          "matrixHeight": 2,
+          "limits": [0, 0, 4, 1]
+        },
+        "2": {
+          "resolution": 0.17578125,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 8,
+          "matrixHeight": 4,
+          "limits": [0, 0, 8, 3]
+        },
+        "3": {
+          "resolution": 0.087890625,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 16,
+          "matrixHeight": 8,
+          "limits": [0, 0, 16, 7]
+        },
+        "4": {
+          "resolution": 0.0439453125,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 32,
+          "matrixHeight": 16,
+          "limits": [0, 0, 32, 15]
+        },
+        "5": {
+          "resolution": 0.02197265625,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 64,
+          "matrixHeight": 32,
+          "limits": [0, 1, 64, 31]
+        },
+        "6": {
+          "resolution": 0.010986328125,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 128,
+          "matrixHeight": 64,
+          "limits": [0, 2, 128, 62]
+        },
+        "7": {
+          "resolution": 0.0054931640625,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 256,
+          "matrixHeight": 128,
+          "limits": [0, 4, 256, 125]
+        },
+        "8": {
+          "resolution": 0.00274658203125,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 512,
+          "matrixHeight": 256,
+          "limits": [0, 8, 512, 250]
+        },
+        "9": {
+          "resolution": 0.001373291015625,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 1024,
+          "matrixHeight": 512,
+          "limits": [0, 17, 1024, 500]
+        },
+        "10": {
+          "resolution": 0.0006866455078125,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 2048,
+          "matrixHeight": 1024,
+          "limits": [0, 34, 2048, 1001]
+        },
+        "11": {
+          "resolution": 0.00034332275390625,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 4096,
+          "matrixHeight": 2048,
+          "limits": [0, 68, 4096, 2002]
+        },
+        "12": {
+          "resolution": 0.000171661376953125,
+          "origin": [-180.0, 90.0],
+          "tileWidth": 256,
+          "tileHeight": 256,
+          "matrixWidth": 8192,
+          "matrixHeight": 4096,
+          "limits": [0, 136, 8192, 4004]
+        }
+      },
+      "bounds": [-180.0, -86.0, 180.0, 84.0]
+    }
+  }
+}

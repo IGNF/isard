@@ -1,5 +1,6 @@
 //! The styles of a vector tile's features against their characterization (`tests/fixtures/vector-tile-styles.json`,
-//! recorded once from the former TypeScript evaluation, which this one replaced: commit 0181f44e holds its script):
+//! recorded once from the TypeScript evaluation this one replaced, which `228724bc2~1` of main still holds; the script
+//! that recorded it was not kept):
 //! the texels the engine draws them with (`isard_graphic_engine::renderer::feature_texels`), per sublayer, as sums
 //! over its features: per float, the sum, and the sum weighted by each feature's rank in the sublayer plus one (an
 //! order changed shows). The tolerances are the fixture's.

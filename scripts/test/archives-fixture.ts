@@ -14,7 +14,7 @@
  *   specification allows (a `tiles` table; `map` and `images`), their metadata and their tiles by level and position
  *   (rows counted from the north, gzipped tiles ungzipped), as SQLite answers the specification's query.
  *
- * Read by the TypeScript tests (`packages/typescript/test/data/sqlite.test.ts` and those of the archives) and by the
+ * Read by the TypeScript tests (`packages/typescript/test/cartography/archives.test.ts`, `geopackage.test.ts`) and by the
  * Rust tests (`crates/technique/graphic-engine/tests/sqlite.rs`, `crates/domain/layers/tests/archives.rs`).
  */
 

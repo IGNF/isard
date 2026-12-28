@@ -41,6 +41,7 @@ import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { readArgs, sizeOption } from '../shared/args.ts';
 import { gpuFlags, proxyFlags, systemChrome, uncappedFlags } from '../shared/chrome.ts';
+import { takeMeasureLock } from '../shared/measure-lock.ts';
 import { serveFiles } from '../shared/server.ts';
 import { mean, percentile, sum } from '../shared/stats.ts';
 
@@ -62,6 +63,8 @@ if (notBuilt.length) {
   console.error(`Not built: ${notBuilt.join(', ')} (bun run build)`);
   process.exit(1);
 }
+
+await takeMeasureLock();
 
 // The repository's files: the examples at /examples/
 const { origin, stop } = serveFiles(root);

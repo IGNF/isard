@@ -44,7 +44,7 @@ pub async fn read_archive_tile(
 /// `isard: <url>: …`: not such a URL, the file could not be read, or is not of its kind
 #[wasm_bindgen(
     js_name = describeArchive,
-    unchecked_return_type = "{ tileType: string; minZoom: number; maxZoom: number; metadata: string }"
+    unchecked_return_type = "{ tileType: string; minZoom: number; maxZoom: number; bounds: [west: number, south: number, east: number, north: number] | undefined; metadata: string }"
 )]
 pub async fn describe_archive(url: String) -> Result<JsValue, JsError> {
     let description = archive::describe(&Browser::new(None), &url)
@@ -56,6 +56,15 @@ pub async fn describe_archive(url: String) -> Result<JsValue, JsError> {
     set("tileType", description.tile_type.into())
         .and_then(|_| set("minZoom", description.zooms.0.into()))
         .and_then(|_| set("maxZoom", description.zooms.1.into()))
+        .and_then(|_| {
+            set(
+                "bounds",
+                description
+                    .bounds
+                    .map(|bounds| bounds.map(JsValue::from).iter().collect::<js_sys::Array>())
+                    .into(),
+            )
+        })
         .and_then(|_| set("metadata", description.metadata.into()))
         .map_err(|_| JsError::new("isard: an archive's description could not be made"))?;
 

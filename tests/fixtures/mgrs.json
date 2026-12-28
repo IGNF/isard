@@ -1,5 +1,5 @@
 {
-  "generator": "scripts/test/mgrs-fixture.ts: UTM from PROJ 9.8 (`proj +proj=utm`), the MGRS texts from proj4js's `mgrs` package 2.1.0, each text's square middle back to longitude and latitude by PROJ (`proj -I`)",
+  "generator": "scripts/test/mgrs-fixture.ts: UTM from PROJ 9.8.0 (`proj +proj=utm`), the MGRS texts from proj4js's `mgrs` package 2.2.0, each text's square middle back to longitude and latitude by PROJ (`proj -I`)",
   "tolerances": {
     "metres": 0.001,
     "degrees": 1e-8
@@ -106,7 +106,7 @@
       "mgrs": ["37X DG", "37X DG 7 5", "37X DG 76 58", "37X DG 767 585", "37X DG 7679 5856", "37X DG 76791 58567"]
     },
     {
-      "place": "band C (80° S)",
+      "place": "band C (79.5° S)",
       "lon": 10,
       "lat": -79.5,
       "zone": 32,

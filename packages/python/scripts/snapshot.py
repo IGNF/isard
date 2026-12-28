@@ -38,7 +38,7 @@ def snapshot(slug: str) -> dict[str, str]:
     """The files of an example's live page: the state its Python leaves, and the page"""
     names = runpy.run_path(str(ROOT / "examples" / "python" / f"{slug}.py"))
     m = names["m"]
-    state = {"options": m.options, "layers": m.layers, "height": "100vh", "messages": m._pending}
+    state = {"options": m.options, "layers": m.layers, "height": "100vh", "messages": m._calls}
     title = (names.get("__doc__") or slug).strip().split(":")[0].split(".")[0]
     return {
         "state.json": json.dumps(state, indent=1, ensure_ascii=False) + "\n",
@@ -75,12 +75,14 @@ def main(args: list[str]) -> int:
         out = pathlib.Path(args[args.index("--out") + 1]).resolve()
         out.mkdir(parents=True, exist_ok=True)
         slugs = [a for a in args if not a.startswith("--") and a != args[args.index("--out") + 1]]
+        failed = []
         for slug in slugs or sorted(p.stem for p in (ROOT / "examples" / "python").glob("*.py")):
             try:
                 (out / f"{slug}.json").write_text(snapshot(slug)["state.json"])
-            except Exception as error:  # noqa: BLE001 (an example's data unreachable: its version left out)
+            except Exception as error:  # noqa: BLE001 (an example's data unreachable: the others still made)
                 print(f"{slug}: {error}")
-        return 0
+                failed.append(slug)
+        return 1 if failed else 0
     stale = []
     for slug in (a for a in args if not a.startswith("--")):
         for name, text in snapshot(slug).items():

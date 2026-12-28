@@ -17,7 +17,7 @@
 import { Database } from 'bun:sqlite';
 import { randomBytes } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
-import { basename, extname, join, normalize, resolve } from 'node:path';
+import { basename, extname, join, resolve } from 'node:path';
 import { bytesToHeader, TileType } from 'pmtiles';
 import { collectionBounds } from '../../apps/viewer/src/bounds.ts';
 import {
@@ -29,6 +29,7 @@ import {
   isRecord,
   isViewerMessage,
 } from '../../apps/viewer/src/protocol.ts';
+import { decoded, fileResponse, requestPath } from '../shared/server.ts';
 
 const root = join(import.meta.dir, '../..');
 
@@ -464,7 +465,11 @@ export const createViewerServer = async (options: ViewerServerOptions = {}): Pro
       if (served) {
         const file = files.get(served[1] ?? '');
 
-        const name = decodeURIComponent(served[2] ?? '');
+        const name = decoded(served[2] ?? '');
+
+        // Decoded, a separator (`%2F`, `%5C`) would reach a file of another folder
+        if (/[/\\]/.test(name)) return new Response('Not found', { status: 404 });
+
         // A .shp given: its .dbf, .prj and .cpg beside it are served under its token too (the layer fetches them)
         const part = /\.shp$/i.test(file?.name ?? '') && /\.(?:dbf|prj|cpg)$/i.test(name);
         const path = part && file ? join(file.path, '..', name) : file?.path;
@@ -487,18 +492,7 @@ export const createViewerServer = async (options: ViewerServerOptions = {}): Pro
       }
       if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Not found', { status: 404 });
 
-      const path = normalize(decodeURIComponent(pathname)).replace(/^(\.\.[/\\])+/, '');
-      const target = join(folder, path.endsWith('/') ? `${path}index.html` : path);
-
-      if (!target.startsWith(folder)) return new Response('Not found', { status: 404 });
-
-      const file = Bun.file(target);
-
-      if (!(await file.exists())) return new Response('Not found', { status: 404 });
-
-      const type = target.endsWith('.wasm') ? 'application/wasm' : file.type;
-
-      return new Response(file, { headers: { 'Content-Type': type } });
+      return fileResponse(join(folder, requestPath(request)));
     },
   });
 
@@ -555,6 +549,7 @@ export const createViewerServer = async (options: ViewerServerOptions = {}): Pro
 };
 
 if (import.meta.main) {
+  // Read here, not by `shared/args.ts`: `--port 5190` takes its value from the next argument
   const args = process.argv.slice(2);
   const files: string[] = [];
   let port = 5190;

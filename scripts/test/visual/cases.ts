@@ -63,7 +63,7 @@ const QUERIES: Record<string, string> = { pointcloud: '?budget=250000' };
 const CLOSED: Record<string, readonly string[]> = { 'closed-network': CLOSED_NETWORK };
 
 /** Smaller viewports where the data is heavy (the fixtures stay small): terrain and hillshade under a pitched camera */
-const VIEWPORTS: Record<string, [number, number]> = {
+export const VIEWPORTS: Record<string, [number, number]> = {
   relief: [320, 200],
   polar: [320, 200],
   'ogc-grid': [480, 300],

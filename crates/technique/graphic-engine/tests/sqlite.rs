@@ -1,7 +1,6 @@
 //! `SQLite` read in place against `SQLite` itself: the databases of `tests/fixtures/sqlite.json` (pages of 512 to 65,536
 //! bytes, rows past a page, an index), their schema, every row in rowid order and rows found through an index, as `SQLite`
-//! answered (`scripts/test/archives-fixture.ts`). The former TypeScript reader read the same file
-//! (`packages/typescript/test/data/sqlite-contract.test.ts`).
+//! answered (`scripts/test/archives-fixture.ts`).
 
 use isard_graphic_engine::formats::bytes::ReadBytes;
 use isard_graphic_engine::formats::sqlite::{SqlValue, SqliteFile};

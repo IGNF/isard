@@ -17,6 +17,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The fuzz workspace's own dependencies: vulnerabilities, licences, sources (deny.toml), as checks.yml vets the others
+  vetted:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: ./fuzz/Cargo.toml
+
   fuzz:
     runs-on: ubuntu-24.04
     # The build and the run, with room: a hang in a target must not hold the runner for hours

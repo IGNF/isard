@@ -125,7 +125,11 @@ if (write) {
   console.log(`written ${FIXTURE}`);
 } else {
   const expected = JSON.parse(readFileSync(FIXTURE, 'utf8')).examples as typeof found;
-  const apart = EXAMPLES.flatMap((example) =>
+  // A fixture short of an example or of a point would compare nothing there
+  const short = EXAMPLES.filter((example) => expected[example]?.length !== POINTS.length).map(
+    (example) => `${example}: ${expected[example]?.length ?? 0} points in the fixture, ${POINTS.length} picked`,
+  );
+  const wrong = EXAMPLES.flatMap((example) =>
     (expected[example] ?? []).flatMap(({ point, picked }, i) => {
       const got = found[example]?.[i]?.picked;
 
@@ -134,6 +138,8 @@ if (write) {
         : [`${example} ${point.join(',')}: expected ${JSON.stringify(picked)}, got ${JSON.stringify(got)}`];
     }),
   );
+
+  const apart = [...short, ...wrong];
 
   if (apart.length > 0) {
     console.error(apart.join('\n'));

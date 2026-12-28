@@ -141,6 +141,18 @@ describe('the table and its conclusion', () => {
     expect(conclusion(compareAll(parsePerf(PERF), parsePerf(PERF)))).toBe('no path slower');
   });
 
+  test('nothing measured, or a side without an example, is said and never "no path slower" alone', () => {
+    const one = parsePerf(PERF).filter((s) => s.example === 'vector-3d');
+
+    expect(conclusion([])).toBe('nothing measured: no number read from the outputs');
+    expect(conclusion(compareAll(parsePerf(PERF), one))).toBe(
+      'no path slower; not compared: wind-streets (not on the branch)',
+    );
+    expect(conclusion(compareAll(one, parsePerf(PERF)))).toBe(
+      'no path slower; not compared: wind-streets (not on main)',
+    );
+  });
+
   test('aligned, and in Markdown', () => {
     const text = textTable(rows).split('\n');
 

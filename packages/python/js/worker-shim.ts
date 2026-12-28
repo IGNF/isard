@@ -1,9 +1,7 @@
-/** What the widget takes from jsDelivr beside isard: how its workers start from there, and milsymbol */
-
 /**
  * A worker from another origin than the page's (isard's, from the CDN) is refused: started from a `blob:` script that
  * imports it instead (allowed: the CDN answers with CORS). Its files are then found next to it, on the CDN. Run
- * before isard is imported
+ * before isard is imported: by the notebook's widget and by the mobile app's pages (`apps/mobile/scripts/build-examples.ts`)
  */
 export const WORKER_SHIM = `(() => {
   const Native = window.Worker;
@@ -21,6 +19,3 @@ export const WORKER_SHIM = `(() => {
     }
   };
 })();`;
-
-/** milsymbol (MIT), which `isard/military` draws its symbols with, its version the one isard is tested with */
-export const MILSYMBOL_URL = 'https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/index.js';

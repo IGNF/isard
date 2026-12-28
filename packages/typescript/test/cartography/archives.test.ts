@@ -50,6 +50,7 @@ describe('archives', () => {
       const description = await archiveDescription(`pmtiles://${url}`);
 
       expect([description.minZoom, description.maxZoom]).toEqual([header.minZoom, header.maxZoom]);
+      expect(description.bounds).toEqual(header.bounds);
       for (const { z, x, y, bytes } of tiles) {
         const read = await tileBytes(`pmtiles://${url}/${z}/${x}/${y}`);
 

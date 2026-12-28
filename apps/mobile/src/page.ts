@@ -4,39 +4,15 @@
  * wind's GRIB2, the mall's GeoJSON) is asked of the app by name before its code runs, and found by
  * `__isardFile(name)`: a `blob:` URL of its bytes, which its workers can fetch too
  */
-import { ISARD_VERSION, PAGES } from './generated/examples';
+import { ENTRY_POINTS, ISARD_VERSION, PAGES, WORKER_SHIM } from './generated/examples';
 
-/** Where the page loads isard from: its package on jsDelivr, and its entry points by name */
-const ISARD_DIST = `https://cdn.jsdelivr.net/npm/isard@${ISARD_VERSION}/dist`;
-export const ISARD_URL = `${ISARD_DIST}/index.js`;
-const IMPORTS = {
-  isard: ISARD_URL,
-  'isard/formats': `${ISARD_DIST}/formats.js`,
-  'isard/projections': `${ISARD_DIST}/projections.js`,
-  'isard/geoplateforme': `${ISARD_DIST}/geoplateforme.js`,
-};
-
-/**
- * A worker from another origin than the page's (isard's, from the CDN) is refused: started from a `blob:` script that
- * imports it instead (allowed: the CDN answers with CORS). Its files are then found next to it, on the CDN. Run
- * before isard is imported
- */
-const WORKER_SHIM = `(() => {
-  const Native = window.Worker;
-  window.Worker = class extends Native {
-    constructor(url, options) {
-      const href = new URL(String(url), document.baseURI);
-      if (href.origin === location.origin || href.protocol === 'blob:' || href.protocol === 'data:') {
-        super(url, options);
-        return;
-      }
-      const source = options && options.type === 'module'
-        ? 'import ' + JSON.stringify(href.href) + ';'
-        : 'importScripts(' + JSON.stringify(href.href) + ');';
-      super(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })), options);
-    }
-  };
-})();`;
+/** Where the page loads isard from: its package on jsDelivr, each of its entry points by name */
+const IMPORTS = Object.fromEntries(
+  Object.entries(ENTRY_POINTS).map(([name, file]) => [
+    name,
+    `https://cdn.jsdelivr.net/npm/isard@${ISARD_VERSION}/${file}`,
+  ]),
+);
 
 /** A script's text kept inside its element: no `</script` closes it early */
 const inScript = (code: string) => code.replace(/<\/script/gi, '<\\/script');

@@ -21,7 +21,9 @@ import { execSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer, { type CDPSession, KnownDevices } from 'puppeteer-core';
+import { readArgs } from '../shared/args.ts';
 import { proxyFlags, systemChrome } from '../shared/chrome.ts';
+import { takeMeasureLock } from '../shared/measure-lock.ts';
 import { serveFiles } from '../shared/server.ts';
 
 const root = join(import.meta.dir, '../..');
@@ -46,12 +48,14 @@ const MOVES: [number, number, number, number][] = [
 const FLIGHT_MS = 2500;
 const SETTLE_MS = 5000;
 
-const example = process.argv.slice(2).find((a) => !a.startsWith('--') && a !== 'phone') ?? 'vector-night';
+const example = readArgs().named.find((name) => name !== 'phone') ?? 'vector-night';
 
 if (!existsSync(join(root, 'examples/dist', example, 'main.js'))) {
   console.error(`Not built: ${example} (bun run build)`);
   process.exit(1);
 }
+
+await takeMeasureLock();
 
 // The repository's files: the examples at /examples/
 const { origin, stop } = serveFiles(root);

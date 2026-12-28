@@ -27,7 +27,7 @@ const PURE = [
 ];
 /** What they never depend on */
 const FORBIDDEN =
-  /^(wgpu(-.*)?|naga|web-sys|js-sys|wasm-bindgen(-.*)?|isard-bindings-engine|isard-tools|isard-native)$/;
+  /^(wgpu(-.*)?|naga|web-sys|js-sys|wasm-bindgen(-.*)?|objc2-(metal.*|quartz-core)|isard-bindings-engine|isard-tools|isard-native)$/;
 /** The GPU interface: without a feature, no GPU API in its tree; with `metal` alone, no wgpu (`OTHER_BACKENDS`) */
 const RHI = 'isard-rhi';
 const GPU_API = /^(wgpu(-.*)?|naga|objc2(-.*)?|web-sys|js-sys|wasm-bindgen(-.*)?)$/;

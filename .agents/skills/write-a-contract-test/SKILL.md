@@ -24,7 +24,8 @@ reader before the Rust one replaced it.
 
 1. **Choose the reference** and note its version: PROJ, MapLibre GL JS (evaluation of style expressions), the MVT
    specification.
-2. **A script generates the fixture** from the reference. It writes the reference's version and the tolerance in the
+2. **A script generates the fixture** from the reference. When the reference is code since replaced, the script names a commit of `main` that holds it: a
+   branch's commit is gone once the branch is squashed. It writes the reference's version and the tolerance in the
    fixture. Run it again to update the fixture; never edit it by hand.
 3. **One fixture for all languages**, in `tests/fixtures/`. Each implementation (Rust, TS, wasm) reads it.
 4. **The cases cover the edges**: poles, antimeridian, extreme zooms, missing values, malformed data.

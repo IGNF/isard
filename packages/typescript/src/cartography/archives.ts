@@ -44,6 +44,8 @@ export interface ArchiveDescription {
   tileType: string;
   minZoom: number;
   maxZoom: number;
+  /** Degrees; undefined when the file does not say them */
+  bounds: [west: number, south: number, east: number, north: number] | undefined;
   /** Its JSON metadata (`vector_layers`, `attribution`, `name`…): a PMTiles archive's own, an MBTiles file's
    * `metadata` table as strings */
   metadata: Record<string, unknown>;
@@ -115,10 +117,11 @@ export const tileBytes = (
 ): Promise<Uint8Array<ArrayBuffer> | undefined> =>
   withArchives(url, () => readArchiveTile(url, priority, signal ?? new AbortController().signal));
 
-/** What the file at `url` (`pmtiles://…` or `mbtiles://…`, absolute) holds */
+/** What the file of tiles at `url` (`pmtiles://…` or `mbtiles://…`) holds: its levels, its bounds, its metadata */
 export const archiveDescription = async (url: string): Promise<ArchiveDescription> => {
-  const { tileType, minZoom, maxZoom, metadata } = await withArchives(url, () => describeArchive(url));
+  const file = archiveUrl(url) ?? url;
+  const { tileType, minZoom, maxZoom, bounds, metadata } = await withArchives(file, () => describeArchive(file));
   const parsed: unknown = JSON.parse(metadata);
 
-  return { tileType, minZoom, maxZoom, metadata: isRecord(parsed) ? parsed : {} };
+  return { tileType, minZoom, maxZoom, bounds, metadata: isRecord(parsed) ? parsed : {} };
 };

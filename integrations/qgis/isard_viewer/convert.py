@@ -59,7 +59,8 @@ def _with_query(url, params):
 def raster_source(uri):
     """``{'url', 'minZoom'?, 'maxZoom'?}`` for an ``addRaster`` message from a ``wms`` provider URI, or
     ``(None, reason)`` when it cannot be drawn by URL. XYZ templates are kept; WMS gets a GetMap URL in EPSG:3857 with
-    ``{bbox}``; WMTS a KVP GetTile URL, for Web Mercator matrix sets whose matrices are named by their zoom."""
+    ``{bbox}``; WMTS a KVP GetTile URL, for Web Mercator matrix sets whose matrices are named by their zoom (the URI
+    does not say how they are named: ``is_wmts`` layers are sent with a notice)."""
     params = parse_uri(uri)
     url = _first(params.get('url')) or ''
     kind = (_first(params.get('type')) or '').lower()
@@ -80,7 +81,6 @@ def raster_source(uri):
         crs = (_first(params.get('crs')) or '').upper()
         if crs not in ('EPSG:3857', 'EPSG:900913'):
             return None, f'WMTS in {crs or "an unknown CRS"}: only Web Mercator (EPSG:3857) matrix sets are drawn'
-        base = url.split('?', 1)[0]
         query = {
             'SERVICE': 'WMTS',
             'REQUEST': 'GetTile',
@@ -93,7 +93,7 @@ def raster_source(uri):
             'TILECOL': '{x}',
             'FORMAT': _first(params.get('format')) or 'image/png',
         }
-        return {'url': _with_query(base, query)}, None
+        return {'url': _with_query(url, query)}, None
     if params.get('layers') is not None:
         query = {
             'SERVICE': 'WMS',
@@ -110,6 +110,11 @@ def raster_source(uri):
         }
         return {'url': _with_query(url, query)}, None
     return None, 'not an XYZ, WMS or WMTS source'
+
+
+def is_wmts(uri):
+    """Whether a ``wms`` provider URI is a WMTS layer's."""
+    return 'tileMatrixSet' in parse_uri(uri)
 
 
 def vector_tile_source(uri):
@@ -153,6 +158,44 @@ def css_color(r, g, b, a=255):
     """``#rrggbb`` (or ``#rrggbbaa`` when not opaque) from 0–255 components."""
     parts = [r, g, b] + ([a] if a < 255 else [])
     return '#' + ''.join(f'{max(0, min(255, int(round(c)))):02x}' for c in parts)
+
+
+def _category_key(value):
+    """A category's or a feature's value as QGIS compares them, by their text: 1, 1.0 and '1' are the same."""
+    if isinstance(value, bool):
+        return str(value).lower()
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def category_color(categories):
+    """The function giving a value's color among ``categories`` (value or list of values, color, drawn), as QGIS draws
+    them: a value of no category takes the color of the one without a value, if any; None: not drawn (no category, or
+    one unticked)."""
+    colors, default = {}, None
+    for value, color, drawn in categories:
+        shown = color if drawn else None
+        if value is None or value == '':
+            default = shown
+        else:
+            for v in value if isinstance(value, list) else [value]:
+                colors[_category_key(v)] = shown
+    return lambda value: colors.get(_category_key(value), default)
+
+
+def class_color(classes):
+    """The function giving a number's color among ``classes`` (low, high, color, drawn), the first that holds it, as
+    QGIS draws them; None: not drawn (not a number, in no class, or in one unticked)."""
+
+    def color_of(value):
+        try:
+            v = float(value)
+        except (TypeError, ValueError):
+            return None
+        return next((color if drawn else None for low, high, color, drawn in classes if low <= v <= high), None)
+
+    return color_of
 
 
 def mm_to_px(mm, unit='mm'):

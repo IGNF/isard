@@ -188,15 +188,15 @@ Rust functions of the WebAssembly by name.
 
 `bun run dev`, then open http://127.0.0.1:5180/bench/ (or the "Benchmark" link of the demo), pick a scene and press
 **Run the benchmark**; or from the command line, `bun run build:bench`, then `bun run bench <scene>`. The same scenario
-plays with each engine in turn, in a 1280 × 800 frame:
+plays with each engine in turn, in a 1280 × 800 frame. Each result names the version that ran, read from the engine:
 
 | Engine | Setup |
 |---|---|
 | Isard | this repository |
 | iTowns 2.46.1-next.74 | the version of junn-apps, with 3d-tiles-renderer 0.5.3 forced as junn-apps does (`overrides`): with its own 0.4.28 the 3D Tiles queue never starts |
-| 3DTilesRendererJS 0.5.3 | three.js 0.182, ortho through `XYZTilesOverlay` on a `GeneratedSurfacePlugin` ellipsoid, continuous rendering as in its examples (the Lille photomesh only) |
-| CesiumJS 1.147.0 | `CesiumWidget` without Cesium ion: the ortho through `WebMapTileServiceImageryProvider`, the relief through a `CustomHeightmapTerrainProvider` reading the same grids as iTowns (no COPC: not in the LiDAR HD) |
-| Horizon 26.1.1 | Siradel's engine (C++ in WebAssembly, WebGL2, MIT): the ortho and the RGE ALTI through its WMTS provider, in the relief only (its 3D Tiles are 1.0 only: Bâtiments 3D, 1.1, refused; the Lille mesh's tileset read but none of its tiles requested, no error said; no COPC); it tells no loading state, so a view is complete when its downloads, the page's and its threads', have been quiet for a second (`network.ts`), and it does not count its 3D tiles drawn |
+| 3DTilesRendererJS 0.5.3 | ortho through `XYZTilesOverlay` on a `GeneratedSurfacePlugin` ellipsoid, continuous rendering as in its examples (the Lille photomesh only) |
+| CesiumJS | `CesiumWidget` without Cesium ion: the ortho through `WebMapTileServiceImageryProvider`, the relief through a `CustomHeightmapTerrainProvider` reading the same grids as iTowns (no COPC: not in the LiDAR HD) |
+| Horizon | Siradel's engine (C++ in WebAssembly, WebGL2, MIT): the ortho and the RGE ALTI through its WMTS provider, in the relief only (its 3D Tiles are 1.0 only: Bâtiments 3D, 1.1, refused; the Lille mesh's tileset read but none of its tiles requested, no error said; no COPC); it tells no loading state, so a view is complete when its downloads, the page's and its threads', have been quiet for a second (`network.ts`), and it does not count its 3D tiles drawn |
 
 **The 3D scenes** (issue #178), each the same data and poses for every engine, given as target, distance, tilt and
 heading and converted for each, the same field of view (36.87°):
@@ -229,9 +229,9 @@ pages of a few origins only: the benchmark's servers relay them (`/proxy/bat3/`)
 ### Results
 
 Measured on an Apple M5 (Chrome, headless, WebGPU for isard, WebGL2 for the others), 1280 × 800, `bun run bench`,
-the second round, on 2026-12-02 (the LiDAR HD on 2026-11-04, its GPU memory overstated as said above). The loading
-times follow the servers' load: from a run to the next they changed by up to five times; the frames and the memory
-hold.
+the second round, on 2026-12-02 with CesiumJS 1.147.0, three.js 0.182 and Horizon 26.1.1 (the LiDAR HD on
+2026-11-04, its GPU memory overstated as said above). The loading times follow the servers' load: from a run to the
+next they changed by up to five times; the frames and the memory hold.
 
 | Lille photomesh | isard | iTowns | 3DTilesRendererJS | CesiumJS |
 |---|---|---|---|---|
@@ -279,11 +279,13 @@ view after the flight keeps refining past 40 s (more nodes within its budget tha
 points). To be measured on a modest GPU (an integrated Intel, `--angle=vulkan`) and in a window.
 
 
-**Camera moves** (`/bench/?scenario=moves`, issue #138): isard against MapLibre GL JS 6.14 over PLAN IGN grey drawn
+**Camera moves** (`/bench/?scenario=moves`, issue #138): isard against MapLibre GL JS over PLAN IGN grey drawn
 from its vector tiles (the Géoplateforme's style, flat, no hillshade), from Saint-Mandé: a pan, a zoom out to 12, a pan
 to Paris, a zoom in to 15.5, a rotation, a tilt to 60°, back; the camera set each frame. Per phase, besides the frames:
-the worst frame, the frames over 50 ms, and the WebGL calls and bytes uploaded a frame. `bun run perf moves` runs it
-from the command line (`--headed` in a window, `--angle=vulkan` headless on the GPU).
+the worst frame, the frames over 50 ms, and the calls to the GPU and bytes uploaded a frame, counted at the API of each
+(`gpu-calls.ts`: WebGPU's for isard, WebGL's for MapLibre). An engine whose calls cannot be counted shows "not
+measured". `bun run perf moves` runs it from the command line (`--headed` in a window, `--angle=vulkan` headless on
+the GPU).
 
 Run it on a real GPU: in a headless browser rendering on the CPU (SwiftShader), the GPU-heavy engines are penalized
 far beyond reality, and 3DTilesRendererJS sometimes draws a black frame there. Pages can be opened alone, holding a pose

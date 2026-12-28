@@ -8,6 +8,13 @@ import { dirname, join, normalize } from 'node:path';
 
 const examples = join(import.meta.dir, '../../examples');
 
+/** An example's versions run by a browser's page: their folder in `examples/` and their script */
+export const VERSIONS = {
+  typescript: { folder: (slug: string) => slug, script: 'main.ts' },
+  react: { folder: (slug: string) => `react/${slug}`, script: 'main.tsx' },
+  element: { folder: (slug: string) => `element/${slug}`, script: 'main.ts' },
+} as const;
+
 /** Relative paths a file names (its imports, its styles, the data it fetches: `'../shared/page.ts'`,
  * `'seine.gpx'`), those of files found from its folder kept by `collect` */
 export const named = (text: string): string[] =>

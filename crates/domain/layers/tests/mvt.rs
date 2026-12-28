@@ -1,6 +1,6 @@
 //! The MVT reader against the reference, through its public API: the summaries of `tests/fixtures/mvt.json` (made by
 //! `bun scripts/test/mvt-fixture.ts` from `@mapbox/vector-tile`, described in
-//! `packages/typescript/test/data/mvt-fingerprint.ts`). The SDK's workers read their tiles through this reader.
+//! `scripts/test/mvt-fingerprint.ts`). The SDK's workers read their tiles through this reader.
 
 use isard_layers::mvt::{self, Value};
 use serde_json::json;

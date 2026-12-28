@@ -1,4 +1,4 @@
-//! The layers' order as `packages/typescript/src/map/layer-stack.ts` kept it (`data/layer-order.json`): each
+//! The layers' order as the page's former TypeScript kept it (`data/layer-order.json`, recorded from it): each
 //! operation replayed on `Layers`, then the order compared with what was recorded
 
 use isard_map::map::layer::Layer;

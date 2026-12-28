@@ -25,7 +25,7 @@ use step::{Entity, File, Value};
 
 /// The classes of products of each IFC schema and their attributes after the seven every product has (`GlobalId`,
 /// `OwnerHistory`, `Name`, `Description`, `ObjectType`, `ObjectPlacement`, `Representation`), as web-ifc 0.0.78's
-/// schema names them (written by `scripts/test/ifc-fixture.ts`)
+/// schema names them (written by `scripts/dev/ifc-products.ts`)
 const PRODUCTS: &str = include_str!("../../data/ifc/products.txt");
 
 /// The attributes every product starts with

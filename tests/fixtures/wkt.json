@@ -1,5 +1,5 @@
 {
-  "generator": "scripts/test/wkt-fixture.ts: each CRS's WKT from PROJ 9.8 (`projinfo`), with and without its codes; `read` what isard must read (the script's EPSG table), `latitudeFirst` whether its axes say so, `x`, `y` where PROJ places `lon`, `lat` with the WKT's projection (its datum shift left out), for a projection made",
+  "generator": "scripts/test/wkt-fixture.ts: each CRS's WKT from PROJ 9.8.0 (`projinfo`), with and without its codes; `read` what isard must read (the script's EPSG table), `latitudeFirst` whether its axes say so, `x`, `y` where PROJ places `lon`, `lat` with the WKT's projection (its datum shift left out), for a projection made",
   "tolerance": 0.001,
   "cases": [
     {

@@ -12,6 +12,7 @@
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { projRelease } from './proj.ts';
 
 const root = join(import.meta.dir, '../..');
 
@@ -208,8 +209,7 @@ writeFileSync(
   join(root, 'tests/fixtures/wkt.json'),
   `${JSON.stringify(
     {
-      generator:
-        "scripts/test/wkt-fixture.ts: each CRS's WKT from PROJ 9.8 (`projinfo`), with and without its codes; `read` what isard must read (the script's EPSG table), `latitudeFirst` whether its axes say so, `x`, `y` where PROJ places `lon`, `lat` with the WKT's projection (its datum shift left out), for a projection made",
+      generator: `scripts/test/wkt-fixture.ts: each CRS's WKT from ${projRelease()} (\`projinfo\`), with and without its codes; \`read\` what isard must read (the script's EPSG table), \`latitudeFirst\` whether its axes say so, \`x\`, \`y\` where PROJ places \`lon\`, \`lat\` with the WKT's projection (its datum shift left out), for a projection made`,
       tolerance: 1e-3,
       cases: [...cases, ...HAND_WRITTEN.map(([what, wkt, read, first]) => caseOf(what, wkt, read, first, 3.1, 49.2))],
     },

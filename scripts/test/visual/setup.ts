@@ -1,7 +1,7 @@
 /**
  * Playwright's global setup, run once before the workers: the Chrome found (or downloaded) once, so that the workers
  * do not download it side by side; the Python versions' states made by their scripts (uv, the package's environment;
- * without uv they are left out, their cases skipped), every Python case of the run at once, whatever the shard.
+ * without uv they are left out, their cases skipped; in CI, a state not made fails the run), every Python case of the run at once, whatever the shard.
  */
 import { mkdirSync } from 'node:fs';
 import { testChrome } from '../../shared/chrome.ts';
@@ -36,5 +36,8 @@ export default async () => {
     { cwd: root, stdout: 'inherit', stderr: 'inherit' },
   );
 
-  if (!made.success) console.warn('the Python versions left out: their states not made (uv?)');
+  if (made.success) return;
+  // Skipped in CI, the Python versions would pass without having been drawn
+  if (process.env.CI) throw new Error('the Python versions: their states not made (their errors above)');
+  console.warn('Python versions left out: their states not made (uv? their errors above)');
 };

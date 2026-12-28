@@ -3,10 +3,11 @@
  * tasks and loading times measured per phase. The 3D scenes (`scenes.ts`): poses in engine-neutral terms (target,
  * distance, tilt, heading), `tiles3d` (the default) over the Lille photomesh, `buildings`, `lidar` and `relief` over the
  * IGN's data (`?scenario=`). `moves` (`?scenario=moves`): camera moves over the PLAN IGN vector basemap, in MapLibre's
- * terms (center, zoom, pitch, bearing), the WebGL calls and the bytes sent to the GPU counted per frame. Each run also
- * gives the time to its first image and the memory held at its end: JavaScript and WebAssembly (in every worker, where
+ * terms (center, zoom, pitch, bearing), the calls to the GPU (WebGPU's or WebGL's, `gpu-calls.ts`) and the bytes sent to
+ * it counted per frame. Each run also gives the time to its first image and the memory held at its end: JavaScript and WebAssembly (in every worker, where
  * the page is cross-origin isolated), and the GPU's as the engine allocates it (`gpu-memory.ts`).
  */
+import { type GpuCounts, gpuPerFrame, gpuTotals } from './gpu-calls.ts';
 import { gpuMb } from './gpu-memory.ts';
 import { FRANCE, SCENES, type Scene, type SceneName } from './scenes.ts';
 
@@ -71,8 +72,8 @@ export interface PhaseResult {
   /** The longest frame, and the frames longer than 50 ms (hitches) */
   frameMax?: number;
   over50?: number;
-  /** WebGL calls and bytes sent to the GPU, per frame (`moves`) */
-  gl?: GlCounts;
+  /** Calls and bytes sent to the GPU, per frame (`moves`); undefined when none could be counted */
+  gpu?: GpuCounts;
   /** Main-thread tasks over 50 ms, total duration; undefined where the browser does not report them (Firefox) */
   longTaskMs?: number;
   /** Settling phases: time until the ground (basemap), the 3D mesh, both, were complete; undefined if never */
@@ -92,7 +93,7 @@ export interface BenchResult {
   /** JavaScript and WebAssembly in the page and its workers (`measureUserAgentSpecificMemory`, cross-origin isolated
    * pages only), MB */
   jsMb?: number;
-  /** The GPU memory the engine allocated, MB (`gpu-memory.ts`) */
+  /** The GPU memory the engine allocated, MB (`gpu-memory.ts`); undefined when none could be counted */
   gpuMb?: number;
   /** From the page's start to its first image, ms */
   firstImageMs?: number;
@@ -134,85 +135,6 @@ const MOVES: [phase: string, view: View, ms: number][] = [
   ['7 tilt', { center: [2.35, 48.86], zoom: 15.5, pitch: 60, bearing: 43 }, 1500],
   ['8 back', MOVES_START, 3000],
 ];
-
-/** The WebGL calls counted, by name, and the bytes the uploads sent */
-const COUNTED = [
-  'drawElements',
-  'drawArrays',
-  'drawElementsInstanced',
-  'drawArraysInstanced',
-  'bindTexture',
-  'texImage2D',
-  'texSubImage2D',
-  'texImage3D',
-  'texSubImage3D',
-  'bufferData',
-  'bufferSubData',
-  'useProgram',
-  'getParameter',
-] as const;
-
-/** WebGL calls per frame: the draws in all, some calls by name, the MB uploaded */
-export interface GlCounts {
-  draws: number;
-  bindTexture: number;
-  texUploads: number;
-  bufferUploads: number;
-  useProgram: number;
-  getParameter: number;
-  uploadMb: number;
-}
-
-/** The counts since the page started (`countWebGl`) */
-const counts: Record<string, number> = { bytes: 0 };
-
-/** The bytes an upload sends: its data's (its last argument, or a buffer's second), or an image's RGBA (an
- * `ImageBitmap`, a canvas: isard's basemap tiles), whatever the overload */
-const uploaded = (args: unknown[]): number => {
-  const data = [args.at(-1), args[1]].find((a) => ArrayBuffer.isView(a) || a instanceof ArrayBuffer);
-
-  if (data) return data.byteLength;
-
-  const image = args.at(-1);
-
-  return image instanceof ImageBitmap || image instanceof HTMLCanvasElement || image instanceof OffscreenCanvas
-    ? image.width * image.height * 4
-    : 0;
-};
-
-/** Counts the WebGL calls of the page (its engine's), wrapping them on the prototype: before the engine is made */
-export const countWebGl = (): void => {
-  const gl = WebGL2RenderingContext.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
-
-  COUNTED.forEach((name) => {
-    const call = gl[name];
-
-    if (typeof call !== 'function') return;
-    counts[name] = 0;
-    gl[name] = function (this: unknown, ...args: unknown[]) {
-      counts[name] = (counts[name] ?? 0) + 1;
-      if (name !== 'getParameter') counts.bytes = (counts.bytes ?? 0) + uploaded(args);
-
-      return call.apply(this, args);
-    };
-  });
-};
-
-/** The counts per frame between two snapshots */
-const glPerFrame = (before: Record<string, number>, frames: number): GlCounts => {
-  const d = (name: string) => ((counts[name] ?? 0) - (before[name] ?? 0)) / Math.max(frames, 1);
-  const round = (v: number) => Math.round(v * 10) / 10;
-
-  return {
-    draws: round(d('drawElements') + d('drawArrays') + d('drawElementsInstanced') + d('drawArraysInstanced')),
-    bindTexture: round(d('bindTexture')),
-    texUploads: round(d('texImage2D') + d('texSubImage2D') + d('texImage3D') + d('texSubImage3D')),
-    bufferUploads: round(d('bufferData') + d('bufferSubData')),
-    useProgram: round(d('useProgram')),
-    getParameter: round(d('getParameter')),
-    uploadMb: Math.round((d('bytes') / 1048576) * 100) / 100,
-  };
-};
 
 /** Interpolated pose: distances geometrically (constant zoom speed), angles linearly */
 const between = (a: Pose, b: Pose, t: number): Pose => {
@@ -295,12 +217,12 @@ const viewBetween = (a: View, b: View, t: number): View => {
   };
 };
 
-/** Moves the camera from `from` to `to` over `ms`, one view per frame, the WebGL calls counted */
+/** Moves the camera from `from` to `to` over `ms`, one view per frame, the calls to the GPU counted */
 const move = async (engine: BenchEngine, phase: string, from: View, to: View, ms: number): Promise<PhaseResult> => {
   Object.assign(window, { benchPhase: phase });
 
   const times: number[] = [];
-  const before = { ...counts };
+  const before = gpuTotals();
   const start = await frame();
 
   for (let now = start; now - start < ms; now = await frame()) {
@@ -311,7 +233,9 @@ const move = async (engine: BenchEngine, phase: string, from: View, to: View, ms
 
   const result = summary(phase, times, start, performance.now());
 
-  return { ...result, gl: glPerFrame(before, result.frames) };
+  const gpu = gpuPerFrame(before, gpuTotals(), result.frames);
+
+  return { ...result, ...(gpu && { gpu }) };
 };
 
 /** Waits until the engine is idle (or `maxMs`), measuring the frames meanwhile; a part counts as complete from the
@@ -392,12 +316,14 @@ const allMemory = async (): Promise<number | undefined> => {
 
 /** What a run holds at its end and how soon it showed something */
 const finish = async (engine: BenchEngine, phases: PhaseResult[]): Promise<BenchResult> => {
-  const result: BenchResult = { engine: engine.name, phases, info: engine.info(), gpuMb: gpuMb() };
+  const result: BenchResult = { engine: engine.name, phases, info: engine.info() };
+  const gpu = gpuMb();
   const heap = usedHeap();
   const js = await allMemory().catch(() => undefined);
 
   if (heap !== undefined) result.heapMb = Math.round(heap / 1048576);
   if (js !== undefined) result.jsMb = js;
+  if (gpu !== undefined) result.gpuMb = gpu;
   if (firstImage !== undefined) result.firstImageMs = Math.round(firstImage);
 
   return result;

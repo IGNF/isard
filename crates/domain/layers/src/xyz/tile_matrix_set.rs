@@ -121,8 +121,11 @@ impl TileMatrixSet {
         let Some(OgcCrs::Uri(crs) | OgcCrs::Named { uri: crs }) = set.crs else {
             return Err(format!("isard: the tile matrix set {name} names no CRS"));
         };
+        // EPSG:3035's `Y` is its northing: OGC's own EuropeanETRS89_LAEAQuad lists `Y, X`
         let latitude_first = match set.ordered_axes.first() {
-            Some(axis) => ["lat", "latitude", "n", "north", "northing"].contains(&axis.to_ascii_lowercase().as_str()),
+            Some(axis) => {
+                ["lat", "latitude", "n", "north", "northing", "y"].contains(&axis.to_ascii_lowercase().as_str())
+            }
             None => north_first(&crs),
         };
         let mut matrices = Vec::with_capacity(set.tile_matrices.len());

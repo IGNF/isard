@@ -3,7 +3,7 @@
  * the SDK's (packages/typescript/test/defense/tactical.test.ts): what the SDK's TypeScript tactical graphics
  * (`defense/tactical.ts`) gave before their port to Rust, for the example's plan and for each kind, identity, status
  * and echelon of either form of code, a characterization: no reference outside isard draws these graphics. It runs
- * that TypeScript, so it takes a checkout where it still is (commit 9aff1f79, `git worktree add <folder> 9aff1f79`):
+ * that TypeScript, so it takes a checkout where it still is (commit d6c1e21e3, `git worktree add <folder> d6c1e21e3`):
  *
  *   bun scripts/test/tactical-fixture.ts <that checkout>
  */
@@ -14,7 +14,7 @@ import { join } from 'node:path';
 const root = join(import.meta.dir, '../..');
 const before = process.argv[2];
 
-if (!before) throw new Error('usage: bun scripts/test/tactical-fixture.ts <a checkout of 9aff1f79>');
+if (!before) throw new Error('usage: bun scripts/test/tactical-fixture.ts <a checkout of d6c1e21e3>');
 
 const { tacticalGraphic, tacticalKind } = await import(join(before, 'packages/typescript/src/defense/tactical.ts'));
 const { GRAPHICS } = await import(join(before, 'examples/shared/military.ts'));
@@ -115,7 +115,7 @@ const cases: Case[] = [
 
 const fixture = {
   generator:
-    "scripts/test/tactical-fixture.ts: what the SDK's TypeScript tactical graphics (defense/tactical.ts at 9aff1f79) gave before their port to isard-layers::defense::tactical: for each code, its kind (null when not drawn) and, from its control points and options, its lines, areas and labels as GeoJSON (null without a graphic)",
+    "scripts/test/tactical-fixture.ts: what the SDK's TypeScript tactical graphics (defense/tactical.ts at d6c1e21e3) gave before their port to isard-layers::defense::tactical: for each code, its kind (null when not drawn) and, from its control points and options, its lines, areas and labels as GeoJSON (null without a graphic)",
   tolerances: {
     // A tenth of a millimetre on the ground: the cosine and the square roots are the platform's
     degrees: 1e-9,
