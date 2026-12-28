@@ -1,4 +1,4 @@
-//! The reading of a map's report against recordings the former TypeScript analysis read
+//! The reading of a map's report against recordings and their frozen readings
 //! (`tests/fixtures/map-report.json`).
 
 use isard_map::report::Recording;
@@ -19,7 +19,7 @@ fn same(found: &Value, expected: &Value) -> bool {
 }
 
 #[test]
-fn a_recording_is_read_as_the_former_typescript_did() {
+fn a_recording_is_read_as_the_reference_has_it() {
     let fixture: Value =
         serde_json::from_str(include_str!("../../../../tests/fixtures/map-report.json")).expect("the fixture");
 
@@ -33,6 +33,28 @@ fn a_recording_is_read_as_the_former_typescript_did() {
             assert!(same(found, expected), "case {k}, {key}: {found}\ninstead of {expected}");
         }
     }
+}
+
+#[test]
+fn the_slowest_of_the_slow_servers_is_the_one_the_map_waits_on() {
+    let fast_then_slow = [("a.example", 1200.0), ("b.example", 4000.0), ("c.example", 900.0)];
+    let requests: Vec<Value> = fast_then_slow
+        .iter()
+        .flat_map(|&(host, ms)| {
+            (0..5).map(move |k| {
+                json!({ "host": host, "url": format!("https://{host}/{k}.png"), "ms": ms, "bytes": 1000, "status": 200 })
+            })
+        })
+        .collect();
+    let recording = json!({
+        "frames": [], "gpu": [], "requests": requests, "layers": [], "memory": { "budget": 0, "held": 0 }
+    });
+    let analysis = Recording::from_json(&recording.to_string())
+        .expect("a recording")
+        .analyse();
+    let limit = serde_json::to_value(analysis).expect("JSON")["limit"]["message"].to_string();
+
+    assert!(limit.contains("b.example"), "{limit}");
 }
 
 /// The analysis of a recording without frames, its `gpu`, `layers` and nothing else given, as the page reads it
