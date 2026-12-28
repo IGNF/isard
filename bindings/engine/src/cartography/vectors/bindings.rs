@@ -303,8 +303,8 @@ export interface VectorTileFeature {
   sublayer: number;
   /** The source layer it was read from */
   sourceLayer: string;
-  /** Its properties */
-  properties: Record<string, string | number | boolean>;
+  /** Its properties (null: a value the tile holds without a type) */
+  properties: Record<string, string | number | boolean | null>;
 }
 "#;
 

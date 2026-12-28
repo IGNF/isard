@@ -195,18 +195,12 @@ impl Engine {
         };
 
         let map = &self.map_view.layered.map;
+        let heights = |lon, lat| (map.altitude_above_sea(lon, lat).unwrap_or(0.0), map.sea_level(lon, lat));
 
-        track
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .flat_map(|&[lon, lat, altitude]| {
-                let ground = map.altitude_above_sea(lon, lat).unwrap_or(0.0);
-                let mut found = layer.at(DVec2::new(lon, lat), altitude, ground, map.sea_level(lon, lat));
-
-                found.retain(|&f| shown.get(f as usize).is_none_or(|&s| s != 0));
-                std::iter::once(found.len() as u32).chain(found)
-            })
+        layer
+            .at_each(track.as_chunks().0, heights, shown)
+            .into_iter()
+            .flat_map(|found| std::iter::once(found.len() as u32).chain(found))
             .collect()
     }
 
@@ -216,18 +210,13 @@ impl Engine {
     #[wasm_bindgen(js_name = volumeStretches)]
     #[must_use]
     pub fn volume_stretches(&self, id: u32, track: &[f64], shown: &[u8]) -> Vec<u32> {
-        let at = self.volumes_at(id, track, shown);
-        let mut inside = Vec::new();
-        let mut rest = at.as_slice();
+        let Some(layer) = self.layer::<VolumeLayer>(id) else {
+            return Vec::new();
+        };
+        let map = &self.map_view.layered.map;
+        let heights = |lon, lat| (map.altitude_above_sea(lon, lat).unwrap_or(0.0), map.sea_level(lon, lat));
 
-        while let [count, more @ ..] = rest {
-            let (features, after) = more.split_at((*count as usize).min(more.len()));
-
-            inside.push(features.to_vec());
-            rest = after;
-        }
-
-        stretches(&inside)
+        stretches(&layer.at_each(track.as_chunks().0, heights, shown))
             .iter()
             .flat_map(|s| [s.feature, s.from, s.to])
             .collect()

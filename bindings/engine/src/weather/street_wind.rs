@@ -4,14 +4,14 @@
 //! workers through the `Tasks` port (`setTasks`), its flows taken back in a frame after they arrived.
 
 use crate::engine::Engine;
-use isard_layers::fields::layer::FlowLayer;
+use isard_layers::fields::layer::{FlowLayer, PARTICLES, TRAIL};
 use isard_layers::fields::street_wind::StreetWindLayer;
 use isard_layers::fields::street_wind::Streets;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 impl Engine {
-    /// A street wind layer of `particles` particles (default 16384) with trails of `trail` positions (default 24),
+    /// A street wind layer of `particles` particles (default `PARTICLES`) with trails of `trail` positions (default `TRAIL`),
     /// without streets yet (`setStreetWindStreets`)
     ///
     /// # Errors
@@ -23,7 +23,11 @@ impl Engine {
         particles: Option<usize>,
         trail: Option<usize>,
     ) -> Result<u32, crate::host::Error> {
-        let flow = FlowLayer::new(&*self.shared.memory, particles.unwrap_or(16384), trail.unwrap_or(24))?;
+        let flow = FlowLayer::new(
+            &*self.shared.memory,
+            particles.unwrap_or(PARTICLES),
+            trail.unwrap_or(TRAIL),
+        )?;
 
         Ok(self.add_layer(Box::new(StreetWindLayer::new(flow))))
     }

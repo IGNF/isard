@@ -43,10 +43,12 @@ languages.
 | a union of names and types (`'globe' \| ConicProjection`, a template of texts) | enum with `api(union)`: a variant without a value its name, one with a value its type, `ts` on a variant for what Rust has no type of (`` `EPSG:326${number}` ``) | `type Projection = …` |
 | what a package entry other than `isard` exports (`isard/projections`, `isard/formats`, `isard/geoplateforme`) | `entry = "projections"` on the function, record, class or preset | the entry's file (`projections.ts`), with its hand-written part `projections.hand-written.ts` |
 | what the SDK calls for itself | `internal` on the function or the record | `@internal`: out of the entry, the declarations and the reference |
-| call to the engine | `js_name` method of a `#[wasm_bindgen] impl Engine` block | its signature in `scripts/build/api.json`, checked by `wasm-facade check` |
+| call to the engine | `js_name` method of a `#[wasm_bindgen] impl Engine` block | for the calls a class adds, replaces and removes itself by (`engine_add`, `engine_set`, `engine_remove`) and a field sets (`engine`), its signature in `scripts/build/api.json`; one named by a method (`engine`, `query`, `wait`) is checked by the typecheck alone, by the types of its arguments: **two numbers in the wrong order pass**, so reread the order |
 
-Full reference of the attributes: the wasm-facade README (`~/dev/wasm-facade/README.md`, or the npm package
-`wasm-facade`). isard's configuration: `wasm-facade.toml`, plugins in `scripts/build/api/targets/`. The generated
+Reference of the attributes' keys, one line each: `scripts/build/api/keys.ts` (a key it does not list, or a value of the
+wrong kind, stops the generation; a new key is added there); how they go together: the header of `patterns.ts`. A new
+embedded module, entry of the package or class whose instances only the map makes is added to the tables of the targets
+(`MODULES` in `targets/embedded.ts`, `ENTRIES` and `HANDLES` in `targets/index.ts`). isard's configuration: `wasm-facade.toml`, plugins in `scripts/build/api/targets/`. The generated
 files (`*.api.ts`, `*.api.tsx`, `_map_api.py`) are not in git; `scripts/build/api.json`, the contract, is.
 
 The package's entry, `packages/typescript/src/index.ts`, is generated too (`targets/index.ts`): every declaration a

@@ -18,6 +18,11 @@ afterEach(() => {
 });
 
 describe('setRequestHeaders', () => {
+  test('a value that is not a text is made one, as `fetch` does: the modules take texts alone', () => {
+    setRequestHeaders('https://data.geopf.fr/', { 'X-Version': 2 as never });
+    expect(requestRules().headers).toEqual([['https://data.geopf.fr/', { 'X-Version': '2' }]]);
+  });
+
   test('the rules of a URL merged, the longest prefix last; others untouched', () => {
     setRequestHeaders('https://data.geopf.fr/private/', { Authorization: 'Bearer b' });
     setRequestHeaders('https://data.geopf.fr/', { 'X-Client': 'junn', Authorization: 'Bearer a' });

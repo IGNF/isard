@@ -1112,6 +1112,7 @@ dependencies = [
 name = "isard-bindings-vector-tiles"
 version = "2.38.1"
 dependencies = [
+ "isard-geodesy",
  "isard-layers",
  "isard-system",
  "js-sys",

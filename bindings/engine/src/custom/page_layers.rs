@@ -497,6 +497,8 @@ pub struct CanvasLayer {
     drawn: RefCell<Option<Drawn>>,
     /// The camera of the frame being drawn, given to the page with its size
     camera: Pose,
+    /// Said that its canvas passes the GPU's largest texture
+    told_too_large: Cell<bool>,
 }
 
 impl CanvasLayer {
@@ -529,6 +531,7 @@ impl CanvasLayer {
             scene: None,
             drawn: RefCell::new(None),
             camera: Pose::of(&engine.map_view.layered.map.nav.camera),
+            told_too_large: Cell::new(false),
         }
     }
 
@@ -549,16 +552,27 @@ impl CanvasLayer {
         } else {
             return;
         };
-        let max = device.limits().max_texture_dimension_2d;
-        let size = wgpu::Extent3d {
-            width: width.min(max),
-            height: height.min(max),
-            depth_or_array_layers: 1,
-        };
+        let most = device.limits().max_texture_dimension_2d;
 
-        if size.width == 0 || size.height == 0 {
+        // Not cut to it: in `'3d'` mode the depth is the canvas's right half
+        if width.max(height) > most {
+            if !self.told_too_large.replace(true) {
+                isard_system::platform::error(&format!(
+                    "a custom layer's canvas of {width} × {height} pixels passes this GPU's largest texture ({most}): not drawn"
+                ));
+            }
+            *self.drawn.borrow_mut() = None;
             return;
         }
+        if width == 0 || height == 0 {
+            return;
+        }
+
+        let size = wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        };
 
         let mut drawn = self.drawn.borrow_mut();
 

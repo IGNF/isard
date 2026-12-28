@@ -6,7 +6,6 @@ use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::feature_layers::fills::FillLayer;
 use wasm_bindgen::prelude::*;
 
-/// The scene's fill layer (which it derefs to)
 #[wasm_bindgen]
 impl Engine {
     /// Fill layer of `feature_count` features: polygons given by their points (Mercator [0, 1], interleaved), the first
@@ -31,8 +30,7 @@ impl Engine {
             ring_start,
             polygon_start,
         };
-        let scene = FillLayer::new(&*self.shared.memory, &polygons, feature, feature_count)?;
-        let layer = scene;
+        let layer = FillLayer::new(&*self.shared.memory, &polygons, feature, feature_count)?;
 
         Ok(self.add_layer(Box::new(layer)))
     }

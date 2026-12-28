@@ -18,6 +18,7 @@ import {
   type Field,
   fieldType,
   HEADER,
+  importsFrom,
   isTypedUnion,
   joined,
   kebab,
@@ -294,18 +295,7 @@ const featureLayerClass = (methods: FeatureLayerMethods): string[] => {
       '  }',
       '',
     ]),
-    ...methods.calls.flatMap((call) => {
-      const values = call.params.map((p) => p.name).join(', ');
-      const body = call.returns === 'void' ? `this.${call.send}(${values});` : `return this.${call.send}(${values});`;
-
-      return [
-        tsDoc(call.doc, '  '),
-        `  ${call.name}(${call.params.map((p) => `${p.name}: ${p.type}`).join(', ')}): ${call.returns} {`,
-        `    ${body}`,
-        '  }',
-        '',
-      ];
-    }),
+    ...baseCalls(methods.calls),
     '}',
     '',
   ];
@@ -492,11 +482,7 @@ const descriptionsFile = (features: FeatureLayer[], mapLayers: MapLayer[]): stri
         : [],
     ),
   ]);
-  const fromHere = (module: string): string => {
-    const path = relative(dirname(DESCRIPTIONS), `${T}/${module}`);
-
-    return path.startsWith('.') ? path : `./${path}`;
-  };
+  const fromHere = importsFrom(DESCRIPTIONS);
   const modules = [...new Set(described.map((d) => d.layer.file))].sort();
 
   return joined([
@@ -579,11 +565,7 @@ const typeImport = (names: string[], module: string): string => {
 /** A feature layer's own file (`file`): its style and options, their defaults, its class over its hand-written base */
 const ownFeatureLayerFile = (api: Api, model: Model, layer: FeatureLayer, imports: Record<string, string>): string => {
   const path = `${T}/${layer.file}`;
-  const fromHere = (module: string): string => {
-    const relativePath = relative(dirname(path), `${T}/${module}`);
-
-    return relativePath.startsWith('.') ? relativePath : `./${relativePath}`;
-  };
+  const fromHere = importsFrom(path);
   const body = joined([...interfaces(api, [layer], false), ...styleFunctions([layer]), ...ownBaseClass(layer)]);
   // The shared modules' names the body uses, each imported only if used (`type` for a type)
   const used = (names: string[], module: string): string[] => {
@@ -786,19 +768,29 @@ const sent = (s: LayerSetting, engine: string, id: string, value: string): strin
   return s.convert ? `${s.convert}(${engine}, ${id}, ${value})` : `${engine}.${s.engine}(${id}, ${value})`;
 };
 
+/** The option a setting starts at, `options` holding it: its default when left out, which may start at the option itself
+ * (`options.playing ?? true`) */
+const startOf = (s: LayerSetting): string => {
+  const option = `options.${s.name}`;
+
+  if (!s.default) return option;
+
+  return s.default.startsWith(`${option} ??`) ? s.default : `${option} ?? ${s.default}`;
+};
+
 /** How long a wait lasts before it is rejected, by default (ms), as its method's `timeout` option says */
 const WAIT_TIMEOUT = '30_000';
 
-/** The answer a wait reads: the engine's, given the layer's id and the method's parameters, read by its converter,
+/** The expression of the answer a wait reads: the engine's, given the layer's id and the method's parameters, read by its converter,
  * undefined while the layer has no id */
 const waited = (w: LayerWait): string =>
-  `() => (this.id < 0 ? undefined : ${w.ready}(this.map.engine.${w.engine}(${['this.id', ...w.params.map((p) => p.name)].join(', ')})))`;
+  `(this.id < 0 ? undefined : ${w.ready}(this.map.engine.${w.engine}(${['this.id', ...w.params.map((p) => p.name)].join(', ')})))`;
 
 /** A method waiting for a state of the engine (`wait`): resolved with the value read, rejected past `timeout` */
 const waitMembers = (w: LayerWait): string[] => [
   tsDoc(w.doc, '  '),
   `  ${w.name}(${[...w.params.map((p) => `${p.name}: ${p.type}`), `{ timeout = ${WAIT_TIMEOUT} } = {}`].join(', ')}): Promise<${w.returns}> {`,
-  `    return this.until(${waited(w)}, timeout, '${w.called}');`,
+  `    return this.until(() => ${waited(w)}, timeout, '${w.called}');`,
   '  }',
   '',
 ];
@@ -824,9 +816,9 @@ const waitingSetter = (s: LayerSetting, wait: LayerWait): string[] => [
     ? [
         `    const set = this.${s.name};`,
         '',
-        `    await this.until(() => (this.${s.name} !== set || ${waited(wait).slice(6)}), timeout, '${wait.called}');`,
+        `    await this.until(() => (this.${s.name} !== set || ${waited(wait)}), timeout, '${wait.called}');`,
       ]
-    : [`    return this.until(${waited(wait)}, timeout, '${wait.called}');`]),
+    : [`    return this.until(() => ${waited(wait)}, timeout, '${wait.called}');`]),
   '  }',
   '',
 ];
@@ -921,7 +913,7 @@ const layerClassOf = (layer: LayerClass): string[] => {
     `  /** @internal Made and placed by its maker (\`VectorTiles.vectors\`) */`,
     `  constructor(${params.join(', ')}) {`,
     `    super(${[...layer.deps.map((d) => camel(d.name)), 'options'].join(', ')});`,
-    ...layer.settings.map((s) => `    this.${s.name} = options.${s.name}${s.default ? ` ?? ${s.default}` : ''};`),
+    ...layer.settings.map((s) => `    this.${s.name} = ${startOf(s)};`),
     '  }',
     '',
     ...layer.settings.flatMap((setting) => settingMembers(setting)),
@@ -1090,11 +1082,7 @@ const mapLayerImports = (
   imports: Record<string, string>,
   path: string,
 ): string[] => {
-  const fromHere = (module: string): string => {
-    const relativePath = relative(dirname(path), `${T}/${module}`);
-
-    return relativePath.startsWith('.') ? relativePath : `./${relativePath}`;
-  };
+  const fromHere = importsFrom(path);
   const typesUsed = mapLayerTypesUsed(api, layer);
   const fromConverters = [...(layer.base ? [layer.base] : []), ...mapLayerConverters(layer)];
   const drapes = layer.settings.some((s) => s.convert === 'sendDrape');
@@ -1138,7 +1126,7 @@ const mapLayerConstructor = (api: Api, layer: MapLayer): string[] => {
   const initial = (s: LayerSetting): string => {
     if (!optionNames.has(s.name)) return s.default ?? 'undefined';
 
-    return `options.${s.name}${s.default ? ` ?? ${s.default}` : ''}`;
+    return startOf(s);
   };
 
   return [
@@ -1314,7 +1302,7 @@ const sceneObjectFile = (api: Api, object: SceneObject): string => {
     '    private readonly scene: SceneHost,',
     `    private readonly options: ${options.name},`,
     '  ) {',
-    ...settings.map((s) => `    this.#${s.name} = options.${s.name}${s.default ? ` ?? ${s.default}` : ''};`),
+    ...settings.map((s) => `    this.#${s.name} = ${startOf(s)};`),
     '  }',
     '',
     '  /** @internal */',

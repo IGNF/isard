@@ -14,7 +14,7 @@ import { type MapLayer, type MapMethod, type Model, outputsOf } from '../pattern
 const PATH = 'packages/python/src/isard_map/_map_api.py';
 
 /** A keyword's hint: its `py` when it says one */
-const keywordType = (api: Api, f: Field): string => text(f.api.py) ?? pyType(api, f.type);
+const keywordType = (api: Api, f: Field): string => text(f.api.py) ?? pyType(api, f.type, text(f.api.ts));
 
 /** A docstring's lines at 8 spaces: its first line, then one line per option */
 const docstring = (summary: string, options: Field[]): string[] => {
@@ -46,7 +46,7 @@ const featureLayers = (api: Api, model: Model): string =>
         '        self: _Map,',
         '        data: Any,',
         '        *,',
-        ...fields.map((f) => `        ${f.name}: ${pyType(api, f.type)} | None = UNSET,`),
+        ...fields.map((f) => `        ${f.name}: ${pyType(api, f.type, text(f.api.ts))} | None = UNSET,`),
         '        **more: Any,',
         '    ) -> str:',
         ...docstring(layer.doc, fields),
@@ -125,7 +125,7 @@ const settings = (api: Api, model: Model): string =>
     .map((s) => {
       const name = s.field.name;
       const setter = [
-        `    def ${snake(s.setter)}(self: _Map, ${name}: ${text(s.field.api.py) ?? pyType(api, s.field.type)}) -> None:`,
+        `    def ${snake(s.setter)}(self: _Map, ${name}: ${keywordType(api, s.field)}) -> None:`,
         ...docstring(s.field.doc, []),
         `        self._call("${s.setter}", ${name})`,
       ];

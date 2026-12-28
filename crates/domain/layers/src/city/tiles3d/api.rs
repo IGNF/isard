@@ -119,7 +119,7 @@ pub struct Tiles3dOptions {
     /// Its features shown at the map's time only, by the dates of their properties (`Tiles3dStyle.time`)
     #[api(ts = "FeatureTime | undefined")]
     pub time: Option<Page>,
-    /// Its heights are altitudes above the geoid (NGF-IGN69), as the IGN's Bâtiments 3D, rather than above the
+    /// Its heights are altitudes above the geoid (NGF-IGN69; IGN78 in Corsica), as the IGN's Bâtiments 3D, rather than above the
     /// ellipsoid (3D Tiles as specified): each tile raised by the French geoid, onto the IGN relief (default false)
     pub geoid: Option<bool>,
     /// The walls of its untextured meshes show windows: glass by day, some lit at night (`setFacades`; default false)

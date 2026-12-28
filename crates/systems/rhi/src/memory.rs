@@ -102,6 +102,29 @@ pub enum BlockFormat {
 }
 
 impl BlockFormat {
+    /// Every format, each at the place of its number
+    const ALL: [Self; 7] = [
+        Self::Rgba8,
+        Self::Bc1,
+        Self::Bc3,
+        Self::Bc7,
+        Self::Etc2Rgb,
+        Self::Etc2Rgba,
+        Self::Astc4x4,
+    ];
+
+    /// Its number, as it crosses from a decoding worker to the page's engine
+    #[must_use]
+    pub const fn number(self) -> u32 {
+        self as u32
+    }
+
+    /// The format of a `number`, None for one of none
+    #[must_use]
+    pub fn from_number(number: u32) -> Option<Self> {
+        Self::ALL.get(number as usize).copied()
+    }
+
     /// The side of its blocks (texels) and their bytes
     #[must_use]
     pub const fn block(self) -> (u32, usize) {
@@ -858,5 +881,13 @@ mod tests {
         drop(buffer);
         drop(table);
         assert_eq!(*released.borrow(), [Object::Buffer(3), Object::Table(4)]);
+    }
+
+    #[test]
+    fn a_block_format_comes_back_from_its_number() {
+        for format in BlockFormat::ALL {
+            assert_eq!(BlockFormat::from_number(format.number()), Some(format));
+        }
+        assert_eq!(BlockFormat::from_number(BlockFormat::ALL.len() as u32), None);
     }
 }

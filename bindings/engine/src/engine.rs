@@ -60,7 +60,7 @@ pub struct Engine {
     pub(crate) wgpu: Wgpu,
     /// The groups of the views the engine's own layers draw with (`frame::own_view_group`), by their uniforms
     own_view_groups: RefCell<Vec<(isard_rhi::memory::Object, wgpu::BindGroup)>>,
-    /// Pool of decoding workers for 3D Tiles (`load`, `abort`), set by the JavaScript side
+    /// The page's decoding workers for the images of the raster tiles (`TileLoaderLike`), set by `setTileLoader`
     #[cfg(target_arch = "wasm32")]
     pub(crate) loader: Option<JsValue>,
     /// The files being read into grids for the page (`readGrids`), shared with their signals' abort
@@ -203,13 +203,8 @@ impl Engine {
 
 #[wasm_bindgen]
 impl Engine {
-    /// The backend drawing: "browserwebgpu" or "gl"
-    #[must_use]
-    pub fn backend(&self) -> String {
-        self.wgpu.device.backend.clone()
-    }
-
-    /// Viewport in CSS pixels and device pixel ratio
+    /// Viewport in CSS pixels and device pixel ratio, the ratio lowered where the canvas would pass the GPU's largest
+    /// texture (a wall of screens): its targets are of the canvas's size
     pub fn resize(&mut self, width: f64, height: f64, pixel_ratio: f64) {
         // A size that is not a number keeps the last one
         if width.is_finite() && height.is_finite() {
@@ -217,7 +212,10 @@ impl Engine {
             self.map_view.layered.map.nav.camera.height = height.max(1.0);
         }
         if pixel_ratio.is_finite() && pixel_ratio > 0.0 {
-            self.map_view.pixel_ratio = pixel_ratio;
+            let camera = &self.map_view.layered.map.nav.camera;
+            let most = f64::from(self.wgpu.device.device.limits().max_texture_dimension_2d);
+
+            self.map_view.pixel_ratio = pixel_ratio.min(most / camera.width.max(camera.height));
         }
     }
 

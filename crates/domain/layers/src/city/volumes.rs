@@ -116,6 +116,23 @@ impl VolumeLayer {
         found
     }
 
+    /// The features shown whose volumes hold each point of a track (longitude, latitude, altitude above the sea);
+    /// `heights`: the relief's altitude at a longitude and a latitude, above the sea, and the sea level's height above
+    /// the ellipsoid; `shown`: a byte a feature, 0 hidden (empty: all shown)
+    #[must_use]
+    pub fn at_each(&self, track: &[[f64; 3]], heights: impl Fn(f64, f64) -> (f64, f64), shown: &[u8]) -> Vec<Vec<u32>> {
+        track
+            .iter()
+            .map(|&[lon, lat, altitude]| {
+                let (ground, sea) = heights(lon, lat);
+                let mut found = self.at(DVec2::new(lon, lat), altitude, ground, sea);
+
+                found.retain(|&f| shown.get(f as usize).is_none_or(|&s| s != 0));
+                found
+            })
+            .collect()
+    }
+
     /// Lists this frame's draw (its prisms, drawn in the frame and picked) and writes what it reads; whether it draws
     pub fn prepare(&mut self, frame: &Frame) -> bool {
         let shown = !self.mesh.indices.is_empty() && self.features.layer.shows(frame.camera.zoom);

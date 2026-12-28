@@ -5,7 +5,6 @@ use crate::engine::Engine;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion;
 pub use isard_layers::city::extrusion::ExtrusionLayer;
-use isard_layers::city::roof_of_style;
 use isard_layers::networks::layer::NetworkLayer;
 use wasm_bindgen::prelude::*;
 
@@ -57,24 +56,7 @@ impl Engine {
             ring_start,
             polygon_start,
         };
-        // Each polygon's roof, from its feature's
-        let (shapes, heights): (Vec<u8>, Vec<f32>) = if roofs.is_empty() {
-            (Vec::new(), Vec::new())
-        } else {
-            let of_feature: Vec<u8> = roofs.iter().map(|r| roof_of_style(r)).collect();
-
-            feature
-                .iter()
-                .map(|&f| {
-                    let f = f as usize;
-
-                    (
-                        of_feature.get(f).copied().unwrap_or(0),
-                        roof_heights.get(f).copied().unwrap_or(f32::NAN),
-                    )
-                })
-                .unzip()
-        };
+        let (shapes, heights) = extrusion::roofs_of_features(feature, &roofs, roof_heights);
         let roofs = extrusion::Roofs {
             shapes: &shapes,
             heights: &heights,

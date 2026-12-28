@@ -65,7 +65,7 @@
       ]
     },
     "addFlow": {
-      "doc": "A flow layer of `particles` particles (default 16384, rounded up to a multiple of 4096) with trails of `trail`\npositions (default 24), still and without fields (`setFlowFields`)\n\n# Errors\n\nThrows (to JavaScript) when the trails need a table past the GPU's largest texture",
+      "doc": "A flow layer of `particles` particles (default `PARTICLES`, rounded up to a multiple of 4096) with trails of `trail`\npositions (default `TRAIL`), still and without fields (`setFlowFields`)\n\n# Errors\n\nThrows (to JavaScript) when the trails need a table past the GPU's largest texture",
       "params": [
         {
           "name": "particles",
@@ -341,7 +341,7 @@
       ]
     },
     "addStreetWind": {
-      "doc": "A street wind layer of `particles` particles (default 16384) with trails of `trail` positions (default 24),\nwithout streets yet (`setStreetWindStreets`)\n\n# Errors\n\nThrows (to JavaScript) when the trails need a table past the GPU's largest texture",
+      "doc": "A street wind layer of `particles` particles (default `PARTICLES`) with trails of `trail` positions (default `TRAIL`),\nwithout streets yet (`setStreetWindStreets`)\n\n# Errors\n\nThrows (to JavaScript) when the trails need a table past the GPU's largest texture",
       "params": [
         {
           "name": "particles",
@@ -354,7 +354,7 @@
       ]
     },
     "addTiles3d": {
-      "doc": "3D Tiles (b3dm / glb textured meshes, external tilesets) from the URL of a `tileset.json`. `max_error`:\nscreen-space error (CSS pixels) above which a tile is refined; 16 is the usual value, lower is finer.\n`geoid`: its heights are altitudes (NGF-IGN69), each tile raised by the French geoid onto the relief.\n`compress_textures` (default true): its opaque images compressed for the GPU in the workers (BC1 or ETC1, an\neighth of RGBA8's memory). `splats` (`map.addSplats`): the URL is a file of Gaussian splats, not a tileset, placed\nby this JSON of `SplatsOptions`' placing fields (`city::splats::Placement`).\n\nThe tileset is read later: a bad one leaves the layer empty\n\n# Errors\n\n`splats` is not a placement",
+      "doc": "3D Tiles (b3dm / glb textured meshes, external tilesets) from the URL of a `tileset.json`. `max_error`:\nscreen-space error (CSS pixels) above which a tile is refined; 16 is the usual value, lower is finer.\n`geoid`: its heights are altitudes (NGF-IGN69; IGN78 in Corsica), each tile raised by the French geoid onto the relief.\n`compress_textures` (default true): its opaque images compressed for the GPU in the workers (BC1 or ETC1, an\neighth of RGBA8's memory). `splats` (`map.addSplats`): the URL is a file of Gaussian splats, not a tileset, placed\nby this JSON of `SplatsOptions`' placing fields (`city::splats::Placement`).\n\nThe tileset is read later: a bad one leaves the layer empty\n\n# Errors\n\n`splats` is not a placement",
       "params": [
         {
           "name": "url",
@@ -647,7 +647,7 @@
             "python": false,
             "ts": "(t: number) => number"
           },
-          "doc": "Progress over time, both 0 to 1: a page's function, not Python's (sampled at once by the engine)",
+          "doc": "Progress over time, both 0 to 1: a page's function, not Python's (sampled at once by the\nengine; what it throws the move throws, and a progress that is no number is an error)",
           "name": "easing",
           "type": "Option<Page>"
         }
@@ -2438,7 +2438,7 @@
       "api": {
         "description": true
       },
-      "doc": "The keys of a map's description (`map.toSpec`, `map.setSpec`), in the order of the SDK's `MapDescription`, whose\nJSON Schema is made from it: the scene's settings, the camera, the layers, the controls. A declaration only: what\nchanges from one description to the next is found by the page (`map/description-state.ts`) until the layers' and\nthe scene's options are held in Rust",
+      "doc": "The keys of a map's description (`map.toSpec`, `map.setSpec`), in the order of the SDK's `MapDescription`, whose\nJSON Schema is made from it: the scene's settings, the camera, the layers, the controls. A declaration only: what\nchanges from one description to the next is found by the page (`map/description-state.ts`), which\nholds the layers' options",
       "kind": "enum",
       "name": "DescriptionKey",
       "variants": [
@@ -4683,7 +4683,7 @@
           "api": {
             "ts": "string | URL"
           },
-          "doc": "The folder isard's files are served from (its engine, `isard_webgpu_bg.wasm`, its modules, `isard_points_bg.wasm`,\n`isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`, `isard_draco_bg.wasm`, `isard_ktx2_bg.wasm`,\n`isard_collada_bg.wasm`, `isard_ifc_bg.wasm`, `isard_vector_tiles_bg.wasm`, `isard_archives_bg.wasm`, `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm`, `isard_grid_bg.wasm`, and its worker, `decoder.worker.js`): one option for a bundler that moves them, the `…Url` options\nbelow for each one. `isard/vite` sets it for the whole page; default next to the module",
+          "doc": "The folder isard's files are served from: every `isard_*_bg.wasm` of the package's `dist/wasm`, and its worker,\n`decoder.worker.js`. One option for a bundler that moves them, the `…Url` options below for each one. `isard/vite` sets it for the whole page; default next to the module",
           "name": "assets_url",
           "type": "Option<Page>"
         },
@@ -8273,7 +8273,7 @@
         },
         {
           "api": {},
-          "doc": "Altitudes above the geoid (NGF-IGN69), raised by the RAF20 geoid onto the IGN relief (default true in\nLambert-93)",
+          "doc": "Altitudes above the geoid (NGF-IGN69; IGN78 in Corsica), raised by the French geoid onto the IGN relief (default true in\nLambert-93)",
           "name": "geoid",
           "type": "Option<bool>"
         },
@@ -9030,7 +9030,7 @@
           "api": {
             "option": true
           },
-          "doc": "Its altitudes are above the geoid (NGF-IGN69), raised by the geoid's height; default for Lambert-93 and the\nCC zones",
+          "doc": "Its altitudes are above the geoid (NGF-IGN69; IGN78 in Corsica), raised by the French geoid's height; default for Lambert-93 and the\nCC zones",
           "name": "geoid",
           "type": "Option<bool>"
         },
@@ -10150,7 +10150,7 @@
             "returns": "number"
           },
           "async": false,
-          "doc": "Height of the French geoid above the ellipsoid at a position (metres; 0 away from France): what turns an\naltitude (NGF-IGN69: the BD TOPO's, the RGE ALTI's) into a height above the ellipsoid (`fitBounds`, `refine`)",
+          "doc": "Height of the French geoid above the ellipsoid at a position (metres; 0 away from France): what turns an\naltitude (NGF-IGN69, IGN78 in Corsica: the BD TOPO's, the RGE ALTI's) into a height above the ellipsoid (`fitBounds`, `refine`)",
           "export": "geoid_height",
           "flags": [],
           "name": "geoid_height",
@@ -12894,7 +12894,7 @@
         },
         {
           "api": {},
-          "doc": "Its heights are altitudes above the geoid (NGF-IGN69), as the IGN's Bâtiments 3D, rather than above the\nellipsoid (3D Tiles as specified): each tile raised by the French geoid, onto the IGN relief (default false)",
+          "doc": "Its heights are altitudes above the geoid (NGF-IGN69; IGN78 in Corsica), as the IGN's Bâtiments 3D, rather than above the\nellipsoid (3D Tiles as specified): each tile raised by the French geoid, onto the IGN relief (default false)",
           "name": "geoid",
           "type": "Option<bool>"
         },
@@ -15814,7 +15814,7 @@
         "module": "services"
       },
       "async": false,
-      "doc": "The first request of a collection's features of an OGC API - Features service: its first page",
+      "doc": "The first request of a collection's features of an OGC API - Features service: its first page\n\n# Errors\n\nThe box is not four numbers",
       "export": "ogcFeaturesUrls",
       "flags": [],
       "kind": "function",
@@ -15883,7 +15883,7 @@
           "type": "u32"
         }
       ],
-      "returns": "String"
+      "returns": "Result<String, JsError>"
     },
     {
       "api": {

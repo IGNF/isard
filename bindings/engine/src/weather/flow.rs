@@ -5,18 +5,20 @@
 
 use crate::engine::Engine;
 #[cfg(target_arch = "wasm32")]
+use crate::js::{floats, get, list, milliseconds, number, numbers, object};
+#[cfg(target_arch = "wasm32")]
 use isard_data::grids::Grid;
 #[cfg(target_arch = "wasm32")]
 use isard_layers::fields::image::{self, ImageFields};
-use isard_layers::fields::layer::FlowLayer;
 #[cfg(target_arch = "wasm32")]
 use isard_layers::fields::layer::FlowStyle;
+use isard_layers::fields::layer::{FlowLayer, PARTICLES, TRAIL};
 use isard_layers::fields::street_wind::StreetWindLayer;
 #[cfg(target_arch = "wasm32")]
 use isard_layers::fields::wind::{self, FlowField, TimedField, WindComponents};
 use isard_layers::layered_map::frame::ViewHost as _;
 #[cfg(target_arch = "wasm32")]
-use js_sys::{Array, Float32Array, Object, Reflect};
+use js_sys::{Array, Float32Array};
 use wasm_bindgen::prelude::*;
 
 impl Engine {
@@ -68,34 +70,47 @@ impl Engine {
 
 #[wasm_bindgen]
 impl Engine {
-    /// A flow layer of `particles` particles (default 16384, rounded up to a multiple of 4096) with trails of `trail`
-    /// positions (default 24), still and without fields (`setFlowFields`)
+    /// A flow layer of `particles` particles (default `PARTICLES`, rounded up to a multiple of 4096) with trails of `trail`
+    /// positions (default `TRAIL`), still and without fields (`setFlowFields`)
     ///
     /// # Errors
     ///
     /// Throws (to JavaScript) when the trails need a table past the GPU's largest texture
     #[wasm_bindgen(js_name = addFlow)]
     pub fn add_flow(&mut self, particles: Option<usize>, trail: Option<usize>) -> Result<u32, crate::host::Error> {
-        let layer = FlowLayer::new(&*self.shared.memory, particles.unwrap_or(16384), trail.unwrap_or(24))?;
+        let layer = FlowLayer::new(
+            &*self.shared.memory,
+            particles.unwrap_or(PARTICLES),
+            trail.unwrap_or(TRAIL),
+        )?;
 
         Ok(self.add_layer(Box::new(layer)))
     }
 
     /// A flow layer's fields: `{ time, field }` objects (a model's hours), or one field alone (`{ width, height, u, v,
     /// bounds }`)
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when `fields` is neither
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setFlowFields)]
-    pub fn set_flow_fields(&mut self, id: u32, fields: &JsValue) {
-        let fields = if Reflect::has(fields, &"width".into()).unwrap_or(false) {
+    pub fn set_flow_fields(&mut self, id: u32, fields: &JsValue) -> Result<(), crate::host::Error> {
+        let fields = if get(fields, "width").is_undefined() {
+            list(fields, "fields")?
+                .iter()
+                .map(|f| page_timed_field(&f))
+                .collect::<Result<_, _>>()?
+        } else {
             vec![TimedField {
                 time: 0.0,
-                field: page_field(fields),
+                field: page_field(fields)?,
             }]
-        } else {
-            Array::from(fields).iter().map(|f| page_timed_field(&f)).collect()
         };
 
         self.change_flow(id, |layer| layer.set_fields(fields));
+
+        Ok(())
     }
 
     /// The time a flow layer's fields are mixed at (ms since 1970, or a `Date`); undefined: its first field's
@@ -157,27 +172,43 @@ impl Engine {
     }
 
     /// A flow layer's velocity as weights of two fields on one grid, `{ east, north }` (the flows of a wind of 1 m/s
-    /// towards the east and the north), in place of its fields at times
+    /// towards the east and the north), in place of its fields at times; undefined: left as they are
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when one of the two is not a field
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setFlowBasis)]
-    pub fn set_flow_basis(&mut self, id: u32, basis: &JsValue) {
+    pub fn set_flow_basis(&mut self, id: u32, basis: &JsValue) -> Result<(), crate::host::Error> {
         if !basis.is_object() {
-            return;
+            return Ok(());
         }
 
-        let (east, north) = (page_field(&get(basis, "east")), page_field(&get(basis, "north")));
+        let (east, north) = (page_field(&get(basis, "east"))?, page_field(&get(basis, "north"))?);
 
         self.change_flow(id, |layer| layer.set_basis(east, north));
+
+        Ok(())
     }
 
     /// A flow layer's velocity as `weights[0]` times its basis' first field plus `weights[1]` times its second (a wind
-    /// of so many m/s towards the east and the north): nothing sent but two numbers
+    /// of so many m/s towards the east and the north): nothing sent but two numbers; undefined: left as they are
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when `weights` are not two numbers
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setFlowWeights)]
-    pub fn set_flow_weights(&mut self, id: u32, weights: &JsValue) {
-        let weights = Float64Vec::of(weights);
+    pub fn set_flow_weights(&mut self, id: u32, weights: &JsValue) -> Result<(), crate::host::Error> {
+        if weights.is_undefined() {
+            return Ok(());
+        }
 
-        self.change_flow(id, |layer| layer.set_weights(weights.at(0), weights.at(1)));
+        let [east, north] = numbers(weights, "weights")?;
+
+        self.change_flow(id, |layer| layer.set_weights(east, north));
+
+        Ok(())
     }
 
     /// The fields of a flow layer from grids (`readGrids`): their east and north components paired by time, level,
@@ -185,21 +216,19 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// Throws (to JavaScript) when an east component has several north ones, none with its name
+    /// Throws (to JavaScript) when `grids` is not a list of grids, or an east component has several north ones, none with
+    /// its name
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = windFields)]
     pub fn wind_fields(&self, grids: &JsValue, which: &JsValue) -> Result<Array, crate::host::Error> {
-        let grids: Vec<Grid> = Array::from(grids).iter().map(|g| page_grid(&g)).collect();
-        let level = get(which, "level");
+        let grids: Vec<Grid> = list(grids, "grids")?
+            .iter()
+            .map(|g| page_grid(&g))
+            .collect::<Result<_, _>>()?;
         let which = WindComponents {
             u: get(which, "u").as_string(),
             v: get(which, "v").as_string(),
-            level: level.is_object().then(|| {
-                (
-                    get(&level, "kind").as_string().unwrap_or_default(),
-                    number(&level, "value"),
-                )
-            }),
+            level: page_level(&get(which, "level")),
             member: get(which, "member").as_f64().map(|member| member as i32),
         };
 
@@ -209,163 +238,141 @@ impl Engine {
             .collect())
     }
 
-    /// The wind at a place and a time (east and north, m/s) from fields (`windFields`); undefined outside them
+    /// The wind at a place and a time (east and north, m/s) from fields (`windFields`); undefined outside them. Only the
+    /// fields of the hours around the time are read
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when `fields` is not a list of fields, `time` neither a `Date` nor a number, or `lon_lat`
+    /// not two numbers
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = windAt, unchecked_return_type = "[u: number, v: number] | undefined")]
-    pub fn wind_at(&self, fields: &JsValue, time: &JsValue, lon_lat: &JsValue) -> JsValue {
-        let ([lon, lat], time) = ([0, 1].map(|i| Float64Vec::of(lon_lat).at(i)), time_of(time));
-        let mut fields: Vec<TimedField> = Array::from(fields).iter().map(|f| page_timed_field(&f)).collect();
+    pub fn wind_at(&self, fields: &JsValue, time: &JsValue, lon_lat: &JsValue) -> Result<JsValue, crate::host::Error> {
+        let [lon, lat] = numbers(lon_lat, "lonLat")?;
+        let time = milliseconds(time).ok_or("time: a Date or a number of milliseconds expected")?;
+        let mut fields: Vec<(f64, JsValue)> = list(fields, "fields")?
+            .iter()
+            .map(|field| (time_of(&get(&field, "time")), field))
+            .collect();
 
-        fields.sort_by(|a, b| a.time.total_cmp(&b.time));
-        wind::wind_at(&fields, time, lon, lat)
-            .map_or(JsValue::UNDEFINED, |[u, v]| Array::of2(&u.into(), &v.into()).into())
+        fields.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+        let times: Vec<f64> = fields.iter().map(|&(time, _)| time).collect();
+        let (before, after) = isard_map::time::steps::around(&times, time);
+        let around = before
+            .into_iter()
+            .chain(after)
+            .map(|i| page_timed_field(&fields[i].1))
+            .collect::<Result<Vec<TimedField>, _>>()?;
+
+        Ok(wind::wind_at(&around, time, lon, lat).map_or(JsValue::UNDEFINED, |[u, v]| crate::js::pair(u, v)))
     }
 
     /// The fields of an image's RGBA pixels (`width` wide), as `fields` (`ImageFields`) says
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when `fields` lacks its box or the range of a component
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = flowFieldsFromPixels)]
-    pub fn flow_fields_from_pixels(&self, rgba: &[u8], width: usize, fields: &JsValue) -> Array {
-        let bounds = Float64Vec::of(&get(fields, "bounds"));
-        let (u, v) = (Float64Vec::of(&get(fields, "u")), Float64Vec::of(&get(fields, "v")));
-        let count = get(fields, "count").as_f64().map(|c| c as usize);
+    pub fn flow_fields_from_pixels(
+        &self,
+        rgba: &[u8],
+        width: usize,
+        fields: &JsValue,
+    ) -> Result<Array, crate::host::Error> {
         let fields = ImageFields {
-            bounds: [bounds.at(0), bounds.at(1), bounds.at(2), bounds.at(3)],
-            u: [u.at(0), u.at(1)],
-            v: [v.at(0), v.at(1)],
-            count,
+            bounds: numbers(&get(fields, "bounds"), "bounds")?,
+            u: numbers(&get(fields, "u"), "u")?,
+            v: numbers(&get(fields, "v"), "v")?,
+            count: number(fields, "count").map(|c| c as usize),
         };
 
-        image::fields_from_pixels(rgba, width, &fields)
+        Ok(image::fields_from_pixels(rgba, width, &fields)
             .iter()
             .map(field_to_page)
-            .collect()
+            .collect())
     }
 }
 
-/// A property of a page's object (undefined if none)
-#[cfg(target_arch = "wasm32")]
-fn get(object: &JsValue, key: &str) -> JsValue {
-    Reflect::get(object, &key.into()).unwrap_or(JsValue::UNDEFINED)
-}
-
-/// A number property of a page's object (a `Date` as its milliseconds), not a number if none
-#[cfg(target_arch = "wasm32")]
-fn number(object: &JsValue, key: &str) -> f64 {
-    time_of(&get(object, key))
-}
-
-/// A number, or a `Date` as its milliseconds; not a number for anything else
+/// A page's time in ms since 1970, not a number for what is not one: such a field sorts after the others
 #[cfg(target_arch = "wasm32")]
 fn time_of(value: &JsValue) -> f64 {
-    value
-        .dyn_ref::<js_sys::Date>()
-        .map_or_else(|| value.as_f64().unwrap_or(f64::NAN), js_sys::Date::get_time)
+    milliseconds(value).unwrap_or(f64::NAN)
 }
 
-/// The numbers of a page's array
+/// A count a page's object gives (a grid's `width`), 0 if none
 #[cfg(target_arch = "wasm32")]
-struct Float64Vec(Vec<f64>);
+fn count(object: &JsValue, key: &str) -> usize {
+    number(object, key).unwrap_or(0.0) as usize
+}
 
+/// A page's level (`{ kind, value }`), none for undefined
 #[cfg(target_arch = "wasm32")]
-impl Float64Vec {
-    fn of(value: &JsValue) -> Self {
-        Self(
-            Array::from(value)
-                .iter()
-                .map(|x| x.as_f64().unwrap_or(f64::NAN))
-                .collect(),
+fn page_level(level: &JsValue) -> Option<(String, f64)> {
+    level.is_object().then(|| {
+        (
+            get(level, "kind").as_string().unwrap_or_default(),
+            number(level, "value").unwrap_or(f64::NAN),
         )
-    }
-
-    fn at(&self, i: usize) -> f64 {
-        self.0.get(i).copied().unwrap_or(f64::NAN)
-    }
+    })
 }
 
-/// The floats of a page's `Float32Array` or array of numbers
+/// A page's field (`FlowField`), an error for what is not one
 #[cfg(target_arch = "wasm32")]
-fn floats(value: &JsValue) -> Vec<f32> {
-    value
-        .dyn_ref::<Float32Array>()
-        .map_or_else(|| Float32Array::new(value).to_vec(), Float32Array::to_vec)
+fn page_field(field: &JsValue) -> Result<FlowField, String> {
+    Ok(FlowField {
+        width: count(field, "width"),
+        height: count(field, "height"),
+        u: floats(&get(field, "u"), "a field's u")?,
+        v: floats(&get(field, "v"), "a field's v")?,
+        bounds: numbers(&get(field, "bounds"), "a field's bounds")?,
+    })
 }
 
-/// A page's field (`FlowField`)
+/// A page's field at a time (`TimedField`), an error for what is not one
 #[cfg(target_arch = "wasm32")]
-fn page_field(field: &JsValue) -> FlowField {
-    let bounds = Float64Vec::of(&get(field, "bounds"));
-
-    FlowField {
-        width: number(field, "width") as usize,
-        height: number(field, "height") as usize,
-        u: floats(&get(field, "u")),
-        v: floats(&get(field, "v")),
-        bounds: [bounds.at(0), bounds.at(1), bounds.at(2), bounds.at(3)],
-    }
+fn page_timed_field(timed: &JsValue) -> Result<TimedField, String> {
+    Ok(TimedField {
+        time: time_of(&get(timed, "time")),
+        field: page_field(&get(timed, "field"))?,
+    })
 }
 
-/// A page's field at a time (`TimedField`)
+/// A page's grid (`Grid`, as `readGrids` gives it), an error for what is not one
 #[cfg(target_arch = "wasm32")]
-fn page_timed_field(timed: &JsValue) -> TimedField {
-    TimedField {
-        time: number(timed, "time"),
-        field: page_field(&get(timed, "field")),
-    }
-}
-
-/// A page's grid (`Grid`, as `readGrids` gives it)
-#[cfg(target_arch = "wasm32")]
-fn page_grid(grid: &JsValue) -> Grid {
-    let bounds = Float64Vec::of(&get(grid, "bounds"));
-    let level = get(grid, "level");
-    let time = number(grid, "time");
-
-    Grid {
+fn page_grid(grid: &JsValue) -> Result<Grid, String> {
+    Ok(Grid {
         name: get(grid, "name").as_string().unwrap_or_default(),
         standard_name: get(grid, "standardName").as_string(),
         units: get(grid, "units").as_string(),
-        level: level.is_object().then(|| {
-            (
-                get(&level, "kind").as_string().unwrap_or_default(),
-                number(&level, "value"),
-            )
-        }),
+        level: page_level(&get(grid, "level")),
         member: get(grid, "member").as_f64().map(|member| member as i32),
-        time: time.is_finite().then_some(time),
-        width: number(grid, "width") as usize,
-        height: number(grid, "height") as usize,
-        bounds: [bounds.at(0), bounds.at(1), bounds.at(2), bounds.at(3)],
-        values: floats(&get(grid, "values")),
-    }
+        time: milliseconds(&get(grid, "time")),
+        width: count(grid, "width"),
+        height: count(grid, "height"),
+        bounds: numbers(&get(grid, "bounds"), "a grid's bounds")?,
+        values: floats(&get(grid, "values"), "a grid's values")?,
+    })
 }
 
 /// A field as the page reads it
 #[cfg(target_arch = "wasm32")]
 fn field_to_page(field: &FlowField) -> JsValue {
-    let object = Object::new();
-    let set = |key: &str, value: JsValue| {
-        let _ = Reflect::set(&object, &key.into(), &value);
-    };
-
-    set("width", (field.width as f64).into());
-    set("height", (field.height as f64).into());
-    set("u", Float32Array::from(field.u.as_slice()).into());
-    set("v", Float32Array::from(field.v.as_slice()).into());
-    set(
-        "bounds",
-        field.bounds.iter().map(|&b| JsValue::from(b)).collect::<Array>().into(),
-    );
-
-    object.into()
+    object(&[
+        ("width", (field.width as f64).into()),
+        ("height", (field.height as f64).into()),
+        ("u", Float32Array::from(field.u.as_slice()).into()),
+        ("v", Float32Array::from(field.v.as_slice()).into()),
+        (
+            "bounds",
+            field.bounds.iter().map(|&b| JsValue::from(b)).collect::<Array>().into(),
+        ),
+    ])
 }
 
 /// A field at a time as the page reads it
 #[cfg(target_arch = "wasm32")]
 fn timed_field_to_page(timed: &TimedField) -> JsValue {
-    let object = Object::new();
-
-    let _ = Reflect::set(&object, &"time".into(), &timed.time.into());
-    let _ = Reflect::set(&object, &"field".into(), &field_to_page(&timed.field));
-
-    object.into()
+    object(&[("time", timed.time.into()), ("field", field_to_page(&timed.field))])
 }

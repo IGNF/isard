@@ -8,7 +8,7 @@
 #[api(class, map_methods)]
 impl ReliefMethods {
     /// Height of the French geoid above the ellipsoid at a position (metres; 0 away from France): what turns an
-    /// altitude (NGF-IGN69: the BD TOPO's, the RGE ALTI's) into a height above the ellipsoid (`fitBounds`, `refine`)
+    /// altitude (NGF-IGN69, IGN78 in Corsica: the BD TOPO's, the RGE ALTI's) into a height above the ellipsoid (`fitBounds`, `refine`)
     #[api(
         function = "geoidHeight",
         from = "relief/geoid.ts",

@@ -64,8 +64,8 @@ impl CelestialBody {
     ///
     /// # Errors
     ///
-    /// When `json` is neither `"earth"`, `"moon"`, `"mars"` nor a body with its radius, or gives it a color that is
-    /// not one or a relief that does not hold its datum
+    /// When `json` is neither `"earth"`, `"moon"`, `"mars"` nor a body with its radius, its sizes are not ones, or it
+    /// has a color that is not one or a relief that does not hold its datum
     pub fn from_json(json: &str) -> Result<Self, String> {
         let given = serde_json::from_str(json).map_err(|_| {
             format!("body: {json} is none of \"earth\", \"moon\", \"mars\" and a body with its radius in metres ({{ radius, flattening, atmosphere, color, relief }}, the radius alone required)")
@@ -87,7 +87,18 @@ impl CelestialBody {
                 halo: css_halo(MARS_HALO)?,
                 color: rgb("body: color", MARS_COLOR)?,
             },
-            Given::Other(options) => options.body()?,
+            Given::Other(options) => {
+                let described = options.body()?;
+                let Body { radius, flattening, .. } = described.body;
+
+                if !(radius.is_finite() && radius > 0.0 && (0.0..1.0).contains(&flattening)) {
+                    return Err(format!(
+                        "body: a radius over 0 and a flattening from 0 to 1 expected, {radius} and {flattening} given"
+                    ));
+                }
+
+                described
+            }
         })
     }
 }
@@ -170,4 +181,20 @@ fn rgb(option: &str, css: &str) -> Result<[f32; 3], String> {
 /// The halo of a CSS color, its alpha the halo's strength
 fn css_halo(css: &str) -> Result<[f32; 4], String> {
     color("body: atmosphere", css).map(|color| halo(Some(&color)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_body_whose_sizes_are_not_ones_is_refused() {
+        for sizes in ["-1", "0", "1737400, \"flattening\": 1", "1737400, \"flattening\": -0.1"] {
+            assert!(
+                CelestialBody::from_json(&format!("{{ \"radius\": {sizes} }}")).is_err(),
+                "{sizes}"
+            );
+        }
+        assert!(CelestialBody::from_json("{ \"radius\": 1737400 }").is_ok());
+    }
 }

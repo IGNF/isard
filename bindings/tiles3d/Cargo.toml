@@ -19,8 +19,8 @@ path = "src/tiles3d.rs"
 # The glTF read (`formats::gltf`, its animations: a model's rig), its images compressed (`formats::texture`)
 isard-graphic-engine = { path = "../../crates/technique/graphic-engine", features = ["animation"] }
 isard-layers = { path = "../../crates/domain/layers", features = ["tiles3d", "instanced"] }
-# The block format of a transcoded KTX2 image, written as the WebGL constant the page uploads (feature `ktx2`)
-isard-rhi = { path = "../../crates/systems/rhi", optional = true }
+# The format of a compressed or transcoded image, by its number (`BlockFormat`)
+isard-rhi = { path = "../../crates/systems/rhi" }
 # The contents downloaded by the worker's `fetch`, with the page's request rules; their images decoded by its
 # `createImageBitmap` (`ImageDecode`)
 isard-system = { path = "../../crates/systems/system", features = ["web"] }
@@ -33,7 +33,7 @@ web-sys = { version = "0.3.106", features = ["AbortSignal", "ImageBitmap"] }
 
 [features]
 # KTX2 images transcoded (basisu): the KTX2 module's (Draco geometry is the Draco module's, `bindings/draco`)
-ktx2 = ["isard-graphic-engine/ktx2", "dep:isard-rhi"]
+ktx2 = ["isard-graphic-engine/ktx2"]
 # SOG files of Gaussian splats read (their WebP images decoded): the SOG module's only
 sog = ["isard-layers/sog"]
 

@@ -60,7 +60,8 @@ struct Pending {
     detail: Option<(wgpu::Buffer, isard_rhi::wgpu::memory::Mapped)>,
 }
 
-/// Details of the features picked kept at most (`pointCloudFeature`)
+/// Details of the features picked kept at most (`pointCloudFeature`): the page asks for a hit's just after its pick, so
+/// that a few would do; 64, some kilobytes, leave room for picks made together (a selection by a box). Not measured
 const DETAILS: usize = 64;
 
 /// The picking requests in flight and what was read back of the features picked (the pass's target and views are the

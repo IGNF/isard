@@ -84,7 +84,7 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
     const { url, typeName, srsName, count, params = {}, zoom, kept } = this.#options;
 
     this.#engine = engine;
-    this.#id = engine.addFollow(url, typeName, srsName, count, Object.entries(params).flat(), zoom, kept);
+    this.#id = engine.addFollow(url, typeName, srsName, count, Object.entries(params).flat().map(String), zoom, kept);
     this.update();
   }
 

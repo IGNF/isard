@@ -11,9 +11,8 @@
  * (`map/live-options.ts`)
  */
 
-import { dirname, relative } from 'node:path';
 import type { Output, Target } from 'wasm-facade';
-import { HEADER, joined, lowerFirst, tsDoc } from '../model.ts';
+import { HEADER, importsFrom, joined, lowerFirst, tsDoc } from '../model.ts';
 import { type MapLayer, type MapMethod, type Model, outputsOf, type SceneObject } from '../patterns.ts';
 import { exportsOf, publicNames } from './index.ts';
 
@@ -24,11 +23,7 @@ const COMPONENTS = `${T}/react/components.api.tsx`;
 export const componentName = (layer: string): string => layer.replace(/Layer$/, 's');
 
 /** A module of the sources as the components' file imports it */
-const fromHere = (module: string): string => {
-  const path = relative(dirname(COMPONENTS), `${T}/${module}`);
-
-  return path.startsWith('.') ? path : `./${path}`;
-};
+const fromHere = importsFrom(COMPONENTS);
 
 /** The map layers by their type in a map's description, with the class each type gives */
 const described = (mapLayers: MapLayer[]): { type: string; layer: MapLayer }[] =>

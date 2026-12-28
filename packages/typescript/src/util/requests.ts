@@ -91,7 +91,10 @@ export const setRequestHeaders = (prefix: string, headers?: Record<string, strin
   const from = absolutePrefix(prefix);
   const kept = rules.headers.filter(([p]) => p !== from);
 
-  if (headers && Object.keys(headers).length > 0) kept.push([from, { ...headers }]);
+  if (headers && Object.keys(headers).length > 0) {
+    // As `fetch` reads them: a value that is not a text written as one, the modules taking texts alone
+    kept.push([from, Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, String(value)]))]);
+  }
   kept.sort(([p], [q]) => p.length - q.length);
   publish({ ...rules, headers: kept });
 };

@@ -26,4 +26,7 @@ const formatted = Bun.which('uv')
     )
   : undefined;
 
+// What ruff says of a file it cannot read: the generated Python is wrong
+if (formatted && formatted.status !== 0) console.error(`${name} not formatted: ${formatted.stderr}`);
+
 process.stdout.write(formatted?.status === 0 ? formatted.stdout : text);

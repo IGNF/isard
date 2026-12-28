@@ -96,6 +96,7 @@
  */
 
 import { type Context, type Flat, flatOf, type Host, hosts, moduleApi, type Output, optionParams } from 'wasm-facade';
+import { checkKeys } from './keys.ts';
 import {
   type Api,
   type Call,
@@ -103,6 +104,7 @@ import {
   type Declared,
   type Field,
   fieldType,
+  isNumber,
   kebab,
   lowerFirst,
   type Param,
@@ -701,7 +703,7 @@ const layerSetting = (api: Api, layer: string, method: Signature): LayerSetting 
 
   return {
     // `internal`: the SDK's own setting, its setter and getter out of its declarations
-    doc: method.api.internal === true ? `@internal ${method.doc}` : method.doc,
+    doc: method.api.internal === true && !method.doc.startsWith('@internal') ? `@internal ${method.doc}` : method.doc,
     name,
     setter: camel(method.name),
     getter: `get${upperFirst(name)}`,
@@ -737,7 +739,7 @@ const layerEntries = (api: Api, layer: string, options: Declared, method: Signat
   const convert = text(method.api.convert);
   const option = options.fields?.find((f) => camel(f.name) === name);
   const value = option && /^Record<string, (.*)>$/.exec(fieldType(api, option).replace(/ \| undefined$/, ''))?.[1];
-  const [, param] = methodParams(api, method);
+  const [, param] = paramsOf(api, method);
 
   if (!value) throw new Error(`api: ${layer}.${method.name}: ${name} is not a dictionary of its options`);
   if (!param || method.params?.length !== 2 || !convert)
@@ -754,6 +756,35 @@ const layerEntries = (api: Api, layer: string, options: Declared, method: Signat
     declared: method.api.declared === true,
   };
 };
+
+/** The class's methods, each of one of the `patterns`; one of none would be written nowhere */
+const methodsOf = (declared: Declared, patterns: string[]): Signature[] => {
+  const methods = declared.methods ?? [];
+  const lost = methods.find((m) => !patterns.some((key) => m.api[key]));
+
+  if (lost) throw new Error(`api: ${declared.name}.${lost.name} matches no pattern: one of ${patterns.join(', ')}`);
+
+  return methods;
+};
+
+/** The options of a map layer that nothing reads: given by the application, they would do nothing */
+const unreadOptions = (
+  api: Api,
+  options: Declared,
+  layer: Pick<MapLayer, 'settings' | 'entries' | 'credits'>,
+): string[] =>
+  optionFields(api, options)
+    .filter((f) => !f.api.option)
+    .map((f) => camel(f.name))
+    .filter((name) => {
+      const read = new RegExp(`\\boptions\\.${name}\\b`);
+
+      return !(
+        name === layer.credits ||
+        layer.entries.some((e) => e.name === name) ||
+        layer.settings.some((s) => s.name === name || s.more.some((m) => m.name === name) || read.test(s.default ?? ''))
+      );
+    });
 
 /** The names a declaration lists in a text (`created = "lon, lat"`) */
 const namesIn = (list: Signature['api'][string]): string[] =>
@@ -805,8 +836,10 @@ const layers = (api: Api): LayerClass[] =>
         doc: declared.doc,
         deps: declared.deps ?? [],
         options: structOf(api, String(declared.api.options)),
-        settings: (declared.methods ?? []).filter((m) => m.api.setting).map((m) => layerSetting(api, declared.name, m)),
-        keyed: (declared.methods ?? []).filter((m) => m.api.keyed).map((m) => layerKeyed(declared.name, m)),
+        settings: settingsOf(api, declared),
+        keyed: methodsOf(declared, ['setting', 'keyed'])
+          .filter((m) => m.api.keyed)
+          .map((m) => layerKeyed(declared.name, m)),
         companions,
       };
     });
@@ -859,14 +892,10 @@ const layerGroups = (api: Api): LayerGroup[] =>
         prepare: text(declared.api.prepare),
         converters: text(declared.api.converters),
         host: (text(declared.api.host) ?? '').split(',').flatMap((member) => member.trim() || []),
-        layers: (declared.methods ?? []).filter((m) => m.api.layer).map((m) => groupLayer(api, declared.name, m)),
+        layers: methodsOf(declared, ['layer']).map((m) => groupLayer(api, declared.name, m)),
         types: typesOf(declared),
       };
     });
-
-/** A layer's method's parameters, their TypeScript types */
-const methodParams = (api: Api, method: Signature): { name: string; type: string }[] =>
-  (method.params ?? []).map((p) => ({ name: camel(p.name), type: text(p.api?.ts) ?? tsType(api, p.type) }));
 
 const layerQuery = (api: Api, layer: string, method: Signature): LayerQuery => {
   const convert = text(method.api.convert);
@@ -877,7 +906,7 @@ const layerQuery = (api: Api, layer: string, method: Signature): LayerQuery => {
   return {
     doc: method.doc,
     name: camel(method.name),
-    params: methodParams(api, method),
+    params: paramsOf(api, method),
     engine: String(method.api.query),
     convert,
     returns,
@@ -1009,10 +1038,14 @@ const mapLayers = (api: Api): MapLayer[] =>
 
       const prepare = text(declared.api.creation);
       const values = text(declared.api.values);
-      const methods = declared.methods ?? [];
+      const methods = methodsOf(declared, ['setting', 'entries', 'call', 'query', 'wait', 'adds']);
       const settings = methods
         .filter((m) => m.api.setting)
-        .map((m) => ({ ...layerSetting(api, declared.name, m), relink: m.api.relink === true }));
+        .map((m) => ({
+          ...layerSetting(api, declared.name, m),
+          relink: m.api.relink === true,
+          rust: m.params?.[0]?.type ?? '',
+        }));
       const entries = methods.filter((m) => m.api.entries).map((m) => layerEntries(api, declared.name, options, m));
       const creation = add.params.flatMap((p): LayerCreation[] => {
         const option = options.fields?.find((f) => f.name === p.name && f.api.option);
@@ -1026,6 +1059,15 @@ const mapLayers = (api: Api): MapLayer[] =>
 
         return [{ name: camel(p.name), convert: text(option?.api.convert) }];
       });
+      const credits = text(declared.api.credits);
+      // A creation of its own (`creation`, `values`) or a base read the options themselves
+      const unread =
+        prepare || values || declared.api.base ? [] : unreadOptions(api, options, { settings, entries, credits });
+
+      if (unread.length > 0)
+        throw new Error(
+          `api: nothing reads ${options.name}'s ${unread.join(', ')}: an \`option\` or a setting's value`,
+        );
 
       return {
         name: declared.name,
@@ -1041,7 +1083,7 @@ const mapLayers = (api: Api): MapLayer[] =>
         releases: declared.api.release === true,
         base: text(declared.api.base),
         values,
-        credits: text(declared.api.credits),
+        credits,
         types: typesOf(declared),
         settings,
         entries,
@@ -1050,24 +1092,16 @@ const mapLayers = (api: Api): MapLayer[] =>
           .map((m) => ({
             doc: m.doc,
             name: camel(m.name),
-            params: methodParams(api, m),
+            params: paramsOf(api, m),
             call: String(m.api.call),
           })),
         queries: methods.filter((m) => m.api.query).map((m) => layerQuery(api, declared.name, m)),
         waits: methods
           .filter((m) => m.api.wait && !m.api.setting)
-          .map((m) => layerWait(declared.name, m, methodParams(api, m))),
+          .map((m) => layerWait(declared.name, m, paramsOf(api, m))),
         adds: methods.filter((m) => m.api.adds).map((m) => mapLayerAdd(api, declared.name, m)),
         presets: presetsOf(api, options),
-        description: descriptionOf(
-          api,
-          declared,
-          options,
-          methods
-            .filter((m) => m.api.setting)
-            .map((m) => ({ ...layerSetting(api, declared.name, m), rust: m.params?.[0]?.type ?? '' })),
-          entries,
-        ),
+        description: descriptionOf(api, declared, options, settings, entries),
         component: text(declared.api.component),
         pythonDescribed: declared.api.python === 'description',
       };
@@ -1079,6 +1113,8 @@ const sceneObjects = (api: Api): SceneObject[] =>
     .map((declared) => {
       const options = structOf(api, String(declared.api.options));
       const add = call(api, declared, 'engine_add');
+
+      methodsOf(declared, ['setting']);
 
       return {
         name: declared.name,
@@ -1204,9 +1240,9 @@ const componentOf = (api: Api, block: string, method: Signature): MapMethod['com
 };
 
 /** How an attribute's text is read: as its option's number or position, else as text, unless it says `flag` */
-const attributeRead = (rust: string, said: unknown): ElementAttribute['read'] => {
+export const attributeRead = (rust: string, said: unknown): ElementAttribute['read'] => {
   if (said === 'flag') return 'flag';
-  if (/^(Option<)?(f64|f32|u32)>?$/.test(rust)) return 'number';
+  if (isNumber(rust.replace(/^Option<(.*)>$/, '$1'))) return 'number';
 
   return rust.replace(/\s/g, '') === '[f64;2]' ? 'position' : 'text';
 };
@@ -1277,6 +1313,8 @@ const moduleFunctions = (services: Api): ModuleFunction[] =>
     });
 
 export const modelOf = (api: Api): Model => {
+  checkKeys(api);
+
   const services = moduleApi(api, 'services');
 
   return {

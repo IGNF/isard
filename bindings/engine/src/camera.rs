@@ -262,31 +262,17 @@ impl Engine {
     /// Screen point (CSS pixels) of a ground position, or `height` metres above it, None behind the camera
     #[must_use]
     pub fn screen_point(&self, lon: f64, lat: f64, height: Option<f64>) -> Option<[f64; 2]> {
-        let view = self.map_view.layered.map.nav.camera.view();
+        let camera = &self.map_view.layered.map.nav.camera;
         let m = isard_geodesy::crs::mercator(lon, lat);
         // On the relief: its altitude there (from the coarse copy kept on the CPU)
         let altitude = self.relief_at(m).unwrap_or(0.0) + height.filter(|h| h.is_finite()).unwrap_or(0.0);
-        // On the plane or the sphere, on the copy of the world nearest to the center; past the horizon of the
-        // globe, hidden by the body
-        let shift = -(m.x - self.map_view.layered.map.nav.camera.center.x).round();
-        let p = view.position(m, shift);
+        // On the copy of the world nearest to the center
+        let shift = -(m.x - camera.center.x).round();
 
-        if view.globe.factor > 0.0 && !view.faces_camera(p) {
-            return None;
-        }
-
-        let clip = view.view_proj * glam::DVec4::new(p.x, p.y, p.z + altitude * view.vertical, 1.0);
-
-        if clip.w <= 0.0 {
-            return None;
-        }
-
-        let (x, y) = (clip.x / clip.w, clip.y / clip.w);
-
-        Some([
-            f64::midpoint(x, 1.0) * self.map_view.layered.map.nav.camera.width,
-            f64::midpoint(-y, 1.0) * self.map_view.layered.map.nav.camera.height,
-        ])
+        camera
+            .view()
+            .screen_point(m, altitude, shift, (camera.width, camera.height))
+            .map(|(at, _)| at.to_array())
     }
 
     /// The longitudes and latitudes the view covers (`Camera::view_bounds`)
@@ -326,34 +312,41 @@ fn camera_request(camera: &JsValue) -> CameraRequest {
 
 /// How the JavaScript options animate a move (`AnimationOptions`, `FlyToOptions`, or a number of milliseconds)
 #[cfg(target_arch = "wasm32")]
-fn animation_request(options: &JsValue) -> AnimationRequest {
-    AnimationRequest {
+fn animation_request(options: &JsValue) -> Result<AnimationRequest, crate::host::Error> {
+    Ok(AnimationRequest {
         duration: options.as_f64().or_else(|| js::number(options, "duration")),
-        easing: easing_of(options),
+        easing: easing_of(options)?,
         curve: js::number(options, "curve"),
         speed: js::number(options, "speed"),
-    }
+    })
 }
 
-/// The times an application's easing is sampled at, from 0 to 1, for the flights (followed straight between them)
+/// The times an application's easing is sampled at, from 0 to 1, for the flights (followed straight between them): one
+/// every 1/128 of a move, some two frames of a flight of 4 s, so that a bouncing easing keeps its shape. More would only
+/// call the page's function more times at the move's start; not measured
 #[cfg(target_arch = "wasm32")]
 const EASING_SAMPLES: u32 = 129;
 
 /// An application's easing (`AnimationOptions.easing`, a function of the time from 0 to 1) as the flights follow it,
-/// sampled at even times; None where it gives none. A sample that is no number counts as done (1)
+/// sampled at even times; None where it gives none. What it throws is thrown on, and a sample that is no number is an
+/// error
 #[cfg(target_arch = "wasm32")]
-fn easing_of(options: &JsValue) -> Option<Easing> {
-    let easing = js::get(options, "easing").dyn_into::<js_sys::Function>().ok()?;
+fn easing_of(options: &JsValue) -> Result<Option<Easing>, crate::host::Error> {
+    let Ok(easing) = js::get(options, "easing").dyn_into::<js_sys::Function>() else {
+        return Ok(None);
+    };
     let last = f64::from(EASING_SAMPLES - 1);
-    let samples = (0..EASING_SAMPLES).map(|i| {
-        easing
-            .call1(&JsValue::NULL, &(f64::from(i) / last).into())
-            .ok()
-            .and_then(|v| v.as_f64())
-            .unwrap_or(1.0)
-    });
+    let samples = (0..EASING_SAMPLES)
+        .map(|i| {
+            let progress = easing.call1(&JsValue::NULL, &(f64::from(i) / last).into())?;
 
-    Some(Easing::Sampled(samples.collect()))
+            progress
+                .as_f64()
+                .ok_or_else(|| "easing: a function from a number to a number expected".into())
+        })
+        .collect::<Result<_, crate::host::Error>>()?;
+
+    Ok(Some(Easing::Sampled(samples)))
 }
 
 /// The web adapter's exports returning JavaScript values
@@ -378,33 +371,45 @@ impl Engine {
 
     /// Eases the camera to `camera` (`GeoMap.easeTo`): over `options` ms or its `duration` (default 600), ease-out
     /// unless its `easing`, the bearing turning the shortest way round
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) what `easing` throws, or when it gives no number
     #[wasm_bindgen(js_name = easeTo)]
     pub fn ease_to(
         &mut self,
         #[wasm_bindgen(unchecked_param_type = "Partial<Camera>")] camera: &JsValue,
         #[wasm_bindgen(unchecked_param_type = "number | AnimationOptions | undefined")] options: &JsValue,
-    ) {
+    ) -> Result<(), crate::host::Error> {
         let pose = camera_request(camera).over(self.map_view.layered.map.nav.pose());
 
-        self.move_to(pose, animation_request(options).ease());
+        self.move_to(pose, animation_request(options)?.ease());
+
+        Ok(())
     }
 
     /// Flies the camera to `camera` (`GeoMap.flyTo`), zooming out on its way and back in (`MapLibre`'s `flyTo`)
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) what `easing` throws, or when it gives no number
     #[wasm_bindgen(js_name = flyTo)]
     pub fn fly_to(
         &mut self,
         #[wasm_bindgen(unchecked_param_type = "Partial<Camera>")] camera: &JsValue,
         #[wasm_bindgen(unchecked_param_type = "FlyToOptions | undefined")] options: &JsValue,
-    ) {
+    ) -> Result<(), crate::host::Error> {
         let pose = camera_request(camera).over(self.map_view.layered.map.nav.pose());
         let movement = self
             .map_view
             .layered
             .map
             .nav
-            .flight_movement(animation_request(options));
+            .flight_movement(animation_request(options)?);
 
         self.move_to(pose, movement);
+
+        Ok(())
     }
 
     /// Moves the camera to frame a box (`GeoMap.fitBounds`): a jump with `duration: 0`, a flight with `fly`, else an
@@ -412,7 +417,8 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// Throws (to JavaScript) for a box that is not one (west past east, south past north)
+    /// Throws (to JavaScript) for a box that is not one (west past east, south past north), and what `easing`
+    /// throws
     #[wasm_bindgen(js_name = fitBounds)]
     pub fn fit_bounds(
         &mut self,
@@ -444,7 +450,7 @@ impl Engine {
             bearing: js::number(options, "bearing"),
             max_zoom: js::number(options, "maxZoom"),
             fly: js::get(options, "fly").is_truthy(),
-            animation: animation_request(options),
+            animation: animation_request(options)?,
         };
         let Some((pose, movement)) = self.map_view.layered.map.nav.fit(&self.ground_view(), request) else {
             return Err("fitBounds needs a box, west not past east nor south past north".into());
@@ -492,6 +498,7 @@ impl Engine {
             let at = Pose {
                 lon: coordinate(0),
                 lat: coordinate(1),
+                // Read by nothing at street level: `Navigation::stand` takes the eye's place and angles alone
                 zoom: 20.0,
                 pitch: number("pitch"),
                 bearing: number("bearing"),

@@ -68,6 +68,51 @@ pub struct Matrix {
     pub limits: Option<[f64; 4]>,
 }
 
+/// The numbers a matrix crosses the page's boundary as, its name apart: resolution, its height, origin x and y, tile
+/// width and height, matrix width and height (infinite: unbounded), limits (first column, first row, last column, last
+/// row; NaN: none)
+pub const MATRIX_NUMBERS: usize = 12;
+
+impl Matrix {
+    /// Its numbers, in the order of `MATRIX_NUMBERS`
+    #[must_use]
+    pub fn to_numbers(&self) -> [f64; MATRIX_NUMBERS] {
+        let [x, y] = self.origin;
+        let [left, top, right, bottom] = self.limits.unwrap_or([f64::NAN; 4]);
+
+        [
+            self.resolution,
+            self.resolution_y,
+            x,
+            y,
+            self.tile_width,
+            self.tile_height,
+            self.matrix_width,
+            self.matrix_height,
+            left,
+            top,
+            right,
+            bottom,
+        ]
+    }
+
+    /// The matrix `id` of its numbers
+    #[must_use]
+    pub fn from_numbers(id: String, n: &[f64; MATRIX_NUMBERS]) -> Self {
+        Self {
+            id,
+            resolution: n[0],
+            resolution_y: n[1],
+            origin: [n[2], n[3]],
+            tile_width: n[4],
+            tile_height: n[5],
+            matrix_width: n[6],
+            matrix_height: n[7],
+            limits: (!n[8].is_nan()).then(|| [n[8], n[9], n[10], n[11]]),
+        }
+    }
+}
+
 impl From<&super::tile_matrix_set::TileMatrix> for Matrix {
     /// A level of a tile matrix set completed: its pixels square unless it says, its matrix unbounded unless it says
     fn from(m: &super::tile_matrix_set::TileMatrix) -> Self {
@@ -626,6 +671,20 @@ impl Reprojection {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_matrix_comes_back_from_its_numbers() {
+        let numbers = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0];
+        let matrix = Matrix::from_numbers("3".into(), &numbers);
+
+        assert_eq!((matrix.origin, matrix.tile_height), ([3.0, 4.0], 6.0));
+        assert_eq!(matrix.limits, Some([9.0, 10.0, 11.0, 12.0]));
+        assert_eq!(matrix.to_numbers(), numbers);
+
+        let unbounded = Matrix { limits: None, ..matrix };
+
+        assert_eq!(Matrix::from_numbers("3".into(), &unbounded.to_numbers()).limits, None);
+    }
 
     #[test]
     fn a_tile_outside_the_bounds_has_no_plan() {

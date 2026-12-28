@@ -53,8 +53,10 @@ describe('the measuring lock', () => {
     const run = `const { appendFileSync } = await import('node:fs');
       appendFileSync('${log}', 'in '); await Bun.sleep(60); appendFileSync('${log}', 'out ');`;
 
-    await Promise.all([1, 2, 3].map(() => measure(run).exited));
-    expect(readFileSync(log, 'utf8')).toBe('in out in out in out ');
+    const waiting = [1, 2, 3, 4, 5, 6];
+
+    await Promise.all(waiting.map(() => measure(run).exited));
+    expect(readFileSync(log, 'utf8')).toBe('in out '.repeat(waiting.length));
     expect(existsSync(lock)).toBe(false);
   });
 

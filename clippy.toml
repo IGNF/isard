@@ -20,3 +20,11 @@ doc-valid-idents = [
   "MultiPoint",
   "MapLibre",
 ]
+
+# They throw on a value of the page that is not what they expect, under an export that borrows its object: the borrow is
+# never given back, the engine is lost. The page's values are read by `isard_system::web::values`, which answers an error
+disallowed-methods = [
+  { path = "js_sys::Array::from", replacement = "isard_system::web::values::list", allow-invalid = true },
+  { path = "js_sys::Float32Array::new", replacement = "isard_system::web::values::floats", allow-invalid = true },
+  { path = "js_sys::Float64Array::new", replacement = "isard_system::web::values::numbers", allow-invalid = true },
+]

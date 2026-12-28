@@ -62,37 +62,26 @@ pub fn lambert93_grid(name: &str) -> JsValue {
         .matrices
         .iter()
         .map(|m| {
-            object(&[
+            JsValue::from(crate::map::object(&[
                 ("id", m.id.as_str().into()),
                 ("resolution", m.resolution.into()),
                 ("origin", pair(m.origin).into()),
                 ("tileWidth", m.tile_width.into()),
                 ("tileHeight", m.tile_height.into()),
-            ])
+            ]))
         })
         .collect();
     let bounds = set.bounds.map_or(JsValue::UNDEFINED, |b| {
         b.iter().map(|&v| JsValue::from(v)).collect::<js_sys::Array>().into()
     });
 
-    object(&[
+    crate::map::object(&[
         ("crs", set.crs.as_str().into()),
         ("matrices", matrices.into()),
         ("bounds", bounds),
         ("name", name.into()),
     ])
-}
-
-/// A plain object of `fields`
-fn object(fields: &[(&str, JsValue)]) -> JsValue {
-    let object = js_sys::Object::new();
-
-    for (key, value) in fields {
-        // A plain object made here: setting a field cannot fail
-        let _ = js_sys::Reflect::set(&object, &JsValue::from_str(key), value);
-    }
-
-    object.into()
+    .into()
 }
 
 /// The levels of a tile matrix set (`geoplateformeMatrixSet`): none known, NaN

@@ -34,9 +34,9 @@ impl IfcFile {
     ///
     /// Not an IFC file
     #[wasm_bindgen(constructor)]
-    pub fn new(document: &[u8]) -> Result<Self, JsValue> {
-        let document = Document::read(document)?;
-        let model = document.model()?;
+    pub fn new(document: &[u8]) -> Result<Self, JsError> {
+        let document = Document::read(document).map_err(error)?;
+        let model = document.model().map_err(error)?;
         let features = model.elements.iter().zip(0_u32..).map(|(e, k)| (e.id, k)).collect();
 
         Ok(Self {
@@ -89,20 +89,25 @@ impl IfcFile {
         index_counts: &[u32],
         indices: &[u32],
         shift: &[f64],
-    ) -> Result<Box<[u64]>, JsValue> {
+    ) -> Result<Box<[u64]>, JsError> {
         let (mut vertex, mut index) = (0_usize, 0_usize);
         let mut parts = Vec::with_capacity(ids.len());
 
         for (k, &id) in ids.iter().enumerate() {
-            let vertices = *vertex_counts.get(k).ok_or("vertexCounts: one per part")? as usize * 3;
-            let triangles = *index_counts.get(k).ok_or("indexCounts: one per part")? as usize;
+            let vertices = *vertex_counts
+                .get(k)
+                .ok_or_else(|| error("vertexCounts: one per part"))? as usize
+                * 3;
+            let triangles = *index_counts.get(k).ok_or_else(|| error("indexCounts: one per part"))? as usize;
             let part_positions = positions
                 .get(vertex..vertex + vertices)
-                .ok_or("positions: fewer than counted")?;
+                .ok_or_else(|| error("positions: fewer than counted"))?;
             let part_indices = indices
                 .get(index..index + triangles)
-                .ok_or("indices: fewer than counted")?;
-            let color = colors.get(k * 4..k * 4 + 4).ok_or("colors: four per part")?;
+                .ok_or_else(|| error("indices: fewer than counted"))?;
+            let color = colors
+                .get(k * 4..k * 4 + 4)
+                .ok_or_else(|| error("colors: four per part"))?;
 
             vertex += vertices;
             index += triangles;
@@ -189,4 +194,9 @@ fn property(value: &PropertyValue) -> Value {
         PropertyValue::Bool(b) => Value::from(*b),
         PropertyValue::Null => Value::Null,
     }
+}
+
+/// The error thrown to JavaScript
+fn error(message: impl std::fmt::Display) -> JsError {
+    JsError::new(&format!("isard: {message}"))
 }

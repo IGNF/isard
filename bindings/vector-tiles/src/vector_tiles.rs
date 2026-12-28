@@ -8,12 +8,14 @@
 //! source tile themselves and keep it for the next ones of the same tile (`source`). A worker loads the module with its
 //! first tile, from where the page said it is.
 
+use isard_geodesy::body::Body;
 use isard_layers::city::placed::layer;
 use isard_layers::maplibre_style::Style;
 use isard_layers::vector_tiles::task;
 use isard_layers::xyz::download;
+use isard_layers::xyz::template::tile_url;
 use isard_system::FetchError;
-use isard_system::web::{Browser, FetchPriority, rules};
+use isard_system::web::{Browser, FetchPriority};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
@@ -48,18 +50,7 @@ fn downloaded(url: &str, body: Result<Option<js_sys::Uint8Array>, FetchError>) -
     }
 }
 
-/// The headers the page adds to its requests by URL prefix (`setRequestHeaders`): `prefixes[i]` with `counts[i]` name
-/// and value pairs, in order, flattened into `pairs`
-#[wasm_bindgen(js_name = setRequestHeaders)]
-pub fn set_request_headers(prefixes: Vec<String>, counts: Vec<u32>, pairs: Vec<String>) {
-    rules::set_request_headers(prefixes, counts, pairs);
-}
-
-/// `check(url)`: false where a request may not go (`setAllowedOrigins`, reported by it); none for any
-#[wasm_bindgen(js_name = setUrlCheck)]
-pub fn set_url_check(check: Option<js_sys::Function>) {
-    rules::set_url_check(check);
-}
+isard_system::export_request_rules!();
 
 /// A vector tile prepared for the engine (`prepare::PreparedTile`), packed into one buffer (`packed::pack`) that the
 /// page hands to the engine as it is (`cartography/worker/vectors.ts`), and the names of the patterns its styles point
@@ -264,10 +255,7 @@ pub fn run_placing_task(
 
     wasm_bindgen_futures::future_to_promise(async move {
         let task = task.map_err(|e| JsError::new(&e))?;
-        let url = tiles
-            .replace("{z}", &task.tile.z.to_string())
-            .replace("{x}", &task.tile.x.to_string())
-            .replace("{y}", &task.tile.y.to_string());
+        let url = tile_url(&tiles, (task.tile.z, task.tile.x, task.tile.y), &Body::EARTH);
         let tile = source::tile(&url, priority, &signal, &other).await?;
         let layers = match task.source_layers() {
             Some(names) => tile.layers(FURNITURE_READER, |name| names.contains(&name)),

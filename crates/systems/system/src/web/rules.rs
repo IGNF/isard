@@ -40,6 +40,26 @@ pub fn set_url_check(check: Option<js_sys::Function>) {
     URL_CHECK.with(|c| *c.borrow_mut() = check);
 }
 
+/// The two exports by which a module that downloads is given the page's rules: written once here, each module of
+/// `bindings/` needing its own (its memory is its own)
+#[macro_export]
+macro_rules! export_request_rules {
+    () => {
+        /// The headers the page adds to its requests by URL prefix (`setRequestHeaders`): `prefixes[i]` with `counts[i]`
+        /// name and value pairs, in order, flattened into `pairs`
+        #[wasm_bindgen::prelude::wasm_bindgen(js_name = setRequestHeaders)]
+        pub fn set_request_headers(prefixes: Vec<String>, counts: Vec<u32>, pairs: Vec<String>) {
+            $crate::web::rules::set_request_headers(prefixes, counts, pairs);
+        }
+
+        /// `check(url)`: false where a request may not go (`setAllowedOrigins`, reported by it); none for any
+        #[wasm_bindgen::prelude::wasm_bindgen(js_name = setUrlCheck)]
+        pub fn set_url_check(check: Option<js_sys::Function>) {
+            $crate::web::rules::set_url_check(check);
+        }
+    };
+}
+
 /// Whether a request may go to `url` (`setAllowedOrigins`), the page reporting it when not. The check is called
 /// outside the borrow (the page's report may set the rules again), and a check that throws refuses
 #[must_use]

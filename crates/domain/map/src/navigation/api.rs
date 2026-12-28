@@ -127,7 +127,8 @@ pub struct Camera {
 pub struct AnimationOptions {
     /// Milliseconds
     pub duration: Option<f64>,
-    /// Progress over time, both 0 to 1: a page's function, not Python's (sampled at once by the engine)
+    /// Progress over time, both 0 to 1: a page's function, not Python's (sampled at once by the
+    /// engine; what it throws the move throws, and a progress that is no number is an error)
     #[api(python = false, ts = "(t: number) => number")]
     pub easing: Option<Page>,
 }

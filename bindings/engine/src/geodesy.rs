@@ -7,7 +7,7 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 impl Engine {
     /// Height of the French geoid above the ellipsoid at a position (metres; 0 away from France): what raises
-    /// the altitudes (NGF-IGN69) of a source onto the IGN relief
+    /// the altitudes of a source (NGF-IGN69 on the mainland, by RAF20; IGN78 in Corsica, by RAC23) onto the IGN relief
     #[must_use]
     #[wasm_bindgen(js_name = geoidHeight)]
     pub fn geoid_height(lon: f64, lat: f64) -> f64 {

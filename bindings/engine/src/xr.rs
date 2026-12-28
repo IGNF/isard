@@ -169,15 +169,19 @@ impl Engine {
             let mut frame = ViewFrame(&mut *self);
 
             isard_graphic_engine::renderer::frame::upload(&mut frame);
-            // A target or a pipeline wgpu does not make is the engine's own fault: wgpu reports its errors itself
-            loading |= frame
-                .draw_view(
-                    &view,
-                    size,
-                    Some(&eye_texture),
-                    if k == 0 { Placing::Eye } else { Placing::Kept },
-                )
-                .unwrap_or_else(|e| unreachable!("wgpu reports its errors itself: {e}"));
+            match frame.draw_view(
+                &view,
+                size,
+                Some(&eye_texture),
+                if k == 0 { Placing::Eye } else { Placing::Kept },
+            ) {
+                Ok(still) => loading |= still,
+                // A target the GPU does not make: this eye keeps what it showed, the session goes on
+                Err(error) => {
+                    isard_system::platform::error(&format!("an eye not drawn: {error}"));
+                    continue;
+                }
+            }
 
             let laid = xr.lay(
                 (&mut self.map_view.renderer.borrow_mut(), &self.wgpu),

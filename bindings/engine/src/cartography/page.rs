@@ -89,10 +89,6 @@ extern "C" {
     fn inverse(this: &PageGrid) -> Option<js_sys::Function>;
 }
 
-/// Numbers the page gives for each matrix of a grid: resolution, its height, origin x and y, tile width and height,
-/// matrix width and height (infinite: unbounded), limits (first column, first row, last column, last row; NaN: none)
-const GRID_NUMBERS: usize = 12;
-
 /// A grid's CRS in the page: its conversions of a batch of points in place
 struct PageCrs {
     forward: js_sys::Function,
@@ -212,18 +208,8 @@ impl PageGrid {
             self.ids()
                 .unwrap_or_default()
                 .into_iter()
-                .zip(numbers.as_chunks::<GRID_NUMBERS>().0)
-                .map(|(id, n)| Matrix {
-                    id,
-                    resolution: n[0],
-                    resolution_y: n[1],
-                    origin: [n[2], n[3]],
-                    tile_width: n[4],
-                    tile_height: n[5],
-                    matrix_width: n[6],
-                    matrix_height: n[7],
-                    limits: (!n[8].is_nan()).then(|| [n[8], n[9], n[10], n[11]]),
-                })
+                .zip(numbers.as_chunks().0)
+                .map(|(id, numbers)| Matrix::from_numbers(id, numbers))
                 .collect()
         };
 
@@ -235,7 +221,7 @@ impl PageGrid {
                 .ok()
                 .map(|values| values.to_vec());
             let colors = values.map(|values| {
-                let css = js_sys::Array::from(&crate::js::get(&ramp, "css"));
+                let css = crate::js::list(&crate::js::get(&ramp, "css"), "a ramp's colors").unwrap_or_default();
                 let css: Vec<String> = css.iter().map(|c| c.as_string().unwrap_or_default()).collect();
 
                 let rgba = ramp_of(values.iter().copied().zip(css.iter().map(String::as_str)));

@@ -419,9 +419,8 @@ impl Engine {
     #[must_use]
     pub fn model_feature(&self, id: u32, index: u32) -> JsValue {
         self.model_source(id)
-            .and_then(|source| js_sys::Reflect::get(&source.ifc, &"elements".into()).ok())
-            .filter(js_sys::Array::is_array)
-            .map_or(JsValue::UNDEFINED, |elements| js_sys::Array::from(&elements).get(index))
+            .and_then(|source| crate::js::list(&crate::js::get(&source.ifc, "elements"), "elements").ok())
+            .map_or(JsValue::UNDEFINED, |elements| elements.get(index))
     }
 }
 

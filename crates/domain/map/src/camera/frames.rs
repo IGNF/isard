@@ -358,6 +358,35 @@ impl View {
         beyond && angle + (radius / l).asin() <= cone
     }
 
+    /// Screen point (CSS pixels, on a canvas of `width` × `height`) of a Mercator point at `altitude` (metres) on the copy
+    /// of the world `shift` worlds east, and its distance to the eye (pixels of the local frame); None past the horizon of
+    /// the globe, hidden by the body, or behind the camera
+    #[must_use]
+    pub fn screen_point(
+        &self,
+        m: DVec2,
+        altitude: f64,
+        shift: f64,
+        (width, height): (f64, f64),
+    ) -> Option<(DVec2, f64)> {
+        let ground = self.position(m, shift);
+
+        if self.globe.factor > 0.0 && !self.faces_camera(ground) {
+            return None;
+        }
+
+        let p = ground + DVec3::Z * altitude * self.vertical;
+        let clip = self.view_proj * p.extend(1.0);
+        let at = || {
+            DVec2::new(
+                f64::midpoint(clip.x / clip.w, 1.0) * width,
+                f64::midpoint(-clip.y / clip.w, 1.0) * height,
+            )
+        };
+
+        (clip.w > 0.0).then(|| (at(), clip.w))
+    }
+
     /// Whether a position on the sphere faces the camera (in front of the horizon)
     #[must_use]
     pub fn faces_camera(&self, p: DVec3) -> bool {

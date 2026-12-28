@@ -183,8 +183,8 @@ pub enum TimeEvents {
 
 /// The keys of a map's description (`map.toSpec`, `map.setSpec`), in the order of the SDK's `MapDescription`, whose
 /// JSON Schema is made from it: the scene's settings, the camera, the layers, the controls. A declaration only: what
-/// changes from one description to the next is found by the page (`map/description-state.ts`) until the layers' and
-/// the scene's options are held in Rust
+/// changes from one description to the next is found by the page (`map/description-state.ts`), which
+/// holds the layers' options
 #[api(description)]
 pub enum DescriptionKey {
     /// The preset whose settings the description's own complete
@@ -527,10 +527,8 @@ pub struct GeoMapOptions {
     /// A preset of map options (`IGN_PRESETS`: `'ign'`, `'ign-3d'`, `'ign-ortho-3d'`), the other options over it
     #[api(attribute, ts = "'ign' | 'ign-3d' | 'ign-ortho-3d'")]
     pub preset: Option<Page>,
-    /// The folder isard's files are served from (its engine, `isard_webgpu_bg.wasm`, its modules, `isard_points_bg.wasm`,
-    /// `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`, `isard_draco_bg.wasm`, `isard_ktx2_bg.wasm`,
-    /// `isard_collada_bg.wasm`, `isard_ifc_bg.wasm`, `isard_vector_tiles_bg.wasm`, `isard_archives_bg.wasm`, `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm`, `isard_grid_bg.wasm`, and its worker, `decoder.worker.js`): one option for a bundler that moves them, the `…Url` options
-    /// below for each one. `isard/vite` sets it for the whole page; default next to the module
+    /// The folder isard's files are served from: every `isard_*_bg.wasm` of the package's `dist/wasm`, and its worker,
+    /// `decoder.worker.js`. One option for a bundler that moves them, the `…Url` options below for each one. `isard/vite` sets it for the whole page; default next to the module
     #[api(ts = "string | URL")]
     pub assets_url: Option<Page>,
     /// Where to load the engine on WebGPU from (`isard_webgpu_bg.wasm`), when a bundler does not resolve the default URL

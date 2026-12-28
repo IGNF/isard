@@ -70,12 +70,9 @@ gestures: Which gestures move the camera and how fast (`Gestures`; default all, 
 aria_label: Accessible name of the map, read by screen readers (default 'Map')
 preset: A preset of map options (`IGN_PRESETS`: `'ign'`, `'ign-3d'`, `'ign-ortho-3d'`), the other options over
     it
-assets_url: The folder isard's files are served from (its engine, `isard_webgpu_bg.wasm`, its modules,
-    `isard_points_bg.wasm`, `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`,
-    `isard_draco_bg.wasm`, `isard_ktx2_bg.wasm`, `isard_collada_bg.wasm`, `isard_ifc_bg.wasm`,
-    `isard_vector_tiles_bg.wasm`, `isard_archives_bg.wasm`, `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm`,
-    `isard_grid_bg.wasm`, and its worker, `decoder.worker.js`): one option for a bundler that moves them, the
-    `…Url` options below for each one. `isard/vite` sets it for the whole page; default next to the module
+assets_url: The folder isard's files are served from: every `isard_*_bg.wasm` of the package's `dist/wasm`,
+    and its worker, `decoder.worker.js`. One option for a bundler that moves them, the `…Url` options below
+    for each one. `isard/vite` sets it for the whole page; default next to the module
 webgpu_wasm_url: Where to load the engine on WebGPU from (`isard_webgpu_bg.wasm`), when a bundler does not
     resolve the default URL
 points_wasm_url: Where the decoding workers load the point cloud module from (`isard_points_bg.wasm`, the LAZ
@@ -424,8 +421,8 @@ orientations_url: GeoJSON points: each panorama's position, and its `id`, `headi
 calibration_url: JSON array of the cameras: `id`, `rotation` (row-major), `position`, `projection`, `size`,
     `distortion`
 crs: CRS of the positions (default the GeoJSON's `crs` member, else `EPSG:2154`)
-geoid: Altitudes above the geoid (NGF-IGN69), raised by the RAF20 geoid onto the IGN relief (default true in
-    Lambert-93)
+geoid: Altitudes above the geoid (NGF-IGN69; IGN78 in Corsica), raised by the French geoid onto the IGN relief
+    (default true in Lambert-93)
 photos: 360° photos instead, in the order of their walk: one equirectangular image each, where it was taken
     and the way its middle faces
 background_distance: Radius of the sphere around the panorama its images are a backdrop on, metres (default
@@ -450,8 +447,8 @@ files: A COPC point cloud cut in tiles (the IGN's `LiDAR HD`: `lidarHd()`, a VPC
 min_zoom: With a `files` function: the zoom of the cells it is asked for (default 14)
 crs: The CRS of a COPC file without a WKT, or whose CRS is not built in (`proj4('EPSG:2992')`); else the one
     its WKT's EPSG code names, registered (`register_crs`) or built in
-geoid: Its altitudes are above the geoid (NGF-IGN69), raised by the geoid's height; default for Lambert-93 and
-    the CC zones
+geoid: Its altitudes are above the geoid (NGF-IGN69; IGN78 in Corsica), raised by the French geoid's height;
+    default for Lambert-93 and the CC zones
 vertical_scale: Metres of a unit of z; default the vertical unit of the WKT (a US survey foot…), else that of
     x and y
 vertical_offset: Metres added to its altitudes where it stands (after `vertical_scale` and the geoid; default
@@ -611,9 +608,9 @@ color: A CSS color multiplying the textures of the meshes, the color of the unte
     textures are light grey without it); none by default
 feature_color: Each feature's color from its properties, in place of `color` (`Tiles3dStyle.featureColor`)
 time: Its features shown at the map's time only, by the dates of their properties (`Tiles3dStyle.time`)
-geoid: Its heights are altitudes above the geoid (NGF-IGN69), as the IGN's Bâtiments 3D, rather than above the
-    ellipsoid (3D Tiles as specified): each tile raised by the French geoid, onto the IGN relief (default
-    false)
+geoid: Its heights are altitudes above the geoid (NGF-IGN69; IGN78 in Corsica), as the IGN's Bâtiments 3D,
+    rather than above the ellipsoid (3D Tiles as specified): each tile raised by the French geoid, onto the
+    IGN relief (default false)
 facades: The walls of its untextured meshes show windows: glass by day, some lit at night (`set_facades`;
     default false)
 compress_textures: Its opaque JPEG and PNG textures (a photomesh's) compressed for the GPU in the decoding

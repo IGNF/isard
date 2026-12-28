@@ -16,7 +16,7 @@ fn altitude_reference(name: Option<String>) -> AltitudeReference {
         .unwrap_or_default()
 }
 
-/// `isard-layers`' line layer (which it derefs to)
+/// `isard-layers`' line layer
 #[wasm_bindgen]
 impl Engine {
     /// Line layer of `feature_count` features: polylines given by their points (Mercator [0, 1], interleaved), the

@@ -40,6 +40,12 @@ pub struct FlowStyle {
     pub density: f64,
 }
 
+/// The particles of a flow layer when none are said: what the default density (60 for 100 × 100 CSS pixels) shows on a
+/// screen of some 2.7 million CSS pixels, four rows of the trails' table
+pub const PARTICLES: usize = 16_384;
+/// The positions a trail keeps when none are said: the longer, the more memory and vertices a particle takes
+pub const TRAIL: usize = 24;
+
 /// Wind speeds (m/s) from calm to storm
 const COLORS: [(f64, &str); 8] = [
     (0.0, "#3a6fb0"),

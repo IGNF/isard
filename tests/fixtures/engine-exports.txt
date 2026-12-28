@@ -26,7 +26,6 @@ Engine.addTiles3d
 Engine.addVectorTiles
 Engine.addVolumes
 Engine.adoptAtlases
-Engine.backend
 Engine.bounds
 Engine.camera
 Engine.cameraMoved
