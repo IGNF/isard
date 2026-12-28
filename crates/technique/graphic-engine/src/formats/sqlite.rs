@@ -459,9 +459,10 @@ impl SqliteFile {
             }
 
             let in_run = run.as_ref().and_then(|(first, bytes)| {
-                let start = next.checked_sub(*first)? as usize * page_size as usize;
+                // In 64 bits: a link anywhere in a file over 4 GB would wrap a 32-bit place back into the run
+                let start = u64::from(next.checked_sub(*first)?) * page_size;
 
-                bytes.get(start..start + page_size as usize)
+                bytes.get(usize::try_from(start).ok()?..)?.get(..page_size as usize)
             });
             let kept = match (kept, in_run) {
                 (None, None) => Some(self.page(read, next).await?),

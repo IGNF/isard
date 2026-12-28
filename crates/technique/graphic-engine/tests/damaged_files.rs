@@ -227,6 +227,20 @@ fn a_nitf_block_larger_than_the_file_is_not_read() {
 }
 
 #[test]
+fn a_nitf_image_whose_data_is_said_longer_than_the_file_is_looked_for_in_the_file_alone() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tests/fixtures/nitf/jpeg.ntf");
+    let mut bytes = std::fs::read(path).expect("the test image");
+
+    // The length of the first image's data, in ten digits, then a file cut within its last JPEG image
+    bytes[369..379].copy_from_slice(b"9999999999");
+    bytes.truncate(bytes.len() - 100);
+
+    let file = File::parse(&bytes).expect("its headers are whole");
+
+    assert_eq!(file.images[0].as_ref().expect("an image").block_offsets.len(), 2);
+}
+
+#[test]
 fn nsif_is_read_as_nitf_and_a_version_not_read_is_named() {
     let (bytes, _) = nitf_image();
     let named = |name: &[u8; 9]| {

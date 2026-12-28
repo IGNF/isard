@@ -189,7 +189,7 @@ pub const SPACE_LINE: [(f64, f64, f64); 4] = [
 /// Floats of a feature's style (`styleFeatures`): its color, its second color, its two sizes as zoom stops
 pub const STYLE_FLOATS: usize = 32;
 
-/// A vector tile's features of these styles, each the same at every zoom (`setVectorTileStyles`)
+/// A vector tile's features of these styles, each the same at every zoom (`TileStyles`)
 #[must_use]
 pub fn vector_tile_styles(primitives: impl IntoIterator<Item = Primitive>) -> TileStyles {
     TileStyles {

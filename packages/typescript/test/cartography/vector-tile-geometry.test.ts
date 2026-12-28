@@ -8,8 +8,8 @@ import { unpacked } from '../shared/packed-tile.ts';
 import { taskInput } from '../shared/vector-tile-task.ts';
 import { type Fingerprint, fingerprint } from './vector-tile-geometry-fingerprint.ts';
 
-/** The tiles' geometry expected (`tests/fixtures/vector-tile-geometry.json`), recorded from another implementation of the
- * cut */
+/** The tiles' geometry expected (`tests/fixtures/vector-tile-geometry.json`), recorded on the former TypeScript cut, but
+ * for the generated roofs' blocks: recorded again from the Rust roofs when these changed */
 interface Fixture {
   sourceMaxZoom: number;
   deepest: number;

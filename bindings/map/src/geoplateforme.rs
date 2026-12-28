@@ -62,26 +62,25 @@ pub fn lambert93_grid(name: &str) -> JsValue {
         .matrices
         .iter()
         .map(|m| {
-            JsValue::from(crate::map::object(&[
+            isard_system::web::values::object(&[
                 ("id", m.id.as_str().into()),
                 ("resolution", m.resolution.into()),
                 ("origin", pair(m.origin).into()),
                 ("tileWidth", m.tile_width.into()),
                 ("tileHeight", m.tile_height.into()),
-            ]))
+            ])
         })
         .collect();
     let bounds = set.bounds.map_or(JsValue::UNDEFINED, |b| {
         b.iter().map(|&v| JsValue::from(v)).collect::<js_sys::Array>().into()
     });
 
-    crate::map::object(&[
+    isard_system::web::values::object(&[
         ("crs", set.crs.as_str().into()),
         ("matrices", matrices.into()),
         ("bounds", bounds),
         ("name", name.into()),
     ])
-    .into()
 }
 
 /// The levels of a tile matrix set (`geoplateformeMatrixSet`): none known, NaN

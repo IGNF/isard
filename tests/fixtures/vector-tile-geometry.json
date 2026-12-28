@@ -1,5 +1,5 @@
 {
-  "$comment": "Recorded once on the former TypeScript cut and tessellation (main at 228724bc); the recorder's text is in the description of the pull request that ported the cut to Rust. The `styles` of the level 18 tiles recorded again from the Rust cut when their last zoom became 20 instead of 24, their values the same. A characterization, never edited by hand",
+  "$comment": "Recorded once on the former TypeScript cut and tessellation (main at 228724bc); the recorder's text is in the description of the pull request that ported the cut to Rust. The `styles` of the level 18 tiles recorded again from the Rust cut when their last zoom became 20 instead of 24, their values the same. The `blocks`, `blockIndices` and `blockRanges` of the case with generated roofs recorded again from the Rust roofs, when round outlines finely drawn came to keep their roof: the former TypeScript gave others. A characterization, never edited by hand",
   "sourceMaxZoom": 14,
   "deepest": 18,
   "cases": [

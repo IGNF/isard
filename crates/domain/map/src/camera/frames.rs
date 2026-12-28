@@ -241,7 +241,7 @@ impl View {
     }
 
     /// `pixels_per_metre` at a latitude given by its secant (one over its cosine): without trigonometry, for many
-    /// points tested at every frame (`isard_layers::city::models::InstanceSpheres`)
+    /// points tested at every frame (the model blocks' spheres, `isard_layers::city::models::blocks`)
     #[must_use]
     pub fn pixels_per_metre_secant(&self, secant: f64) -> f64 {
         if let Some(plane) = &self.plane {

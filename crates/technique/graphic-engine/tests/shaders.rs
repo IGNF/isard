@@ -39,7 +39,7 @@ fn fragment(in: Out) -> @location(0) vec4f {
   return isard_color(vec4f(vec3f(in.height / u.tallest), 1.0), in.column);
 }";
 
-/// The vertex of that shader layer, as `ShaderLayer::vertex_struct` declares its attributes
+/// The vertex of that shader layer, as the custom material's `made` declares its attributes
 const SHADER_VERTEX: &str = "struct Vertex {
   @location(0) corner: vec3<f32>,
   @location(1) height: f32,
@@ -597,6 +597,11 @@ fn a_name_of_the_engine_declared_again_is_refused_by_name() {
 
         assert!(refused.contains("`latitude`"), "{}: {refused}", shader.label());
     }
+    // A plain name the engine's own helpers leave to the page
+    assert_eq!(
+        Shader::Effect(&format!("fn pack_depth(d: f32) -> f32 {{ return d; }}\n{EFFECT}")).check_names(),
+        Ok(())
+    );
     // One of its own inputs: the texture `rings`
     assert!(ground("const rings = 1;").check_names().is_err());
 

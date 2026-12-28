@@ -67,52 +67,65 @@ impl Properties {
         out
     }
 
-    /// The properties of a list of `rows` features followed by `count` others (one tile's tables one after the other, a
-    /// composite's tiles): `own` for the first ones, `next` for the others, a name missing in one of them null there.
-    /// None when neither has any, or past `MAX_FEATURES` and `MAX_TABLE_VALUES`
-    pub(super) fn followed_by(own: Option<Self>, rows: usize, next: Option<Self>, count: usize) -> Option<Self> {
-        if own.is_none() && next.is_none() {
+    /// The properties of `tables` one after the other (one tile's, a composite's tiles), each with its number of
+    /// features: a name missing in one of them null there. None when none has any, or past `MAX_FEATURES` and
+    /// `MAX_TABLE_VALUES`
+    pub(super) fn joined(mut tables: Vec<(Option<Self>, usize)>) -> Option<Self> {
+        if let [(only, _)] = tables.as_mut_slice() {
+            return only.take();
+        }
+        if tables.iter().all(|(own, _)| own.is_none()) {
             return None;
         }
 
-        let mut out = own.unwrap_or_default();
-        let next = next.unwrap_or_default();
-        let total = rows.saturating_add(count);
-
-        // Where each of the next ones' names goes among those known, added where it is new
-        let places: Vec<usize> = next
-            .names
+        // Every name, in the order they first come, and where each table's go among them
+        let mut names: Vec<String> = Vec::new();
+        let mut total = 0_usize;
+        let placed: Vec<(Vec<usize>, Vec<Vec<PropertyValue>>, usize)> = tables
             .into_iter()
-            .map(|name| {
-                out.names.iter().position(|known| *known == name).unwrap_or_else(|| {
-                    out.names.push(name);
+            .map(|(own, count)| {
+                let own = own.unwrap_or_default();
+                let places = own
+                    .names
+                    .into_iter()
+                    .map(|name| {
+                        names.iter().position(|known| *known == name).unwrap_or_else(|| {
+                            names.push(name);
 
-                    out.names.len() - 1
-                })
+                            names.len() - 1
+                        })
+                    })
+                    .collect();
+
+                total = total.saturating_add(count);
+
+                (places, own.features, count)
             })
             .collect();
-        let width = out.names.len();
+        let width = names.len();
 
         if total > MAX_FEATURES || total.saturating_mul(width) > MAX_TABLE_VALUES {
             return None;
         }
 
-        out.features.resize_with(rows, Vec::new);
-        for row in &mut out.features {
-            row.resize(width, PropertyValue::Null);
+        let mut features = Vec::with_capacity(total);
+
+        for (places, rows, count) in placed {
+            let end = features.len() + count;
+
+            features.extend(rows.into_iter().take(count).map(|values| {
+                let mut row = vec![PropertyValue::Null; width];
+
+                for (&place, value) in places.iter().zip(values) {
+                    row[place] = value;
+                }
+
+                row
+            }));
+            features.resize_with(end, || vec![PropertyValue::Null; width]);
         }
-        out.features.extend(next.features.into_iter().take(count).map(|values| {
-            let mut row = vec![PropertyValue::Null; width];
 
-            for (&place, value) in places.iter().zip(values) {
-                row[place] = value;
-            }
-
-            row
-        }));
-        out.features.resize_with(total, || vec![PropertyValue::Null; width]);
-
-        Some(out)
+        Some(Self { names, features })
     }
 
     /// Properties read back from their bytes (`to_bytes`)
@@ -236,7 +249,8 @@ pub(super) fn property_table(gltf: &Gltf, table: usize) -> Result<Option<Propert
 }
 
 /// The values of one property for the `count` features: its default (null without) where it has none, the whole
-/// property left out of the table (`property` null) or its no-data value stored
+/// property left out of the table (`property` null) or its no-data value stored. Integers as texts, all of them, as
+/// soon as an f64 cannot hold one (identifiers of 64 bits)
 fn column(
     gltf: &Gltf,
     schema: &Value,
@@ -248,7 +262,7 @@ fn column(
         return Ok(vec![PropertyValue::Null; count]);
     }
 
-    let default = plain(&definition["default"]);
+    let mut default = plain(&definition["default"]);
     let Some(view) = index(&property["values"]) else {
         return Ok(vec![default; count]);
     };
@@ -259,10 +273,24 @@ fn column(
             let component = definition["componentType"].as_str().unwrap_or("FLOAT32");
             let transform = Transform::of(definition, property, component);
 
-            numbers(&bytes, component, count)
+            let stored: Vec<Option<Stored>> = numbers(&bytes, component, count)
                 .into_iter()
-                .map(|stored| Some(transform.apply(stored.filter(|stored| !stored.is(no_data))?)))
-                .collect()
+                .map(|stored| stored.filter(|stored| !stored.is(no_data)))
+                .collect();
+
+            // One type a column: a filter compares all of it with a text, or all of it with a number
+            if transform.is_none() && stored.iter().flatten().any(|stored| stored.is_past_f64()) {
+                if let PropertyValue::Number(_) = default {
+                    default = PropertyValue::Text(definition["default"].to_string());
+                }
+
+                stored.into_iter().map(|stored| Some(stored?.as_text())).collect()
+            } else {
+                stored
+                    .into_iter()
+                    .map(|stored| Some(transform.apply(stored?)))
+                    .collect()
+            }
         }
         Some("BOOLEAN") => (0..count)
             .map(|i| bytes.get(i / 8).map(|b| PropertyValue::Bool(b >> (i % 8) & 1 == 1)))
@@ -349,18 +377,13 @@ impl Transform {
         }
     }
 
-    /// The value a stored one means. As stored where the property has no transform: an f32 at its own precision, an
-    /// integer an f64 cannot hold (an identifier of 64 bits) as text
-    fn apply(&self, stored: Stored) -> PropertyValue {
-        if let Stored::Integer(integer) = stored
-            && self.largest.is_none()
-            && self.scale.is_none()
-            && self.offset.is_none()
-            && integer.unsigned_abs() > u128::from(MAX_EXACT_INTEGER)
-        {
-            return PropertyValue::Text(integer.to_string());
-        }
+    /// Whether the values are those stored
+    const fn is_none(&self) -> bool {
+        self.largest.is_none() && self.scale.is_none() && self.offset.is_none()
+    }
 
+    /// The value a stored one means. As stored where the property has no transform, an f32 at its own precision
+    fn apply(&self, stored: Stored) -> PropertyValue {
         let value = match stored {
             Stored::Single(value) => round_f32(value),
             Stored::Integer(_) | Stored::Double(_) => stored.as_f64(),
@@ -388,6 +411,20 @@ impl Stored {
             Self::Single(value) => f64::from(value),
             Self::Double(value) => value,
         }
+    }
+
+    /// Whether it is an integer an f64 may not hold
+    const fn is_past_f64(self) -> bool {
+        matches!(self, Self::Integer(value) if value.unsigned_abs() > MAX_EXACT_INTEGER as u128)
+    }
+
+    /// Its digits
+    fn as_text(self) -> PropertyValue {
+        PropertyValue::Text(match self {
+            Self::Integer(value) => value.to_string(),
+            Self::Single(value) => value.to_string(),
+            Self::Double(value) => value.to_string(),
+        })
     }
 
     /// Whether it is the number a JSON document writes (a no-data value, an enum's value), at its own precision: one of
@@ -492,6 +529,7 @@ pub(super) fn batch_table(table: &Value, count: usize) -> Option<Properties> {
 pub(super) mod tests {
     use super::super::content::decode;
     use super::super::content::tests::{f32s, glb};
+    use super::Properties;
     use glam::DMat4;
     use isard_data::features::PropertyValue::{self, Bool, Null, Number, Text};
     use serde_json::json;
@@ -677,19 +715,58 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn an_identifier_of_64_bits_keeps_its_digits() {
-        let ids: Vec<u8> = [9_007_199_254_740_993u64, 42]
-            .iter()
-            .flat_map(|v| v.to_le_bytes())
-            .collect();
+    fn an_identifier_of_64_bits_keeps_its_digits_and_makes_its_column_texts() {
+        let ids = |ids: [u64; 3]| ids.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>();
+        let column = json!({"type": "SCALAR", "componentType": "UINT64", "noData": u64::MAX, "default": 7});
 
         assert_eq!(
-            read(
-                &json!({"type": "SCALAR", "componentType": "UINT64"}),
-                (&ids, 2),
-                &json!({})
-            ),
-            [Text("9007199254740993".into()), Number(42.0)]
+            read(&column, (&ids([9_007_199_254_740_993, 42, u64::MAX]), 3), &json!({})),
+            ["9007199254740993", "42", "7"].map(|digits| Text(digits.into()))
+        );
+        // Numbers as long as an f64 holds them all, whatever stands for no data
+        assert_eq!(
+            read(&column, (&ids([9_007_199_254_740_992, 42, u64::MAX]), 3), &json!({})),
+            [Number(9_007_199_254_740_992.0), Number(42.0), Number(7.0)]
+        );
+    }
+
+    #[test]
+    fn tables_joined_have_every_name_null_where_a_table_lacks_it() {
+        let table = |names: &[&str], features: Vec<Vec<PropertyValue>>| {
+            Some(Properties {
+                names: names.iter().map(|&name| name.to_owned()).collect(),
+                features,
+            })
+        };
+        let joined = Properties::joined(vec![
+            (table(&["id"], vec![vec![Number(1.0)]]), 2),
+            (None, 1),
+            (table(&["use", "id"], vec![vec![Text("home".into()), Number(2.0)]]), 1),
+        ])
+        .expect("properties");
+
+        assert_eq!(joined.names, ["id", "use"]);
+        assert_eq!(
+            joined.features,
+            [
+                vec![Number(1.0), Null],
+                vec![Null, Null],
+                vec![Null, Null],
+                vec![Number(2.0), Text("home".into())]
+            ]
+        );
+        assert_eq!(Properties::joined(vec![(None, 1), (None, 1)]), None);
+
+        // Nine values for each of a million features, past `MAX_TABLE_VALUES`: none, whatever follows
+        let wide = table(&["a", "b", "c", "d", "e", "f", "g", "h", "i"], Vec::new());
+
+        assert_eq!(
+            Properties::joined(vec![
+                (wide, 1 << 19),
+                (None, (1 << 19) - 1),
+                (table(&["a"], Vec::new()), 1)
+            ]),
+            None
         );
     }
 

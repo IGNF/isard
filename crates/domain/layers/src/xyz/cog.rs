@@ -27,8 +27,6 @@ mod tag {
     pub const NO_DATA: u16 = 42113;
 }
 
-/// TIFF's photometric interpretation of an index into the file's colors (land cover)
-
 /// The `GeoTIFF` keys read
 mod key {
     /// 2: a pixel's coordinates are its center's
@@ -785,7 +783,7 @@ mod tests {
 
     #[test]
     fn a_box_round_the_pole_reaches_it_at_every_longitude() {
-        let mut crs = Crs::from_epsg(3413).expect("Lambert-93 is built in");
+        let mut crs = Crs::from_epsg(3413).expect("the Arctic's polar stereographic is built in");
         let [west, south, east, north] = lon_lat_bounds([-3e6, -3e6, 3e6, 3e6], &mut crs).expect("bounds");
 
         assert_eq!((west, east, north), (-180.0, 180.0, 90.0));

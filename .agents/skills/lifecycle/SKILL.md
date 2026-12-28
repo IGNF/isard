@@ -16,9 +16,6 @@ invalidate (everything, or the nodes concerned)  →  the usual traversal sees e
 
 - With the `SpatialTree`: `tree.invalidate_all()` or `tree.invalidate(nodes)`
   resets the nodes' state to "not loaded". There is no other reloading code.
-- In main, the ad hoc equivalent is `recut` (`cartography/vectors.ts`): it forgets the parked tiles, cancels the
-  requests and runs `update` again. It is called by three paths (engine recreated, draped, fill outline). It is the
-  mechanism to replace, not to take over.
 
 ## The events, and what they do
 

@@ -25,8 +25,9 @@ use isard_graphic_engine::renderer::glyph_atlas::GlyphAtlas;
 use isard_graphic_engine::scene::text::{
     Anchor, IconFit, IconImage, IconLayout, Placed, Shaped, TextLayout, TextPart, layout_icon, shape,
 };
-use isard_system::retry::may_pass;
-use isard_system::{Clock, Fetch, FetchError, IntoBytes, Priority};
+use isard_graphic_engine::streaming::retry_pause;
+use isard_system::retry::{AskAgain, ask_again};
+use isard_system::{Clock, Fetch, IntoBytes, Priority};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::hash::BuildHasher;
@@ -38,20 +39,13 @@ const RANGE: u32 = 256;
 /// A font's glyph range: the font's name and its first code point
 pub type GlyphRange = (String, u32);
 
-/// How long a glyph range that failed for a passing reason is left alone, ms, twice as long after each failure, up to
-/// `LONGEST_PAUSE`: short enough for a map opened on a poor link to get its texts, long enough for a server that is
-/// down not to be asked by every tile (a choice, not a measurement)
-const PAUSE: f64 = 5_000.0;
-/// The longest pause between two requests of a glyph range, ms: a map left open finds its texts back within a minute
-const LONGEST_PAUSE: f64 = 60_000.0;
-
 /// What a glyph range asked for became
 #[derive(Clone, Copy, Debug)]
 struct Asked {
     /// When it may be asked for again, ms (`Clock::now`): never for one read or not there
     again: f64,
     /// How many times in a row it failed
-    failures: i32,
+    failures: u32,
 }
 
 /// The glyphs a worker has read, by font and code point, and the ranges it has asked for (read, not there, or failed)
@@ -97,18 +91,21 @@ impl Fonts {
     }
 
     /// A range that failed at `now` (ms) for a reason that may pass (no answer, the server's own failure): its
-    /// characters stay blank until it is asked for again, once the pause given back (ms) is over
-    pub fn failed(&mut self, range: GlyphRange, now: f64) -> f64 {
+    /// characters stay blank in the tiles labelled until then, and the first tile labelled once its pause is over
+    /// (`retry_pause`) asks for it again. The tiles labelled together each ask for the range: their failures count for
+    /// one
+    pub fn failed(&mut self, range: GlyphRange, now: f64) {
         let asked = self.asked.entry(range).or_insert(Asked {
             again: now,
             failures: 0,
         });
-        let pause = (PAUSE * f64::from(asked.failures).exp2()).min(LONGEST_PAUSE);
 
+        if asked.again > now {
+            return;
+        }
+
+        asked.again = now + retry_pause(asked.failures);
         asked.failures += 1;
-        asked.again = now + pause;
-
-        pause
     }
 }
 
@@ -208,10 +205,10 @@ impl GlyphRanges {
             let said = match answer {
                 Ok(file) => fonts.read(range.clone(), file.as_deref()),
                 Err(error) => {
-                    if passes(&error) {
-                        fonts.failed(range.clone(), clock.now());
-                    } else {
+                    if ask_again(&error) == AskAgain::Never {
                         fonts.add(range.clone(), Vec::new());
+                    } else {
+                        fonts.failed(range.clone(), clock.now());
                     }
 
                     Err(error.to_string())
@@ -293,11 +290,6 @@ pub fn label_candidates<S: BuildHasher>(
     let labels = shaped(found, &lookup, sprite);
 
     (labels, lookup.missing.take().into_iter().collect())
-}
-
-/// Whether a glyph range that failed may answer later: a passing reason, or a request that did not go to its end
-fn passes(error: &FetchError) -> bool {
-    may_pass(error) || matches!(error, FetchError::TimedOut | FetchError::Aborted)
 }
 
 /// A font's name in a URL (`encodeURIComponent`'s escapes)
@@ -729,25 +721,6 @@ fn shaped<S: BuildHasher>(
     out
 }
 
-/// A tile's labels, their glyph ranges fetched first when its texts lack some: the worker's first tiles of a font
-/// label twice
-pub async fn label_with_glyphs<F: Fetch<Body: IntoBytes>>(
-    (fetch, clock): (&F, &impl Clock),
-    glyphs: &GlyphRanges,
-    style: &LabelStyle,
-    layers: &[TileLayer],
-    tile: &LabelTile,
-) -> TileLabels {
-    let (labels, missing) = glyphs.label(style, layers, tile, None, clock.now());
-
-    if missing.is_empty() {
-        return labels;
-    }
-    glyphs.load(fetch, clock, &missing).await;
-
-    glyphs.label(style, layers, tile, None, clock.now()).0
-}
-
 /// A tile's quads (`TileLabels::quads`) moved to their places in the map's atlases, as the symbol layers draw them:
 /// each glyph the tile gives (`glyphs`: its font's number in `fonts`, its code point, its bitmap's width and height;
 /// `bitmaps` one after the other) added to `atlas`, which packs it, each glyph quad's texels moved from its code point
@@ -820,10 +793,12 @@ mod tests {
         };
 
         assert!(asks(&fonts, 0.0));
-        assert_eq!(fonts.failed(range.clone(), 0.0), 5_000.0);
-        assert_eq!([4_999.0, 5_000.0].map(|now| asks(&fonts, now)), [false, true]);
-        assert_eq!(fonts.failed(range.clone(), 5_000.0), 10_000.0);
-        assert_eq!([14_999.0, 15_000.0].map(|now| asks(&fonts, now)), [false, true]);
+        fonts.failed(range.clone(), 0.0);
+        // Another tile's request of the same range, sent with the first
+        fonts.failed(range.clone(), 10.0);
+        assert_eq!([999.0, 1_000.0].map(|now| asks(&fonts, now)), [false, true]);
+        fonts.failed(range.clone(), 1_000.0);
+        assert_eq!([2_999.0, 3_000.0].map(|now| asks(&fonts, now)), [false, true]);
 
         // Not there, or malformed: never again
         for file in [None, Some(&[0xff_u8][..])] {

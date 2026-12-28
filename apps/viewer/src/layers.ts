@@ -250,19 +250,7 @@ export class Layers {
           }),
         ];
       case 'addPmtiles':
-        return map
-          .addPmtiles({
-            url: m.url,
-            ...(m.kind ? { kind: m.kind } : {}),
-            ...(isStyle(m.style) ? { style: m.style } : {}),
-          })
-          .then(async (handle) => {
-            const { bounds } = await archiveDescription(`pmtiles://${m.url.replace(/^pmtiles:\/\//, '')}`);
-
-            if (bounds) entry.bounds = bounds;
-
-            return [handle];
-          });
+        return this.pmtiles(m, entry);
       case 'addVectorTiles':
         return this.vectorTiles(m);
       case 'addPointCloud':
@@ -377,6 +365,22 @@ export class Layers {
   }
 
   /** XYZ vector tiles: their layers' names given, or read from the tile at the view's center */
+  /** A PMTiles archive. Its description is read before its layer is added: read after, its failure would leave on the map
+   * a layer nothing removes */
+  private async pmtiles(m: Extract<HostMessage, { type: 'addPmtiles' }>, entry: Entry): Promise<Handle[]> {
+    const { bounds } = await archiveDescription(`pmtiles://${m.url.replace(/^pmtiles:\/\//, '')}`);
+
+    if (bounds) entry.bounds = bounds;
+
+    const layer = await this.map.addPmtiles({
+      url: m.url,
+      ...(m.kind ? { kind: m.kind } : {}),
+      ...(isStyle(m.style) ? { style: m.style } : {}),
+    });
+
+    return [layer];
+  }
+
   private async vectorTiles(m: Extract<HostMessage, { type: 'addVectorTiles' }>): Promise<Handle[]> {
     const url = absolute(m.url);
     const [minZoom, maxZoom] = [m.minZoom ?? 0, m.maxZoom ?? 14];

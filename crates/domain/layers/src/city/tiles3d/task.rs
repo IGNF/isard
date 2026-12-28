@@ -11,12 +11,13 @@
 use super::content::{self, Mesh};
 use super::metadata::Properties;
 use glam::DMat4;
-use isard_data::bounds;
 use isard_graphic_engine::formats::draco;
+use isard_graphic_engine::formats::gltf::splats::MAX_SPZ_BYTES;
 use isard_graphic_engine::formats::gltf::{self, Inflated};
 #[cfg(feature = "draco")]
 use isard_system::IntoBytes;
 use isard_system::{Fetch, FetchError, Output, Priority, Request, Task};
+use std::io::Read as _;
 
 /// A 3D tile's content to load: where it is, how it is placed, and whether the view waits for it
 #[derive(Clone, Debug, PartialEq)]
@@ -283,8 +284,13 @@ fn decode_with(bytes: &[u8], transform: &DMat4, y_up: bool, draco: &[draco::Geom
         content::spz_requests(bytes)?
             .into_iter()
             .map(|stream| {
-                let gzip = flate2::read::GzDecoder::new(stream.bytes.as_slice());
-                let inflated = bounds::read_to_end(gzip, stream.bytes.len()).map_err(|e| format!("SPZ: {e}"))?;
+                let mut inflated = Vec::new();
+
+                // No further than what a glTF may use of it: the harmonics after it are not read
+                flate2::read::GzDecoder::new(stream.bytes.as_slice())
+                    .take(MAX_SPZ_BYTES as u64)
+                    .read_to_end(&mut inflated)
+                    .map_err(|e| format!("SPZ: {e}"))?;
 
                 Ok(Inflated {
                     view: stream.view,

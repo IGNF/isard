@@ -175,6 +175,26 @@ impl<L: Layer + ?Sized, R: Relief> Map<L, R> {
             .map(|altitude| altitude - self.sea_level(lon, lat))
     }
 
+    /// The relief's altitude above the sea at a position in degrees, and the sea level's height above the ellipsoid, both
+    /// without the vertical exaggeration: what an altitude in true metres is compared with. The altitude is None as
+    /// `elevation_at`'s is
+    #[must_use]
+    pub fn true_heights(&self, lon: f64, lat: f64) -> (Option<f64>, f64) {
+        let Some((source, _)) = &self.terrain else {
+            return (None, 0.0);
+        };
+        let sea = crate::ground::sea_level(crate::ground::frame_relief(source, 1.0), lon, lat);
+        let ground = (lon.is_finite() && lat.is_finite())
+            .then(|| {
+                source
+                    .kept_altitudes()?
+                    .altitude(isard_geodesy::crs::mercator(lon, lat))
+            })
+            .flatten();
+
+        (ground.map(|altitude| altitude - sea), sea)
+    }
+
     /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
     /// the CPU; None without relief or before its tiles
     #[must_use]

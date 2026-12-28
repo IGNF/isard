@@ -164,6 +164,69 @@ describe('360° photos as panoramas', () => {
     expect(panoramas.list[0]?.height).toBe(31.5);
   });
 
+  /** A photo shown on a relief that refines: its height is told with each place, its image each time it is given */
+  const refined = (downloads: { count: number }, answer: () => Promise<Response>) => {
+    const { h, set, images } = host();
+    const relief = { ground: 30, idle: () => {} };
+
+    globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+      downloads.count += 1;
+
+      const response = await answer();
+
+      init?.signal?.throwIfAborted();
+
+      return response;
+    }) as unknown as typeof fetch;
+    globalThis.createImageBitmap = (async () => ({ close: () => {} })) as unknown as typeof createImageBitmap;
+
+    const panoramas = add(
+      {
+        ...h,
+        elevationAt: () => relief.ground,
+        whenIdle: () => new Promise<void>((resolve) => (relief.idle = resolve)),
+      },
+      { photos: [{ url: 'a.jpg', lonLat: [2.33, 48.87] }] },
+    );
+
+    return { panoramas, relief, set, images };
+  };
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  test('the ground changed under a photo shown: placed again with its image, not downloaded again', async () => {
+    const downloads = { count: 0 };
+    const { panoramas, relief, set, images } = refined(downloads, async () => new Response('photo'));
+
+    await panoramas.show(0);
+    relief.ground = 29;
+    relief.idle();
+    await settled();
+    expect(set.map((args) => args[2])).toEqual([32.5, 31.5]);
+    // The engine lets go of a panorama's images with its place: given again
+    expect(images).toEqual([0, 0]);
+    expect(downloads.count).toBe(1);
+  });
+
+  test('the ground changed while its image downloads: the download goes on, shown resolves with the image', async () => {
+    const downloads = { count: 0 };
+    let arrive = (_: Response) => {};
+    const { panoramas, relief, set, images } = refined(
+      downloads,
+      () => new Promise<Response>((resolve) => (arrive = resolve)),
+    );
+    const shown = panoramas.show(0);
+
+    await settled();
+    relief.ground = 29;
+    relief.idle();
+    await settled();
+    expect(set.map((args) => args[2])).toEqual([32.5, 31.5]);
+    arrive(new Response('photo'));
+    await shown;
+    expect(images).toEqual([0]);
+    expect(downloads.count).toBe(1);
+  });
+
   test('removed while its files are read: nobody walks in', async () => {
     const { h } = host();
     const eyes: unknown[] = [];

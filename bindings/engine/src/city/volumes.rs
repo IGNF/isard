@@ -195,7 +195,11 @@ impl Engine {
         };
 
         let map = &self.map_view.layered.map;
-        let heights = |lon, lat| (map.altitude_above_sea(lon, lat).unwrap_or(0.0), map.sea_level(lon, lat));
+        let heights = |lon, lat| {
+            let (ground, sea) = map.true_heights(lon, lat);
+
+            (ground.unwrap_or(0.0), sea)
+        };
 
         layer
             .at_each(track.as_chunks().0, heights, shown)
@@ -214,7 +218,11 @@ impl Engine {
             return Vec::new();
         };
         let map = &self.map_view.layered.map;
-        let heights = |lon, lat| (map.altitude_above_sea(lon, lat).unwrap_or(0.0), map.sea_level(lon, lat));
+        let heights = |lon, lat| {
+            let (ground, sea) = map.true_heights(lon, lat);
+
+            (ground.unwrap_or(0.0), sea)
+        };
 
         stretches(&layer.at_each(track.as_chunks().0, heights, shown))
             .iter()

@@ -28,6 +28,7 @@ cargo test -p isard-geodesy     # the unit tests, and PROJ's reference points (t
 | `mgrs` | UTM and MGRS: a position's zone, easting and northing, its MGRS text written and read (`to_mgrs`, `from_mgrs`), checked against `tests/fixtures/mgrs.json` (`tests/mgrs.rs`) |
 | `wkt` | a CRS's WKT read into its tree (WKT1 as GDAL and ESRI write it, WKT2), numbers read without a float parser |
 | `file_crs` | the CRS a file says it is in (its WKT, a proj4 definition, an EPSG name: `read`), whether its altitudes are above the geoid by default (`geoid_by_default`: Lambert-93, the CC zones, or altitudes a geoid grid lifts), and the CRS a `.prj` describes (`read_prj`: built in by its code, or a conic or transverse Mercator made from its parameters, and the order of its axes), checked against PROJ on `tests/fixtures/wkt.json` (`tests/wkt.rs`) |
+| `datum` | the datums taken as WGS 84, the one rule of the readers of a CRS's text (`file_crs`, `proj4`): isard computes no datum shift, so a CRS on a datum far from WGS 84 is refused rather than drawn off its place |
 | `coordinate_text` | a coordinate written as text, for a person (`652 000`, `48,856614`) or to be pasted elsewhere (`652000`), as the coordinates control and the CRS grids' labels write it |
 | `orientation` | a vehicle's attitude (heading, pitch, roll as iTowns reads them), turned from a grid's north to the true north |
 

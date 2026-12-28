@@ -175,12 +175,19 @@ describe('busyProcesses', () => {
   106  12.0 bun scripts/perf/perf.ts vector-3d
   107   0.0 /Applications/GeForceNOW.app/Contents/MacOS/GeForceNOWContainer.app/Contents/MacOS/GeForceNOWContainer`;
 
-  test('the games played, the builds and measures; this process, idle games and the rest left out', () => {
+  test('the games played, the builds; this process, idle games and the rest left out', () => {
     const { builds, games } = busyProcesses(ps, 106);
 
     expect(games).toHaveLength(2);
     expect(games.some((g) => g.includes('GeForceNOW'))).toBe(false);
     expect(builds).toEqual(['/Users/k/.rustup/toolchains/stable/bin/rustc --crate-name isard_core']);
+  });
+
+  test('a measure waiting for the lock held here is not a build', () => {
+    const measures = ['perf.ts vector-3d', 'profile.ts', 'bench.ts', 'feature-colors.ts'];
+    const waiting = measures.map((script, i) => `  20${i}   0.0 bun scripts/perf/${script}`).join('\n');
+
+    expect(busyProcesses(waiting, 1).builds).toEqual([]);
   });
 
   test('a shell whose text names a build is not one: the build itself has its own process', () => {

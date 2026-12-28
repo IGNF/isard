@@ -9,7 +9,7 @@
 
 @compute @workgroup_size(256)
 fn project(@builtin(global_invocation_id) id: vec3<u32>) {
-  // Dispatched in rows of 65 535 workgroups past that many (`splats::dispatch_size`)
+  // Dispatched in rows of 65 535 workgroups past that many (`compute::workgroups_of`)
   let i = id.x + id.y * 65535u * 256u;
 
   if (i >= arrayLength(&splat_order)) {

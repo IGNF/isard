@@ -21,6 +21,7 @@ use isard_geodesy::body::Body;
 use isard_geodesy::crs::lon_lat;
 use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::graph::Listed;
+use isard_graphic_engine::streaming::retry_pause;
 use isard_map::camera::Camera;
 use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::Gpu;
@@ -356,17 +357,16 @@ impl Streets {
     pub fn from_json(json: &str) -> Result<Self, String> {
         serde_json::from_str(json).map_err(|e| format!("a street wind layer's streets: {e}"))
     }
+
+    /// Cells a side of a square: 8 at least, those of no size over no size (NaN, 0 as an integer) too
+    fn cells_a_side(&self) -> u32 {
+        ((self.size / self.cell).round() as u32).clamp(8, MAX_SIDE)
+    }
 }
-
-/// Pause before a square that failed is asked for again (ms)
-const RETRY_FIRST_MS: f64 = 1000.0;
-
-/// Longest pause before a square that failed again and again is asked for again (ms)
-const RETRY_MAX_MS: f64 = 30_000.0;
 
 /// Cells a side of a square at most (the default's 300 are solved in a second or so): a cell too small for its square,
 /// or of 0, is made larger
-const MAX_SIDE: f64 = 1024.0;
+const MAX_SIDE: u32 = 1024;
 
 /// Tiles downloaded for a square at most: past them, those of a shallower level, their buildings a little simpler
 const MAX_TILES: usize = 64;
@@ -392,8 +392,8 @@ pub struct StreetWindLayer {
     asked: Option<u32>,
     /// After a failure, no square asked for before this time (ms, the host's clock)
     retry_at: f64,
-    /// The pause after the next failure (ms), doubled by each
-    wait: f64,
+    /// Failures since the last square solved: the more, the longer the pause (`retry_pause`)
+    failures: u32,
 }
 
 impl StreetWindLayer {
@@ -407,7 +407,7 @@ impl StreetWindLayer {
             square: None,
             asked: None,
             retry_at: f64::NEG_INFINITY,
-            wait: RETRY_FIRST_MS,
+            failures: 0,
         }
     }
 
@@ -459,7 +459,7 @@ impl StreetWindLayer {
             match output.and_then(|words| flows_from_words(&words)) {
                 Ok(flows) => {
                     self.show(flows);
-                    self.wait = RETRY_FIRST_MS;
+                    self.failures = 0;
                     changed = true;
                 }
                 Err(error) => return Err(self.failed(&error, now)),
@@ -494,7 +494,7 @@ impl StreetWindLayer {
             return Ok(changed);
         }
 
-        let sides = (self.streets.size / self.streets.cell).round().clamp(8.0, MAX_SIDE) as u32;
+        let sides = self.streets.cells_a_side();
         let square = Square {
             bounds: [x - half, y - half, x + half, y + half],
             size: (sides, sides),
@@ -571,8 +571,8 @@ impl StreetWindLayer {
     /// A square failed: asked for again after a pause, doubled for the next failure; the error said
     fn failed(&mut self, error: &str, now: f64) -> String {
         self.square = None;
-        self.retry_at = now + self.wait;
-        self.wait = (self.wait * 2.0).min(RETRY_MAX_MS);
+        self.retry_at = now + retry_pause(self.failures);
+        self.failures = self.failures.saturating_add(1);
 
         format!("the streets' wind not computed, tried again: {error}")
     }
@@ -820,6 +820,24 @@ mod tests {
         assert!(layer.follow(&mut tasks, &street, 0.0).is_err());
         assert_eq!(layer.follow(&mut tasks, &street, 500.0), Ok(false));
         assert!(layer.follow(&mut tasks, &street, 1000.0).is_err());
+        // Failed again: twice as long
+        assert_eq!(layer.retry_at(), 3000.0);
+    }
+
+    #[test]
+    fn a_square_has_8_to_1024_cells_a_side_whatever_its_sizes() {
+        let sides = |size: f64, cell: f64| {
+            Streets {
+                size,
+                cell,
+                ..Streets::default()
+            }
+            .cells_a_side()
+        };
+
+        assert_eq!(sides(1200.0, 4.0), 300);
+        assert_eq!((sides(10.0, 4.0), sides(1200.0, 0.0)), (8, 1024));
+        assert_eq!(sides(0.0, 0.0), 8);
     }
 
     #[test]

@@ -1232,7 +1232,7 @@ const OUTLINE: [Step; 1] = [over(
     Blend::Alpha,
 )];
 
-/// A vertex of an outline's band (`outlines::BAND_VERTEX`): its segment's two ends, then its corner (along, across)
+/// A vertex of an outline's band (`outlines::CORNERS`): its segment's two ends, then its corner (along, across)
 const OUTLINE_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
     stride: 32,
     attributes: &[

@@ -131,7 +131,7 @@ fn fragment_into_edl(in: PointOut) -> IntoEdl {
   var out: IntoEdl;
 
   out.color = vec4<f32>(in.color, 1.0);
-  out.depth = pack_depth(in.position.z);
+  out.depth = isard_pack_depth(in.position.z);
 
   return out;
 }

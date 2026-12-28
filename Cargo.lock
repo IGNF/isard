@@ -1000,6 +1000,7 @@ dependencies = [
  "isard-graphic-engine",
  "isard-layers",
  "isard-map",
+ "isard-system",
  "isard-widgets",
  "js-sys",
  "wasm-bindgen",

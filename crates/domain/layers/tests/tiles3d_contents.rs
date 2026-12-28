@@ -6,9 +6,12 @@
 //! splats' bytes. Then the Lille tile compressed by gltfpack and
 //! gltf-pipeline (the graphic engine's `data/`) against the b3dm.
 
+#[expect(dead_code, reason = "the recordings' gunzip is not used here")]
+mod common;
 #[path = "tiles3d/sog_file.rs"]
 mod sog_file;
 
+use common::root;
 use glam::{DMat4, DVec3};
 use isard_graphic_engine::formats::draco;
 use isard_layers::city::tiles3d::content::{Mesh, decode, draco_requests};
@@ -36,10 +39,6 @@ const SAMPLES: [&str; 18] = [
     "pointCloudRGBA.pnts",
     "lille_draco.glb",
 ];
-
-fn root() -> String {
-    format!("{}/../../..", env!("CARGO_MANIFEST_DIR"))
-}
 
 /// The bytes of a sample
 fn sample(file: &str) -> Vec<u8> {

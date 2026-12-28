@@ -5,7 +5,7 @@
 //! - `coordinates`: the coordinates control's text, a position in a CRS, UTM or MGRS (`CoordinatesText`)
 //! - `minimap`: the minimap's view of the map, a few levels out, and the outline of what the map shows
 //!
-//! Neither `isard-map` nor `isard-layers` imports this crate (`docs/contribute/decisions.md`, "Widgets").
+//! Neither `isard-map` nor `isard-layers` imports this crate (`docs/contribute/decisions.md`, "Ten crates").
 
 #![forbid(unsafe_code)]
 

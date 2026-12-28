@@ -13,7 +13,7 @@ uses; **performance above everything**.
 ## 0. Rust or TypeScript?
 
 A new feature goes to its crate and module in `crates/`. The place of each data type is
-in `docs/contribute/decisions.md` (`isard-layers`, one module per type); the steps below are the way there.
+in `docs/contribute/domain.md` (`isard-layers`, one module per type); the steps below are the way there.
 
 ## 1. Which trade?
 

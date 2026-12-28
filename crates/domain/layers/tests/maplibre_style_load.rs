@@ -2,11 +2,13 @@
 //! (`data/vector-style-sources.json`, recorded by a script removed with that loader): the styles the
 //! visual tests recorded, served from their recordings, and small styles for the edges
 
+mod common;
+
+use common::gunzipped;
 use isard_layers::maplibre_style::load::{LoadError, NoArchives, StyleInput, load_style};
 use isard_system::{Fetch, FetchError, Request};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::io::Read;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
@@ -27,7 +29,12 @@ impl Recorded {
             .expect("an object")
             .iter()
             .filter(|(_, r)| r["status"] == 200)
-            .map(|(hash, r)| (r["url"].as_str().expect("a URL").to_owned(), format!("{dir}/{hash}.gz")))
+            .map(|(hash, r)| {
+                (
+                    r["url"].as_str().expect("a URL").to_owned(),
+                    format!("tests/visual/fixtures/{hash}.gz"),
+                )
+            })
             .collect();
 
         Self(bodies)
@@ -42,13 +49,7 @@ impl Fetch for Recorded {
         let Some(file) = self.0.get(&request.url) else {
             return Ok(None);
         };
-        let mut body = Vec::new();
-
-        flate2::read::GzDecoder::new(std::fs::File::open(file).expect("the body"))
-            .read_to_end(&mut body)
-            .expect("ungzipped");
-
-        Ok(Some(body))
+        Ok(Some(gunzipped(file)))
     }
 }
 

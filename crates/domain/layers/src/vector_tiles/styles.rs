@@ -13,7 +13,7 @@ use crate::maplibre_style::{Drawn, Style, StyleLayer};
 use crate::mvt::{self, GeometryType, TileLayer};
 use glam::DVec2;
 use isard_data::style::{FeatureStyle, Primitive, TileStyles};
-use isard_geodesy::crs::{Crs, WEB_MERCATOR_RADIUS};
+use isard_geodesy::crs::{Crs, WEB_MERCATOR_RADIUS, longitude_near};
 use std::f64::consts::PI;
 
 /// The last zoom a tile of the deepest level is drawn at (stretched past it)
@@ -245,9 +245,12 @@ fn replaced(feature: mvt::TileFeature, extent: f64, (vz, vx, vy): (u8, u32, u32)
     );
     let lon_lat = Crs::WebMercator.inverse(DVec2::new((u - 0.5) * world, (0.5 - v) * world));
 
-    covered
-        .iter()
-        .any(|&[w, s, e, north]| lon_lat.x >= w && lon_lat.y >= s && lon_lat.x <= e && lon_lat.y <= north)
+    covered.iter().any(|&[w, s, e, north]| {
+        // A box across the antimeridian goes on past ±180°
+        let lon = longitude_near(lon_lat.x, f64::midpoint(w, e));
+
+        lon >= w && lon_lat.y >= s && lon <= e && lon_lat.y <= north
+    })
 }
 
 /// Whether a feature of this type is drawn by a layer drawing `drawn`: lines from lines and polygons' rings, circles
@@ -923,6 +926,14 @@ mod tests {
         // A box of 3D buildings over it: left out; one beside it: kept
         assert_eq!(styled_at(&[[0.0, -85.0, 0.02, 85.0]]).features, []);
         assert_eq!(styled_at(&[[1.0, -85.0, 2.0, 85.0]]).features.len(), 1);
+
+        // Just east of the antimeridian, at 179.99° west: in the boxes across it, written past 180° or before -180°
+        let beside = |covered: &[[f64; 4]]| styled(layers, &bytes, (14, 0, 5001), 14, covered).features.len();
+
+        assert_eq!(beside(&[[179.0, -85.0, 181.0, 85.0]]), 0);
+        assert_eq!(beside(&[[-181.0, -85.0, -179.0, 85.0]]), 0);
+        assert_eq!(beside(&[[-180.0, -85.0, 180.0, 85.0]]), 0);
+        assert_eq!(beside(&[[178.0, -85.0, 179.0, 85.0]]), 1);
     }
 
     #[test]

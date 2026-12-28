@@ -176,11 +176,7 @@ impl NetworkLayer {
     ) -> Result<Self, String> {
         let nodes = mercator.len() / 2;
 
-        check(
-            mercator.len(),
-            edges,
-            lines.map(|(start, points)| (start, 2 * points.len())),
-        )?;
+        check(mercator.len(), edges, lines.map(|(start, line)| (start, line.len())))?;
 
         let edge_count = edges.len() / 2;
         // The points as they came, no copy (millions for a region): pairs of f64 are a DVec2
@@ -340,7 +336,7 @@ impl NetworkLayer {
 
     /// Lists this frame's draws (its halo drawn directly, then its lines: its pieces in view at the level of the zoom)
     /// and writes what they read; `heat`, the width (device pixels) of the heat map's lines when the backend draws the
-    /// halo as a heat map on flat ground (`Halo::Heat`, its lines from `heat_draws`), none where it cannot
+    /// halo as a heat map on flat ground (`Halo::Heat`, its lines from `prepare_heat`), none where it cannot
     pub fn prepare(&mut self, frame: &Frame, heat: Option<f64>) {
         self.ranges.clear();
         self.list.clear(Passes::NONE);
@@ -635,5 +631,30 @@ impl Resources for NetworkLayer {
         }
 
         Some(self.group_bindings(draw.bindings.0))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use isard_rhi::memory::Numbers;
+
+    #[test]
+    fn a_line_past_the_points_given_is_refused() {
+        // One edge between two nodes, its line of two points
+        let (mercator, points) = ([0.5, 0.35, 0.51, 0.35], [0.5, 0.35, 0.51, 0.35]);
+        let network = |start: &[u32], points: &[f64]| {
+            NetworkLayer::new(&Numbers::default(), &mercator, &[0, 1], Some((start, points)))
+        };
+
+        assert!(network(&[0, 2], &points).is_ok());
+
+        let why = |answer: Result<NetworkLayer, String>| answer.err().expect("refused");
+
+        assert_eq!(
+            why(network(&[0, 4], &points)),
+            "network line 0 goes from point 0 to point 4, of 2 points"
+        );
+        assert!(why(network(&[0, 1], &points[..3])).contains("(length 3)"));
     }
 }

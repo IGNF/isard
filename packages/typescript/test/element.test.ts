@@ -298,4 +298,80 @@ describe('<isard-map> changed while its map is made, or after it failed', () => 
     on.mockRestore();
     await removed(element);
   });
+
+  /** The map's own listeners as the element gives them, told by hand, and how many it let go of */
+  const listening = (map: GeoMap) => {
+    const heard = new Set<(detail: unknown) => void>();
+    const off = { calls: 0 };
+
+    spyOn(map, 'on').mockImplementation(((_: string, listener: (detail: unknown) => void) => {
+      heard.add(listener);
+
+      return () => {
+        off.calls += 1;
+        heard.delete(listener);
+      };
+    }) as unknown as typeof map.on);
+
+    const tell = () => {
+      heard.forEach((listener) => {
+        listener({});
+      });
+    };
+
+    return { off, tell };
+  };
+
+  test('a listener added while a `once` one is told hears the next event, not this one', async () => {
+    const { element, map } = await placed();
+    const { off, tell } = listening(map);
+    const told: string[] = [];
+    const next = () => told.push('next');
+
+    element.addEventListener(
+      'isard-hoverfeature',
+      () => {
+        if (told.length === 0) element.addEventListener('isard-hoverfeature', next, { once: true });
+        told.push('first');
+      },
+      { once: true },
+    );
+    tell();
+    expect(told).toEqual(['first']);
+    expect(off.calls).toBe(0);
+    tell();
+    expect(told).toContain('next');
+    expect(off.calls).toBe(1);
+    await removed(element);
+  });
+
+  test("a signal aborted takes away its own registration, not the same listener's given again", async () => {
+    const { element, map } = await placed();
+    const on = spyOn(map, 'on');
+    const off = { calls: 0 };
+    const listener = () => undefined;
+    const controller = new AbortController();
+
+    on.mockImplementation(() => () => {
+      off.calls += 1;
+    });
+    element.addEventListener('isard-hoverfeature', listener, { signal: controller.signal });
+    element.removeEventListener('isard-hoverfeature', listener);
+    element.addEventListener('isard-hoverfeature', listener);
+    expect(off.calls).toBe(1);
+    controller.abort();
+    expect(off.calls).toBe(1);
+    on.mockRestore();
+    await removed(element);
+  });
+
+  test('options given as null are none, as in the DOM', async () => {
+    const { element } = await placed();
+    const none = null as unknown as undefined;
+    const listener = () => undefined;
+
+    expect(() => element.addEventListener('isard-moveend', listener, none)).not.toThrow();
+    expect(() => element.removeEventListener('isard-moveend', listener, none)).not.toThrow();
+    await removed(element);
+  });
 });

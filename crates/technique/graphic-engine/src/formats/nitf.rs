@@ -1,8 +1,8 @@
 //! NITF 2.1 (MIL-STD-2500C), NSIF 1.0 (STANAG 4545, the same format under its own name) and NITF 2.0 (MIL-STD-2500A,
 //! the older CADRG and CIB products; its fields where GDAL's `nitflib` reads them, `frmts/nitf/nitffile.cpp` and
-//! `nitfimage.c` of GDAL 3.12, a file of that version read as GDAL does by `tests/nitf.rs`): the images of a file, their blocks decoded into pixels, and their corners. Its
-//! header (its image segments' lengths), each image subheader (size, blocks, bands and their look-up tables,
-//! compression, `IGEOLO` corners), then the blocks:
+//! `nitfimage.c` of GDAL 3.12, a file of that version read as GDAL does by `tests/nitf.rs`): the images of a file,
+//! their blocks decoded into pixels, and their corners. Its header (its image segments' lengths), each image subheader
+//! (size, blocks, bands and their look-up tables, compression, `IGEOLO` corners), then the blocks:
 //!
 //! - uncompressed (`NC`, `NM`): 8-bit samples, one band (grey, or colors through its look-up tables) or three (RGB),
 //!   interleaved by pixel (`P`), by block (`B`), by row (`R`) or band after band (`S`);
@@ -347,13 +347,15 @@ fn mask(bytes: &[u8], table_at: usize, blocks: usize) -> Result<Mask, Error> {
 /// (`FFD8`) to its end (`FFD9`)
 fn jpeg_offsets(bytes: &[u8], data: Range<usize>, blocks: usize) -> Vec<Option<usize>> {
     let marker = |at: usize, second: u8| bytes.get(at) == Some(&0xff) && bytes.get(at + 1) == Some(&second);
+    // The length the file announces may go past it
+    let end = data.end.min(bytes.len());
     let mut offsets = Vec::with_capacity(blocks);
     let mut at = data.start;
 
-    while at + 1 < data.end && offsets.len() < blocks {
+    while at + 1 < end && offsets.len() < blocks {
         if marker(at, 0xd8) {
             offsets.push(Some(at));
-            while at + 1 < data.end && !marker(at, 0xd9) {
+            while at + 1 < end && !marker(at, 0xd9) {
                 at += 1;
             }
         }
@@ -444,10 +446,10 @@ fn image(reading: &mut Reading, at: usize, data: Range<usize>) -> Result<Image, 
         height => height,
     };
     let bits_per_pixel = h.number(2)?;
-    // Three bands laid one after the other: a block of each
-    let bands_apart = if mode == "S" && bands >= 3 { 3 } else { 1 };
+    // The bands laid one after the other: a block of each, up to the three that are drawn
+    let bands_apart = mode == "S";
     let blocks = blocks_per_row * blocks_per_column;
-    let listed_blocks = blocks * bands_apart;
+    let listed_blocks = if bands_apart { blocks * bands.min(3) } else { blocks };
 
     reading.blocks_left = reading.blocks_left.checked_sub(listed_blocks).ok_or(Error::Truncated)?;
 
@@ -500,9 +502,10 @@ fn image(reading: &mut Reading, at: usize, data: Range<usize>) -> Result<Image, 
                     offsets: None,
                 }
             };
-            let block_bytes = block_width
-                .saturating_mul(block_height)
-                .saturating_mul(if bands_apart > 1 { 1 } else { bands });
+            let block_bytes =
+                block_width
+                    .saturating_mul(block_height)
+                    .saturating_mul(if bands_apart { 1 } else { bands });
 
             image.block_offsets = offsets.unwrap_or_else(|| {
                 (0..listed_blocks)

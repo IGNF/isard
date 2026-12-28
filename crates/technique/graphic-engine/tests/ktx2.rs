@@ -78,3 +78,12 @@ fn each_gpu_gets_its_format_and_every_level() {
 fn not_ktx2_is_an_error() {
     assert!(transcode(b"not a KTX2 file", Formats::default()).is_err());
 }
+
+#[test]
+fn a_file_that_says_it_has_no_level_is_an_error() {
+    let mut image = image();
+
+    // `levelCount`: 0 asks the reader to make the levels, which KTX 2.0 (3.7) does not allow a block format
+    image[40..44].fill(0);
+    assert!(transcode(&image, Formats::default()).is_err());
+}

@@ -18,7 +18,9 @@ const setValues = (layer: Layer, values: unknown): void => {
   Reflect.apply(set, layer, [Float32Array.from(values, (v) => (typeof v === 'number' ? v : Number.NaN))]);
 };
 
-const isFeatureData = (value: unknown): value is FeatureData =>
+/** Whether a value is an object with a `type`, as the data of a GeoJSON the app wrote; the SDK's `isFeatureData`
+ * (`util/geojson.ts`) checks more, for a downloaded file */
+const hasType = (value: unknown): value is FeatureData =>
   typeof value === 'object' && value !== null && 'type' in value;
 
 /** What the layers need: the map they are added to, the value of an option's own code, where a refusal is told */
@@ -47,7 +49,7 @@ export class Layers {
       const layer = this.held.get(wanted.id)?.layer;
       const setData = layer && withData(layer);
 
-      if (layer && setData && isFeatureData(wanted.data)) {
+      if (layer && setData && hasType(wanted.data)) {
         const { data, values } = wanted;
 
         this.attempt(wanted, () => {

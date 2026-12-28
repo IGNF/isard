@@ -57,7 +57,11 @@ pub fn write_mixed(bytes: &[u8], geometries: &mut MixedGeometries) {
         depth: 0,
     };
 
-    geometries.geometry(|geometries| reader.write_mixed(None, geometries));
+    geometries.geometry(|geometries| {
+        let written = reader.write_mixed(None, geometries)?;
+
+        written.then_some(()).ok_or(Error::Position)
+    });
 }
 
 /// Bytes of a `GeoPackage` geometry's envelope, by its indicator (flags bits 1 to 3)
@@ -218,14 +222,16 @@ impl Reader<'_> {
     }
 
     /// What a geometry holds, one level deeper
-    fn nested(&mut self, read: impl FnOnce(&mut Self) -> Result<(), Error>) -> Result<(), Error> {
+    fn nested<T>(&mut self, read: impl FnOnce(&mut Self) -> Result<T, Error>) -> Result<T, Error> {
         if self.depth == MAX_DEPTH {
             return Err(Error::Depth);
         }
         self.depth += 1;
-        read(self)?;
+
+        let held = read(self)?;
+
         self.depth -= 1;
-        Ok(())
+        Ok(held)
     }
 
     /// A count, written before what it counts, which `each` writes
@@ -241,8 +247,10 @@ impl Reader<'_> {
     }
 
     /// The next geometry written in its own type, or as a part of a multi of `multi`'s type: its counts alone then,
-    /// after those of the multi
-    fn write_mixed(&mut self, multi: Option<u32>, geometries: &mut MixedGeometries) -> Result<(), Error> {
+    /// after those of the multi. False, with nothing written, for an empty point and for a multi or a collection that
+    /// holds nothing else
+    fn write_mixed(&mut self, multi: Option<u32>, geometries: &mut MixedGeometries) -> Result<bool, Error> {
+        let start = geometries.shapes.len();
         let (code, dimensions) = self.header()?;
         let kind = code % 1000;
 
@@ -253,29 +261,57 @@ impl Reader<'_> {
             Some(_) => return Err(Error::Type(code)),
         }
 
-        let position = |reader: &mut Self, geometries: &mut MixedGeometries| {
-            let position = reader.position(dimensions)?;
-
+        let write = |position: Position, geometries: &mut MixedGeometries| {
             if !position.0.is_finite() || !position.1.is_finite() {
                 return Err(Error::Position);
             }
             geometries.position(position);
             Ok(())
         };
+        let position =
+            |reader: &mut Self, geometries: &mut MixedGeometries| write(reader.position(dimensions)?, geometries);
+        let written = match kind {
+            1 => {
+                let point = self.position(dimensions)?;
+                let empty = point.0.is_nan() && point.1.is_nan();
 
-        match kind {
-            1 => position(self, geometries),
-            2 => self.counted(geometries, position),
-            3 => self.counted(geometries, |reader, geometries| reader.counted(geometries, position)),
-            4..=7 => {
-                let multi = (kind != 7).then_some(kind);
-
-                self.nested(|reader| {
-                    reader.counted(geometries, |reader, geometries| reader.write_mixed(multi, geometries))
-                })
+                if !empty {
+                    write(point, geometries)?;
+                }
+                !empty
             }
-            _ => Err(Error::Type(code)),
+            2 => {
+                self.counted(geometries, position)?;
+                true
+            }
+            3 => {
+                self.counted(geometries, |reader, geometries| reader.counted(geometries, position))?;
+                true
+            }
+            4..=7 => self.nested(|reader| reader.write_parts((kind != 7).then_some(kind), geometries))?,
+            _ => return Err(Error::Type(code)),
+        };
+
+        if !written {
+            geometries.shapes.truncate(start);
         }
+        Ok(written)
+    }
+
+    /// The parts of a multi of `multi`'s type, or of a collection (None), after the count of those written; false when
+    /// it has parts and all are empty
+    fn write_parts(&mut self, multi: Option<u32>, geometries: &mut MixedGeometries) -> Result<bool, Error> {
+        let count = self.u32()?;
+        let count_at = geometries.shapes.len();
+        let mut written = 0;
+
+        geometries.shapes.push(0);
+        for _ in 0..count {
+            written += u32::from(self.write_mixed(multi, geometries)?);
+        }
+        geometries.shapes[count_at] = written;
+
+        Ok(written > 0 || count == 0)
     }
 
     /// The next geometry written into the current feature of `writer`
@@ -411,5 +447,48 @@ mod tests {
         write_mixed(&bytes, &mut mixed);
         assert_eq!(mixed.shapes, [0]);
         assert_eq!(mixed.positions, [] as [f64; 0]);
+    }
+
+    /// A multi or a collection of `parts`
+    fn multi(code: u32, parts: &[Vec<u8>]) -> Vec<u8> {
+        [
+            header(code),
+            (parts.len() as u32).to_le_bytes().to_vec(),
+            parts.concat(),
+        ]
+        .concat()
+    }
+
+    fn point(x: f64, y: f64) -> Vec<u8> {
+        let mut bytes = header(1);
+
+        numbers(&mut bytes, &[x, y]);
+        bytes
+    }
+
+    #[test]
+    fn an_empty_point_among_others_is_left_out_of_its_multi_or_collection() {
+        let mixed = |bytes: &[u8]| {
+            let mut geometries = MixedGeometries::default();
+
+            write_mixed(bytes, &mut geometries);
+            (geometries.shapes, geometries.positions)
+        };
+        let empty = point(f64::NAN, f64::NAN);
+        let some = multi(4, &[point(2.0, 48.0), empty.clone(), point(3.0, 49.0)]);
+        let none = multi(4, &[empty.clone(), empty.clone()]);
+
+        assert_eq!(mixed(&some), (vec![4, 2], vec![2.0, 48.0, 3.0, 49.0]));
+        assert_eq!(mixed(&none), (vec![0], vec![]));
+        assert_eq!(
+            mixed(&multi(7, &[empty, none.clone(), some])),
+            (vec![7, 1, 4, 2], vec![2.0, 48.0, 3.0, 49.0])
+        );
+        assert_eq!(mixed(&multi(7, &[none])), (vec![0], vec![]));
+        // A position that is half one is damage, not an empty point
+        assert_eq!(
+            mixed(&multi(4, &[point(2.0, 48.0), point(f64::NAN, 48.0)])),
+            (vec![0], vec![])
+        );
     }
 }

@@ -89,13 +89,20 @@ impl Projector {
             .vertical_fov
             .unwrap_or_else(|| 2.0 * ((across / 2.0).to_radians().tan() * aspect).atan().to_degrees());
 
+        // Above the ground; from the sea or the ellipsoid, the ground itself may be below 0
+        let lowest = if camera.altitude_reference.unwrap_or_default() == AltitudeReference::Ground {
+            0.0
+        } else {
+            -100_000.0
+        };
+
         Self {
             observer: Observer {
                 position: DVec2::new(
                     or(Some(camera.position[0]), 0.0),
                     or(Some(camera.position[1]), 0.0).clamp(-85.0, 85.0),
                 ),
-                height: or(camera.height, 10.0).clamp(0.0, 100_000.0),
+                height: or(camera.height, 10.0).clamp(lowest, 100_000.0),
                 range: or(camera.range, 500.0).clamp(1.0, 100_000.0),
                 cone: None,
             },
@@ -211,21 +218,21 @@ mod tests {
     }
 
     #[test]
-    fn a_height_is_above_the_ground_unless_it_says_the_sea() {
-        let above_ground = camera([0.0, 0.0], (1000.0, 5000.0), (0.0, -30.0), (20.0, 10.0));
-        let above_sea = ProjectorCamera {
-            altitude_reference: Some(AltitudeReference::Sea),
-            ..above_ground
+    fn a_height_is_below_0_only_above_the_ellipsoid_or_the_sea() {
+        // 20 m above the sea at Fort-de-France, whose geoid is 38.25 m under the ellipsoid (PROJ, RAMART2016)
+        let height = |altitude_reference| {
+            let given = ProjectorCamera {
+                position: [-61.07, 14.61],
+                height: Some(-18.25),
+                altitude_reference,
+                ..ProjectorCamera::default()
+            };
+
+            Projector::from_camera(&given, None).observer.height
         };
 
-        assert_eq!(
-            Projector::from_camera(&above_ground, None).reference,
-            AltitudeReference::Ground
-        );
-        assert_eq!(
-            Projector::from_camera(&above_sea, None).reference,
-            AltitudeReference::Sea
-        );
+        assert_eq!(height(Some(AltitudeReference::Ellipsoid)), -18.25);
+        assert_eq!((height(None), height(Some(AltitudeReference::Ground))), (0.0, 0.0));
     }
 
     #[test]

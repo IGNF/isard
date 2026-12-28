@@ -7,7 +7,7 @@
 import { GeoMap } from 'isard';
 import { evaluate, Invoker } from './invoke.ts';
 import { Layers } from './layers.ts';
-import type { CallName, MapCalls, MapCamera, MapClick, MapLayer, ToApp, ToPage } from './protocol.ts';
+import type { MapCamera, MapClick, MapLayer, ToApp, ToPage } from './protocol.ts';
 
 /** How the page talks to the app: the notebook widget's traits and messages (`widget.ts`) */
 export interface Transport {
@@ -23,19 +23,6 @@ const cameraOf = (map: GeoMap): MapCamera => {
 
   return { center, zoom, pitch, bearing };
 };
-
-/** The app's calls, by name: what each does on the map and answers */
-const calls = (map: GeoMap): { [K in CallName]: (...args: MapCalls[K]) => unknown } => ({
-  setCamera: (camera) => map.setCamera(camera),
-  easeTo: (camera, duration) => map.easeTo(camera, duration),
-  flyTo: (camera, duration) => map.flyTo(camera, duration === undefined ? {} : { duration }),
-  getCamera: () => cameraOf(map),
-  pickSurface: (point) => map.pickSurface(point),
-});
-
-/** Runs a call of the app with its arguments as they came (JSON): a call's own checks tell a wrong one */
-const run = (handlers: ReturnType<typeof calls>, method: CallName, args: unknown[]): unknown =>
-  Reflect.apply(handlers[method], undefined, args);
 
 /** Makes the map in `container` once the app sends its options, then follows the app; what it returns destroys the
  * map (a notebook's widget taken away) */
@@ -56,7 +43,7 @@ export const start = (link: Transport, container: HTMLElement): (() => void) => 
   const fail = (error: unknown) => link.send({ kind: 'error', message: String(error) });
 
   const handle = (message: ToPage) => {
-    const { map, layers, invoker } = state;
+    const { layers, invoker } = state;
 
     if (message.kind === 'init') {
       if (state.map) return;
@@ -80,22 +67,16 @@ export const start = (link: Transport, container: HTMLElement): (() => void) => 
       return;
     }
     // A call sent before the replay is in it, after those it may need
-    if (!map || !invoker || !state.replayed) return;
-    if (message.kind === 'invoke') {
-      const { id } = message;
+    if (!invoker || !state.replayed) return;
 
-      invoker.run(message).then(
-        (value) => link.send({ kind: 'result', id, value: message.answer ? (value ?? null) : null }),
-        (error: unknown) => link.send({ kind: 'failed', id, message: String(error) }),
-      );
+    // A call is an invoke of the map's method, its references (a date, a handle) resolved the same way
+    const invoke = message.kind === 'call' ? { ...message, target: 'map', answer: false } : message;
+    const { id } = invoke;
 
-      return;
-    }
-    try {
-      link.send({ kind: 'result', id: message.id, value: run(calls(map), message.method, message.args) ?? null });
-    } catch (error) {
-      link.send({ kind: 'failed', id: message.id, message: String(error) });
-    }
+    invoker.run(invoke).then(
+      (value) => link.send({ kind: 'result', id, value: invoke.answer ? (value ?? null) : null }),
+      (error: unknown) => link.send({ kind: 'failed', id, message: String(error) }),
+    );
   };
 
   const create = async (options: Record<string, unknown>) => {

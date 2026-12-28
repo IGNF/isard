@@ -234,7 +234,7 @@ fn vertical_at(p: vec3<f32>) -> vec3<f32> {
 
 // The color a solid surface leaves in a scene's depth, drawn at a pixel's `position`
 fn depth_color(position: vec4<f32>) -> vec4<f32> {
-  return pack_depth(position.z);
+  return isard_pack_depth(position.z);
 }
 
 @fragment

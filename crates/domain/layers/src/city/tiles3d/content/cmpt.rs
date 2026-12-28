@@ -75,6 +75,7 @@ pub(super) fn merge(meshes: Vec<Mesh>) -> Result<Mesh, String> {
     let mut meshes = meshes.into_iter();
     let mut out = meshes.next().ok_or("an empty cmpt")?;
     let mut features = feature_count(&out);
+    let mut tables = vec![(out.properties.take(), features)];
 
     for mesh in meshes {
         let shift = (mesh.anchor - out.anchor).as_vec3().to_array();
@@ -105,9 +106,10 @@ pub(super) fn merge(meshes: Vec<Mesh>) -> Result<Mesh, String> {
             positions: moved(s.positions),
             ..s
         }));
-        out.properties = Properties::followed_by(out.properties, features, mesh.properties, count);
+        tables.push((mesh.properties, count));
         features = features.saturating_add(count);
     }
+    out.properties = Properties::joined(tables);
     out.rig = None;
 
     Ok(out)

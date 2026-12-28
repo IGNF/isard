@@ -2,10 +2,12 @@
 //! `bun scripts/test/mvt-fixture.ts` from `@mapbox/vector-tile`, described in
 //! `scripts/test/mvt-fingerprint.ts`). The SDK's workers read their tiles through this reader.
 
+mod common;
+
+use common::gunzipped;
 use isard_layers::mvt::{self, Value};
 use serde_json::json;
 use std::fmt::Write as _;
-use std::io::Read as _;
 
 const OFFSET: u32 = 0x811c_9dc5;
 const PRIME: u32 = 0x0100_0193;
@@ -143,22 +145,14 @@ fn fixture() -> serde_json::Value {
 
 /// A recorded tile's bytes, ungzipped if its file is
 fn file_bytes(file: &str) -> Vec<u8> {
-    let raw = std::fs::read(format!("{}/../../../{file}", env!("CARGO_MANIFEST_DIR"))).unwrap();
-
-    if !std::path::Path::new(file)
+    if std::path::Path::new(file)
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("gz"))
     {
-        return raw;
+        return gunzipped(file);
     }
 
-    let mut out = Vec::new();
-
-    flate2::read::GzDecoder::new(raw.as_slice())
-        .read_to_end(&mut out)
-        .unwrap();
-
-    out
+    std::fs::read(format!("{}/{file}", common::root())).unwrap()
 }
 
 /// A case's bytes, a list of numbers in the fixture

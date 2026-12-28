@@ -82,9 +82,11 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
 
     // The defaults (the Géoplateforme, level 15, 5000 features a tile, 64 tiles kept) are the engine's follow's
     const { url, typeName, srsName, count, params = {}, zoom, kept } = this.#options;
+    // A parameter left undefined is not sent
+    const given = Object.entries(params).filter(([, value]) => value !== undefined);
 
     this.#engine = engine;
-    this.#id = engine.addFollow(url, typeName, srsName, count, Object.entries(params).flat().map(String), zoom, kept);
+    this.#id = engine.addFollow(url, typeName, srsName, count, given.flat().map(String), zoom, kept);
     this.update();
   }
 

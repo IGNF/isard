@@ -36,24 +36,14 @@ export interface MapClick {
   feature: MapFeature | undefined;
 }
 
-/** The calls the app can make on the map: their arguments and what they answer */
-export interface MapCalls {
-  setCamera: [camera: Partial<MapCamera>];
-  easeTo: [camera: Partial<MapCamera>, duration?: number];
-  flyTo: [camera: Partial<MapCamera>, duration?: number];
-  getCamera: [];
-  pickSurface: [point: [x: number, y: number]];
-}
-
-export type CallName = keyof MapCalls;
-
 /** From the app to the page */
 export type ToPage =
   | { kind: 'init'; options: MapOptions; layers: MapLayer[] }
   | { kind: 'layers'; layers: MapLayer[] }
   /** Every call the app made so far, in order, for the view of the map that has just said `ready` */
   | { kind: 'replay'; view: string; messages: ToPage[] }
-  | { kind: 'call'; id: number; method: CallName; args: unknown[] }
+  /** A method of the map that gives nothing back (a setter, a flight) */
+  | { kind: 'call'; id: number; method: string; args: unknown[] }
   /** Any of isard's API: a method of `target` (`'map'`, an object kept, `module:isard/…`), or a class made
    * (`construct`), what it gives back kept as `handle` (see `invoke.ts`) */
   | {
@@ -88,14 +78,10 @@ export type ToApp =
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const CALLS: readonly string[] = ['setCamera', 'easeTo', 'flyTo', 'getCamera', 'pickSurface'] satisfies CallName[];
-
 const isLayer = (value: unknown): value is MapLayer =>
   isRecord(value) && typeof value.id === 'string' && typeof value.type === 'string';
 
 const isLayers = (value: unknown): value is MapLayer[] => Array.isArray(value) && value.every(isLayer);
-
-const isCallName = (value: unknown): value is CallName => typeof value === 'string' && CALLS.includes(value);
 
 /** Whether a value is a message to the page, each kind with its fields */
 const isToPage = (m: unknown): m is ToPage => {
@@ -109,7 +95,7 @@ const isToPage = (m: unknown): m is ToPage => {
     case 'replay':
       return typeof m.view === 'string' && Array.isArray(m.messages) && m.messages.every(isToPage);
     case 'call':
-      return typeof m.id === 'number' && isCallName(m.method) && Array.isArray(m.args);
+      return typeof m.id === 'number' && typeof m.method === 'string' && Array.isArray(m.args);
     case 'invoke':
       return (
         typeof m.id === 'number' &&

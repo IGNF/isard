@@ -304,6 +304,31 @@ fn on_edge((x, y, _): Position, ring: &[Position]) -> bool {
     })
 }
 
+/// The box round a ring
+struct Extent {
+    min: (f64, f64),
+    max: (f64, f64),
+}
+
+impl Extent {
+    fn of(ring: &[Position]) -> Self {
+        let empty = Self {
+            min: (f64::INFINITY, f64::INFINITY),
+            max: (f64::NEG_INFINITY, f64::NEG_INFINITY),
+        };
+
+        ring.iter().fold(empty, |held, &(x, y, _)| Self {
+            min: (held.min.0.min(x), held.min.1.min(y)),
+            max: (held.max.0.max(x), held.max.1.max(y)),
+        })
+    }
+
+    /// Whether two boxes have a point in common
+    fn meets(&self, other: &Self) -> bool {
+        self.min.0 <= other.max.0 && other.min.0 <= self.max.0 && self.min.1 <= other.max.1 && other.min.1 <= self.max.1
+    }
+}
+
 /// Whether a ring holds a hole: the hole's first point off the ring's edge says it, or the middle of its first side
 /// when they all touch it
 fn holds(ring: &[Position], hole: &[Position]) -> bool {
@@ -320,6 +345,8 @@ fn holds(ring: &[Position], hole: &[Position]) -> bool {
 }
 
 /// A Shapefile's rings as polygons, in GeoJSON's order (outer rings counter-clockwise)
+///
+/// Holes are looked for in every outer ring: their boxes compared first spare most of the walks along the rings
 fn polygons(rings: Vec<Vec<Position>>) -> Vec<Vec<Vec<Position>>> {
     let mut outers: Vec<Vec<Vec<Position>>> = Vec::new();
     let mut holes = Vec::new();
@@ -335,14 +362,22 @@ fn polygons(rings: Vec<Vec<Position>>) -> Vec<Vec<Vec<Position>>> {
         }
     }
 
+    if holes.is_empty() {
+        return outers;
+    }
+
     // The smallest outer ring first: the hole of an island in a lake is the island's, not the land's round the lake
+    let boxes: Vec<Extent> = outers.iter().map(|polygon| Extent::of(&polygon[0])).collect();
     let mut by_area: Vec<usize> = (0..outers.len()).collect();
 
-    if !holes.is_empty() {
-        by_area.sort_by_cached_key(|&i| area(&outers[i][0]).abs().to_bits());
-    }
+    by_area.sort_by_cached_key(|&i| area(&outers[i][0]).abs().to_bits());
     for mut hole in holes {
-        if let Some(&held) = by_area.iter().find(|&&i| holds(&outers[i][0], &hole)) {
+        let around = Extent::of(&hole);
+        let held = by_area
+            .iter()
+            .find(|&&i| boxes[i].meets(&around) && holds(&outers[i][0], &hole));
+
+        if let Some(&held) = held {
             outers[held].push(hole);
         } else {
             // A hole in no outer ring: a ring of its own, wound the other way by its writer
@@ -354,10 +389,11 @@ fn polygons(rings: Vec<Vec<Position>>) -> Vec<Vec<Vec<Position>>> {
     outers
 }
 
-/// Under it, a Z is ESRI's no-data (Shapefile Technical Description, "Numeric Types")
-const NO_DATA: f64 = -1e38;
-/// The Z the IGN writes for an object of its BD TOPO without one
-const NO_Z: f64 = -1000.0;
+/// The lowest Z read as a height, in metres: under the deepest sea (-10,935 m). What is lower stands for no Z: -32,768,
+/// -99,999, ESRI's no-data under -10³⁸ (Shapefile Technical Description, "Numeric Types")
+const LOWEST_Z: f64 = -12_000.0;
+/// The Z written for none within the depths of the sea: the IGN's for an object of its BD TOPO, and the usual -9999
+const NO_Z: [f64; 2] = [-1000.0, -9999.0];
 
 /// The `.shp`'s numbers, little-endian, those past its end NaN
 struct Shp<'a>(&'a [u8]);
@@ -384,13 +420,12 @@ impl Shp<'_> {
             .map_or(0, i32::from_be_bytes)
     }
 
-    /// Position `k` of a shape whose points start at `points` and Z values at `heights` (None without Z). A Z is none at
-    /// ESRI's no-data (under -10³⁸) and at the IGN's -1000 m of a BD TOPO object without Z; the depths of the sea are
-    /// kept
+    /// Position `k` of a shape whose points start at `points` and Z values at `heights` (None without Z). A Z that
+    /// stands for none (`LOWEST_Z`, `NO_Z`) is none; the depths of the sea are kept
     fn position(&self, points: usize, heights: Option<usize>, k: usize) -> Position {
         let z = heights
             .map(|at| self.f64(at + 8 * k))
-            .filter(|&z| z >= NO_DATA && z != NO_Z);
+            .filter(|z| *z >= LOWEST_Z && !NO_Z.contains(z));
 
         (self.f64(points + 16 * k), self.f64(points + 16 * k + 8), z)
     }
@@ -566,6 +601,22 @@ mod tests {
     }
 
     #[test]
+    fn each_hole_of_many_islands_goes_into_its_own() {
+        let islands = (0..50).map(|i| f64::from(i) * 20.0);
+        let rings = islands
+            .flat_map(|from| [square(from, 10.0, true), square(from + 4.0, 2.0, false)])
+            .collect();
+
+        for polygon in polygons(rings) {
+            let [island, hole] = &polygon[..] else {
+                panic!("an island of {} rings", polygon.len());
+            };
+
+            assert!(inside(hole[0], island));
+        }
+    }
+
+    #[test]
     fn a_hole_touching_its_ring_s_edge_is_still_in_it() {
         // Its first point, then every one, on the outer ring's edge
         let corner = vec![(10.0, 5.0, None), (5.0, 8.0, None), (5.0, 2.0, None), (10.0, 5.0, None)];
@@ -608,9 +659,12 @@ mod tests {
             read_shp(&content, Kind::Points).heights
         };
 
-        assert_eq!(height(-4300.0), Some(vec![-4300.0]));
-        assert_eq!(height(-1000.0), None);
-        assert_eq!(height(-1.7e308), None);
+        for depth in [-4300.0, -10_935.0] {
+            assert_eq!(height(depth), Some(vec![depth]));
+        }
+        for no_data in [-1000.0, -9999.0, -32_768.0, -99_999.0, -1.7e308] {
+            assert_eq!(height(no_data), None, "{no_data}");
+        }
     }
 
     #[test]

@@ -246,7 +246,7 @@ The WGSL defines `fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32>`, the colo
 | `view` | the frame's view (its matrix, its eye) |
 
 The names prefixed `isard_` (and `ISARD_`) are the engine's: keep them out of your WGSL. So are the names of the table and
-these, which the module declares before your code (one declared again is refused, with its name): `pack_depth`, `fx`, `unpack_depth`, `View`, `HIDDEN`, `CLIPPED`, `in_polygon`, `clipped`, `section`, `section_color`, `off_camera`, `picking`, `pick_color`, `latitude`, `expm1`, `conic_offset`, `project_up`, `vertical_at`, `depth_color`, `fragment_depth`, `BLEND_STEPS`, `ground_offset`, `in_triangle`, `Effect`, `effect_input`, `effect_depth`, `effect_sampler`, `effect_layers`, `effect_ids`, `effect_id_bytes`, `EffectOut`, `effect_vertex`, `effect_fragment`.
+these, which the module declares before your code (one declared again is refused, with its name): `fx`, `unpack_depth`, `View`, `HIDDEN`, `CLIPPED`, `in_polygon`, `clipped`, `section`, `section_color`, `off_camera`, `picking`, `pick_color`, `latitude`, `expm1`, `conic_offset`, `project_up`, `vertical_at`, `depth_color`, `fragment_depth`, `BLEND_STEPS`, `ground_offset`, `in_triangle`, `Effect`, `effect_input`, `effect_depth`, `effect_sampler`, `effect_layers`, `effect_ids`, `effect_id_bytes`, `EffectOut`, `effect_vertex`, `effect_fragment`.
 
 ```ts
 const outline = map.addEffect({

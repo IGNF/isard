@@ -145,11 +145,12 @@ impl GivesGrid<Browser> for PageGrid {
 
 /// Why a file of the page could not be read, from the error its module or its worker threw
 fn failure(thrown: &JsValue) -> FetchFailure {
+    // The layer says it, with its own `isard: `
+    let said = |why: String| why.split_once("isard: ").map_or(why.as_str(), |(_, why)| why).into();
+
     match failures::caught(thrown) {
-        // The layer says it, with its own `isard: `
-        (AskAgain::Never, why) => {
-            FetchFailure::Final(why.split_once("isard: ").map_or(why.as_str(), |(_, why)| why).into())
-        }
+        (AskAgain::Never, why) => FetchFailure::Final(said(why)),
+        (AskAgain::Refused, why) => FetchFailure::Refused(said(why)),
         (AskAgain::Slower, _) => FetchFailure::Throttled,
         (AskAgain::Later, _) => FetchFailure::Transient,
     }
@@ -165,7 +166,7 @@ async fn opened(
     let failed = |thrown: JsValue| {
         let failure = failure(&thrown);
 
-        if !matches!(failure, FetchFailure::Final(_)) && !said.replace(true) {
+        if !matches!(failure, FetchFailure::Refused(_) | FetchFailure::Final(_)) && !said.replace(true) {
             web_sys::console::warn_2(
                 &JsValue::from_str(&format!("isard: {url} could not be read, asked again:")),
                 &thrown,

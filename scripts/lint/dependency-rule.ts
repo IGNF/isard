@@ -171,7 +171,7 @@ const builtOnProblems = metadata.packages.flatMap((pkg) => {
 /**
  * The browser in the crates: those of `crates/` are pure libraries, but `isard-system`, whose `web`
  * feature is the browser's side of the ports, and `isard-rhi`, whose `wgpu` feature is WebGPU in the browser
- * (docs/contribute/decisions.md: `js_sys` and `web_sys` only in `isard-system::web` and the RHI's backends). Checked by
+ * (docs/contribute/domain.md, rule 7: `js_sys` and `web_sys` only in `isard-system::web` and the RHI's backends). Checked by
  * folder, every crate of `crates/` with every feature, those two without that feature: wasm-bindgen, web-sys and js-sys
  * nowhere in their trees, and declared by those two only optional, behind that feature
  */

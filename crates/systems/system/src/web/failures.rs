@@ -1,5 +1,5 @@
 //! A failed request as it goes from one module to another through the page or its workers: an `Error` with an `askAgain`
-//! property (`"never"`, `"slower"`, `"later"`: `AskAgain`), which the worker protocol carries beside its message
+//! property (`"never"`, `"refused"`, `"slower"`, `"later"`: `AskAgain`), which the worker protocol carries beside its message
 //! (`decoding/tasks.ts`), so that the module that asked follows the one retry rule.
 
 use crate::FetchError;
@@ -13,6 +13,7 @@ const PROPERTY: &str = "askAgain";
 pub fn thrown(url: &str, error: &FetchError) -> JsValue {
     let again = match ask_again(error) {
         AskAgain::Never => "never",
+        AskAgain::Refused => "refused",
         AskAgain::Slower => "slower",
         AskAgain::Later => "later",
     };
@@ -35,6 +36,7 @@ pub fn caught(thrown: &JsValue) -> (AskAgain, String) {
     };
     let again = match field(PROPERTY).as_deref() {
         Some("never") => AskAgain::Never,
+        Some("refused") => AskAgain::Refused,
         Some("slower") => AskAgain::Slower,
         _ => AskAgain::Later,
     };

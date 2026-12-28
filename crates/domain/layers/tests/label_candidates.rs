@@ -4,20 +4,21 @@
 //! along lines, and every label's text, place and style values (along lines, those whose text fits on its line, as
 //! `MapLibre` places them).
 
-use flate2::read::GzDecoder;
+mod common;
+
+use common::gunzipped;
 use glam::DVec2;
 use isard_layers::labels::candidates::{Candidate, LabelStyle, LabelTile, Overlap, Size, candidates};
 use isard_layers::labels::glyphs;
 use isard_layers::labels::placement::{LABEL_FLOATS, QUAD_FLOATS};
-use isard_layers::labels::tile::{GlyphRanges, label_with_glyphs};
+use isard_layers::labels::tile::{GlyphRanges, TileLabels};
 use isard_layers::maplibre_style::color::parse_css_color;
 use isard_layers::maplibre_style::expression::{Compiler, Context, NoProperties};
 use isard_layers::maplibre_style::json::Json;
-use isard_layers::mvt::{self, GeometryType};
-use isard_system::{Clock, Fetch, FetchError, Request};
+use isard_layers::mvt::{self, GeometryType, TileLayer};
+use isard_system::{Clock, Fetch, FetchError, IntoBytes, Request};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::io::Read;
 use std::pin::pin;
 use std::task::{Poll, Waker};
 use std::time::Duration;
@@ -43,7 +44,7 @@ impl Recorded {
             .map(|(key, entry)| {
                 (
                     entry["url"].as_str().unwrap().to_owned(),
-                    format!("{ROOT}/tests/visual/fixtures/{key}.gz"),
+                    format!("tests/visual/fixtures/{key}.gz"),
                 )
             })
             .collect();
@@ -52,12 +53,7 @@ impl Recorded {
     }
 
     fn bytes(&self, url: &str) -> Option<Vec<u8>> {
-        let file = std::fs::File::open(self.0.get(url)?).unwrap();
-        let mut bytes = Vec::new();
-
-        GzDecoder::new(file).read_to_end(&mut bytes).unwrap();
-
-        Some(bytes)
+        Some(gunzipped(self.0.get(url)?))
     }
 }
 
@@ -232,6 +228,25 @@ fn same_label(what: &str, got: &Candidate, e: &Value, zoom: f64) {
         same_color(&format!("{what}: icon color"), icon.color.0, &i["color"]);
         assert_eq!(icon.opacity, i["opacity"].as_f64().unwrap(), "{what}: icon opacity");
     }
+}
+
+/// A tile's labels, their glyph ranges fetched first when its texts lack some: the worker's first tiles of a font
+/// label twice
+async fn label_with_glyphs<F: Fetch<Body: IntoBytes>>(
+    (fetch, clock): (&F, &impl Clock),
+    glyphs: &GlyphRanges,
+    style: &LabelStyle,
+    layers: &[TileLayer],
+    tile: &LabelTile,
+) -> TileLabels {
+    let (labels, missing) = glyphs.label(style, layers, tile, None, clock.now());
+
+    if missing.is_empty() {
+        return labels;
+    }
+    assert_eq!(glyphs.load(fetch, clock, &missing).await, [""; 0]);
+
+    glyphs.label(style, layers, tile, None, clock.now()).0
 }
 
 #[test]

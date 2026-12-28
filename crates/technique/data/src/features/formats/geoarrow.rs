@@ -109,7 +109,7 @@ pub struct GeometryField {
     pub name: String,
     /// How it is encoded
     pub encoding: ColumnEncoding,
-    /// The name of its CRS (`EPSG:2154`), from a string or a PROJJSON's `id`
+    /// The name of its CRS (`EPSG:2154`), from a string or a PROJJSON's `id`; None for longitudes and latitudes
     pub crs: Option<String>,
 }
 
@@ -117,8 +117,8 @@ pub struct GeometryField {
 /// file's `geo` metadata
 ///
 /// # Errors
-/// When a GeoArrow extension is not one of the encodings read, the column's CRS has no code, or the table has no
-/// geometry column
+/// When a GeoArrow extension is not one of the encodings read, the column's CRS is not known (`crs_name`), or the table
+/// has no geometry column
 pub fn geometry_field(fields: &[Field], geo: Option<&str>) -> Result<GeometryField, Error> {
     let json = |text: Option<&str>| text.and_then(|t| serde_json::from_str::<Value>(t).ok());
 
@@ -158,10 +158,11 @@ pub fn geometry_field(fields: &[Field], geo: Option<&str>) -> Result<GeometryFie
 }
 
 /// A CRS as GeoArrow and GeoParquet give it, as a name: a string (`EPSG:2154`, `OGC:CRS84`, or PROJJSON in a string),
-/// or a PROJJSON object by its `id`; None for null, read as longitudes and latitudes as a column that says nothing
+/// or a PROJJSON object by its `id`; None for null, read as longitudes and latitudes as a column that says nothing, and
+/// for a PROJJSON object without `id` that describes them (`in_degrees_on_wgs84`)
 ///
 /// # Errors
-/// When a CRS is given that has no code (a custom or a compound one): its metres would be read as degrees
+/// When another CRS is given that has no code (a custom or a compound one): its metres would be read as degrees
 fn crs_name(crs: &Value) -> Result<Option<String>, Error> {
     match crs {
         Value::Null => Ok(None),
@@ -169,10 +170,68 @@ fn crs_name(crs: &Value) -> Result<Option<String>, Error> {
             crs_name(&serde_json::from_str(text).map_err(|_| Error::Crs("PROJJSON cut short".to_owned()))?)
         }
         Value::String(text) => Ok(Some(text.clone())),
-        _ => projjson_code(crs)
-            .map(Some)
-            .ok_or_else(|| Error::Crs(crs.get("name").and_then(Value::as_str).unwrap_or("unnamed").to_owned())),
+        _ => match projjson_code(crs) {
+            None if !in_degrees_on_wgs84(crs) => Err(Error::Crs(name_of(crs).unwrap_or("unnamed").to_owned())),
+            code => Ok(code),
+        },
     }
+}
+
+/// A PROJJSON object's `name`
+fn name_of(object: &Value) -> Option<&str> {
+    object.get("name")?.as_str()
+}
+
+/// The starts of the names (lowered, letters and digits alone) of the datums read as WGS 84 without a code, as EPSG,
+/// ESRI (`D_WGS_1984`) and PROJ write them. This crate knows no geodesy: a CRS with a code has its datum checked by the
+/// layer (`isard_geodesy`)
+const WGS84_DATUMS: [&str; 11] = [
+    "wgs84",
+    "wgs1984",
+    "worldgeodeticsystem1984",
+    "etrs89",
+    "etrs1989",
+    "europeanterrestrialreferencesystem1989",
+    "rgf93",
+    "rgf1993",
+    "reseaugeodesiquefrancais1993",
+    "unknownbasedonwgs84ellipsoid",
+    "unknownbasedongrs1980ellipsoid",
+];
+
+/// Whether a PROJJSON object is a geographic CRS in degrees from Greenwich, on a datum of `WGS84_DATUMS`. The order of
+/// its axes does not count: GeoArrow and GeoParquet always write the longitude first
+fn in_degrees_on_wgs84(crs: &Value) -> bool {
+    let Some(datum) = crs.get("datum").or_else(|| crs.get("datum_ensemble")) else {
+        return false;
+    };
+    let datum_name = name_of(datum).unwrap_or_default();
+    let datum_name: String = datum_name
+        .strip_prefix("D_")
+        .unwrap_or(datum_name)
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    let from_greenwich = datum
+        .get("prime_meridian")
+        .and_then(|meridian| meridian.get("longitude"))
+        .is_none_or(|longitude| longitude.as_f64() == Some(0.0));
+    // The third axis, if any, is a height
+    let in_degrees = crs
+        .pointer("/coordinate_system/axis")
+        .and_then(Value::as_array)
+        .is_none_or(|axes| {
+            axes.iter()
+                .take(2)
+                .filter_map(|axis| axis.get("unit"))
+                .all(|unit| unit.as_str().or_else(|| name_of(unit)) == Some("degree"))
+        });
+
+    crs.get("type").and_then(Value::as_str) == Some("GeographicCRS")
+        && WGS84_DATUMS.iter().any(|known| datum_name.starts_with(known))
+        && from_greenwich
+        && in_degrees
 }
 
 /// The authority and code of a PROJJSON object's `id` (`EPSG:2154`)
@@ -266,7 +325,7 @@ pub enum Error {
     Extension(String),
     /// No field with a GeoArrow extension, nor GeoParquet metadata naming one
     NoGeometry,
-    /// A CRS given without a code to find it by (its name)
+    /// A CRS given without a code to find it by, that is not longitudes and latitudes on WGS 84 (its name)
     Crs(String),
     /// A WKB geometry that cannot be read
     Wkb(wkb::Error),
@@ -289,8 +348,8 @@ impl fmt::Display for Error {
             Self::NoGeometry => f.write_str("no GeoArrow geometry column in the table"),
             Self::Crs(name) => write!(
                 f,
-                "the geometry column's CRS ({name}) has no code: give its id in the column's metadata, or convert the \
-                 table to a CRS that has one"
+                "the geometry column's CRS ({name}) has no code, and is not in degrees on WGS 84, ETRS89 or RGF93: give \
+                 its id in the column's metadata, or convert the table to a CRS that has one"
             ),
             Self::Wkb(error) => error.fmt(f),
         }
@@ -689,5 +748,47 @@ mod tests {
             field(r#"{"crs":{"type":"CompoundCRS","name":"RGF93 v1 / Lambert-93 + NGF-IGN69"}}"#),
             Err(Error::Crs("RGF93 v1 / Lambert-93 + NGF-IGN69".to_owned()))
         );
+    }
+
+    /// The CRS read of a column whose PROJJSON is `crs`
+    fn crs_of(crs: &str) -> Result<Option<String>, Error> {
+        let metadata = format!(r#"{{"crs":{crs}}}"#);
+        let fields = [Field {
+            name: "geom",
+            extension: Some("geoarrow.point"),
+            metadata: Some(&metadata),
+        }];
+
+        geometry_field(&fields, None).map(|field| field.crs)
+    }
+
+    #[test]
+    fn a_geographic_crs_without_a_code_is_degrees_on_a_datum_taken_as_wgs_84() {
+        for datum in [
+            r#""datum_ensemble":{"name":"World Geodetic System 1984 ensemble"}"#,
+            r#""datum":{"name":"European Terrestrial Reference System 1989"}"#,
+            r#""datum":{"name":"Reseau Geodesique Francais 1993 v1"}"#,
+            r#""datum":{"name":"Unknown based on WGS 84 ellipsoid","prime_meridian":{"name":"Greenwich","longitude":0}}"#,
+            r#""datum":{"name":"Unknown based on GRS 1980 ellipsoid"}"#,
+            r#""datum":{"name":"D_WGS_1984"},"coordinate_system":{"axis":[{"unit":"degree"},{"unit":"degree"},{"unit":"metre"}]}"#,
+        ] {
+            let crs = format!(r#"{{"type":"GeographicCRS","name":"unknown",{datum}}}"#);
+
+            assert_eq!(crs_of(&crs), Ok(None), "{datum}");
+        }
+    }
+
+    #[test]
+    fn a_crs_without_a_code_on_another_datum_meridian_or_unit_is_an_error() {
+        for crs in [
+            r#"{"type":"GeographicCRS","name":"unknown","datum":{"name":"European Datum 1950"}}"#,
+            r#"{"type":"GeographicCRS","name":"unknown","datum":{"name":"Unknown based on Airy 1830 ellipsoid"}}"#,
+            r#"{"type":"GeographicCRS","name":"unknown"}"#,
+            r#"{"type":"GeographicCRS","name":"unknown","datum":{"name":"WGS 84","prime_meridian":{"longitude":2.33722917}}}"#,
+            r#"{"type":"GeographicCRS","name":"unknown","datum":{"name":"WGS 84"},"coordinate_system":{"axis":[{"unit":{"name":"grad"}}]}}"#,
+            r#"{"type":"ProjectedCRS","name":"unknown","base_crs":{"datum":{"name":"World Geodetic System 1984"}}}"#,
+        ] {
+            assert_eq!(crs_of(crs), Err(Error::Crs("unknown".to_owned())), "{crs}");
+        }
     }
 }

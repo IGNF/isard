@@ -1,5 +1,5 @@
 //! The coordinate reference systems built in, by EPSG code or name, as the SDK knows them (`getCrs`): longitudes
-//! and latitudes (EPSG:4326, and the geographic ETRS89 and RGF93: 4258, 4171), Web Mercator (3857) and the projections
+//! and latitudes (EPSG:4326, and the geographic ETRS89 and RGF93: 4258, 4171, 9777, 9782), Web Mercator (3857) and the projections
 //! of `projection`. WGS 84, ETRS89 and RGF93 are taken as one datum: they differ by less than a metre.
 
 use crate::projection::{Conic, Ellipsoid, Projection, Transverse};
@@ -148,7 +148,7 @@ pub fn area_of_use(code: u32) -> Option<[f64; 4]> {
 /// makes `Crs::Geographic`, without building the projections (a module that needs no projection carries none)
 #[must_use]
 pub const fn is_geographic_epsg(code: u32) -> bool {
-    matches!(code, 4326 | 4258 | 4171)
+    matches!(code, 4326 | 4258 | 4171 | 9777 | 9782)
 }
 
 /// Whether EPSG gives the latitude or the northing before the longitude or the easting: its geographic CRSs, and the
@@ -721,6 +721,17 @@ mod tests {
             assert!(west < lon && lon < east && south < lat && lat < north, "{lon} {lat}");
         }
         assert_eq!(area_of_use(3857), None);
+    }
+
+    #[test]
+    fn the_conic_zones_on_rgf93s_v2_and_v2b() {
+        for zone in 0..9 {
+            let [v1, v2, v2b] =
+                [3942, 9822, 9842].map(|first| Crs::from_epsg(first + zone).unwrap().forward(4.0, 46.0));
+
+            assert_eq!((v1, v1), (v2, v2b));
+        }
+        assert!(Crs::from_epsg(9831).is_none() && Crs::from_epsg(9841).is_none());
     }
 
     #[test]

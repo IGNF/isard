@@ -227,8 +227,8 @@ fn a_depth_packed_in_a_color_is_read_back_and_an_empty_pixel_is_the_farthest() {
         &Shader::Points,
         &[],
         &[
-            "unpack_depth(pack_depth(0.25)) * 1000.0",
-            "unpack_depth(pack_depth(1.0))",
+            "unpack_depth(isard_pack_depth(0.25)) * 1000.0",
+            "unpack_depth(isard_pack_depth(1.0))",
             "unpack_depth(vec4<f32>(0.0, 0.0, 128.0 / 255.0, 1.0)) * 1000.0",
             "unpack_depth(vec4<f32>(0.0))",
         ],

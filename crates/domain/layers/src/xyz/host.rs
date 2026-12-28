@@ -31,8 +31,11 @@ pub enum FetchFailure {
     Transient,
     /// The server asks for fewer requests (429, 503): retried later, the source slowing down
     Throttled,
-    /// The same request would fail alike (a refusal, a file that cannot be read): not asked again before the source
-    /// changes. What failed and why, a sentence the layer says once
+    /// The server wants other credentials (401, 403): retried later, as the page may renew them
+    /// (`setRequestHeaders`). What was refused, a sentence the layer says once
+    Refused(Rc<str>),
+    /// The same request would fail alike (a file that cannot be read): not asked again before the source changes. What
+    /// failed and why, a sentence the layer says once
     Final(Rc<str>),
 }
 
@@ -44,6 +47,7 @@ impl FetchFailure {
             // The page's rules (`setAllowedOrigins`) have said it
             (FetchError::Refused, _) => Self::Missing,
             (_, AskAgain::Never) => Self::Final(format!("{url}: {error}").into()),
+            (_, AskAgain::Refused) => Self::Refused(format!("{url}: {error}").into()),
             (_, AskAgain::Slower) => Self::Throttled,
             (_, AskAgain::Later) => Self::Transient,
         }

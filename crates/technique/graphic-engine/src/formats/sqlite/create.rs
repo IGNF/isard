@@ -290,16 +290,23 @@ impl TableStatement {
             integer: matches!(&declared[..type_length], [kind] if kind.name().is_some_and(|name| name.eq_ignore_ascii_case("integer"))),
             collated,
         });
-        if primary || declared.iter().any(|token| token.is("unique")) {
-            self.keys.push(Key {
-                columns: vec![KeyColumn {
-                    name: name.to_owned(),
-                    descending: has_pair(declared, "key", "desc"),
-                    collated,
-                }],
-                primary,
-                beside_column: true,
-            });
+
+        let key = |primary: bool, descending: bool| Key {
+            columns: vec![KeyColumn {
+                name: name.to_owned(),
+                descending,
+                collated,
+            }],
+            primary,
+            beside_column: true,
+        };
+
+        if primary {
+            self.keys.push(key(true, has_pair(declared, "key", "desc")));
+        }
+        // A key of its own: on the row's id, only this one has an index
+        if declared.iter().any(|token| token.is("unique")) {
+            self.keys.push(key(false, false));
         }
     }
 
@@ -491,6 +498,38 @@ mod tests {
 
             assert!(statement.columns.len() <= 1, "{sql}");
             assert_eq!(statement.entry_columns(), None);
+        }
+    }
+
+    #[test]
+    fn a_key_on_the_row_id_that_is_also_unique_has_an_index() {
+        // As `SQLite` 3.42 numbers them (`PRAGMA index_info(sqlite_autoindex_t_1)`)
+        for (sql, expected) in [
+            (
+                "CREATE TABLE t (id INTEGER PRIMARY KEY UNIQUE, name TEXT UNIQUE)",
+                vec!["id", "name"],
+            ),
+            (
+                "CREATE TABLE t (id INTEGER UNIQUE PRIMARY KEY, name TEXT UNIQUE)",
+                vec!["id", "name"],
+            ),
+            (
+                "CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT UNIQUE)",
+                vec!["name"],
+            ),
+            (
+                "CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT UNIQUE, UNIQUE (id))",
+                vec!["name", "id"],
+            ),
+            (
+                "CREATE TABLE t (id TEXT PRIMARY KEY UNIQUE, name TEXT UNIQUE)",
+                vec!["id", "name"],
+            ),
+        ] {
+            let statement = TableStatement::read(sql);
+            let indexes: Vec<_> = statement.automatic_indexes().into_iter().flat_map(key_names).collect();
+
+            assert_eq!(indexes, expected, "{sql}");
         }
     }
 }

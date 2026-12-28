@@ -1,7 +1,7 @@
 /**
  * The controllers of an immersive session (#185): where a ray meets the map, a point of the room as a point of the
  * map, and the gestures moving the map in the room (a hand gripping drags it, two hands gripping scale and turn it).
- * Plain arithmetic on the session's placement, as `Engine.renderXr` places the map (`engine::xr`): the room's x east,
+ * Plain arithmetic on the session's placement, as `Engine.renderXrTexture` places the map (`engine::xr`): the room's x east,
  * -z north, y up, turned by the heading and scaled; the map's point at the room's origin, `lift` metres above its floor.
  */
 

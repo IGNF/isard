@@ -1,4 +1,4 @@
-//! A COLLADA document as downloaded (`addModel`): the paths of its images, then its mesh, each image given. Any input must
+//! A COLLADA document as downloaded (`addModels`): the paths of its images, then its mesh, each image given. Any input must
 //! give a mesh or an error, never a panic, a hang or a huge allocation.
 #![no_main]
 

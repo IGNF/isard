@@ -12,7 +12,7 @@ use super::layer::RasterLayer;
 use isard_graphic_engine::renderer::ground;
 use isard_graphic_engine::renderer::pages::slots::{Job, MaskJobs, Masking};
 use isard_graphic_engine::renderer::polar_caps::PolarCaps;
-use isard_graphic_engine::streaming::{RETRY_FIRST_MS, RETRY_MAX_MS};
+use isard_graphic_engine::streaming::retry_pause;
 use isard_rhi::memory::{Gpu, TargetFormat};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -178,7 +178,7 @@ impl<H: RasterHost> Caps<H> {
 }
 
 /// The mosaic of a pole, asked again as a tile is (`isard_graphic_engine::streaming`) while it fails for a reason that
-/// may pass: after `RETRY_FIRST_MS`, then twice as long each time, up to `RETRY_MAX_MS`
+/// may pass, after `retry_pause`
 async fn cap<H: RasterHost>(
     grid: &Grid<H>,
     (url, blank): (&str, &Rc<[(u32, u64)]>),
@@ -193,13 +193,13 @@ async fn cap<H: RasterHost>(
         reload: false,
         urgent: false,
     };
-    let mut pause = RETRY_FIRST_MS;
+    let mut failures = 0_u32;
 
     loop {
         match grid.cap(north, CAP_PX, blank, &request).await {
-            Err(FetchFailure::Transient | FetchFailure::Throttled) if !abort.aborted() => {
-                H::sleep(pause).await;
-                pause = (2.0 * pause).min(RETRY_MAX_MS);
+            Err(FetchFailure::Transient | FetchFailure::Throttled | FetchFailure::Refused(_)) if !abort.aborted() => {
+                H::sleep(retry_pause(failures)).await;
+                failures = failures.saturating_add(1);
                 request.reload = true;
             }
             answer => return answer,

@@ -191,6 +191,18 @@ const HAND_WRITTEN: [what: string, wkt: string, read: string | null, latitudeFir
     true,
   ],
   ['a name as an EPSG one', 'PROJCS["EPSG:32631",GEOGCS["WGS 84"]]', 'EPSG:32631', false],
+  [
+    'a bound CRS shifted from WGS 84',
+    'BOUNDCRS[SOURCECRS[GEOGCRS["unknown",DATUM["Unknown based on GRS 1980 ellipsoid using towgs84=-199.87,74.79,246.62",ELLIPSOID["GRS 1980",6378137,298.257222101]],CS[ellipsoidal,2],AXIS["longitude",east],AXIS["latitude",north]]],TARGETCRS[GEOGCRS["WGS 84",DATUM["World Geodetic System 1984",ELLIPSOID["WGS 84",6378137,298.257223563]],CS[ellipsoidal,2],AXIS["latitude",north],AXIS["longitude",east],ID["EPSG",4326]]],ABRIDGEDTRANSFORMATION["to WGS84",METHOD["Geocentric translations (geog2D domain)"],PARAMETER["X-axis translation",-199.87],PARAMETER["Y-axis translation",74.79],PARAMETER["Z-axis translation",246.62]]]',
+    null,
+    false,
+  ],
+  [
+    'a bound CRS whose shift is null',
+    'BOUNDCRS[SOURCECRS[GEOGCRS["unknown",DATUM["Unknown based on GRS 1980 ellipsoid using towgs84=0,0,0,0,0,0,0",ELLIPSOID["GRS 1980",6378137,298.257222101]],CS[ellipsoidal,2],AXIS["longitude",east],AXIS["latitude",north]]],TARGETCRS[GEOGCRS["WGS 84",ID["EPSG",4326]]],ABRIDGEDTRANSFORMATION["to WGS84",METHOD["Position Vector transformation (geog2D domain)"],PARAMETER["X-axis translation",0],PARAMETER["Y-axis translation",0],PARAMETER["Z-axis translation",0],PARAMETER["X-axis rotation",0],PARAMETER["Y-axis rotation",0],PARAMETER["Z-axis rotation",0],PARAMETER["Scale difference",1]]]',
+    'EPSG:4326',
+    false,
+  ],
   ['not WKT', 'Lambert 93, more or less', null, false],
   ['Lambert-93 with NGF-IGN69 altitudes, WKT1', projinfo('EPSG:5698', 'WKT1_GDAL'), 'EPSG:2154', false],
   ['Lambert-93 with NGF-IGN69 altitudes, WKT2', projinfo('EPSG:5698', 'WKT2_2019'), 'EPSG:2154', false],

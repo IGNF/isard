@@ -5,6 +5,10 @@
 //! and children, once every file the case holds is grafted the way the tree grafts them (an external tileset under its
 //! tile, a subtree's tiles under their placeholder, which is then empty).
 
+#[expect(dead_code, reason = "the recordings' gunzip is not used here")]
+mod common;
+
+use common::root;
 use glam::DMat4;
 use isard_layers::city::tiles3d::implicit::Placeholder;
 use isard_layers::city::tiles3d::tileset::{Content, Inherited, Tile, read};
@@ -12,10 +16,6 @@ use isard_system::url::resolve_signed;
 use serde_json::{Value as Json, json};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-
-fn root() -> String {
-    format!("{}/../../..", env!("CARGO_MANIFEST_DIR"))
-}
 
 /// The files of a case's folder in `data/tiles3d/tilesets` by their URL: the folder mirrors the server, its
 /// `tileset.json` at the tileset's URL

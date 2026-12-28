@@ -22,7 +22,7 @@
  * What it does, in order:
  *
  * 1. The lock every measure on the machine takes (`scripts/shared/measure-lock.ts`), waited for while another runs.
- * 2. A quiet machine: it refuses while a build or another measure runs (`BUILDS`), and stops, unless `--force`, while
+ * 2. A quiet machine: it refuses while a build runs (`BUILDS`), and stops, unless `--force`, while
  *    a game is played (`GAMES`, over `IDLE_GAME_CPU`: a launcher left open is not) or the 1-minute load average is over `maxLoad`. Checked again before each measure: one
  *    started meanwhile voids the numbers, and it stops.
  * 3. Main built apart: a worktree of origin/main (fetched) in `$TMPDIR/isard-perf/main`, out of the repository (the
@@ -291,18 +291,9 @@ const comparison = (rows: Row[]): string => {
     .join(', ')}`;
 };
 
-/** What runs on the machine and spoils a measure: builds and measures, never measured through */
-export const BUILDS = [
-  'rustc ',
-  'wasm-opt',
-  'scripts/build',
-  'vitepress build',
-  'perf.ts',
-  'profile.ts',
-  'perf/bench.ts',
-  'feature-colors.ts',
-  'cargo bench',
-];
+/** The builds that spoil a measure, never measured through. The scripts that take the machine's measuring lock (`perf`,
+ * `profile`, `bench`, `feature-colors`…) are not among them: while this one holds it, they only wait for it */
+export const BUILDS = ['rustc ', 'wasm-opt', 'scripts/build', 'vitepress build', 'cargo bench'];
 /** Games and game streaming: the GPU and the cores taken, whatever the load average says (a game may hold it low) */
 export const GAMES = [
   'World of Warcraft',
@@ -385,7 +376,7 @@ const fail = (message: string): never => {
 };
 
 /**
- * Builds, measures and games running now: a build or a measure always stops, a game or a load over `load` unless
+ * Builds and games running now: a build always stops, a game or a load over `load` unless
  * forced (`games` false: building only, what a game does not spoil)
  */
 const checkQuiet = async (
@@ -397,7 +388,7 @@ const checkQuiet = async (
   const short = (c: string) => (c.length > 100 ? `${c.slice(0, 100)}…` : c);
   const listed = (processes: string[]) => processes.map((c) => `\n    ${short(c)}`).join('');
   const now = loadavg()[0] ?? 0;
-  const building = builds.length ? [`a build or another measure runs (never forced):${listed(builds)}`] : [];
+  const building = builds.length ? [`a build runs (never forced):${listed(builds)}`] : [];
   const busy = [
     ...(watched && games.length ? [`a game runs (the GPU and the cores taken):${listed(games)}`] : []),
     ...(load !== undefined && now > load

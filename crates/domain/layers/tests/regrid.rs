@@ -12,6 +12,7 @@
 //!   `libm`, so a point may fall on the other side of a half before it is rounded;
 //! - a ring's last point: the tile made is bytes now, and the reader gives each ring closed (its first point again),
 //!   where the former code gave its rings as it cut them. The test leaves that point out;
+//! - the point a ring starts at: one with a corner at a pole now starts there;
 //! - a feature's id: the former code dropped it, this one keeps it (intended: a pick and a feature state name a
 //!   feature by it). The test asks for the source feature's id.
 
@@ -139,8 +140,15 @@ fn compare(feature: TileFeature<'_>, recorded: &Json, id: Option<u64>) -> Result
         let near = |(p, q): (&[i32; 2], &[i64; 2])| {
             (i64::from(p[0]) - q[0]).abs() <= TOLERANCE && (i64::from(p[1]) - q[1]).abs() <= TOLERANCE
         };
+        let same_from = |start: usize| list.iter().cycle().skip(start).zip(&recorded_points).all(near);
+        // A ring may start at any of its points, a line at its own
+        let starts = if feature.geometry_type() == GeometryType::Polygon {
+            list.len().max(1)
+        } else {
+            1
+        };
 
-        if list.len() != recorded_points.len() || !list.iter().zip(&recorded_points).all(near) {
+        if list.len() != recorded_points.len() || !(0..starts).any(same_from) {
             return Err(format!("points {list:?}, recorded {recorded_points:?}"));
         }
     }

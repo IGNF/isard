@@ -155,3 +155,31 @@ fn an_image_of_a_compression_not_read_leaves_the_file_s_others_read() {
         first_block(&alone, &File::parse(&alone).expect("a NITF file").images[0])
     );
 }
+
+#[test]
+fn two_bands_one_after_the_other_are_a_block_of_each() {
+    // The image of three bands with two of its band descriptions (13 bytes each), its mode `S`
+    let mut bytes = fixture("rgb.ntf");
+    let bands = bytes.windows(4).position(|w| w == b"0NC3").expect("the compression") + 3;
+    let subheader_length = 363..369;
+    let length: usize = std::str::from_utf8(&bytes[subheader_length.clone()])
+        .expect("digits")
+        .parse()
+        .expect("a length");
+
+    bytes[bands] = b'2';
+    bytes.drain(bands + 1..bands + 14);
+    bytes[subheader_length].copy_from_slice(format!("{:06}", length - 13).as_bytes());
+    // After the two descriptions and ISYNC
+    bytes[bands + 1 + 2 * 13 + 1] = b'S';
+
+    let image = &File::parse(&bytes).expect("a NITF file").images[0];
+    let image = image.as_ref().expect("a compression read");
+    let block_size = image.block_width * image.block_height;
+    let first_block = image.block_offsets[0].expect("a block");
+    let second_block = &bytes[first_block + block_size..first_block + 2 * block_size];
+    let pixels = image.block_pixels(&bytes, 1).expect("the second block");
+
+    assert_eq!((image.bands, image.mode.as_str()), (2, "S"));
+    assert!(pixels.iter().step_by(4).eq(second_block));
+}

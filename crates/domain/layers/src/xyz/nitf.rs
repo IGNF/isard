@@ -10,6 +10,7 @@ use super::download::ANSWER_TIMEOUT;
 use super::kept::Kept;
 use super::reprojection::SourceCrs;
 use super::tile_matrix_set::{TileMatrix, TileMatrixSet};
+use isard_geodesy::crs::longitude_near;
 use isard_graphic_engine::formats::bmp;
 use isard_graphic_engine::formats::nitf::{Error, File, Image};
 use isard_system::{Fetch, FetchError, IntoBytes, Priority, Request, Timeout};
@@ -49,19 +50,24 @@ const MAX_LEVEL: u8 = 12;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Corners(pub [[f64; 2]; 4]);
 
-/// `lon` as the copy of its meridian nearest to `near` (degrees)
-fn nearest_turn(lon: f64, near: f64) -> f64 {
-    lon - 360.0 * ((lon - near) / 360.0).round()
-}
-
 impl Corners {
-    /// Corners at these longitudes and latitudes, each less than half a turn from the first: an image across the
-    /// antimeridian goes on past 180° rather than back round the world
+    /// Corners at these longitudes and latitudes, each within half a turn of the first: an image across the
+    /// antimeridian goes on past 180° rather than back round the world. The right corners of an image wider than half
+    /// a turn (the whole world's) stay where they are given: brought near the left ones, they would mirror it
     #[must_use]
     pub fn new(corners: [[f64; 2]; 4]) -> Self {
-        let first = corners[0][0];
+        let [tl, tr, br, bl] = corners;
+        let near = |corner: [f64; 2], to: [f64; 2]| [longitude_near(corner[0], to[0]), corner[1]];
+        let (right, below) = (near(tr, tl), near(bl, tl));
+        // The turn from the top side to the left side: clockwise in an image that is not mirrored, turned or not
+        let turn = (right[0] - tl[0]) * (below[1] - tl[1]) - (right[1] - tl[1]) * (below[0] - tl[0]);
+        let width = tr[0] - tl[0];
 
-        Self(corners.map(|[lon, lat]| [nearest_turn(lon, first), lat]))
+        if width >= 360.0 || (width >= 180.0 && turn >= 0.0) {
+            Self([tl, tr, near(br, tr), below])
+        } else {
+            Self([tl, right, near(br, tl), below])
+        }
     }
 
     /// An image's outer corners; none where its file does not give them. Corners given at the centers of the corner
@@ -98,7 +104,13 @@ impl Corners {
     #[must_use]
     pub fn find(&self, [lon, lat]: [f64; 2]) -> [f64; 2] {
         let [tl, tr, br, bl] = self.0;
-        let lon = nearest_turn(lon, f64::midpoint(tl[0], br[0]));
+        let middle = f64::midpoint(tl[0], br[0]);
+        // Half a turn from the middle are both sides of the whole world's image: a longitude there stays on its own
+        let lon = if (lon - middle).abs() > 180.0 + 1e-9 {
+            longitude_near(lon, middle)
+        } else {
+            lon
+        };
         let (mut u, mut v) = (0.5, 0.5);
 
         for _ in 0..8 {
@@ -644,6 +656,40 @@ mod tests {
             .expect("bounds");
 
         assert!((east - west - 0.2).abs() < 1e-9, "{west} {east}");
+    }
+
+    #[test]
+    fn an_image_wider_than_half_the_world_keeps_its_width() {
+        let upright = |west: f64, east: f64| Corners::from([west, 80.0, east, 80.0, east, -80.0, west, -80.0]);
+        let world = upright(-180.0, 180.0);
+
+        assert_eq!(world.place(0.75, 0.5), [90.0, 0.0]);
+        assert_eq!(
+            [-180.0, 90.0, 180.0].map(|lon| world.find([lon, 0.0])[0]),
+            [0.0, 0.75, 1.0]
+        );
+        assert_eq!(upright(-120.0, 100.0).place(0.5, 0.5), [-10.0, 0.0]);
+
+        // The world's corners given at the centers of its corner pixels: a pixel wider, and still when read again
+        let mut image = opened(4, 3, 8).file.images.remove(0).expect("an image read");
+
+        image.corners = Some(world.0);
+        image.corners_at_pixel_centers = true;
+
+        let outer = image_layer("a.ntf", 0, &image).expect("an image with corners").corners;
+
+        assert_eq!([outer[0], outer[2]], [-240.0, 240.0]);
+        assert_eq!(Corners::from(outer).place(0.5, 0.5), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn an_image_upside_down_is_not_taken_round_the_world() {
+        // Its top left corner to the south-east, as an image taken flying south
+        let turned = Corners::from([8.0, 44.0, 6.0, 44.0, 6.0, 45.0, 8.0, 45.0]);
+        let across = Corners::from([-179.9, 0.0, 179.9, 0.0, 179.9, 1.0, -179.9, 1.0]);
+
+        assert_eq!(turned.place(0.5, 0.5), [7.0, 44.5]);
+        assert!((across.place(0.5, 0.5)[0] + 180.0).abs() < 1e-9);
     }
 
     #[test]

@@ -141,11 +141,12 @@ struct NamedCrs {
     properties: CrsName,
 }
 
-/// Its name, or its EPSG code (iTowns' samples)
+/// Its name, or its EPSG code (iTowns' samples), a number or its digits; a code of another form says nothing
 #[derive(Default, Deserialize)]
 struct CrsName {
     name: Option<String>,
-    code: Option<u32>,
+    #[serde(default)]
+    code: serde_json::Value,
 }
 
 #[derive(Deserialize)]
@@ -196,6 +197,10 @@ pub fn orientations(text: &str) -> Result<PanoramaOrientations, String> {
         .crs
         .and_then(|crs| {
             let CrsName { name, code } = crs.properties;
+
+            let code = code
+                .as_u64()
+                .or_else(|| code.as_str().and_then(|digits| digits.parse().ok()));
 
             name.or_else(|| code.map(|code| format!("EPSG:{code}")))
         })
@@ -259,6 +264,15 @@ mod tests {
 
         assert_eq!(orientations(coded).unwrap().crs, "EPSG:2154");
         assert_eq!(orientations(&coded.replace("2154", "32631")).unwrap().crs, "EPSG:32631");
+        assert_eq!(
+            orientations(&coded.replace("2154", "\"32631\"")).unwrap().crs,
+            "EPSG:32631"
+        );
+        // Neither a number nor its digits: as without a CRS
+        assert_eq!(
+            orientations(&coded.replace("2154", "[32631]")).unwrap().crs,
+            DEFAULT_CRS
+        );
     }
 
     #[test]

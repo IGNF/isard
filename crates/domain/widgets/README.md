@@ -16,7 +16,7 @@ cargo test -p isard-widgets      # the unit tests
 
 The round length itself (1, 2 or 5 times a power of ten) is the view's, `isard_map::camera::scale`, which the
 coordinate grids of `isard-layers` read too: neither `isard-map` nor `isard-layers` imports this crate
-([the architecture decisions](../../../docs/contribute/decisions.md), "Widgets").
+([the architecture decisions](../../../docs/contribute/decisions.md), "Ten crates").
 
 Who uses it: the SDK's controls through the map module (`bindings/map`, `isard_map_bg.wasm`, compiled with the first
 map), whose declarations generate `scaleBar`, `roundLength`, `lengthLabel` and the minimap's functions (`map/module.api.ts`),

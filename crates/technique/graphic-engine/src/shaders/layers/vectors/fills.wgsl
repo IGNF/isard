@@ -91,7 +91,7 @@ fn fragment(in: FillOut) -> @location(0) vec4<f32> {
   return vec4<f32>(p.rgb / max(p.a, 1e-4), p.a * in.color.a);
 }
 
-// Into the features' ids the effects read (`Layer::encode_ids`): the feature's number across the layer's tiles (its
+// Into the features' ids the effects read (the picking's pass): the feature's number across the layer's tiles (its
 // tile's first, `pick_base`), the layer's ordinal
 @fragment
 fn fragment_ids(in: FillOut) -> @location(0) vec4<f32> {

@@ -1,5 +1,5 @@
 {
-  "about": "The relief's loaders as the TypeScript ones give them (decodeHeights, parseDted, dtedHeight, dtedTile, isDted, dtedMaxZoom, coverage, composedTerrainLoader), recorded on the TypeScript at 01a5935d by scripts/test/relief-loaders-fixture.ts, read by packages/typescript/test/relief/relief-loaders.test.ts and then by the Rust tests of isard-layers",
+  "about": "The relief's loaders as the TypeScript ones give them (decodeHeights, parseDted, dtedHeight, dtedTile, isDted, dtedMaxZoom, coverage, composedTerrainLoader), recorded on the TypeScript at 01a5935d, read by the Rust tests of isard-layers. Among `urls`, the `maxZoom` of the three whose `.dt1` is not the file's extension (`.dt11`, `.dt1x`, `dted.dt1/file.tif`) corrected since from 11 to 13, the level of a URL that does not say its own: the TypeScript took the first `.dt1` found anywhere",
   "tolerance": 0.001,
   "samples": [0, 17, 34, 51, 68, 85, 102, 119, 136, 153, 170, 187, 204, 221, 238, 255],
   "encodings": [

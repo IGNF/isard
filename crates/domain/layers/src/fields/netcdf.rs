@@ -353,13 +353,25 @@ struct Axes {
     bounds: [f64; 4],
 }
 
-/// Longitudes each at less than half a turn from the one before: those of a grid across the antimeridian (179, -180)
-/// go on past 180°
+/// Longitudes going on the same way: those of a grid across the antimeridian (179, -180) go on past 180°. A step the
+/// axis's way is kept, however long: half the world or more between two columns is a coarse grid's
 fn unwrapped(mut longitudes: Vec<f64>) -> Vec<f64> {
-    for i in 1..longitudes.len() {
-        let step = longitudes[i] - longitudes[i - 1];
+    // The way most steps go, those over half a turn left out: they may be the way back across the antimeridian. Without
+    // any other, east
+    let ways: f64 = longitudes
+        .windows(2)
+        .map(|pair| pair[1] - pair[0])
+        .filter(|step| step.abs() <= 180.0)
+        .map(f64::signum)
+        .sum();
+    let way = if ways < 0.0 { -1.0 } else { 1.0 };
 
-        longitudes[i] -= (step / 360.0).round() * 360.0;
+    for i in 1..longitudes.len() {
+        let back = (longitudes[i - 1] - longitudes[i]) * way;
+
+        if back > 0.0 {
+            longitudes[i] += (back / 360.0).ceil() * 360.0 * way;
+        }
     }
 
     longitudes
@@ -720,6 +732,18 @@ mod tests {
 
         assert_eq!(grid.bounds, [0.0, 0.0, 359.0, 1.0]);
         assert_eq!(grid.values[..3], [0.0, 1.0, 2.0]);
+    }
+
+    #[test]
+    fn a_step_of_half_the_world_or_more_goes_the_axis_s_way() {
+        assert_eq!(unwrapped(vec![-180.0, 180.0]), [-180.0, 180.0]);
+        assert_eq!(unwrapped(vec![0.0, 200.0]), [0.0, 200.0]);
+        assert_eq!(unwrapped(vec![-180.0, 0.0, 180.0]), [-180.0, 0.0, 180.0]);
+        assert_eq!(unwrapped(vec![0.0, 120.0, -120.0]), [0.0, 120.0, 240.0]);
+        // Two columns either side of the antimeridian; going west, across it and not
+        assert_eq!(unwrapped(vec![179.0, -180.0]), [179.0, 180.0]);
+        assert_eq!(unwrapped(vec![-179.0, -180.0, 179.0]), [-179.0, -180.0, -181.0]);
+        assert_eq!(unwrapped(vec![180.0, 0.0, -180.0]), [180.0, 0.0, -180.0]);
     }
 
     #[test]

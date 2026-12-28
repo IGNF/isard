@@ -1185,7 +1185,7 @@ fn vector_lines_over_relief() {
 }
 
 /// `tests/wgpu.rs`'s `vector_blocks`' layer: a fill, solid blocks, translucent blocks (its `VECTOR_SUBLAYERS`, as
-/// `setVectorStyleLayers` reads them), its two tiles, their walls' windows shown
+/// `setVectorTileLayer` reads them), its two tiles, their walls' windows shown
 fn vector_blocks_layer(gpu: &dyn Gpu) -> VectorLayer {
     let mut layer = VectorLayer::new(gpu);
 

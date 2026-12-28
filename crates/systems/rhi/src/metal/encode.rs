@@ -709,7 +709,7 @@ pub fn frame_pass(
 }
 
 /// A pass into a target of the memory: its colors cleared transparent and its depth (if any) to 1, kept for a later
-/// pass to read (its depth not when `depth_kept` is false: a layer's off the frame, tested in the pass alone, what is
+/// pass to read (its depth not when `DepthOps::keep` is false: a layer's off the frame, tested in the pass alone, what is
 /// read after packed in its colors), its stencil cleared
 #[must_use]
 pub fn target_pass(

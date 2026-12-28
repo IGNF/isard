@@ -61,15 +61,19 @@ pub fn list(value: &JsValue, name: &str) -> Result<Array, String> {
     }
 }
 
-/// `N` finite numbers of a page's array or typed array (a longitude and a latitude, a box), what follows them left out
+/// `N` finite numbers of a page's array, `Float64Array` or `Float32Array` (a longitude and a latitude, a box), what
+/// follows them left out
 ///
 /// # Errors
 ///
 /// `value` is not an array, or has not `N` finite numbers
 pub fn numbers<const N: usize>(value: &JsValue, name: &str) -> Result<[f64; N], String> {
-    let given: Vec<f64> = match value.dyn_ref::<Float64Array>() {
-        Some(array) => array.to_vec(),
-        None => list(value, name)?.iter().map_while(|x| x.as_f64()).collect(),
+    let given: Vec<f64> = if let Some(array) = value.dyn_ref::<Float64Array>() {
+        array.to_vec()
+    } else if let Some(array) = value.dyn_ref::<Float32Array>() {
+        array.to_vec().into_iter().map(f64::from).collect()
+    } else {
+        list(value, name)?.iter().map_while(|x| x.as_f64()).collect()
     };
 
     given
@@ -79,17 +83,21 @@ pub fn numbers<const N: usize>(value: &JsValue, name: &str) -> Result<[f64; N], 
         .ok_or_else(|| format!("{name}: {N} numbers expected"))
 }
 
-/// The floats of a page's `Float32Array` or array of numbers, NaN for an item that is not one
+/// The floats of a page's `Float32Array`, `Float64Array` or array of numbers, NaN for an item that is not one
 ///
 /// # Errors
 ///
-/// `value` is neither
+/// `value` is none of them
 pub fn floats(value: &JsValue, name: &str) -> Result<Vec<f32>, String> {
-    match value.dyn_ref::<Float32Array>() {
-        Some(array) => Ok(array.to_vec()),
-        None => Ok(list(value, name)?
-            .iter()
-            .map(|x| x.as_f64().map_or(f32::NAN, |x| x as f32))
-            .collect()),
+    if let Some(array) = value.dyn_ref::<Float32Array>() {
+        return Ok(array.to_vec());
     }
+    if let Some(array) = value.dyn_ref::<Float64Array>() {
+        return Ok(array.to_vec().into_iter().map(|x| x as f32).collect());
+    }
+
+    Ok(list(value, name)?
+        .iter()
+        .map(|x| x.as_f64().map_or(f32::NAN, |x| x as f32))
+        .collect())
 }

@@ -76,6 +76,10 @@ const Base: typeof HTMLElement =
  * (give it a height), under any rule of the page (`:where`, no specificity) */
 const style = (tag: string) => `:where(${tag}) { display: block; position: relative; }`;
 
+/** What a listener is given with: options, or `capture` alone; null as none, as the DOM takes it */
+const optionsOf = (options: boolean | AddEventListenerOptions | null | undefined): AddEventListenerOptions =>
+  typeof options === 'boolean' ? { capture: options } : (options ?? {});
+
 /** A promise and its ends: `ready`, made again for each map */
 const deferred = () => {
   let resolve: (map: GeoMap) => void = () => undefined;
@@ -256,23 +260,26 @@ export class IsardMapElement extends Base {
     super.addEventListener(type, listener as EventListenerOrEventListenerObject, options);
 
     const event = mapEventOf(type);
-    const { capture = false, once = false, signal } = typeof options === 'object' ? options : { capture: options };
+    const { capture = false, once = false, signal } = optionsOf(options);
 
     if (!event || signal?.aborted) return;
 
-    const listeners = this.#listened.get(event)?.listeners ?? [];
+    const listened = this.#listened.get(event);
 
     // The same listener again: told once, as the DOM's
-    if (listeners.some((l) => l.listener === listener && l.capture === capture)) return;
-    signal?.addEventListener('abort', () =>
-      this.#forget(event, (l) => l.listener === listener && l.capture === capture),
-    );
-    if (listeners.length > 0) {
-      listeners.push({ listener, capture, once });
+    if (listened?.listeners.some((l) => l.listener === listener && l.capture === capture)) return;
+
+    const listening = { listener, capture, once };
+
+    // This registration alone: the same listener may have been removed, then given again without the signal
+    signal?.addEventListener('abort', () => this.#forget(event, (l) => l === listening));
+    // Listened to already, its list empty while its last listener, a `once` one, is told
+    if (listened) {
+      listened.listeners.push(listening);
 
       return;
     }
-    this.#listened.set(event, { listeners: [{ listener, capture, once }], off: () => undefined });
+    this.#listened.set(event, { listeners: [listening], off: () => undefined });
     this.#listen(event);
   }
 
@@ -295,7 +302,7 @@ export class IsardMapElement extends Base {
     super.removeEventListener(type, listener as EventListenerOrEventListenerObject, options);
 
     const event = mapEventOf(type);
-    const { capture = false } = typeof options === 'object' ? options : { capture: options };
+    const { capture = false } = optionsOf(options);
 
     if (event) this.#forget(event, (l) => l.listener === listener && l.capture === capture);
   }
@@ -317,9 +324,11 @@ export class IsardMapElement extends Base {
 
     if (!this.#map || !listened) return;
     listened.off = this.#map.on(type, (detail) => {
+      // Those listening once leave before they are told, as the DOM's: one added meanwhile waits for the next event
+      listened.listeners = listened.listeners.filter((l) => !l.once);
       this.dispatchEvent(new CustomEvent(`isard-${type}`, { detail }));
-      // The DOM let go of those listening once
-      if (listened.listeners.some((l) => l.once)) this.#forget(type, (l) => l.once);
+      // The map's own let go of if nobody is left
+      this.#forget(type, () => false);
     });
   }
 

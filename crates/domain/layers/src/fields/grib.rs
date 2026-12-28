@@ -172,19 +172,21 @@ fn lat_lon(s: &[u8]) -> Result<LatLon, String> {
         ));
     }
 
-    // Octets 39 to 42: the unit of the angles, a millionth of a degree when it is 0 or missing
-    if ![0, u32::MAX].contains(&u32_at(s, 38)?) {
-        return Err("a grid with a basic angle of its own (not read)".into());
-    }
-
-    let micro = |at: usize| signed32(s, at).map(|v| f64::from(v) * 1e-6);
-    let step = |at: usize| u32_at(s, at).map(|v| if v == u32::MAX { 0.0 } else { f64::from(v) * 1e-6 });
+    // Octets 39 to 46: the unit of the angles, a basic angle (degrees) over its subdivisions; a millionth of a degree
+    // when the angle is 0 or missing
+    let unit = match (u32_at(s, 38)?, u32_at(s, 42)?) {
+        (0 | u32::MAX, _) => 1e-6,
+        (_, 0 | u32::MAX) => return Err("a grid whose basic angle has no subdivisions".into()),
+        (angle, subdivisions) => f64::from(angle) / f64::from(subdivisions),
+    };
+    let degrees = |at: usize| signed32(s, at).map(|v| f64::from(v) * unit);
+    let step = |at: usize| u32_at(s, at).map(|v| if v == u32::MAX { 0.0 } else { f64::from(v) * unit });
 
     Ok(LatLon {
         ni: u32_at(s, 30)? as usize,
         nj: u32_at(s, 34)? as usize,
-        first: (micro(50)?, micro(46)?),
-        last: (micro(59)?, micro(55)?),
+        first: (degrees(50)?, degrees(46)?),
+        last: (degrees(59)?, degrees(55)?),
         steps: (step(63)?, step(67)?),
         scanning: *s.get(71).ok_or("section 3 too short")?,
     })
@@ -863,7 +865,7 @@ mod tests {
     }
 
     #[test]
-    fn a_grid_in_another_unit_of_angle_is_refused_with_its_message() {
+    fn a_grid_s_angles_are_in_its_own_unit() {
         let mut file = include_bytes!("../../data/fields/arome_ccsds.grib2").to_vec();
         // The sections from the 16th byte, each its length then its number
         let mut at = 16;
@@ -871,9 +873,22 @@ mod tests {
         while file[at + 4] != 3 {
             at += u32_at(&file, at).expect("a length") as usize;
         }
-        file[at + 41] = 1;
 
-        let error = read(&file).expect_err("a basic angle");
+        let mut bounds_with = |angle: u32, subdivisions: u32| {
+            file[at + 38..at + 42].copy_from_slice(&angle.to_be_bytes());
+            file[at + 42..at + 46].copy_from_slice(&subdivisions.to_be_bytes());
+
+            read(&file).map(|grids| grids[0].bounds)
+        };
+        let millionths = bounds_with(0, u32::MAX).expect("a grid in millionths of a degree");
+
+        assert_eq!(bounds_with(1, 1_000_000), Ok(millionths));
+        // Half as large a unit: the latitudes half as far
+        let [_, south, _, north] = bounds_with(1, 2_000_000).expect("a grid in halves of them");
+
+        assert_eq!([south, north], [millionths[1] / 2.0, millionths[3] / 2.0]);
+
+        let error = bounds_with(1, 0).expect_err("no subdivisions");
 
         assert!(
             error.starts_with("GRIB message 1: ") && error.contains("basic angle"),

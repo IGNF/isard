@@ -45,6 +45,9 @@ Each instance:
 | `pitch`, `roll` | degrees, nose up, right side down                                                                                          |
 | `scale`         | 1 by default: the file's metres                                                                                            |
 
+With a vertical exaggeration of the relief, a model's altitude above the sea or the ellipsoid is not exaggerated (the
+geoid height under it is), where the altitudes of lines and volumes are exaggerated with the relief.
+
 The instances are uploaded once (until they or the relief under them change), and the vertex shader puts each one in
 its east-north-up frame relative to the camera: exact at street level, on the plane and the globe (where instances past
 the horizon are left out), and a moving view costs the main thread nothing per instance. Over the relief, the ground under an instance is the

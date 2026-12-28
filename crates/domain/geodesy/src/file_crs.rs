@@ -58,23 +58,39 @@ const PROJECTED: [&str; 2] = ["PROJCS", "PROJCRS"];
 const GEOGRAPHIC: [&str; 3] = ["GEOGCS", "GEOGCRS", "GEODCRS"];
 const VERTICAL: [&str; 3] = ["VERT_CS", "VERTCS", "VERTCRS"];
 
-/// The projected or geographic CRS of a WKT's node: itself, or the one inside a compound or a bound CRS
+/// Whether a WKT2 bound CRS's shift to its target is null: translations and rotations of 0, a scale of 0 or, as WKT2
+/// writes it, 1
+fn shift_is_null(bound: &Node) -> bool {
+    bound.child("ABRIDGEDTRANSFORMATION").is_some_and(|shift| {
+        shift.children("PARAMETER").all(|parameter| {
+            let value = parameter.values.get(1).and_then(Value::number);
+
+            value == Some(0.0)
+                || value == Some(1.0) && parameter.name().is_some_and(|name| key(name).starts_with("scale"))
+        })
+    })
+}
+
+/// The projected or geographic CRS of a WKT's node: itself, or the one inside a compound or a bound CRS. A bound CRS
+/// without a code is the one inside only if its shift is null: PROJ's name for the datum does not say it is far
 fn horizontal(node: &Node) -> Option<&Node> {
+    if node.keyword == "BOUNDCRS" {
+        let source = node.child("SOURCECRS").and_then(horizontal)?;
+
+        return (source.epsg_code().is_some() || shift_is_null(node)).then_some(source);
+    }
     if PROJECTED.contains(&node.keyword.as_str()) || is_geographic(node) {
         return Some(node);
     }
 
-    matches!(
-        node.keyword.as_str(),
-        "COMPD_CS" | "COMPOUNDCRS" | "BOUNDCRS" | "SOURCECRS"
-    )
-    .then(|| {
-        node.values.iter().find_map(|value| match value {
-            Value::Node(node) => horizontal(node),
-            _ => None,
+    matches!(node.keyword.as_str(), "COMPD_CS" | "COMPOUNDCRS" | "SOURCECRS")
+        .then(|| {
+            node.values.iter().find_map(|value| match value {
+                Value::Node(node) => horizontal(node),
+                _ => None,
+            })
         })
-    })
-    .flatten()
+        .flatten()
 }
 
 /// The first vertical CRS of a WKT: inside its compound CRS, or beside its projected one as ESRI writes it
@@ -123,7 +139,7 @@ fn code_of_text(text: &str) -> Option<u32> {
 /// name (`data/geoid/grids.json`: Réunion 1989, Guadeloupe 1988…), or that names IGN69 or NGF
 #[must_use]
 pub fn geoid_by_default(code: Option<u32>, wkt: Option<&str>) -> bool {
-    code.is_some_and(|c| matches!(c, 2154 | 9793 | 9794 | 3942..=3950))
+    code.is_some_and(|c| matches!(c, 2154 | 9793 | 9794 | 3942..=3950 | 9822..=9830 | 9842..=9850))
         || wkt.is_some_and(|text| {
             names(text, b"IGN69") || names(text, b"NGF") || vertical(&wkt::parse_all(text)).is_some_and(lifted)
         })

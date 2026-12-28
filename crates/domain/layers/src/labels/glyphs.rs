@@ -55,7 +55,7 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Glyph>, String> {
 }
 
 /// A glyph, None if it is malformed: a bitmap shorter or longer than its size would shift the bitmaps of the glyphs after
-/// it
+/// it. One without a bitmap has no ink, its advance alone moves the next ones
 fn read_glyph(bytes: &[u8]) -> Option<Glyph> {
     let mut reader = Reader::new(bytes);
     let mut glyph = Glyph::default();
@@ -73,6 +73,10 @@ fn read_glyph(bytes: &[u8]) -> Option<Glyph> {
             (7, Wire::Varint(v)) => glyph.advance = small(v)?,
             _ => {}
         }
+    }
+
+    if glyph.bitmap.is_empty() {
+        (glyph.width, glyph.height) = (0, 0);
     }
 
     let side = |n: u32| u64::from(n) + 2 * u64::from(BUFFER);
@@ -191,6 +195,8 @@ mod tests {
         ]))
         .expect("a range");
 
-        assert_eq!(read.iter().map(|g| g.id).collect::<Vec<_>>(), [68, 32]);
+        assert_eq!(read.iter().map(|g| g.id).collect::<Vec<_>>(), [66, 68, 32]);
+        // Without a bitmap: no ink, its advance kept
+        assert_eq!((read[0].width, read[0].height, read[0].advance), (0, 0, 12));
     }
 }

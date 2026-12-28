@@ -5,6 +5,10 @@
 //! point cloud; models with morph targets, a skin and a texture) and for decoded images compressed or not. The meshes
 //! are decoded by `city::tiles3d::task::decode`, as the native engine decodes them.
 
+#[expect(dead_code, reason = "the recordings' gunzip is not used here")]
+mod common;
+
+use common::root;
 use glam::DMat4;
 use isard_graphic_engine::renderer::images;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
@@ -15,10 +19,6 @@ use isard_rhi::memory::{
 use serde_json::{Value as Json, json};
 use std::cell::RefCell;
 use std::collections::HashMap;
-
-fn root() -> String {
-    format!("{}/../../..", env!("CARGO_MANIFEST_DIR"))
-}
 
 /// A memory without a GPU that writes down what is made in it: each buffer's use, bytes and checksum, each image's
 /// format and levels

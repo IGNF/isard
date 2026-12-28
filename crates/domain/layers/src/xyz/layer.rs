@@ -59,7 +59,7 @@ const RETRY_PAUSES_MS: [f64; download::ATTEMPTS as usize] = [
     0.0,
 ];
 
-/// What a raster source loads and how it is shown, from the page (`addRaster`, `addRelief`…); `A`: where its tiles'
+/// What a raster source loads and how it is shown, from the page (`addRaster` and the other raster layers); `A`: where its tiles'
 /// altitudes come from, for one of altitudes (the relief)
 pub struct RasterOptions<H: RasterHost, A: AltitudeSource<H> = ImagesOnly> {
     /// Template: `{z}`, `{x}`, `{y}` (WMTS, XYZ) or `{bbox}` (WMS `GetMap` in EPSG:3857, `ArcGIS` `exportImage`: west,
@@ -299,6 +299,10 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
                 Err(FetchFailure::Missing) => self.tiles.missing(node),
                 Err(FetchFailure::Transient) => self.tiles.failed(node, now),
                 Err(FetchFailure::Throttled) => self.tiles.throttled(node, now),
+                Err(FetchFailure::Refused(why)) => {
+                    self.say_failure(&why);
+                    self.tiles.failed(node, now);
+                }
                 Err(FetchFailure::Final(why)) => {
                     self.say_failure(&why);
                     self.tiles.missing(node);
@@ -307,11 +311,11 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
         }
     }
 
-    /// Says a failure for good on the console: the first since the source was set, the others being most often the same
+    /// Says a refusal or a failure for good on the console: the first since the source was set, the others being most often the same
     pub(super) fn say_failure(&mut self, why: &str) {
         if !self.failure_said {
             H::warn(&format!(
-                "isard: {why} (this layer's next failures for good not reported)"
+                "isard: {why} (this layer's next refusals and failures for good not reported)"
             ));
             self.failure_said = true;
         }
@@ -926,6 +930,8 @@ pub(super) mod tests {
         let mut camera = Camera::new(2.35, 48.85, 12.0);
 
         (camera.width, camera.height) = (1280.0, 800.0);
+        let before = (scripted::asked().len(), scripted::said().len());
+
         scripted::answer_all(Answer::Status(status));
         for _ in 0..60 {
             let now = Scripted::now();
@@ -936,20 +942,36 @@ pub(super) mod tests {
             layer.take_arrivals(Scripted::now());
         }
 
-        (scripted::asked(), scripted::said())
+        (
+            scripted::asked().split_off(before.0),
+            scripted::said().split_off(before.1),
+        )
     }
 
     #[test]
-    fn a_tile_refused_is_asked_for_once_and_the_refusal_said_once() {
-        let (mut asked, said) = a_minute_of(403);
-        let requests = asked.len();
+    fn a_tile_refused_is_asked_for_again_the_refusal_said_once() {
+        for (status, again) in [(400, false), (401, true), (403, true)] {
+            let (mut asked, said) = a_minute_of(status);
+            let requests = asked.len();
 
-        assert!(requests > 1, "{requests}");
-        asked.sort_unstable();
-        asked.dedup();
-        assert_eq!(asked.len(), requests, "a tile asked for again");
-        assert_eq!(said.len(), 1, "{said:?}");
-        assert!(said[0].contains("403"), "{said:?}");
+            assert!(requests > 1, "{requests}");
+            asked.sort_unstable();
+            asked.dedup();
+            // After 1, 2, 4, 8, 16 then 30 s: a handful of times in a minute, no more
+            assert_eq!(
+                requests > asked.len(),
+                again,
+                "{status}: {requests} requests of {} tiles",
+                asked.len()
+            );
+            assert!(
+                requests <= 7 * asked.len(),
+                "{status}: {requests} requests of {} tiles",
+                asked.len()
+            );
+            assert_eq!(said.len(), 1, "{said:?}");
+            assert!(said[0].contains(&status.to_string()), "{said:?}");
+        }
     }
 
     #[test]

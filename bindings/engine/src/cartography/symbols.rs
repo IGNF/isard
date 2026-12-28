@@ -156,7 +156,7 @@ impl Engine {
     }
 
     /// Where a vector tile's patterns (`names`, the sprites' images added under `prefix`) are in the icon atlas, as
-    /// `vectorTileArrived` and `setVectorTileStyles` take them: five numbers each, x, y, width, height (texels) and
+    /// `vectorTileArrived` and `setVectorTileLayer` take them: five numbers each, x, y, width, height (texels) and
     /// pixels per CSS pixel, zeros for an image the atlas does not have
     #[wasm_bindgen(js_name = patternPlaces)]
     #[expect(

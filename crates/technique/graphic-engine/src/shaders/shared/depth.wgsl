@@ -1,7 +1,7 @@
 // A depth of the scene (0 to 1) kept in a color: 24 bits, the low byte in red, alpha 1 where something was drawn. A
 // depth texture can be read directly under WebGPU, which could replace this packing: not measured
 
-fn pack_depth(depth: f32) -> vec4<f32> {
+fn isard_pack_depth(depth: f32) -> vec4<f32> {
   let d = u32(clamp(depth, 0.0, 1.0) * 16777215.0);
 
   return vec4<f32>(f32(d & 0xffu), f32((d >> 8u) & 0xffu), f32(d >> 16u), 255.0) / 255.0;

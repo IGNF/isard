@@ -483,7 +483,8 @@ mod tests {
                 let request = request(&url, &abort, &responded);
                 let tile = block_on(pin!(Native::fetch_encoded_image(&request, &[])));
 
-                assert!(matches!(tile, Err(FetchFailure::Final(_))), "{status}: {tile:?}");
+                assert_eq!(matches!(tile, Err(FetchFailure::Final(_))), status != 403, "{tile:?}");
+                assert_eq!(matches!(tile, Err(FetchFailure::Refused(_))), status == 403, "{tile:?}");
             }
             assert_eq!(server.asked.borrow().len(), requests, "{status}");
         }

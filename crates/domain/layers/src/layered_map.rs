@@ -26,7 +26,7 @@ pub type ChosenPlaced = (Vec<(u32, Vec<crate::city::models::Instance>)>, Option<
 pub struct LayeredMap<L: ?Sized, H: RasterHost> {
     /// The map without a GPU: its camera, its layers, its relief, its ground, its budgets
     pub map: Map<L, ReliefLayer<H>>,
-    /// The images of its vector basemaps' sprites, cut into the icon atlas on first use (`add_sprite`)
+    /// The images of its vector basemaps' sprites, cut into the icon atlas on first use (`Sprites::add`)
     pub sprites: crate::maplibre_style::sprites::Sprites,
     /// The glyph ranges its GeoJSON symbol layers' texts are shaped with, as its host fetched them
     /// (`crate::labels::features`)

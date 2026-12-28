@@ -399,18 +399,18 @@ fn decode_glb(
 /// The properties of the features: the property tables its primitives name (3D Tiles 1.1), one after the other as
 /// their features are numbered (`Gltf::property_tables`), else the b3dm's batch table, None without either
 fn feature_properties(gltf: &Gltf, batch: Option<&(serde_json::Value, usize)>) -> Result<Option<Properties>, String> {
-    let mut tables = gltf.property_tables().iter();
-    let Some(&(first, mut rows)) = tables.next() else {
-        return Ok(batch.and_then(|(table, count)| metadata::batch_table(table, *count)));
-    };
-    let mut properties = metadata::property_table(gltf, first)?;
+    let tables = gltf.property_tables();
 
-    for &(table, count) in tables {
-        properties = Properties::followed_by(properties, rows, metadata::property_table(gltf, table)?, count);
-        rows = rows.saturating_add(count);
+    if tables.is_empty() {
+        return Ok(batch.and_then(|(table, count)| metadata::batch_table(table, *count)));
     }
 
-    Ok(properties)
+    let tables = tables
+        .iter()
+        .map(|&(table, count)| Ok((metadata::property_table(gltf, table)?, count)))
+        .collect::<Result<_, String>>()?;
+
+    Ok(Properties::joined(tables))
 }
 
 #[cfg(test)]

@@ -123,8 +123,8 @@ impl Conic {
     }
 
     /// The projection of an EPSG code: Lambert-93 (2154, and 9793 and 9794, the same projection
-    /// on RGF93's v2 and v2b, centimetres apart), the conic conformal zones (3942 to 3950), on GRS 80; the
-    /// polar stereographic grids on WGS 84 (3413 NSIDC's north, 3995 the Arctic's, 3031 the Antarctic's; 32661 and
+    /// on RGF93's v2 and v2b, centimetres apart), the conic conformal zones (3942 to 3950, and on v2 and v2b 9822 to
+    /// 9830 and 9842 to 9850), on GRS 80; the polar stereographic grids on WGS 84 (3413 NSIDC's north, 3995 the Arctic's, 3031 the Antarctic's; 32661 and
     /// 32761 the Universal Polar Stereographic's); None for another
     #[must_use]
     pub fn from_epsg(code: u32) -> Option<Self> {
@@ -143,8 +143,13 @@ impl Conic {
                 (2_000_000.0, 2_000_000.0),
             )),
             2154 | 9793 | 9794 => Some(Self::new(grs80, (46.5, 3.0), (49.0, 44.0), (700_000.0, 6_600_000.0))),
-            3942..=3950 => {
-                let lat0 = f64::from(code - 3900);
+            3942..=3950 | 9822..=9830 | 9842..=9850 => {
+                // 42 to 50, the zone's parallel, ends the first codes; the others follow it
+                let lat0 = f64::from(match code {
+                    3942..=3950 => code - 3900,
+                    9822..=9830 => code - 9780,
+                    _ => code - 9800,
+                });
 
                 Some(Self::new(
                     grs80,

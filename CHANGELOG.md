@@ -5,6 +5,255 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Breaking changes
+
+- **WebGPU only.** The WebGL2 fallback is gone: where a browser or a WebView gives no WebGPU, `GeoMap.create` rejects
+  with `isard: WebGPU is not available…` (the browser's error as its `cause`), before the engine is downloaded. Gone
+  with it: `isard_webgl2_bg.wasm`, the options `renderer` and `webgl2WasmUrl`, `GeoMap.renderer`, `MapReport.renderer`
+  and its `webgl2` cause, the `recovery` field of `gpulost`, the immersive sessions on `XRWebGLLayer`
+  (`GeoMap.xrSupported(mode)` is false where the browser does not bind WebXR to WebGPU). The QGIS plugin opens the
+  viewer in the web browser where its panel has no WebGPU.
+
+- **`isard-react-native` is no longer made.** Its versions on npm stay there; an app shows a map as `apps/mobile` does,
+  isard's page in a `react-native-webview` WebView.
+
+- **The files served with the package.** `basemap.worker.js` is gone, with the options `basemapWorkerUrl` (Python's
+  `basemap_worker_url`) and `VectorTilesOptions.workerUrl`: `workerUrl` names the one worker, `decoder.worker.js`.
+  `isard_tess_bg.wasm` is `isard_vector_tiles_bg.wasm` (`tessWasmUrl` is `vectorTilesWasmUrl`), `isard_basis_bg.wasm` is
+  `isard_ktx2_bg.wasm`. New files, each downloaded when first needed: `decoder.page.js` (a map without workers),
+  `isard_archives_bg.wasm` (PMTiles, MBTiles, GeoPackage), `isard_collada_bg.wasm`, `isard_ifc_bg.wasm`,
+  `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm` (vector tiles of another grid), `isard_coordinate_grids_bg.wasm`,
+  `isard_services_bg.wasm` and `isard_report_bg.wasm` (`map.report()`). A page serving the files itself serves the whole
+  folder; `isard/vite` copies them.
+
+- **Altitudes above the sea are above the geoid**, where the relief is raised by it (`terrain: 'ign'`, or `geoid:
+  true`). `altitudeReference: 'sea'` of models, clipping volumes, projected images, videos and lines, `floorReference`
+  and `ceilingReference: 'sea'` of volumes (their default) and a viewshed's `altitude` were metres above the ellipsoid:
+  what they place now stands 44 to 50 m higher in mainland France, on the relief's own altitudes. Remove a correction
+  made by hand, or say that the height is above the ellipsoid (a GNSS height); from a viewshed's `altitude`, subtract
+  `map.geoidHeight(lonLat)`:
+
+  ```ts
+  // Before: the geoid added by the application
+  map.addModels({ url, altitudeReference: 'sea', instances: [{ lonLat, altitude: ngf + map.geoidHeight(lonLat) }] });
+  // Now
+  map.addModels({ url, altitudeReference: 'sea', instances: [{ lonLat, altitude: ngf }] });
+  map.addModels({ url, altitudeReference: 'ellipsoid', instances: [{ lonLat, altitude: gnss }] });
+  ```
+
+- **Altitudes in Corsica** are raised by the island's own geoid grid (the IGN's RAC23, to NGF-IGN78) instead of the edge
+  of the mainland's: they stood 0.9 to 3.7 m too low. Files prepared there by `isard heights` no longer agree with the
+  relief, and nothing says so when they are loaded: make them again from the original files (a converted one would be
+  corrected twice).
+
+- **GeoPackage: a feature's properties have their columns' names as the file writes them**, as in QGIS and GDAL. Up to
+  2.38.1 they were in lower case and cut at the first space. A style, a filter, a label or a popup reading the former
+  name finds nothing, without an error. Write the name the file has:
+
+  ```ts
+  const towns = await openGeoPackage('https://…/towns.gpkg').features('towns'); // columns NOM, "Nom commune", hauteur
+
+  map.addSymbols({ data: towns, text: (p) => p.nom }); // before: NOM or "Nom commune", the last of the two
+  map.addSymbols({ data: towns, text: (p) => p.NOM }); // now; in a style ['get', 'Nom commune']
+  ```
+
+  Names already in lower case and without a space (`hauteur`) do not change.
+
+- **CSV: a column has one type.** It holds numbers when every filled cell reads as one (an empty cell is then null, no
+  longer an empty text), else texts. Each cell had its own type: in a file of the communes, `75056` was a number beside
+  the texts `01001` and `2A004`. One such code now makes the whole column text, and a comparison with a number finds
+  nothing. Compare with a text:
+
+  ```ts
+  map.addCircles({ data: { url, format: 'csv' }, filter: ['==', ['get', 'code'], 75056] }); // before
+  map.addCircles({ data: { url, format: 'csv' }, filter: ['==', ['get', 'code'], '75056'] }); // now
+  ```
+
+  In a function, `code == 75056` becomes `code == "75056"`.
+
+- **`getBounds()` goes past ±180° across the antimeridian**: `[170, -10, 190, 10]`, where the box was cut at 180. With a
+  pole in view it gives every longitude. Before comparing with a longitude or asking a service, bring one back with
+  `((lon + 540) % 360) - 180`, or ask for the two boxes on each side of 180°.
+
+- **CRSs read from a file.**
+  - `crsOfWkt(wkt)` reads longitude first whatever the axes say; it honoured a geographic CRS's latitude-first axes.
+    Write `crsOfWkt(wkt, { axisOrder: true })` for positions written latitude first. A Shapefile's `.prj` is still read
+    with its axes.
+  - A `.prj` (or a GeoPackage's CRS) is refused when its datum is not WGS 84's or one close to it (NTF, ED50, OSGB36,
+    Tokyo, Belge 1972, GGRS87, Israel 1993, Vietnam 2000…), whether latitude or longitude first, or when its unit is not
+    the metre: `crsOfWkt` gives undefined and the layer an error, where the file was drawn metres to hundreds of metres
+    off. Name the CRS yourself, then give it: `registerCrs('EPSG:27572', proj4('EPSG:27572'))` and `crs: 'EPSG:27572'`.
+  - A GeoArrow or GeoParquet geometry column whose CRS has no code (PROJJSON without `id`) is an error, unless it
+    is in degrees on WGS 84, ETRS89 or RGF93: its positions were read as degrees whatever it was. Give the CRS its `id`
+    (`EPSG:2154`) in the column's metadata, or convert the positions; a column without any CRS is still in
+    longitudes and latitudes.
+
+- **3D Tiles attributes past 2^53.** A 64-bit integer column (`INT64`, `UINT64`) with a value a JavaScript number cannot
+  hold is given as texts, all of it; its large values were rounded. There, a filter `id == 42` becomes `id == "42"`.
+
+- **Files refused**, with an error saying why, where they were drawn wrongly or in part:
+  - a GeoTIFF or COG in CMYK, YCbCr or Lab whose tiles are not JPEG or WebP images, of 16-bit floats or 64-bit integers,
+    or with a palette but no color map: convert it to RGB (`rio convert --rgb`, `gdal_translate -of COG`);
+  - a KTX2 texture of several layers or faces, a CADRG or CIB frame without its location section, a NITF file of a
+    version other than 2.0, 2.1 and NSIF 1.0, or whose images are all in a compression not read (JPEG 2000, `C8`);
+  - a NetCDF file whose axes are not evenly spaced or whose variables are laid out longitude first, a GRIB2 grid with a
+    basic angle of its own;
+  - a damaged SQLite file (MBTiles, GeoPackage); more than 256 MB for a COG's tile, a database's value, a Draco stream,
+    an instanced tile or a glTF's compressed views and images;
+  - an object that is not GeoJSON (a server's `{ "error": … }`), which gave an empty layer.
+
+- **Values refused instead of ignored or repaired**, with an `Error` whose message begins with `isard:`; the setting is
+  not kept:
+  - `body`: a radius that is not over 0, a flattening out of 0 to 1, a `relief` that does not hold 0 between its two
+    heights, a color that is not a CSS color; `atmosphere`: a color that is not one (drawn black before);
+  - `setClipVolume`: a volume without its shape or sizes, a polygon of fewer than 3 or more than 16 vertices (cut at 16
+    before: simplify it);
+  - `ogcFeatures`: a `bbox` that is not `[west, south, east, north]` (six numbers were sent as they were: leave the
+    heights out);
+  - networks: node values, edge costs, edge widths or line starts of a wrong length (cut, or the former ones kept,
+    before);
+  - a tactical graphic's control point without its latitude, splats without a longitude and a latitude, a CRS grid's
+    `spacing` that is not over 0;
+  - `addRaster`: `loader` with `grid: 'equirectangular'` (the loader was never called: give Web Mercator tiles without
+    `grid`, or a `url`).
+
+- **What an application's function throws is thrown to it.** `easeTo`, `flyTo` and `fitBounds` throw what `easing`
+  throws, or when it gives no number; they call it for the whole move before it starts, no longer at each frame.
+  `Tiles3dLayer.find` throws what its function throws. Catch it around the call.
+
+- **`windFields` throws** when an east component has several north ones, none with its name, where it took the first. It
+  no longer mixes the members of an ensemble, two regions, or the wind at 10 m and 100 m. Say which with `{ u, v, level,
+  member }`.
+
+- **`setRequestHeaders` compares whole hosts.** A prefix without its slash (`'https://data.example.org'`) is that host
+  alone, and a relative one (`'/private/'`) the page's own; `'https://tiles.'` no longer matches every host beginning
+  so. Call it once per host.
+
+- **WMS 1.3.0 in EPSG:4326, 4258 or 4171**: `{bbox}` is written latitude first, as the standard says; it was longitude
+  first. For a server that expects longitudes first, write `CRS=CRS:84` or `VERSION=1.1.1` in the URL.
+
+- **The WGSL of an effect, a ground layer or a shader layer** can no longer declare a name the engine declares before it
+  (`latitude`, `section`, `clipped`…, listed in the guide of custom layers): only those prefixed `isard_`
+  were reserved. The error names it; rename it in your code.
+
+- **Vector tiles.**
+  - `VectorTiles.raster()`, `VectorRasterOptions`, React's `<Raster>` and the option `basemapTileSize` are gone:
+    `tiles.vectors()` is drawn into the ground at every quality. Use `tiles.vectors({ layers, extraLayers })`
+    (`<Geometry>`), its `opacity`, and its style layers' `minzoom` and `maxzoom`.
+  - `VectorTiles.extrusions()`, `VectorExtrusionOptions` and React's `<Extrusions>` of vector tiles are gone: the
+    buildings are a `fill-extrusion` layer of `vectors()`, the style's or one of `extraLayers`.
+  - The vector basemaps, and the vector archives of `addPmtiles` and `addMbtiles`, are a `VectorLayer`, no longer a
+    `RasterLayer`: no `saturation` nor mask, and they cannot be the raster of a `Drape` or of a `RasterMask`. An
+    archive's `fill-extrusion` layers are raised.
+  - `layer.layers` is `layer.getStyle().layers`, `layer.tileKeys` is `layer.getTileKeys()`, `layer.buildings3d` is
+    `layer.getBuildings3d()`; `map.addVectorLayer` and `VectorSublayer` are gone. A value given to `setPaintProperty` or
+    `setLayoutProperty` is typed `Json` (`null` takes a property back to its default). `isStreet` needs a map to have
+    loaded the engine.
+  - `labels()` has no `maxTiles` any more and returns a layer without features. `new VectorTiles` no longer takes the
+    function that loads its style.
+  - `await basicStyle(source, layers)`: it is asynchronous. `PmtilesOptions` and `MbtilesOptions` are `ArchiveOptions`.
+
+- **Feature layers.** `layer.features` is a method, `layer.features()`, for the symbols too; `ExtrusionLayer.tileKeys`
+  is `tileKeys()`; `addExtrusions` takes its options object (`addExtrusions({})`). A follow of `map.followWfs` has no
+  `data` any more (the features are the layer's), and `FollowedWfs` is no longer generic. `volumeShapes`,
+  `OgcFeaturesOptions`, `AltitudeReference`, `LabelCandidate`, `CandidateIcon` and `CandidateOverlap` are no longer
+  exported.
+
+- **Files read by the layers.** `parseCsv`, `parseWktGeometry`, `parseGpx`, `parseKml`, `parseTopoJson`,
+  `parseShapefile`, `loadShapefile` and their types are gone: give the file to the layer, `data: { url, format }`. The
+  exports `PMTiles`, `zxyToTileId`, `tileIdToZxy`, `mbtiles`, `mbtilesOf`, `SqliteFile`, `geoPackageOf`, `parseWkb`,
+  `parseGeoPackageGeometry`, `parseNitf`, `blockPixels`, `jpegBlock`, `nitfGrid` and their types are gone (`addPmtiles`,
+  `addMbtiles`, `addGeoPackage`, `addNitf` read the files). `openGeoPackage(url)` keeps `contents()` and
+  `features(table)`: a table the file does not have is an error, and so is a file past 64 MB on a server that ignores
+  range requests.
+
+- **Models.** IFC and COLLADA files are given to `map.addModels({ url, format: 'ifc' | 'collada' })`: `loadIfc`,
+  `IfcModel`, `IfcOptions`, `IfcProperties`, `WEB_IFC`, `storeyModel`, `placeIfc`, React's `<Ifc>`, `loadCollada`,
+  `parseCollada`, `colladaImages` and React's `collada(url)` are gone. An `IfcElement`'s `type` is `class`. `setGlow({
+  from, color })` and `setHighlight({ feature, color })` take one value, `position(index)` is
+  `getInstancePosition(index)`, and `setInstances` no longer takes the altitudes' reference. `treeModel` and
+  `coniferModel` are `addModels({ builtIn: 'broadleaved' })` and `'conifer'`.
+
+- **3D Tiles and point clouds.** The option `tilesCache` and the `cachedMb` of `stats()` are gone: a tile unloaded past
+  `memory` is asked again, from the browser's HTTP cache when its server allows it. `addPointCloud` no longer reads 3D
+  Tiles (`addTiles3d` does); it has no `format` nor `maxFiles`, its layer no `url`, `format` nor `options`; `minZoom` is
+  the zoom of the cells its `files(bbox, { signal })` is called for; `addPointCloud(vpcFiles(url))` takes the whole
+  options; `featureAt(index, node)` gives a GeoJSON Feature; `CLASSIFICATIONS` and `ELEVATION_RAMP` are no longer
+  exported. A malformed style throws.
+
+- **Projections and tile grids.** `Crs` is a class; an application's own object is an `ApplicationCrs`.
+  `lambertConformalConic`, `transverseMercator` and `polarStereographic` take the ellipsoid as `a` and `f` instead of
+  `ellipsoid: [a, f]`. `wmtsGrid(url, layer, { matrixSet })` and `parseWmtsGrid(xml, layer, { matrixSet })` take the set
+  in their options, `parseTileMatrixSet(json)` the JSON text; they are asynchronous and give a `TileMatrixSet`
+  (`TileGrid`, `TileGridMatrix` and `lambert93Grid` are no longer exported). `ogcMapTiles(url, { tileMatrixSet,
+  attribution })` gives the layer's options, to spread with your own.
+
+- **Photos, videos and panoramas.** `addProjectedImage` and `addPanoramas` return their layer at once, not a `Promise`
+  (`ready` once read). `Video.klv` is `getPackets()`; `klv` takes a URL or bytes, not packets already read; `VideoPlace`
+  is gone. `CalibratedPanoramaOptions` and `PhotoPanoramaOptions` are `PanoramaOptions`. The second parameter of
+  `photoModel` is required (`{}` for the defaults). `panoramaxSequence(sequence, { api, max, around })` is its only
+  form, and `PANORAMAX_API` is no longer exported.
+
+- **Wind.** `vectorTiles().streetWind(...)` is `map.addStreetWind({ styleUrl, layers, … })`, its `computed` the layer's
+  `ready`, and React's `<StreetWind>` no longer sits under `<VectorTiles>`. On a flow layer `play()`, `pause()` and
+  `playing` are `setPlaying(playing)` and `getPlaying()`, `field` and `setField` are `fields` and `setFields`.
+  `windFields`, `windAt` and `flowFieldsFromImage` are methods of the map; `flowFieldFromImage` is gone
+  (`flowFieldsFromImage` gives a list, of one field by default).
+
+- **Military symbols.** `addMilitarySymbols(map, { provider: milsymbolProvider(ms), … })` replaces the option
+  `milsymbol` (Python: `ref("milsymbol:provider")`); a symbol's `size` is the layer's only; `MilitaryHost`,
+  `TacticalHost` and `MilsymbolOptions` are gone.
+
+- **The map.** `map.firstPerson` is `map.getFirstPerson()` and `map.setFirstPerson()`, `map.canvas` is
+  `map.getCanvas()`; `fitCamera` is gone (`fitBounds`). During a custom layer's draw, read `frame.camera`:
+  `map.getCamera()` no longer works there. `TERRAIN_TILES_ATTRIBUTION` is gone (the relief gives its credits). The
+  page's own basemap `'hillshade'` throws, as any unknown name.
+
+- **Picking at a point answers what is drawn there**: lines, circles and a network's edges are no longer 8 pixels wider
+  for the picking. A tolerance is the pick's `radius` (`GeoMap.hoverPicking.radius` for the hover).
+
+- **Style expressions are MapLibre's everywhere**, the styles the page evaluated itself included (labels, volumes,
+  roofs, military symbols). A map may change:
+  - `<`, `<=`, `>` and `>=` between two types leave the feature out of a filter: `[">", ["get", "pop"], 1000]` no longer
+    keeps `pop: "5000"`. Write `[">", ["to-number", ["get", "pop"]], 1000]`.
+  - `to-number` reads an empty text, null and a missing property as 0; a text that is no number, without a fallback,
+    gives no value (it gave 0).
+  - A missing property equals null: `["==", ["get", "pop"], null]` keeps the features without `pop`. Add `["has",
+    "pop"]` to leave them out.
+  - `number`, `string` and `boolean` give no value when none of their arguments is of their type.
+  - `interpolate-hcl` and `interpolate-lab` interpolate in their color space and `cubic-bezier` follows its curve.
+
+- **A property a feature lacks, where a style needs a number, a text or a truth, is an evaluation error**, as in
+  MapLibre: arithmetic, comparisons of order, `!`, `all`, `any`, the tests of `case`, `interpolate` and `step`, `rgb`,
+  `upcase`, `length`… It counted as 0, false or an empty text. The property styled takes its default value whatever is
+  around the error (a `coalesce` further out does not catch it), and a filter leaves the feature out. Legacy filters
+  (`["<", "lanes", 2]`) are unchanged. Give the former value where the property is read, `["coalesce", ["get", "lanes"],
+  0]`. Without it:
+  - `"fill-opacity": ["/", ["get", "height"], 24]` hid a building without `height`, now opaque;
+  - `["interpolate", ["linear"], ["get", "population"], 0, "#fff", …]` gave the first stop's color, now black;
+  - `["case", ["<", ["get", "lanes"], 2], 1, 3]` gave 3, now the default; the filter `["!", ["get", "tunnel"]]` kept a
+    road without `tunnel`, now left out (`["!", ["to-boolean", ["get", "tunnel"]]]` keeps it);
+  - in a feature layer, a `radius` without a value gave 0, now 5, a line's `width` 1, a circle's `strokeColor` white; a
+    volume's `color` is `#1c7ed6`, its `outlineWidth` 1.5, its `outlineColor` its color, its `ceilingReference` `'sea'`;
+    a building's `color` is `#e4e1dc`, its `roofHeight` what its slopes make; a label's `haloColor` is white. A function
+    giving `null` or `undefined` takes the same defaults;
+  - a volume whose floor or ceiling has no value is not made: write `["coalesce", ["get", "floor"], 0]`.
+
+- **A date in text has its year first, in four digits** (`Tiles3dOptions.time`, the features' `time`): `March 7, 2020`,
+  `07/03/2020`, `2020.03.07` and a time on twelve hours are no dates; a time without a zone is in UTC. Write
+  `2020-03-07` or `2020/03/07`.
+
+- **Command line.** `npx isard-assets` is `npx isard assets`, with the same options. The `isard` commands refuse a value
+  given to a switch (`--write=false`): leave the switch out.
+
+- **Python.** `Map`'s options are keywords only (`center` no longer by position). `duration` is a keyword of `fly_to`
+  and `ease_to`.
+
+- **Types.** With `exactOptionalPropertyTypes`, code passing on an optional field (`MapReport.gpu`, `FeatureHit.node`)
+  says `| undefined`; `GeoMap.getGestures()` answers `Filled<Gestures>`; `EffectProps` is `EffectOptions`; a picked
+  vector feature's property may be `null`. `FeatureDataLayer`, `OgcTileset` and `OgcTilesOptions` are no longer
+  exported.
+
 ### Added
 
 - `npx isard …` runs isard's command line from the npm package, without Rust: its binary for macOS, Linux and Windows
@@ -13,31 +262,36 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `VectorLayer.setOpacity(opacity)`, `getOpacity()` and the `opacity` option of `tiles.vectors()`: the layer's fills and
   lines shown through as one image, without drawing its tiles again. Its buildings and circles keep their own.
 
-- `vectors({ extraLayers })` (`<Geometry extraLayers>`): style layers of the style's source drawn after the style's own; a
-  `fill-extrusion` layer raises the buildings a style draws flat (PLAN IGN's `bati_surf`).
+- `vectors({ extraLayers })` (`<Geometry extraLayers>`): style layers of the style's source drawn after the style's own;
+  a `fill-extrusion` layer raises the buildings a style draws flat (PLAN IGN's `bati_surf`).
 
-- A style's `raster` layers (a hillshade or an ortho mixed with its vectors) are drawn, under the style's vector layer.
+- A style's `raster` layers (a hillshade or an ortho mixed with its vectors) are drawn under the style's vector layer;
+  their sources are read from a TileJSON `url` too. `"scheme": "tms"` is followed for raster and vector sources, and
+  `{-y}` is taken in a tile URL.
 
-- `ogcTiles` and `ogcSource` read a vector tileset in another grid (Lambert-93, a UTM zone…) as Web Mercator tiles.
-
-- `addLines`, `addCircles` and `addFills` read files themselves: `data: { url | bytes | parts, format }`, `format` one of
-  `geojson`, `kml`, `gpx`, `csv`, `topojson`, `shapefile`. The layer starts empty; `whenLoaded()` resolves once its file
-  is drawn.
+- `addLines`, `addCircles` and `addFills` read files themselves: `data: { url | bytes | parts, format }`, `format` one
+  of `geojson`, `kml`, `gpx`, `csv`, `topojson`, `shapefile`. The layer starts empty; `whenLoaded()` resolves once its
+  file is drawn. A bare GeoJSON geometry is read as a feature, and a CSV's WKT may hold collections and `POINTZ (…)`.
 
 - `addModels({ format: 'ifc' })`: an IFC model arrives storey by storey, placed where its file says. `setStoreys(i)`,
-  `getStoreys()` and the option `storeys` show it up to a storey, `getIfc()` gives its place, storeys and elements, and a
-  picked element's feature carries its class, name, storey and, with `pickFeature`, its property sets.
+  `getStoreys()` and the option `storeys` show it up to a storey, `getIfc()` gives its place, storeys and elements, and
+  a picked element's feature carries its class, name, storey and, with `pickFeature`, its property sets, those of its
+  type included. IFC4X3's facilities and their parts are read.
 
 - `addModels({ builtIn })`: a model isard makes in place of a file (`'broadleaved'`, `'conifer'`, a street lamp, a bus
   shelter, a waste basket, a post box, a Wallace fountain, bicycle racks, a bench).
+
+- `'ellipsoid'` for `altitudeReference`, `floorReference` and `ceilingReference`: a height above the ellipsoid, as a
+  GNSS receiver gives it, for models, volumes, the clipping volume, projected images, videos and lines.
 
 - `Tiles3dLayer.coverage(area)`: where the layer's tiles stand inside a box, read from its tilesets there.
 
 - `Panoramas.setOpacity` and `getOpacity`; `Video.getCamera`, `getCorners` and `getOpacity`; a photo and a video take
   `before`.
 
-- `registerCrs(name, '+proj=…')`: a proj4 definition on WGS 84's datum, in metres (Lambert conformal conic, transverse
-  Mercator, UTM, polar stereographic), read by isard itself. Any other method, datum or unit is refused by name.
+- `registerCrs(name, '+proj=…')`: a proj4 definition on WGS 84's datum or NAD83, in metres (Lambert conformal conic,
+  transverse Mercator, UTM, polar stereographic), read by isard itself. Any other method, datum or unit is refused by
+  name. Lambert-93 is known by its codes on RGF93 v2 and v2b too (EPSG:9793, 9794).
 
 - `addCrsGrid`'s `extent` keeps the grid to an area (by default Lambert-93's area of use for Lambert-93) and `footprint`
   shades it.
@@ -48,16 +302,27 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - Blurred circles (#465): `addCircles`' `blur`, and `circle-blur` in a vector style.
 
 - The Géoplateforme's services, open and without a key: `geoplateformeReverseGeocode`, `geoplateformeRoute`,
-  `geoplateformeIsochrone` and `geoplateformeElevations`. Catalogs: `wmtsCapabilities(url)`, `parseWmtsCapabilities(xml)`
-  and `ogcCollections(url)`.
+  `geoplateformeIsochrone` and `geoplateformeElevations`. Catalogs: `wmtsCapabilities(url)`,
+  `parseWmtsCapabilities(xml)` and `ogcCollections(url)`.
+
+- `archiveDescription(url)` (`isard`, `isard/formats`): the type, levels, bounds and metadata of a PMTiles or MBTiles
+  file, without adding it.
 
 - A contract to draw military symbols without milsymbol, `MilitarySymbolProvider`: a symbol code, a size and the
   symbol's fields in, an image and its anchor out.
 
-- A raster in another grid, a COG included, can be masked by vector tiles or by another raster, and mask one; the edge of
-  a vector mask is as sharp as the ground at any zoom.
+- A raster in another grid, a COG included, can be masked by vector tiles or by another raster, and mask one; the edge
+  of a vector mask is as sharp as the ground at any zoom.
 
 - `addRaster`'s `corners`: a grid known by its four corners alone.
+
+- More files read: MBTiles deduplicated by Planetiler, SQLite tables without row ids, NITF 2.0 and NSIF 1.0 (STANAG
+  4545), glTF with `EXT_texture_webp`, and glTF files that require `EXT_mesh_features` or `EXT_structural_metadata`.
+
+- `Grid.member` and `WindComponents.member`: the member of an ensemble (GRIB2's perturbation number, NetCDF's
+  `realization`).
+
+- The clock runs backwards at a negative `speed`: it loops from the range's end, or stops at its start.
 
 - Getters for what was only set: `getStyle()` and `getValues()` of the feature layers, `getStyle()` and `getMask()` of a
   raster, `getGlow`, `getHighlight`, `getInstances`, `getDrape` and `getAnimation` of a model layer, `getValues`,
@@ -74,447 +339,400 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `add_shader_layer`.
 
 - The native application (`apps/native`), on wgpu and on Metal alike: icons and labels of the basemap, models, point
-  clouds, photos and videos in the scene, panoramas, the wind, NITF images, rasters in Lambert-93, trees, lamps and street
-  furniture, military symbols and tactical graphics, viewsheds, picking (`--pick X,Y`), and the page's gestures and
-  flights. `--help` lists its options.
+  clouds, photos and videos in the scene, panoramas, the wind, NITF and WebP images, rasters in Lambert-93, trees, lamps
+  and street furniture, military symbols and tactical graphics, viewsheds, picking (`--pick X,Y`), and the page's
+  gestures and flights. `--tiles3d` and `--pointcloud` take a file's path too. `--help` lists its options.
 
-- The examples *3D Tiles in Draco* and, with both grids side by side, *Lambert-93*; the benchmark against CesiumJS
-  1.147.0 and Siradel's Horizon 26.1.1.
+- `isard reproject` marks what a GeoTIFF's source image does not reach: its no-data value, NaN for floats, an alpha band
+  for three bands of integers.
+
+- The examples *3D Tiles in Draco* and, with both grids side by side, *Lambert-93*.
 
 ### Changed
 
-- `map.report()` downloads its module with the first report (`isard_report_bg.wasm`): with your own copy of isard's
-  files, copy this one too.
 - What the engine refuses is thrown as an `Error` whose message begins with `isard:`, where some calls threw a text. A
   setting or a line of sight refused is not kept, one set while the GPU is lost is told in the console and left out of
-  the map restored, a map refused at its creation leaves neither canvas nor engine in the page, and the map
-  keeps its own copy of the `body` and the `atmosphere`: changing the object given changes nothing until it is set again.
-- A vector style's fills and lines are drawn into the ground's pages, on flat ground as over the relief, and cost nothing
-  in a frame where nothing changed. A line's width stays within 41 % of the style's between two levels, and is narrower far
-  away in a tilted view; the circles face the screen and are smaller far away, as MapLibre's `circle-pitch-scale: map`.
-  A dash has its line's caps, and `line-dasharray` is read up to four lengths. The fills over the relief are no longer in
-  the features' ids the effects read (`ids: true`).
-- The raster layers on the ground are composed once a tile, whatever their number, and shimmer less toward the horizon.
-- A vector basemap draws its fills and lines before its sprites and glyphs are there, its labels following; labels are
-  placed in MapLibre's order. Tiles are asked again after 1 s, doubled up to 30 s, and a request no longer needed is
-  cancelled after 250 ms.
-- The vector tiles that are not among the view's first are fetched at the `'low'` priority, so that the screen's center
-  comes first where connections are few.
-- Decoding, file reading and styling run in the workers' Rust: styling a tile of Paris under Liberty takes 45 % less time,
-  a CSV of 200,000 rows 74 ms instead of 115. A view that moves writes nothing to the GPU for the model layers.
-- One upload budget for the whole frame, 4 ms shared by every layer.
-- A 3D Tiles tile is asked once wanted 200 ms while the camera moves; the root tileset is asked again for good.
+  the map restored, and a map refused at its creation leaves neither canvas nor engine in the page.
+
 - `setClipVolume`, `setViewshed`, `body` and `atmosphere` keep a copy of what they were given: changing the object
   afterwards changes nothing until it is set again.
+
+- A vector style's fills and lines are drawn into the ground's pages, on flat ground as over the relief, and cost
+  nothing in a frame where nothing changed. A line's width stays within 41 % of the style's between two levels, and is
+  narrower far away in a tilted view; the circles face the screen and are smaller far away, as MapLibre's
+  `circle-pitch-scale: map`. A dash has its line's caps, and `line-dasharray` is read up to four lengths. The fills over
+  the relief are no longer in the features' ids the effects read (`ids: true`).
+
+- A MapLibre style with a source that cannot be read is drawn without that source's layers, the reason in the console,
+  instead of being refused.
+
+- Changing `line-cap`, `line-join`, `line-miter-limit`, or a fill's outline from one color to another, does less work.
+
+- The raster layers on the ground are composed once a tile, whatever their number, and shimmer less toward the horizon.
+
+- A vector basemap draws its fills and lines before its sprites and glyphs are there, its labels following; labels are
+  placed in MapLibre's order. Tiles are asked again after 1 s, doubled up to 30 s, and a request no longer needed is
+  cancelled after 250 ms. A range of glyphs that failed for a passing reason is asked again after 5 s, then twice as
+  long up to a minute.
+
+- The vector tiles that are not among the view's first are fetched at the `'low'` priority, so that the screen's center
+  comes first where connections are few.
+
+- Decoding, file reading and styling run in the workers' Rust: styling a tile of Paris under Liberty takes 45 % less
+  time, a CSV of 200,000 rows 74 ms instead of 115. A view that moves writes nothing to the GPU for the model layers.
+
+- One upload budget for the whole frame, 4 ms shared by every layer.
+
+- A 3D Tiles tile is asked once wanted 200 ms while the camera moves. With `orthographic`, the 3D Tiles and point clouds
+  far from the center are as detailed as near ones. Tilted views are refined a little further before the limit of tiles
+  drawn is met.
+
 - A layer whose creation failed keeps its place in the order; `moveLayer` with a `before` that failed puts it on top.
+
 - `gpulost` is told once the new engine draws, with `restored`: false when the browser gives no new device.
+
 - A model's animation carries on from where it was when the same animation object is given again.
-- `map.setSpec` sets a flow layer's `clock`, a model layer's `storeys`, `glow` and `highlight` and a ground layer's
-  `bounds` in place, and makes a layer anew where its `field` or `altitudeReference` changed (the change was dropped).
-- An MBTiles file whose metadata gives no `maxzoom` is read down to the deepest level of its tiles.
-- NITF images are placed by the centers of their corner pixels, as the standard and GDAL have them (half a pixel's move);
-  files laid band after band are read, and the last blocks' padding is no longer drawn.
-- The MGRS grid far out draws the zones and bands of the whole Earth; `MgrsGrid.ready` and `CrsGrid.ready` say when a grid
-  is drawn. `sunPosition` takes milliseconds too.
+
+- `map.setSpec` reads the files of a description before it changes the layers: one that cannot be read rejects and
+  leaves the layers as they were. Descriptions given one after the other are applied in that order. It sets a flow
+  layer's `clock`, a model layer's `storeys`, `glow` and `highlight` and a ground layer's `bounds` in place, and makes a
+  layer anew where its `field` or `altitudeReference` changed (the change was dropped).
+
+- `map.whenIdle()` and `layer.ready` resolve when the map is destroyed, where they never ended.
+
+- PMTiles and MBTiles images are asked down to their own deepest level (19 before) and stretched past it. An MBTiles
+  file whose metadata gives no `maxzoom` is read down to the deepest level of its tiles; one without a table of tiles is
+  an error instead of a blank map.
+
+- NITF images are placed by the centers of their corner pixels, as the standard and GDAL have them (half a pixel's
+  move); files laid band after band are read, and the last blocks' padding is no longer drawn.
+
+- Colors of files: a COG with a palette is drawn in its colors instead of its indices as greys, one where 0 is white is
+  no longer inverted, a COLLADA material follows its `opaque` mode, and the default grey of a COG without overviews
+  comes from 16 of its tiles instead of all.
+
+- A Shapefile whose `.prj` or `.dbf` the server fails to give (5xx) is an error, instead of features placed or described
+  without it. One that is missing (403, 404, 410) is as before.
+
+- The MGRS grid far out draws the zones and bands of the whole Earth; `MgrsGrid.ready` and `CrsGrid.ready` say when a
+  grid is drawn. `sunPosition` takes milliseconds too.
+
+- `["id"]`, `["geometry-type"]` and a filter's `$type` are read from the features in the feature layers, labels, volumes
+  and military symbols; the feature layers report the operators isard does not know.
+
+- `followWfs`: `kept` counts the tiles out of view alone, as documented; those in view were counted in it.
+
+- The street wind downloads its tiles together, 64 at most (a shallower level past that), and solves 1024 cells a side
+  at most.
+
 - A ground or shader layer's uniforms are 0 until they are set, and its errors name the layer. Past 255 layers with
   features' ids, the console says that the effects are drawn without them.
+
 - An immersive session's texels outside the eyes' viewports are transparent, where they were opaque black.
-- The documentation says why the architecture is what it is ([Architecture decisions](docs/contribute/decisions.md)), and
-  the workshop's exercises are gone from it.
-- Inside: the engine's crates are organized by level (`crates/domain`, `crates/technique`, `crates/systems`, with the
-  WebAssembly modules in `bindings/`), the public API is declared once in Rust and generated for TypeScript, React, the
-  web component and Python, and the page and the native application share one frame and one renderer.
 
-### Added
+- Trees: ginkgo is drawn broadleaved; calocedrus, thujopsis, cupressocyparis and sciadopitys as conifers.
 
-### Changed
+- `isard-native`: the sun is that of the view's center instead of always Grenoble's, and the globe under the tiles is
+  the web's grey until a basemap colors it. It refuses `--pick` and `--fly` without `--screenshot`, `--profile` with it,
+  and a size or pixel ratio not over 0; `--help` is printed on the standard output with exit code 0, and an error ends
+  with exit code 1.
+
+- For those who build on the Rust crates: they are organized by level (`crates/domain`, `crates/technique`,
+  `crates/systems`, the WebAssembly modules in `bindings/`), the public API is declared once in Rust and generated for
+  TypeScript, React, the web component and Python, and the page and the native application share one frame and one
+  renderer.
 
 ### Fixed
 
 - A description's data given by URL (`map.load`, `map.setSpec`, `GeoMapOptions.layers`) is asked for with the page's
-  rules: `setRequestHeaders` adds its headers and `setAllowedOrigins` refuses it; both were ignored. An error status now
+  rules: `setRequestHeaders` adds its headers and `setAllowedOrigins` refuses it; both were ignored. An error status
   reads `isard: <url>: HTTP <status>`, as every other request's.
-- A background taken out of a description (`map.setSpec`) goes back to the body's own color: black off the Earth, where
-  it took the Earth's light grey.
-- `isard/vite` copies `decoder.page.js`: in a production build, a map with `workers: false`, or in a browser without
-  workers, could load no 3D Tiles, point cloud nor model.
-- A polar stereographic of `+lat_ts=90` keeps its `+k`: a UPS as PROJ 4 wrote it (`+lat_ts=90 +k=0.994`) was placed up
-  to 4 km too far from the pole.
-- A point cloud whose WKT gives no code to its projected CRS no longer takes its base CRS's, its metres read as degrees:
-  Lambert-93 is known by its name, another CRS is to be given (`crs`).
-- A 3D Tiles volume centered on the Earth's axis or center has a latitude and a height; they were not numbers, and its
-  tile was never refined.
-- GeoTIFF: floating point samples differenced horizontally (`PREDICTOR=2`) are read (only the first column of each tile
-  was right); a no data of 32-bit floats is found whatever its decimals (`-9999.9`, `-3.40282347e+38`); a fourth band
-  (or a second one beside a grey) is transparency only when the file says so (`ExtraSamples`), so that an orthophoto of
-  red, green, blue and near infrared is opaque; 16-bit floats and 64-bit integers are refused with a message instead of
-  read as other numbers.
-- NITF: an image of a compression not read (JPEG 2000, `C8`) is left out with a warning naming it instead of drawn as
-  noise, the file's other images drawn; it is an error when the file has no other, or when `images` asks for it.
-- 3D Tiles: a tile's transform scales its geometric error, as the specification asks: a model in millimetres (its root
-  scaled by 0.001) was refined to its leaves, one scaled up stayed coarse. A tile of several contents draws the first
-  one isard reads, where an unread one listed before it (`.geojson`, `.gltf`) left the tile empty.
-- Vector tiles: polygons whose rings turn the other way (a version 1 tile's) are drawn, their holes cut, and their trees
-  planted; they vanished, or showed their hole only.
-- MapLibre styles: `in` and `index-of` seek a missing value as "null" in a text, as MapLibre: `["in", ["get", "class"],
-  "motorway trunk"]` kept every feature without a class.
-- A tile refused by its server (400, 401, 403…) is no longer asked three times in a row at each try, only once; it is
-  still tried again after a pause, longer at each refusal (30 s at most), so that it comes back once the page has given
-  new credentials (`setRequestHeaders`). The tiles and the styles' files share one rule (408, 429 and 5xx may pass).
-- Eye-dome lighting (`edl: true`) in an orthographic view reads the depth as parallel rays write it: a cloud turned
-  nearly black at every small step. Its points sized by their spacing (`sizeMode: 'adaptive'`, the default) are there as
-  large as in perspective at the center of the view; they all took the largest size.
-- glTF models: a material's `baseColorFactor` and the points' `COLOR_0` are linear, as the specification says, and are
-  encoded for the screen: an untextured model was drawn too dark and too saturated (a factor of 0.5 as 128 instead of
-  188). The built-in trees, lamps and furniture keep their look: their `colors` are, and are now documented as, the
-  colors the screen shows (sRGB), as they were drawn. COLLADA and IFC models are drawn as before.
-- Vector tiles past zoom 19: roads, and every size and color a style makes follow the zoom, reach what the style says at
-  zooms 20 and 22 (OpenFreeMap's Positron drew its minor roads 14.6 px wide for 20 at zoom 20). A style still
-  changing past zoom 20 (a color past 19) is followed between these zooms, approximately at 19.
-- MapLibre styles: `get` and `has` look into the object given as their second argument, a table written in the style
-  (`["get", ["get", "class"], ["literal", { "park": "#0a0" }]]`): they read the feature's property of that name, so that
-  the table's colors never showed.
-- 3D Tiles: a tile's `viewerRequestVolume` is read: it is asked for, drawn and refined only while the camera stands
-  inside (the rooms of a building, in the specification's own example), the tile it replaces drawn whole until then
-  (as Cesium does: of several such rooms, until it stands in all of them); it was drawn from any distance.
-- The wind in the streets (`addStreetWind`) keeps the courtyards of buildings whose rings turn the other way open; they
-  were filled as buildings.
-- Raster and vector tiles left unasked: when the answers to the last requests allowed at once all came between two
-  frames (from a cache), or all failed, the map said it was loaded and the rest was asked at the next gesture only. The
-  streaming now says that it is to be updated again (`Streaming::needs_update`) and a frame is asked for.
-- A retry due after a tile of 3D Tiles or a chunk of a point cloud failed during a move is asked for once the camera is
-  still (`streaming::NextUpdate`); it waited for another gesture.
-- Natively, what a thread finishes (a 3D Tiles tile, a point cloud's chunk, a vector tile, a model's file) asks for the
-  frame that shows it, and what still loads when the camera moves asks for the frame that finds it at rest: the window
-  draws only when asked, and a point cloud or a tileset stopped half loaded until a gesture.
-- Picking with two 3D Tiles layers on the map (`pick`, the hover): a coarse tile one layer draws while its finer
-  tiles load was not picked where another 3D Tiles layer drew, the layer behind answering instead. The picking pass
-  is now drawn by the renderer every backend shares, which clears the tiles' levels between two layers.
 
-- The camera a map starts with is no longer a move: the first frame counted as one, so the vector tiles' requests
-  waited the camera still (`MOVING_MS`, 100 ms) at the map's start, and for ever under a clock that does not go on (the visual
-  tests' frozen cases: `models` drew no ground under its vector basemap).
+- `map.setSpec`: a background taken out of the description goes back to the body's own color (black off the Earth), and
+  a quality no longer given to `'high'`.
 
-- A first raster layer on the ground with nothing to show (its tiles all missing, as a style's `ne2sr` answering 404)
-  no longer takes the place of the relief's ground: no draw of it, the ground drawn alone as when no raster layer is
-  first.
+- In a projected view (Lambert-93, UTM…), dragging, turning around a point and settling on the relief keep the ground
+  under the pointer; two projections seen from the same camera no longer share their tiles in view; models and 3D Tiles
+  are stretched as the ground under them (4 % on a polar grid at 60° of latitude).
 
-- Without relief, the camera settles on the 3D Tiles floor under its center before the map is idle: a floor
-  measured while tiles loaded, asked again once they were all there, is no longer dropped while the first measure is
-  on its way back, and `whenIdle` and `'idle'` wait for that measure (as MapLibre's `idle` waits for every tile).
-  Before, a quiet map stopped on the floor of coarser tiles and moved later, at the next frame anything drew.
+- `easeTo`, the arrow keys and models on a path cross the antimeridian the short way.
 
-- A map without vector tiles (`basemap: 'none'`) reads the tiles of its files in its workers: each worker is told where
-  the modules are as its pool starts it (the `modules` message), where only a vector basemap said it, so that a COG's
-  or a NITF image's tiles failed and were asked again without end. The first tile of a file that cannot be read is now
-  said on the console (`isard: <file>: a tile could not be read`), once per file.
-- A basemap's text along a line is no longer anchored where the line comes in from the next tile, its text following
-  a line of no length (drawn flat, across its street, near the camera in a tilted view): as MapLibre's `resample`,
-  a text along a line is placed only where it fits on the line both sides of its anchor.
+- `flyTo` from street level loads the tiles of its destination seen from above; the street-level eye goes as far north
+  as the map and stays between -180° and 180°; `flyTo({ speed: 0 })` no longer flies for ever.
 
-- A calibrated panorama's `heading` counts from true north, as documented: the file's heading in the CRS's grid plus
-  the grid's north there (`gridNorth`), as its images already were (#508). The starting view of `enter()` turns by that
-  convergence (some 0.5° in Paris, 5.4° at Brest in Lambert-93).
-- `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between
-  the picking pass and its answer: the page numbered the features again at the answer. The answer now keeps the
-  numbering of the frame the pass was drawn with.
+- On the Moon and Mars, the street-level flight and the box of a 3D Tiles tileset have the right size.
 
-- The benchmark's GPU memory: an image given to WebGL's `texImage2D` (its 6-argument form) was counted as a texture
-  of 6408 × 5121 texels, its format and type taken for its size.
+- The camera's grab and pivot no longer stop following the scene after a while. `dragPan: false` keeps the clicks, and
+  the pinch of two fingers.
 
-- 3D Tiles, Gaussian splats and models drawn again in Firefox with WebGPU: the splats drawn off the frame left group
-  2 of their pipeline layout empty, which Firefox refuses (Chrome accepts it); an empty group takes its place. A
-  WebGPU call that throws while `addTiles3d` makes the 3D Tiles' pipelines is now an error of that call: the engine
-  stays usable, where it was left borrowed and every later call failed with "recursive use of an object".
-- The OGC API - Features and Vector tiles in another grid examples drawn again: ldproxy's demonstration of the
-  vineyards they read (`demo.ldproxy.net`) no longer answers. They read North Rhine-Westphalia's cadastre as OGC APIs
-  (`ogc-api.nrw.de`, Geobasis NRW, dl-de/zero-2-0): a district's municipalities by a CQL2 filter, Cologne's land use
-  from vector tiles in UTM zone 32N (`AdV_25832`), in their five versions, the guide's and the Python reference's
-  snippets with them.
-- The mobile app's examples: its build read their list from the VitePress config, which no longer holds it, and found
-  none; it reads the documentation's catalog.
-- The native app on iOS 27: it stopped at launch, iOS 27 requiring the scene lifecycle (`UIScene`) that winit 0.30
-  does not adopt. The app declares one scene in its `Info.plist` (`UIApplicationSceneManifest`) and its delegate
-  gives it winit's window (`apps/native/src/app/scene.rs`); iOS 26 and earlier unchanged.
-- The globe drawn again on Firefox's WebGPU (the globe, moon, mars and wind examples showed nothing: "Buffer is bound
-  with size 128 where the shader expects 144"). The backdrop's three materials shared one layout of undeclared size,
-  and Firefox checked the globe's draw against the size of space's uniforms, drawn before it. Each now has its own
-  layout declaring its uniforms' size, checked once when its pipeline is made, and a test compares that size with the
-  one its WGSL declares.
-- A vector tiles' layer (`vectors()`) over the relief no longer leaves a still map loading for good: while its lines
-  wait for the GPU to sort them by their parts (one tile a frame, read back) or its fills for the relief's ground, it
-  asks for the next frame itself. Without a move of the camera, the map never became idle, and its `ready` never
-  resolved (the `vector` example's water stayed in its style's grey at `#relief` instead of turning blue).
-- The streets of a vector style over the relief at the deepest zooms (`vectors()`, the camera close to the ground and
-  tilted): a piece of a line whose end lay behind the eye was left out whole, so the streets under the camera vanished
-  (their labels kept) while MapLibre draws them. Its part in front of the eye is drawn (`eye_span` in the lines'
-  shaders, the lines of `addLines` too). Their width is taken against the center at its altitude, not
-  the sea level under it: over Paris at zoom 22 the streets were four to six times as wide as the style says.
-- Lines of `addLines` draped on the relief (a CRS grid, range rings) no longer lose pieces on a still map. Two causes.
-  The layer waited for the relief to settle and for the GPU to read back its pieces' parts, but asked for no frame
-  meanwhile: on a still map the pieces stayed as first sorted, on the flat ground of the first frame, one part each,
-  cutting under the hills. And the frame that took a sorting in had already listed its draw: it drew the pieces in their
-  new places with the old buckets, some in fewer parts than they need, hidden under the relief, and no frame followed.
-  The layer now asks for its frames while it waits, and takes a sorting in before listing its draw. The visual tests'
-  `airspace` and `overseas` failed now and then on that; `overseas`'s baseline is drawn again, its grid's lines
-  following the relief.
-- A `.prj` on a datum other than WGS 84's (ED50, OSGB36, Tokyo, Belge 1972, a shift to WGS 84 not of zeros) is no
-  longer read as WGS 84, a hundred metres or more off, nor one in US feet (a State Plane) as metres: `crsOfWkt` returns
-  undefined for them (`registerCrs` names them). A GeoPackage's CRS written latitude first is no longer read swapped.
-- A point cloud's CRS read from its WKT is its projected CRS's own code, never a code of its parts (a datum's, a
-  method's).
-- MGRS: `fromMgrs` refuses two groups of digits of unequal lengths, a square outside the band it names, the zones
-  32X, 34X and 36X, and says the polar caps' (UPS) are not read; `toUtm` and `fromUtm` refuse a zone out of 1 to 60.
-- The MGRS grid: a view across the antimeridian draws the zones past it; a view across the equator labels its lines
-  south of it by their square's kilometres (48, not -52); far out, band X named once.
-- A CRS grid whose `spacing` is not a positive number throws instead of looping; a CRS an application converts that
-  throws fails the grid (`ready` rejects) instead of drawing its points in degrees as metres.
-- The orthophotos past France's border (Mont Blanc's Italian side) drawn as the coarser imagery rather than white
-  areas: the Géoplateforme's WMTS pads the tiles its coverage's edge crosses with white, and such a tile (a run of 32
-  white pixels along an edge, from level 13) now counts as no tile, its ancestor standing in. Its edges are read off
-  the page's main thread, natively from the decoded image and in a browser by the decoding workers, which decode those
-  tiles (`decodeImage` of the pool `setTileLoader` takes); the rule is the engine's, one for both. The Géoplateforme's
-  blank tiles are known to the engine, one list for the web and native, whatever builds the WMTS URL
-  (`geoplateformeWmts` no longer sets `blankTiles`).
+- Without relief, the camera settles on the 3D Tiles floor under its center before the map is idle: a quiet map stopped
+  on the floor of coarser tiles and moved later.
 
 - The `move` events and a custom layer's `frame.camera` give the camera drawn in the frame, a flight's step included,
-  instead of the one of the frame before: the moves are told once the frame is drawn, from the navigation's key of the
-  camera (`cameraMoved`), and the engine hands the custom layers their camera with their targets.
-- A vector style sent to the workers copied the engine's whole memory to each of them; only the style is sent now.
-- With `workers: false`, the downloads of the jobs run in the page (a 3D Tiles content, a model layer's file) follow
-  the page's request rules (`setRequestHeaders`, `setAllowedOrigins`), as in the workers: the page's decoder gives
-  them to its bundle before a job when they changed. A point cloud node's request the workers cannot stop is said
-  instead of ignored.
-- A vector basemap's labels in a font whose glyph ranges name their font stack (the Géoplateforme's Source Sans Pro)
-  lost the first glyph of each range: the page's reader skipped a named field one byte short, so the space took a
-  quarter of an em instead of its own advance. Tested against MapLibre's reading of two recorded ranges
-  (`tests/fixtures/glyphs.json`, `bun scripts/test/glyphs-fixture.ts`).
-- A label's glyph packed at the top or left edge of the glyph atlas had its border smeared outwards (the sampler
-  clamped at the edge read the glyph's own texels instead of the blank around it), thickening its halo by up to half
-  a texel: the atlas keeps a blank row and column along those edges, as between its glyphs
-- A page of the ground with nothing under the vector layers drawn into it is cleared before they draw: it kept what its
-  place in the GPU's memory held before, a former tile's or a former style's drawing.
-- Two 3D Tiles layers on the same map draw again (the `swipe-mesh` example): the second one's tiles in the scene's depth
-  needed the stencil the first had marked cleared, in a pass that could not clear it, and the engine stopped at the
-  first frame showing both (`RuntimeError: unreachable`, then a black page).
-- A 3D Tiles layer whose root tileset is not at its URL (404, 410, 204) says so in the console and asks for it again
-  after a growing pause, as for any other failure; it stayed empty without a message. Gaussian splats of a tile that
-  the GPU cannot hold are said in the console too.
-- An error nobody caught in a decoding worker (a trap of one of its wasm modules after a download, while a tile is cut)
-  no longer leaves the worker running with that module in no known state: the worker is stopped, the tasks it was
-  running fail, and the next task sent there starts another in its place, given the layers' styles again. The engine
-  asks the failed tiles again. The elements of an IFC model whose file that worker kept are picked without their
-  properties until the model is loaded again.
-- A shader layer's texture of which a region is updated from a negative position is refused, where the region could be
-  taken for one inside the texture.
-- 3D Tiles over a raster basemap with a small memory budget (a phone's 256 MB) settle: the tiles were unloaded and asked
-  again without end, some 80 requests a second, the layer being told a larger budget than the one the map enforces.
-- Natively, the labels of a style without `glyphs` are drawn, with OpenFreeMap's glyphs, as on the page.
-- Natively, a view tilted toward the horizon shows the buildings of its distant tiles, as the page does: vector tiles
-  of every level are streamed, a style layer's `minzoom` judged by the map's zoom alone.
-- Style expressions, of the feature layers and of the vector tiles: a property a feature does not have, given to an
-  operator that needs a number, a text or a truth, is an evaluation error, as in MapLibre: arithmetic, `<` and the other
-  comparisons of order, `!`, `all`, `any`, the tests of `case`, `interpolate` and `step` (legacy functions included),
-  `rgb`, `upcase`, `downcase`, `length`, `slice`… The feature then takes the default value of the property styled,
-  whatever is around the error (a `coalesce` does not catch it, a failed `number` or `to-number` neither), and a filter
-  leaves it out; it counted as 0, false or an empty text. Legacy filters (`["<", "lanes", 2]`) are unchanged, and so is
-  an operator isard does not know (`within`, `is-supported-script`): no value, false in a condition, the rest evaluated,
-  where a missing property is an error too.
-  A map changes where its data lacks a property its style reads without a fallback:
-  - `"fill-opacity": ["/", ["get", "height"], 24]` hid a building without `height`, now opaque;
-  - `["interpolate", ["linear"], ["get", "population"], 0, "#fff", …]` gave the first stop's color, now black, a
-    color's default;
-  - `["case", ["<", ["get", "lanes"], 2], 1, 3]` gave 3, now the default; the filter `["!", ["get", "tunnel"]]` kept a
-    road without `tunnel`, now left out (`["!", ["to-boolean", ["get", "tunnel"]]]` keeps it);
-  - in a feature layer, `radius: ["get", "size"]` gave 0, now 5, a line's `width` 1, a circle's `strokeColor` white; a
-    volume's `color` `#1c7ed6`, its `outlineWidth` 1.5; its `outlineColor` without a value is its color, no longer
-    black; a volume whose floor or ceiling has no value is still not drawn, its `ceilingReference` is `'sea'`, no longer
-    the ground;
-  - a building's `color` without a value is `#e4e1dc`, no longer black; its `roofHeight` is what its slopes make, no
-    longer 0, which flattened it; one whose `height` has no value is still not drawn;
-  - a label's `haloColor` without a value is white, no longer black.
+  instead of the one of the frame before.
 
-  A function of a feature layer's style that gives `null` or `undefined` for a feature takes the same defaults; a
-  volume's `floor`, `ceiling`, `radius` and `width` still read `null` as 0.
+- `setTime` ignores an invalid `Date` and a number that is not finite: the map's time became `NaN` for every layer that
+  follows it. A map created with one starts at the present time.
 
-  `["coalesce", ["get", "lanes"], 0]` around the property gives the former value.
-- `addMilitarySymbols` and its `setData` threw when the `sidc` expression gave no value for one feature, or a number:
-  a feature without a value now has no symbol and the others are drawn, a number is read as its text. The provider is
-  not asked for an empty code.
-- The sprites of a style of which one failed to load, loaded again by a later layer of the same `VectorTiles`: its images
-  are given to the map too. Its labels named them, but their icons stayed missing.
-- Natively, a style's sprites are loaded as on the page: only for labels that show icons, the plain files asked at once
-  when a server has not the `@2x` ones. A request without an answer, or that the server fails, is asked again twice; the
-  sprites still missing are said.
-- A `layers` or `streets` function of `tiles.vectors()` that throws is reported in the console, and the layer asks for
-  no tile. It was silent, and with `streets` the layer's tiles were still asked for.
-- A feature's date (`time`) in text is read with slashes (`2020/03/07`), a signed year (`-000044-03-15`) and a zone
-  without a colon (`+0200`, read as 200 hours before), `GMT` or `z`; digits past four without a separator (`20200307`,
-  `-631152000000`: milliseconds in text) are no year any more, which hid the feature until then, nor two dates (an
-  interval, `1900-05-10/1950-05-10`) their first one.
-- 3D Tiles whose `featureColor` throws, or answers for too few features, show again the features their dates hid once
-  `time` is removed; and many tiles crossing a date at every frame are each colored again in turn, not the first ones
-  only.
-- `setTime` ignores an invalid `Date` and a number that is not finite, as the clock's range and steps do: the map's time
-  became `NaN`, for every layer that follows it. A map created with one starts at the present time.
-- The times of a NetCDF file in units since a date of digits alone (`days since 19700101`) are read, as UDUNITS reads
-  them: they were in the year 19,700,101.
-- A vector basemap's labels whose `layers` function throws (`VectorTiles.labels({ layers })`) say so once in the console,
-  as `vectors()` does; they were missing without a word.
-- Altitudes in Corsica are raised by its own geoid grid (the IGN's RAC23, to NGF-IGN78, every node kept): they took the
-  edge of the mainland's and stood 0.9 to 3.7 m too low (3.2 m at Corte) under ellipsoidal data. Files prepared there by
-  `isard heights` are to be made again, from the original file (a converted one would be corrected twice): heights 0.9
-  to 3.7 m too low with `--to ellipsoidal`, altitudes as much too high with `--to altitude`, and nothing says so when
-  they are loaded. The grid fades in over 1.6 km at its edges: at sea, and over the north of Sardinia.
-- An ellipsoid a metre or more from WGS 84's is refused even with a null `+towgs84` (or `TOWGS84` in a `.prj`), as other
-  datums are, rather than its latitudes taken as WGS 84's (91 m away on International 1924, 21 km on a sphere).
+- A layer moved with its companions (a vector basemap's rasters and 3D buildings) keeps their order, and a layer moved
+  under it goes under them too. `setVisible(false)` on a vector basemap's layer hides its style's rasters and its
+  `buildings3d`.
+
+- A canvas past the GPU's largest texture is drawn with a lower pixel ratio, and a frame the GPU cannot make is skipped
+  and told, instead of stopping the page; a custom layer's canvas past it is refused with a message instead of drawn
+  cut.
+
+- A wrong argument (`map.windAt(fields, time, undefined)`, a flow without its fields) is an error the caller receives;
+  the map stopped for good before.
+
+- What the GPU refuses (Eye-Dome Lighting, splats, a viewshed, a network's halo) and a pick not read back are reported
+  in the console, and not asked for again each frame.
+
+- An error nobody caught in a decoding worker no longer leaves it running in no known state: another takes its place and
+  the failed tiles are asked again.
+
+- A map made without `assetsUrl` no longer moves the services' module another map set; the minimap loads its files from
+  its map's `assetsUrl`.
+
+- `map.report()` names the slowest server, and its mean request time no longer counts requests given up (it could be
+  negative).
+
+- WebXR: a session that cannot start is ended; `navigator.gpu.requestAdapter` is given back when several maps are made
+  together.
+
+- In Firefox with WebGPU, the globe, 3D Tiles, Gaussian splats and models are drawn. A WebGPU call that throws while
+  `addTiles3d` runs is an error of that call, the engine staying usable.
+
+- Search bar: coordinates typed are suggested without the service, the list closed stays closed, and a CRS object has no
+  `[object Object]` label.
+
+- `<isard-map>`: attributes and camera set while the map is made are applied; `ready` is renewed after a failure. Its
+  events' listeners follow the DOM's rules for `once`, `signal` and null options.
+
+- React: `hoverPicking`, `offset` and a popup's `height` taken away go back to their defaults.
+
+- Python: a map shown again, or in a second view, gets the state its calls left it in (its layers as they are now, without
+  those removed); a layer the page refuses is said over the map instead of leaving it blank.
+
+- QGIS: a WMTS's own parameters are kept, the categories have their colors, and features QGIS does not draw are left
+  out. Viewer: a GeoJSON or TopoJSON in another CRS is framed and highlighted where it is drawn.
+
+- The orthophotos past France's border (Mont Blanc's Italian side) are drawn as the coarser imagery rather than white
+  areas: a tile the Géoplateforme pads with white counts as no tile.
+
+- A raster or a relief source whose bounds cross the antimeridian (Fiji) is shown on both sides; a NITF image across it
+  is drawn where it is. A COG that holds a pole is drawn up to it.
+
+- GeoTIFF: samples differenced with `PREDICTOR=2` or `3` are read right in floating point, several bands included; a
+  no-data value is found whatever its decimals (`-9999.9`, `-3.40282347e+38`); a fourth band is transparency only when
+  the file says so (`ExtraSamples`), so that an orthophoto with near infrared is opaque.
+
+- NITF: an image of a compression not read is left out with a warning, the file's other images drawn; masked images
+  stored band after band are read; images zoomed out no longer darken beside transparent pixels.
+
+- `setTerrain` with a single source keeps to its `bounds`, `mask`, `mode` and `height`; overlapping polygons of a mask
+  are joined.
+
+- A tile refused (401, 403) is said once in the console, and asked again 30 s apart at most: a token renewed with
+  `setRequestHeaders` brings it. A file that cannot be read, or a request the server does not understand (400), is said
+  once and no longer asked again. A slow download of a file several
+  tiles share is no longer cut after 10 seconds, and one that hangs no longer holds them for ever.
+
+- The poles of an equirectangular source are asked again after a failure, and the former source's do not stay.
+
+- Raster and vector tiles are no longer left unasked until the next gesture when the last answers all came between two
+  frames, or all failed. A tile of 3D Tiles or a point cloud's chunk that failed during a move is asked again once the
+  camera is still.
+
+- A first raster layer on the ground with nothing to show no longer takes the place of the relief's ground.
+
 - `wmtsGrid` reads the corners of EPSG:4258 and EPSG:4171 latitude first, as EPSG:4326's, and those of the UPS zones
-  (EPSG:32661, 32761) northing first: such a WMTS (the Spanish IGN's in ETRS89) asked for the wrong tiles.
-- A street labelled many times over in the vector basemaps (rue de Rivoli in the Paris examples): the lines of a symbol
-  layer with the same text are joined within the tile before their texts are placed every `symbol-spacing`, at MapLibre's
-  places, and a text too near the same one already shown is left out. Texts are measured by their font's glyphs, so names
-  that were left out for want of room are back. The application's symbol layers are drawn and placed over a basemap's.
-- The trees, street lamps and furniture of a vector basemap held the main thread while the map moved (44 ms a frame in
-  the `trees` example): their instances are no longer worked out again in each frame.
-- A vector basemap's labels come with the tiles that draw its fills and lines, each tile asked of the workers and cut
-  once, where every tile was asked again for its labels alone.
+  (EPSG:32661, 32761) northing first; a tile matrix set listing its axes `Y, X` (EuropeanETRS89_LAEAQuad) is placed
+  northing first. Such services were asked for the wrong tiles.
 
-### Removed
+- A WMTS service answering with an exception shows its message.
 
-### Fixed
+- URLs in tilesets, VPC and OGC API documents are resolved as a browser does (`//host`, `?query`, `..`).
 
-- A pan alone makes the vector tile layers choose their tiles again, and the model layers pick their visible instances
-  again: both compared the view's matrix, which is of the local frame around the view's center and does not change
-  when the center moves, so without relief the tiles entering the view were not asked for and the instances entering
-  it were not drawn. The center and the world's size count in the comparison, as the rasters' do (tests
-  `vector_tiles_follow_a_pan`, `models_follow_a_pan`).
+- MGRS: `fromMgrs` refuses two groups of digits of unequal lengths, a square outside the band it names, the zones 32X,
+  34X and 36X, and says the polar caps' (UPS) are not read; `toUtm` and `fromUtm` refuse a zone out of 1 to 60. The grid
+  is drawn past the antimeridian, its northings to the edges of their zone, its lines south of the equator labelled by
+  their square's kilometres.
 
-### Fixed
+- A CRS grid out of its area is empty, its labels in kilometres are rounded, and one whose application CRS throws fails
+  (`ready` rejects) instead of drawing its points in degrees as metres.
 
-- A walk among panoramas entered before the street's relief tiles are loaded (`panoramas.enter` right after the map
-  is made) keeps the eye at the cameras: once the map has loaded what it shows, the eye's height is set again from the
-  finer ground. The eye stood higher or lower by the difference of the coarse and the fine relief, depending on when
-  the tiles arrived.
+- MapLibre styles: `in` seeks a missing value as "null" in a text (`["in", ["get", "class"], "motorway trunk"]` kept
+  every feature without a class); `get` and `has` look into the object given as their second argument; a legacy function
+  of `line-cap`, `line-join` or `line-dasharray` steps at its stops; a `text-font` given by zoom changes at each stop;
+  an opacity whose expression gives nothing is 1; the last of the same keys of an object is the one read.
 
-### Breaking changes
+- A malformed style, sprite index or vector tile gives an error instead of stopping the map.
 
-- **WebGPU only.** The WebGL2 fallback is gone: where a browser or a WebView gives no WebGPU, `GeoMap.create` rejects with
-  `isard: WebGPU is not available…` (the browser's error as its `cause`), before the engine is downloaded. Gone with it:
-  `isard_webgl2_bg.wasm`, the options `renderer` and `webgl2WasmUrl`, `GeoMap.renderer`, `MapReport.renderer` and its
-  `webgl2` cause, the `recovery` field of `gpulost`, the immersive sessions on `XRWebGLLayer` (`GeoMap.xrSupported(mode)`
-  is false where the browser does not bind WebXR to WebGPU). The QGIS plugin opens the viewer in the web browser where
-  its panel has no WebGPU.
+- Vector tiles: polygons whose rings turn the other way (a version 1 tile's) are drawn, their holes cut, and their trees
+  planted.
 
-- **`isard-react-native` is no longer made.** Its versions on npm stay there; an app shows a map as `apps/mobile` does,
-  isard's page in a `react-native-webview` WebView.
+- Vector tiles past zoom 19: roads, and every size and color a style makes follow the zoom, reach what the style says at
+  zooms 20 and 22.
 
-- **The files served with the package.** `basemap.worker.js` is gone, with the options `basemapWorkerUrl` (Python's
-  `basemap_worker_url`) and `VectorTilesOptions.workerUrl`: `workerUrl` names the one worker, `decoder.worker.js`.
-  `isard_tess_bg.wasm` is `isard_vector_tiles_bg.wasm` (`tessWasmUrl` is `vectorTilesWasmUrl`), `isard_basis_bg.wasm` is
-  `isard_ktx2_bg.wasm`. New modules, each downloaded when first needed: `isard_archives_bg.wasm` (PMTiles, MBTiles,
-  GeoPackage), `isard_collada_bg.wasm`, `isard_ifc_bg.wasm`, `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm` (vector tiles
-  of another grid), `isard_coordinate_grids_bg.wasm` and `isard_services_bg.wasm`. A page serving the files itself serves
-  the whole folder; `isard/vite` copies them.
+- Vector tiles of a source in another grid: the edges of the source's tiles are no longer drawn as outlines; in a polar
+  grid, shapes across 180° are no longer stretched round the world, and a polygon round the pole covers it.
 
-- **Vector tiles.**
-  - `VectorTiles.raster()`, `VectorRasterOptions`, React's `<Raster>` and the option `basemapTileSize` are gone:
-    `tiles.vectors()` is drawn into the ground at every quality. Use `tiles.vectors({ layers, extraLayers })`
-    (`<Geometry>`), its `opacity`, and its style layers' `minzoom` and `maxzoom`.
-  - `VectorTiles.extrusions()`, `VectorExtrusionOptions` and React's `<Extrusions>` of vector tiles are gone: the buildings
-    are a `fill-extrusion` layer of `vectors()`, the style's or one of `extraLayers`.
-  - The vector basemaps, and the vector archives of `addPmtiles` and `addMbtiles`, are a `VectorLayer`, no longer a
-    `RasterLayer`: no `setSaturation` nor mask, and they cannot be the raster of a `Drape` or of a `RasterMask`. An
-    archive's `fill-extrusion` layers are raised.
-  - `layer.layers` is `layer.getStyle().layers`, `layer.tileKeys` is `layer.getTileKeys()`; `map.addVectorLayer` and
-    `VectorSublayer` are gone. A value given to `setPaintProperty` or `setLayoutProperty` is typed `Json` (`null` takes a
-    property back to its default). `isStreet` needs a map to have loaded the engine.
-  - `labels()` has no `maxTiles` any more and returns a layer without features. `new VectorTiles` no longer takes the
-    function that loads its style.
-  - `await basicStyle(source, layers)`: it is asynchronous. `PmtilesOptions` and `MbtilesOptions` are `ArchiveOptions`.
+- Vector tiles over the relief: the streets under a camera close to the ground are drawn, as wide as their style says,
+  and a still map no longer loads for good.
 
-- **Feature layers.** `layer.features` is a method, `layer.features()`, for the symbols too; `ExtrusionLayer.tileKeys` is
-  `tileKeys()`; `addExtrusions` takes its options object (`addExtrusions({})`). A follow of `map.followWfs` has no `data`
-  any more (the features are the layer's), and `FollowedWfs` is no longer generic. `volumeShapes`, `OgcFeaturesOptions`,
-  `AltitudeReference` (`'ground' | 'sea'`), `LabelCandidate`, `CandidateIcon` and `CandidateOverlap` are no longer exported.
+- `pickFeature` and the hover on a vector tile layer no longer name another feature when a tile is loaded or let go
+  meanwhile; a fill drawn from a zoom is picked only at the zooms it is drawn at.
 
-- **Files read by the layers.** `parseCsv`, `parseWktGeometry`, `parseGpx`, `parseKml`, `parseTopoJson`, `parseShapefile`,
-  `loadShapefile` and their types are gone: give the file to the layer, `data: { url, format }`. The exports `PMTiles`,
-  `zxyToTileId`, `tileIdToZxy`, `mbtiles`, `mbtilesOf`, `SqliteFile`, `geoPackageOf`, `parseWkb`,
-  `parseGeoPackageGeometry`, `parseNitf`, `blockPixels`, `jpegBlock`, `nitfGrid` and their types are gone
-  (`addPmtiles`, `addMbtiles`, `addGeoPackage`, `addNitf` read the files). `openGeoPackage(url)` keeps `contents()` and
-  `features(table)`: a table the file does not have is an error, and so is a file past 64 MB on a server that ignores
-  range requests.
+- A `layers` or `streets` function of `tiles.vectors()` or `labels()` that throws is reported in the console.
 
-- **Models.** IFC and COLLADA files are given to `map.addModels({ url, format: 'ifc' | 'collada' })`: `loadIfc`,
-  `IfcModel`, `IfcOptions`, `IfcProperties`, `storeyModel`, `placeIfc`, React's `<Ifc>`, `loadCollada`, `parseCollada`,
-  `colladaImages` and React's `collada(url)` are gone. An `IfcElement`'s `type` is `class`. `setGlow({ from, color })` and
-  `setHighlight({ feature, color })` take one value, `position(index)` is `getInstancePosition(index)`, and `setInstances`
-  no longer takes the altitudes' reference. `treeModel` and `coniferModel` are `addModels({ builtIn: 'broadleaved' })`
-  and `'conifer'`.
+- Sprites of a style loaded again after a failure, by a later layer of the same `VectorTiles`, give their icons to its
+  labels. An image added or replaced after the labels that name it shows, and labels given while the GPU was lost are
+  drawn in the next engine.
 
-- **3D Tiles and point clouds.** The option `tilesCache` and the `cachedMb` of `stats()` are gone: a tile unloaded past
-  `memory` is asked again, from the browser's HTTP cache when its server allows it. `addPointCloud` no longer reads 3D
-  Tiles (`addTiles3d` does); it has no `format` nor `maxFiles`, its layer no `url`, `format` nor `options`; `minZoom` is
-  the zoom of the cells its `files(bbox, { signal })` is called for; `addPointCloud(vpcFiles(url))` takes the whole
-  options; `featureAt(index, node)` gives a GeoJSON Feature; `CLASSIFICATIONS` and `ELEVATION_RAMP` are no longer
-  exported. A malformed style throws.
+- A street labelled many times over in the vector basemaps (rue de Rivoli): lines with the same text are joined before
+  their texts are placed, at MapLibre's places, and texts are measured by their font's glyphs, so that names left out
+  for want of room are back. A text along a line is placed only where it fits on both sides of its anchor. The
+  application's symbol layers are drawn and placed over a basemap's.
 
-- **Projections and tile grids.** `Crs` is a class; an application's own object is an `ApplicationCrs`.
-  `lambertConformalConic`, `transverseMercator` and `polarStereographic` take the ellipsoid as `a` and `f` instead of
-  `ellipsoid: [a, f]`. `wmtsGrid(url, layer, { matrixSet })` and `parseWmtsGrid(xml, layer, { matrixSet })` take the set
-  in their options, `parseTileMatrixSet(json)` the JSON text; they are asynchronous and give a `TileMatrixSet`
-  (`TileGrid`, `TileGridMatrix` and `lambert93Grid` are no longer exported).
-  `ogcMapTiles(url, { tileMatrixSet, attribution })` gives the layer's options, to spread with your own.
-  `crsOfWkt` gives nothing for a datum or a unit it does not know, instead of a CRS metres off (`registerCrs` names it).
+- Labels: placed again when the map turns orthographic or changes its projection; at the center of a small polygon; on
+  the middle of a line whatever its latitude; hidden behind the buildings as they should in a view through parallel
+  rays.
 
-- **Photos, videos and panoramas.** `addProjectedImage` and `addPanoramas` return their layer at once, not a `Promise`
-  (`ready` once read). `Video.klv` is `getPackets()`; `klv` takes a URL or bytes, not packets already read; `VideoPlace`
-  is gone. `CalibratedPanoramaOptions` and `PhotoPanoramaOptions` are `PanoramaOptions`. The second parameter of
-  `photoModel` is required (`{}` for the defaults). `panoramaxSequence(sequence, { api, max, around })` is its only form,
-  and `PANORAMAX_API` is no longer exported.
+- Glyphs: the first of each range is no longer lost in a font whose ranges name their font stack (the Géoplateforme's
+  Source Sans Pro, whose space was too narrow); a faulty glyph no longer leaves its 255 neighbours blank; one at the
+  edge of the atlas no longer has a thicker halo.
 
-- **Wind.** `vectorTiles().streetWind(...)` is `map.addStreetWind({ styleUrl, layers, … })`, its `computed` the layer's
-  `ready`, and React's `<StreetWind>` no longer sits under `<VectorTiles>`. On a flow layer `play()`, `pause()` and
-  `playing` are `setPlaying(playing)` and `getPlaying()`, `field` and `setField` are `fields` and `setFields`.
-  `windFields`, `windAt` and `flowFieldsFromImage` are methods of the map.
+- The trees, street lamps and furniture of a vector basemap no longer hold the main thread while the map moves (44 ms a
+  frame in the `trees` example). A tile of theirs whose download failed is told in the console and asked for again; a
+  wood drawn by two style layers has its trees once.
 
-- **Military symbols.** `addMilitarySymbols(map, { provider: milsymbolProvider(ms), … })` replaces the option `milsymbol`
-  (Python: `ref("milsymbol:provider")`); a symbol's `size` is the layer's only; `MilitaryHost`, `TacticalHost` and
-  `MilsymbolOptions` are gone.
+- Lines of `addLines` draped on the relief (a CRS grid, range rings) no longer lose pieces on a still map, nor pieces
+  passing beside the camera. A network's street or a flow's trail passing under the camera is cut there, no longer left
+  out.
 
-- **The map.** `map.firstPerson` is `map.getFirstPerson()` and `map.setFirstPerson()`; `fitCamera` is gone (`fitBounds`).
-  During a custom layer's draw, read `frame.camera`: `map.getCamera()` no longer works there. `TERRAIN_TILES_ATTRIBUTION`
-  is gone (the relief gives its credits). The page's own basemap `'hillshade'` throws, as any unknown name.
+- Fills past the antimeridian are drawn on the flat map from the other side of it. Circles with a radius past 128 pixels
+  no longer vanish when their center leaves the screen.
 
-- **Picking at a point answers what is drawn there**: lines, circles and a network's edges are no longer 8 pixels wider
-  for the picking. A tolerance is the pick's `radius` (`GeoMap.hoverPicking.radius` for the hover).
+- Shapefile: depths under -999 m are kept, and the hole of an island in a lake is cut in the island.
 
-- **Style expressions are MapLibre's everywhere**, the styles the page evaluated itself included (labels, volumes, roofs,
-  military symbols). A map may change:
-  - `<`, `<=`, `>` and `>=` between two types leave the feature out of a filter: `[">", ["get", "pop"], 1000]` no longer
-    keeps `pop: "5000"`. Write `[">", ["to-number", ["get", "pop"]], 1000]`.
-  - `to-number` reads an empty text, null and a missing property as 0; a text that is no number, without a fallback, gives
-    no value (it gave 0).
-  - A missing property equals null: `["==", ["get", "pop"], null]` keeps the features without `pop`. Add `["has", "pop"]`
-    to leave them out.
-  - `number`, `string` and `boolean` give no value when none of their arguments is of their type.
-  - `interpolate-hcl` and `interpolate-lab` interpolate in their color space and `cubic-bezier` follows its curve.
-  - A volume whose floor or ceiling is a property that is null is not made. Write `["coalesce", ["get", "floor"], 0]`.
-  - A property missing where a number, a text or a truth is needed: see "Style expressions" under Fixed.
+- KML: a line sharing a style without outline for polygons is no longer invisible. An empty point (WKB, GeoJSON) and a
+  null row of a GeoArrow column are features without geometry, not points at 0, 0. Files nested thousands deep are an
+  error.
 
-- **A date in text has its year first, in four digits** (`Tiles3dOptions.time`, the features' `time`): `March 7, 2020`,
-  `07/03/2020`, `2020.03.07` and a time on twelve hours are no dates; a time without a zone is in UTC.
+- A feature's date (`time`) in text is read with slashes (`2020/03/07`), a signed year (`-000044-03-15`) and a zone
+  without a colon (`+0200`), `GMT` or `z`; digits past four without a separator (`20200307`) are no year any more, nor
+  an interval its first date.
 
-- **What is refused is said**: an option that is not one (a `body`, an `atmosphere`, a clipping volume without its shape,
-  a color that is not a CSS color) throws an `Error` whose message begins with `isard:`, and is not kept.
+- `followWfs`: a tile answered by something other than features (a server's error page) is asked again, and said once in
+  the console.
 
-- **Command line.** `npx isard-assets` is `npx isard assets`, with the same options.
+- `addMilitarySymbols` and its `setData` no longer throw when the `sidc` expression gives no value for one feature, or a
+  number: that feature has no symbol, a number is read as its text.
 
-- **Python.** `Map`'s options are keywords only (`center` no longer by position). `duration` is a keyword of `fly_to` and
-  `ease_to`.
+- Tactical graphics: the arrow's head is square to its last line whatever the bend, a line's label is at its middle on
+  the ground, and a boundary's echelon is read from a letter code too (its twelfth character).
 
-- **Types.** With `exactOptionalPropertyTypes`, code passing on an optional field (`MapReport.gpu`, `FeatureHit.node`) says
-  `| undefined`; `GeoMap.getGestures()` answers `Filled<Gestures>`; `EffectProps` is `EffectOptions`.
+- Swipe: a click or a hover no longer finds a layer on the side where it is not shown, nor do effects reading the ids.
+
+- Custom layers: more instances asked for than the attributes hold draws those held; a mistyped uniform type is an
+  error; a texture updated from a negative position is refused.
+
+- 3D Tiles: a tile's transform scales its geometric error, as the specification asks (a model in millimetres was refined
+  to its leaves); a tile of several contents draws the first one isard reads; `viewerRequestVolume` is read; implicit
+  tilings with binary subtrees load; a volume centered on the Earth's axis is refined.
+
+- 3D Tiles: `scale`, `offset`, `normalized`, `default` and `noData` of `EXT_structural_metadata` are applied, and
+  a composite's features keep their own properties and its tiles' splats are all
+  drawn; a primitive's features take the properties of its own table.
+
+- 3D Tiles with `geoid` are culled and refined where they are drawn; tilesets across the antimeridian are covered right.
+
+- A 3D Tiles layer whose root tileset is not at its URL (404, 410, 204) says so in the console and asks for it again
+  after a growing pause; a tileset behind a tile that has children is no longer asked for without end.
+
+- 3D Tiles over a raster basemap with a small memory budget (a phone's 256 MB) settle: tiles were unloaded and asked
+  again without end.
+
+- Picking with two 3D Tiles layers finds a coarse tile one draws while its finer ones load. Past 16 million features in
+  view, a click no longer answers with another feature.
+
+- 3D Tiles whose `featureColor` throws, or answers for too few features, show again the features their dates hid once
+  `time` is removed; many tiles crossing a date at every frame are each colored again in turn.
+
+- glTF: `baseColorFactor` and the points' `COLOR_0` are linear, as the specification says: an untextured model was drawn
+  too dark and too saturated. The built-in models keep their look. Mirrored nodes have their triangles wound back, and
+  point colors above 1 no longer darken the whole cloud. A compressed texture's blocks from red to green are no longer
+  flat.
+
+- Damaged or crafted glTF, COLLADA, KTX2, TIFF, NITF, SQLite and 3D Tiles files, and malformed EPT or Potree
+  hierarchies, give an error, where they could stop the application, never end or take all the memory.
+
+- Models: a path with more points than times no longer shifts the others.
+
+- Buildings: `roof:height` 0 is a flat roof; round outlines get their roof. The wind in the streets keeps open the
+  courtyards of buildings whose rings turn the other way.
+
+- Volumes: circles and corridors are in metres of the map's body; corridors keep their width at every latitude and
+  through repeated points; `at` and `along` work across the antimeridian.
+
+- Clipping volumes, lines of sight and a viewshed's relief work across the antimeridian. A line of sight is no longer
+  answered as clear when the GPU's read failed.
+
+- Night: the light under the open sky is even all round.
+
+- A point cloud's CRS read from its WKT is its projected CRS's own code, never one of its parts nor its base CRS's (its
+  metres were read as degrees): Lambert-93 is known by its name, another CRS without a code is to be given (`crs`).
+  Compound CRSs, WKT2:2015's geographic CRSs and ESRI's WKT without codes are placed.
+
+- Overseas LiDAR altitudes (Réunion 1989, Guadeloupe 1988…) are raised by their geoid.
+
+- Files open over high ground, and large tiles are no longer missed near their corners. Points of nodes wider than a
+  kilometre (EPT, Potree) stand where they should, tens of metres off before in the coarsest; a picked point's altitude
+  and the colors by altitude follow the Earth's curvature.
+
+- 16-bit colors look the same whatever the format; a Potree 2.0's colors by altitude span its points, not its cube.
+
+- Eye-dome lighting (`edl: true`) and points sized by their spacing are right in an orthographic view.
+
+- A point cloud's `files` that gives something else than files says which entry is wrong instead of showing nothing.
+
+- A calibrated panorama's `heading` counts from true north, as documented (some 0.5° in Paris, 5.4° at Brest in
+  Lambert-93). Panoramas whose file gives an EPSG `code` are placed in it, no longer always in Lambert-93, and the CC
+  zones' altitudes (EPSG:3942 to 3950) are taken above the geoid.
+
+- Panorama photos follow the ground as the relief loads, and a walk entered before the relief is there keeps the eye at
+  the cameras. Panoramas removed while read no longer move the camera.
+
+- A 360° photo is exactly `span` wide, centred on its heading, and downloaded once as the relief under
+  it refines. A phone's photo stored on its side stands upright.
+
+- KLV: a cut or altered packet no longer stops the page; packets are in the order of their times, past 26.5 hours too; a
+  camera crosses the antimeridian the short way.
+
+- NetCDF: a grid across the antimeridian is read in its order and place; `missing_value`, `_FillValue` and the format's
+  default fill value are all read, and so are times since a date of digits alone (`days since 19700101`). GRIB2: the
+  level of a surface without a value is 0, no longer a huge number.
+
+- `windAt` answers on both sides of the antimeridian for a regional field, and gives the wind on a point beside a
+  missing one, as the particles do.
+
+- A flow layer's `setFields([])` clears its trails, and `setTime(undefined)` goes back to its first field's; a street
+  wind given no style any more clears its trails.
+
+- `isard-native` stops no longer at launch on iOS 27. It survives a decoder's panic and opens files over 32 MB; what a
+  thread finishes, or still loads when the camera stops, is drawn without waiting for a gesture; a view tilted toward
+  the horizon shows the buildings of its distant tiles; a drag ends with its own button only, and the keys follow the
+  keyboard's layout. `--profile` waits for the map to load before its moves. On Metal, 3D Tiles are picked behind one
+  another, and a window without a free image skips the frame instead of closing the application.
+
+- `isard reproject` and `isard heights`: the CRS given (`--from`, `--crs`) is used for a GeoTIFF without its own; a
+  no-data value is read as the samples' type; the output file is no longer emptied when its bands cannot be written; a
+  GeoJSON's stale `bbox` is dropped, and a position the projection cannot hold is refused.
+
+- `isard splat-tiles`: the model's frame is on the ellipsoid, splats are no longer mirrored at the largest offset,
+  bounding boxes hold the whole splats, and each run writes the same bytes. `isard proj-check` counts a CRS that is not
+  projected as a failure.
 
 ## [2.38.1] - 2026-11-23
 

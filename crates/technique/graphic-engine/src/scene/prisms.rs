@@ -1,5 +1,5 @@
-//! The range of heights a vector tile's fills span over the relief (`prism_heights`): from below the lowest ground of its
-//! square to above the highest, the ground mesh's sag between its points allowed for. The vector tiles in view are
+//! The range of heights a vector tile's fills span over the relief (`prism_heights`): from below the lowest ground of
+//! its square to above the highest, the ground mesh's sag between its points allowed for. The vector tiles in view are
 //! chosen by it (`isard_layers::vector_tiles::drawn`).
 
 use crate::scene::{shapes, tile_grid};
@@ -15,8 +15,8 @@ fn sag(length: f64, radius: f64) -> f64 {
 /// Bottom and top of the prisms of a tile `size` across (Mercator) in relief (metres, exaggerated as the ground is):
 /// the ground's lowest and highest altitudes over it (`ground`, before exaggeration), the bottom lowered by how far the
 /// ground's chords sag under the globe (the ground drawn at most one level coarser than the tile: `tile_grid::GRID`
-/// cells across twice its size) and by its skirts (5 % of a tile of its size), the top raised by how far the fills' own chords sag
-/// (cut at `shapes::SQUARE`); never past the body's whole range (`whole`), which holds any ground
+/// cells across twice its size) and by its skirts (5 % of a tile of its size), the top raised by how far the fills' own
+/// chords sag (cut at `shapes::SQUARE`); never past the body's whole range (`whole`), which holds any ground
 #[must_use]
 pub fn prism_heights(ground: (f32, f32), exaggeration: f32, size: f64, radius: f64, whole: (f64, f64)) -> (f64, f64) {
     let exaggeration = f64::from(exaggeration);

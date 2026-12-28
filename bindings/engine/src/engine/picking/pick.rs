@@ -105,7 +105,7 @@ impl Engine {
 #[wasm_bindgen]
 impl Engine {
     /// Asks what an immersive session's controller points at: `ray` its origin and direction (metres of the session's
-    /// room, `engine::xr`), the map placed by `placement` (as `renderXr` takes it). The picking pass is drawn along the
+    /// room, `engine::xr`), the map placed by `placement` (as `renderXrTexture` takes it). The picking pass is drawn along the
     /// ray (a narrow view from its origin, its middle pixel), its answer from `pollPick` as `requestPick`'s; the fills
     /// tested at `ground` (longitude, latitude: where the ray meets the map's ground; empty if it does not), the answer's
     /// position. 0 if it

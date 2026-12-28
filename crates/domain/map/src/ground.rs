@@ -158,6 +158,16 @@ mod tests {
     use kept::KEPT_SIDE;
 
     #[test]
+    fn an_altitude_is_counted_from_the_ground_the_sea_or_the_ellipsoid() {
+        // Fort-de-France: a hill of 60 m drawn, the geoid 38.25 m under the ellipsoid (PROJ, RAMART2016)
+        let from = |reference: AltitudeReference| reference.origin(|| 60.0, || -38.25);
+
+        assert_eq!(from(AltitudeReference::Ground), 60.0);
+        assert_eq!(from(AltitudeReference::Sea), -38.25);
+        assert_eq!(from(AltitudeReference::Ellipsoid), 0.0);
+    }
+
+    #[test]
     fn the_camera_reads_the_altitude_exaggerated() {
         let mut altitudes = KeptAltitudes::new(0, 20);
 

@@ -53,7 +53,8 @@ pub async fn collections<F: Fetch<Body = Vec<u8>>>(fetch: &F, url: &str) -> Resu
     read(answer, &asked)
 }
 
-/// The URL of a service's collections, from its landing page (its query kept: a key), in JSON
+/// The URL of a service's collections, from its landing page (its query kept: a key), in JSON whatever
+/// format the page was asked in (`f`)
 #[must_use]
 pub fn collections_url(url: &str) -> String {
     let (page, query) = url
@@ -62,7 +63,15 @@ pub fn collections_url(url: &str) -> String {
     let page = page.trim_end_matches('/');
 
     match query {
-        Some(query) => format!("{page}/collections?{query}&f=json"),
+        Some(query) => {
+            let kept: String = query
+                .split('&')
+                .filter(|parameter| !parameter.is_empty() && !parameter.starts_with("f="))
+                .flat_map(|parameter| [parameter, "&"])
+                .collect();
+
+            format!("{page}/collections?{kept}f=json")
+        }
         None => format!("{page}/collections?f=json"),
     }
 }
@@ -433,6 +442,10 @@ mod tests {
         );
         assert_eq!(
             collections_url("https://a.org/ogc?key=K"),
+            "https://a.org/ogc/collections?key=K&f=json"
+        );
+        assert_eq!(
+            collections_url("https://a.org/ogc?f=html&key=K"),
             "https://a.org/ogc/collections?key=K&f=json"
         );
     }

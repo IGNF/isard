@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { layerSpec, planLayers, readToPage, withProperties } from './protocol.ts';
+
+/** What the Python map sends for each of its methods, recorded by its own tests */
+const pythonMessages = JSON.parse(
+  readFileSync(join(import.meta.dir, '../../../tests/fixtures/python-messages.json'), 'utf8'),
+);
 
 const points = { type: 'FeatureCollection', features: [] };
 
@@ -70,8 +77,20 @@ describe('messages', () => {
     expect(readToPage('{"kind":"layers","layers":[]}')).toEqual({ kind: 'layers', layers: [] });
     expect(readToPage('not json')).toBeUndefined();
     expect(readToPage('{"type":"webpackOk"}')).toBeUndefined();
-    expect(readToPage({ kind: 'call', id: 1, method: 'getCamera', args: [] })?.kind).toBe('call');
-    expect(readToPage({ kind: 'call', id: 1, method: 'remove', args: [] })).toBeUndefined();
+    expect(readToPage({ kind: 'call', id: 1, method: 'setCamera', args: [{}] })?.kind).toBe('call');
+    expect(readToPage({ kind: 'call', id: 1, args: [] })).toBeUndefined();
     expect(readToPage({ kind: 'layers', layers: [{ id: 'a' }] })).toBeUndefined();
+  });
+
+  test("every method the Python map calls is read, alone and in a view's replay", () => {
+    const cases: Record<string, { messages: { kind: string; method: string }[] }> = pythonMessages.cases;
+    const calls = Object.values(cases).flatMap(({ messages }) => messages);
+
+    // A setter of the map among them, not only its camera
+    expect(calls.some(({ kind, method }) => kind === 'call' && method === 'setMaxPitch')).toBe(true);
+    calls.forEach((message) => {
+      expect(readToPage(message)).toEqual(message as never);
+    });
+    expect(readToPage({ kind: 'replay', view: 'v', messages: calls })?.kind).toBe('replay');
   });
 });

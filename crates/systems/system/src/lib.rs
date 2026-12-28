@@ -4,7 +4,9 @@
 //!   (the time and a wait), `Tasks` (work away from the frame's thread), `ImageDecode` (an encoded image decoded off
 //!   the frame's thread) and `VideoDecode` (a video's frame at a time).
 //! - `web` (feature `web`): the browser's, from a page or a worker: `fetch` with the page's request rules, `setTimeout`,
-//!   `performance.now()`, `createImageBitmap` (`web::images`), the console (`web::console`).
+//!   `performance.now()`, `createImageBitmap` (`web::images`), the console (`web::console`), the page's values read and
+//!   plain objects given back, an error answered instead of thrown (`web::values`), a failed request carried between
+//!   a worker and the page (`web::failures`).
 //! - `native` (feature `native`): HTTPS on the calling thread with a cache on disk, the thread's own sleep, `Tasks` on
 //!   threads, images decoded on threads (`native::images`), the tasks, the clock and the network of a thread that never
 //!   waits (`native::local`: the application's, which draws), the standard error (`native::console`), a video file's
