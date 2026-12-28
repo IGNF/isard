@@ -154,7 +154,8 @@ pub struct SunOptions {
 /// How the map's clock runs (`GeoMap.play`)
 #[api(keywords)]
 pub struct ClockOptions {
-    /// The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set before)
+    /// The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set before);
+    /// below 0 the time runs backwards
     pub speed: Option<f64>,
     /// The times it runs between, and the times `setTime` is held within (default none, or the one set before)
     #[api(ts = "[start: Date | number, end: Date | number]", py = "Sequence[Any]")]
