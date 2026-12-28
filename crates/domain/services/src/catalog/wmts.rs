@@ -82,7 +82,7 @@ pub struct WmtsMatrixSet {
     pub identifier: String,
     /// Its CRS as the document names it (`EPSG:2154`, `urn:ogc:def:crs:EPSG::3857`)
     pub crs: String,
-    /// Its matrices, the coarsest first
+    /// Its matrices, in the document's order
     pub matrices: Vec<WmtsMatrix>,
 }
 
@@ -189,17 +189,56 @@ impl Tag {
     }
 }
 
+/// Reads up to the document's root and into it
+///
+/// # Errors
+///
+/// It is not `Capabilities`: what the document says instead
+fn capabilities_root(reader: &mut Reader<&[u8]>) -> Result<(), String> {
+    let root = loop {
+        match reader.read_event().map_err(|e| e.to_string())? {
+            Event::Start(e) | Event::Empty(e) => break String::from_utf8_lossy(e.local_name().as_ref()).into_owned(),
+            Event::Eof => return Err("no XML element: not WMTS capabilities".to_owned()),
+            _ => {}
+        }
+    };
+
+    if root == "Capabilities" {
+        return Ok(());
+    }
+
+    let mut says = String::new();
+
+    if root == "ExceptionReport" {
+        loop {
+            match reader.read_event().map_err(|e| e.to_string())? {
+                Event::Eof => break,
+                event => {
+                    if let Some(text) = isard_graphic_engine::formats::xml::text(&event)? {
+                        says.push_str(&text);
+                    }
+                }
+            }
+        }
+    }
+
+    Err(format!("not WMTS capabilities but `{root}`: {}", says.trim()))
+}
+
 /// The capabilities of a WMTS document
 ///
 /// # Errors
 ///
-/// The document is not XML (a tag not closed, its text not UTF-8)
+/// The document is not XML (a tag not closed, its text not UTF-8), or not capabilities (an exception report, whose
+/// message is given; a web page)
 pub fn read(xml: &[u8]) -> Result<WmtsCapabilities, String> {
     let mut reader = Reader::from_reader(xml);
 
     reader.config_mut().check_end_names = false;
 
     let mut reading = Reading::default();
+
+    capabilities_root(&mut reader)?;
 
     loop {
         match reader.read_event().map_err(|e| e.to_string())? {
@@ -410,8 +449,18 @@ mod tests {
 
     #[test]
     fn not_xml_is_an_error_and_no_contents_no_layer() {
-        assert!(read(b"<a><b></a>").is_ok_and(|c| c.layers.is_empty()));
-        assert!(read(b"<a><b></a").is_err());
-        assert_eq!(read(b"<html>503</html>").unwrap(), WmtsCapabilities::default());
+        assert!(read(b"<Capabilities><b></Capabilities>").is_ok_and(|c| c.layers.is_empty()));
+        assert!(read(b"<Capabilities><b></Capabilities").is_err());
+    }
+
+    #[test]
+    fn another_document_is_refused_with_what_the_server_says() {
+        let report = br#"<?xml version="1.0"?><ows:ExceptionReport xmlns:ows="http://www.opengis.net/ows/1.1">
+            <ows:Exception exceptionCode="NoApplicableCode"><ows:ExceptionText>The key has expired</ows:ExceptionText>
+            </ows:Exception></ows:ExceptionReport>"#;
+
+        assert!(read(report).is_err_and(|why| why.contains("The key has expired")));
+        assert!(read(b"<html>503</html>").is_err());
+        assert!(read(b"").is_err());
     }
 }

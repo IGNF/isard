@@ -49,7 +49,7 @@ impl fmt::Display for ServiceError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Fetch { url, error } => write!(f, "{url}: {error}"),
-            Self::Missing { url } => write!(f, "{url}: nothing there (HTTP 404 or 410)"),
+            Self::Missing { url } => write!(f, "{url}: nothing there"),
             Self::Unreadable { url, why } => write!(f, "{url}: {why}"),
         }
     }
