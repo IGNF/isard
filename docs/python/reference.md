@@ -229,10 +229,10 @@ time: The features shown at the map's time only, by the dates of their propertie
     time)
 ramp: Colors of the values given by `set_values`: a feature with a value takes its color here, the others keep
     theirs
-altitude_reference: Lines in space: each point at its third coordinate, metres above the ground (`'ground'`)
-    or above the sea (`'sea'`; a point without one at 0), hidden by what stands in front of it (a measure from
-    a roof to the street, a flight path, a cable). Without it, the lines lie on the ground (their third
-    coordinates left out)
+altitude_reference: Lines in space: each point at its third coordinate, metres above the ground (`'ground'`),
+    the sea (`'sea'`) or the ellipsoid (`'ellipsoid'`), 0 for a point without one; hidden by what stands in
+    front of them (a measure from a roof to the street, a flight path, a cable). Without it, the lines lie on
+    the ground (their third coordinates left out)
 
 ### `add_symbols(data, opacity=unset, min_zoom=unset, max_zoom=unset, visible=unset, filter=unset, height=unset, occluded=unset, text=unset, font=unset, size=unset, placement=unset, color=unset, halo_color=unset, halo_width=unset, anchor=unset, offset=unset, max_width=unset, line_height=unset, overlap=unset, text_optional=unset, icon=unset, icon_size=unset, icon_anchor=unset, icon_offset=unset, icon_rotate=unset, icon_rotation_alignment=unset, icon_overlap=unset, icon_optional=unset, icon_text_fit=unset, icon_text_fit_padding=unset, icon_color=unset, icon_opacity=unset, **more)`
 

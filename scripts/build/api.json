@@ -142,8 +142,8 @@
           "type": "Option<Vec<f64>>"
         },
         {
-          "name": "sea",
-          "type": "Option<bool>"
+          "name": "reference",
+          "type": "Option<String>"
         }
       ]
     },
@@ -548,8 +548,8 @@
           "type": "Option<Vec<f64>>"
         },
         {
-          "name": "sea",
-          "type": "Option<bool>"
+          "name": "reference",
+          "type": "Option<String>"
         }
       ]
     },
@@ -612,17 +612,21 @@
       "api": {
         "rename_all": "lowercase"
       },
-      "doc": "Where the lines' points stand when they have a third coordinate",
+      "doc": "What an altitude is above: `'ground'`, `'sea'` or `'ellipsoid'`",
       "kind": "enum",
       "name": "AltitudeReference",
       "variants": [
         {
-          "doc": "Metres above the ground",
+          "doc": "Metres above the ground: the relief, as drawn",
           "name": "Ground"
         },
         {
-          "doc": "Metres above the sea",
+          "doc": "Metres above the sea: the geoid, where the relief draws it",
           "name": "Sea"
+        },
+        {
+          "doc": "Metres above the ellipsoid (a GNSS height, the heights of 3D Tiles)",
+          "name": "Ellipsoid"
         }
       ]
     },
@@ -1873,13 +1877,13 @@
       "fields": [
         {
           "api": {},
-          "doc": "Metres of its foot above the ground (or above the ellipsoid, `altitudeReference: 'sea'`); 0 by default",
+          "doc": "Metres of its foot above the ground (or above the sea, `altitudeReference: 'sea'`); 0 by default",
           "name": "altitude",
           "type": "Option<f64>"
         },
         {
           "api": {},
-          "doc": "What the altitude is above: `'ground'` (the relief, the default) or `'sea'` (the ellipsoid), as the models'",
+          "doc": "What the altitude is above: `'ground'` (the relief, the default), `'sea'` (the geoid, as the relief's\naltitudes) or `'ellipsoid'` (a GNSS height)",
           "name": "altitude_reference",
           "type": "Option<AltitudeReference>"
         },
@@ -6072,7 +6076,7 @@
           "api": {
             "option": true
           },
-          "doc": "Lines in space: each point at its third coordinate, metres above the ground (`'ground'`) or above the sea\n(`'sea'`; a point without one at 0), hidden by what stands in front of it (a measure from a roof to the street, a\nflight path, a cable). Without it, the lines lie on the ground (their third coordinates left out)",
+          "doc": "Lines in space: each point at its third coordinate, metres above the ground (`'ground'`), the sea (`'sea'`) or\nthe ellipsoid (`'ellipsoid'`), 0 for a point without one; hidden by what stands in front of them (a measure from\na roof to the street, a flight path, a cable). Without it, the lines lie on the ground (their third coordinates\nleft out)",
           "name": "altitude_reference",
           "type": "Option<AltitudeReference>"
         }
@@ -10842,7 +10846,7 @@
       "api": {
         "alias": "[lon: number, lat: number, height?: number]"
       },
-      "doc": "A point of a line of sight: where it stands, and metres above the ground (a roof's height, an eye's)",
+      "doc": "A point of a line of sight: where it stands, and metres above what is drawn there (the relief, a roof, a mesh)",
       "fields": [
         {
           "api": {},
@@ -10858,7 +10862,7 @@
         },
         {
           "api": {},
-          "doc": "Metres above the ground",
+          "doc": "Metres above what is drawn there",
           "name": "height",
           "type": "Option<f64>"
         }
@@ -14141,7 +14145,7 @@
         },
         {
           "api": {},
-          "doc": "A coverage at this altitude (metres above sea level) in place of the scene's tint: the plane at that altitude\n(the shell round the globe) tinted where an observer sees it and where one reaches it hidden by the relief, the\nbuildings or the 3D Tiles (a radar's coverage of an aircraft flying there; the elevation limits by `tilt` and\n`verticalFov`, the azimuth's by `direction` and `fov`), left out under the relief",
+          "doc": "A coverage at this altitude (metres above the sea, as the relief's altitudes) in place of the scene's tint: the\nplane at that altitude (the shell round the globe) tinted where an observer sees it and where one reaches it\nhidden by the relief, the buildings or the 3D Tiles (a radar's coverage of an aircraft flying there; the\nelevation limits by `tilt` and `verticalFov`, the azimuth's by `direction` and `fov`), left out under the relief",
           "name": "altitude",
           "type": "Option<f64>"
         },
@@ -14808,7 +14812,7 @@
         },
         {
           "api": {},
-          "doc": "Its matrices, the coarsest first",
+          "doc": "Its matrices, in the document's order",
           "name": "matrices",
           "type": "Vec<WmtsMatrix>"
         }
