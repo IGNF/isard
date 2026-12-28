@@ -7,7 +7,7 @@ use glam::{DVec2, DVec3};
 use std::f64::consts::PI;
 
 /// The sphere of Web Mercator (EPSG:3857): WGS 84's semi-major axis (metres)
-pub const WEB_MERCATOR_RADIUS: f64 = 6_378_137.0;
+pub const WEB_MERCATOR_RADIUS: f64 = Ellipsoid::WGS84.a;
 
 /// The Web Mercator world's width (metres): its sphere's equator, 2π × `WEB_MERCATOR_RADIUS`
 pub const WEB_MERCATOR_WORLD: f64 = 2.0 * PI * WEB_MERCATOR_RADIUS;
@@ -128,7 +128,7 @@ pub fn epsg_code(name: &str) -> Option<u32> {
 #[must_use]
 pub fn area_of_use(code: u32) -> Option<[f64; 4]> {
     match code {
-        2154 => Some([-9.86, 41.15, 10.38, 51.56]),
+        2154 | 9793 | 9794 => Some([-9.86, 41.15, 10.38, 51.56]),
         _ => None,
     }
 }
@@ -255,7 +255,7 @@ impl Crs {
 }
 
 /// WGS 84's first eccentricity squared
-const WGS84_E2: f64 = 0.006_694_379_990_141_317;
+const WGS84_E2: f64 = Ellipsoid::WGS84.f * (2.0 - Ellipsoid::WGS84.f);
 
 /// The bearing (degrees, clockwise from true north) at which the grid north of a CRS known only by its conversions
 /// (an application's, proj4js) points up at a longitude and latitude: ten metres of its grid's north either side of
@@ -267,7 +267,8 @@ pub fn grid_north_of(forward: impl Fn(DVec2) -> DVec2, inverse: impl Fn(DVec2) -
     let south = inverse(at - DVec2::new(0.0, 10.0));
     let north = inverse(at + DVec2::new(0.0, 10.0));
     let (sin, cos) = lat.to_radians().sin_cos();
-    let east = (north.x - south.x) * cos * (1.0 - WGS84_E2 * sin * sin) / (1.0 - WGS84_E2);
+    // Within half a turn: either side of the antimeridian, one longitude near -180° and the other near 180°
+    let east = (longitude_near(north.x, south.x) - south.x) * cos * (1.0 - WGS84_E2 * sin * sin) / (1.0 - WGS84_E2);
 
     east.atan2(north.y - south.y).to_degrees()
 }
@@ -603,6 +604,18 @@ mod tests {
     }
 
     #[test]
+    fn a_longitude_s_copy_is_within_half_a_turn() {
+        for (lon, near, copy) in [
+            (2.0, 3.0, 2.0),
+            (-179.0, 179.0, 181.0),
+            (179.0, -179.0, -181.0),
+            (-541.0, 0.0, 179.0),
+        ] {
+            assert_eq!(longitude_near(lon, near), copy, "{lon} near {near}");
+        }
+    }
+
+    #[test]
     fn names_to_codes() {
         for (name, code) in [
             ("EPSG:2154", Some(2154)),
@@ -675,6 +688,9 @@ mod tests {
             (2154, 7.75, 48.58),
             (32631, 0.5, 45.0),
             (3031, 60.0, -75.0),
+            // Its grid's north crosses the antimeridian
+            (3413, 179.999_99, 75.0),
+            (3413, -179.999_99, 75.0),
         ] {
             let crs = Crs::from_epsg(code).unwrap();
             let numeric = grid_north_of(|p| crs.forward(p.x, p.y), |p| crs.inverse(p), lon, lat);
@@ -694,5 +710,18 @@ mod tests {
             assert!(west < lon && lon < east && south < lat && lat < north, "{lon} {lat}");
         }
         assert_eq!(area_of_use(3857), None);
+    }
+
+    #[test]
+    fn lambert_93_on_rgf93s_v2_and_v2b() {
+        for code in [9793, 9794] {
+            let at = Crs::from_epsg(code).unwrap().forward(2.3461, 48.8462);
+
+            // `cs2cs OGC:CRS84 EPSG:9794`
+            assert!(
+                (at - DVec2::new(652_011.881_7, 6_860_882.565_5)).length() < 1e-3,
+                "{code}: {at}"
+            );
+        }
     }
 }

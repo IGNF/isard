@@ -28,6 +28,14 @@ pub struct Conic {
 }
 
 impl Conic {
+    /// Whether two standard parallels (degrees) make a cone, as PROJ checks: neither at a pole, and not opposite (both
+    /// on the equator, `lat1 = -lat2`), where the cone is a cylinder and n is 0
+    #[must_use]
+    pub fn is_defined(lat1: f64, lat2: f64) -> bool {
+        // PROJ's tolerance, 1e-10 radian
+        lat1.abs() < 90.0 && lat2.abs() < 90.0 && (lat1 + lat2).to_radians().abs() > 1e-10
+    }
+
     /// The projection of standard parallels `lat1` and `lat2` (one tangent parallel when equal), origin at `lat0`,
     /// `lon0` (degrees) with false easting and northing `x0`, `y0` (metres)
     #[must_use]
@@ -114,7 +122,8 @@ impl Conic {
         conic
     }
 
-    /// The projection of an EPSG code: Lambert-93 (2154), the conic conformal zones (3942 to 3950), on GRS 80; the
+    /// The projection of an EPSG code: Lambert-93 (2154, and 9793 and 9794, the same projection
+    /// on RGF93's v2 and v2b, centimetres apart), the conic conformal zones (3942 to 3950), on GRS 80; the
     /// polar stereographic grids on WGS 84 (3413 NSIDC's north, 3995 the Arctic's, 3031 the Antarctic's; 32661 and
     /// 32761 the Universal Polar Stereographic's); None for another
     #[must_use]
@@ -133,7 +142,7 @@ impl Conic {
                 0.0,
                 (2_000_000.0, 2_000_000.0),
             )),
-            2154 => Some(Self::new(grs80, (46.5, 3.0), (49.0, 44.0), (700_000.0, 6_600_000.0))),
+            2154 | 9793 | 9794 => Some(Self::new(grs80, (46.5, 3.0), (49.0, 44.0), (700_000.0, 6_600_000.0))),
             3942..=3950 => {
                 let lat0 = f64::from(code - 3900);
 
@@ -206,7 +215,7 @@ impl Conic {
     }
 
     /// Longitude and latitude (degrees) of an easting and northing (metres); a polar projection's longitude within
-    /// ±180°
+    /// ±180°, another's within half a turn of the central meridian: past ±180° across the antimeridian
     #[must_use]
     pub fn inverse(&self, p: DVec2) -> DVec2 {
         let s = self.n.signum();

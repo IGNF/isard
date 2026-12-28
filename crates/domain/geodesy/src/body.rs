@@ -1,6 +1,7 @@
 //! Geodesy of the body the map is drawn on (the Earth's WGS 84 by default): body-centered coordinates (ECEF,
 //! EPSG:4978 on the Earth, the frame of 3D Tiles) to longitude, latitude and height, and the local east-north-up axes.
 
+use crate::projection::Ellipsoid;
 use glam::DVec3;
 use std::f64::consts::PI;
 
@@ -19,8 +20,8 @@ pub struct Body {
 impl Body {
     /// The WGS 84 ellipsoid
     pub const EARTH: Self = Self {
-        radius: 6_378_137.0,
-        flattening: 1.0 / 298.257_223_563,
+        radius: Ellipsoid::WGS84.a,
+        flattening: Ellipsoid::WGS84.f,
         // Its dry land, from the shore of the Dead Sea (-430 m) up past the summit of Everest (8849 m)
         relief: (-450.0, 8900.0),
     };

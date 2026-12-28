@@ -22,8 +22,11 @@ pub struct Entry {
     pub territory: String,
     /// The PROJ grid it is made from
     pub proj: String,
-    /// The datum of the altitudes it lifts
+    /// The datum of the altitudes it lifts, as the IGN names it
     pub datum: String,
+    /// Their vertical CRS in the EPSG registry: its code, and its name without `height`
+    pub vertical_code: u32,
+    pub vertical_name: String,
     /// One node in this many of the full grid kept
     pub every: usize,
     pub layer: Layer,
@@ -232,6 +235,15 @@ fn entry(grid: &Value, index: usize) -> Result<Entry, ManifestError> {
         territory: text(grid, "territory", &section)?,
         proj: text(grid, "proj", &section)?,
         datum: text(grid, "datum", &section)?,
+        vertical_code: grid
+            .get("verticalCode")
+            .and_then(Value::as_u64)
+            .and_then(|code| u32::try_from(code).ok())
+            .ok_or(ManifestError::NotANumber {
+                section: section.clone(),
+                key: "verticalCode",
+            })?,
+        vertical_name: text(grid, "verticalName", &section)?,
         every: match grid.get("every").and_then(Value::as_u64) {
             Some(n) if n >= 1 => whole(n, "every", &section)?,
             _ => return Err(ManifestError::EveryBelowOne { section }),

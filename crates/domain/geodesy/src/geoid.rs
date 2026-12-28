@@ -1,16 +1,16 @@
 //! Height of the geoid above the WGS 84 ellipsoid over France, mainland and overseas, from the IGN's grids: RAF20 for
-//! mainland France (RGF93 v2b to NGF-IGN69), RAC23 for Corsica (to NGF-IGN78), and those of the Antilles, French Guiana, Réunion, Mayotte and Saint
-//! Pierre and Miquelon to the altitudes of each territory. The IGN's terrain model gives altitudes and 3D Tiles
-//! ellipsoidal heights: adding the geoid height to the altitudes puts both on the same surface (about 45 m apart in
-//! France, -40 m in the Antilles).
+//! mainland France (RGF93 v2b to NGF-IGN69), RAC23 for Corsica (to NGF-IGN78), and those of the Antilles, French
+//! Guiana, Réunion, Mayotte and Saint Pierre and Miquelon to the altitudes of each territory. The IGN's terrain model
+//! gives altitudes and 3D Tiles ellipsoidal heights: adding the geoid height to the altitudes puts both on the same
+//! surface (about 45 m apart in France, -40 m in the Antilles).
 //!
 //! `data/geoid/grids.json`: the grids, their territory, PROJ grid, datum and geometry, read when the crate is built
-//! (`build.rs`): a grid is added or replaced there and in its file, no code. `data/geoid/*.bin`: nodes of PROJ's `fr_ign_*.tif` grids (converted by IGN, Licence Ouverte), every few ones, in
-//! centimetres, northern row first, each as its difference from the plane of its west, north and north-west neighbours
-//! (from its west one on the first row, its north one in the first column), zigzagged in 7-bit groups (LEB128): small
-//! numbers on a smooth surface, most of them a byte, 13 KB gzipped for all. Made by
-//! `scripts/dev/geoid.ts`, decoded at the first call. Bilinear interpolation of them stays within 0.33 m of the full
-//! grid for RAF20 (every fourth node), within 0.1 m elsewhere.
+//! (`build.rs`): a grid is added or replaced there and in its file, no code. `data/geoid/*.bin`: nodes of PROJ's
+//! `fr_ign_*.tif` grids (converted by IGN, Licence Ouverte), every few ones, in centimetres, northern row first, each
+//! as its difference from the plane of its west, north and north-west neighbours (from its west one on the first row,
+//! its north one in the first column), zigzagged in 7-bit groups (LEB128): small numbers on a smooth surface, most of
+//! them a byte, 13 KB gzipped for all. Made by `scripts/dev/geoid.ts`, decoded at the first call. Bilinear
+//! interpolation of them stays within 0.33 m of the full grid for RAF20 (every fourth node), within 0.1 m elsewhere.
 
 use std::sync::LazyLock;
 
@@ -242,8 +242,12 @@ pub struct GeoidGrid {
     pub territory: &'static str,
     /// The PROJ grid it is made from (`fr_ign_*.tif`), its reference values
     pub proj: &'static str,
-    /// The datum of the altitudes it lifts
+    /// The datum of the altitudes it lifts, as the IGN names it (`IGN 1989`)
     pub datum: &'static str,
+    /// Their vertical CRS's EPSG code
+    pub vertical_code: u32,
+    /// Its name in EPSG (`Reunion 1989`), which a file's WKT gives
+    pub vertical_name: &'static str,
     /// Laid over a territory's grid (an island with altitudes of its own), else a territory's
     pub island: bool,
     /// Its kept nodes' error against the full grid (metres)

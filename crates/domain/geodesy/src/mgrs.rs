@@ -99,7 +99,7 @@ pub fn utm_zone(lon: f64, lat: f64) -> u32 {
     if (56.0..64.0).contains(&lat) && (3.0..12.0).contains(&lon) {
         return 32;
     }
-    if (72.0..84.0).contains(&lat) && (0.0..42.0).contains(&lon) {
+    if (72.0..=84.0).contains(&lat) && (0.0..42.0).contains(&lon) {
         return match lon {
             l if l < 9.0 => 31,
             l if l < 21.0 => 33,
@@ -327,6 +327,22 @@ fn parse(text: &str) -> Option<MgrsText> {
     })
 }
 
+/// Whether a text is written as a polar caps' position: its band, its square's two letters, then digits (`ZAH 12345
+/// 12345`)
+fn is_polar(text: &str) -> bool {
+    let compact: Vec<u8> = text
+        .bytes()
+        .filter(|b| !b.is_ascii_whitespace())
+        .map(|b| b.to_ascii_uppercase())
+        .collect();
+
+    matches!(compact.as_slice(), [band, column, row, digits @ ..]
+        if POLAR_BANDS.contains(band)
+            && column.is_ascii_uppercase()
+            && row.is_ascii_uppercase()
+            && digits.iter().all(u8::is_ascii_digit))
+}
+
 /// Reads an MGRS position (`31UDQ5212312345`, `31U DQ 52123 12345`, lower case too): the middle of the square it
 /// names
 ///
@@ -336,9 +352,8 @@ fn parse(text: &str) -> Option<MgrsText> {
 /// polar caps' positions (UPS).
 pub fn from_mgrs(text: &str) -> Result<MgrsPosition, MgrsError> {
     let not_mgrs = || MgrsError::NotMgrs(text.to_owned());
-    let first = text.trim_start().bytes().next().map(|b| b.to_ascii_uppercase());
 
-    if first.is_some_and(|b| POLAR_BANDS.contains(&b)) {
+    if is_polar(text) {
         return Err(MgrsError::Polar(text.to_owned()));
     }
 
@@ -434,5 +449,20 @@ mod tests {
             assert!(from_mgrs(text).is_err(), "{text}");
         }
         assert_eq!(to_utm(0.0, 85.0, None), Err(MgrsError::OutOfRange));
+        assert!(matches!(from_mgrs("ZAH 12345 12345"), Err(MgrsError::Polar(_))));
+        for name in ["Berlin", "Bordeaux", "Annecy"] {
+            assert!(matches!(from_mgrs(name), Err(MgrsError::NotMgrs(_))), "{name}");
+        }
+    }
+
+    #[test]
+    fn svalbard_s_zones_hold_to_84_degrees_north() {
+        // 32 X does not exist
+        assert_eq!(utm_zone(10.0, 84.0), 33);
+
+        let text = to_mgrs(10.0, 84.0, 5).unwrap();
+        let back = from_mgrs(&text).unwrap().lon_lat;
+
+        assert!((back - DVec2::new(10.0, 84.0)).length() < 1e-4, "{text} {back}");
     }
 }

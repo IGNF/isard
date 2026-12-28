@@ -998,6 +998,29 @@
       ]
     },
     {
+      "what": "NAD83, a null shift from WGS 84 in EPSG",
+      "definition": "+proj=utm +zone=18 +datum=NAD83 +units=m",
+      "read": true,
+      "code": null,
+      "points": [
+        {
+          "lon": -73.98,
+          "lat": 40.75,
+          "x": 586107.553302,
+          "y": 4511505.635777,
+          "convergence": 0.66585579,
+          "scale": 0.99969126
+        }
+      ]
+    },
+    {
+      "what": "GGRS87 by its name",
+      "definition": "+proj=tmerc +lat_0=0 +lon_0=24 +k=0.9996 +x_0=500000 +y_0=0 +datum=GGRS87",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
       "what": "Lambert-93 by its code",
       "definition": "+init=epsg:2154",
       "read": true,
@@ -1092,6 +1115,66 @@
           "scale": 1.00015272
         }
       ]
+    },
+    {
+      "what": "a conic of two parallels, no latitude of origin",
+      "definition": "+proj=lcc +lat_1=49 +lat_2=44 +lon_0=3 +ellps=GRS80",
+      "read": true,
+      "code": null,
+      "points": [
+        {
+          "lon": 3,
+          "lat": 46.5,
+          "x": 0,
+          "y": 5698643.37622,
+          "convergence": 0,
+          "scale": 0.99905109
+        }
+      ]
+    },
+    {
+      "what": "a conic of one parallel, no latitude of origin",
+      "definition": "+proj=lcc +lat_1=45 +lon_0=3 +ellps=GRS80",
+      "read": true,
+      "code": null,
+      "points": [
+        {
+          "lon": 3,
+          "lat": 46.5,
+          "x": 0,
+          "y": 166738.762435,
+          "convergence": 0,
+          "scale": 1.00034472
+        }
+      ]
+    },
+    {
+      "what": "a conic without parallels",
+      "definition": "+proj=lcc +ellps=GRS80",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "a conic of a latitude of origin only",
+      "definition": "+proj=lcc +lat_0=45 +ellps=GRS80",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "a conic of opposite parallels",
+      "definition": "+proj=lcc +lat_1=30 +lat_2=-30 +ellps=GRS80",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "a conic of a parallel at the pole",
+      "definition": "+proj=lcc +lat_1=90 +lat_2=45 +ellps=GRS80",
+      "read": false,
+      "code": null,
+      "points": []
     },
     {
       "what": "a polar stereographic of scale 1 at the pole",

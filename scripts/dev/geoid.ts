@@ -7,12 +7,13 @@
  * first column), zigzagged and written in 7-bit groups (LEB128): a smooth surface's differences are small, most of
  * them a byte, and compress well (the 40 KB of the heights as `i16` are 25 KB gzipped, their differences 13 KB).
  *
- * The grids are those of the manifest, `crates/domain/geodesy/data/geoid/grids.json`: each its `name`, `territory`, `proj`
- * grid, `datum`, `every` (one node in so many kept) and `layer` (base or island) written by hand; this script writes
- * the rest, its nodes' geometry (`columns`, `rows`, `west`, `north`, `stepLon`, `stepLat`) and `within`, how far the
- * kept nodes, interpolated, are from every node of the full grid. The crate reads the manifest when it is built: a
- * grid added or replaced is an entry there, this script, then a reference point in `tests/fixtures/geoid.json`
- * (`isard proj-check --write`), no code.
+ * The grids are those of the manifest, `crates/domain/geodesy/data/geoid/grids.json`: each its `name`, `territory`,
+ * `proj` grid, `datum`, the vertical CRS of its altitudes in the EPSG registry (`verticalCode`, `verticalName`),
+ * `every` (one node in so many kept) and `layer` (base or island) written by hand; this script writes the rest, its
+ * nodes' geometry (`columns`, `rows`, `west`, `north`, `stepLon`, `stepLat`) and `within`, how far the kept nodes,
+ * interpolated, are from every node of the full grid. The crate reads the manifest when it is built: a grid added or
+ * replaced is an entry there, this script, then a reference point in `tests/fixtures/geoid.json` (`isard proj-check
+ * --write`), no code.
  *
  *   bun scripts/dev/geoid.ts                        the PROJ data of `PROJ_DATA`, else Homebrew's
  */
@@ -30,6 +31,8 @@ interface Entry {
   territory: string;
   proj: string;
   datum: string;
+  verticalCode: number;
+  verticalName: string;
   every: number;
   layer: 'base' | 'island';
 }
@@ -183,7 +186,8 @@ const filled = (values: Float64Array, columns: number, rows: number): Float64Arr
 
 mkdirSync(out, { recursive: true });
 
-const grids = manifest.grids.map(({ name, territory, proj: file, datum, every, layer }) => {
+const grids = manifest.grids.map((entry) => {
+  const { name, territory, proj: file, datum, verticalCode, verticalName, every, layer } = entry;
   const g = geometry(readFileSync(join(projData, file)));
   const full = nodes(file, g);
   const v = filled(full, g.columns, g.rows);
@@ -245,6 +249,8 @@ const grids = manifest.grids.map(({ name, territory, proj: file, datum, every, l
     territory,
     proj: file,
     datum,
+    verticalCode,
+    verticalName,
     every,
     layer,
     // The error rounded up to the millimetre
