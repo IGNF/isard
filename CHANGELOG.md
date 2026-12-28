@@ -160,6 +160,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   call a frame instead of one a point), the metres a pixel covers, the bodies' and the atmosphere's sizes, colors and
   defaults (`isard_layers::backdrop::settings`). `body` or `atmosphere` given a value that is not one (another name, a
   body without its radius) throws, naming the option.
+- What the engine refuses is thrown as an `Error` whose message begins with `isard:`, where some calls threw a text. A
+  setting refused is not kept, a map refused at its creation leaves neither canvas nor engine in the page, and the map
+  keeps its own copy of the `body` and the `atmosphere`: changing the object given changes nothing until it is set again.
 - An MBTiles file whose metadata gives no `maxzoom` is read down to the deepest level of its tiles, on the web and
   natively: the web stopped at level 14, the native application asked for tiles down to 19 and left blanks.
 - Vector tiles are styled and labelled faster: whether a style's expression reads the zoom or the feature is worked out
