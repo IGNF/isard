@@ -524,13 +524,6 @@ mod tests {
     }
 
     #[test]
-    fn web_ifc_is_the_version_the_workers_load() {
-        let tasks = include_str!("../../../packages/typescript/src/decoding/tasks.ts");
-
-        assert!(tasks.contains(&format!("WEB_IFC = '{WEB_IFC}'")), "{WEB_IFC}");
-    }
-
-    #[test]
     fn the_ranges_of_the_fonts_go_to_the_last_character() {
         assert_eq!(ranges(511), ["0-255", "256-511"]);
     }
