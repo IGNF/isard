@@ -2065,25 +2065,26 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   encoded for the screen: an untextured model was drawn too dark and too saturated (a factor of 0.5 as 128 instead of
   188). The built-in trees, lamps and furniture keep their look: their `colors` are, and are now documented as, the
   colors the screen shows (sRGB), as they were drawn. COLLADA and IFC models are drawn as before.
-- Vector tiles past zoom 19: roads, and every size and color a style makes follow the zoom, reach what the style says at
-  zooms 20 and 22 (OpenFreeMap's Positron drew its minor roads 14.6 px wide for 20 at zoom 20). A style still
-  changing past zoom 20 is followed between these zooms, approximately at 19.
 - MapLibre styles: `get` and `has` look into the object given as their second argument, a table written in the style
   (`["get", ["get", "class"], ["literal", { "park": "#0a0" }]]`): they read the feature's property of that name, so that
   the table's colors never showed.
-- 3D Tiles: a tile's `viewerRequestVolume` is read: it is asked for, drawn and refined only while the camera stands
-  inside (the rooms of a building, in the specification's own example), the tile it replaces drawn until then; it was
-  drawn from any distance.
 - The wind in the streets (`addStreetWind`) keeps the courtyards of buildings whose rings turn the other way open; they
   were filled as buildings.
-- Altitudes in Corsica are raised by its own geoid grid (the IGN's RAC23, to NGF-IGN78, every node kept): they took the
-  edge of the mainland's and stood 0.9 to 3.7 m too low (3.2 m at Corte) under ellipsoidal data. Files prepared there by
-  `isard heights` are to be made again. The grid fades in over 1.6 km at its edges: at sea, and
-  over the north of Sardinia.
 - An ellipsoid a metre or more from WGS 84's is refused even with a null `+towgs84` (or `TOWGS84` in a `.prj`), as other
   datums are, rather than its latitudes taken as WGS 84's (91 m away on International 1924, 21 km on a sphere).
 - `wmtsGrid` reads the corners of EPSG:4258 and EPSG:4171 latitude first, as EPSG:4326's, and those of the UPS zones
   (EPSG:32661, 32761) northing first: such a WMTS (the Spanish IGN's in ETRS89) asked for the wrong tiles.
+- Vector tiles past zoom 19: roads, and every size and color a style makes follow the zoom, reach what the style says at
+  zooms 20 and 22 (OpenFreeMap's Positron drew its minor roads 14.6 px wide for 20 at zoom 20). A style still
+  changing past zoom 20 (a color past 19) is followed between these zooms, approximately at 19.
+- 3D Tiles: a tile's `viewerRequestVolume` is read: it is asked for, drawn and refined only while the camera stands
+  inside (the rooms of a building, in the specification's own example), the tile it replaces drawn whole until then
+  (as Cesium does: of several such rooms, until it stands in all of them); it was drawn from any distance.
+- Altitudes in Corsica are raised by its own geoid grid (the IGN's RAC23, to NGF-IGN78, every node kept): they took the
+  edge of the mainland's and stood 0.9 to 3.7 m too low (3.2 m at Corte) under ellipsoidal data. Files prepared there by
+  `isard heights` are to be made again, from the original file (a converted one would be corrected twice): heights 0.9
+  to 3.7 m too low with `--to ellipsoidal`, altitudes as much too high with `--to altitude`, and nothing says so when
+  they are loaded. The grid fades in over 1.6 km at its edges: at sea, and over the north of Sardinia.
 
 ### Removed
 
