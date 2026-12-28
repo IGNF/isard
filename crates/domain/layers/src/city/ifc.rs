@@ -583,7 +583,7 @@ pub fn place(placing: &Placing) -> Option<Place> {
     let (sin, cos) = heading.to_radians().sin_cos();
     // The origin's offset from the site's, in metres, the plan turned to the north
     let (east, north) = (x * cos + y * sin, -x * sin + y * cos);
-    let metres_per_degree = Body::EARTH.circumference() / 360.0;
+    let metres_per_degree = Body::EARTH.metres_per_degree();
 
     Some(Place {
         lon_lat: DVec2::new(

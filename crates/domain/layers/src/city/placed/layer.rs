@@ -521,7 +521,7 @@ impl PlacedLayer {
         let options = &self.options;
         let [lon, lat] = isard_geodesy::crs::lon_lat(camera.center).to_array();
         let cos = lat.to_radians().cos();
-        let degree = metres_per_degree(camera);
+        let degree = camera.body.metres_per_degree();
         let (east, north, back) = ground_under_camera(camera, lat);
         let near = options.near_radius(camera.zoom) + back;
         let density = options.far.map_or(1.0, |f| f.density);
@@ -578,18 +578,13 @@ impl PlacedLayer {
     }
 }
 
-/// Metres in a degree of latitude on the camera's body
-fn metres_per_degree(camera: &Camera) -> f64 {
-    camera.body.circumference() / 360.0
-}
-
 /// The camera's center (metres east and north), zoom, bearing and pitch
 fn view_of(camera: &Camera) -> [f64; 5] {
     let [lon, lat] = isard_geodesy::crs::lon_lat(camera.center).to_array();
 
     [
-        lon * metres_per_degree(camera) * lat.to_radians().cos(),
-        lat * metres_per_degree(camera),
+        lon * camera.body.metres_per_degree() * lat.to_radians().cos(),
+        lat * camera.body.metres_per_degree(),
         camera.zoom,
         camera.bearing,
         camera.pitch,
@@ -651,7 +646,7 @@ pub fn tiles_around(camera: &Camera, z: u8, max_tiles: usize, [west, south, east
 #[cfg(test)]
 mod tests {
     use super::*;
-    use isard_map::camera::METRES_PER_DEGREE;
+    use isard_geodesy::body::Body;
 
     #[test]
     fn a_task_reads_back_as_written() {

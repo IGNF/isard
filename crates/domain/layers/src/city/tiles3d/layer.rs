@@ -364,8 +364,7 @@ impl Tiles3dLayer {
     /// above the ellipsoid); None before its root tileset
     #[must_use]
     pub fn bounds(&self) -> Option<[f64; 6]> {
-        self.root_volume()
-            .map(|root| root.degrees_box(&Body::EARTH))
+        self.root_volume().map(|root| root.degrees_box(&Body::EARTH))
     }
 
     /// How its tiles are refined and drawn: the screen-space error (CSS pixels) above which a tile is refined, its
