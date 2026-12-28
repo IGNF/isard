@@ -3,7 +3,6 @@
 //! `bun run api`, which writes the SDK's (`map/module.api.ts`).
 
 use isard_graphic_engine::scene::stops::{self, Stops};
-use isard_layers::feature_layers::style;
 use isard_layers::maplibre_style::color::parse_css_color;
 use wasm_bindgen::prelude::*;
 
