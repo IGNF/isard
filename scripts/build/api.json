@@ -4737,7 +4737,7 @@
           "api": {
             "ts": "number | false"
           },
-          "doc": "Workers decoding 3D Tiles and the model layers' files off the main thread: a count, or false to decode on the main\nthread (default: cores - 1, 1 to 4; without workers a model's file is decoded by the same jobs in the page, loaded\nwith the first model). False (or 0) also decodes the PNG relief and reprojects the equirectangular rasters on the main thread,\nelse done by the vector tiles' workers",
+          "doc": "Workers decoding 3D Tiles and the model layers' files off the main thread: a count, or false to decode on the main\nthread (default: cores - 1, 1 to 4; without workers a model's file is decoded by the same jobs in the page, loaded\nwith the first model). False (or 0) also decodes the PNG relief and reprojects the equirectangular rasters on the\nmain thread, else done by the vector tiles' workers. Vector tiles are read by a worker whatever is given here: a\npage whose security policy forbids workers shows none",
           "name": "workers",
           "type": "Option<Page>"
         },
@@ -15056,6 +15056,26 @@
         }
       ],
       "returns": "Result<JsValue, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "geodesy"
+      },
+      "async": false,
+      "doc": "Whether altitudes given with positions in the CRS named are above the geoid (NGF-IGN69) unless the page says:\nLambert-93 and the CC zones (`isard_geodesy::file_crs`, the rule of a point cloud's files too)",
+      "export": "geoidByDefault",
+      "flags": [],
+      "kind": "function",
+      "name": "geoid_by_default",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "bool"
     },
     {
       "api": {

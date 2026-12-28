@@ -6,7 +6,7 @@
 
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
-import { request } from '../util/fetch.ts';
+import { fetchOk } from '../util/fetch.ts';
 import { checkUrl } from '../util/requests.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import type { KlvFrame, ProjectorCamera } from './module.api.ts';
@@ -63,7 +63,7 @@ export abstract class VideoBase extends Layer {
     if (typeof video === 'string') this.whenRemoved.push(() => stopped(this.element));
     this.whenRemoved.push(onFrames(this.element, () => this.copyFrame()));
     if (typeof klv === 'string') {
-      request(klv)
+      fetchOk(klv)
         .then((response) => response.arrayBuffer())
         .then((bytes) => this.setKlvBytes(bytes))
         .catch((error: unknown) => console.warn('isard: video metadata', error));
@@ -235,13 +235,7 @@ const readPhoto = async (image: ProjectedImageOptions['image']): Promise<ImageBi
 const isImage = (source: unknown): source is HTMLImageElement =>
   typeof HTMLImageElement !== 'undefined' && source instanceof HTMLImageElement;
 
-const fetched = async (url: string): Promise<Blob> => {
-  const response = await request(url);
-
-  if (!response.ok) throw new Error(`isard: the photo ${url} could not be read (${response.status})`);
-
-  return response.blob();
-};
+const fetched = async (url: string): Promise<Blob> => (await fetchOk(url)).blob();
 
 /** A video element for `url`, muted and looping, playing as soon as it can */
 const playing = (url: string): HTMLVideoElement => {

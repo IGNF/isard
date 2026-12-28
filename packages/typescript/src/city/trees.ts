@@ -24,9 +24,9 @@ export const treeModel = (
   return { builtIn: far ? `${name}-far` : name, ...(Object.keys(own).length > 0 && { colors: own }) };
 };
 
-/** The genera of conifers among street and park trees */
+/** The genera of conifers among street and park trees (ginkgo, a gymnosperm too, has a broadleaved tree's crown) */
 const CONIFERS =
-  /^(pinus|abies|picea|cedrus|larix|taxus|pseudotsuga|cupressus|sequoia|sequoiadendron|metasequoia|thuja|juniperus|chamaecyparis|cryptomeria|tsuga|araucaria|taxodium|ginkgo)\b/i;
+  /^(pinus|abies|picea|cedrus|larix|taxus|pseudotsuga|cupressus|sequoia|sequoiadendron|metasequoia|thuja|juniperus|chamaecyparis|cryptomeria|tsuga|araucaria|taxodium|calocedrus|thujopsis|(?:x |× ?)?cupressocyparis|sciadopitys)\b/i;
 
 /** A tree's kind from its data: OpenStreetMap's `leaf_type`, else its genus */
 export const treeKind = (properties: Properties): TreeKind => {

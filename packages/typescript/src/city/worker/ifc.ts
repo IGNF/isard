@@ -115,7 +115,9 @@ const meshIfc = (api: WebIfcApi, model: number, products: number[]) => {
       const part = new Float32Array((v.length / 6) * 3);
 
       for (let k = 0, p = 0; k < v.length; k += 6, p += 3) {
-        const [x = 0, y = 0, z = 0] = [v[k], v[k + 1], v[k + 2]];
+        const x = v[k] ?? 0;
+        const y = v[k + 1] ?? 0;
+        const z = v[k + 2] ?? 0;
 
         part[p] = -(m0 * x + m4 * y + m8 * z + m12);
         part[p + 1] = m1 * x + m5 * y + m9 * z + m13;

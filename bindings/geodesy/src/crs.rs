@@ -38,6 +38,15 @@ pub fn epsg_code(name: &str) -> Option<u32> {
     code_of(name)
 }
 
+/// Whether altitudes given with positions in the CRS named are above the geoid (NGF-IGN69) unless the page says:
+/// Lambert-93 and the CC zones (`isard_geodesy::file_crs`, the rule of a point cloud's files too)
+#[cfg_attr(isard_api, api(function, module = "geodesy", internal))]
+#[wasm_bindgen(js_name = geoidByDefault)]
+#[must_use]
+pub fn geoid_by_default(name: &str) -> bool {
+    isard_geodesy::file_crs::geoid_by_default(code_of(name), None)
+}
+
 /// A coordinate reference system isard computes (its doc, the SDK's, on its `impl` block). `GeodesyCrs` in
 /// JavaScript, so that the SDK's class of the same name, which holds it, is the only `Crs` there
 #[wasm_bindgen(js_name = GeodesyCrs)]

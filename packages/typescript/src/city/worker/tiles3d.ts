@@ -4,8 +4,7 @@
  * is handed to the module built with their decoder (loaded with the first such content), which runs the same task on
  * the same bytes; one with Draco geometry comes back with its Draco requests, decoded by the Draco module (the decoder
  * alone, loaded beside the KTX2 build when a file has both), and the module runs the task again with their geometry.
- * A model's glTF binary goes the same way
- * (`city/worker/models.ts`).
+ * A model's glTF binary goes the same way (`city/worker/models.ts`).
  */
 
 import { type Answer, moduleReady, type Running, setModules, textureFormats } from '../../decoding/task-modules.ts';

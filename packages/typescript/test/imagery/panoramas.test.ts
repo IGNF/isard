@@ -156,11 +156,26 @@ describe('360° photos as panoramas', () => {
 
     await panoramas.enter({ index: 0 });
     expect(eye?.height).toBe(2.5);
-    // Finer relief tiles: the ground 1 m lower there
+    // Finer relief tiles: the ground 1 m lower there, the photo with it
     ground = 29;
     idle();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(eye?.height).toBe(3.5);
+    expect(eye?.height).toBe(2.5);
+    expect(panoramas.list[0]?.height).toBe(31.5);
+  });
+
+  test('removed while its files are read: nobody walks in', async () => {
+    const { h } = host();
+    const eyes: unknown[] = [];
+    const panoramas = add(
+      { ...h, setFirstPerson: (view) => eyes.push(view) },
+      { photos: [{ url: 'a.jpg', lonLat: [2, 48] }] },
+    );
+    const entered = panoramas.enter({ index: 0 });
+
+    panoramas.remove();
+    await entered;
+    expect(eyes.filter(Boolean)).toEqual([]);
   });
 });
 

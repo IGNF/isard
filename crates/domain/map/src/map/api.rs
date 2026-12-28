@@ -557,8 +557,9 @@ pub struct GeoMapOptions {
     pub glyphs: Option<String>,
     /// Workers decoding 3D Tiles and the model layers' files off the main thread: a count, or false to decode on the main
     /// thread (default: cores - 1, 1 to 4; without workers a model's file is decoded by the same jobs in the page, loaded
-    /// with the first model). False (or 0) also decodes the PNG relief and reprojects the equirectangular rasters on the main thread,
-    /// else done by the vector tiles' workers
+    /// with the first model). False (or 0) also decodes the PNG relief and reprojects the equirectangular rasters on the
+    /// main thread, else done by the vector tiles' workers. Vector tiles are read by a worker whatever is given here: a
+    /// page whose security policy forbids workers shows none
     #[api(ts = "number | false")]
     pub workers: Option<Page>,
     /// Where to load the decoding worker from, when a bundler does not resolve the default URL
