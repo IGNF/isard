@@ -19,9 +19,6 @@ const MAX_FEATURES: usize = 1 << 20;
 /// features): what is past it is left out (a few empty arrays of a large `BATCH_LENGTH` made gigabytes of nulls)
 const MAX_TABLE_VALUES: usize = 1 << 23;
 
-/// The largest integer every integer up to which an f64 tells apart (2^53)
-const MAX_EXACT_INTEGER: u64 = 1 << 53;
-
 /// The properties of a tile's features: their names, and each feature's values in that order
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Properties {
@@ -249,8 +246,9 @@ pub(super) fn property_table(gltf: &Gltf, table: usize) -> Result<Option<Propert
 }
 
 /// The values of one property for the `count` features: its default (null without) where it has none, the whole
-/// property left out of the table (`property` null) or its no-data value stored. Integers as texts, all of them, as
-/// soon as an f64 cannot hold one (identifiers of 64 bits)
+/// property left out of the table (`property` null) or its no-data value stored. An
+/// integer is a number in every tile, as in the other formats: past 2^53, the nearest an f64 holds (a filter finds
+/// nothing in the tiles where a property would be a text)
 fn column(
     gltf: &Gltf,
     schema: &Value,
@@ -262,7 +260,7 @@ fn column(
         return Ok(vec![PropertyValue::Null; count]);
     }
 
-    let mut default = plain(&definition["default"]);
+    let default = plain(&definition["default"]);
     let Some(view) = index(&property["values"]) else {
         return Ok(vec![default; count]);
     };
@@ -278,19 +276,10 @@ fn column(
                 .map(|stored| stored.filter(|stored| !stored.is(no_data)))
                 .collect();
 
-            // One type a column: a filter compares all of it with a text, or all of it with a number
-            if transform.is_none() && stored.iter().flatten().any(|stored| stored.is_past_f64()) {
-                if let PropertyValue::Number(_) = default {
-                    default = PropertyValue::Text(definition["default"].to_string());
-                }
-
-                stored.into_iter().map(|stored| Some(stored?.as_text())).collect()
-            } else {
-                stored
-                    .into_iter()
-                    .map(|stored| Some(transform.apply(stored?)))
-                    .collect()
-            }
+            stored
+                .into_iter()
+                .map(|stored| Some(transform.apply(stored?)))
+                .collect()
         }
         Some("BOOLEAN") => (0..count)
             .map(|i| bytes.get(i / 8).map(|b| PropertyValue::Bool(b >> (i % 8) & 1 == 1)))
@@ -377,11 +366,6 @@ impl Transform {
         }
     }
 
-    /// Whether the values are those stored
-    const fn is_none(&self) -> bool {
-        self.largest.is_none() && self.scale.is_none() && self.offset.is_none()
-    }
-
     /// The value a stored one means. As stored where the property has no transform, an f32 at its own precision
     fn apply(&self, stored: Stored) -> PropertyValue {
         let value = match stored {
@@ -411,20 +395,6 @@ impl Stored {
             Self::Single(value) => f64::from(value),
             Self::Double(value) => value,
         }
-    }
-
-    /// Whether it is an integer an f64 may not hold
-    const fn is_past_f64(self) -> bool {
-        matches!(self, Self::Integer(value) if value.unsigned_abs() > MAX_EXACT_INTEGER as u128)
-    }
-
-    /// Its digits
-    fn as_text(self) -> PropertyValue {
-        PropertyValue::Text(match self {
-            Self::Integer(value) => value.to_string(),
-            Self::Single(value) => value.to_string(),
-            Self::Double(value) => value.to_string(),
-        })
     }
 
     /// Whether it is the number a JSON document writes (a no-data value, an enum's value), at its own precision: one of
@@ -715,17 +685,13 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn an_identifier_of_64_bits_keeps_its_digits_and_makes_its_column_texts() {
+    fn an_integer_of_64_bits_is_a_number_whatever_its_tile_holds() {
         let ids = |ids: [u64; 3]| ids.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>();
         let column = json!({"type": "SCALAR", "componentType": "UINT64", "noData": u64::MAX, "default": 7});
 
+        // Past 2^53, the nearest an f64 holds; no data told on the integer stored
         assert_eq!(
             read(&column, (&ids([9_007_199_254_740_993, 42, u64::MAX]), 3), &json!({})),
-            ["9007199254740993", "42", "7"].map(|digits| Text(digits.into()))
-        );
-        // Numbers as long as an f64 holds them all, whatever stands for no data
-        assert_eq!(
-            read(&column, (&ids([9_007_199_254_740_992, 42, u64::MAX]), 3), &json!({})),
             [Number(9_007_199_254_740_992.0), Number(42.0), Number(7.0)]
         );
     }

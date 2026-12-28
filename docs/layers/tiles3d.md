@@ -40,7 +40,8 @@ layers' tiles.
 A 3D Tiles layer is picked like the others: `pickFeature` (or the `hoverfeature` event) gives the feature under the
 point and its properties, from its tile's `EXT_mesh_features` feature IDs and `EXT_structural_metadata` property
 table (3D Tiles 1.1: scalars, booleans, strings, enums), or a b3dm's `_BATCHID` or an i3dm's `BATCH_ID` and batch table (3D Tiles 1.0, its
-JSON arrays). The IGN's Bâtiments 3D answer with their BD TOPO attributes:
+JSON arrays). An integer is a number, in every tile: past 2^53 (`INT64`, `UINT64`), JavaScript's nearest, so that two
+identifiers that long may read the same. Write such identifiers as `STRING` properties. The IGN's Bâtiments 3D answer with their BD TOPO attributes:
 
 ::: code-group
 

@@ -88,9 +88,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
     (`EPSG:2154`) in the column's metadata, or convert the positions; a column without any CRS is still in
     longitudes and latitudes.
 
-- **3D Tiles attributes past 2^53.** A 64-bit integer column (`INT64`, `UINT64`) with a value a JavaScript number cannot
-  hold is given as texts, all of it; its large values were rounded. There, a filter `id == 42` becomes `id == "42"`.
-
 - **Files refused**, with an error saying why, where they were drawn wrongly or in part:
   - a GeoTIFF or COG in CMYK, YCbCr or Lab whose tiles are not JPEG or WebP images, of 16-bit floats or 64-bit integers,
     or with a palette but no color map: convert it to RGB (`rio convert --rgb`, `gdal_translate -of COG`);

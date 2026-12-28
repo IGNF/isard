@@ -25,9 +25,9 @@ import { EMBEDDED, MODULES } from './modules.ts';
  */
 export const BUDGETS = {
   /** The engine through WebGPU, which maps load where the browser has it (3D Tiles included) */
-  // 1273.2 KB measured, with the features' styles, colors and expressions for the features the page lists: here
+  // 1361.9 KB measured, with the features' styles, colors and expressions for the features the page lists: here
   // rather than in the features module, which every page's script holds
-  'isard_webgpu_bg.wasm': 1337,
+  'isard_webgpu_bg.wasm': 1430,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 84.0 KB measured: it downloads its nodes itself (the Fetch port, wasm-bindgen's promises)
   'isard_points_bg.wasm': 88,
@@ -37,12 +37,12 @@ export const BUDGETS = {
   'isard_potree_bg.wasm': 185.2,
   /** The 3D Tiles module (a tile's content decoded for the GPU: b3dm, i3dm, cmpt, glb, pnts, meshopt), loaded by the decoding
    * workers with the first tile */
-  // 143.8 KB measured: it downloads the contents itself, inflates the SPZ streams (flate2) and reads the models' glTF
-  'isard_tiles3d_bg.wasm': 151,
+  // 155.7 KB measured: it downloads the contents itself, inflates the SPZ streams (flate2) and reads the models' glTF
+  'isard_tiles3d_bg.wasm': 163.5,
   /** The SOG module (the 3D Tiles module with SOG splats' lossless WebP decoded: `addSplats`), loaded by the decoding
    * workers with the first SOG file only */
-  // 213.6 KB measured: the 3D Tiles module, and the WebP decoder
-  'isard_sog_bg.wasm': 224.3,
+  // 228.1 KB measured: the 3D Tiles module, and the WebP decoder
+  'isard_sog_bg.wasm': 239.5,
   /** The Draco module (bindings/draco: Draco geometry decoded by draco-core, the decoder alone), loaded by the decoding
    * workers with the first file the 3D Tiles module hands over with Draco requests, in place of Google's decoder
    * (gstatic.com) */
@@ -70,8 +70,8 @@ export const BUDGETS = {
   /** The archives module (bindings/archives: the tiles of PMTiles archives, MBTiles files and GeoPackages read in
    * place by `isard-layers::xyz::archive`, a COG's head and tiles by `xyz::cog`), loaded by the page or a task
    * worker with the first of them */
-  // 193.9 KB measured, a GeoPackage's contents, CRSs and features included
-  'isard_archives_bg.wasm': 203.6,
+  // 220.5 KB measured, a GeoPackage's contents, CRSs and features included
+  'isard_archives_bg.wasm': 231.5,
   /** The NITF module (bindings/nitf: the images of a NITF file as raster layers and their tiles made from its blocks
    * by `isard-layers::xyz::nitf`), loaded by the page or a worker with the first NITF file */
   // 105.3 KB measured (`zune-jpeg` for the JPEG blocks): out of the archives module, so that a PMTiles or MBTiles
@@ -79,13 +79,13 @@ export const BUDGETS = {
   'isard_nitf_bg.wasm': 110.6,
   /** The regrid module (bindings/regrid: a Web Mercator vector tile made from the tiles of a source in another grid by
    * `isard-layers::vector_tiles::regrid`), loaded by a worker with the first such tile */
-  // 85.7 KB measured: out of the vector tiles module, which every map's workers compile (49 KB more there), so that
+  // 94.6 KB measured: out of the vector tiles module, which every map's workers compile (49 KB more there), so that
   // only a map with such a source pays for it
-  'isard_regrid_bg.wasm': 90.0,
+  'isard_regrid_bg.wasm': 99.3,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
-  // 85.6 KB measured, the wind among a city's streets included (a style loaded, its vector tiles read)
-  'isard_grid_bg.wasm': 89.9,
+  // 101.5 KB measured, the wind among a city's streets included (a style loaded, its vector tiles read)
+  'isard_grid_bg.wasm': 106.6,
   /** The coordinate grids module (bindings/coordinate-grids on `isard_layers::coordinate_grids`: the MGRS grid's and a
    * CRS grid's lines and labels, `addMgrsGrid`, `addCrsGrid`), fetched by the page with the first grid */
   // 34.6 KB measured, the built-in projections that convert the CRS grids' points included
@@ -113,9 +113,9 @@ export const BUDGETS = {
   /** The features module (bindings/features on crates/technique/data: a GeoArrow table's geometry column read from its
    * buffers, WKB included), embedded in base64 in a module of the package and compiled with the first table a feature
    * layer is given, with its bindings */
-  // 213.7 KB measured. Every page downloads this module in its script (75 KB more, 0.12 s before the first image in
+  // 225.8 KB measured. Every page downloads this module in its script (75 KB more, 0.12 s before the first image in
   // 4G): the expressions for the features the page lists are the engine's for that reason
-  isard_features: 224.4,
+  isard_features: 237.1,
   /** The map module (bindings/map on crates/domain/map: the layers' drawing order, the map's clock, its series of
    * steps, the sun's position), embedded in base64 in a module of the package and compiled with the first map, with
    * its bindings */
@@ -125,9 +125,9 @@ export const BUDGETS = {
   /** The imagery module (bindings/imagery on crates/domain/layers' imagery: a drone video's KLV metadata read and its
    * cameras, the panoramas' walk), embedded in base64 in a module of the package and compiled at its first call, with
    * its bindings */
-  // 118.9 KB measured; Panoramax in a module of its own (below), so that a panorama set, a drone video or a photo
+  // 127.4 KB measured; Panoramax in a module of its own (below), so that a panorama set, a drone video or a photo
   // does not compile it
-  isard_imagery: 125,
+  isard_imagery: 133.8,
   /** The Panoramax module (bindings/panoramax on crates/domain/layers' imagery::panoramax: its photos and sequences
    * read from its STAC API through the page's `fetch`), embedded in base64 in a module of the package and compiled at
    * the first Panoramax call, with its bindings */

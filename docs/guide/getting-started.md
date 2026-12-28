@@ -23,7 +23,7 @@ pnpm add isard
 :::
 
 The package is ES modules with their types (your bundler keeps what you use), the engine
-(`isard_webgpu_bg.wasm`, some 1273 KB gzipped, through WebGPU, 3D Tiles included), modules each loaded with the first
+(`isard_webgpu_bg.wasm`, some 1362 KB gzipped, through WebGPU, 3D Tiles included), modules each loaded with the first
 data that needs it (`isard_tiles3d_bg.wasm`, a 3D tile's content decoded for the GPU, with `isard_draco_bg.wasm` and
 `isard_ktx2_bg.wasm` decoding Draco geometry and transcoding KTX2 images, loaded with the first of them;
 `isard_points_bg.wasm`, the LAZ decoder of point clouds, and `isard_potree_bg.wasm` for Potree's Brotli nodes;

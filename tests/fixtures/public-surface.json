@@ -1718,7 +1718,7 @@
       },
       "ModelOptions": {
         "": "interface",
-        "altitudeReference?": "'ground' | 'sea'",
+        "altitudeReference?": "'ground' | 'sea' | 'ellipsoid' | undefined",
         "animation?": "ModelAnimation | undefined",
         "before?": "Layer | undefined",
         "builtIn?": "'broadleaved' | 'conifer' | 'broadleaved-far' | 'conifer-far' | 'lamp' | 'shelter' | 'bin' | 'postbox' | 'fountain' | 'rack' | 'bench'",
