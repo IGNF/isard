@@ -18,9 +18,9 @@ map.setBasemap('ign-ortho');                          // the IGN's orthophotos (
 | `'ign-ortho'` | the IGN's orthophotos |
 | `'none'` | the background color only |
 
-The vector basemaps (OpenFreeMap's and PLAN.IGN's) have their areas and roads drawn in workers and their labels above
-your layers, from the glyphs of their style. OpenFreeMap is free and needs no key; Positron is the default because it
-recedes: light greys, few colours and labels, so what you draw over it reads first (the role `'plan-grey'` had before).
+The vector basemaps (OpenFreeMap's and PLAN.IGN's) have their tiles cut in workers and drawn by the engine, their labels
+above your layers, from the glyphs of their style. OpenFreeMap is free and needs no key; Positron is the default because it
+recedes: light greys, few colours and labels, so what you draw over it reads first.
 
 The Géoplateforme's basemaps had shorter names before 0.2 (`'plan'`, `'plan-grey'`, `'ortho'`, `'plan-vector'`,
 `'plan-grey-vector'`): they now throw an error naming the new one, the same with the `ign-` prefix.
@@ -88,11 +88,10 @@ plan.vectors({
 
 See [Globe IGN](../examples/globe-ign).
 
-The fills, lines and buildings of the style can also be drawn as geometry rather than images: `vectors()` has the
-workers cut the tiles in view into polygons and lines (as MapLibre does), which the engine draws on the globe and the
-relief, in the style's order, each style layer over its zoom range. Their lines lie on the ground as MapLibre draws them:
-as wide as the style says at the view's center, wider nearer the eye and narrower farther in a tilted view, as the
-image basemap's. The style's `fill-extrusion` layers rise into
+`vectors()` has the workers cut the tiles in view into polygons and lines (as MapLibre does), which the engine draws on
+the globe and the relief, in the style's order, each style layer over its zoom range. The fills and lines are drawn into
+the ground's pages, one page a tile of the ground, at that tile's zoom: a line is about as wide as the style says there,
+and narrower far away in a tilted view. The style's `fill-extrusion` layers rise into
 buildings, their color, height and base height per feature, lit by the side they face, picked as the rest. Their roofs
 (`roofs`) are flat by default, or as their data says (`roof:shape`: hipped, gabled, pyramidal, mansard; `roof:height`)
 when the tiles have it; with `roofs: 'generated'`, a building with no roof data takes one from its outline (hipped, or
@@ -125,7 +124,7 @@ const city = tiles.vectors({ layers: (l) => l.type === 'fill-extrusion' || isStr
 They stay sharp at any zoom and pitch, are restyled without
 cutting the tiles again (`setPaintProperty`, `setLayoutProperty`; the visibility and the dashes at once, the other
 properties evaluated again in the workers), and a feature picked gives its properties and its style layer. Its tiles
-follow the view, while it moves too (every quarter of a second, as the labels), coarser far away in a tilted view,
+follow the view, chosen again in each frame where it moved, coarser far away in a tilted view,
 those leaving it kept until their replacements are there.
 
 ```ts

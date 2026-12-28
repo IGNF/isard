@@ -16,19 +16,16 @@ Isard is built for maps where everything changes at every mouse move. What makes
   draws. `pick` and `pickFeature` resolve a frame or two later, the main thread never waiting for the GPU; on hover,
   `hoverfeature` picks in the frame the pointer moves in.
 - **Work off the main thread.** Images decoded by the browser, 3D Tiles decoded in workers (Draco, meshopt, KTX2),
-  vector tiles drawn in workers on CPU canvases (an opaque tile moved out of its canvas without a copy, no read-back
-  on the main thread at the upload), each worker keeping its share of the decoded tiles. The same workers turn the
-  colors of the Terrarium and Terrain-RGB relief into altitudes (256 × 256 a tile, moved to the page without a copy)
-  and draw the rasters reprojected from another grid (longitudes and latitudes, Lambert-93…: each tile planned in the
-  page, 289 points projected, then sampled in a worker from the source tiles each worker keeps); with `workers:
-  false`, both run in the page. The basemap's labels are shaped in the page, each vector tile's once
-  while it is kept: as the view moves, only the labels of the tiles that come into view are shaped.
+  vector tiles read, styled and cut in workers, their labels shaped there, each worker keeping its share of the source
+  tiles. The Terrarium and Terrain-RGB relief is decoded there too. With `workers: false`, all of it runs in the page.
+- **Rasters of another grid drawn by the GPU** (longitudes and latitudes, Lambert-93…): the engine plans each tile (289
+  points projected), and the GPU draws it from its source tiles.
 - **Less WebAssembly for most maps.** The engine is one module, 3D Tiles included
   (`isard_webgpu_bg.wasm`). The other modules are loaded by the
-  workers when first needed: the 3D Tiles module (`isard_tiles3d_bg.wasm`, 99 KB) with the first tile, the Draco
+  workers when first needed: the 3D Tiles module (`isard_tiles3d_bg.wasm`) with the first tile, the Draco
   decoder (`isard_draco_bg.wasm`) and KTX2 transcoder (`isard_ktx2_bg.wasm`) with the first tile that has them, the LAZ
-  decoder of point clouds (`isard_points_bg.wasm`, 84 KB) with the first node, the tessellation of the vector tiles
-  drawn as geometry (`isard_vector_tiles_bg.wasm`, 51 KB) with the first of them, the grid module (`isard_grid_bg.wasm`, 70 KB)
+  decoder of point clouds (`isard_points_bg.wasm`) with the first node, the vector tiles module (`isard_vector_tiles_bg.wasm`) with the first
+  vector tile, the grid module (`isard_grid_bg.wasm`)
   with the first GRIB2 or NetCDF file or the first streets' wind. The
   modules are built without WebAssembly SIMD: measured on the streets' wind (300 sweeps over 300 × 300 cells), 219 ms
   without it and 215 with it, its sweeps depending on each other as the LAZ decoding and the triangulation do; the 2 %
@@ -66,8 +63,8 @@ the camera's depth): those two are where a weak GPU gains the most. A tilted vie
 the horizon, each one its whole detail over square kilometres and mostly above the screen's top edge: stopping them at
 three times the screen center's distance leaves the view as it was and saves a phone's memory (Paris tilted 65°: a
 page of 940 MB against 720, where iOS closes a page past about a gigabyte). As the map moves, a page also grows with
-its workers, each one its own heap, its decoded tiles and its modules: `'medium'` runs two of them (keeping 32 decoded
-tiles), `'low'` one (16), against up to four (96) at `'high'` (Paris tilted on a phone, twelve moves: 640 MB instead of
+its workers, each one its own heap, its decoded tiles and its modules: `'medium'` runs two of them (keeping 64 MB
+of decoded tiles), `'low'` one (32 MB), against up to four (192 MB) at `'high'` (Paris tilted on a phone, twelve moves: 640 MB instead of
 over a gigabyte).
 
 Over the relief, a vector style's fills and lines (`vectors()`) are drawn by the engine into the ground's pages, at every

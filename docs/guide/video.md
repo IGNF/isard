@@ -108,7 +108,7 @@ m.add_projected_image(
 
 :::
 
-It resolves once the photo is read: its orientation (EXIF) applied, shrunk to 8192 pixels a side at most (the textures
+It is shown once the photo is read: its orientation (EXIF) applied, shrunk to 8192 pixels a side at most (the textures
 every GPU takes), its mipmaps made so that it does not shimmer seen from far. Several photos are laid in the order they
 were added, the last over the others. The camera is a pinhole (`fov`, `verticalFov`): a lens's distortion is not
 corrected. [Example](../examples/projected-image).

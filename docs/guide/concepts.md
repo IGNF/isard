@@ -72,7 +72,7 @@ goes; `addCustomLayer` takes your object, then its placement), and removed by th
 
 | Added by | Returns | Removed by |
 |---|---|---|
-| `addLines`, `addFills`, `addCircles`, `addVolumes`, `addSymbols`, `addExtrusions`, `addRaster`, `addNetwork`, `addTiles3d`, `addSplats`, `addPointCloud`, `addModels`, `addProjectedImage`, `addVideo`, `addTrees`, `addGround`, `addFlow`, `addShaderLayer`, `addCustomLayer`, `add({ type, … })` | the layer, at once | `layer.remove()` |
+| `addLines`, `addFills`, `addCircles`, `addVolumes`, `addSymbols`, `addExtrusions`, `addRaster`, `addNetwork`, `addTiles3d`, `addSplats`, `addPointCloud`, `addModels`, `addProjectedImage`, `addVideo`, `addTrees`, `addGround`, `addFlow`, `addStreetWind`, `addShaderLayer`, `addCustomLayer`, `add({ type, … })` | the layer, at once | `layer.remove()` |
 | `addPhoto`, `addPmtiles`, `addMbtiles`, `addGeoPackage`, `addNitf` | a `Promise` of the layer (or of the vector tiles of a vector archive) | `layer.remove()`, `tiles.remove()` |
 | `addPanoramas` | the panoramas (`ready` once read) | `panoramas.remove()` |
 | `vectorTiles()` | the vector tiles, at once; their layers (`vectors()`, `labels()`…) each a layer | `tiles.remove()` (all of them), `layer.remove()` (one) |
@@ -80,7 +80,7 @@ goes; `addCustomLayer` takes your object, then its placement), and removed by th
 | `addControl(control)` | the map (chained) | `removeControl(control)` |
 
 A method returns a `Promise` when the layer cannot exist before a download: the photo's image (its size makes its
-frame), the projected photo's, the archive's header (raster or vector), the panoramas' positions and cameras. Every
+frame), the archive's header (raster or vector), the panoramas' positions and cameras. Every
 other `add…` returns its layer at once, before anything is loaded: its `ready` resolves once the map has drawn it with what it shows in view.
 `map.destroy()` removes everything.
 

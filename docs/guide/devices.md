@@ -143,14 +143,14 @@ comparison kept for it).
   <text class="code" x="26" y="178">'medium': 2</text>
   <text class="code" x="26" y="198">'low': 1</text>
   <rect class="task" x="200" y="122" width="170" height="44" rx="6" />
-  <text class="text" x="285" y="141" text-anchor="middle">vector tiles drawn</text>
-  <text class="text" x="285" y="158" text-anchor="middle">on CPU canvases</text>
+  <text class="text" x="285" y="141" text-anchor="middle">vector tiles cut</text>
+  <text class="text" x="285" y="158" text-anchor="middle">and styled, labels shaped</text>
   <rect class="task" x="380" y="122" width="170" height="44" rx="6" />
   <text class="text" x="465" y="141" text-anchor="middle">3D Tiles decoded</text>
   <text class="text" x="465" y="158" text-anchor="middle">(Draco, meshopt, KTX2)</text>
   <rect class="task" x="560" y="122" width="170" height="44" rx="6" />
-  <text class="text" x="645" y="141" text-anchor="middle">relief decoded,</text>
-  <text class="text" x="645" y="158" text-anchor="middle">rasters reprojected</text>
+  <text class="text" x="645" y="141" text-anchor="middle">relief and raster</text>
+  <text class="text" x="645" y="158" text-anchor="middle">images decoded</text>
   <text class="text" x="465" y="210" text-anchor="middle">decoded vector tiles kept: 192 / 64 / 32 MB</text>
   <path class="arrow" d="M285,122 C285,92 590,96 590,62" />
   <path class="arrow" d="M465,122 C465,94 645,96 645,62" />
@@ -168,7 +168,7 @@ middle takes some 4 MB of a worker's heap, a village's under 1. On a phone, Pari
 gigabyte at `'high'`.
 
 `workers` sets how many decode the 3D Tiles (default: the processor's cores less one, from 1 to 4; `quality` caps
-them); `workers: false` decodes on the main thread, the relief and the reprojected rasters too (a page that cannot run
+them); `workers: false` decodes on the main thread, the relief too (a page that cannot run
 workers).
 
 ## GPU memory
@@ -232,7 +232,7 @@ map.on('quality', ({ quality }) => console.log('drawing less:', quality));
 ```
 
 To measure on your own device: `bun run perf moves` (the camera moves of the benchmark, isard against MapLibre),
-`bun run perf` (the 3D vector map), and the frames and memory of your page in the browser's performance panel.
+`bun run perf` (the heavy examples), and the frames and memory of your page in the browser's performance panel.
 `bun run perf phone` emulates an iPhone over Paris tilted 65°, twelve long moves, and adds up after each what isard
 holds: its JavaScript heaps (the page's and its workers'), their WebAssembly memories and its GPU memory, checked
 against 768 MB (iOS's gigabyte, less Safari's own): some 625 MB at most, 830 MB before the workers were capped on
