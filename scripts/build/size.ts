@@ -182,7 +182,7 @@ export const BUDGETS = {
   //       composed pages (slice 15.3: the pages' views, lists and anchors; the prisms, the pixels' colors and
   //       features, the lines' sorting by parts they replace removed), with main's military symbols: 1238.4 KB
   //       measured                                                                                          +46
-  // 1337 a style's raster layers, the ramps' colors and the expressions of the features the page lists (slice 27.8),
+  // 1337 a style's raster layers, the ramps' colors and the expressions of the features the page lists,
   //       here rather than in the features module, which the page's script holds: 1273.2 KB measured, 10 more than
   //       before them, budget measured + 5 %                                                                    +37
   'isard_webgpu_bg.wasm': 1337,
@@ -222,7 +222,7 @@ export const BUDGETS = {
   // 98.5 lowered: the WebGL2 fallback's splats no longer sorted in the workers (`SplatCenters` gone, 98.0 KB
   //      measured)                                                                                        -1.0
   // 107  its glTF, meshopt, Draco and KTX2 reading moved to isard-graphic-engine::formats (102.0 KB measured)      +8.5
-  // 151  bindings/tiles3d: the content's task run here (slice 20.5): its download through the Fetch port (web-sys),
+  // 151  bindings/tiles3d: the content's task run here: its download through the Fetch port (web-sys),
   //      the SPZ streams inflated by flate2, the words written, a model's glTF read (143.8 KB measured)          +44
   'isard_tiles3d_bg.wasm': 151,
   /** The SOG module (the 3D Tiles module with SOG splats' lossless WebP decoded: `addSplats`), loaded by the decoding
@@ -323,12 +323,12 @@ export const BUDGETS = {
   //       `weezl`, `xyz::cog`'s grid, colors and values, `archive::geopackage`), the page's and the workers'
   //       TypeScript readers gone (`tiff.ts`, `cog.ts`, `cogloader.ts`, `geopackage-tiles.ts`): 182.8 KB measured
   //       (bytes accepted)                                                                                 +51.6
-  // 203.6 a GeoPackage's contents, CRSs and features read there (slice 27.8), the page's TypeScript SQLite and WKB
+  // 203.6 a GeoPackage's contents, CRSs and features read there, the page's TypeScript SQLite and WKB
   //       readers gone: 193.9 KB measured (bytes accepted)                                               +11.1
   'isard_archives_bg.wasm': 203.6,
   /** The NITF module (bindings/nitf: the images of a NITF file as raster layers and their tiles made from its blocks
    * by `isard-layers::xyz::nitf`), loaded by the page or a worker with the first NITF file */
-  // 110.6 set with the module (slice 13.6): 105.3 KB measured (`graphic-engine`'s `formats::nitf` with `zune-jpeg`
+  // 110.6 set with the module: 105.3 KB measured (`graphic-engine`'s `formats::nitf` with `zune-jpeg`
   //      for the JPEG blocks, `isard-layers`' `xyz::nitf`, the `Fetch` port, wasm-bindgen's futures and the allocator),
   //      the SDK's TypeScript reader gone from the page and the workers; out of the archives module, so that a
   //      PMTiles or MBTiles file never downloads or compiles the JPEG decoder
@@ -349,7 +349,7 @@ export const BUDGETS = {
   'isard_military_symbols_bg.wasm': 580.2,
   /** The regrid module (bindings/regrid: a Web Mercator vector tile made from the tiles of a source in another grid by
    * `isard-layers::vector_tiles::regrid`), loaded by a worker with the first such tile */
-  // 90.0 set with the module (slice 13.5): 85.7 KB measured (the vector tiles' reader and writer, isard-geodesy's
+  // 90.0 set with the module: 85.7 KB measured (the vector tiles' reader and writer, isard-geodesy's
   //      built-in projections, serde_json for the grid its URL carries, wasm-bindgen's futures), the SDK's TypeScript
   //      (`regrid.ts`, `clip.ts`, `mvt-writer.ts`) gone from the workers; out of the vector tiles module, which every
   //      map's workers compile (49 KB more there when tried), so that only a map with such a source pays for it
@@ -359,13 +359,13 @@ export const BUDGETS = {
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7
   // 66  GRIB2's CCSDS packing (AROME's, ECMWF's open data)                                        +2.4
   // 68.5 NetCDF's records and GRIB2's packings bounded by their data, NetCDF's longitudes going west    +1.5
-  // 74.4 `readGrids` as a task (slice 22.4): the file downloaded by the `Fetch` port, the page's request rules,
+  // 74.4 `readGrids` as a task: the file downloaded by the `Fetch` port, the page's request rules,
   //      wasm-bindgen's futures; the grids handed back as words (70.9 KB measured)                          +3.9
-  // 89.9 the street wind's task (slice 22.5): the style loaded, the vector tiles read by `mvt` (85.6 KB measured) +15.5
+  // 89.9 the street wind's task: the style loaded, the vector tiles read by `mvt` (85.6 KB measured) +15.5
   'isard_grid_bg.wasm': 89.9,
   /** The coordinate grids module (bindings/coordinate-grids on `isard_layers::coordinate_grids`: the MGRS grid's and a
    * CRS grid's lines and labels, `addMgrsGrid`, `addCrsGrid`), fetched by the page with the first grid */
-  // 36.3 set with the coordinate grids moved out of the geodesy module (slice 10): 34.6 KB measured, the built-in
+  // 36.3 set with the coordinate grids moved out of the geodesy module: 34.6 KB measured, the built-in
   //      projections included to convert the CRS grids' points itself
   'isard_coordinate_grids_bg.wasm': 36.3,
   /** The report module (bindings/report on `isard_map::report`: the reading of what `GeoMap.report` recorded), fetched
@@ -391,7 +391,7 @@ export const BUDGETS = {
    * its bindings */
   // 32  set at the single implementation of the projections (#499): 30.4 KB measured (20 KB of WebAssembly, 27
   //     in base64, its bindings 3)
-  // 68  the SDK's CRSs generated from bindings/geodesy (slice 10.2): the proj4 reader (numbers parsed, its errors
+  // 68  the SDK's CRSs generated from bindings/geodesy: the proj4 reader (numbers parsed, its errors
   //     written), the registry of names and the application's objects, the class `Crs`                      +34.6
   // 47.5 the proj4 reader moved to the texts module, which hands this one a definition's parameters: 45.2 KB
   //      measured (its WebAssembly 69 KB raw, the registry of names and the class `Crs`; main's 49.6)       -20.5
@@ -402,9 +402,9 @@ export const BUDGETS = {
   /** The geodesy texts module (bindings/geodesy-texts on crates/domain/geodesy: MGRS written and read, a .prj's CRS,
    * a proj4 definition's parameters), embedded in base64 in a module of the package and compiled at the first MGRS,
    * .prj or proj4 call, with its bindings */
-  // 50.4 set when MGRS and the .prj reading moved there from the SDK's TypeScript (slice 10 of the migration): 48.0 KB
+  // 50.4 set when MGRS and the .prj reading moved there from the SDK's TypeScript: 48.0 KB
   //      measured (its WebAssembly 75 KB raw)
-  // 58.6 the proj4 reader moved here from the geodesy module (slice 10.2), its numbers read by the WKT's parser of
+  // 58.6 the proj4 reader moved here from the geodesy module, its numbers read by the WKT's parser of
   //      decimals: 55.8 KB measured (its WebAssembly 90 KB raw)                                              +8.2
   // 62.0 the coordinates control's text written there (slice 25.3: `isard_widgets::coordinates` on
   //      `isard_geodesy::coordinate_text`, the texts handed back as strings), here rather than in the map module that
@@ -413,33 +413,33 @@ export const BUDGETS = {
   /** The features module (bindings/features on crates/technique/data: a GeoArrow table's geometry column read from its
    * buffers, WKB included), embedded in base64 in a module of the package and compiled with the first table a feature
    * layer is given, with its bindings */
-  // 60.6 set with the module (slice 17.1): 57.7 KB measured (its WebAssembly 137 KB raw: the geometry column's readers,
+  // 60.6 set with the module: 57.7 KB measured (its WebAssembly 137 KB raw: the geometry column's readers,
   //      serde_json for its GeoArrow and GeoParquet metadata, wasm-bindgen's copies)
   // 205  the files' readers (GeoJSON, KML, GPX, CSV, TopoJSON, Shapefile and a zip's directory, quick-xml) and their
-  //      exports, the page's TypeScript readers gone (slice 17.2): 195.1 KB measured (its WebAssembly 337 KB raw)  +144
+  //      exports, the page's TypeScript readers gone: 195.1 KB measured (its WebAssembly 337 KB raw)  +144
   // 220  a WFS followed's tiles kept and gathered (`FollowedTiles`, isard-data's `gather`, slice 17.5): 209.4 KB
   //      measured                                                                                             +15
   // 224.4 a WFS's tiles since slice 17.5: 213.7 KB measured, budget measured + 5 %. A style's expressions for the
-  //      features the page lists (slice 27.8) were here first, 299.2 KB: every page downloads this module in its
+  //      features the page lists were here first, 299.2 KB: every page downloads this module in its
   //      script, 0.12 s more before the first image in 4G. They are the engine's, which holds their evaluator
   isard_features: 224.4,
   /** The map module (bindings/map on crates/domain/map: the layers' drawing order, the map's clock, its series of
    * steps, the sun's position), embedded in base64 in a module of the package and compiled with the first map, with
    * its bindings */
-  // 27.6 set when the map's time moved there from the SDK's TypeScript (slice 8 of the migration): 26.3 KB measured (its
+  // 27.6 set when the map's time moved there from the SDK's TypeScript: 26.3 KB measured (its
   //      WebAssembly 39 KB raw, in base64 with its bindings)
-  // 30.9 raised from 27.6 when the layers' drawing order moved there from the SDK's TypeScript (slice 8b): 29.4 KB
+  // 30.9 raised from 27.6 when the layers' drawing order moved there from the SDK's TypeScript: 29.4 KB
   //      measured, +2.9 KB (the `MapLayers` class and its bindings)
   // 35.5 raised from 30.9 when the map's clock and sun moved behind its object (`MapModel`, slice 8b.2): 33.8 KB
   //      measured, +4.4 KB (js-sys's objects, dates and arrays read and made at the boundary, the sun's setting)
-  // 35.9 raised from 35.5 with the layers' order sent once per reorder (slice 8b.3): 34.2 KB measured, +0.4 KB. What
+  // 35.9 raised from 35.5 with the layers' order sent once per reorder: 34.2 KB measured, +0.4 KB. What
   //      changes between two map descriptions had moved there too (+7.4 KB, read from the page's objects through
   //      js-sys) and went back to the SDK's TypeScript: setSpec was three times slower, ~30 crossings a layer
   // 41.2 raised from 35.9 when the Géoplateforme's raster templates and basemaps moved there from the SDK's TypeScript
-  //      (slice 12.5): 39.2 KB measured, +5.0 KB (the templates written and escaped, five functions and their strings)
+  //     : 39.2 KB measured, +5.0 KB (the templates written and escaped, five functions and their strings)
   // 43.3 raised from 41.2 when a raster's `{time}` moved there from the SDK's TypeScript (`urlAtTime`, slice 12.5): 41.2 KB
   //      measured, the basemaps' seas and former names (#700) and the template at a time
-  // 43.3 kept when a drone video's KLV metadata and the panoramas' walk moved into Rust (slice 24.3): in the imagery
+  // 43.3 kept when a drone video's KLV metadata and the panoramas' walk moved into Rust: in the imagery
   //      module, not here (107.2 KB with them and serde_json), so that the first map compiles no more than before
   // 45.8 the minimap's view and outline there (slice 25.6, `isard_widgets::minimap`): 43.6 KB measured, +0.5 KB (two
   //      functions and their records; the coordinates' text went to the geodesy texts module instead)        +2.5
@@ -453,31 +453,31 @@ export const BUDGETS = {
   /** The imagery module (bindings/imagery on crates/domain/layers' imagery: a drone video's KLV metadata read and its
    * cameras, the panoramas' walk), embedded in base64 in a module of the package and compiled at its first call, with
    * its bindings */
-  // 91.4 set with the module (slice 24.3): 87.0 KB measured (its WebAssembly 199 KB raw: the KLV reader, serde_json and
+  // 91.4 set with the module: 87.0 KB measured (its WebAssembly 199 KB raw: the KLV reader, serde_json and
   //      the serde readers of the packets and cameras crossing as JSON), out of the map module compiled with the first map
   // 131.3 (slice 24.3, the panoramas' files read in Rust): 125.0 KB measured, isard-geodesy's projections linked for the
   //      orientations' positions and grid north; paid at the first panorama set or drone video only
   // 152.5 (slice 24.3, a placed photo's glTF binary made in Rust): 145.2 KB measured (126.6 before), the photo's surface
   //      and its glTF JSON written through serde_json's Value; paid at the first photo, panorama set or drone video
-  // 144  (slice 24.3): 137.0 KB measured, the glTF JSON's varying part a typed struct, its shared part a text (-8.2 KB)
-  // 125  (slice 24.3): 118.8 KB measured, the panoramas' positions converted and their grid north taken through the
+  // 144 : 137.0 KB measured, the glTF JSON's varying part a typed struct, its shared part a text (-8.2 KB)
+  // 125 : 118.8 KB measured, the panoramas' positions converted and their grid north taken through the
   //      geodesy module, no projection or proj4 reading of its own (-18.2 KB)
-  // 173  (slice 24 step 4): 164.8 KB measured (118.9 before), Panoramax's STAC API read in Rust through the page's
+  // 173 : 164.8 KB measured (118.9 before), Panoramax's STAC API read in Rust through the page's
   //      `fetch` (isard-system's web port, its promises, the request rules); paid at the first Panoramax call or
   //      panorama set, drone video, photo; to shrink (the web port's share not yet measured)
-  // 125  (slice 24 step 4): 118.9 KB measured, Panoramax moved into a module of its own (below): a panorama set, a drone
+  // 125 : 118.9 KB measured, Panoramax moved into a module of its own (below): a panorama set, a drone
   //      video or a photo compiles no more than before
   isard_imagery: 125,
   /** The Panoramax module (bindings/panoramax on crates/domain/layers' imagery::panoramax: its photos and sequences
    * read from its STAC API through the page's `fetch`), embedded in base64 in a module of the package and compiled at
    * the first Panoramax call, with its bindings */
-  // 102.2 set with the module (slice 24 step 4): 97.3 KB measured (its WebAssembly 240 KB raw: isard-system's web fetch
+  // 102.2 set with the module: 97.3 KB measured (its WebAssembly 240 KB raw: isard-system's web fetch
   //       and its promises, the request rules, serde_json and the STAC answers' readers), paid at the first Panoramax
   //       read or photo only; `panoramaxStyle()` asks for no module
   isard_panoramax: 102.2,
   /** The defense module (bindings/defense on crates/domain/layers' defense: a military plan's tactical graphics),
    * embedded in base64 in a module of the package and compiled at its first call, with its bindings */
-  // 92.8 set with the module (slice 23.3): 88.4 KB measured (its WebAssembly and bindings 213 KB raw: serde_json and
+  // 92.8 set with the module: 88.4 KB measured (its WebAssembly and bindings 213 KB raw: serde_json and
   //      the readers of the graphics crossing as JSON), paid at the first tactical graphic only
   // 102.2 the images a layer of military symbols asked its provider for (slice 23.4: `MilitarySymbolImages`, its
   //      requests and icons crossing as JSON)                                                              +8.9
@@ -529,7 +529,7 @@ export const BUDGETS = {
   //      measured, budget +5 %)                                                                           +2.4
   // 52.2 the point clouds' tasks: `setPointCloudTasks`, `pointCloudArrived`, `pointCloudFailed`, the point cloud
   //      module's `runPointCloudTask` and request rules in place of its decoders (49.7 KB measured)          +3.1
-  // 54.9 the imagery's panoramas, videos and projected images in the engine (slice 24), with main's city: their
+  // 54.9 the imagery's panoramas, videos and projected images in the engine, with main's city: their
   //      exports' glue (52.3 KB measured)                                                                     +2.7
   // 58.3 a style's expressions for the features the page lists, exported by the engine (`FeatureExpressions`, slice
   //      27.8), with its raster layers and the ramps' colors: 55.5 KB measured, budget measured + 5 %        +3.4

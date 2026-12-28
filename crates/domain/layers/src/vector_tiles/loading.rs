@@ -10,7 +10,7 @@
 //! their budget (`upload_next`), or failed (`failed`) and asked for again after a pause.
 //!
 //! One `VectorTileLoading` per map, beside its layers (`isard_map::map::layers::Layers`), which every call that reaches
-//! a layer is given: whatever draws the map (wgpu's engine, the native application on Metal) holds both and calls the
+//! a layer is given: whatever draws the map (the page's engine, the native application) holds both and calls the
 //! frame's steps in their order (`take_results`, `stream`, `upload_next`, `show_labels`, `dispatch_tasks`), with its
 //! clock and its console where a step reports a failure (`isard_map::map::host::LayerHost`). The labels of the tiles
 //! are in `labels`.

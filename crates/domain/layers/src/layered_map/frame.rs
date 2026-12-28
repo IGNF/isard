@@ -1,6 +1,6 @@
 //! A map's frame, the same on every host: the one implementation of the renderer's frame
 //! (`isard_graphic_engine::renderer::frame::FrameSource`) for a `MapView`, whichever host shows it (the page's engine
-//! on wgpu, the native application on Metal).
+//! on wgpu, the native application on wgpu or Metal).
 //!
 //! `ViewFrame` runs the steps in the renderer's order and draws a view of the frame (`ViewFrame::draw_view`); what a
 //! host alone knows is asked through `ViewHost`: where the frame goes, its clock and its wake-ups, the layers and

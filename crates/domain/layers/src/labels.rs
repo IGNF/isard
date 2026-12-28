@@ -1,6 +1,6 @@
 //! The labels: what a map labels and with what glyphs. The texts and icons of the features'
 //! attributes, the rules along lines, the priorities, the glyph ranges read (`glyphs`), the symbol layers placed
-//! together (`placing`). See `docs/contribute/decisions.md`, "Text" (the shaping is
+//! together (`placing`). See `docs/contribute/domain.md`, rule 8 (the shaping is
 //! `isard-graphic-engine::scene::text`'s, the atlas and the collisions on screen the renderer's).
 //!
 //! - `candidates`: what a vector tile labels, in style terms, at which places

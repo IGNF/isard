@@ -1,6 +1,6 @@
 ---
 name: trace-a-path
-description: The acceptance test of isard's architecture — follow one element (a vector tile from its style sheet to the screen, a 3D Tiles tile, a point cloud node, a label) end to end through the code, as a human developer would, and check that every step is where they expect it. Use after porting a slice to the target architecture, before saying a refactor is done, to prepare a workshop walkthrough, and when the user asks to follow a path in the code (« suivre », « traverser », « du process à l'affichage », « où on va »).
+description: The acceptance test of isard's architecture — follow one element (a vector tile from its style sheet to the screen, a 3D Tiles tile, a point cloud node, a label) end to end through the code, as a human developer would, and check that every step is where they expect it. Use after replacing or moving an implementation, before saying a refactor is done, to prepare a workshop walkthrough, and when the user asks to follow a path in the code (« suivre », « traverser », « du process à l'affichage », « où on va »).
 ---
 
 # Trace a path
