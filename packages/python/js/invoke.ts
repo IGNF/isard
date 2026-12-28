@@ -71,6 +71,8 @@ const exported = async (path: string): Promise<unknown> => {
 export class Invoker {
   private readonly handles = new Map<string, unknown>();
   private queue: Promise<unknown> = Promise.resolve();
+  /** What `whenIdle` gave, by handle: over once the map is idle */
+  private readonly idle = new Map<string, Promise<unknown>>();
 
   /** `event`: a `{ $callback }` function called, its arguments as plain data */
   constructor(
@@ -125,8 +127,8 @@ export class Invoker {
   }
 
   /** Runs a call after those before it: what it gives back kept under `handle`, answered as plain data. A promise is
-   * waited for before the next call, which may need what it loads (a projection's grids), but for `whenIdle`: it loads
-   * nothing, and a map that plays a video is never idle */
+   * waited for before the next call, which may need what it loads (a projection's grids), but for `whenIdle`'s: it loads
+   * nothing, and a map that plays a video is never idle. Only the calls on what it gives wait for it */
   run(call: {
     target: string;
     method: string;
@@ -135,7 +137,8 @@ export class Invoker {
     construct?: boolean;
     access?: 'get' | 'set' | 'value';
   }): Promise<unknown> {
-    const done = this.queue.then(async () => {
+    const idle = this.idle.get(call.target);
+    const done = Promise.all([this.queue, idle]).then(async () => {
       const target = call.target.startsWith('module:')
         ? await MODULES[call.target.slice('module:'.length)]?.()
         : this.handles.get(call.target);
@@ -170,7 +173,10 @@ export class Invoker {
     });
 
     // A failed call does not stop the next ones
-    if (call.method !== 'whenIdle') this.queue = done.catch(() => undefined);
+    const settled = done.catch(() => undefined);
+
+    if (call.method !== 'whenIdle' && !idle) this.queue = settled;
+    else if (call.handle) this.idle.set(call.handle, settled);
 
     return done;
   }

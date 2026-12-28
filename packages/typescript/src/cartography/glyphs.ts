@@ -21,8 +21,8 @@ const RANGE = 256;
 export class Glyphs {
   /** The fetches under way, by font and first code point: a range asked by two layers at once is fetched once */
   private readonly fetching = new Map<string, Promise<number | undefined>>();
-  /** The URLs whose failure was said: asked for again after a pause, they may fail again and again */
-  private readonly told = new Set<string>();
+  /** The failures said in the console: a range asked for again after a pause may fail the same way again and again */
+  private readonly said = new Set<string>();
 
   /** `engine`: the map's engine of the moment */
   constructor(
@@ -64,7 +64,7 @@ export class Glyphs {
       const response = await request(url);
       const bytes = response.ok ? new Uint8Array(await response.arrayBuffer()) : undefined;
 
-      if (!response.ok) this.tell(url, httpError(url, response.status));
+      if (!response.ok) this.sayOnce(url, httpError(url, response.status));
       // Refused (401, 403) too: the page may renew its credentials
       if (mayPass(response.status) || response.status === 401 || response.status === 403) {
         return this.engine().glyphRangeFailed(font, start);
@@ -77,15 +77,17 @@ export class Glyphs {
 
       return undefined;
     } catch (error) {
-      this.tell(url, error);
+      this.sayOnce(url, error);
 
       return this.engine().glyphRangeFailed(font, start);
     }
   }
 
-  /** Says a range's failure in the console, the first time alone */
-  private tell(url: string, error: unknown): void {
-    if (!this.told.has(url)) console.warn('isard: glyphs', error);
-    this.told.add(url);
+  /** Says a range's failure in the console, once */
+  private sayOnce(url: string, error: unknown): void {
+    const failure = `${url} ${String(error)}`;
+
+    if (!this.said.has(failure)) console.warn('isard: glyphs', error);
+    this.said.add(failure);
   }
 }

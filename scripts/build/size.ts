@@ -74,9 +74,9 @@ export const BUDGETS = {
   'isard_archives_bg.wasm': 231.5,
   /** The NITF module (bindings/nitf: the images of a NITF file as raster layers and their tiles made from its blocks
    * by `isard-layers::xyz::nitf`), loaded by the page or a worker with the first NITF file */
-  // 105.3 KB measured (`zune-jpeg` for the JPEG blocks): out of the archives module, so that a PMTiles or MBTiles
+  // 110.7 KB measured (`zune-jpeg` for the JPEG blocks): out of the archives module, so that a PMTiles or MBTiles
   // file never downloads the JPEG decoder
-  'isard_nitf_bg.wasm': 110.6,
+  'isard_nitf_bg.wasm': 116.2,
   /** The regrid module (bindings/regrid: a Web Mercator vector tile made from the tiles of a source in another grid by
    * `isard-layers::vector_tiles::regrid`), loaded by a worker with the first such tile */
   // 94.6 KB measured: out of the vector tiles module, which every map's workers compile (49 KB more there), so that

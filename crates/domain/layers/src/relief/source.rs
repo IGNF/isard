@@ -233,8 +233,8 @@ impl ReliefSource {
                 let cell = self
                     .cells
                     .get(k, async {
-                        // An error is kept like the cell read: the file is not asked for again until the relief is set
-                        // anew
+                        // A file that is not there or cannot be read is kept like the cell read, not asked for again
+                        // until the relief is set anew; a refusal or a failure that may pass is not (`Kept`)
                         let Some(bytes) = downloads.bytes(url, true).await? else {
                             return Err(unreadable(url, &"no file there"));
                         };

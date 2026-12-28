@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator
-from itertools import takewhile
+from itertools import dropwhile, islice
 from typing import Any
 
 from ._js import GEOJSON
@@ -23,6 +23,8 @@ EVERY_CAMERA_PART = {*CAMERA, *(f"eye.{part}" for part in EYE), "no eye"}
 CAMERA_CALLS = {"setCamera", "easeTo", "flyTo", "fitBounds", "setFirstPerson"}
 #: Of those, the ones that take time
 ANIMATED = {"easeTo", "flyTo", "fitBounds"}
+#: Setters a box is framed by (`fitBounds`), beside the camera's pitch and bearing
+FRAMED_BY = {"setOrthographic", "setTerrain"}
 #: Setters always kept: those that make layers other calls may ask the map for, and the camera's limits, which move the
 #: camera when they are set and hold it back afterwards (the next limit does not undo either)
 ALWAYS_KEPT = {"setSpec", "setBasemap", "setMinZoom", "setMaxZoom", "setMaxPitch", "setProjection"}
@@ -72,9 +74,14 @@ def camera_parts_set(message: Message) -> set[str]:
     return EVERY_CAMERA_PART if parts == CAMERA else parts
 
 
-def frames_as_seen(message: Message) -> bool:
+def frames_a_box(message: Message) -> bool:
+    """Whether a call works out the camera's center and zoom from a box"""
+    return message["method"] == "fitBounds" and message.get("target", "map") == "map"
+
+
+def frames_at_the_camera_angles(message: Message) -> bool:
     """Whether a call frames a box at the pitch or bearing the camera has then: its center and zoom depend on them"""
-    return message["method"] == "fitBounds" and not {"pitch", "bearing"} <= camera_parts_set(message)
+    return frames_a_box(message) and not {"pitch", "bearing"} <= camera_parts_set(message)
 
 
 def at_once(message: Message) -> Message:
@@ -101,11 +108,13 @@ class Replay:
         self._handle_uses: Counter[str] = Counter()
 
     def messages(self, *, animated: bool) -> list[Message]:
-        """The calls kept, in order. `animated`: the camera's moves played, for the map's first view; else made at once,
-        for a view of a map already seen, whose moves are over. The next call would stop a move just begun, and take
-        the parts of the camera it is not given from where the move started"""
+        """The calls kept, in order, the camera's moves made at once: played, a move would be stopped by the next one
+        as it begins, which would take the parts of the camera it is not given from where the first started.
+        `animated`: the last move played, for the map's first view; in the others it is over"""
         calls = list(self._calls.values())
-        return calls if animated else [at_once(message) for message in calls]
+        moves = [message for message in calls if self._key(message) == ("camera",)]
+        played = moves[-1] if animated and moves else None
+        return [message if message is played else at_once(message) for message in calls]
 
     def add(self, message: Message) -> None:
         """Keeps a call, those it replaces left out"""
@@ -158,6 +167,9 @@ class Replay:
     @staticmethod
     def _replaces(new: Message, old: Message) -> bool:
         if new["method"] in CAMERA_CALLS and new.get("target", "map") == "map":
+            if camera_parts_set(old) == {"no eye"}:
+                # Leaving the street level moves the camera up from the eye: only a whole camera undoes it
+                return camera_parts_set(new) == EVERY_CAMERA_PART
             return camera_parts_set(new) >= camera_parts_set(old)
         if new["kind"] == "call":
             # A map's setter: one value, none given taking it away
@@ -170,11 +182,24 @@ class Replay:
         return new["args"][:-1] == old["args"][:-1] and covers(new["args"][-1], old["args"][-1])
 
     def _read_since(self, old: Message) -> bool:
-        """Whether a call made after `old` depends on what it set: for a camera call, a box framed from its angles"""
-        if self._key(old) != ("camera",):
+        """Whether a call made after `old` depends on what it set, before another set it again: a box framed then"""
+        key = self._key(old)
+        if key == ("camera",):
+            if camera_parts_set(old) <= {"center", "zoom"}:
+                return False
+            reads = frames_at_the_camera_angles
+        elif old["method"] in FRAMED_BY and old.get("target", "map") == "map":
+            reads = frames_a_box
+        else:
             return False
-        since = takewhile(lambda message: message is not old, reversed(self._calls.values()))
-        return any(frames_as_seen(message) for message in since if message.get("target", "map") == "map")
+
+        since = dropwhile(lambda message: message is not old, self._calls.values())
+        for message in islice(since, 1, None):
+            if self._key(message) == key and self._replaces(message, old):
+                return False
+            if reads(message):
+                return True
+        return False
 
     def _only_sets(self, message: Message) -> bool:
         """Whether a call is needed for what it sets alone: no other call nor the notebook uses the object it gave, no

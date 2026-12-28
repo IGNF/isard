@@ -291,11 +291,11 @@ fn on_wgs84(geographic: &Node) -> bool {
         return false;
     };
     let name = datum.name().unwrap_or_default();
-    // GDAL and PROJ write in WKT1 the grid file of a shift to WGS 84 (proj4's `+nadgrids`) as this extension. The shift
-    // is not null, and `proj4` refuses it too
-    let shifted_by_a_grid = datum
-        .children("EXTENSION")
-        .any(|extension| extension.name() == Some("PROJ4_GRIDS"));
+    // GDAL and PROJ write in WKT1 the grid file of a shift to WGS 84 (proj4's `+nadgrids`) as this extension: refused,
+    // as `proj4` does, but for `@null`, PROJ's grid of null shifts
+    let shifted_by_a_grid = datum.children("EXTENSION").any(|extension| {
+        extension.name() == Some("PROJ4_GRIDS") && extension.values.get(1).and_then(Value::text) != Some("@null")
+    });
 
     if shifted_by_a_grid {
         return false;

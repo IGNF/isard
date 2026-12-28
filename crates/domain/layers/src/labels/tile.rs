@@ -53,6 +53,8 @@ struct Asked {
 pub struct Fonts {
     glyphs: HashMap<String, HashMap<u32, Glyph>>,
     asked: HashMap<GlyphRange, Asked>,
+    /// The failures said in the console: a range asked for again after a pause may fail the same way again and again
+    said: HashSet<String>,
 }
 
 impl Fonts {
@@ -106,11 +108,6 @@ impl Fonts {
         }
 
         asked.again - now
-    }
-
-    /// Whether a range failed and has not been read since
-    fn has_failed(&self, range: &GlyphRange) -> bool {
-        self.asked.get(range).is_some_and(|asked| asked.failures > 0)
     }
 }
 
@@ -187,7 +184,7 @@ impl GlyphRanges {
 
     /// Fetches `ranges` and keeps their glyphs. The characters of a range that is not there or malformed stay blank; a
     /// range that failed for a reason that may pass, a refusal included (401, 403: the credentials may be renewed), is
-    /// asked for again after a pause (`Fonts::failed`). What to say in the console: of each range, its first failure
+    /// asked for again after a pause (`Fonts::failed`). What to say in the console: each failure of a range, once
     pub async fn load<F: Fetch<Body: IntoBytes>>(
         &self,
         fetch: &F,
@@ -210,20 +207,22 @@ impl GlyphRanges {
             let said = match answer {
                 Ok(file) => fonts.read(range.clone(), file.as_deref()),
                 Err(error) => {
-                    let told = fonts.has_failed(range);
-
                     if ask_again(&error) == AskAgain::Never {
                         fonts.add(range.clone(), Vec::new());
                     } else {
                         fonts.failed(range.clone(), clock.now());
                     }
 
-                    if told { Ok(()) } else { Err(error.to_string()) }
+                    Err(error.to_string())
                 }
             };
 
             if let Err(error) = said {
-                warnings.push(format!("isard: glyphs {}: {error}", self.range_url(range)));
+                let warning = format!("isard: glyphs {}: {error}", self.range_url(range));
+
+                if fonts.said.insert(warning.clone()) {
+                    warnings.push(warning);
+                }
             }
         }
 

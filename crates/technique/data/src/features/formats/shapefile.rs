@@ -392,8 +392,9 @@ fn polygons(rings: Vec<Vec<Position>>) -> Vec<Vec<Vec<Position>>> {
 /// A number under it stands for no data (ESRI Shapefile Technical Description, "Numeric Types"). The description says
 /// only measures use it; it is applied to Z too, no height being that low in any unit
 const NO_DATA: f64 = -1e38;
-/// The Z the IGN writes for an object of its BD TOPO without one, in metres
-const BD_TOPO_NO_Z: f64 = -1000.0;
+/// The Z written for a point that has none: -1000 by the IGN in its BD TOPO, -9999 by the many tools that took the no-data
+/// of ESRI's ASCII grids (`NODATA_value`, -9999 by default). GDAL gives both as altitudes; isard would draw them there
+const NO_Z: [f64; 2] = [-1000.0, -9999.0];
 
 /// The `.shp`'s numbers, little-endian, those past its end NaN
 struct Shp<'a>(&'a [u8]);
@@ -421,12 +422,12 @@ impl Shp<'_> {
     }
 
     /// Position `k` of a shape whose points start at `points` and Z values at `heights` (None without Z). A Z that
-    /// stands for none (`NO_DATA`, `BD_TOPO_NO_Z`) is none. Every other one is kept, -9999 included, as GDAL does: the
-    /// file does not say the unit of Z, so a low number may be a depth in feet or a deep borehole
+    /// stands for none (`NO_DATA`, `NO_Z`) is none. Every other one is kept: the file does not say the unit of Z, so a low
+    /// number may be a depth in feet or a deep borehole
     fn position(&self, points: usize, heights: Option<usize>, k: usize) -> Position {
         let z = heights
             .map(|at| self.f64(at + 8 * k))
-            .filter(|&z| z >= NO_DATA && z != BD_TOPO_NO_Z);
+            .filter(|&z| z >= NO_DATA && !NO_Z.contains(&z));
 
         (self.f64(points + 16 * k), self.f64(points + 16 * k + 8), z)
     }
@@ -660,11 +661,11 @@ mod tests {
             read_shp(&content, Kind::Points).heights
         };
 
-        // Depths of the sea in metres, its deepest in feet, then -9999, a height for GDAL too
-        for low in [-4300.0, -10_935.0, -35_876.0, -9999.0] {
+        // Depths of the sea in metres, its deepest in feet
+        for low in [-4300.0, -9998.5, -10_935.0, -35_876.0] {
             assert_eq!(height(low), Some(vec![low]));
         }
-        for no_data in [-1000.0, -1.7e308] {
+        for no_data in [-1000.0, -9999.0, -1.7e308] {
             assert_eq!(height(no_data), None, "{no_data}");
         }
     }

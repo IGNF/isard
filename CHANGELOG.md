@@ -80,10 +80,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
     Write `crsOfWkt(wkt, { axisOrder: true })` for positions written latitude first. A Shapefile's `.prj` is still read
     with its axes.
   - A `.prj` (or a GeoPackage's CRS) is refused when its datum is not WGS 84's or one close to it (NTF, ED50, OSGB36,
-    Tokyo, Belge 1972, GGRS87, Israel 1993, Vietnam 2000…), or put in place by a grid file (`PARAMETERFILE`, `PROJ4_GRIDS`), whether latitude
-    or longitude first, or when its unit is not
-    the metre: `crsOfWkt` gives undefined and the layer an error, where the file was drawn metres to hundreds of metres
-    off. Name the CRS yourself, then give it: `registerCrs('EPSG:27572', proj4('EPSG:27572'))` and `crs: 'EPSG:27572'`.
+    Tokyo, Belge 1972, GGRS87, Israel 1993, Vietnam 2000…), or put in place by a grid file (`PARAMETERFILE`,
+    `PROJ4_GRIDS`), whether latitude or longitude first, or when its unit is not the metre: `crsOfWkt` gives undefined
+    and the layer an error, where the file was drawn metres to hundreds of metres off. Name the CRS yourself, then give
+    it: `registerCrs('EPSG:27572', proj4('EPSG:27572'))` and `crs: 'EPSG:27572'`.
   - A GeoArrow or GeoParquet geometry column whose CRS has no code (PROJJSON without `id`) is an error, unless it
     is in degrees on WGS 84, ETRS89 or RGF93: its positions were read as degrees whatever it was. Give the CRS its `id`
     (`EPSG:2154`) in the column's metadata, or convert the positions; a column without any CRS is still in
@@ -369,8 +369,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - A vector basemap draws its fills and lines before its sprites and glyphs are there, its labels following; labels are
   placed in MapLibre's order. Tiles are asked again after 1 s, doubled up to 30 s, and a request no longer needed is
-  cancelled after 250 ms. So are the ranges of glyphs. What a server
-  refuses (401, 403) is asked again too, the page's credentials being perhaps renewed, and said once by its layer.
+  cancelled after 250 ms. A range of glyphs that failed is asked again after the same pauses. What a server refuses
+  (401, 403) is asked again too, the page's credentials being perhaps renewed.
 
 - The vector tiles that are not among the view's first are fetched at the `'low'` priority, so that the screen's center
   comes first where connections are few.
@@ -512,7 +512,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - Python: a map shown again, or in a second view, gets the state its calls left it in (its layers as they are now, without
   those removed), its camera where the moves led without playing them again; a layer the page refuses is said over the
-  map instead of leaving it blank.
+  map instead of leaving it blank. The calls made after `when_idle()` no longer wait for the map to be idle: give the
+  function to call then (`m.when_idle().value(lambda _: …)`).
 
 - QGIS: a WMTS's own parameters are kept, the categories have their colors, and features QGIS does not draw are left
   out. Viewer: a GeoJSON or TopoJSON in another CRS is framed and highlighted where it is drawn.
@@ -615,7 +616,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - Fills past the antimeridian are drawn on the flat map from the other side of it. Circles with a radius past 128 pixels
   no longer vanish when their center leaves the screen.
 
-- Shapefile: depths under -999 m are kept (only ESRI's no-data and the BD TOPO's -1000 m are no altitude), and the hole of an island in a lake is cut in the island.
+- Shapefile: depths under -999 m are kept (ESRI's no-data, the BD TOPO's -1000 m and -9999 alone are no altitude), and
+  the hole of an island in a lake is cut in the island.
 
 - KML: a line sharing a style without outline for polygons is no longer invisible. An empty point (WKB, GeoJSON) and a
   null row of a GeoArrow column are features without geometry, not points at 0, 0. Files nested thousands deep are an

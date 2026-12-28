@@ -3,6 +3,26 @@ import { Invoker } from './invoke.ts';
 
 const call = (method: string) => ({ target: 'map', method, args: [] });
 
+test('a call on what `whenIdle` gives waits for the map to be idle', async () => {
+  let rest = () => {};
+  const idle = new Promise<void>((resolve) => {
+    rest = resolve;
+  });
+  const order: string[] = [];
+  const invoker = new Invoker({ whenIdle: () => idle, flyTo: () => order.push('flyTo') }, () => {});
+
+  void invoker.run({ ...call('whenIdle'), handle: 'h1' });
+
+  const value = invoker
+    .run({ target: 'h1', method: '', args: [], access: 'value' })
+    .then((given) => order.push(`idle, ${given}`));
+
+  await invoker.run(call('flyTo'));
+  rest();
+  await value;
+  expect(order).toEqual(['flyTo', 'idle, null']);
+});
+
 test('a call waits for what the one before it loads, not for the map to be idle', async () => {
   const made: string[] = [];
   let loaded = () => {};

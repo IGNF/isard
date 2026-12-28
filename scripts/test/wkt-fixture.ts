@@ -209,6 +209,12 @@ const HAND_WRITTEN: [what: string, wkt: string, read: string | null, latitudeFir
     null,
     false,
   ]),
+  [
+    "a shift given by PROJ's null grid, WKT1_GDAL",
+    projinfo('+proj=longlat +ellps=GRS80 +nadgrids=@null +type=crs', 'WKT1_GDAL'),
+    'EPSG:4326',
+    false,
+  ],
   // ESRI's WKT gives a shift in the datum's name alone
   ...(
     [

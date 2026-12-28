@@ -401,7 +401,7 @@ impl TileMade {
     }
 
     /// Whether a ring's point is one `pole` gave: only it puts points that far, `mercator` keeping the latitudes past
-    /// Web Mercator's (88° north) on the world's edge
+    /// Web Mercator's limit (85.05°; 88° north, for instance) on the world's edge
     fn is_pole(&self, p: DVec2) -> bool {
         p.y < self.edges[0] - BUFFER || p.y > self.edges[1] + BUFFER
     }

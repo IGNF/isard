@@ -1237,6 +1237,14 @@
       "lat": 49.2
     },
     {
+      "what": "a shift given by PROJ's null grid, WKT1_GDAL",
+      "wkt": "GEOGCS[\"unknown\",DATUM[\"Unknown based on GRS 1980 ellipsoid using nadgrids=@null\",SPHEROID[\"GRS 1980\",6378137,298.257222101,AUTHORITY[\"EPSG\",\"7019\"]],EXTENSION[\"PROJ4_GRIDS\",\"@null\"]],PRIMEM[\"Greenwich\",0,AUTHORITY[\"EPSG\",\"8901\"]],UNIT[\"degree\",0.0174532925199433,AUTHORITY[\"EPSG\",\"9122\"]]]",
+      "read": "EPSG:4326",
+      "latitudeFirst": false,
+      "lon": 3.1,
+      "lat": 49.2
+    },
+    {
       "what": "a shift of -199,74,246 in the datum's name, WKT1_ESRI",
       "wkt": "GEOGCS[\"GCS_unknown\",DATUM[\"D_Unknown_based_on_GRS_1980_ellipsoid_using_towgs84_-199_74_246\",SPHEROID[\"GRS_1980\",6378137.0,298.257222101]],PRIMEM[\"Greenwich\",0.0],UNIT[\"Degree\",0.0174532925199433]]",
       "read": null,

@@ -130,6 +130,21 @@ fn bytes_that_are_not_a_whole_nitf_file_are_refused() {
 }
 
 #[test]
+fn a_file_cut_in_its_first_image_shows_the_blocks_it_has() {
+    let bytes = with_its_image_twice(&fixture("jpeg.ntf"));
+    let whole = File::parse(&bytes).expect("a NITF file");
+    let first = whole.images[0].as_ref().expect("an image");
+    let cut = &bytes[..first.data_end - 100];
+    let images = File::parse(cut).expect("the first image's headers are whole").images;
+
+    assert_eq!(
+        images[0].as_ref().expect("an image").block_pixels(cut, 0),
+        first.block_pixels(&bytes, 0)
+    );
+    assert_eq!(images[1], Err(Error::Truncated));
+}
+
+#[test]
 fn an_image_of_a_compression_not_read_leaves_the_file_s_others_read() {
     let mut bytes = with_its_image_twice(&fixture("rgb.ntf"));
     // No comment, then no compression: JPEG 2000 in its place

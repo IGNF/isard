@@ -82,7 +82,7 @@ impl<'a> Definition<'a> {
         if !pairs.iter().any(|(key, _)| *key == "proj" || *key == "init") {
             return Err(Proj4Error::NotProj4);
         }
-        // `wktext` and `nadgrids=@null` come with Web Mercator only (checked there)
+        // `wktext` comes with Web Mercator only, `nadgrids` is read as `@null` alone (both checked there)
         if let Some((key, _)) = pairs
             .iter()
             .find(|(key, _)| !KEYS.contains(key) && *key != "wktext" && *key != "nadgrids")
@@ -201,7 +201,8 @@ pub fn parameters(text: &str) -> Result<CrsParameters, Proj4Error> {
     if method == "merc" {
         return web_mercator(&definition);
     }
-    if definition.has("nadgrids") || definition.has("wktext") {
+    // `@null` is PROJ's grid of null shifts; any other is a shift isard does not compute
+    if definition.has("wktext") || definition.text("nadgrids").is_some_and(|grids| grids != "@null") {
         return Err(Proj4Error::Datum);
     }
 

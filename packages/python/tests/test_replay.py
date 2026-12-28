@@ -160,19 +160,51 @@ def test_a_camera_call_a_box_was_framed_from_is_kept():
     assert names(m) == ["setCamera", "fitBounds", "setCamera"]
 
 
-def test_the_moves_are_played_for_the_first_view_alone():
+def test_a_setter_a_box_was_framed_by_is_kept():
+    m = Map()
+    m.set_orthographic(True)
+    m.fit_bounds([2, 48, 3, 49])
+    m.set_orthographic(False)
+
+    assert names(m) == ["setOrthographic", "fitBounds", "setOrthographic"]
+
+
+def test_leaving_the_street_level_is_kept_unless_the_whole_camera_is_set():
+    m = Map()
+    # Leaving puts the camera above the eye: the center alone set after keeps that zoom and pitch
+    m.set_first_person((2, 48))
+    m.set_first_person()
+    m.set_camera((3, 49))
+    m.set_first_person()
+
+    assert names(m) == ["setFirstPerson", "setFirstPerson", "setCamera", "setFirstPerson"]
+
+
+def test_the_last_move_is_played_for_the_first_view_alone():
     m = Map()
     m.fly_to((2.35, 48.85), bearing=10, curve=1.2)
-    m.ease_to(pitch=60)
     m.fit_bounds([2, 48, 3, 49], padding=20, duration=500)
 
-    assert [c["args"][1:] for c in replayed(m)] == [[{"curve": 1.2}], [{}], [{"padding": 20, "duration": 500}]]
-    # Over by now: put where they led, for the next call to go on from there
+    # The first move made at once: the second would stop it as it begins, and frame the box at the bearing it had then
     assert [c["args"][1:] for c in replayed(m)] == [
         [{"curve": 1.2, "duration": 0}],
-        [{"duration": 0}],
+        [{"padding": 20, "duration": 500}],
+    ]
+    # Seen already
+    assert [c["args"][1:] for c in replayed(m)] == [
+        [{"curve": 1.2, "duration": 0}],
         [{"padding": 20, "duration": 0}],
     ]
+
+
+def test_a_loop_framing_boxes_at_other_angles_does_not_grow():
+    m = Map()
+    for step in range(50):
+        m.set_camera(pitch=step)
+        m.fit_bounds([2, 48, 3, 49])
+
+    # The last angle the last box is framed at, and the one before, dropped with the next
+    assert len(replayed(m)) <= 4
 
 
 def test_a_loop_moving_the_camera_in_part_does_not_grow():

@@ -523,7 +523,8 @@ impl File {
     ///
     /// # Errors
     ///
-    /// The bytes are not a NITF file's, are of a version not read, or end before what its headers announce
+    /// The bytes are not a NITF file's, are of a version not read, or end before the first image's data. In a file cut
+    /// further on, the images after the cut are errors, those before it are read
     pub fn parse(bytes: &[u8]) -> Result<Self, Error> {
         let version = match bytes.get(..4) {
             Some(b"NITF" | b"NSIF") => text(bytes, 4, 5)?.to_owned(),
@@ -588,7 +589,7 @@ impl File {
             let end = data_at.saturating_add(data);
 
             images.push(match image(&mut reading, at, data_at..end) {
-                Err(error @ (Error::NotNitf | Error::Truncated)) => return Err(error),
+                Err(error @ (Error::NotNitf | Error::Truncated)) if i == 0 => return Err(error),
                 read => read,
             });
             at = end;

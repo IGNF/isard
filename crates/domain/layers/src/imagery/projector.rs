@@ -11,9 +11,9 @@ use isard_map::ground::AltitudeReference;
 use isard_rhi::memory::Object;
 use serde::{Deserialize, Serialize};
 
-/// The highest a projector may stand, metres, and the lowest above the sea or the ellipsoid: past any flight, a slip in
-/// the units still giving finite volumes
-const HIGHEST: f64 = 100_000.0;
+/// How far above or below its reference (the ground, the sea, the ellipsoid) a projector may stand, metres: higher than any
+/// aircraft, and small enough for the computations in f32
+const FARTHEST_HEIGHT: f64 = 100_000.0;
 
 /// A camera an image is thrown from, as it saw the scene: what it leaves out takes the projector's defaults. The page
 /// gives it as JSON (`addProjectedImage`, `addVideo`), `klvCamera` makes it from a drone video's metadata
@@ -97,7 +97,7 @@ impl Projector {
         let lowest = if camera.altitude_reference.unwrap_or_default() == AltitudeReference::Ground {
             0.0
         } else {
-            -HIGHEST
+            -FARTHEST_HEIGHT
         };
 
         Self {
@@ -106,7 +106,7 @@ impl Projector {
                     or(Some(camera.position[0]), 0.0),
                     or(Some(camera.position[1]), 0.0).clamp(-85.0, 85.0),
                 ),
-                height: or(camera.height, 10.0).clamp(lowest, HIGHEST),
+                height: or(camera.height, 10.0).clamp(lowest, FARTHEST_HEIGHT),
                 range: or(camera.range, 500.0).clamp(1.0, 100_000.0),
                 cone: None,
             },
