@@ -40,10 +40,22 @@ const PRODUCT_ATTRIBUTES: [&str; 7] = [
 ];
 
 /// The containers of the spatial structure, and the products no element draws: none of them is an element
-const SPATIAL: [&str; 5] = [
+const SPATIAL: [&str; 16] = [
     "IFCPROJECT",
     "IFCBUILDING",
     "IFCBUILDINGSTOREY",
+    // IFC4X3's works and their parts
+    "IFCFACILITY",
+    "IFCBRIDGE",
+    "IFCMARINEFACILITY",
+    "IFCRAILWAY",
+    "IFCROAD",
+    "IFCFACILITYPART",
+    "IFCFACILITYPARTCOMMON",
+    "IFCBRIDGEPART",
+    "IFCMARINEPART",
+    "IFCRAILWAYPART",
+    "IFCROADPART",
     "IFCSPACE",
     "IFCOPENINGELEMENT",
 ];
@@ -138,6 +150,8 @@ pub struct Document {
     products: HashMap<String, (&'static str, Vec<&'static str>)>,
     /// By instance: the property and quantity sets defining it, in the file's order
     sets: HashMap<u32, Vec<u32>>,
+    /// By instance: its type (`IfcRelDefinesByType`), whose sets are its own but for what it says otherwise
+    types: HashMap<u32, u32>,
 }
 
 impl Document {
@@ -179,7 +193,28 @@ impl Document {
             }
         }
 
-        Ok(Self { file, products, sets })
+        let mut types = HashMap::new();
+
+        for rel in file.ids("IFCRELDEFINESBYTYPE").filter_map(|id| file.entity(id)) {
+            let Some(of_type) = rel.get(5).reference() else {
+                continue;
+            };
+
+            types.extend(
+                rel.get(4)
+                    .items()
+                    .iter()
+                    .filter_map(Value::reference)
+                    .map(|o| (o, of_type)),
+            );
+        }
+
+        Ok(Self {
+            file,
+            products,
+            sets,
+            types,
+        })
     }
 
     /// Its model: its storeys, its elements, what places it
@@ -337,8 +372,9 @@ impl Document {
     }
 
     /// The properties of the element numbered `id` in the file: its attributes that are values (not references, nor
-    /// lists), then each property set's single values and each quantity set's quantities, by name (a set's name again
-    /// replacing its values); none for a number the file does not have
+    /// lists), then each property set's single values and each quantity set's quantities, by name: its type's
+    /// (`IfcRelDefinesByType`), then its own, which replace those of the same names. A property of another kind (bounded,
+    /// enumerated, a list, a table) is there without its value (null); none for a number the file does not have
     #[must_use]
     pub fn properties(&self, id: u32) -> Properties {
         let file = &self.file;
@@ -358,7 +394,13 @@ impl Document {
             .collect();
         let mut properties: Properties = vec![("Attributes".to_owned(), attributes)];
 
-        for &set_id in self.sets.get(&id).into_iter().flatten() {
+        let of_type = self.types.get(&id).and_then(|&id| file.entity(id));
+        let type_sets = of_type
+            .iter()
+            .flat_map(|of_type| of_type.get(5).items())
+            .filter_map(Value::reference);
+
+        for set_id in type_sets.chain(self.sets.get(&id).into_iter().flatten().copied()) {
             let Some(set) = file.entity(set_id) else {
                 continue;
             };
@@ -367,7 +409,16 @@ impl Document {
                 "IFCELEMENTQUANTITY" => set.get(5).items(),
                 _ => &[],
             };
-            let mut values: Vec<(String, PropertyValue)> = Vec::new();
+            let name = set.get(2).text().map_or_else(|| format!("Set {set_id}"), str::to_owned);
+            let at = properties
+                .iter()
+                .position(|(known, _)| *known == name)
+                .unwrap_or_else(|| {
+                    properties.push((name, Vec::new()));
+
+                    properties.len() - 1
+                });
+            let values = &mut properties[at].1;
 
             for member in members.iter().filter_map(|m| file.follow(m)) {
                 let Some(name) = member.get(0).text().filter(|n| !n.is_empty()) else {
@@ -376,16 +427,12 @@ impl Document {
                 let value = match member.class.as_str() {
                     "IFCPROPERTYSINGLEVALUE" => scalar(member.get(2)),
                     "IFCQUANTITYLENGTH" | "IFCQUANTITYAREA" | "IFCQUANTITYVOLUME" | "IFCQUANTITYCOUNT"
-                    | "IFCQUANTITYWEIGHT" => scalar(member.get(3)),
+                    | "IFCQUANTITYWEIGHT" | "IFCQUANTITYTIME" => scalar(member.get(3)),
                     _ => None,
                 };
 
-                insert(&mut values, name.to_owned(), value.unwrap_or(PropertyValue::Null));
+                insert(values, name.to_owned(), value.unwrap_or(PropertyValue::Null));
             }
-
-            let name = set.get(2).text().map_or_else(|| format!("Set {set_id}"), str::to_owned);
-
-            insert(&mut properties, name, values);
         }
 
         properties
@@ -752,6 +799,35 @@ mod tests {
         );
         assert!((model.placing.unit - 0.001).abs() < 1e-15);
         assert_eq!(model.placing.site, None);
+    }
+
+    #[test]
+    fn an_element_has_its_type_s_properties_but_for_those_it_says_otherwise() {
+        let file = FILE.replace(
+            "ENDSEC;\nEND-ISO",
+            "#40=IFCWALLTYPE('t',$,'Thick',$,$,(#41,#42),$,$,$,.SOLIDWALL.);\n#43=IFCRELDEFINESBYTYPE('rt',$,$,$,(#7),#40);\n\
+             #41=IFCPROPERTYSET('p1',$,'Pset_WallCommon',$,(#44,#45));\n#42=IFCELEMENTQUANTITY('q',$,'Times',$,$,(#46));\n\
+             #44=IFCPROPERTYSINGLEVALUE('IsExternal',$,IFCBOOLEAN(.F.),$);\n\
+             #45=IFCPROPERTYSINGLEVALUE('FireRating',$,IFCLABEL('REI 90'),$);\n\
+             #46=IFCQUANTITYTIME('Setting',$,$,3600.);\nENDSEC;\nEND-ISO",
+        );
+        let properties = Document::read(file.as_bytes()).unwrap().properties(7);
+        let of = |set: &str, name: &str| {
+            let (_, values) = properties.iter().find(|(n, _)| n == set)?;
+
+            values.iter().find(|(n, _)| n == name).map(|(_, v)| v.clone())
+        };
+
+        assert_eq!(
+            of("Pset_WallCommon", "FireRating"),
+            Some(PropertyValue::Text("REI 90".into()))
+        );
+        assert_eq!(
+            of("Pset_WallCommon", "IsExternal"),
+            Some(PropertyValue::Bool(true)),
+            "its own"
+        );
+        assert_eq!(of("Times", "Setting"), Some(PropertyValue::Number(3600.0)));
     }
 
     #[test]

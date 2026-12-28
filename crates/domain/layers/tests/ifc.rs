@@ -1,5 +1,4 @@
-//! `layers::city::ifc` against the TypeScript reader it replaced, as `scripts/test/ifc-fixture.ts` recorded it (web-ifc
-//! 0.0.78): where each model stands (`tests/fixtures/ifc-place.json`: the example files' placings and some written
+//! What `layers::city::ifc` reads, against what `scripts/test/ifc-fixture.ts` recorded (web-ifc 0.0.78): where each model stands (`tests/fixtures/ifc-place.json`: the example files' placings and some written
 //! for it), the storeys, elements and properties of the files in `data/ifc/` and the storey meshes of a few parts
 //! (`tests/fixtures/ifc-model.json`; every example file with `ISARD_IFC_FILES=<their folder>`).
 
@@ -89,7 +88,7 @@ fn json(value: &PropertyValue) -> Value {
 }
 
 #[test]
-fn each_file_has_the_storeys_elements_properties_and_placing_the_old_reader_read() {
+fn each_file_has_the_storeys_elements_properties_and_placing_recorded() {
     let fixture = fixture("ifc-model.json");
     let places = fixture_places();
     let mut read = 0;
