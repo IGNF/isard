@@ -180,6 +180,26 @@ def test_leaving_the_street_level_is_kept_unless_the_whole_camera_is_set():
     assert names(m) == ["setFirstPerson", "setFirstPerson", "setCamera", "setFirstPerson"]
 
 
+def test_a_camera_call_that_left_the_street_level_is_kept_for_the_leave_after_it():
+    m = Map()
+    m.set_first_person((2, 48))
+    m.set_camera(bearing=90)
+    # Already left by the camera call: without it, this one would move the camera up from the eye
+    m.set_first_person()
+    m.set_camera(bearing=45)
+
+    assert names(m) == ["setFirstPerson", "setCamera", "setFirstPerson", "setCamera"]
+
+
+def test_a_loop_entering_and_leaving_the_street_level_does_not_grow():
+    m = Map()
+    for step in range(50):
+        m.set_first_person((step, 48))
+        m.set_first_person()
+
+    assert len(replayed(m)) <= 4
+
+
 def test_the_last_move_is_played_for_the_first_view_alone():
     m = Map()
     m.fly_to((2.35, 48.85), bearing=10, curve=1.2)

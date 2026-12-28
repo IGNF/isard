@@ -60,7 +60,7 @@ const VERTICAL: [&str; 3] = ["VERT_CS", "VERTCS", "VERTCRS"];
 
 /// Whether a WKT2 bound CRS's shift to its target is known to be null: its parameters are given, and are translations
 /// and rotations of 0 and a scale of 1, as WKT2 writes it (OGC 18-010r7, 20.2.3), or of 0. A shift read from a grid's
-/// file (`PARAMETERFILE`, 20.2.4) is not: the file is not at hand
+/// file (`PARAMETERFILE`, 20.2.4) is not, the file not being at hand, but for `@null`, PROJ's grid of null shifts
 fn shift_is_null(bound: &Node) -> bool {
     let Some(shift) = bound.child("ABRIDGEDTRANSFORMATION") else {
         return false;
@@ -71,9 +71,14 @@ fn shift_is_null(bound: &Node) -> bool {
 
         value == Some(0.0) || is_scale && value == Some(1.0)
     };
-    let mut parameters = shift.children("PARAMETER").peekable();
+    let is_null_grid = |file: &Node| file.values.get(1).and_then(Value::text) == Some("@null");
+    let mut are_null = shift
+        .children("PARAMETER")
+        .map(is_null)
+        .chain(shift.children("PARAMETERFILE").map(is_null_grid))
+        .peekable();
 
-    shift.child("PARAMETERFILE").is_none() && parameters.peek().is_some() && parameters.all(is_null)
+    are_null.peek().is_some() && are_null.all(|null| null)
 }
 
 /// The projected or geographic CRS of a WKT's node: itself, or the one inside a compound or a bound CRS (a CRS given

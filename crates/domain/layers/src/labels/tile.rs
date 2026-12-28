@@ -204,7 +204,7 @@ impl GlyphRanges {
         let mut warnings = Vec::new();
 
         for (range, answer) in ranges.iter().zip(read) {
-            let said = match answer {
+            let outcome = match answer {
                 Ok(file) => fonts.read(range.clone(), file.as_deref()),
                 Err(error) => {
                     if ask_again(&error) == AskAgain::Never {
@@ -217,7 +217,7 @@ impl GlyphRanges {
                 }
             };
 
-            if let Err(error) = said {
+            if let Err(error) = outcome {
                 let warning = format!("isard: glyphs {}: {error}", self.range_url(range));
 
                 if fonts.said.insert(warning.clone()) {

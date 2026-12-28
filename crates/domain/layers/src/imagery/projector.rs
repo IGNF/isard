@@ -11,8 +11,8 @@ use isard_map::ground::AltitudeReference;
 use isard_rhi::memory::Object;
 use serde::{Deserialize, Serialize};
 
-/// How far above or below its reference (the ground, the sea, the ellipsoid) a projector may stand, metres: higher than any
-/// aircraft, and small enough for the computations in f32
+/// How far above or below its reference (the sea, the ellipsoid; above alone for the ground) a projector may stand,
+/// metres: higher than any aircraft
 const FARTHEST_HEIGHT: f64 = 100_000.0;
 
 /// A camera an image is thrown from, as it saw the scene: what it leaves out takes the projector's defaults. The page

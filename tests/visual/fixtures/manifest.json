@@ -617,428 +617,428 @@
     "status": 206,
     "type": "application/octet-stream"
   },
-  "1c493f5f1b09da542779": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/index.js",
+  "ef11d9cd9a465f8eeff3": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/index.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "2076e20def250cbac95c": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/index.mjs",
+  "891f7fa71e91d2929ccf": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/index.mjs",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "6d5252dce09ff48b0e13": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/colormodes.js",
+  "1d48c01b75ecd34b7494": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/colormodes.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "8ac91caeb48e1ea91eb4": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/iconparts/2525b.js",
+  "0343a232b8de3fa06987": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/iconparts/2525b.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "b4f19f9d04ec02f8a1c4": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/iconparts/air.js",
+  "968014d036fa13efcd01": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/iconparts/air.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "cae62dc068405d13aa51": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/iconparts/common-modifiers.js",
+  "133a247a99e8a1838e65": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/iconparts/common-modifiers.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "ceaece481da14fcc8d1a": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/iconparts/ground.js",
+  "4f67b5dc0612f301c022": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/iconparts/ground.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "3c6f15eb2fcac2b0c89a": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/iconparts/iconparts-functions.js",
+  "ea321ac233895afc7cee": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/iconparts/iconparts-functions.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "c43558dc9e5f5ae1e9fa": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/iconparts/sea.js",
+  "b57cd500a138b25831d8": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/iconparts/sea.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "1127ac11976c5641a404": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/iconparts/signals-intelligence.js",
+  "dd70422fdc6d21b69b0f": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/iconparts/signals-intelligence.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "ea0ef3a7117c68066a5c": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/iconparts/space.js",
+  "60c3323d534c926db731": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/iconparts/space.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "025256507f693a4084db": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/iconparts/subsurface.js",
+  "59bd52fde2ae23e86106": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/iconparts/subsurface.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "61405202bb43d8ed83a1": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/iconparts/tactical-points.js",
+  "1dfe13da194014939b47": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/iconparts/tactical-points.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "9dbf605895432e072412": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/lettersidc.js",
+  "20fb4404be7d8bd9cf13": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/lettersidc.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "ddb9f53f2314704c068d": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/lettersidc/geticons.js",
+  "e7bbdf5d77fe19c05aa8": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/lettersidc/geticons.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "e2fe6e26b64448c96db0": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/lettersidc/labels/tactical-points-2525.js",
+  "4516975ccdb21b804854": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/lettersidc/labels/tactical-points-2525.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "d1562eb182752c3a8f5e": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/lettersidc/labels/tactical-points-app6.js",
+  "9438ef0a4386ccc3ee3e": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/lettersidc/labels/tactical-points-app6.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "40625c8302aece050b8b": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/lettersidc/metadata.js",
+  "301d0d0436575128887d": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/lettersidc/metadata.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "675270b407ae25d38945": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/lettersidc/sidc/2525b-ch2.js",
+  "8062680ec57eef3cb686": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/lettersidc/sidc/2525b-ch2.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "6715af3ab5762e512616": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/lettersidc/sidc/air.js",
+  "196d2fadc7a659190eb9": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/lettersidc/sidc/air.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "9407191f4ab3ffad553e": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/lettersidc/sidc/emergencymanagementsymbols.js",
+  "3a02828192ff1e536f95": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/lettersidc/sidc/emergencymanagementsymbols.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "7cb2b689794f63e46359": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/lettersidc/sidc/equipment.js",
+  "4684cd5c94e869595eb0": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/lettersidc/sidc/equipment.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "f2055052c79a03dbf395": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/lettersidc/sidc/ground.js",
+  "e33027401f2e2b2adbb8": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/lettersidc/sidc/ground.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "cce29bd3ea8f47bf5276": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/lettersidc/sidc/installations.js",
+  "3779a34df3a7fd6cd8d8": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/lettersidc/sidc/installations.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "07c89e8bb38fbc1ec044": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/lettersidc/sidc/sea.js",
+  "52f91eceab054b5e6a28": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/lettersidc/sidc/sea.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "bc9a5e04ad6313d73dbf": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/lettersidc/sidc/signalsIntelligence.js",
+  "e67fd6c450a9f28e5ecd": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/lettersidc/sidc/signalsIntelligence.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "8b5e6d66204039963c29": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/lettersidc/sidc/sof.js",
+  "b3f27b4a3e7f0d2015cd": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/lettersidc/sidc/sof.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "66fed4f9c7d2a8e0fb84": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/lettersidc/sidc/space.js",
+  "442e7e01422f3ceb36f7": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/lettersidc/sidc/space.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "07060d6bf348a16d7ca5": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/lettersidc/sidc/stabilityoperations.js",
+  "92ef0cf8dd2b8070bd1a": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/lettersidc/sidc/stabilityoperations.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "e2d259b23d73b5cd1f59": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/lettersidc/sidc/subsurface.js",
+  "edfba9a223f6115c57d5": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/lettersidc/sidc/subsurface.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "b2dfcb8c0f74c895ce12": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/lettersidc/sidc/tactical-points-2525.js",
+  "fc6fa920551af675145b": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/lettersidc/sidc/tactical-points-2525.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "ca1a91634c4d147e6a2d": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/lettersidc/sidc/tactical-points-app6.js",
+  "bd7122e137cd77376a8e": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/lettersidc/sidc/tactical-points-app6.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "ce7eda5b7c7b821f8138": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/milsymbol.js",
+  "cdf74095e4e47b328002": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/milsymbol.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "69de21df3cd42c050790": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/ms.js",
+  "e34cc983dd2860c77410": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/ms.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "742f7e508b5cab4bf718": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/ms/bbox.js",
+  "2bcf4e9622fa2df52058": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/ms/bbox.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "f8a1064264bdda4f6d9a": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/ms/colormode.js",
+  "15f8c74a1cccce9bbb0c": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/ms/colormode.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "9624573a8de5baf985f3": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/ms/outline.js",
+  "966c887607384be1b663": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/ms/outline.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "59cb46eb230c3db470da": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/ms/path2d.js",
+  "cae4ed8327c41c9c5db8": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/ms/path2d.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "4a5fc7de3bdaf9e0bcbc": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/ms/symbol.js",
+  "8b1592dec8e204eed7cb": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/ms/symbol.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "fdddbe0fd4af95113658": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/ms/symbol/ascanvas.js",
+  "b7ed6c1b09c0dfdaaf6f": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/ms/symbol/ascanvas.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "2385365e7714df13d456": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/ms/symbol/asoffscreencanvas.js",
+  "3bfe971319e46205433d": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/ms/symbol/asoffscreencanvas.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "bc8ce6a687942475722d": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/ms/symbol/assvg.js",
+  "1ccc17573e1c8bfd1dbe": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/ms/symbol/assvg.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "c93e0487dc34f89c0cf5": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/ms/symbol/canvasdraw.js",
+  "188405a8748b640f781c": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/ms/symbol/canvasdraw.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "c3b9cd3b5950f1dfe631": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/ms/symbol/getcolors.js",
+  "9eb16b46de03f65b246f": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/ms/symbol/getcolors.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "9b6490d3bf66a34881ef": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/ms/symbol/getmetadata.js",
+  "3409ab2170c0bf6498ce": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/ms/symbol/getmetadata.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "fb5e38598c895296a1bc": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/ms/symbol/getoptions.js",
+  "8833f85cb20d339b03f4": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/ms/symbol/getoptions.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "e56568b6e834b4f39381": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/ms/symbol/getsize.js",
+  "788fe5a1d348ef0128e9": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/ms/symbol/getsize.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "7c2d4f6680a861cd8c3d": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/ms/symbol/getstyle.js",
+  "36918018660fbbaeb2e5": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/ms/symbol/getstyle.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "6b827918bc476bb474ea": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/ms/symbol/isvalid.js",
+  "88a3415854e49d682b37": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/ms/symbol/isvalid.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "f593373cd2c6e333e665": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/ms/symbol/resolvecolormode.js",
+  "bf26bd25be9d621c2302": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/ms/symbol/resolvecolormode.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "76868a41b960db5dc8ff": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/ms/symbol/setoptions.js",
+  "0e780749c2fc301ca273": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/ms/symbol/setoptions.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "5403a30c00cefc63e0d0": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/ms/symbolgeometries.js",
+  "09d6437c0b27aa1d22a0": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/ms/symbolgeometries.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "155d08d79f3364da0446": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc.js",
+  "e11172a6e3c22507e87a": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "f3ba5c5be5ca3c0fd505": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc/geticons.js",
+  "85bdaa1bc1d05562e665": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc/geticons.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "82d29885b71292913766": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc/labels/tactical-points.js",
+  "0d7bcbb9fcd60a191a6d": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc/labels/tactical-points.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "8a433820262135458e10": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc/metadata.js",
+  "8cb1d48eb8729d911ae6": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc/metadata.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "7ef07e9492a4d713887f": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc/sidc/activites.js",
+  "545adf2c1c70a7ccff99": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc/sidc/activites.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "b84882a8f81e9cab13ae": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc/sidc/air.js",
+  "3ca99318a57fc6833374": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc/sidc/air.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "a4050c5ba28c4cf78b7b": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc/sidc/airmissile.js",
+  "d729a128e9ff54380120": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc/sidc/airmissile.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "5484ef9653b523a410c7": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc/sidc/common.js",
+  "91277b69d9664c0d7e3e": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc/sidc/common.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "a93fdcd8f63ebd84934c": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc/sidc/control-measure.js",
+  "05411e7b85161b3e4e47": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc/sidc/control-measure.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "3b963bb30b7353f7598d": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc/sidc/cyberspace.js",
+  "b09a29ee23560c2b75c9": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc/sidc/cyberspace.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "2cd005c08b1dbcf655e7": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc/sidc/dismountedindividual.js",
+  "1a65b30b2233e202ecb5": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc/sidc/dismountedindividual.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "457b2f6a41e20ae66ad9": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc/sidc/landcivilian.js",
+  "3fd95e2b546ba45aab8f": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc/sidc/landcivilian.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "f97954ec910c0e9eeaa4": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc/sidc/landequipment.js",
+  "72cde97246637c2bed30": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc/sidc/landequipment.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "1207a5ec93b855358a6b": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc/sidc/landinstallation.js",
+  "477240a77aa08805a0cd": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc/sidc/landinstallation.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "824c935a9831fa84b0d2": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc/sidc/landunit.js",
+  "5396bed997f7cf6d37f7": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc/sidc/landunit.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "885fd6bbd57064c42e20": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc/sidc/minewarfare.js",
+  "4421456bd1ff8c2358ba": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc/sidc/minewarfare.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "d0fa4e504aa92b8111e6": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc/sidc/sea.js",
+  "3257bd14e51cfd2a9dd0": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc/sidc/sea.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "b5e039a06978d370ea6e": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc/sidc/signalsintelligence.js",
+  "175600fcef4c7f167ac7": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc/sidc/signalsintelligence.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "e04a4a049d581688bd25": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc/sidc/space.js",
+  "f6766e7a257614db96dd": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc/sidc/space.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "4f6b3320c2054943e38e": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc/sidc/spacemissile.js",
+  "5c83f064f2514c39abab": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc/sidc/spacemissile.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "45edfd1b9a2a6605df1e": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/numbersidc/sidc/subsurface.js",
+  "81509749358475515e11": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/numbersidc/sidc/subsurface.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "6b6bdbd516c3f2fe6ade": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/symbolfunctions/affliationdimension.js",
+  "ae364e630d0e40bfafa6": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/symbolfunctions/affliationdimension.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "f832bd637ebd9e0dbaa5": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/symbolfunctions/basegeometry.js",
+  "f610e05b4a55eb2cce31": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/symbolfunctions/basegeometry.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "3eec1bbeb4fa0e7e9b01": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/symbolfunctions/debug.js",
+  "c568786e9077786cb1f5": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/symbolfunctions/debug.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "9db43d1c1a6a3e902ac0": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/symbolfunctions/directionarrow.js",
+  "d51e768c86df4be127a8": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/symbolfunctions/directionarrow.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "c700035a7ca75e931244": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/symbolfunctions/engagmentbar.js",
+  "5348e87aefaa831470ef": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/symbolfunctions/engagmentbar.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "c4cfa81ea37de9d91207": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/symbolfunctions/icon.js",
+  "39a15fa9553aff28d662": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/symbolfunctions/icon.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "c9a2ac13c396265897da": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/symbolfunctions/modifier-echelon-json.js",
+  "d432b5df994a8885456d": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/symbolfunctions/modifier-echelon-json.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "cc52caf191f79f931881": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/symbolfunctions/modifier.js",
+  "3546b7b33a3f09b7029f": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/symbolfunctions/modifier.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "7396bcd4d734f0b33131": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/symbolfunctions/stack-extension.js",
+  "c9d4f0f005d7923c33b1": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/symbolfunctions/stack-extension.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "656084d122a31765cf0c": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/symbolfunctions/statusmodifier.js",
+  "e3348233775783f9e442": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/symbolfunctions/statusmodifier.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "bd17b43346170e3fcecc": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/symbolfunctions/string-width.js",
+  "f4ab5c1a73df3cff0083": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/symbolfunctions/string-width.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
-  "17ec8838549f1ca8f34c": {
-    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/src/symbolfunctions/textfields.js",
+  "eaee3445e22361435a8f": {
+    "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.6/src/symbolfunctions/textfields.js",
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },

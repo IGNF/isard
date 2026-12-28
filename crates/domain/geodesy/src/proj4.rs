@@ -82,7 +82,7 @@ impl<'a> Definition<'a> {
         if !pairs.iter().any(|(key, _)| *key == "proj" || *key == "init") {
             return Err(Proj4Error::NotProj4);
         }
-        // `wktext` comes with Web Mercator only, `nadgrids` is read as `@null` alone (both checked there)
+        // `wktext` comes with Web Mercator only, `nadgrids` is read as `@null` alone: both checked in `parse`
         if let Some((key, _)) = pairs
             .iter()
             .find(|(key, _)| !KEYS.contains(key) && *key != "wktext" && *key != "nadgrids")
@@ -198,11 +198,14 @@ pub fn parameters(text: &str) -> Result<CrsParameters, Proj4Error> {
 
     let method = definition.text("proj").unwrap_or_default();
 
+    // `@null` is PROJ's grid of null shifts; any other is a shift isard does not compute
+    if definition.text("nadgrids").is_some_and(|grids| grids != "@null") {
+        return Err(Proj4Error::Datum);
+    }
     if method == "merc" {
         return web_mercator(&definition);
     }
-    // `@null` is PROJ's grid of null shifts; any other is a shift isard does not compute
-    if definition.has("wktext") || definition.text("nadgrids").is_some_and(|grids| grids != "@null") {
+    if definition.has("wktext") {
         return Err(Proj4Error::Datum);
     }
 
@@ -356,9 +359,22 @@ mod tests {
                 Proj4Error::Parameter("zone".to_owned()),
             ),
             ("+init=epsg:27572", Proj4Error::UnknownCode(27572)),
+            ("+proj=longlat +ellps=GRS80 +nadgrids=foo.gsb", Proj4Error::Datum),
+            (
+                "+proj=merc +a=6378137 +b=6378137 +nadgrids=foo.gsb +wktext",
+                Proj4Error::Datum,
+            ),
         ] {
             assert_eq!(parse(text), Err(error), "{text}");
         }
+    }
+
+    #[test]
+    fn a_grid_of_null_shifts_is_no_shift() {
+        assert_eq!(
+            parse("+proj=longlat +ellps=GRS80 +nadgrids=@null"),
+            parse("+proj=longlat +ellps=GRS80")
+        );
     }
 
     #[test]

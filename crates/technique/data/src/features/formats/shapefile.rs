@@ -392,8 +392,9 @@ fn polygons(rings: Vec<Vec<Position>>) -> Vec<Vec<Vec<Position>>> {
 /// A number under it stands for no data (ESRI Shapefile Technical Description, "Numeric Types"). The description says
 /// only measures use it; it is applied to Z too, no height being that low in any unit
 const NO_DATA: f64 = -1e38;
-/// The Z written for a point that has none: -1000 by the IGN in its BD TOPO, -9999 by the many tools that took the no-data
-/// of ESRI's ASCII grids (`NODATA_value`, -9999 by default). GDAL gives both as altitudes; isard would draw them there
+/// The Z written for a point that has none: -1000 by the IGN in its BD TOPO, -9999 the no-data of ESRI's
+/// ASCII grids (`NODATA_value`, -9999 by default), found in files made from them. GDAL gives both as altitudes; isard
+/// would draw them there
 const NO_Z: [f64; 2] = [-1000.0, -9999.0];
 
 /// The `.shp`'s numbers, little-endian, those past its end NaN

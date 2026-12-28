@@ -15,10 +15,8 @@ Message = dict[str, Any]
 
 #: A camera's parts
 CAMERA = {"center", "zoom", "pitch", "bearing"}
-#: The street-level eye's
-EYE = {"lonLat", "height", "bearing", "pitch", "fov"}
-#: What a camera call given all of a camera's parts sets: the street-level view left too
-EVERY_CAMERA_PART = {*CAMERA, *(f"eye.{part}" for part in EYE), "no eye"}
+#: What a camera call given all of a camera's parts sets: the street-level view (its eye) left too
+EVERY_CAMERA_PART = {*CAMERA, "no eye"}
 #: The map's methods that place its camera
 CAMERA_CALLS = {"setCamera", "easeTo", "flyTo", "fitBounds", "setFirstPerson"}
 #: Of those, the ones that take time
@@ -60,12 +58,12 @@ def _options(value: Any) -> bool:
 
 
 def camera_parts_set(message: Message) -> set[str]:
-    """What a camera call is given of the camera. The rest is the camera's of the moment (a street-level eye's
-    default)"""
+    """What a camera call sets of the camera. The rest is the camera's of the moment; an eye's has defaults, so that a
+    street-level view sets everything"""
     args = message["args"]
     given = args[0] if args else None
     if message["method"] == "setFirstPerson":
-        return {f"eye.{part}" for part in given} if given else {"no eye"}
+        return EVERY_CAMERA_PART if given else {"no eye"}
     if message["method"] == "fitBounds":
         options = args[1] if len(args) > 1 and args[1] else {}
         parts = {"center", "zoom", *(CAMERA & options.keys())}
@@ -82,6 +80,16 @@ def frames_a_box(message: Message) -> bool:
 def frames_at_the_camera_angles(message: Message) -> bool:
     """Whether a call frames a box at the pitch or bearing the camera has then: its center and zoom depend on them"""
     return frames_a_box(message) and not {"pitch", "bearing"} <= camera_parts_set(message)
+
+
+def leaves_the_street_level(message: Message) -> bool:
+    """Whether a call leaves the street level: it moves the camera up from the eye, or nothing if a call before it left
+    already"""
+    return (
+        message["method"] == "setFirstPerson"
+        and message.get("target", "map") == "map"
+        and camera_parts_set(message) == {"no eye"}
+    )
 
 
 def at_once(message: Message) -> Message:
@@ -120,7 +128,8 @@ class Replay:
         """Keeps a call, those it replaces left out"""
         key = self._key(message)
         if key:
-            for id in list(self._setters[key]):
+            # The latest first: once left out, it no longer needs those before it
+            for id in reversed(self._setters[key].copy()):
                 old = self._calls[id]
                 if self._replaces(message, old) and self._only_sets(old) and not self._read_since(old):
                     self._drop(id)
@@ -182,16 +191,17 @@ class Replay:
         return new["args"][:-1] == old["args"][:-1] and covers(new["args"][-1], old["args"][-1])
 
     def _read_since(self, old: Message) -> bool:
-        """Whether a call made after `old` depends on what it set, before another set it again: a box framed then"""
+        """Whether a call made after `old` depends on what it set, before another set it again"""
         key = self._key(old)
         if key == ("camera",):
-            if camera_parts_set(old) <= {"center", "zoom"}:
-                return False
-            reads = frames_at_the_camera_angles
-        elif old["method"] in FRAMED_BY and old.get("target", "map") == "map":
-            reads = frames_a_box
-        else:
+            turns = not camera_parts_set(old) <= {"center", "zoom"}
+        elif old["method"] not in FRAMED_BY or old.get("target", "map") != "map":
             return False
+
+        def reads(message: Message) -> bool:
+            if key != ("camera",):
+                return frames_a_box(message)
+            return leaves_the_street_level(message) or (turns and frames_at_the_camera_angles(message))
 
         since = dropwhile(lambda message: message is not old, self._calls.values())
         for message in islice(since, 1, None):
