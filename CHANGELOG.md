@@ -2062,8 +2062,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   as `vectors()` does; they were missing without a word.
 - Altitudes in Corsica are raised by its own geoid grid (the IGN's RAC23, to NGF-IGN78, every node kept): they took the
   edge of the mainland's and stood 0.9 to 3.7 m too low (3.2 m at Corte) under ellipsoidal data. Files prepared there by
-  `isard heights` are to be made again. The grid fades in over 1.6 km at its edges: at sea, and
-  over the north of Sardinia.
+  `isard heights` are to be made again, from the original file (a converted one would be corrected twice): heights 0.9
+  to 3.7 m too low with `--to ellipsoidal`, altitudes as much too high with `--to altitude`, and nothing says so when
+  they are loaded. The grid fades in over 1.6 km at its edges: at sea, and over the north of Sardinia.
 - An ellipsoid a metre or more from WGS 84's is refused even with a null `+towgs84` (or `TOWGS84` in a `.prj`), as other
   datums are, rather than its latitudes taken as WGS 84's (91 m away on International 1924, 21 km on a sphere).
 - `wmtsGrid` reads the corners of EPSG:4258 and EPSG:4171 latitude first, as EPSG:4326's, and those of the UPS zones
