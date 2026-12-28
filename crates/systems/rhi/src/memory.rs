@@ -31,6 +31,10 @@ use std::rc::Rc;
 pub const TABLE_WIDTH: u32 = 4096;
 const _: () = assert!(TABLE_WIDTH == 1 << 12, "TABLE_WGSL's mask and shift");
 
+/// Bytes of the largest buffer every WebGPU device holds (`maxBufferSize`, 256 MB), and the most the devices are asked
+/// for (`wgpu::Limits::downlevel_defaults`): what a file may expand into is bounded by it before it is made
+pub const MAX_BUFFER_BYTES: usize = 256 << 20;
+
 /// WGSL of the tables: `table_texel(i)`, the texel of entry `i` (`TABLE_WIDTH` entries a row)
 pub const TABLE_WGSL: &str =
     "fn table_texel(i: u32) -> vec2<i32> { return vec2<i32>(i32(i & 4095u), i32(i >> 12u)); }\n";

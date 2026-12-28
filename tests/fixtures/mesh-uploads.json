@@ -666,7 +666,7 @@
     "tile: composite": {
       "anchor": ["1215021.798", "-4736318.685", "4081598.139"],
       "bytes": 15960,
-      "featureCount": 25,
+      "featureCount": 35,
       "points": [],
       "primitives": [
         {
@@ -697,7 +697,7 @@
           "count": 900,
           "features": {
             "bytes": 2400,
-            "checksum": "8fda0f806cf8de25",
+            "checksum": "cf08f7f5cbbbc8e5",
             "use": "Vertices"
           },
           "indices": {

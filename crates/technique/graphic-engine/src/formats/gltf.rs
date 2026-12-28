@@ -31,7 +31,7 @@ use super::draco;
 use super::meshopt;
 use glam::{DMat4, DQuat, DVec2, DVec3};
 use serde_json::Value;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::LazyLock;
@@ -110,8 +110,8 @@ pub struct Mesh {
     pub splats: Vec<Splats>,
     /// Its animations (glTF `animations`), None without
     pub rig: Option<Rig>,
-    /// The features its property table lists (`EXT_structural_metadata`, the table of the first primitive with
-    /// `EXT_mesh_features`), which may be more than its vertices name; 0 without
+    /// The features its property tables list (`EXT_structural_metadata`), which may be more than its vertices name; 0
+    /// without
     pub listed_features: usize,
 }
 
@@ -319,6 +319,11 @@ pub const DRACO: &str = "KHR_draco_mesh_compression";
 /// Whether a primitive is Draco-compressed (its geometry decoded by the caller, its attributes the decoder's)
 fn is_draco(primitive: &Value) -> bool {
     primitive["extensions"][DRACO].is_object()
+}
+
+/// The property table of a primitive's first feature ID set (`EXT_mesh_features`), None without
+fn property_table(primitive: &Value) -> Option<usize> {
+    index(&primitive["extensions"]["EXT_mesh_features"]["featureIds"][0]["propertyTable"])
 }
 
 /// The material of a primitive (`Value::Null` without one)
@@ -556,6 +561,8 @@ pub struct Gltf<'a> {
     visits: Cell<usize>,
     /// Values left to decode (`MAX_VALUES`)
     values: Cell<usize>,
+    /// The property tables its primitives name (`property_tables`), once asked
+    tables: OnceCell<Vec<(usize, usize)>>,
 }
 
 impl<'a> Gltf<'a> {
@@ -648,19 +655,63 @@ impl<'a> Gltf<'a> {
         DVec3::new(at(0), at(1), at(2))
     }
 
-    /// The features listed by the property table of the first primitive with `EXT_mesh_features` (its `count`), 0
-    /// without
+    /// The property tables (`EXT_structural_metadata`) its primitives name by their first feature ID set
+    /// (`EXT_mesh_features`), each once in the order they name them, with the features it counts. A mesh has one list of
+    /// features: a table's are numbered after those of the tables before it (`numbered`)
+    #[must_use]
+    pub fn property_tables(&self) -> &[(usize, usize)] {
+        self.tables.get_or_init(|| {
+            let mut tables: Vec<(usize, usize)> = Vec::new();
+
+            for primitive in self.json["meshes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|mesh| mesh["primitives"].as_array().into_iter().flatten())
+            {
+                if let Some(table) = property_table(primitive)
+                    && tables.iter().all(|&(known, _)| known != table)
+                {
+                    let count =
+                        index(&self.json["extensions"]["EXT_structural_metadata"]["propertyTables"][table]["count"]);
+
+                    tables.push((table, count.unwrap_or(0)));
+                }
+            }
+
+            tables
+        })
+    }
+
+    /// The features its property tables list, all together
     fn listed_features(&self) -> usize {
-        self.json["meshes"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .flat_map(|m| m["primitives"].as_array().into_iter().flatten())
-            .find_map(|p| index(&p["extensions"]["EXT_mesh_features"]["featureIds"][0]["propertyTable"]))
-            .and_then(|table| {
-                index(&self.json["extensions"]["EXT_structural_metadata"]["propertyTables"][table]["count"])
-            })
-            .unwrap_or(0)
+        self.property_tables()
+            .iter()
+            .fold(0, |sum, &(_, count)| sum.saturating_add(count))
+    }
+
+    /// The features of a primitive's vertices numbered in the mesh's list: `own`, a row of the primitive's own table,
+    /// after the rows of the tables before it; one that is no row of it (`nullFeatureId`, a primitive without a table)
+    /// after all the tables, a feature without properties. As they are in a mesh without a table, or with one that all
+    /// its primitives name
+    fn numbered(&self, primitive: &Value, own: Rc<[f32]>) -> Rc<[f32]> {
+        let tables = self.property_tables();
+        let at = property_table(primitive).and_then(|table| tables.iter().position(|&(known, _)| known == table));
+
+        if tables.is_empty() || (tables.len() == 1 && at.is_some()) {
+            return own;
+        }
+
+        let rows = at.map_or(0, |at| tables[at].1) as f32;
+        let before = tables[..at.unwrap_or(0)]
+            .iter()
+            .map(|&(_, count)| count as f32)
+            .sum::<f32>();
+        let listed = self.listed_features() as f32;
+
+        own.iter()
+            .map(|&feature| feature + if feature < rows { before } else { listed })
+            .collect()
     }
 
     /// The Draco-compressed primitives, to decode before `mesh` (empty when there are none)
@@ -745,6 +796,7 @@ impl<'a> Gltf<'a> {
             images: RefCell::default(),
             visits: Cell::new(nodes.saturating_mul(VISITS_PER_NODE)),
             values: Cell::new(MAX_VALUES),
+            tables: OnceCell::new(),
         }
     }
 
@@ -1094,7 +1146,9 @@ impl<'a> Gltf<'a> {
             Some(accessor) if !is_draco(primitive) => {
                 self.spend(count)?;
 
-                Some(self.floats(accessor)?).filter(|f| f.len() == count)
+                Some(self.floats(accessor)?)
+                    .filter(|f| f.len() == count)
+                    .map(|f| self.numbered(primitive, f))
             }
             _ => None,
         };

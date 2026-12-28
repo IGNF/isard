@@ -3,7 +3,7 @@
 //! as its center, its 3D covariance in world axes (the node transforms applied: Σ = M R S Sᵀ Rᵀ Mᵀ) and its color of
 //! degree 0 with its opacity; the higher degrees of its spherical harmonics are left out.
 
-use super::{Gltf, Splats, index};
+use super::{Gltf, MAX_VALUES, Splats, index};
 use glam::{DMat4, DVec3, Mat3, Quat, Vec3};
 use serde_json::Value;
 
@@ -16,6 +16,13 @@ pub const SPZ: &str = "KHR_gaussian_splatting_compression_spz_2";
 pub const SH_C0: f32 = 0.282_094_8;
 /// Values a splat counts against the file's budget (`Gltf::spend`): its center, rotation, scale, color and opacity
 const VALUES_PER_SPLAT: usize = 14;
+/// Bytes of an SPZ stream's header
+const SPZ_HEADER: usize = 16;
+/// Bytes a splat takes in an SPZ stream before the harmonics, at most: its position, opacity, color, scales, and its
+/// rotation of version 3
+const SPZ_BYTES_PER_SPLAT: usize = 9 + 1 + 3 + 3 + 4;
+/// Bytes of an SPZ stream worth inflating: the splats a glTF may hold (`MAX_VALUES`), the harmonics after them unread
+pub const MAX_SPZ_BYTES: usize = SPZ_HEADER + MAX_VALUES / VALUES_PER_SPLAT * SPZ_BYTES_PER_SPLAT;
 /// SPZ's quantization of the colors (its `colorScale`)
 const SPZ_COLOR_SCALE: f32 = 0.15;
 /// The magic of an SPZ header, "NGSP"
@@ -137,7 +144,7 @@ pub(super) fn from_accessors(gltf: &Gltf, primitive: &Value) -> Result<Option<St
 /// colors, log scales, rotations (x, y, z of 8 bits in version 2; the smallest three of 10 bits in version 3) and the
 /// harmonics, left out
 pub(super) fn from_spz(bytes: &[u8], gltf: &Gltf) -> Result<Stored, String> {
-    let header = bytes.get(..16).ok_or("SPZ header truncated")?;
+    let header = bytes.get(..SPZ_HEADER).ok_or("SPZ header truncated")?;
     let word = |i: usize| u32::from_le_bytes([header[i], header[i + 1], header[i + 2], header[i + 3]]);
     let (magic, version, count) = (word(0), word(4), word(8) as usize);
     let fractional = header[13];
@@ -150,9 +157,10 @@ pub(super) fn from_spz(bytes: &[u8], gltf: &Gltf) -> Result<Stored, String> {
     // Positions, opacity, color, scales, rotation (the harmonics after them unread)
     let per_splat = 9 + 1 + 3 + 3 + rotation_bytes;
     let size = count.checked_mul(per_splat).ok_or("SPZ too large")?;
-    let body = bytes.get(16..16 + size).ok_or("SPZ truncated")?;
 
     gltf.spend(count.saturating_mul(VALUES_PER_SPLAT))?;
+
+    let body = bytes.get(SPZ_HEADER..SPZ_HEADER + size).ok_or("SPZ truncated")?;
 
     let (positions, rest) = body.split_at(count * 9);
     let (alphas, rest) = rest.split_at(count);

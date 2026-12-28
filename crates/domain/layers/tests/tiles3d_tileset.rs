@@ -1,6 +1,5 @@
-//! What reading a tileset gives (`city::tiles3d::{tileset, volume, implicit}`), against its characterization
-//! (`tests/fixtures/tileset-read.json`, recorded on the former `isard_tiles3d::tileset::Tree::add` before the reading
-//! moved here, slice 20): for real tilesets (`data/tiles3d/tilesets`: the root of the IGN's Bâtiments 3D and one of
+//! What reading a tileset gives (`city::tiles3d::{tileset, volume, implicit}`), against what is recorded in
+//! `tests/fixtures/tileset-read.json` (`ISARD_RECORD_TILESETS=1` writes its tiles again after an intended change): for real tilesets (`data/tiles3d/tilesets`: the root of the IGN's Bâtiments 3D and one of
 //! its external tilesets, the Lille photomesh, `CesiumGS`'s sparse implicit quadtree and octree with their subtree
 //! files), each tile's bounding sphere, oriented box, geometric error, refinement, contents, transform, up axis, depth
 //! and children, once every file the case holds is grafted the way the tree grafts them (an external tileset under its
@@ -160,10 +159,43 @@ fn difference(expected: &Json, got: &Json, tolerance: &Json, path: &str) -> Opti
     }
 }
 
+/// The fixture `text` with the tiles this crate reads, a tile a line
+fn recorded_again(text: &str) -> String {
+    let fixture: Json = serde_json::from_str(text).expect("JSON");
+    // What it says of itself, up to its cases
+    let about = text.lines().next().expect("a first line");
+    let cases: Vec<String> = fixture["cases"]
+        .as_array()
+        .expect("cases")
+        .iter()
+        .map(|case| {
+            let (name, url) = (&case["name"], &case["url"]);
+            let tiles = grown(name.as_str().expect("a name"), url.as_str().expect("a URL"));
+            let tiles: Vec<String> = tiles.iter().map(|tile| written(tile).to_string()).collect();
+
+            format!(
+                "{{\"name\": {name}, \"url\": {url}, \"tiles\": [\n{}\n]}}",
+                tiles.join(",\n")
+            )
+        })
+        .collect();
+
+    format!("{about}\n{}\n]}}\n", cases.join(",\n"))
+}
+
 #[test]
 fn real_tilesets_read_as_recorded() {
     let path = format!("{}/tests/fixtures/tileset-read.json", root());
-    let fixture: Json = serde_json::from_str(&std::fs::read_to_string(path).expect("the fixture")).expect("JSON");
+    let text = std::fs::read_to_string(&path).expect("the fixture");
+    let text = if std::env::var_os("ISARD_RECORD_TILESETS").is_some() {
+        let text = recorded_again(&text);
+
+        std::fs::write(&path, &text).expect("the fixture written");
+        text
+    } else {
+        text
+    };
+    let fixture: Json = serde_json::from_str(&text).expect("JSON");
     let tolerance = &fixture["tolerance"];
     let cases = fixture["cases"].as_array().expect("cases");
 

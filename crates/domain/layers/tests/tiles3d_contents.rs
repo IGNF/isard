@@ -1,9 +1,9 @@
-//! What a 3D tile's content decodes into (`city::tiles3d::content`), against its characterization
-//! (`tests/fixtures/tiles3d-contents.json`, recorded on the former `isard_tiles3d::decode` before it moved here, slice
-//! 20): for the b3dm, i3dm, cmpt and pnts samples of `data/tiles3d` (`CesiumGS`'s) and the Lille tile compressed with
+//! What a 3D tile's content decodes into (`city::tiles3d::content`), against what is recorded in
+//! `tests/fixtures/tiles3d-contents.json` (`ISARD_RECORD_CONTENTS=1` writes its `cases` again after an intended change,
+//! then `bunx biome format --write` gives the file its form back; the git diff shows which samples changed): for the b3dm, i3dm, cmpt and pnts samples of `data/tiles3d` (`CesiumGS`'s) and the Lille tile compressed with
 //! Draco, the anchor, each primitive's vertices, indices, uvs, features, image and color, the images, the points and
 //! the features' properties, as checksums of their exact bytes; and a SOG file written here (`tiles3d/sog_file.rs`), its
-//! splats' bytes. An intended difference is written next to its case. Then the Lille tile compressed by gltfpack and
+//! splats' bytes. Then the Lille tile compressed by gltfpack and
 //! gltf-pipeline (the graphic engine's `data/`) against the b3dm.
 
 #[path = "tiles3d/sog_file.rs"]
@@ -191,49 +191,31 @@ fn cases() -> Json {
         .into()
 }
 
-/// A decoded tile's description without its anchor and positions
-fn without_positions(case: &Json) -> Json {
-    let mut case = case.clone();
-
-    if let Some(case) = case.as_object_mut() {
-        case.remove("anchor");
-    }
-    for primitive in case["primitives"].as_array_mut().into_iter().flatten() {
-        primitive.as_object_mut().map(|p| p.remove("positions"));
-    }
-
-    case
-}
-
-/// Every sample as recorded on the former reader; those whose numbers this crate's tests read otherwise as stated in
-/// the fixture (`float_roundtrip`): their anchor and positions only
+/// Every sample as recorded
 #[test]
 fn the_contents_decode_as_recorded() {
     let path = format!("{}/tests/fixtures/tiles3d-contents.json", root());
     let cases = cases();
-    let fixture: Json = serde_json::from_str(&std::fs::read_to_string(&path).expect("fixture")).expect("JSON");
+    let mut fixture: Json = serde_json::from_str(&std::fs::read_to_string(&path).expect("fixture")).expect("JSON");
+
+    if std::env::var_os("ISARD_RECORD_CONTENTS").is_some() {
+        fixture["cases"] = cases.clone();
+        std::fs::write(&path, serde_json::to_string_pretty(&fixture).expect("JSON")).expect("fixture written");
+    }
+
     let recorded = fixture["cases"].as_object().expect("cases");
-    let stated = &fixture["float_roundtrip"]["cases"];
 
     assert_eq!(recorded.len(), SAMPLES.len());
     for (name, recorded) in recorded {
-        let expected = match stated.get(name) {
-            Some(stated) => {
-                assert_eq!(without_positions(stated), without_positions(recorded), "{name}");
-                stated
-            }
-            None => recorded,
-        };
-
         assert!(
-            &cases[name] == expected,
+            &cases[name] == recorded,
             "{name}: the content decodes otherwise than recorded: {}",
             cases[name]
         );
     }
 }
 
-/// A SOG file's splats, as the former decoder gave them for the same file (`sog`, recorded in the fixture)
+/// A SOG file's splats, as the fixture has them (`sog`)
 #[test]
 fn a_sog_file_decodes_as_recorded() {
     let path = format!("{}/tests/fixtures/tiles3d-contents.json", root());

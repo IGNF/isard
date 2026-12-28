@@ -3,6 +3,10 @@
 //!
 //! Systems level, wgpu's side: it knows no layer and no frame of the map.
 
+use crate::memory::MAX_BUFFER_BYTES;
+
+const _: () = assert!(wgpu::Limits::downlevel_defaults().max_buffer_size == MAX_BUFFER_BYTES as u64);
+
 /// What the frame is drawn into
 pub enum Target {
     /// A canvas or a window, presented after each frame

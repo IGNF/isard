@@ -169,10 +169,14 @@ enum Decoded {
 fn decoded(run: &Run, content: &Uint8Array, draco: &JsValue) -> Result<Decoded, JsValue> {
     let bytes = content.to_vec();
     let missing = decoders_missing(&bytes);
+    let url = match run {
+        Run::Tile(task, _) => &task.url,
+        Run::Model(url) => url,
+    };
     // A KTX2 file's Draco requests read here too: the KTX2 and Draco modules then load side by side, never one after
     // the other
     let requests = if draco.is_undefined() && missing != Some("sog") {
-        task::draco_requests(&bytes).map_err(|e| JsError::new(&e))?
+        task::draco_requests(&bytes).map_err(|e| JsError::new(&format!("{url}: {e}")))?
     } else {
         Vec::new()
     };
@@ -196,7 +200,7 @@ fn decoded(run: &Run, content: &Uint8Array, draco: &JsValue) -> Result<Decoded, 
 
             Ok(Decoded::Words(loaded.to_words(), images, task.compress))
         }
-        Run::Model(url) => {
+        Run::Model(_) => {
             let mut mesh = gltf::decode(&bytes, &gltf::y_up_to_z_up(), &geometries, &[])
                 .map_err(|e| JsError::new(&format!("{url}: {e}")))?;
             let images = take_images(&mut mesh.images);
@@ -233,11 +237,11 @@ fn decoders_missing(bytes: &[u8]) -> Option<&'static str> {
     None
 }
 
-/// Whether a content or a glTF binary names `KHR_texture_basisu` (a JSON document never has images)
+/// Whether a content or a glTF binary names `KHR_texture_basisu` (a tile's children never have images)
 fn uses_ktx2(bytes: &[u8]) -> bool {
     const NAME: &[u8] = b"KHR_texture_basisu";
 
-    !task::is_json(bytes) && bytes.windows(NAME.len()).any(|window| window == NAME)
+    !task::is_children(bytes) && bytes.windows(NAME.len()).any(|window| window == NAME)
 }
 
 /// A file handed back to the worker for module `module` (`TaskHandOver`), with its Draco primitives (`requests`) for
