@@ -27,8 +27,7 @@ pub enum RoofShape {
 }
 
 impl RoofShape {
-    /// Its number among the polygons' roofs (`RoofShape::from_number`): 0 is none given. The numbers the page sends
-    /// (`ROOF_SHAPES` of `util/roofs.ts` mirrors them)
+    /// Its number among the polygons' roofs (`RoofShape::from_number`): 0 is none given
     #[must_use]
     pub fn number(self) -> u8 {
         match self {
@@ -329,8 +328,9 @@ fn height_on((a, b): Plane, q: DVec2) -> f64 {
 }
 
 /// A ring as a counterclockwise outline (y down: counterclockwise on the map), its closing point, repeated points and
-/// those where it turns by less than some 6° dropped (a tile's outlines are rounded to its grid: a straight wall
-/// zigzags a little); none if degenerate
+/// those where it turns by less than some 6° from the last one kept dropped (a tile's outlines are rounded to its grid: a
+/// straight wall zigzags a little; a round tower finely drawn turns a little at each point, and keeps one in a few), and
+/// the tip of a spike as thin; none if degenerate
 fn cleaned(ring: &[DVec2]) -> Option<Vec<DVec2>> {
     let mut points: Vec<DVec2> = ring.iter().copied().filter(|p| p.is_finite()).collect();
 
@@ -339,10 +339,22 @@ fn cleaned(ring: &[DVec2]) -> Option<Vec<DVec2>> {
     }
     points.dedup();
 
-    let kept: Vec<DVec2> = (0..points.len())
-        .filter(|&i| turn(&points, i).abs() > 0.1)
-        .map(|i| points[i])
-        .collect();
+    // From its sharpest corner on, a point kept whatever it is
+    let first = (0..points.len()).max_by(|&i, &j| turn(&points, i).abs().total_cmp(&turn(&points, j).abs()))?;
+
+    points.rotate_left(first);
+
+    let mut kept = vec![points[0]];
+
+    for (i, &point) in points.iter().enumerate().skip(1) {
+        let into = point - kept[kept.len() - 1];
+        let out = points[(i + 1) % points.len()] - point;
+
+        if sine_between(into, out).abs() > 0.1 {
+            kept.push(point);
+        }
+    }
+
     let signed = area(&kept);
 
     if kept.len() < 3 || signed == 0.0 || signed.is_nan() {
@@ -356,13 +368,18 @@ fn cleaned(ring: &[DVec2]) -> Option<Vec<DVec2>> {
     })
 }
 
+/// The sine of the angle from `a` to `b`
+fn sine_between(a: DVec2, b: DVec2) -> f64 {
+    a.perp_dot(b) / (a.length() * b.length()).max(f64::MIN_POSITIVE)
+}
+
 /// The sine of the turn of a ring at its point `i` (positive to the left of a counterclockwise ring)
 fn turn(points: &[DVec2], i: usize) -> f64 {
     let n = points.len();
     let a = points[i] - points[(i + n - 1) % n];
     let b = points[(i + 1) % n] - points[i];
 
-    a.perp_dot(b) / (a.length() * b.length()).max(f64::MIN_POSITIVE)
+    sine_between(a, b)
 }
 
 /// Whether a counterclockwise ring turns left at every point (or goes straight on, as where a part was cut)
@@ -604,6 +621,18 @@ fn clip(polygon: &[DVec2], a: DVec2, b: f64) -> Vec<DVec2> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_round_outline_finely_drawn_keeps_its_shape() {
+        let radius = 500.0;
+        let ring: Vec<DVec2> = (0..200)
+            .map(|i| DVec2::from_angle(std::f64::consts::TAU * f64::from(i) / 200.0) * radius)
+            .collect();
+        let kept = cleaned(&ring).expect("a round tower is an outline");
+
+        assert!(kept.len() < 100, "{} points", kept.len());
+        assert!((area(&kept).abs() / area(&ring).abs() - 1.0).abs() < 0.02);
+    }
 
     /// A rectangle of `w` × `h` metres at the origin, one metre a Mercator unit
     fn rectangle(w: f64, h: f64) -> Vec<DVec2> {

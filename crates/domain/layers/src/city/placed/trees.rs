@@ -137,11 +137,12 @@ fn number_of(k: f64) -> i64 {
 
 /// The trees over the polygons kept by the style's layers in a tile (`spacing[s]` metres apart in style layer `s`, 0:
 /// none), scale 0.75 to 1.25, kind 1 a conifer (as many as its wood's `conifer_share`), else 0; past `max_trees`,
-/// thinned evenly
+/// thinned evenly. A wood in several style layers (a color and a pattern) has its trees once
 #[must_use]
 pub fn trees(layers: &[TileLayer], style: &Style, tile: TileId, spacing: &[f64], max_trees: usize) -> Vec<Placed> {
     // Metres across the tile at its middle: the cells in tile units
     let across = tile_metres(tile);
+    let mut seen = std::collections::HashSet::new();
     let mut found: Vec<(Scattered, f64, f64)> = Vec::new();
 
     for (s, layer) in style.layers.iter().enumerate() {
@@ -158,9 +159,13 @@ pub fn trees(layers: &[TileLayer], style: &Style, tile: TileId, spacing: &[f64],
         let cell = metres / across * extent;
 
         for feature in data.features() {
-            if !is(feature, GeometryType::Polygon) || !kept(style, s, feature, tile.z) {
+            if !is(feature, GeometryType::Polygon)
+                || seen.contains(&(&raw const *data, feature.index()))
+                || !kept(style, s, feature, tile.z)
+            {
                 continue;
             }
+            seen.insert((&raw const *data, feature.index()));
 
             let conifers = conifer_share(feature);
 

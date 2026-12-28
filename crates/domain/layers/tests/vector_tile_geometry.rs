@@ -5,10 +5,9 @@
 //! `packages/typescript/test/decoding/vector-tile-geometry-fingerprint.ts` computes it) and its sum. Bit for bit: the
 //! cut, the clip, the simplification and the Mercator arithmetic are the former ones, in the same order.
 //!
-//! One difference, stated (`STATED`): the metres per Mercator unit the roofs are built with come from `isard-geodesy`
-//! (the WGS 84 equator, 2π × 6,378,137 m = 40,075,016.6856 m) where the former cut wrote 40,075,016.686 m, a relative
-//! 1.1e-11: a few generated roofs fall the other side of a threshold (a slope built or not), so the blocks of the case
-//! with generated roofs are compared by their numbers and sums within a thousandth.
+//! The blocks of the case with generated roofs (`STATED`) are compared by their numbers and sums within a thousandth: a
+//! last digit is enough for a roof to fall the other side of a threshold (a slope built or not). They are recorded on
+//! this crate's own roofs: after an intended change of these, the failure gives the numbers to write in the fixture.
 
 use isard_layers::city::RoofMode;
 use isard_layers::maplibre_style::Style;
