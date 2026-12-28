@@ -1,5 +1,5 @@
 //! The feature tables of a map's layer, whatever its kind: what the application's styles and values are written into
-//! (`setFeatureStyle`, `setFeatureValues`, a vector tile's styles).
+//! (`styleFeatures`, `setFeatureValues`, a vector tile's styles).
 
 use crate::city::extrusion::ExtrusionLayer;
 use crate::city::volumes::VolumeLayer;

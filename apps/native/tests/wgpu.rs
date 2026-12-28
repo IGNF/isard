@@ -213,7 +213,6 @@ fn differing(drawn: &[u8], baseline: &[u8]) -> f64 {
     count as f64 / f64::from(WIDTH * HEIGHT)
 }
 
-/// Draws frames until nothing loads any more (the engine's tasks run between them)
 /// Puts the camera at once at a center (degrees), zoom, pitch and bearing, as the page's `setCamera`
 fn set_camera(engine: &mut WgpuMap, lon: f64, lat: f64, zoom: f64, pitch: f64, bearing: f64) {
     let pose = Pose {
@@ -234,6 +233,7 @@ fn serve(network: Rc<dyn LocalNetwork>) {
     set_images(Images::new(1, &(std::sync::Arc::new(|| {}) as Wake)).expect("a decoding thread"));
 }
 
+/// Draws frames until nothing loads any more (the map's tasks run between them)
 fn draw_loaded(engine: &mut WgpuMap) {
     let mut quiet = 0;
 
@@ -404,10 +404,8 @@ fn raster_alone() {
 }
 
 /// Four raster layers over the hill's relief, tilted: each its deepest level (enlarged past it), opacity and
-/// saturation. The characterization of the ground's layers composited over each other, recorded while each fragment
-/// of the ground still sampled every layer (before slice 15 composed them into pages); the pages gave it back to the
-/// rounding of their RGBA8 texels, then their mipmaps softened the tiles' one-texel borders where the ground is seen
-/// from afar (0.7 % of the pixels, the far rows), instead of breaking them into dashes
+/// saturation, composed over each other into the ground's pages. The tiles' one-texel borders stay continuous lines
+/// where the ground is seen from afar, softened by the pages' mipmaps, not broken into dashes
 #[test]
 fn raster_layers_over_relief() {
     raster_layers(
@@ -473,9 +471,9 @@ fn raster_layers_composed_again_to_the_horizon() {
     compare("raster-layers-to-the-horizon", &frame);
 }
 
-/// Five raster layers over the hill's relief: one draw of the ground, its pages composed of the five. Before slice 15
-/// the fifth made a second draw over the tiles of its own levels, other vertices on the relief, which fought the first
-/// in depth (streaks over the hill and the plain)
+/// Five raster layers over the hill's relief: one draw of the ground, its pages composed of the five. A second draw for
+/// some of them, over tiles of other levels, would have other vertices on the relief and fight the first in depth
+/// (streaks over the hill and the plain)
 #[test]
 fn five_raster_layers_over_relief() {
     raster_layers(
@@ -3016,10 +3014,7 @@ fn vector_lines() {
 
 /// `vector_lines`' style over the hill's relief and a raster (its view): the fill, the opaque road and the translucent
 /// line crossing itself, each pixel of it blended once, drawn into the ground's composed pages (`renderer::draping`)
-/// and following the ground with them. Against the picture recorded before (slice 15.3's characterization: the fill a
-/// prism counted in the stencil, the lines pieces bent along the ground and sorted by their parts), 1.7 % of the
-/// pixels differ, all along the lines: a line is now as wide on the ground all along, where its width followed each
-/// piece's distance to the eye
+/// and following the ground with them: a line is as wide on the ground all along
 #[test]
 fn vector_lines_over_relief() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
@@ -3949,8 +3944,8 @@ fn vpc_files_over_the_view() {
 }
 
 /// The IGN's `LiDAR HD` (`lidarHd()`): its index's vector tile over Paris read for the cells in view, the files in view
-/// near Notre-Dame opened once their footprint counts on screen, the one under the center among them; none from afar
-/// (decision D1 of slice 21: no `maxFiles`, no `minZoom`)
+/// near Notre-Dame opened once their footprint counts on screen, the one under the center among them; none from afar.
+/// The size on screen decides alone: the layer has no `maxFiles` and no `minZoom`
 #[test]
 fn lidar_hd_files_in_view() {
     let notre_dame = (2.3497, 48.8531);

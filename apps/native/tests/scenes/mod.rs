@@ -186,7 +186,7 @@ pub const SPACE_LINE: [(f64, f64, f64); 4] = [
     (200.0, 120.0, 300.0),
 ];
 
-/// Floats of a feature's style (`setFeatureStyle`): its color, its second color, its two sizes as zoom stops
+/// Floats of a feature's style (`styleFeatures`): its color, its second color, its two sizes as zoom stops
 pub const STYLE_FLOATS: usize = 32;
 
 /// A vector tile's features of these styles, each the same at every zoom (`setVectorTileStyles`)

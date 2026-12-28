@@ -12,8 +12,9 @@
 use crate::Args;
 use glam::DVec2;
 use isard_geodesy::crs::lon_lat;
+use isard_geodesy::crs::web_mercator_metres_at;
 use isard_graphic_engine::renderer::draw::{Bindings, DrawList, Pass, Resources};
-use isard_graphic_engine::renderer::feature_tables::FLOATS;
+use isard_graphic_engine::renderer::feature_tables::{COLOR, FLOATS, SECOND_COLOR, SIZE, SIZE2};
 use isard_graphic_engine::renderer::frame::FrameImages;
 use isard_graphic_engine::renderer::frame::{Scene, SceneAnalyses, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;
@@ -30,8 +31,6 @@ use isard_rhi::memory::{
 use std::cell::RefCell;
 use std::fmt::Write;
 
-/// The Earth's circumference at the equator (metres): Web Mercator's world
-const WORLD_METRES: f64 = 40_075_016.686;
 /// A block's side and the distance between two (metres)
 const SIDE: f64 = 30.0;
 const SPACING: f64 = 60.0;
@@ -163,7 +162,20 @@ impl Gpu for Ledger {
 
 /// Mercator units of a metre at the camera's latitude
 fn unit(camera: &Camera) -> f64 {
-    1.0 / (WORLD_METRES * lon_lat(camera.center).y.to_radians().cos())
+    1.0 / web_mercator_metres_at(camera.center.y)
+}
+
+/// A feature's style as a layer is given it: its color, its second color, its two sizes the same at every zoom
+fn style(color: [f32; 4], second_color: [f32; 4], sizes: [f32; 2]) -> [f32; FLOATS] {
+    let mut floats = [0.0; FLOATS];
+
+    floats[COLOR..COLOR + 4].copy_from_slice(&color);
+    floats[SECOND_COLOR..SECOND_COLOR + 4].copy_from_slice(&second_color);
+    // Four zooms, then the size at each
+    floats[SIZE + 4..SIZE + 8].fill(sizes[0]);
+    floats[SIZE2 + 4..SIZE2 + 8].fill(sizes[1]);
+
+    floats
 }
 
 /// The places of an `n` × `n` grid about the center (metres east and north)
@@ -176,7 +188,7 @@ fn places(n: usize) -> Vec<(f64, f64)> {
 }
 
 /// An extrusion layer of an `n` × `n` grid of square blocks about the camera's center, rising towards its far corner,
-/// added as the page adds them (`setExtrusionBatch`, `setFeatureStyle`)
+/// added as the page adds them (`setExtrusionBatch`, `styleFeatures`)
 fn blocks(gpu: &dyn Gpu, camera: &Camera, n: usize) -> Result<ExtrusionLayer, String> {
     let (center, unit) = (camera.center, unit(camera));
     let places = places(n);
@@ -194,17 +206,13 @@ fn blocks(gpu: &dyn Gpu, camera: &Camera, n: usize) -> Result<ExtrusionLayer, St
     let ring_start: Vec<u32> = (0..=count).map(|i| i * 5).collect();
     let polygon_start: Vec<u32> = (0..=count).collect();
     let feature: Vec<u32> = (0..count).collect();
-    // A feature's style: its color, its second color, then its sizes by zoom (the third, a block's height)
+    // A block's first size is its height, its second its base's
     let style: Vec<f32> = (0..places.len())
         .flat_map(|i| {
-            let mut floats = [0.0; FLOATS];
             let shade = 0.4 + 0.5 * i as f32 / places.len() as f32;
+            let color = [shade, 0.55, 0.9 - shade / 2.0, 1.0];
 
-            floats[..4].copy_from_slice(&[shade, 0.55, 0.9 - shade / 2.0, 1.0]);
-            floats[4..8].copy_from_slice(&[shade, 0.55, 0.9 - shade / 2.0, 1.0]);
-            floats[12..16].fill(12.0 + 6.0 * i as f32);
-
-            floats
+            style(color, color, [12.0 + 6.0 * i as f32, 0.0])
         })
         .collect();
     let zeros = vec![0; places.len()];
@@ -250,19 +258,8 @@ fn circles(gpu: &dyn Gpu, camera: &Camera, n: usize) -> Result<CircleLayer, Stri
         .collect();
     let count = points.len() / 2;
     let feature: Vec<u32> = (0..count as u32).collect();
-    let style: Vec<f32> = (0..count)
-        .flat_map(|_| {
-            let mut floats = [0.0; FLOATS];
-
-            floats[..4].copy_from_slice(&[0.9, 0.4, 0.2, 1.0]);
-            floats[4..8].copy_from_slice(&[0.1, 0.1, 0.15, 1.0]);
-            // Its radius and its stroke's width, CSS pixels
-            floats[12..16].fill(6.0);
-            floats[20..24].fill(1.5);
-
-            floats
-        })
-        .collect();
+    // Its radius and its stroke's width, CSS pixels
+    let style = style([0.9, 0.4, 0.2, 1.0], [0.1, 0.1, 0.15, 1.0], [6.0, 1.5]).repeat(count);
     let mut layer = CircleLayer::new(gpu, (&points, &feature), count)?;
 
     layer.features.set_style(gpu, &style);
