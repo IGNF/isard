@@ -193,7 +193,12 @@ export class MapEngines {
     // On an adapter fit for immersive sessions where the browser binds WebXR to WebGPU
     const engine = await withXrAdapters(() => this.engineClass.create(canvas, redraw, this.options.antialias));
 
-    applySettings(engine, settings, nitfTiles);
+    try {
+      applySettings(engine, settings, nitfTiles);
+    } catch (error) {
+      engine.free();
+      throw error;
+    }
     this.pool ??= startTaskPool(this.options, engine);
     // Without workers the engine decodes its raster tiles' images itself
     if (!this.pool.inPage) engine.setTileLoader(this.pool);

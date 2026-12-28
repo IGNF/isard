@@ -1377,15 +1377,22 @@ const settingCall = (s: Setting, value = `this.settings.${s.spread ?? s.store}`)
   return `this.engine.${s.engine}(${s.spread ? '...' : ''}${value})`;
 };
 
+/** Whether a setting is an object the engine takes as it is, the map's copy of it then its own */
+const keepsCopy = (api: Api, s: Setting): boolean =>
+  !s.convert && !s.args && !s.spread && !/^(boolean|number|string)\b/.test(settingType(api, s));
+
 /** What a setting's setter does with the value given: the engine first, which throws on a value it refuses, then the
  * settings, so that a new engine is never given a value refused. One kept in a part of what the engine takes (a bound
- * of `zoomRange`) goes there first, the call reading the whole */
-const settingSet = (s: Setting): string[] => {
+ * of `zoomRange`) goes there first, the call reading the whole. An object given to the engine as it is, is kept as a
+ * copy (`keptCopy`): what the caller does with its own later is not the map's */
+const settingSet = (api: Api, s: Setting): string[] => {
   const store = `this.settings.${s.store}`;
   const converted = s.convert ? `${s.convert}(${s.name})` : s.name;
 
   if (s.spread && s.spread !== s.store) return [`${store} = ${converted};`, `${settingCall(s)};`];
-  if (!s.convert) return [`${settingCall(s, s.name)};`, `${store} = ${s.name};`];
+  if (!s.convert) {
+    return [`${settingCall(s, s.name)};`, `${store} = ${keepsCopy(api, s) ? `keptCopy(${s.name})` : s.name};`];
+  }
 
   return [`const kept = ${converted};`, '', `${settingCall(s, 'kept')};`, `${store} = kept;`];
 };
@@ -1401,7 +1408,7 @@ const settingMethods = (api: Api, settings: Setting[]): string[] =>
     return [
       tsDoc(s.field.doc, '  '),
       `  ${s.setter}(${s.name}: ${type}): void {`,
-      ...settingSet(s).map((line) => line && `    ${line}`),
+      ...settingSet(api, s).map((line) => line && `    ${line}`),
       '    this.requestRender();',
       '  }',
       '',
@@ -1519,9 +1526,20 @@ const keptValues = (methods: MapMethod[]): string[] => {
     '  /** @internal What the kept map methods were last given, by their field */',
     `  private readonly kept: { ${kept.map(({ m, field }) => `${field}?: ${keptType(m)}`).join('; ')} } = {};`,
     '',
-    '  /** @internal Gives the engine again what the kept map methods were last given: a new engine */',
-    '  protected sendKept(): void {',
-    ...kept.map(({ m, field }) => `    this.engine.${m.call}(${keptArgs(m, `this.kept.${field}`)});`),
+    '  /** @internal Gives the engine again what the kept map methods were last given: a new engine. One it refuses (set',
+    '   * while the GPU was lost, with no engine to refuse it) is told to `refused`, the others given */',
+    '  protected sendKept(refused: (error: unknown) => void): void {',
+    '    const calls = [',
+    ...kept.map(({ m, field }) => `      () => this.engine.${m.call}(${keptArgs(m, `this.kept.${field}`)}),`),
+    '    ];',
+    '',
+    '    calls.forEach((call) => {',
+    '      try {',
+    '        call();',
+    '      } catch (error) {',
+    '        refused(error);',
+    '      }',
+    '    });',
     '  }',
     '',
   ];
@@ -1612,7 +1630,9 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
       model.mapMethods.filter((m) => m.on === 'function').map((m) => `import { ${m.call} } from './${m.from}';`),
     ),
     ...new Set(model.mapMethods.filter((m) => m.kept && m.args).map((m) => `import { ${m.args} } from './${m.from}';`)),
-    ...(model.mapMethods.some((m) => m.kept) ? ["import { keptCopy } from './map/kept.ts';"] : []),
+    ...(model.mapMethods.some((m) => m.kept) || model.settings.some((s) => keepsCopy(model.api, s))
+      ? ["import { keptCopy } from './map/kept.ts';"]
+      : []),
     // The classes the functions' results name, from wasm-facade.toml's [imports]
     ...returnedImports(model, imports),
     ...dependencyImports(imports, MAP, layers),

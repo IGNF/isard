@@ -1,6 +1,7 @@
 /** The map's options as the engine gets them: defaults, quality, terrain, bodies, basemaps and their credits, zoom range */
 import { describe, expect, spyOn, test } from 'bun:test';
-import { FakeElement, type FakeEngine, TERRAIN_CREDITS } from '../shared/fakes.ts';
+import type { AtmosphereOptions, ClipVolume } from '../../src/types.ts';
+import { FakeElement, FakeEngine, TERRAIN_CREDITS } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { GeoMap, create, canvasOf, maps, loseDevice, restoreDevice, reported } = await mapHarness();
@@ -204,37 +205,86 @@ describe('options', () => {
     expect(engine.last('setAtmosphere')).toEqual([undefined]);
   });
 
-  test('a setting the engine refuses throws and is not kept: an engine made after a device loss has the one before', async () => {
-    const atmosphere = { skyColor: '#ff0000' };
-    const { engine, map } = await create({ atmosphere });
+  /** What a page in plain JavaScript may give for an atmosphere, and the engine refuses */
+  const wrongAtmosphere = { skyColor: 5 } as unknown as AtmosphereOptions;
 
-    engine.failing.add('setAtmosphere');
-    expect(() => map.setAtmosphere({ skyColor: '#0000ff', fogGroundBlend: Number.NaN })).toThrow(
-      'setAtmosphere failed',
-    );
+  test('a setting the engine refuses throws and is not kept: an engine made after a device loss has the one before', async () => {
+    const { engine, map } = await create({ atmosphere: { skyColor: '#ff0000' } });
+
+    expect(() => map.setAtmosphere(wrongAtmosphere)).toThrow('isard: atmosphere');
     await loseDevice(map);
     await restoreDevice();
 
     const fresh = map.engine as unknown as FakeEngine;
 
     expect(fresh).not.toBe(engine);
-    expect(fresh.last('setAtmosphere')).toEqual([atmosphere]);
+    expect(fresh.last('setAtmosphere')).toEqual([{ skyColor: '#ff0000' }]);
+  });
+
+  test('what the page does later with the body and the atmosphere it gave changes nothing of the next engine', async () => {
+    const body = { radius: 1000 };
+    const atmosphere = { skyColor: '#ff0000' };
+    const { map } = await create({ body, atmosphere });
+
+    atmosphere.skyColor = '#00ff00';
+    map.setAtmosphere(atmosphere);
+    body.radius = 1;
+    atmosphere.skyColor = '#0000ff';
+    await loseDevice(map);
+    await restoreDevice();
+
+    const fresh = map.engine as unknown as FakeEngine;
+
+    expect(fresh.last('setBody')).toEqual([{ radius: 1000 }]);
+    expect(fresh.last('setAtmosphere')).toEqual([{ skyColor: '#00ff00' }]);
   });
 
   test('a wrong atmosphere set while the device is lost is reported, the map restored without it', async () => {
     const { map } = await create({ background: '#ff0000' });
 
     await loseDevice(map);
-    map.setAtmosphere({ fogGroundBlend: Number.NaN });
+    map.setAtmosphere(wrongAtmosphere);
     await restoreDevice();
 
     const fresh = map.engine as unknown as FakeEngine;
 
-    expect(reported.map(String)).toEqual(['Error: isard: atmosphere: not a number']);
+    expect(reported.map(String)).toEqual(['Error: isard: atmosphere: invalid type']);
     expect(fresh.last('setAtmosphere')).toEqual([undefined]);
     // The settings after it given too, the map drawn again
     expect(fresh.last('setProjection')).toBeDefined();
     expect(fresh.last('setCamera')).toBeDefined();
+  });
+
+  test('a wrong clip volume set while the device is lost is reported, the map restored with the rest', async () => {
+    const { map } = await create();
+
+    await loseDevice(map);
+    map.setClipVolume({} as unknown as ClipVolume);
+    FakeEngine.failNext.add('setClipVolume');
+    await restoreDevice();
+
+    const fresh = map.engine as unknown as FakeEngine;
+
+    expect(reported.map(String)).toEqual(['Error: engine: setClipVolume failed']);
+    expect(fresh.last('setViewshed')).toBeDefined();
+    expect(fresh.last('setSun')).toBeDefined();
+  });
+
+  test('a map refused at its creation leaves nothing in the page: its engine freed, its canvas gone', async () => {
+    const container = new FakeElement('div');
+    const made = FakeEngine.instances.length;
+
+    await expect(GeoMap.create(container as unknown as HTMLElement, { atmosphere: wrongAtmosphere })).rejects.toThrow(
+      'isard: atmosphere',
+    );
+    FakeEngine.failNext.add('setBody');
+    await expect(GeoMap.create(container as unknown as HTMLElement)).rejects.toThrow('setBody');
+
+    const engines = FakeEngine.instances.slice(made);
+
+    expect(engines).toHaveLength(2);
+    expect(engines.every((engine) => engine.freed)).toBe(true);
+    expect(container.children).toHaveLength(0);
   });
 
   test('an unknown background color is black', async () => {

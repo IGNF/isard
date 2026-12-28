@@ -102,9 +102,10 @@ export class FakeEngine {
 
     const own: Record<string, (...args: never[]) => unknown> = {
       gpuDevice: () => this.device,
-      // The engine reads it and refuses what is not a number
-      setAtmosphere: (atmosphere?: { fogGroundBlend?: number }) => {
-        if (Number.isNaN(atmosphere?.fogGroundBlend)) throw new Error('isard: atmosphere: not a number');
+      // The engine reads it and refuses a color that is not a text (`Atmosphere::from_json`)
+      setAtmosphere: (atmosphere?: { skyColor?: unknown }) => {
+        if (atmosphere?.skyColor !== undefined && typeof atmosphere.skyColor !== 'string')
+          throw new Error('isard: atmosphere: invalid type');
       },
       // The credits of the relief the engine read (`TERRAIN_CREDITS`), none without one
       setTerrain: (options?: string) => (options === undefined ? [] : [TERRAIN_CREDITS]),

@@ -56,6 +56,15 @@ fn a_wrong_body_is_told_what_a_body_is() {
 }
 
 #[test]
+fn a_wrong_atmosphere_is_refused_naming_the_option() {
+    for given in ["{\"skyColor\":5}", "{\"fogGroundBlend\":\"low\"}", "false"] {
+        let message = Atmosphere::from_json(given).expect_err("not an atmosphere");
+
+        assert!(message.starts_with("atmosphere: "), "{message}");
+    }
+}
+
+#[test]
 fn an_atmosphere_has_maplibre_s_defaults_for_what_it_leaves_out() {
     for case in cases(&fixture(), "atmospheres") {
         let given = &case["given"];

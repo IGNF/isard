@@ -9,6 +9,7 @@ import { seaOf } from './cartography/basemaps.ts';
 import { cogGrid } from './cartography/cog-grid.ts';
 import { isNitfTile } from './cartography/nitf.ts';
 import type { Priority } from './decoding/tasks.ts';
+import { keptCopy } from './map/kept.ts';
 import type { TerrainModel, TerrainOptions, TerrainSource } from './types.api.ts';
 import type {
   AtmosphereOptions,
@@ -107,14 +108,14 @@ export const defaultBackground = (earth: boolean): string => (earth ? '#f2f2f0' 
 /** The settings of a map from its options; `earth`: the map is of the Earth */
 export const mapSettings = (options: GeoMapOptions, earth: boolean, cogTile: ReadsCogTile): Settings => {
   return {
-    body: options.body,
+    body: keptCopy(options.body),
     zoomRange: [options.minZoom ?? 0, options.maxZoom ?? 22],
     maxPitch: options.maxPitch ?? 70,
     projection: options.projection ?? 'globe',
     collisions: collisionSettings(options.collisions),
     orthographic: options.orthographic ?? false,
     sky: options.sky ?? true,
-    atmosphere: options.atmosphere,
+    atmosphere: keptCopy(options.atmosphere),
     cogTile,
     terrain: terrainSettings(options.terrain),
     loading: options.loading ?? 'immediate',

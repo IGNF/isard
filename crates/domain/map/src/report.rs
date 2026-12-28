@@ -93,7 +93,7 @@ struct Memory {
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Analysis {
-    frames: Frames,
+    frames: MapReportFrames,
     #[serde(skip_serializing_if = "Option::is_none")]
     gpu: Option<Gpu>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -104,15 +104,22 @@ pub struct Analysis {
     causes: Vec<Cause>,
 }
 
+/// The frames a report recorded
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Frames {
-    count: usize,
-    /// Frames a second while drawn one after the other, 0 if the map stood still
-    fps: u32,
-    interval: MapReportSpread,
-    cpu_ms: MapReportSpread,
-    still: usize,
+#[cfg_attr(isard_api, api(interface))]
+pub struct MapReportFrames {
+    /// How many were drawn
+    pub count: u32,
+    /// Frames a second while drawn one after the other (from their mean interval: frames alternating between one and
+    /// two refreshes count both), 0 if the map stood still
+    pub fps: u32,
+    /// Between two frames drawn one after the other
+    pub interval: MapReportSpread,
+    /// The engine's work on the main thread a frame
+    pub cpu_ms: MapReportSpread,
+    /// Frames drawn with the camera still and nothing loading
+    pub still: u32,
 }
 
 /// The parts' mean a frame timed (ms), the costliest first
@@ -317,7 +324,7 @@ impl Recording {
         }
     }
 
-    fn frames(&self) -> Frames {
+    fn frames(&self) -> MapReportFrames {
         // The intervals of frames drawn one after the other
         let intervals = self
             .frames
@@ -326,8 +333,8 @@ impl Recording {
             .filter(|&gap| gap > 0.0 && gap < RUN_GAP_MS);
         let interval = MapReportSpread::of(intervals);
 
-        Frames {
-            count: self.frames.len(),
+        MapReportFrames {
+            count: self.frames.len() as u32,
             fps: if interval.mean > 0.0 {
                 (1000.0 / interval.mean).round() as u32
             } else {
@@ -335,7 +342,7 @@ impl Recording {
             },
             interval,
             cpu_ms: MapReportSpread::of(self.frames.iter().map(|frame| frame.ms)),
-            still: self.frames.iter().filter(|frame| frame.still).count(),
+            still: self.frames.iter().filter(|frame| frame.still).count() as u32,
         }
     }
 
@@ -397,7 +404,7 @@ impl Recording {
     }
 
     /// The layers taking most of the GPU's time
-    fn costly_layers(&self, frames: &Frames, gpu: Option<&Gpu>, times: &[LayerTime]) -> Vec<Cause> {
+    fn costly_layers(&self, frames: &MapReportFrames, gpu: Option<&Gpu>, times: &[LayerTime]) -> Vec<Cause> {
         let Some(gpu) = gpu.filter(|gpu| gpu.ms > 0.0) else {
             return Vec::new();
         };
@@ -456,7 +463,7 @@ impl Gpu {
     }
 }
 
-impl Frames {
+impl MapReportFrames {
     fn slow(&self) -> bool {
         self.fps > 0 && self.interval.mean > SLOW_FRAME_MS
     }
@@ -484,7 +491,7 @@ impl Memory {
 }
 
 /// Slow frames, and what they wait on: the GPU, the engine
-fn frame_causes(frames: &Frames, gpu: Option<&Gpu>) -> Vec<Cause> {
+fn frame_causes(frames: &MapReportFrames, gpu: Option<&Gpu>) -> Vec<Cause> {
     let mean = frames.interval.mean;
     let slow = frames.slow();
     let gpu_bound = gpu.filter(|gpu| frames.missing() && gpu.ms > 0.8 * mean);
@@ -576,7 +583,7 @@ fn held_thread(tasks: &LongTasks) -> Option<Cause> {
 }
 
 /// Frames drawn though nothing changed
-fn still_frames(frames: &Frames) -> Option<Cause> {
+fn still_frames(frames: &MapReportFrames) -> Option<Cause> {
     (frames.still > 30 && 2 * frames.still > frames.count).then(|| Cause {
         code: "still-frames",
         severity: Severity::Medium,
@@ -681,7 +688,7 @@ fn tiles_cause(place: usize, layer: &RecordedLayer) -> Option<Cause> {
 
 /// What holds the map back, from its causes and its numbers
 fn limit_of(
-    frames: &Frames,
+    frames: &MapReportFrames,
     gpu: Option<&Gpu>,
     long_tasks: Option<&LongTasks>,
     hosts: &[MapReportHost],

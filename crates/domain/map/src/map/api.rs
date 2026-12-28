@@ -847,22 +847,6 @@ pub struct MapReportCause {
     pub layer: Option<Page>,
 }
 
-/// The frames a report recorded
-#[api(interface)]
-pub struct MapReportFrames {
-    /// How many were drawn
-    pub count: f64,
-    /// Frames a second while drawn one after the other (from their mean interval: frames alternating between one and
-    /// two refreshes count both), 0 if the map stood still
-    pub fps: f64,
-    /// Between two frames drawn one after the other
-    pub interval: MapReportSpread,
-    /// The engine's work on the main thread a frame
-    pub cpu_ms: MapReportSpread,
-    /// Frames drawn with the camera still and nothing loading
-    pub still: f64,
-}
-
 /// Where a map spent its time while `GeoMap.report` recorded: its frames (their intervals while drawn one after the
 /// other, the engine's time on the main thread, those drawn while nothing changed), its GPU time by part (WebGPU with
 /// `timestamp-query`, the last third of the recording), the main thread's long tasks (Chromium), the requests of the
@@ -880,7 +864,7 @@ pub struct MapReport {
     /// The main thread's tasks over 50 ms
     #[api(ts = "{ count: number; ms: number; worst: number }")]
     pub long_tasks: Option<Page>,
-    /// The requests, the servers' heaviest first
+    /// The requests, the servers the most asked first
     #[api(ts = "{ count: number; bytes: number; failed: number; hosts: MapReportHost[] }")]
     pub requests: Page,
     /// Its layers at the end

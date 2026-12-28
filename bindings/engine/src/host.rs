@@ -26,9 +26,41 @@ pub type TileLoader = <Platform as RasterHost>::TileLoader;
 /// A raster's grid as the application gives it (`addRaster`'s `grid`)
 pub type SourceGrid = <Platform as RasterHost>::SourceGrid;
 
-/// An export's error: a JavaScript value in a browser, thrown to the page; a message natively
+/// An export's error: a JavaScript `Error` in a browser, thrown to the page; a message natively
 #[cfg(target_arch = "wasm32")]
-pub type Error = wasm_bindgen::JsValue;
+pub struct Error(wasm_bindgen::JsValue);
 /// An export's error: a JavaScript value in a browser, thrown to the page; a message natively
 #[cfg(not(target_arch = "wasm32"))]
 pub type Error = String;
+
+/// A message as an `Error` of its own, said to be isard's: a text thrown as it is has no `message` nor stack
+#[cfg(target_arch = "wasm32")]
+impl From<&str> for Error {
+    fn from(message: &str) -> Self {
+        let message = message.strip_prefix("isard: ").unwrap_or(message);
+
+        Self(wasm_bindgen::JsError::new(&format!("isard: {message}")).into())
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl From<String> for Error {
+    fn from(message: String) -> Self {
+        Self::from(message.as_str())
+    }
+}
+
+/// What the browser threw, thrown on
+#[cfg(target_arch = "wasm32")]
+impl From<wasm_bindgen::JsValue> for Error {
+    fn from(thrown: wasm_bindgen::JsValue) -> Self {
+        Self(thrown)
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl From<Error> for wasm_bindgen::JsValue {
+    fn from(error: Error) -> Self {
+        error.0
+    }
+}

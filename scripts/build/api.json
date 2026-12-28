@@ -6446,7 +6446,7 @@
           "api": {
             "ts": "{ count: number; bytes: number; failed: number; hosts: MapReportHost[] }"
           },
-          "doc": "The requests, the servers' heaviest first",
+          "doc": "The requests, the servers the most asked first",
           "name": "requests",
           "type": "Page"
         },
@@ -6550,13 +6550,13 @@
           "api": {},
           "doc": "How many were drawn",
           "name": "count",
-          "type": "f64"
+          "type": "u32"
         },
         {
           "api": {},
           "doc": "Frames a second while drawn one after the other (from their mean interval: frames alternating between one and\ntwo refreshes count both), 0 if the map stood still",
           "name": "fps",
-          "type": "f64"
+          "type": "u32"
         },
         {
           "api": {},
@@ -6574,7 +6574,7 @@
           "api": {},
           "doc": "Frames drawn with the camera still and nothing loading",
           "name": "still",
-          "type": "f64"
+          "type": "u32"
         }
       ],
       "kind": "struct",

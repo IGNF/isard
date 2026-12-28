@@ -80,7 +80,10 @@ impl Engine {
     ///
     /// Throws (to JavaScript) when `body` is not a body
     #[wasm_bindgen(js_name = setBody)]
-    pub fn set_body(&mut self, body: &JsValue) -> Result<(), crate::host::Error> {
+    pub fn set_body(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "CelestialBody | undefined")] body: &JsValue,
+    ) -> Result<(), crate::host::Error> {
         let json = setting_json(body).unwrap_or_else(|| "\"earth\"".to_owned());
         let CelestialBody { body, halo, color } = CelestialBody::from_json(&json)?;
 
@@ -100,7 +103,10 @@ impl Engine {
     ///
     /// Throws (to JavaScript) when `options` is not an atmosphere
     #[wasm_bindgen(js_name = setAtmosphere)]
-    pub fn set_atmosphere(&mut self, options: &JsValue) -> Result<(), crate::host::Error> {
+    pub fn set_atmosphere(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "AtmosphereOptions | undefined")] options: &JsValue,
+    ) -> Result<(), crate::host::Error> {
         self.map_view.backdrop.atmosphere = setting_json(options)
             .map(|json| Atmosphere::from_json(&json))
             .transpose()?;

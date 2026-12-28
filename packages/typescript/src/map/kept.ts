@@ -1,5 +1,5 @@
-/** What the map keeps of a value one of its methods was given (`setSwipe`, `setClipVolume`, `setViewshed`), to give it
- * to a new engine after a GPU loss */
+/** What the map keeps of a value it was given (its body, its atmosphere, `setSwipe`, `setClipVolume`, `setViewshed`), to
+ * give it to a new engine after a GPU loss */
 
 /**
  * A copy of `value` for the map to keep: its own object and its own arrays, one level deep, so that what the caller

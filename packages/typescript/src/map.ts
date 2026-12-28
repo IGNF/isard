@@ -196,18 +196,13 @@ export class GeoMap extends GeoMapApi {
     const bindings = await loadEngine(engineUrl(options));
     const map = new GeoMap(container, options, bindings.Engine);
 
-    // Its device asked for: the map started on a placeholder meanwhile, its layers created on the engine once it is
-    // there (as after a device loss)
-    map.adopt(await map.engines.create(map.canvas, () => map.requestRender(), map.settings, map.engines.nitfTile));
-    // Its description's layers, in their order, what they read downloaded first
-    const layers = options.layers ?? [];
-    const loaded = await loadAll(map, layers);
-
-    layers.forEach((spec, i) => {
-      const done = loaded[i];
-
-      if (done) map.#description.added(spec, done);
-    });
+    try {
+      await map.start(options.layers ?? []);
+    } catch (error) {
+      // An option the engine refuses, no device, a layer that cannot be read: nothing of the map stays in the page
+      map.destroy();
+      throw error;
+    }
 
     // A profiling script's page (`window.__isardProfile` set before isard loads): its maps, to time
     if (Reflect.get(globalThis, '__isardProfile')) {
@@ -217,6 +212,23 @@ export class GeoMap extends GeoMapApi {
     }
 
     return map;
+  }
+
+  /** Its engine made, then its description's `layers` */
+  private async start(layers: NonNullable<GeoMapOptions['layers']>): Promise<void> {
+    // Its device asked for: the map started on a placeholder meanwhile, its layers created on the engine once it is
+    // there (as after a device loss)
+    this.adopt(
+      await this.engines.create(this.canvas, () => this.requestRender(), this.settings, this.engines.nitfTile),
+    );
+    // In their order, what they read downloaded first
+    const loaded = await loadAll(this, layers);
+
+    layers.forEach((spec, i) => {
+      const done = loaded[i];
+
+      if (done) this.#description.added(spec, done);
+    });
   }
 
   private constructor(container: HTMLElement, options: GeoMapOptions, engineClass: EngineClass) {
@@ -534,7 +546,7 @@ export class GeoMap extends GeoMapApi {
       item.attach(this.engine);
     });
     if (this.sightLines.size > 0) drawSights(this);
-    this.sendKept();
+    this.sendKept(report);
     this.applySun();
     this.resize();
     this.requestRender();

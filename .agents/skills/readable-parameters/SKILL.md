@@ -11,8 +11,8 @@ description: How a configurable isard object (layer, map, style, source) keeps i
    the engine.
 2. **A getter that returns a frozen copy** (steps: `add-a-getter`). If the internal object were returned, a
    `layer.style.color = …` would change it without telling the engine, and the display would not follow.
-3. **A setter that always does the same thing, in the same order**: the copy, the call to the engine,
-   `requestRender()`, the event (steps: `add-a-setter`).
+3. **A setter that always does the same thing, in the same order**: the call to the engine (it throws on
+   a value it refuses, then not kept), the copy, `requestRender()`, the event (steps: `add-a-setter`).
 4. **A change event**, emitted by each setter, that an interface or a binding (React, `<isard-map>`) follows (steps:
    `add-an-event`). Emitting assumes a public method `on(type, listener): () => off` in the class's signature, with
    the type of its events: an emitted event that nobody can listen to does not exist.

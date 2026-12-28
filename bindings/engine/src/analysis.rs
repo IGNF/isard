@@ -67,7 +67,10 @@ impl Engine {
     ///
     /// Throws (to JavaScript) when the object is not a clipping volume
     #[wasm_bindgen(js_name = clipVolumeHandles)]
-    pub fn clip_volume_handles(&self, volume: &JsValue) -> Result<Vec<f64>, crate::host::Error> {
+    pub fn clip_volume_handles(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "ClipVolume")] volume: &JsValue,
+    ) -> Result<Vec<f64>, crate::host::Error> {
         let volume = ClipVolume::from_json(&json_of(volume))?;
 
         Ok(
@@ -87,7 +90,7 @@ impl Engine {
     #[wasm_bindgen(js_name = dragClipVolume, unchecked_return_type = "Partial<ClipVolume> | undefined")]
     pub fn drag_clip_volume(
         &mut self,
-        volume: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "ClipVolume")] volume: &JsValue,
         index: usize,
         drag: &[f64],
     ) -> Result<JsValue, crate::host::Error> {
@@ -110,7 +113,7 @@ impl Engine {
         };
         let json = serde_json::to_string(&changed).map_err(|e| format!("clip volume: {e}"))?;
 
-        js_sys::JSON::parse(&json)
+        Ok(js_sys::JSON::parse(&json)?)
     }
 
     /// Shows what can be seen from points: one observer (`ViewshedOptions`) or a list of them; undefined or an empty
@@ -149,7 +152,7 @@ impl Engine {
         });
         let json = serde_json::to_string(&result).map_err(|e| format!("line of sight: {e}"))?;
 
-        js_sys::JSON::parse(&json)
+        Ok(js_sys::JSON::parse(&json)?)
     }
 
     /// Draws the page's lines of sight (a list of `LineOfSightOptions`), an empty list taking the drawn lines off
