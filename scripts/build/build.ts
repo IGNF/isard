@@ -155,6 +155,12 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     why: 'the MGRS grid and the CRS grids (`addMgrsGrid`, `addCrsGrid`) on crates/domain/layers, through bindings/coordinate-grids, fetched with the first grid',
   },
   {
+    name: 'isard_report',
+    crate: 'isard_bindings_report',
+    cargo: ['-p', 'isard-bindings-report'],
+    why: 'the reading of a recording of `GeoMap.report` (isard-map), through bindings/report, fetched with the first report',
+  },
+  {
     name: 'isard_geodesy',
     crate: 'isard_bindings_geodesy',
     cargo: ['-p', 'isard-bindings-geodesy'],

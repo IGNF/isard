@@ -7,7 +7,6 @@
 mod frame;
 mod map_time;
 pub(crate) mod picking;
-mod report;
 pub(crate) mod scene;
 pub(crate) mod shared;
 #[cfg(target_arch = "wasm32")]
@@ -117,7 +116,7 @@ impl Engine {
         canvas: web_sys::HtmlCanvasElement,
         #[wasm_bindgen(unchecked_param_type = "() => void")] redraw: js_sys::Function,
         antialias: Option<bool>,
-    ) -> Result<Engine, JsValue> {
+    ) -> Result<Engine, crate::host::Error> {
         let size = (canvas.width(), canvas.height());
         let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
 
@@ -126,7 +125,7 @@ impl Engine {
         let instance = wgpu::Instance::new(descriptor);
         let surface = instance
             .create_surface(wgpu::SurfaceTarget::Canvas(canvas))
-            .map_err(crate::js::thrown)?;
+            .map_err(|e| e.to_string())?;
         // WebGPU's storage buffers and compute too (the projection of the 3D Tiles' splats)
         let limits = wgpu::Limits::downlevel_defaults();
         let gpu = Device::new(
@@ -137,7 +136,7 @@ impl Engine {
             isard_system::platform::error,
         )
         .await
-        .map_err(|e| crate::js::thrown(format!("no device: {e}")))?;
+        .map_err(|e| format!("no device: {e}"))?;
 
         Ok(Self::with_gpu(
             gpu,

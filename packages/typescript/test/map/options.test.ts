@@ -1,6 +1,7 @@
 /** The map's options as the engine gets them: defaults, quality, terrain, bodies, basemaps and their credits, zoom range */
 import { describe, expect, spyOn, test } from 'bun:test';
 import type { AtmosphereOptions, ClipVolume } from '../../src/types.ts';
+import type { ControlSpec } from '../../src/ui/control-spec.ts';
 import { FakeElement, FakeEngine, TERRAIN_CREDITS } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
@@ -259,7 +260,8 @@ describe('options', () => {
     const { map } = await create();
 
     await loseDevice(map);
-    map.setClipVolume({} as unknown as ClipVolume);
+    // Its handles are over the map already: they go with it
+    map.setClipVolume({ handles: true } as unknown as ClipVolume);
     FakeEngine.failNext.add('setClipVolume');
     await restoreDevice();
 
@@ -268,6 +270,24 @@ describe('options', () => {
     expect(reported.map(String)).toEqual(['Error: engine: setClipVolume failed']);
     expect(fresh.last('setViewshed')).toBeDefined();
     expect(fresh.last('setSun')).toBeDefined();
+    expect(map.getClipVolume()).toBeUndefined();
+    // Told once: not given to the engine after
+    await loseDevice(map);
+    await restoreDevice();
+    expect(reported).toHaveLength(1);
+  });
+
+  test('a relief the engine refuses, set while the device is lost, is reported, the map restored without it', async () => {
+    const { map } = await create();
+
+    await loseDevice(map);
+    map.setTerrain(true);
+    FakeEngine.failNext.add('setTerrain');
+    await restoreDevice();
+
+    expect(reported.map(String)).toEqual(['Error: engine: setTerrain failed']);
+    expect((map.engine as unknown as FakeEngine).last('setCamera')).toBeDefined();
+    expect(map.attributions()).not.toContain(TERRAIN_CREDITS);
   });
 
   test('a map refused at its creation leaves nothing in the page: its engine freed, its canvas gone', async () => {
@@ -279,6 +299,13 @@ describe('options', () => {
     );
     FakeEngine.failNext.add('setBody');
     await expect(GeoMap.create(container as unknown as HTMLElement)).rejects.toThrow('setBody');
+
+    // Refused before any engine is asked for
+    const unknownControl = { type: 'compass' } as unknown as ControlSpec;
+
+    await expect(
+      GeoMap.create(container as unknown as HTMLElement, { controls: [{ type: 'scale' }, unknownControl] }),
+    ).rejects.toThrow('no control of type "compass"');
 
     const engines = FakeEngine.instances.slice(made);
 

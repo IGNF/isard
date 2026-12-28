@@ -17,6 +17,7 @@
     "./isard_points_bg.wasm",
     "./isard_potree_bg.wasm",
     "./isard_regrid_bg.wasm",
+    "./isard_report_bg.wasm",
     "./isard_services_bg.wasm",
     "./isard_sog_bg.wasm",
     "./isard_tiles3d_bg.wasm",

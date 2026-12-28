@@ -418,7 +418,7 @@ impl Engine {
         &mut self,
         #[wasm_bindgen(unchecked_param_type = "FitBox | FitBox['bounds']")] fit: &JsValue,
         #[wasm_bindgen(unchecked_param_type = "FitBoundsOptions | undefined")] options: &JsValue,
-    ) -> Result<(), JsValue> {
+    ) -> Result<(), crate::host::Error> {
         let bounds = if js_sys::Array::is_array(fit) {
             fit.clone()
         } else {
@@ -447,9 +447,7 @@ impl Engine {
             animation: animation_request(options),
         };
         let Some((pose, movement)) = self.map_view.layered.map.nav.fit(&self.ground_view(), request) else {
-            return Err(js::thrown(
-                "isard: fitBounds needs a box, west not past east nor south past north",
-            ));
+            return Err("fitBounds needs a box, west not past east nor south past north".into());
         };
 
         self.move_to(pose, movement);

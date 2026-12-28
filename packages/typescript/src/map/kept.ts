@@ -1,11 +1,11 @@
-/** What the map keeps of a value it was given (its body, its atmosphere, `setSwipe`, `setClipVolume`, `setViewshed`), to
- * give it to a new engine after a GPU loss */
+/** What the map keeps of a value it was given (its body, its atmosphere, `setSwipe`, `setClipVolume`, `setViewshed`),
+ * to give it to a new engine after a GPU loss */
 
 /**
  * A copy of `value` for the map to keep: its own object and its own arrays, one level deep, so that what the caller
  * does later with the object it gave (a list of layers it goes on filling) does not change what the next engine is
- * given. The items of its arrays stay the caller's (the layers themselves). A value that is no plain object or array
- * is kept as it is.
+ * given. The items of its arrays stay the caller's (the layers themselves, the observers of a list). A value that is
+ * no plain object or array is kept as it is.
  */
 export const keptCopy = <T>(value: T): T => {
   const copyOf = (part: unknown): unknown => (Array.isArray(part) ? [...part] : part);

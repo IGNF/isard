@@ -7,7 +7,7 @@
  */
 
 import { ClipVolumeHandles } from './analysis/clip-volume.ts';
-import { drawSights, type LineOfSight } from './analysis/sight.ts';
+import { type LineOfSight, restoreSights } from './analysis/sight.ts';
 import { BasemapLayers } from './cartography/basemap-layers.ts';
 import { seaOf } from './cartography/basemaps.ts';
 import { IGN_PRESETS } from './cartography/geoplateforme.ts';
@@ -29,6 +29,7 @@ import {
   gridUrl,
   loadEngine,
   preparePageDecoder,
+  reportUrl,
   requireWebGpu,
   servicesUrl,
   vectorTilesUrl,
@@ -51,7 +52,7 @@ import { type DescribedLayer, type Loaded, loadAll, loadSpec } from './map/layer
 import { checkBasemap, type QualitySettings, qualitySettings } from './map/module.api.ts';
 import { mapModule } from './map/module.ts';
 import { OverlayHost } from './map/overlay-host.ts';
-import { record } from './map/report.ts';
+import { record, reportReader } from './map/report.ts';
 import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/xr.ts';
 import { GeoMapApi } from './map.api.ts';
 import { setServicesUrl } from './services/module.ts';
@@ -142,6 +143,8 @@ export class GeoMap extends GeoMapApi {
   protected readonly settings: Settings;
   /** @internal Where the workers load the grid module from (`isard_grid_bg.wasm`) */
   readonly gridUrl: string;
+  /** Where the page loads the report module from (`isard_report_bg.wasm`) */
+  private readonly reportUrl: string | URL;
   /** @internal Where the page loads the coordinate grids module from (`isard_coordinate_grids_bg.wasm`) */
   readonly coordinateGridsUrl: string | URL;
   /** The GPU is lost (the WebGPU device): nothing is drawn until a new engine is there */
@@ -197,7 +200,7 @@ export class GeoMap extends GeoMapApi {
     const map = new GeoMap(container, options, bindings.Engine);
 
     try {
-      await map.start(options.layers ?? []);
+      await map.start(options);
     } catch (error) {
       // An option the engine refuses, no device, a layer that cannot be read: nothing of the map stays in the page
       map.destroy();
@@ -214,8 +217,12 @@ export class GeoMap extends GeoMapApi {
     return map;
   }
 
-  /** Its engine made, then its description's `layers` */
-  private async start(layers: NonNullable<GeoMapOptions['layers']>): Promise<void> {
+  /** Its controls, its engine made, then its description's `layers`. What may refuse an option is here, not in the
+   * constructor: a map half made has no one to destroy it */
+  private async start(options: GeoMapOptions): Promise<void> {
+    const layers = options.layers ?? [];
+
+    this.addControls(options);
     // Its device asked for: the map started on a placeholder meanwhile, its layers created on the engine once it is
     // there (as after a device loss)
     this.adopt(
@@ -244,6 +251,7 @@ export class GeoMap extends GeoMapApi {
     if (!moduleUrl('vectorTiles')) setModules({ vectorTiles: vectorTilesUrl(options) });
     this.gridUrl = gridUrl(options);
     this.coordinateGridsUrl = coordinateGridsUrl(options);
+    this.reportUrl = reportUrl(options);
     // The services' module in the map's assets too (`assetsUrl`): a service asked from this page loads it there
     setServicesUrl(servicesUrl(options));
 
@@ -251,9 +259,9 @@ export class GeoMap extends GeoMapApi {
     this.container = container;
     this.canvas = createCanvas();
     this.glyphsUrl = options.glyphs;
-    this.overlays = new OverlayHost(container, this.canvas, this);
     this.earth = (options.body ?? 'earth') === 'earth';
     this.settings = mapSettings(options, this.earth, this.engines.cogTile);
+    this.overlays = new OverlayHost(container, this.canvas, this);
     this.frames = new FrameLoop(
       {
         engine: () => this.engine,
@@ -312,11 +320,12 @@ export class GeoMap extends GeoMapApi {
     this.interaction = (options.interactive ?? true) ? new Interaction(this, options.gestures) : undefined;
     this.ariaLabel = options.ariaLabel ?? 'Map';
     labelCanvas(this.canvas, this.getGestures().keyboard, this.ariaLabel);
+  }
 
+  /** The credits, unless the description's controls place them, and these controls */
+  private addControls(options: GeoMapOptions): void {
     const attribution = options.attributionControl ?? true;
     const controls = options.controls ?? [];
-
-    // The credits, unless the description's controls place them
     const credits =
       attribution !== false && !controls.some((spec) => spec.type === 'attribution')
         ? new AttributionControl(attribution === true ? {} : attribution)
@@ -493,7 +502,7 @@ export class GeoMap extends GeoMapApi {
     if (this.gone) return;
 
     const engine = await this.engines
-      .create(this.canvas, () => this.requestRender(), this.settings, this.engines.nitfTile)
+      .create(this.canvas, () => this.requestRender(), this.settings, this.engines.nitfTile, report)
       .catch((error: unknown) => {
         report(new Error('isard: no new WebGPU device after the GPU was lost, the map left blank', { cause: error }));
       });
@@ -545,7 +554,7 @@ export class GeoMap extends GeoMapApi {
     this.inScene.forEach((item) => {
       item.attach(this.engine);
     });
-    if (this.sightLines.size > 0) drawSights(this);
+    restoreSights(this, report);
     this.sendKept(report);
     this.applySun();
     this.resize();
@@ -888,7 +897,7 @@ export class GeoMap extends GeoMapApi {
         gpuTimings: () => this.gpuTimings(),
         rasterStats: () => this.stats(),
         memory: () => this.memory(),
-        analyse: (recording) => this.engine.analyseRecording(recording),
+        reader: () => reportReader(this.reportUrl),
       },
       options.seconds,
     );

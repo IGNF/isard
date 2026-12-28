@@ -194,8 +194,15 @@ export const reportingFirstFailure = <A extends [url: string, ...rest: unknown[]
 };
 
 /** Gives a new engine the settings that are not declared in Rust and the page's request rules (the declared ones:
- * `GeoMapApi.sendSettings`); `nitfTiles` makes the tiles of its NITF images */
-export const applySettings = (engine: Engine, settings: Settings, nitfTiles: NitfTiles): void => {
+ * `GeoMapApi.sendSettings`); `nitfTiles` makes the tiles of its NITF images. A relief it refuses throws, unless
+ * `refused` is given (after a GPU loss, where the relief may have been set with no engine to refuse it): told to it, and
+ * the map goes on without relief */
+export const applySettings = (
+  engine: Engine,
+  settings: Settings,
+  nitfTiles: NitfTiles,
+  refused?: (error: unknown) => void,
+): void => {
   // The body first: the layers' shaders may take its size
   engine.setBody(settings.body);
   sendRules(engine, requestRules());
@@ -221,8 +228,15 @@ export const applySettings = (engine: Engine, settings: Settings, nitfTiles: Nit
   engine.setMemoryBudget(settings.memory);
 
   const { terrain } = settings;
-  const credits = engine.setTerrain(terrain?.options, [], terrain?.cogs ?? []);
 
-  if (terrain) terrain.attributions = credits;
+  try {
+    const credits = engine.setTerrain(terrain?.options, [], terrain?.cogs ?? []);
+
+    if (terrain) terrain.attributions = credits;
+  } catch (error) {
+    if (!refused) throw error;
+    settings.terrain = undefined;
+    refused(error);
+  }
   if (settings.globeColor) engine.setGlobeColor(...settings.globeColor);
 };

@@ -1,0 +1,22 @@
+[package]
+name = "isard-bindings-report"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The report module (isard_report_bg.wasm): what GeoMap.report recorded read by isard-map's report, exposed to JavaScript, fetched with the first report"
+
+# One WebAssembly file, built by scripts/build/build.ts and fetched next to the bundles
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+isard-map = { path = "../../crates/domain/map" }
+serde_json.workspace = true
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

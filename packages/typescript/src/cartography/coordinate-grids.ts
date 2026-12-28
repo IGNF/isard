@@ -21,7 +21,7 @@ import {
 import type { GeoMap } from '../map.ts';
 import type { CrsGridLabel, CrsGridOptions, MgrsGridLabel, MgrsGridOptions } from '../types.api.ts';
 import type { LonLat } from '../types.ts';
-import { compileModule } from '../util/compile.ts';
+import { loadedOnce } from '../util/compile.ts';
 import {
   type GridDrawing,
   GridLabelKind,
@@ -110,23 +110,8 @@ const featuresOf = <L>(
 };
 
 /** The coordinate grids module, fetched and compiled once for the page */
-let loaded: Promise<void> | undefined;
-
-/** The coordinate grids module ready: fetched from `url` the first time (a failed fetch is tried again by the next
- * grid) */
-const loadGrids = (url: string | URL): Promise<void> => {
-  loaded ??= compileModule(url, 'the coordinate grids module').then(
-    (module) => {
-      initSync({ module });
-    },
-    (error: unknown) => {
-      loaded = undefined;
-      throw error;
-    },
-  );
-
-  return loaded;
-};
+/** The coordinate grids module ready, fetched with the first grid */
+const loadGrids = loadedOnce('the coordinate grids module', (module) => initSync({ module }));
 
 /** The view a grid is drawn for: its bounds and its metres a pixel (NaN when the map does not say) */
 const viewOf = (map: Pick<GeoMap, 'getBounds' | 'metersPerPixel'>) =>

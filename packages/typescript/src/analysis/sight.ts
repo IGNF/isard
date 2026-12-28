@@ -47,8 +47,16 @@ export class LineOfSight {
 
   /** Moves its ends */
   setEnds(ends: LineOfSightEnds): void {
-    this.options = { ...this.options, from: ends.from, to: ends.to };
-    drawSights(this.map);
+    const before = this.options;
+
+    this.options = { ...before, from: ends.from, to: ends.to };
+    try {
+      drawSights(this.map);
+    } catch (error) {
+      // Refused: the line stays where it was
+      this.options = before;
+      throw error;
+    }
   }
 
   /** What it measures: once the engine has, a frame or two from now (rejected after `timeout` milliseconds) */
@@ -68,12 +76,33 @@ export const drawSights = ({ engine, sightLines }: SightMap): void => {
   engine.setSightLines([...sightLines].map((line) => line.options));
 };
 
-/** @internal A line of sight put on the map */
+/** @internal Gives a new engine the map's lines; one it refuses (set while the GPU was lost, with no engine to refuse
+ * it) is told to `refused` and taken off the map */
+export const restoreSights = (map: SightMap, refused: (error: unknown) => void): void => {
+  if (map.sightLines.size === 0) return;
+
+  [...map.sightLines].forEach((line) => {
+    try {
+      map.engine.setSightLines([line.options]);
+    } catch (error) {
+      map.sightLines.delete(line);
+      refused(error);
+    }
+  });
+  drawSights(map);
+};
+
+/** @internal A line of sight put on the map, unless the engine refuses it */
 export const addLineOfSight = (map: SightMap, options: LineOfSightOptions): LineOfSight => {
   const line = new LineOfSight(map, options);
 
   map.sightLines.add(line);
-  drawSights(map);
+  try {
+    drawSights(map);
+  } catch (error) {
+    map.sightLines.delete(line);
+    throw error;
+  }
 
   return line;
 };

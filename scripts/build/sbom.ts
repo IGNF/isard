@@ -36,6 +36,7 @@ const MODULES: [module: string, crate: string, features: string][] = [
   ['isard_regrid_bg.wasm', 'isard-bindings-regrid', ''],
   ['isard_grid_bg.wasm', 'isard-bindings-fields', ''],
   ['isard_coordinate_grids_bg.wasm', 'isard-bindings-coordinate-grids', ''],
+  ['isard_report_bg.wasm', 'isard-bindings-report', ''],
   ['isard_services_bg.wasm', 'isard-bindings-services', ''],
   // Embedded in the package's JavaScript (`EMBEDDED` in scripts/build/build.ts)
   ['isard_geodesy_bg.wasm', 'isard-bindings-geodesy', ''],

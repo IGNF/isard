@@ -183,18 +183,20 @@ export class MapEngines {
     return this.tileTasks().pool;
   }
 
-  /** A new engine drawing on `canvas` (its device asked for), with the settings and the decoding workers */
+  /** A new engine drawing on `canvas` (its device asked for), with the settings and the decoding workers; `refused`:
+   * see `applySettings` */
   async create(
     canvas: HTMLCanvasElement,
     redraw: () => void,
     settings: Settings,
     nitfTiles: NitfTiles,
+    refused?: (error: unknown) => void,
   ): Promise<Engine> {
     // On an adapter fit for immersive sessions where the browser binds WebXR to WebGPU
     const engine = await withXrAdapters(() => this.engineClass.create(canvas, redraw, this.options.antialias));
 
     try {
-      applySettings(engine, settings, nitfTiles);
+      applySettings(engine, settings, nitfTiles, refused);
     } catch (error) {
       engine.free();
       throw error;

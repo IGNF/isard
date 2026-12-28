@@ -107,6 +107,7 @@ export type AssetFile =
   | 'isard_regrid_bg.wasm'
   | 'isard_grid_bg.wasm'
   | 'isard_coordinate_grids_bg.wasm'
+  | 'isard_report_bg.wasm'
   | 'isard_services_bg.wasm'
   | 'decoder.worker.js'
   | 'decoder.page.js';
@@ -168,6 +169,8 @@ export const assetUrl = (
       return new URL('./isard_grid_bg.wasm', import.meta.url);
     case 'isard_coordinate_grids_bg.wasm':
       return new URL('./isard_coordinate_grids_bg.wasm', import.meta.url);
+    case 'isard_report_bg.wasm':
+      return new URL('./isard_report_bg.wasm', import.meta.url);
     case 'isard_services_bg.wasm':
       return new URL('./isard_services_bg.wasm', import.meta.url);
     case 'decoder.worker.js':
@@ -321,6 +324,11 @@ export const gridUrl = (options: Pick<GeoMapOptions, 'gridWasmUrl' | 'assetsUrl'
  * CRS grid's lines and labels), with the first grid: in `assetsUrl`, or next to the module */
 export const coordinateGridsUrl = (options: Pick<GeoMapOptions, 'assetsUrl'>): string | URL =>
   assetUrl('isard_coordinate_grids_bg.wasm', undefined, options.assetsUrl);
+
+/** Where the page loads the report module from (`isard_report_bg.wasm`: the reading of what `GeoMap.report` recorded),
+ * with the first report: in `assetsUrl`, or next to the module */
+export const reportUrl = (options: Pick<GeoMapOptions, 'assetsUrl'>): string | URL =>
+  assetUrl('isard_report_bg.wasm', undefined, options.assetsUrl);
 
 /** Where the page loads the services module from (`isard_services_bg.wasm`: the requests of geocoding, routes,
  * altitudes and catalogs written, their answers read), with the first service asked: in `assetsUrl`, or next to the

@@ -107,6 +107,10 @@ export class FakeEngine {
         if (atmosphere?.skyColor !== undefined && typeof atmosphere.skyColor !== 'string')
           throw new Error('isard: atmosphere: invalid type');
       },
+      // The engine refuses a line without both its ends
+      setSightLines: (lines: { from?: unknown; to?: unknown }[]) => {
+        if (lines.some((line) => !line.from || !line.to)) throw new Error('isard: line of sight: from and to');
+      },
       // The credits of the relief the engine read (`TERRAIN_CREDITS`), none without one
       setTerrain: (options?: string) => (options === undefined ? [] : [TERRAIN_CREDITS]),
       camera: () => ({ ...this.cam, center: [...this.cam.center] }),

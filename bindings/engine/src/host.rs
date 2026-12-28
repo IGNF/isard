@@ -29,7 +29,7 @@ pub type SourceGrid = <Platform as RasterHost>::SourceGrid;
 /// An export's error: a JavaScript `Error` in a browser, thrown to the page; a message natively
 #[cfg(target_arch = "wasm32")]
 pub struct Error(wasm_bindgen::JsValue);
-/// An export's error: a JavaScript value in a browser, thrown to the page; a message natively
+/// An export's error: the message alone, there being no page to throw to
 #[cfg(not(target_arch = "wasm32"))]
 pub type Error = String;
 

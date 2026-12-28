@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Layer } from '../../src/layers/layers.ts';
 import type { DrawnFrame } from '../../src/map/frame-loop.ts';
-import { type ReportHost, record } from '../../src/map/report.ts';
+import { type ReportHost, record, reportReader } from '../../src/map/report.ts';
 
 describe('a report recorded', () => {
   /** A map drawing a frame every 16 ms, 2 ms of engine each, its GPU timing turned on for the last third; the
@@ -28,7 +28,7 @@ describe('a report recorded', () => {
         on ? { frame: Math.floor(performance.now() / 16), ms: 3, parts: [{ part: 'ground', ms: 3 }] } : undefined,
       rasterStats: () => [],
       memory: () => ({ budget: 1000, held: 10, layers: [] }),
-      analyse: (recording) => {
+      reader: async () => (recording) => {
         recordings.push(JSON.parse(recording));
 
         return JSON.stringify({
@@ -70,7 +70,7 @@ describe('a report recorded', () => {
     // Removed before the end
     setTimeout(() => Object.assign(removed, { id: -1 }), 250);
     // The engine's reading, the layers of the parts as the recording names them
-    map.analyse = (text) => {
+    map.reader = async () => (text) => {
       const recording = JSON.parse(text);
 
       recordings.push(recording);
@@ -96,5 +96,22 @@ describe('a report recorded', () => {
 
     expect(json.frames).toEqual({ count: 20 });
     expect(json.seconds).toBe(0.3);
+  });
+
+  test('read by the report module, asked for once the recording is over', async () => {
+    const { map, timing } = host(false);
+
+    map.reader = () => {
+      // The GPU timing is off again: nothing records any more
+      expect(timing).toEqual([true, false]);
+
+      return reportReader(new URL('../../src/wasm/isard_report_bg.wasm', import.meta.url));
+    };
+
+    const report = await record(map, 0.3);
+
+    expect(report.frames.count).toBeGreaterThan(5);
+    expect(report.gpu?.parts).toEqual([{ part: 'ground', ms: 3 }]);
+    expect(report.memory).toEqual({ budget: 1000, held: 10 });
   });
 });

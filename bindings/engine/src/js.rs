@@ -1,5 +1,4 @@
-//! The JavaScript values the web adapter's exports return (their TypeScript types are declared next to them), and its
-//! errors
+//! The JavaScript values the web adapter's exports return (their TypeScript types are declared next to them)
 
 use js_sys::{Array, Object, Reflect};
 use wasm_bindgen::JsValue;
@@ -19,11 +18,6 @@ pub fn object(entries: &[(&str, JsValue)]) -> JsValue {
 /// A two-number tuple
 pub fn pair(a: f64, b: f64) -> JsValue {
     Array::of2(&a.into(), &b.into()).into()
-}
-
-/// A JavaScript error of any error
-pub fn thrown(error: impl std::fmt::Display) -> JsValue {
-    JsValue::from_str(&error.to_string())
 }
 
 /// A property of a JavaScript value (undefined where it has none)

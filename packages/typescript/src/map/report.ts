@@ -1,8 +1,8 @@
 /**
  * The performance report of a map (`GeoMap.report`): what it records for a few seconds (its frames, their GPU time by
  * part, the main thread's long tasks, the requests of the page and its workers) and its layers as they are at the end.
- * The engine reads the recording (`isard_map::report`: the causes of slowness, each with what to do about it), the
- * layers named by their place in the recording; here they get their handles back.
+ * The report module, fetched with the first one, reads the recording (`isard_map::report`: the causes of slowness, each
+ * with what to do about it), the layers named by their place in the recording; here they get their handles back.
  */
 
 import { RasterLayer } from '../cartography/raster.api.ts';
@@ -18,7 +18,9 @@ import { PointCloudLayer } from '../lidar/pointclouds.api.ts';
 import { NetworkLayer } from '../networks/network.api.ts';
 import { GroundLayer } from '../relief/ground.api.ts';
 import type { MapGpuTimings, MapMemory, MapReport, MapReportCause, MapReportLayer } from '../types.ts';
+import { loadedOnce } from '../util/compile.ts';
 import { recordRequests } from '../util/request-timing.ts';
+import { analyseRecording, initSync } from '../wasm/isard_report.js';
 import type { RasterLayerStats } from '../wasm/isard_webgpu.js';
 import type { DrawnFrame } from './frame-loop.ts';
 
@@ -33,14 +35,15 @@ export interface ReportHost {
   gpuTimings(): MapGpuTimings | undefined;
   rasterStats(): RasterLayerStats[];
   memory(): MapMemory;
-  /** The engine's reading of a recording, JSON in and out (`isard_map::report`) */
-  analyse(recording: string): string;
+  /** What reads a recording, JSON in and out (`isard_map::report`): asked for once the recording is over, so that its
+   * module's download is not among the requests recorded */
+  reader(): Promise<(recording: string) => string>;
 }
 
 /** Seconds recorded by default */
 const SECONDS = 5;
 
-/** What the engine reads in a recording (`isard_map::report::Analysis`): the report's numbers, a layer named by its
+/** What the module reads in a recording (`isard_map::report::Analysis`): the report's numbers, a layer named by its
  * place in the recording */
 interface Analysis extends Pick<MapReport, 'frames' | 'longTasks' | 'requests' | 'limit'> {
   gpu?: { frames: number; ms: number; parts: ByPlace<MapGpuTimings['parts'][number]>[] };
@@ -70,6 +73,15 @@ const kindOf = (layer: Layer): string => {
   ];
 
   return kinds.find(([kind]) => layer instanceof kind)?.[1] ?? 'layer';
+};
+
+const reportModule = loadedOnce('the report module', (module) => initSync({ module }));
+
+/** The report module ready, fetched from `url` with the first report: its reading of a recording */
+export const reportReader = async (url: string | URL): Promise<(recording: string) => string> => {
+  await reportModule(url);
+
+  return analyseRecording;
 };
 
 /** Records `seconds` of the map, then reads its layers: its report */
@@ -124,8 +136,9 @@ export const record = async (host: ReportHost, seconds = SECONDS): Promise<MapRe
   const timedLayers = [...timed.values()].flatMap(({ parts }) => parts.flatMap(({ layer }) => layer ?? []));
   const handles = [...new Set([...layers.map(({ layer }) => layer), ...timedLayers])];
   const places = new Map(handles.map((layer, place) => [layer, place]));
+  const analyse = await host.reader();
   const { gpu, causes, ...analysis }: Analysis = JSON.parse(
-    host.analyse(
+    analyse(
       JSON.stringify({
         frames,
         gpu: [...timed.values()].map(({ parts }) => ({

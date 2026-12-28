@@ -155,13 +155,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A network's arrays, a basemap's name and a COG's `ramp` are read in Rust only, with the same results and messages;
   `setBasemap('hillshade')`, which put the relief's shading in place of a basemap, throws as for any unknown one.
 - `<isard-map>` tells every event of the map, the list made from their declarations: `isard-time` was missing.
+- `map.report()` downloads its module with the first report (`isard_report_bg.wasm`): with your own copy of isard's
+  files, copy this one too.
 - What the TypeScript worked out a second time is read in Rust only, with the same results: the analysis of
   `map.report()` (`isard_map::report`), the clip volume's outline and handles (`isard_analysis::visibility::clip`, one
   call a frame instead of one a point), the metres a pixel covers, the bodies' and the atmosphere's sizes, colors and
   defaults (`isard_layers::backdrop::settings`). `body` or `atmosphere` given a value that is not one (another name, a
   body without its radius) throws, naming the option.
 - What the engine refuses is thrown as an `Error` whose message begins with `isard:`, where some calls threw a text. A
-  setting refused is not kept, a map refused at its creation leaves neither canvas nor engine in the page, and the map
+  setting or a line of sight refused is not kept, one set while the GPU is lost is told in the console and left out of
+  the map restored, a map refused at its creation leaves neither canvas nor engine in the page, and the map
   keeps its own copy of the `body` and the `atmosphere`: changing the object given changes nothing until it is set again.
 - An MBTiles file whose metadata gives no `maxzoom` is read down to the deepest level of its tiles, on the web and
   natively: the web stopped at level 14, the native application asked for tiles down to 19 and left blanks.

@@ -368,6 +368,11 @@ export const BUDGETS = {
   // 36.3 set with the coordinate grids moved out of the geodesy module (slice 10): 34.6 KB measured, the built-in
   //      projections included to convert the CRS grids' points itself
   'isard_coordinate_grids_bg.wasm': 36.3,
+  /** The report module (bindings/report on `isard_map::report`: the reading of what `GeoMap.report` recorded), fetched
+   * by the page with the first report */
+  // 78.8 set with the reading taken out of the engine, where every page downloaded it: 75.0 KB measured, most of it
+  //      serde_json and the standard library's formatting of numbers; budget measured + 5 %
+  'isard_report_bg.wasm': 78.8,
   /** The services module (bindings/services on crates/domain/services: the requests of geocoding, routes, isochrones,
    * altitudes, WMTS capabilities, OGC API collections and tilesets written, their answers read, the tile matrix sets of
    * WMTS layers and OGC tilesets), fetched by the page with the first service asked, or at idle beside a search box */
@@ -664,6 +669,7 @@ export const checkSizes = (): boolean => {
     'isard_regrid_bg.wasm': ['isard_regrid_bg.wasm'],
     'isard_grid_bg.wasm': ['isard_grid_bg.wasm'],
     'isard_coordinate_grids_bg.wasm': ['isard_coordinate_grids_bg.wasm'],
+    'isard_report_bg.wasm': ['isard_report_bg.wasm'],
     'isard_services_bg.wasm': ['isard_services_bg.wasm'],
     isard_geodesy: ['wasm/isard_geodesy_wasm.js', 'wasm/isard_geodesy.js'],
     isard_geodesy_texts: ['wasm/isard_geodesy_texts_wasm.js', 'wasm/isard_geodesy_texts.js'],
@@ -677,6 +683,7 @@ export const checkSizes = (): boolean => {
     'other bindings': [
       'wasm/isard_grid.js',
       'wasm/isard_coordinate_grids.js',
+      'wasm/isard_report.js',
       'wasm/isard_services.js',
       'wasm/isard_tiles3d.js',
       'wasm/isard_sog.js',

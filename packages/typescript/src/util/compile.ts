@@ -15,3 +15,26 @@ export const compileModule = async (url: string | URL, what: string): Promise<We
     return WebAssembly.compile(await response.arrayBuffer());
   }
 };
+
+/** What makes the module `what` ready, once: downloaded and compiled from the URL given the first time, then `start`ed;
+ * a failed download is tried again by the next call */
+export const loadedOnce = (
+  what: string,
+  start: (module: WebAssembly.Module) => unknown,
+): ((url: string | URL) => Promise<void>) => {
+  let loading: Promise<void> | undefined;
+
+  return (url) => {
+    loading ??= compileModule(url, what).then(
+      (module) => {
+        start(module);
+      },
+      (error: unknown) => {
+        loading = undefined;
+        throw error;
+      },
+    );
+
+    return loading;
+  };
+};
