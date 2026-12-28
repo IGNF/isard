@@ -50,8 +50,11 @@ export const typedCoordinates = (text: string, crs: CrsLike = 'EPSG:2154'): Geoc
 
   if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lat) > 90) return undefined;
 
+  // A CRS of the application's own has no name to say
+  const name = typeof crs !== 'string' ? '' : ` (${crs === 'EPSG:2154' ? 'Lambert-93' : crs})`;
+
   return {
-    label: `${a} ${b} (${crs === 'EPSG:2154' ? 'Lambert-93' : String(crs)})`,
+    label: `${a} ${b}${name}`,
     lonLat: [lon, lat],
     kind: 'coordinates',
   };
@@ -124,6 +127,9 @@ export class SearchControl implements Control {
       else input.removeAttribute('aria-activedescendant');
     };
     const close = () => {
+      // Nothing opens the list again: neither the text still to look up nor the answer awaited
+      clearTimeout(state.timer);
+      state.query?.abort();
       state.places = [];
       state.active = -1;
       show();
@@ -144,16 +150,24 @@ export class SearchControl implements Control {
       state.query = query;
       // Coordinates typed: the place they name first, then what the geocoding finds
       const typed = typedCoordinates(input.value, this.options.crs);
+      const suggest = (places: GeocodedPlace[]) => {
+        state.places = [...(typed ? [typed] : []), ...places].slice(0, maxResults);
+        state.active = -1;
+        show();
+      };
 
+      // Its place needs no service: shown at once, and kept if the lookup fails
+      if (typed) suggest([]);
       lookUp(input.value, query.signal).then(
         (places) => {
           if (query.signal.aborted) return;
-          state.places = [...(typed ? [typed] : []), ...places].slice(0, maxResults);
-          state.active = -1;
-          show();
+          suggest(places);
         },
         (error: unknown) => {
-          if (!query.signal.aborted) console.warn('isard: search', error);
+          if (query.signal.aborted) return;
+          console.warn('isard: search', error);
+          // The places of the text before: no longer what is typed
+          suggest([]);
         },
       );
     };
@@ -162,7 +176,10 @@ export class SearchControl implements Control {
     // at idle once the map has drawn, or as the box is focused if that comes first. A failed load fails the first
     // lookup too, reported there (`search`'s warning)
     if (!geocode) {
-      map.whenIdle().then(prepareServices, () => undefined);
+      map.whenIdle().then(() => {
+        // Taken off the map, or the map destroyed, meanwhile
+        if (this.stop) prepareServices();
+      });
       input.addEventListener('focus', prepareServices, { once: true });
     }
     input.addEventListener('input', () => {

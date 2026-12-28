@@ -96,12 +96,13 @@ export const propsKey = (options: object): string =>
   JSON.stringify(options, (_, value: unknown) => (byIdentity(value) ? `#${identity(value)}` : value));
 
 /** The same options while their `propsKey` stays: an object written inline in the JSX, the same from render to render
- * until a value in it changes */
+ * until a value in it changes. The options are read whole at each render: large data in them (a GeoJSON) goes in a memo
+ * of its own, given to the map apart */
 export const useStableOptions = <T extends object>(options: T): T => {
-  const kept = useRef({ key: propsKey(options), options });
+  const kept = useRef<{ key: string; options: T } | undefined>(undefined);
   const key = propsKey(options);
 
-  if (kept.current.key !== key) kept.current = { key, options };
+  if (kept.current?.key !== key) kept.current = { key, options };
 
   return kept.current.options;
 };

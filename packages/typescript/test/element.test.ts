@@ -238,3 +238,64 @@ describe('<isard-map>', () => {
     (element as unknown as FakeElement).remove();
   });
 });
+
+describe('<isard-map> changed while its map is made, or after it failed', () => {
+  test("an attribute and the camera set meanwhile are the map's once there", async () => {
+    const element = new IsardMapElement();
+
+    element.options = { basemap: 'none', hillshade: 0, attributionControl: false, workers: false };
+    element.setAttribute('zoom', '4');
+    page.append(element as unknown as FakeElement);
+    element.connectedCallback();
+    // What `connectedCallback` waits for, then the creation under way
+    await Promise.resolve();
+    element.setAttribute('zoom', '9');
+    element.attributeChangedCallback('zoom', '4', '9');
+    element.camera = { bearing: 30 };
+
+    const map = await element.ready;
+
+    expect(map.getCamera()).toMatchObject({ zoom: 9, bearing: 30 });
+    await removed(element);
+  });
+
+  test("put back in the page after a failure: `ready` is the new map's", async () => {
+    const { GeoMap: MapClass } = await import('../src/map.ts');
+    const create = spyOn(MapClass, 'create').mockRejectedValueOnce(new Error('not made'));
+    const element = new IsardMapElement();
+
+    element.options = { basemap: 'none', hillshade: 0, attributionControl: false, workers: false };
+    element.addEventListener('isard-error', (event) => event.preventDefault());
+    page.append(element as unknown as FakeElement);
+    element.connectedCallback();
+    await expect(element.ready).rejects.toThrow('not made');
+    await removed(element);
+    page.append(element as unknown as FakeElement);
+    element.connectedCallback();
+    expect((await element.ready).getCamera()).toBeDefined();
+    create.mockRestore();
+    await removed(element);
+  });
+
+  test('an event no longer listened to is no longer asked of the map', async () => {
+    const { element, map } = await placed();
+    const on = spyOn(map, 'on');
+    const off = { calls: 0 };
+
+    on.mockImplementation(() => () => {
+      off.calls += 1;
+    });
+
+    const [first, second] = [() => undefined, () => undefined];
+
+    element.addEventListener('isard-hoverfeature', first);
+    element.addEventListener('isard-hoverfeature', second);
+    expect(on).toHaveBeenCalledTimes(1);
+    element.removeEventListener('isard-hoverfeature', first);
+    expect(off.calls).toBe(0);
+    element.removeEventListener('isard-hoverfeature', second);
+    expect(off.calls).toBe(1);
+    on.mockRestore();
+    await removed(element);
+  });
+});

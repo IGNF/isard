@@ -37,7 +37,8 @@ export const Popup = (props: PopupProps): ReactNode => {
 
   latest.current = props;
 
-  // Its open and close events forwarded to the latest props, and tied to the marker around (its click opens it); removed when unmounted
+  // Its open and close events forwarded to the latest props, and tied to the marker around (its click opens it);
+  // removed when unmounted
   useEffect(() => {
     if (!map) return;
 
@@ -59,13 +60,13 @@ export const Popup = (props: PopupProps): ReactNode => {
 
   // Its shift from the anchor
   useLayoutEffect(() => {
-    if (offset) popup.setOffset(offset);
+    popup.setOffset(offset ?? [0, 0]);
   }, [popup, offset?.[0], offset?.[1]]);
   // Its position, height and, when `open` decides or it stands alone, open or closed; before the browser paints
   useLayoutEffect(() => {
     if (!map) return;
     if (lonLat) popup.setLonLat(lonLat);
-    if (height !== undefined) popup.setHeight(height);
+    popup.setHeight(height ?? marker?.getHeight() ?? 0);
     // In a marker without `open`: its click decides
     if (open === undefined && marker) return;
     if (opened && !popup.isOpen()) popup.addTo(map);
