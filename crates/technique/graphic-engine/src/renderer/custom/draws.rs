@@ -149,7 +149,8 @@ impl CustomDraws {
         });
     }
 
-    /// The vertices and instances it draws (None: as many as its attributes hold, one instance without)
+    /// The vertices and instances it draws (None: as many as its attributes hold, one instance without). No more
+    /// instances are drawn than its instances' attributes hold
     pub fn set_counts(&mut self, vertices: Option<u32>, instances: Option<u32>) {
         self.counts = (vertices, instances);
     }
@@ -270,8 +271,19 @@ impl CustomDraws {
         }
     }
 
-    /// Writes the engine's uniforms for the frame (`local`: its own frame to the view's) and lists its draw: its indices (the vertices' order without), as
-    /// many instances as given or as its instances' attributes hold (one without); nothing hidden or empty
+    /// The instances of its draw: the count given, no more than its instances' attributes hold (WebGPU refuses the
+    /// whole draw past them), all of them when not given, one without attributes
+    fn instance_count(&self) -> u32 {
+        let held = self.instances.as_ref().map(|(_, held)| *held);
+
+        match (self.counts.1, held) {
+            (Some(given), Some(held)) => given.min(held),
+            (given, held) => given.or(held).unwrap_or(1),
+        }
+    }
+
+    /// Writes the engine's uniforms for the frame (`local`: its own frame to the view's) and lists its draw: its
+    /// indices (the vertices' order without), its instances (`instance_count`); nothing hidden or empty
     pub fn prepare<View, Altitudes: ?Sized>(&mut self, frame: &LayerFrame<'_, View, Altitudes>, local: &DMat4) {
         self.list.clear(self.held.material().passes());
         if !self.visible {
@@ -279,10 +291,7 @@ impl CustomDraws {
         }
 
         let count = self.vertex_count();
-        let instances = self
-            .counts
-            .1
-            .unwrap_or_else(|| self.instances.as_ref().map_or(1, |(_, n)| *n));
+        let instances = self.instance_count();
 
         if count == 0 || instances == 0 {
             return;
@@ -347,5 +356,44 @@ impl Resources for CustomDraws {
             material: self.held.id(),
             group: Group::new(&self.isard, &self.inputs.objects()),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CustomDraws;
+    use crate::renderer::custom::{CustomAttribute, CustomBlend, CustomMaterial, CustomTopology};
+    use isard_rhi::memory::Numbers;
+
+    #[test]
+    fn no_more_instances_are_drawn_than_the_attributes_hold() {
+        let gpu = Numbers::default();
+        let attribute = |name: &str, instanced| CustomAttribute {
+            name: name.to_owned(),
+            size: 2,
+            instanced,
+        };
+        let mut draws = CustomDraws::new(
+            &gpu,
+            CustomMaterial {
+                code: String::new(),
+                uniforms: Vec::new(),
+                textures: Vec::new(),
+                attributes: vec![attribute("corner", false), attribute("place", true)],
+                topology: CustomTopology::Triangles,
+                blend: CustomBlend::Alpha,
+                solid: false,
+                cull: false,
+                pickable: false,
+            },
+        )
+        .unwrap();
+
+        draws.set_attributes(&gpu, &[&[0.0; 6], &[0.0; 10]]);
+        assert_eq!(draws.instance_count(), 5);
+        draws.set_counts(None, Some(8));
+        assert_eq!(draws.instance_count(), 5);
+        draws.set_counts(None, Some(2));
+        assert_eq!(draws.instance_count(), 2);
     }
 }

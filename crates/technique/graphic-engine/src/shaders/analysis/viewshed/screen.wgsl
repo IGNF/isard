@@ -1,4 +1,4 @@
-// A triangle over the screen (`engine::viewshed`'s passes over the frame)
+// A triangle over the screen (the passes of the viewsheds and the projectors over the frame)
 
 struct Screen {
   @builtin(position) position: vec4<f32>,

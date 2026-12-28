@@ -353,8 +353,8 @@ fn index_buffer(data: &[u8], count: usize, stride: usize) -> Result<Vec<u8>, Str
             edge_at += 2;
         } else {
             // Codes 0xf0-0xff: a triangle without edge reuse; its first vertex the next new index (0xff: explicit),
-            // the other two by the nibbles of `codeaux[code & 15]` (0xfe, 0xff: an extra byte, 0 resetting `next`), each
-            // 0 the next new index, 15 an explicit index (0xfe, 0xff), else a vertex of the FIFO
+            // the other two by the nibbles of `codeaux[code & 15]` (0xfe, 0xff: an extra byte, 0 resetting `next`),
+            // each 0 the next new index, 15 an explicit index (0xfe, 0xff), else a vertex of the FIFO
             let (zw, explicit) = if code < 0xfe {
                 (codeaux[usize::from(code & 15)], false)
             } else {

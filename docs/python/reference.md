@@ -450,8 +450,8 @@ files: A COPC point cloud cut in tiles (the IGN's `LiDAR HD`: `lidarHd()`, a VPC
 min_zoom: With a `files` function: the zoom of the cells it is asked for (default 14)
 crs: The CRS of a COPC file without a WKT, or whose CRS is not built in (`proj4('EPSG:2992')`); else the one
     its WKT's EPSG code names, registered (`register_crs`) or built in
-geoid: Its altitudes are above the geoid (NGF-IGN69), raised by the RAF20 geoid height; default for Lambert-93
-    and the CC zones
+geoid: Its altitudes are above the geoid (NGF-IGN69), raised by the geoid's height; default for Lambert-93 and
+    the CC zones
 vertical_scale: Metres of a unit of z; default the vertical unit of the WKT (a US survey foot…), else that of
     x and y
 vertical_offset: Metres added to its altitudes where it stands (after `vertical_scale` and the geoid; default

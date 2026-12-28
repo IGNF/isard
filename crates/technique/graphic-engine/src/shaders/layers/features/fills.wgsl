@@ -32,7 +32,7 @@ fn vertex(v: Vertex) -> FillOut {
   out.color.a *= layer_opacity();
 
   if (!feature_visible(f)) {
-    out.position = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+    out.position = HIDDEN;
 
     return out;
   }

@@ -1,7 +1,7 @@
 //! Draco-compressed geometry (`KHR_draco_mesh_compression`, and the 3D Tiles point clouds'
 //! `3DTILES_draco_point_compression`): what a glTF or a point cloud asks a Draco decoder (`Request`), what the decoder
-//! gives back (`Geometry`), and the decoder itself in Rust (feature `draco`, `draco-core`), one for the native engine and
-//! the decoding workers' Draco module alike. A request's attributes read as f32 for every point, as
+//! gives back (`Geometry`), and the decoder itself in Rust (feature `draco`, `draco-core`), one for the native engine
+//! and the decoding workers' Draco module alike. A request's attributes read as f32 for every point, as
 //! `GetAttributeDataArrayForAllPoints` gives them; a mesh's triangles as `GetTrianglesUInt32Array`.
 
 #[cfg(feature = "draco")]

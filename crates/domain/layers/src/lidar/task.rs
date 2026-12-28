@@ -65,7 +65,7 @@ pub struct NodeTask {
     /// How they are stored
     pub points: NodePoints,
     /// The positions of the node's square (`frame::node_grid`, made where the file's CRS is known)
-    pub grid: PositionGrid,
+    pub grid: Box<PositionGrid>,
     /// Among the first nodes the view wants: downloaded before the others
     pub urgent: bool,
 }
@@ -105,13 +105,15 @@ impl PointCloudTask {
         }
     }
 
-    /// When it is downloaded: a head and a page first (the nodes under them wait for them), a node of the view's first
-    /// before the others, the files of a cloud as the browser chooses
+    /// When it is downloaded: a VPC, a head and a page first (what is under them waits for them), a node of the view's
+    /// first before the others, a cell's files as the browser chooses
     #[must_use]
     pub const fn priority(&self) -> Priority {
         match self {
-            Self::Head { .. } | Self::Page { .. } | Self::Node(NodeTask { urgent: true, .. }) => Priority::High,
-            Self::Node(_) | Self::Vpc { .. } => Priority::Low,
+            Self::Head { .. } | Self::Page { .. } | Self::Vpc { .. } | Self::Node(NodeTask { urgent: true, .. }) => {
+                Priority::High
+            }
+            Self::Node(_) => Priority::Low,
             Self::IndexTile(_) => Priority::Auto,
         }
     }
@@ -215,7 +217,7 @@ impl PointCloudTask {
             NODE => {
                 let url = read.text()?;
                 let range = read.range()?;
-                let grid = PositionGrid::parse(&read.numbers()?)?;
+                let grid = Box::new(PositionGrid::parse(&read.numbers()?)?);
                 let urgent = read.byte()? != 0;
                 let points = match read.byte()? {
                     COPC => NodePoints::Copc {
@@ -660,6 +662,7 @@ mod tests {
     /// A grid of one square: its four corners at the origin, up the z axis
     fn grid() -> PositionGrid {
         PositionGrid {
+            cubic: false,
             min: [0.0, 0.0],
             max: [10.0, 10.0],
             side: 2,
@@ -696,14 +699,14 @@ mod tests {
                     },
                     count: 120,
                 },
-                grid: grid(),
+                grid: Box::new(grid()),
                 urgent: true,
             }),
             PointCloudTask::Node(NodeTask {
                 url: "https://a.test/r0.las".to_owned(),
                 range: None,
                 points: NodePoints::LasFile,
-                grid: grid(),
+                grid: Box::new(grid()),
                 urgent: false,
             }),
         ];

@@ -2,17 +2,17 @@
 //! backend draws it (`Drawn`: its view, its target, its parts). The sun's map and the camera's depth are targets of the
 //! GPU's memory (`Targets`, `Gpu::target`); the frame's nodes (the frame, the shadows, the lights) one render pass, the
 //! backend's; the features' ids the effects read a target too, drawn in the picking pass. A layer drawing off the frame
-//! (`Pass::Offscreen`: a point cloud's lit points) draws into its own targets (`Resources::offscreen`), from the camera,
-//! before the frame.
+//! (`Pass::Offscreen`: a point cloud's lit points) draws into its own targets (`Resources::offscreen`), from the
+//! camera, before the frame.
 //!
 //! The images in the scene (`SceneImages`: a photo laid on a quad, a panorama, a photo or a video thrown from a camera)
 //! are nodes of the walk too: each projector's depth of the solid scene drawn from its view before the frame, and their
 //! lists laid over the frame once the layers are drawn (the graph's overlays).
 //!
-//! Technique level: `View` is the caller's camera view, never read here; the lists are the layers' (`Listed`). What
-//! the walk has no part in yet is left to the backend that encodes the frame (`isard-bindings-engine`'s `engine::frame`): the
-//! page's layers, the viewsheds' depths. It does not know the camera, the layers nor a GPU API.
-//! What a layer receives to prepare its draws is `LayerFrame`.
+//! Technique level: `View` is the caller's camera view, never read here; the lists are the layers' (`Listed`). The walk
+//! draws neither the layers a page draws by itself on the device (`Id::PageLayers`) nor the effects and the picking
+//! (`Id::Effects`, `Id::Pick`): their hosts do, before and after the frame. It does not know the camera, the layers nor
+//! a GPU API. What a layer receives to prepare its draws is `LayerFrame`.
 //!
 //! The frame's work in the decided order (`docs/contribute/decisions.md`, "The frame") is `frame`'s: the results of the
 //! tasks that finished, the changes, the tiles' selection, their uploads within the frame's budget (`upload`), the
@@ -157,8 +157,6 @@ pub struct FrameImages {
     /// The solid scene's depth from the camera in a color (a layer asking for it: the labels hidden behind the
     /// buildings)
     pub scene_depth: Option<Object>,
-    /// The relief's ground alone from the camera, its depth in a color (a layer asking for it, in relief)
-    pub ground_depth: Option<Object>,
 }
 
 /// The work of a frame on one host, which `frame` runs in its order. Until they are the renderer's, the host's draw
@@ -181,8 +179,8 @@ pub trait FrameSource {
     /// The host's clock (ms)
     fn now(&self) -> f64;
 
-    /// Opens the frame's time for its uploads to the GPU, one budget shared by every layer (`streaming::budgets::UPLOAD_MS`, or the
-    /// host's loading profile's): when it ends (ms, `now`'s clock)
+    /// Opens the frame's time for its uploads to the GPU, one budget shared by every layer
+    /// (`streaming::budgets::UPLOAD_MS`, or the host's loading profile's): when it ends (ms, `now`'s clock)
     fn start_uploads(&mut self) -> f64;
 
     /// Uploads the first tile come from its task (the vector tiles' today), drawn by this frame; whether others
@@ -253,9 +251,6 @@ pub struct Scene<'a, View> {
     /// The copies of the world besides the camera's view it reaches (`View::copies`), the repeating lists drawn again
     /// on each; empty, the view alone
     pub copies: &'a [View],
-    /// The relief's lists (the ground's stacks in relief), drawn alone into the relief's ground depth for the layers
-    /// reading it (`Targets::ground`); empty: none
-    pub ground: Lists<'a>,
     /// The sun's shadows and the night: their list, and the sun's view
     pub shadows: Option<Shadows<'a, View>>,
     /// The camera's depth copied, while a frame copies it (what is under a screen point): its list, drawn into its own
@@ -279,7 +274,6 @@ impl<'a, View> Scene<'a, View> {
             backdrop: None,
             layers: Vec::new(),
             copies: &[],
-            ground: Vec::new(),
             shadows: None,
             depth_copy: None,
             clip: NO_CLIP,
@@ -367,7 +361,6 @@ pub struct Shadows<'a, View> {
 pub struct Targets {
     sun: Option<(Image, Image)>,
     camera: Option<((Image, Image), (u32, u32))>,
-    ground: Option<((Image, Image), (u32, u32))>,
     ids: Option<((Image, Image), (u32, u32))>,
 }
 
@@ -407,34 +400,6 @@ impl Targets {
         self.ids = sized(ids, self.ids.take())?;
 
         Ok(())
-    }
-
-    /// The relief's ground alone from the camera at the canvas's `size`, while a layer reads it (`wanted`: the fills
-    /// and the vector fills over the relief); its depth in a color and the depth
-    ///
-    /// # Errors
-    ///
-    /// When it passes the device's largest texture
-    pub fn prepare_ground(&mut self, gpu: &dyn Gpu, size: (u32, u32), wanted: bool) -> Result<(), String> {
-        self.ground = match (wanted, self.ground.take()) {
-            (false, _) => None,
-            (true, Some(target)) if target.1 == size => Some(target),
-            (true, _) => Some((
-                (
-                    gpu.target(TargetFormat::Packed, size)?,
-                    gpu.target(TargetFormat::Depth, size)?,
-                ),
-                size,
-            )),
-        };
-
-        Ok(())
-    }
-
-    /// The relief's ground alone from the camera: its color (the depth packed) and its depth
-    #[must_use]
-    pub fn ground(&self) -> Option<(&Image, &Image)> {
-        self.ground.as_ref().map(|((color, depth), _)| (color, depth))
     }
 
     /// The camera's depth in a color, as the shadows and the effects read it
@@ -512,8 +477,6 @@ pub fn walk<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets) -> Vec<Draw
         };
 
         match node.id {
-            // The relief alone from the camera, for the layers reading it
-            Id::GroundDepth => nodes.extend(ground_node(scene, targets, node.name)),
             Id::SunDepth => {
                 if let (Some(shadows), Some(map)) = (&scene.shadows, &targets.sun) {
                     nodes.push(Drawn {
@@ -599,7 +562,7 @@ pub fn walk<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets) -> Vec<Draw
                     });
                 }
             }
-            // The backend's, or the scene's once their layers join it
+            // Drawn outside the walk: the page's own layers, the effects, the picking
             _ => {}
         }
     }
@@ -798,8 +761,8 @@ fn frame_node<'a, View>(scene: &Scene<'a, View>, name: &'static str) -> Drawn<'a
     }
 }
 
-/// With a sun, the part of the frame's pass drawing the labels over the shadows and the night (`Layering::above_shadows`),
-/// in their order; none without a sun or a label; `name` the graph's node's
+/// With a sun, the part of the frame's pass drawing the labels over the shadows and the night
+/// (`Layering::above_shadows`), in their order; none without a sun or a label; `name` the graph's node's
 fn above_shadows<'a, View>(scene: &Scene<'a, View>, name: &'static str) -> Option<Part<'a, View>> {
     let above: Lists<'a> = scene
         .layers
@@ -816,46 +779,8 @@ fn above_shadows<'a, View>(scene: &Scene<'a, View>, name: &'static str) -> Optio
     })
 }
 
-/// The node of the relief's ground alone from the camera (`Targets::ground`), its lists in relief drawn into its
-/// depth; none without the target or the relief; `name` the graph's node's
-fn ground_node<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets, name: &'static str) -> Option<Drawn<'a, View>> {
-    let ((color, depth), _) = targets.ground.as_ref()?;
-    let relief: Lists<'a> = scene
-        .ground
-        .iter()
-        .copied()
-        .filter(|l| l.list.draws_in(Pass::Depth))
-        .collect();
-
-    (!relief.is_empty()).then(|| Drawn {
-        view: scene.view,
-        off_camera: false,
-        clip: scene.clip,
-        target: Some(Target {
-            colors: vec![color],
-            depth: Some(depth),
-            layer: 0,
-            load_colors: false,
-            viewport: None,
-            clear_when_empty: false,
-            keep_colors: true,
-            depth_ops: isard_rhi::encode::DepthOps {
-                load: false,
-                keep: true,
-            },
-            mips: &[],
-        }),
-        parts: vec![Part {
-            node: name,
-            pass: Pass::Depth,
-            lists: relief,
-            copies: &[],
-        }],
-    })
-}
-
-/// The nodes of the layers drawing off the frame (`Pass::Offscreen`), each into its own targets (`Resources::offscreen`:
-/// a point cloud's lit points), from the camera; `name` the graph's node's
+/// The nodes of the layers drawing off the frame (`Pass::Offscreen`), each into its own targets
+/// (`Resources::offscreen`: a point cloud's lit points), from the camera; `name` the graph's node's
 fn off_frame<'a, View>(scene: &Scene<'a, View>, name: &'static str) -> Vec<Drawn<'a, View>> {
     scene
         .layers
@@ -1086,7 +1011,6 @@ mod tests {
             let scene = Scene {
                 view: &view,
                 backdrop: None,
-                ground: Vec::new(),
                 copies: &[],
                 layers: vec![(&blank.list, &blank as &dyn Resources).into()],
                 shadows: None,
@@ -1123,7 +1047,6 @@ mod tests {
         let scene = Scene {
             view: &view,
             backdrop: None,
-            ground: Vec::new(),
             copies: &[],
             layers: vec![
                 (&lit.list, &lit as &dyn Resources).into(),
@@ -1172,7 +1095,6 @@ mod tests {
         let scene = Scene {
             view: &view,
             backdrop: None,
-            ground: Vec::new(),
             copies: &[],
             layers: vec![
                 (&ground.list, &ground as &dyn Resources).into(),
@@ -1211,7 +1133,6 @@ mod tests {
         let scene = Scene {
             view: &view,
             backdrop: None,
-            ground: Vec::new(),
             copies: &copies,
             layers: vec![
                 Listed {
@@ -1249,7 +1170,6 @@ mod tests {
         let scene = Scene {
             view: &view,
             backdrop: None,
-            ground: Vec::new(),
             copies: &copies,
             layers: vec![(&picked.list, &picked as &dyn Resources).into()],
             shadows: None,
@@ -1335,7 +1255,6 @@ mod tests {
         let scene = Scene {
             view: &view,
             backdrop: None,
-            ground: Vec::new(),
             copies: &[],
             layers: vec![(&solid.list, &solid as &dyn Resources).into()],
             shadows: None,
@@ -1406,7 +1325,6 @@ mod tests {
         let scene = Scene {
             view: &view,
             backdrop: None,
-            ground: Vec::new(),
             copies: &[],
             layers: vec![listed(&solid)],
             shadows: None,
@@ -1449,7 +1367,6 @@ mod tests {
         let scene = Scene {
             view: &view,
             backdrop: None,
-            ground: Vec::new(),
             copies: &[],
             layers: vec![(&solid.list, &solid as &dyn Resources).into()],
             shadows: None,
@@ -1499,7 +1416,6 @@ mod tests {
         let scene = Scene {
             view: &view,
             backdrop: None,
-            ground: Vec::new(),
             copies: &[],
             layers: vec![
                 (&relief.list, &relief as &dyn Resources).into(),

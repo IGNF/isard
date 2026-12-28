@@ -14,7 +14,8 @@
 //! screen. It never knows what a tile, a level or a style is: the source's adapter does (`vector_tiles::source`,
 //! `isard_map::ground::pyramid`).
 //!
-//! A node with nothing there (`missing`: a 404) is never asked again until the source changes, its nearest ancestor
+//! A node with nothing there (`missing`: a 404) is not asked again until the source changes, or until the node, unseen
+//! for `PRUNE_AFTER_TRAVERSALS`, was removed from the tree and comes back in view; its nearest ancestor
 //! that can load asked for in its place and standing in for good (MapLibre's `findLoadedParent`). A source asks for
 //! fewer requests than `MAX_REQUESTS` with `max_requests`.
 //!
@@ -22,14 +23,14 @@
 //! `isard_layers::xyz::tiles`):
 //! - the loaded descendants of a node still loading stand in for it where they tile it whole, or where no ancestor is
 //!   loaded (`replacing_levels`, `REPLACING_LEVELS` for the rasters: MapLibre's `_retainLoadedChildren`), its nearest
-//!   loaded ancestor first otherwise, as Cesium and the former raster cache; without it, those drawn before inside it
+//!   loaded ancestor first otherwise, as Cesium; without it, those drawn before inside it
 //!   stand in before its ancestor;
 //! - a cap on the contents held (`max_contents`: a pool of fixed slots), the least recently drawn let go to make room,
 //!   nothing more asked once every content is drawn (a grazing view keeps its nearest nodes);
 //! - coarse nodes first (`cover_levels`, `COVER_LEVELS` for the rasters): where nothing loaded covers a node yet, its
 //!   ancestor that many levels up is asked first, and a node waiting after a failure has its nearest ancestor that can
-//!   load asked, as the former raster cache did (3DTilesRendererJS loads shallow tiles first); the request of an
-//!   ancestor of a wanted node is not cancelled (the former raster engine's `abort_stale`; MapLibre retains a parent
+//!   load asked (3DTilesRendererJS loads shallow tiles first); the request of an
+//!   ancestor of a wanted node is not cancelled (MapLibre retains a parent
 //!   being loaded);
 //! - requests halved for a while when the server asks for fewer (`throttle`, `throttled`);
 //! - nodes kept besides the view's (`keep`: a flight's destination, the relief round a viewshed's observers): asked
@@ -84,27 +85,27 @@ use std::collections::BinaryHeap;
 
 /// How much under the refinement threshold a node split by the last traversal must measure before it is whole again
 /// (its children go back to it under `max_error / HYSTERESIS`): a camera resting near the size where a node splits does
-/// not make its level go back and forth from frame to frame. The value of the former tile selection
+/// not make its level go back and forth from frame to frame. Larger, a level is let go later; the value was not measured
 pub const HYSTERESIS: f64 = 1.15;
 /// Most nodes a traversal selects: past it, the nodes left are drawn as they are, not refined (a tilted view over the
-/// horizon). The value of the former tile selection
+/// horizon). It bounds a frame's draws against the detail of such a view; the value was not measured
 pub const MAX_SELECTED: usize = 400;
 /// While the view moves, a node is asked for once it has been wanted this long (ms): the tiles a pan or a flight only
 /// passes over are never downloaded. Cesium's foveated time delay (`Cesium3DTileset.foveatedTimeDelay`, 0.2 s). At a
 /// still view, a node is asked for at once
 pub const REQUEST_AFTER_MS: f64 = 200.0;
 /// A request no longer wanted is cancelled once it has stayed unwanted this long (ms): a node at the edge of the view,
-/// wanted and unwanted from frame to frame, keeps its download. The pace of the former updates of the vector tiles,
-/// which dropped the requests out of view at each one
+/// wanted and unwanted from frame to frame, keeps its download. Longer, downloads out of view hold the
+/// others back; the value was not measured
 pub const CANCEL_AFTER_MS: f64 = 250.0;
 /// Requests in flight at most: the others wait for a turn, in the order of the view's wants. Cesium's
 /// `RequestScheduler.maximumRequests` (50); 64 keeps a tilted city view's first tiles all asked at once
 pub const MAX_REQUESTS: usize = 64;
-/// The first requests in the view's order are urgent (the screen center's): the host asks for them first. The former
-/// `NEAR_TILES` of the vector tiles
+/// The first requests in the view's order are urgent (the screen center's): the host asks for them first. More
+/// of them, and none comes before the others; the value was not measured
 pub const URGENT_REQUESTS: usize = 4;
-/// The pause before a node that failed is asked again (ms), doubled at each failure in a row up to `RETRY_MAX_MS`: the
-/// former backoff of the vector tiles' page (`requests.ts`), now per node. A vector tile's download already asks an
+/// The pause before a node that failed is asked again (ms), doubled at each failure in a row up to `RETRY_MAX_MS`. A
+/// vector tile's download already asks an
 /// error status again twice (`isard-layers`' `xyz::download`) before the tile fails
 pub const RETRY_FIRST_MS: f64 = 1_000.0;
 /// The longest pause before a node that failed is asked again (ms)
@@ -117,19 +118,20 @@ pub fn retry_pause(failures: u32) -> f64 {
 }
 
 /// Levels under a node still loading searched for loaded descendants to stand in for it (MapLibre's
-/// `_retainLoadedChildren`), for a source that asks for it (`Policy::replacing_levels`): the former raster cache's
-/// `DESCENDANT_LEVELS`
+/// `_retainLoadedChildren`), for a source that asks for it (`Policy::replacing_levels`). Three levels are up to
+/// 64 tiles in place of one: deeper, more tiles to draw for a gap already covered
 pub const REPLACING_LEVELS: u32 = 3;
 /// Levels up from a node nothing covers yet to the coarse node asked first, for a source that asks for it
-/// (`Policy::cover_levels`): it arrives fast and covers the area while the fine nodes load. The former raster cache's
-/// `COVER_LEVELS`
+/// (`Policy::cover_levels`): it arrives fast and covers the area while the fine nodes load. Two levels up,
+/// one tile stands for 16; the value was not measured
 pub const COVER_LEVELS: u32 = 2;
-/// How long a source asked for fewer requests (429, 503: `throttled`) asks for none (ms): the former rasters' pause
+/// How long a source asked for fewer requests (429, 503: `throttled`) asks for none (ms), before
+/// it tries half as many
 pub const THROTTLE_PAUSE_MS: f64 = 1000.0;
 /// Requests in flight a throttled source keeps at least
 pub const THROTTLED_REQUESTS: usize = 2;
 /// Siblings out of view asked at most at once, for a source that asks for them (`Policy::siblings`): the bandwidth
-/// stays for what is on screen. The former 3D Tiles loading's `PREFETCH_REQUESTS`
+/// stays for what is on screen; the value was not measured
 pub const SIBLINGS: usize = 4;
 /// Traversals between two prunings of the tree (each a pass over all its nodes)
 const PRUNE_EVERY: u64 = 30;
@@ -367,7 +369,8 @@ struct NodeState {
     /// Failures in a row, and when it may be asked again (ms)
     failures: u32,
     retry_at: f64,
-    /// Its source has nothing there (`missing`): never asked again until the source changes (`invalidate`)
+    /// Its source has nothing there (`missing`): not asked again until the source changes (`invalidate`), or
+    /// until its node was removed from the tree (`prune`) and comes back
     absent: bool,
     /// Kept besides the view (`keep`): held, never pruned
     kept: bool,
@@ -433,10 +436,8 @@ impl NodeState {
 
     /// Not asked for before a pause from `now` (ms), doubled at each failure in a row
     fn pause(&mut self, now: f64) {
-        let pause = RETRY_FIRST_MS * 2f64.powi(self.failures.min(16) as i32);
-
+        self.retry_at = now + retry_pause(self.failures);
         self.failures += 1;
-        self.retry_at = now + pause.min(RETRY_MAX_MS);
     }
 }
 
@@ -745,7 +746,8 @@ impl<C> Streaming<C> {
         Ok(())
     }
 
-    /// The source has nothing for `node` (a 404): never asked again until the source changes (`invalidate`), its
+    /// The source has nothing for `node` (a 404): not asked again until the source changes (`invalidate`), nor
+    /// while its node stays in the tree (`prune` removes those long unseen), its
     /// nearest ancestor that can load asked for in its place and standing in for good; an out of date content it held
     /// let go (it is not the source's any more)
     pub fn missing(&mut self, node: u32) {
@@ -804,8 +806,9 @@ impl<C> Streaming<C> {
 
     /// The server of `node`'s content asked for fewer requests (429, 503) at `now` (ms): the node failed
     /// (`failed`); with `Policy::throttle`, the source's requests in flight halved (`THROTTLED_REQUESTS` at least) and
-    /// none asked for `THROTTLE_PAUSE_MS`, one more allowed at each content loaded after (additive increase,
-    /// multiplicative decrease: the source finds the pace its server and its link allow)
+    /// none asked for `THROTTLE_PAUSE_MS`. The refusals that arrive during the pause answer requests sent before it:
+    /// they halve nothing more. One more request is allowed at each content loaded after, so that the limit doubles in
+    /// a round trip until the server refuses again
     pub fn throttled(&mut self, node: u32, now: f64) {
         let in_flight = self.in_flight;
 
@@ -813,10 +816,15 @@ impl<C> Streaming<C> {
         if !self.policy.throttle {
             return;
         }
-        self.throttle = (
-            (self.throttle.0.min(in_flight) / 2).max(THROTTLED_REQUESTS),
-            now + THROTTLE_PAUSE_MS,
-        );
+
+        let (limit, paused_until) = self.throttle;
+
+        if now >= paused_until {
+            self.throttle = (
+                (limit.min(in_flight) / 2).max(THROTTLED_REQUESTS),
+                now + THROTTLE_PAUSE_MS,
+            );
+        }
     }
 
     /// Keeps the `count` nodes `view` selects most wanted besides the view's own (no view, or without `Policy::keep`:
@@ -1050,7 +1058,7 @@ impl<C> Streaming<C> {
     }
 
     /// Every content is out of date (a source changed: the tiles cut again): those drawn stay until their new content
-    /// is there, those kept not drawn are let go, the requests in flight cancelled and made again; what the former
+    /// is there, those kept not drawn are let go, the requests in flight cancelled and made again; what the
     /// source said of each node forgotten (missing, its failures and their pause). The throttle stays (the module's
     /// doc)
     pub fn invalidate(&mut self) {
@@ -1333,7 +1341,10 @@ impl<C> Streaming<C> {
                 }
                 _ => {}
             }
-            next.push(child, measure);
+            // One out of view is not visited: it takes no place among those drawn (`MAX_SELECTED`)
+            if measure.is_some() {
+                next.push(child, measure);
+            }
         }
     }
 
@@ -1361,7 +1372,7 @@ impl<C> Streaming<C> {
     /// nearest loaded ancestor (a zoom in keeps the coarser one). With `replacing_levels` (the rasters), the loaded
     /// ancestor comes first, the finer ones drawn instead only where they tile the whole node (MapLibre's
     /// `_retainLoadedChildren`), or where no ancestor is loaded, the rest of the node tiled with its nodes there
-    /// (`tiling`), as the former raster cache and Cesium do; without it (the vector tiles), those drawn before stand
+    /// (`tiling`), as Cesium does; without it (the vector tiles), those drawn before stand
     /// in before the ancestor
     fn choose_drawn(&mut self) {
         let update = self.updates;
@@ -1450,7 +1461,7 @@ impl<C> Streaming<C> {
     }
 
     /// Marks the ancestors of `node`, a wanted one, as awaited: their requests in flight are not cancelled (with
-    /// `cover_levels`), as the former raster engine kept those of every wanted tile's ancestors (`abort_stale`)
+    /// `cover_levels`), as MapLibre retains a parent being loaded
     fn await_ancestors(&mut self, node: u32, update: u64) {
         let mut ancestor = self.tree.parent(node);
 
@@ -1928,7 +1939,7 @@ impl<C> Streaming<C> {
 
     /// Removes the children of the nodes unvisited for `PRUNE_AFTER_TRAVERSALS` whose children are leaves of the
     /// tree as it stands, holding nothing, asked for nothing and not kept: the tree shrinks from its leaves up, a
-    /// level per traversal
+    /// level at each call
     fn prune(&mut self) {
         let Some(oldest) = self.traversals.checked_sub(PRUNE_AFTER_TRAVERSALS) else {
             return;
@@ -2250,6 +2261,23 @@ mod tests {
         assert_eq!(tiles(&s, s.drawn()), [(2, 1, 1)]);
         // Nothing asked twice
         assert_eq!(s.take_work().load, []);
+    }
+
+    #[test]
+    fn the_children_out_of_view_take_no_place_among_the_nodes_drawn() {
+        let mut s = streaming();
+        // 380 tiles, fewer than are drawn at most, in the last corner ten levels down: at each level on the way, three
+        // children are out of view
+        let corner = ((1 << 10) - 1) * 32;
+        let wanted = (0..19).flat_map(|x| (0..20).map(move |y| (15, corner + x, corner + y)));
+        let view = Wants(wanted.collect());
+
+        s.update(&Quadtree { deepest: 15 }, &view, (true, false), 0.0);
+
+        let mut found = tiles(&s, s.wanted());
+
+        found.sort_unstable();
+        assert_eq!(found, view.0);
     }
 
     #[test]
@@ -2648,9 +2676,25 @@ mod tests {
             Some(10.0 + THROTTLE_PAUSE_MS)
         );
         assert_eq!(s.take_work().load, []);
-        // 15 in flight, the source takes 7: nothing more until some come back
+        // Half of the 16 in flight, once: the other refusals of the burst answer requests sent before
+        assert_eq!(s.throttle.0, 8);
+        s.throttled(loads[1].node, 12.0);
+        s.throttled(loads[2].node, 13.0);
+        assert_eq!(s.throttle.0, 8);
+
+        // 13 in flight, the source takes 8: nothing more until some come back
         s.update(&source, &view, (false, false), 10.0 + RETRY_FIRST_MS);
         assert_eq!(s.take_work().load, []);
+
+        // One more at each content loaded
+        for load in &loads[3..6] {
+            s.loaded(load.node, (), 1).expect("waited for");
+        }
+        assert_eq!(s.throttle.0, 11);
+
+        // Refused again after the pause: halved again, from the 10 in flight
+        s.throttled(loads[6].node, 14.0 + THROTTLE_PAUSE_MS);
+        assert_eq!(s.throttle.0, 5);
     }
 
     #[test]

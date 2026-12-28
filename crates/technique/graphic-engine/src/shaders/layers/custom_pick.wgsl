@@ -1,4 +1,4 @@
-// The picking pass of a custom layer the page can pick (`render::custom`): where what the page drew shows, the layer
+// The picking pass of a custom layer the page can pick: where what the page drew shows, the layer
 // (its feature 0) at the depth it drew at, before the scene in the '3d' mode; over everything else otherwise. After
 // `view.wgsl` (the layer's ordinal)
 
@@ -53,9 +53,9 @@ fn fragment_pick_deep(in: Screen) -> Picked {
 @fragment
 fn fragment_pick_canvas(in: Screen) -> Picked {
   let p = vec2<i32>(in.position.xy);
-  let depth = unpack(textureLoad(drawn, p + vec2<i32>(i32(textureDimensions(drawn).x / 2u), 0), 0));
+  let depth = unpack_depth(textureLoad(drawn, p + vec2<i32>(i32(textureDimensions(drawn).x / 2u), 0), 0));
 
-  if depth >= 1.0 || depth > unpack(textureLoad(scene_depth, p, 0)) {
+  if depth >= 1.0 || depth > unpack_depth(textureLoad(scene_depth, p, 0)) {
     discard;
   }
 

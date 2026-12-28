@@ -1,7 +1,7 @@
 //! Gaussian splats of a glTF (`KHR_gaussian_splatting`): from their accessors, or from an SPZ stream
-//! (`KHR_gaussian_splatting_compression_spz_2`, gzip-compressed: the caller inflates it beforehand). Each splat comes out
-//! as its center, its 3D covariance in world axes (the node transforms applied: Σ = M R S Sᵀ Rᵀ Mᵀ) and its color of
-//! degree 0 with its opacity; the higher degrees of its spherical harmonics are left out.
+//! (`KHR_gaussian_splatting_compression_spz_2`, gzip-compressed: the caller inflates it beforehand). Each splat comes
+//! out as its center, its 3D covariance in world axes (the node transforms applied: Σ = M R S Sᵀ Rᵀ Mᵀ) and its color
+//! of degree 0 with its opacity; the higher degrees of its spherical harmonics are left out.
 
 use super::{Gltf, MAX_VALUES, Splats, index};
 use glam::{DMat4, DVec3, Mat3, Quat, Vec3};

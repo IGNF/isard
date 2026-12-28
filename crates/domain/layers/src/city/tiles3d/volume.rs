@@ -131,6 +131,7 @@ impl Volume {
         let (center, radius) = self.sphere(transform)?;
 
         Ok(Measured {
+            on_ground: false,
             center: geodesy::from_ecef(center),
             radius,
             error: 0.0,

@@ -1,4 +1,4 @@
-//! The frame's passes as a graph: each pass in the order the engine encodes them (`isard-bindings-engine`'s `engine::frame`),
+//! The frame's passes as a graph: each pass in the order the engine encodes them (`frame::walk`),
 //! what it reads and writes, and which of the layers' passes (`Pass`) is drawn in it. A layer's draw list says the
 //! passes it takes part in (`DrawList::passes`); the backend encodes it in each node drawing that pass. A pass reads
 //! only what a pass before it wrote (`unwritten`), so that its order can be checked, and a pass whose writes nothing
@@ -11,8 +11,6 @@ use isard_rhi::memory::Image;
 /// What a pass reads or writes
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Resource {
-    /// The relief's ground alone from the camera, its depth in a color (the fills' patterns over the relief)
-    GroundDepth,
     /// The solid scene's depth from the sun (its shadows; from straight above at night without a sun)
     SunMap,
     /// The solid scene's depth from the camera, in a color (the shadows, the labels behind the buildings, what is
@@ -39,8 +37,6 @@ pub enum Resource {
 /// A pass of the frame by what it is: what a backend matches it by (`Node::name` its name in messages and timings)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Id {
-    /// "ground depth"
-    GroundDepth,
     /// "sun depth"
     SunDepth,
     /// "scene depth"
@@ -90,13 +86,6 @@ pub struct Node {
 
 /// The frame's passes, in their order; those with nothing to draw (no sun, no effect, no viewshed) are skipped
 pub const FRAME: &[Node] = &[
-    Node {
-        id: Id::GroundDepth,
-        name: "ground depth",
-        layers: None,
-        reads: &[],
-        writes: &[Resource::GroundDepth],
-    },
     Node {
         id: Id::SunDepth,
         name: "sun depth",
@@ -150,7 +139,7 @@ pub const FRAME: &[Node] = &[
         id: Id::Frame,
         name: "frame",
         layers: Some(Pass::Color),
-        reads: &[Resource::GroundDepth, Resource::SceneDepth, Resource::LayerTargets],
+        reads: &[Resource::SceneDepth, Resource::LayerTargets],
         writes: &[Resource::Frame],
     },
     Node {
@@ -287,7 +276,7 @@ pub fn timed_part(node: &str, overlay: usize, listed: &Listed<'_>) -> Option<isa
     ];
     let id = FRAME.iter().find(|of| of.name == node)?.id;
     let (kind, item) = match id {
-        Id::GroundDepth | Id::SunDepth | Id::SceneDepth | Id::Shadows | Id::Lights => (timed::SHADOWS, None),
+        Id::SunDepth | Id::SceneDepth | Id::Shadows | Id::Lights => (timed::SHADOWS, None),
         Id::ViewshedDepths => (timed::VIEWSHED, None),
         Id::ProjectorDepths => (timed::PROJECTORS, None),
         Id::Overlays => (*OVERLAYS.get(overlay)?, None),

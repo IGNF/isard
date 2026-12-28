@@ -1,6 +1,6 @@
 // The vector tiles' lines (after `features/lines.wgsl` and the declarations of `vectors.rs`): their joins as
-// `line-join` says (round, miter, bevel), their offset (`line-offset`, the feature's second size), their translation along the ground,
-// their blur (`line-blur`) and their pattern (`line-pattern`) from the icon atlas
+// `line-join` says (round, miter, bevel), their offset (`line-offset`, the feature's second size), their translation
+// along the ground, their blur (`line-blur`) and their pattern (`line-pattern`) from the icon atlas
 
 struct Bent {
   @builtin(vertex_index) index: u32,
@@ -93,8 +93,8 @@ fn vertex_bent(b: Bent) -> BentOut {
   let f = u32(entry.x);
   let e0 = piece_clip(p, lift, false, 0.0);
   let e1 = piece_clip(p, lift, false, 1.0);
-  // The part in front of the eye: a street passing under the camera cut there (`eye_span`), its cut ends no ends
-  let span = eye_span(p, lift, false, e0, e1);
+  // The part in front of the eye: a street passing under the camera cut there (`piece_span`), its cut ends no ends
+  let span = piece_span(p, lift, false, e0, e1);
   let cut = vec2<bool>(span.x > 0.0, span.y < 1.0);
   // (branches, not `select`, which would sample the ground twice more for every piece)
   var c0 = e0;
@@ -184,6 +184,8 @@ fn vertex_bent(b: Bent) -> BentOut {
 
   let pushed = half_width * cap_length;
   let along = select(select(t * len, len + pushed, cap > 0.0), -pushed, cap < 0.0);
+  // In widths of this piece, its perspective counted: exact in the ground's pages, the only place dashed lines are
+  // drawn (`tiles::list_draws`), seen from straight above. In a tilted view the dashes would break at each joint
   let dash = mix(p.fractions.x, p.fractions.y, at_piece) * entry.y * view.up.w * pixel_ratio() / max(width, 1e-3);
 
   out.color = color;

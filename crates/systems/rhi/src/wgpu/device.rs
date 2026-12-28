@@ -93,7 +93,7 @@ impl Device {
                 .contains(wgpu::TextureFormatFeatureFlags::BLENDABLE | wgpu::TextureFormatFeatureFlags::FILTERABLE);
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
-                // The compressed formats the adapter has: the KTX2 textures of 3D Tiles transcoded to one of them
+                // The compressed formats the adapter has: a texture is made in one of them;
                 // and timestamps (`setGpuTiming`, off until asked for)
                 required_features: adapter.features()
                     & (wgpu::Features::TEXTURE_COMPRESSION_BC

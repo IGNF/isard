@@ -102,6 +102,13 @@ impl Swipe {
 
         Some(if right { [x, 1e9] } else { [-1e9, x] })
     }
+
+    /// Whether layer `id` shows at `x` (CSS pixels from the left of the canvas)
+    #[must_use]
+    pub fn shows(&self, id: u32, x: f64) -> bool {
+        self.columns(id, 1.0)
+            .is_none_or(|[from, to]| (f64::from(from)..f64::from(to)).contains(&x))
+    }
 }
 
 /// What a host gives the frame it asks its map to update, besides the map's own
@@ -369,10 +376,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
             sun: self.sun_view.as_ref(),
             night: self.shadows.as_ref().map_or(0.0, Shadows::night),
             swipe: self.swipe.as_ref(),
-            depths: (
-                self.targets.ground().map(|(color, _)| color.object()),
-                self.targets.camera_depth(),
-            ),
+            scene_depth: self.targets.camera_depth(),
             labels_settling: false,
         };
         let (steps, loading) = map.map.update(&inputs, (&around, heights), &mut hooks);
@@ -442,14 +446,8 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
                 .layers
                 .iter()
                 .any(|(_, layer)| layer.wants_scene_depth() || layer.solid());
-        let ground = map.terrain.is_some()
-            && map
-                .layers
-                .iter()
-                .any(|(_, layer)| layer.wants_ground_depth(map.nav.camera.zoom));
 
-        self.targets.prepare(gpu, size, (sun, depth, ids))?;
-        self.targets.prepare_ground(gpu, size, ground)
+        self.targets.prepare(gpu, size, (sun, depth, ids))
     }
 
     /// Uploads the instances and the uniforms of the ground's draws of the frame; nothing without a draw
@@ -503,6 +501,9 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
             self.targets.camera_depth(),
             (ground, sea, exaggeration),
         );
+        if let Some(error) = map.viewshed.refusal() {
+            H::warn(&format!("isard: the viewshed not drawn: {error}"));
+        }
         if measure_due {
             (self.redraw)();
         }
@@ -576,7 +577,6 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         images: SceneImages<'a, View>,
     ) -> Scene<'a, View> {
         let map = &self.layered;
-        let ground: &dyn Resources = &map.map.ground;
         // The polar caps are laid as the backdrop: once, counted to it
         let layers = parts
             .caps
@@ -592,15 +592,6 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
             backdrop: Some(self.backdrop.draws.listed()),
             layers,
             copies: &parts.worlds,
-            // The relief's ground: its groups' lists
-            ground: parts
-                .listings
-                .iter()
-                .filter_map(|listing| match listing {
-                    Listing::Ground(_, list) => Some((list, ground).into()),
-                    _ => None,
-                })
-                .collect(),
             shadows: self
                 .shadows
                 .as_ref()
@@ -691,11 +682,28 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         Ok(())
     }
 
+    /// The layers a point at `x` (CSS pixels from the left of the canvas) may be picked on, among `only` if given: those
+    /// the swipe shows there; `only` as it is without a swipe
+    #[must_use]
+    pub fn shown_at(&self, x: f64, only: Option<Vec<u32>>) -> Option<Vec<u32>> {
+        let Some(swipe) = &self.swipe else {
+            return only;
+        };
+        let layers = self.layered.map.layers.iter().map(|(id, _)| *id);
+
+        Some(
+            layers
+                .filter(|id| only.as_ref().is_none_or(|only| only.contains(id)) && swipe.shows(*id, x))
+                .collect(),
+        )
+    }
+
     /// Draws the picking pass around the screen point `at` (CSS pixels) within `radius`, after a frame drawn from
     /// `view` and the `copies` of the world it reaches: the pickable layers (those of `only`, when given), each the
     /// list it draws in the frame or, for one its host draws itself, a placeholder `host` draws in its place, over the
     /// relief's depth (the hills hide what lies behind them), on a canvas of `canvas` device pixels at `pixel_ratio`
-    /// device pixels per CSS pixel. The pass drawn, its pixels on their way back; None with no layer to draw or a
+    /// device pixels per CSS pixel, each layer of the `swipe` on its side of the line (None: a view that is not the
+    /// canvas's, a controller's ray). The pass drawn, its pixels on their way back; None with no layer to draw or a
     /// point off the canvas
     ///
     /// # Errors
@@ -707,6 +715,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         (view, copies): (&View, &[View]),
         ((x, y), radius, only): ((f64, f64), f64, Option<&[u32]>),
         (canvas, pixel_ratio): ((u32, u32), f64),
+        swipe: Option<&Swipe>,
         host: &P,
     ) -> Result<Option<Drawn>, String>
     where
@@ -736,11 +745,12 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         let mut picked = Scene::of(view);
 
         for (&(_, index), own) in pickable.iter().zip(&own) {
-            let Some((_, layer)) = map.layers.get(index) else {
+            let Some((id, layer)) = map.layers.get(index) else {
                 continue;
             };
             let layering = Layering {
                 repeats: layer.repeats(),
+                columns: swipe.and_then(|swipe| swipe.columns(*id, pixel_ratio)),
                 ..Layering::PLAIN
             };
 
@@ -804,8 +814,8 @@ struct Hooks<'a, O> {
     /// How dark the night is (0 to 1: the layers' lights)
     night: f32,
     swipe: Option<&'a Swipe>,
-    /// The relief's ground alone and the solid scene, each its depth from the camera as a layer binds it
-    depths: (Option<Object>, Option<Object>),
+    /// The solid scene's depth from the camera, as a layer binds it
+    scene_depth: Option<Object>,
     labels_settling: bool,
 }
 
@@ -848,8 +858,7 @@ impl<H: RasterHost, O: OwnLayers<H>> FrameHooks<dyn Layer, ReliefLayer<H>> for H
             images: FrameImages {
                 icons: map.atlases.icons.bound(),
                 glyphs: map.atlases.glyphs.bound(),
-                ground_depth: self.depths.0,
-                scene_depth: self.depths.1,
+                scene_depth: self.scene_depth,
             },
         };
         let own = OwnUpdate { map, frame: &frame };
@@ -942,5 +951,8 @@ mod tests {
             (right, left)
         );
         assert_eq!(swipe(true).columns(3, 2.0), None, "a layer the swipe does not name");
+        // What a click finds: the line at 100 CSS pixels
+        assert_eq!([1, 2, 3].map(|id| swipe(false).shows(id, 40.0)), [true, false, true]);
+        assert_eq!([1, 2, 3].map(|id| swipe(false).shows(id, 160.0)), [false, true, true]);
     }
 }

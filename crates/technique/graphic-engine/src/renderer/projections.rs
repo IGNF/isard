@@ -58,9 +58,9 @@ impl Picture {
 }
 
 /// The `q` of a quad's corners (in order round it, in a plane): its texture coordinates multiplied by them, and divided
-/// back per pixel, lay the image as the plane in perspective, not broken along the diagonal the quad is drawn with. Each
-/// corner's distance to where the diagonals cross, over the opposite corner's, plus one; 1 for a corner of a quad with
-/// no crossing (flat, or folded)
+/// back per pixel, lay the image as the plane in perspective, not broken along the diagonal the quad is drawn with.
+/// Each corner's distance to where the diagonals cross, over the opposite corner's, plus one; 1 for a corner of a quad
+/// with no crossing (flat, or folded)
 #[must_use]
 pub fn projective(corners: [DVec3; 4]) -> [f64; 4] {
     let [a, b, c, d] = corners;

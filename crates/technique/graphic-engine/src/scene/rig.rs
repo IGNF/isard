@@ -65,7 +65,8 @@ pub fn pose(rig: &Rig, clip: Option<usize>, seconds: f64, out: &mut Vec<[f32; 12
     }));
 }
 
-/// A channel's value at `t` (seconds) put in the node's local transform; before its first key and after its last, theirs
+/// A channel's value at `t` (seconds) put in the node's local transform; before its first key and after its last,
+/// theirs
 fn apply(channel: &Channel, t: f32, (translation, rotation, scale): &mut (Vec3, Quat, Vec3)) {
     if channel.times.is_empty() {
         return;

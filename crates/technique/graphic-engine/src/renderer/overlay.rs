@@ -67,8 +67,8 @@ impl AnchorUniforms {
         let offset = camera_offset(camera.center, anchor.origin);
         let ((xh, xl), (yh, yl)) = (split(offset.x), split(offset.y));
         let ((x, y), level) = anchor.page;
-        // A shader's bias is its `DEPTH_BIAS` times this: WebGL's 2 × near × fraction, in a 0 to 1 clip depth (half
-        // as deep)
+        // A shader's bias is its `DEPTH_BIAS` times this: a fraction of the distance along the view moves a clip depth
+        // from 0 to 1 by near × the fraction
         let bias = camera.near;
         let [raster, raster_first, raster_style] = anchor.raster;
 
@@ -179,11 +179,13 @@ impl Drape {
         let generation = source.pool.generation();
         let pool = Some(source.pool.image().object());
 
-        if generation == self.generation {
+        let unmoved = self.pool == pool && self.extent == (min, max);
+
+        if generation == self.generation && unmoved {
             return;
         }
 
-        let same = self.texture.is_some() && self.generation != 0 && self.pool == pool && self.extent == (min, max);
+        let same = self.texture.is_some() && self.generation != 0 && unmoved;
         let elsewhere = same && source.pool.changed_outside(self.generation, (min, max)) == Some(true);
 
         self.generation = generation;

@@ -30,6 +30,7 @@ use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
 use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::overlay::Overlay;
+use isard_graphic_engine::renderer::refusal::Refusal;
 use isard_graphic_engine::scene::pieces::RELIEF_SEGMENTS;
 use isard_graphic_engine::scene::pieces::{Grid, Lines, Piece};
 use isard_graphic_engine::shaders::HEAT_SCALE;
@@ -153,6 +154,8 @@ pub struct NetworkLayer {
     list: DrawList,
     /// Its heat map while the halo is one (`Halo::Heat`)
     heat: Option<HeatMap>,
+    /// Its targets the GPU refused
+    refused: Refusal,
 }
 
 impl NetworkLayer {
@@ -232,6 +235,7 @@ impl NetworkLayer {
             halo: Halo::None,
             list: DrawList::default(),
             heat: None,
+            refused: Refusal::default(),
         };
 
         // Unreached until the first values
@@ -431,17 +435,22 @@ impl NetworkLayer {
         if self.heat.as_ref().is_none_or(|heat| heat.size != size) {
             let map = || frame.gpu.target(TargetFormat::Heat, size);
 
-            self.heat = match (map(), map()) {
-                (Ok(first), Ok(second)) => Some(HeatMap {
-                    maps: [first, second],
+            self.heat = None;
+            self.heat = self.refused.make(size, || {
+                Ok(HeatMap {
+                    maps: [map()?, map()?],
                     size,
                     uniforms: frame.gpu.uniforms(3 * u64::from(SLOT)),
                     lines: DrawList::default(),
                     across: DrawList::default(),
                     down: DrawList::default(),
-                }),
-                _ => None,
-            };
+                })
+            });
+            // A page's map alone draws networks: the module of the services reads their files, without a console
+            #[cfg(feature = "layered_map")]
+            if let Some(error) = self.refused.take() {
+                isard_system::platform::warn(&format!("isard: a network drawn without its halo: {error}"));
+            }
         }
 
         let Some(heat) = &mut self.heat else {

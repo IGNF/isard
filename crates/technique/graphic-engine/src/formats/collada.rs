@@ -1,8 +1,8 @@
-//! COLLADA documents (`.dae`: `SketchUp`'s, Blender's, the BIM tools' exports) read into the meshes glTF's are read into
-//! (`gltf::Mesh`): their meshes (triangles, polylists, polygons) where their scene's nodes put them, in metres (the
-//! document's `unit`) and turned from the document's up axis to glTF's (y up), then through the caller's root matrix;
-//! their materials' diffuse colors, transparencies and textures. Lights, cameras, animations and skins are left out;
-//! normals too (the models are shaded by their faces).
+//! COLLADA documents (`.dae`: `SketchUp`'s, Blender's, the BIM tools' exports) read into the meshes glTF's are read
+//! into (`gltf::Mesh`): their meshes (triangles, polylists, polygons) where their scene's nodes put them, in metres
+//! (the document's `unit`) and turned from the document's up axis to glTF's (y up), then through the caller's root
+//! matrix; their materials' diffuse colors, transparencies and textures. Lights, cameras, animations and skins are left
+//! out; normals too (the models are shaded by their faces).
 //!
 //! A document names its textures by paths (`image_paths`); the caller fetches them and gives their bytes to `decode`,
 //! a material whose image is not given taking its color alone.
@@ -96,8 +96,8 @@ pub fn decode<S: BuildHasher>(
     Ok(reading.mesh(root))
 }
 
-/// The document's unit and up axis, as a matrix to glTF's axes (y up) in metres: `Z_UP`'s (x, y, z) is (x, z, -y), `X_UP`'s
-/// (-y, x, z)
+/// The document's unit and up axis, as a matrix to glTF's axes (y up) in metres: `Z_UP`'s (x, y, z) is (x, z, -y),
+/// `X_UP`'s (-y, x, z)
 fn document_axes(tree: &Tree) -> DMat4 {
     let asset = tree.child(0, "asset");
     let metres = asset
@@ -295,8 +295,8 @@ impl<S: BuildHasher> Reading<'_, S> {
         })
     }
 
-    /// The primitives of a geometry instanced under `matrix`, its materials bound by `binding`: each polygon fanned into
-    /// triangles, each corner (a position and a texture coordinate) one vertex
+    /// The primitives of a geometry instanced under `matrix`, its materials bound by `binding`: each polygon fanned
+    /// into triangles, each corner (a position and a texture coordinate) one vertex
     fn add_geometry(&mut self, geometry: usize, matrix: &DMat4, binding: &HashMap<&str, &str>) {
         let tree = self.tree;
         let Some(mesh) = tree.child(geometry, "mesh") else {

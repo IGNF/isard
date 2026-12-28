@@ -6,7 +6,7 @@
 //! (`TileFrame`), as `MapLibre`'s painter reads its transform.
 //!
 //! The tile itself is the content of its node in its layer's tree (`spatial::SpatialTree::content`), held by the
-//! engine beside the domain's layer: these buffers, with what the picking reads of it and the parts not yet ported.
+//! engine beside the domain's layer: these buffers, with what the picking reads of it.
 //!
 //! A frame draws sublayer after sublayer, each over every tile in view, so that the style's order holds across the
 //! tiles: a translucent line sublayer takes one stencil reference for all its tiles.
@@ -297,7 +297,7 @@ pub fn own_slots(
                 translate: [tx, ty, atlas[0], atlas[1]],
             })
         }
-        // Facing the screen, no extra radius
+        // Facing the screen, no blur of the layer's own (each feature has its own)
         Kind::Circle => slot(&[0f32; 4]),
         Kind::Extrusion => blocks(),
     };
@@ -315,8 +315,8 @@ pub fn own_slots(
 }
 
 /// A layer's uniform buffers of its sublayers, a slot of `SLOT` bytes each, read at their offsets: the feature
-/// uniforms (a slot a sublayer, in each tile's group, 2) and what the sublayer draws (two slots a sublayer: `own_slots`,
-/// in the layer's group, 3)
+/// uniforms (a slot a sublayer, in each tile's group, 2) and what the sublayer draws (two slots a sublayer:
+/// `own_slots`, in the layer's group, 3)
 pub struct SublayerSlots {
     /// Per sublayer, a slot: its feature uniforms
     pub features: Buffer,

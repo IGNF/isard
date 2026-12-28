@@ -14,6 +14,7 @@ use crate::engine::Engine;
 use crate::layer::PickDetail;
 use crate::lidar::{Cloud, point_detail};
 use isard_graphic_engine::renderer::picking::{self, Drawn, Hit, Requests};
+use isard_layers::layered_map::view::Swipe;
 use isard_map::camera;
 use isard_rhi::wgpu::memory::map_to_read;
 use wasm_bindgen::prelude::*;
@@ -89,9 +90,10 @@ impl Engine {
     /// number, never 0
     #[wasm_bindgen(js_name = requestPick)]
     pub fn request_pick(&mut self, x: f64, y: f64, radius: Option<f64>, only: Option<Box<[u32]>>) -> u32 {
-        let only = only.map(Vec::from);
         let drawn = self.draw_pick(x, y, radius.unwrap_or(0.0), only.as_deref());
         let ground = self.ground_mercator(x, y);
+        // The fills tested on the ground: those shown at the point
+        let only = self.map_view.shown_at(x, only.map(Vec::from));
 
         self.pend_pick(drawn, (x, y), only, ground)
     }
@@ -126,7 +128,7 @@ impl Engine {
             return 0;
         };
         let middle = (width / 2.0, height / 2.0);
-        let drawn = self.draw_pick_in((&view, &[]), middle, 0.0, None);
+        let drawn = self.draw_pick_in((&view, &[]), (middle, 0.0, None), None);
         let ground = <[f64; 2]>::try_from(ground)
             .ok()
             .map(|[lon, lat]| isard_geodesy::crs::mercator(lon, lat));
@@ -191,12 +193,17 @@ impl Engine {
 
         // Its pixels once the GPU's memory has them (none drawn: answered from the ground alone)
         if pending.pixels.is_none() {
-            pending.pixels = picking::pixels(&*self.shared.memory, pending.drawn.as_ref());
-            if pending.pixels.is_none() {
+            let Some(read) = picking::pixels(&*self.shared.memory, pending.drawn.as_ref()) else {
                 self.picking.requests.put_back(id, pending);
 
                 return None;
-            }
+            };
+
+            pending.pixels = Some(read.unwrap_or_else(|error| {
+                isard_system::platform::warn(&format!("isard: a pick not read back: {error}"));
+
+                Vec::new()
+            }));
         }
         if !pending.read {
             pending.hit = self.map_view.layered.map.picked(
@@ -316,19 +323,19 @@ impl Engine {
             .unwrap_or_else(|| self.map_view.layered.map.nav.camera.view());
         let copies: Vec<camera::View> = drawn.copies().into_iter().map(|copy| drawn.copy(copy)).collect();
 
-        self.draw_pick_in((&drawn, &copies), (x, y), radius, only)
+        self.draw_pick_in((&drawn, &copies), ((x, y), radius, only), self.map_view.swipe.as_ref())
     }
 
     /// Draws the picking pass from `view` and on the `copies` of the world it reaches, around a screen point (CSS
-    /// pixels) within `radius`, with the renderer (`Renderer::pick_with`): the relief's depth first, the hills hiding
+    /// pixels) within a radius (`at`: the point, the radius, the layers looked in), each layer of the `swipe` on its
+    /// side, with the renderer (`Renderer::pick_with`): the relief's depth first, the hills hiding
     /// what lies behind them, then each pickable layer from its list, or by itself when the page draws it
     /// (`OwnDraws`)
     fn draw_pick_in(
-        &mut self,
+        &self,
         (view, copies): (&camera::View, &[camera::View]),
-        (x, y): (f64, f64),
-        radius: f64,
-        only: Option<&[u32]>,
+        at: ((f64, f64), f64, Option<&[u32]>),
+        swipe: Option<&Swipe>,
     ) -> Option<Drawn> {
         let host = crate::engine::frame::OwnDraws { engine: self };
 
@@ -337,8 +344,9 @@ impl Engine {
             .draw_pick(
                 &self.wgpu,
                 (view, copies),
-                ((x, y), radius, only),
+                at,
                 (self.wgpu.device.size(), self.map_view.pixel_ratio),
+                swipe,
                 &host,
             )
             .inspect_err(|e| isard_system::platform::warn(&format!("isard: the picking pass: {e}")))

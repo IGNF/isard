@@ -4,9 +4,9 @@
 //! buffer views sliced from the binary chunk or decompressed by meshopt. The positions come out in f32 relative to an
 //! anchor, the center of their bounds, exact to the millimetre over tens of kilometres.
 //!
-//! What a mesh means on a map is the caller's: a 3D tile puts its glTF y up on the ground and in ECEF (its root matrix),
-//! reads its features' properties and its `RTC_CENTER`. The decoder only reads the `CESIUM_RTC` extension's center
-//! (`Gltf::cesium_rtc`) for the caller to put in its root matrix.
+//! What a mesh means on a map is the caller's: a 3D tile puts its glTF y up on the ground and in ECEF (its root
+//! matrix), reads its features' properties and its `RTC_CENTER`. The decoder only reads the `CESIUM_RTC` extension's
+//! center (`Gltf::cesium_rtc`) for the caller to put in its root matrix.
 //!
 //! The bytes come from the network: every size and offset is checked (overflow included) before it is used or
 //! allocated, and the values a file may hand over are bounded (`MAX_VALUES`), so a malformed file is an error, never a
@@ -570,8 +570,8 @@ impl<'a> Gltf<'a> {
     ///
     /// # Errors
     ///
-    /// The glTF requires an extension this decoder does not handle, or has bad accessors, views or nodes, Draco geometry
-    /// missing from the caller's, more values than `MAX_VALUES`…; the error says which
+    /// The glTF requires an extension this decoder does not handle, or has bad accessors, views or nodes, Draco
+    /// geometry missing from the caller's, more values than `MAX_VALUES`…; the error says which
     pub fn mesh(&self, root: &DMat4) -> Result<Mesh, String> {
         check_extensions(self.json)?;
 
@@ -778,8 +778,8 @@ impl<'a> Gltf<'a> {
         Ok(out)
     }
 
-    /// A glTF from its chunks (`parse_glb`), nothing read yet, its node visits bounded by its node count; `draco`, `spz`:
-    /// its Draco primitives decoded and its SPZ streams inflated by the caller
+    /// A glTF from its chunks (`parse_glb`), nothing read yet, its node visits bounded by its node count; `draco`,
+    /// `spz`: its Draco primitives decoded and its SPZ streams inflated by the caller
     #[must_use]
     pub fn new(json: &'a Value, bin: &'a [u8], draco: &'a [draco::Geometry], spz: &'a [Inflated]) -> Self {
         let nodes = json["nodes"].as_array().map_or(0, Vec::len);

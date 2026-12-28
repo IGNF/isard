@@ -9,12 +9,11 @@ use isard_system::url;
 ///
 /// # Errors
 ///
-/// When it is not JSON
+/// When it is not JSON, has no `features`, or none of them has both a box and a file (some without are left out)
 pub fn files(json: &[u8], base: Option<&str>) -> Result<Vec<PointCloudFile>, String> {
     let value: serde_json::Value = serde_json::from_slice(json).map_err(|e| format!("a VPC: {e}"))?;
-    let items = value["features"].as_array().map_or(&[][..], Vec::as_slice);
-
-    Ok(items
+    let items = value["features"].as_array().ok_or("a VPC without its features")?;
+    let files: Vec<PointCloudFile> = items
         .iter()
         .filter_map(|item| {
             let assets = item["assets"].as_object()?;
@@ -39,7 +38,13 @@ pub fn files(json: &[u8], base: Option<&str>) -> Result<Vec<PointCloudFile>, Str
                 bbox: [w, s, e, n],
             })
         })
-        .collect())
+        .collect();
+
+    if files.is_empty() && !items.is_empty() {
+        return Err("a VPC whose features have no box (bbox) or no file (assets)".into());
+    }
+
+    Ok(files)
 }
 
 #[cfg(test)]
@@ -71,5 +76,8 @@ mod tests {
             ]
         );
         assert!(files(b"not json", None).is_err());
+        assert!(files(br#"{"type":"Point"}"#, None).is_err());
+        assert!(files(br#"{"features":[{"assets":{"data":{"href":"c.copc.laz"}}}]}"#, None).is_err());
+        assert_eq!(files(br#"{"features":[]}"#, None), Ok(Vec::new()));
     }
 }

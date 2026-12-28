@@ -92,6 +92,10 @@ fn piece_clip(p: Piece, t: f32) -> vec4<f32> {
   return c;
 }
 
+// A piece farther from the eye than this many times its length does not reach behind it, whatever the relief under it:
+// its ends are not looked at
+const EYE_REACH: f32 = 8.0;
+
 @vertex
 fn vertex(p: Piece) -> NetworkOut {
   var out: NetworkOut;
@@ -108,7 +112,6 @@ fn vertex(p: Piece) -> NetworkOut {
 
   let ends = vec4<f32>(
     textureLoad(node_values, table_texel(nodes.x), 0).r,
-
     textureLoad(node_values, table_texel(nodes.y), 0).r,
     costs,
   );
@@ -130,16 +133,37 @@ fn vertex(p: Piece) -> NetworkOut {
   let t = f32(k) * step;
   let cap = select(select(0.0, 1.0, k == segments), -1.0, k == 0u);
   let half_width = width * 0.5 + 1.0;
-  let c = piece_clip(p, t);
-  let prev = select(c, piece_clip(p, t - step), k > 0u);
-  let next = select(c, piece_clip(p, t + step), k < segments);
+  // Along the piece, or along its part in front of the eye when it passes under the camera (`eye_span`)
+  var at = t;
+  var part = step;
+  var c = piece_clip(p, t);
+
+  if (c.w < EYE_REACH * length(p.piece.zw - p.piece.xy) * view.up.w) {
+    let w0 = piece_clip(p, 0.0).w;
+    let w1 = piece_clip(p, 1.0).w;
+    var span = eye_span(w0, w1);
+
+    if (span.y <= span.x) {
+      return out;
+    }
+
+    if (span.x > 0.0 || span.y < 1.0) {
+      span = eye_span_settled(span, w0, w1, piece_clip(p, select(span.y, span.x, span.x > 0.0)).w);
+      at = mix(span.x, span.y, t);
+      part = (span.y - span.x) * step;
+      c = piece_clip(p, at);
+    }
+  }
+
+  let prev = select(c, piece_clip(p, at - part), k > 0u);
+  let next = select(c, piece_clip(p, at + part), k < segments);
 
   if (c.w <= 0.0 || prev.w <= 0.0 || next.w <= 0.0) {
     return out;
   }
 
   out.position = strip_position(c, prev, next, vec3<f32>(side, cap, 0.5), half_width);
-  out.fraction = mix(p.fractions.x, p.fractions.y, t);
+  out.fraction = mix(p.fractions.x, p.fractions.y, at);
   out.ends = ends;
   out.across = side * half_width;
   out.half_width = half_width;

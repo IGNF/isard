@@ -13,7 +13,7 @@
 //! - `solids`: small flat-shaded solids made in code (revolved, boxes), the models drawn without a file
 //! - `text`: a label's text shaped with signed distance field glyphs into its quads, its ink and layout boxes
 //!
-//! The rest of the scene (particles) comes here as it is ported: see `docs/contribute/decisions.md`.
+//! See `docs/contribute/decisions.md` for what belongs to this level.
 
 pub mod clip;
 pub mod flow;

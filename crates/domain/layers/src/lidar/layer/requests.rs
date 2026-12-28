@@ -50,7 +50,7 @@ impl PointCloudLayer {
                 self.requests.insert(node, request);
             }
             Err(e) => {
-                self.fail(self.source.as_ref().map_or("", |s| s.url(0)), &e);
+                self.fail(self.url_of(node), &e);
                 self.streaming.missing(node);
             }
         }
@@ -82,12 +82,12 @@ impl PointCloudLayer {
                     .and_then(|source| source.cube(key))
                     .ok_or("a node of no octree")?;
                 let (grid, position, up, base) = node_grid(cube, &units, |xy| cloud.crs.inverse(xy))?;
-                let (url, range, points) = node_points(cloud, &node, (offset, size, count));
+                let (url, range, points) = node_points(cloud, &node, (offset, size, count))?;
                 let task = NodeTask {
                     url,
                     range,
                     points,
-                    grid,
+                    grid: Box::new(grid),
                     urgent,
                 };
 
@@ -149,17 +149,21 @@ impl PointCloudLayer {
             }
         }
 
-        let finished: Vec<_> = {
+        let mut finished: Vec<_> = {
             let mut tasks = self.tasks.borrow_mut();
 
             self.requests
                 .iter()
                 .filter(|(_, request)| matches!(request.stop, Stop::Task))
-                .filter_map(|(&node, request)| Some((node, Loaded::from_output(tasks.take(request.id)?))))
+                .filter_map(|(&node, request)| Some((request.id, node, Loaded::from_output(tasks.take(request.id)?))))
                 .collect()
         };
 
-        for (node, loaded) in finished {
+        // In the order they were asked, the view's first ones first: not that of the map holding the requests, which
+        // changes from one run to the next, the first node uploaded giving the range of the intensities
+        finished.sort_unstable_by_key(|&(id, ..)| id);
+
+        for (_, node, loaded) in finished {
             let Some(request) = self.requests.remove(&node) else {
                 continue;
             };
@@ -258,7 +262,7 @@ impl PointCloudLayer {
     }
 
     /// Puts a node's vertices on the GPU, where its request anchored it: the content of its node. A node without
-    /// points is asked again after a pause
+    /// points, though its hierarchy says it has some, has nothing to draw: not asked again
     fn upload_node(&mut self, gpu: &dyn Gpu, frame: u64, node: u32, (vertices, anchor): (&Vertices, Anchor)) {
         let vertices = vertices.bytes();
 
@@ -269,8 +273,7 @@ impl PointCloudLayer {
         let count = (vertices.len() / STRIDE) as u32;
 
         if count == 0 {
-            self.host.warn("Point cloud upload: a node without points");
-            self.streaming.failed(node, self.host.now());
+            self.streaming.missing(node);
 
             return;
         }
@@ -298,17 +301,26 @@ fn page_task(cloud: &Cloud, key: Key, page: Page) -> Result<PointCloudTask, Stri
         return Err("a hierarchy page too large".to_owned());
     }
 
+    let range = byte_range(page.offset, page.size);
+
     Ok(match (cloud.node_url(&key, true), &cloud.format) {
         (Some(url), _) => PointCloudTask::Page { url, range: None },
         (None, Format::Potree { base, .. }) => PointCloudTask::Page {
             url: format!("{base}hierarchy.bin"),
-            range: Some(page.offset..page.offset + page.size),
+            range: Some(range?),
         },
         (None, _) => PointCloudTask::Page {
             url: cloud.url.clone(),
-            range: Some(page.offset..page.offset + page.size),
+            range: Some(range?),
         },
     })
+}
+
+/// The bytes of a file a node or a page takes, as its hierarchy says; an error past what a file may hold
+fn byte_range(offset: u64, size: u64) -> Result<std::ops::Range<u64>, String> {
+    let end = offset.checked_add(size).ok_or("a node past the end of any file")?;
+
+    Ok(offset..end)
 }
 
 /// Where a node's points are and how they are stored: a COPC chunk by its range and LAZ VLR, a Potree 2.0 node by its
@@ -318,11 +330,11 @@ fn node_points(
     cloud: &Cloud,
     key: &Key,
     (offset, size, count): (u64, u32, u32),
-) -> (String, Option<std::ops::Range<u64>>, Stored) {
-    let range = Some(offset..offset + u64::from(size).max(1));
+) -> Result<(String, Option<std::ops::Range<u64>>, Stored), String> {
+    let range = Some(byte_range(offset, u64::from(size).max(1))?);
     let file = || cloud.node_url(key, false).unwrap_or_default();
 
-    match &cloud.format {
+    Ok(match &cloud.format {
         Format::Copc { laz } => (
             cloud.url.clone(),
             range,
@@ -352,5 +364,5 @@ fn node_points(
             },
         ),
         Format::Ept { .. } | Format::Potree1 { .. } => (file(), None, Stored::LasFile),
-    }
+    })
 }

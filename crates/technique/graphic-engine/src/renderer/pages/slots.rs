@@ -1,5 +1,5 @@
-//! What is drawn into a raster layer's pool's slot once its tile arrived, without the CPU touching its pixels: a tile of
-//! another grid drawn from the mosaic of its source images (`isard_layers::xyz::reprojection`), and the layer's mask
+//! What is drawn into a raster layer's pool's slot once its tile arrived, without the CPU touching its pixels: a tile
+//! of another grid drawn from the mosaic of its source images (`isard_layers::xyz::reprojection`), and the layer's mask
 //! (`isard_layers::xyz::mask`).
 //!
 //! A reprojected tile: the mesh of its plan, each point at its place in the slot and in the mosaic, drawn into the slot

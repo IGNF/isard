@@ -6,8 +6,7 @@
 const DEPTH_BIAS: f32 = 0.003;
 
 struct Circles {
-  // 1 lying on the ground, else facing the screen; extra radius (device pixels); the layer's blur (a share of the
-  // circle with its stroke)
+  // x: 1 lying on the ground, else facing the screen; z: the layer's blur (a share of the circle with its stroke)
   params: vec4<f32>,
 }
 
@@ -48,7 +47,7 @@ fn vertex(p: Point) -> CircleOut {
   let f = p.feature;
   let radius = feature_size(f, 0u) * pixel_ratio();
   let stroke = max(feature_size(f, 1u), 0.0) * pixel_ratio();
-  let outer = radius + stroke + circles.params.y;
+  let outer = radius + stroke;
   let opacity = layer_opacity();
 
   out.fill = feature_color(f, 0u);

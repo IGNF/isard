@@ -81,6 +81,37 @@ fn strip_position(c: vec4<f32>, prev: vec4<f32>, next: vec4<f32>, at: vec3<f32>,
   return vec4<f32>(s / anchor.viewport * c.w, c.z, c.w);
 }
 
+// How far in front of the eye a line's piece is cut, against its farther end's depth (clip w)
+const EYE_MARGIN: f32 = 1e-3;
+
+// The span in front of the eye of a piece whose ends are at the depths `w0` and `w1` (clip w), 0 to 1 along it: all of
+// it, or cut where it goes behind, its depth taken as linear along it; none (`x` past `y`) if it lies wholly behind
+fn eye_span(w0: f32, w1: f32) -> vec2<f32> {
+  let near = EYE_MARGIN * max(w0, w1);
+
+  if (min(w0, w1) >= near) {
+    return vec2<f32>(0.0, 1.0);
+  }
+
+  if (max(w0, w1) <= 0.0) {
+    return vec2<f32>(1.0, 0.0);
+  }
+
+  // From the end in front toward the one behind, where the depth meets the margin
+  let t = (max(w0, w1) - near) / (max(w0, w1) - min(w0, w1));
+
+  return select(vec2<f32>(0.0, t), vec2<f32>(1.0 - t, 1.0), w0 < w1);
+}
+
+// A `span` cut (`eye_span`) worked out again from the depth `w` found where it was cut: the ground's heights, or the
+// globe, make the depth not quite linear along the piece
+fn eye_span_settled(span: vec2<f32>, w0: f32, w1: f32, w: f32) -> vec2<f32> {
+  let front = max(w0, w1);
+  let kept = clamp((front - EYE_MARGIN * front) / max(front - w, 1e-6), 0.0, 1.0);
+
+  return select(vec2<f32>(0.0, span.y * kept), vec2<f32>(1.0 - (1.0 - span.x) * kept, 1.0), w0 < w1);
+}
+
 // How far to pull a clip position towards the camera: `DEPTH_BIAS` (a fraction of the distance, the shader's own) of
 // the near plane's distance
 fn depth_bias() -> f32 {

@@ -2,8 +2,8 @@
 //! (`encode::Pipelines`) on Metal: a module translated by naga and compiled, a step's pipeline made from its description
 //! (`metal::pipeline`), a kernel's from its entry point, each group's objects bound at the slots the translation gave
 //! (`metal::shaders`), the samplers and the empty textures where a group leaves a binding empty (`Defaults`). A stencil
-//! cleared mid-pass ends the encoder and begins another on the colors and depth drawn: Metal clears an attachment only
-//! as a pass begins.
+//! is cleared mid-pass by drawing over it, as wgpu's backend does: Metal clears an attachment only as a pass begins, and
+//! a pass begun again would need the colors and the depth stored, which most passes let go.
 //!
 //! Systems level, Metal's side: it knows no layer, no material and no pass of the frame.
 
@@ -11,10 +11,11 @@ use super::device::Device;
 use super::frame::Frame;
 use super::memory::{Memory, MetalTexture, Objects, pixel_format};
 use super::pipeline::{Pipeline, pipeline};
-use super::shaders::{Slot, TextureKind, Translated, translate, vertex_buffer};
+use super::shaders::{Slot, Translated, translate, vertex_buffer};
 use crate::encode::{Attachments, ColorFormat, Commands, ComputePass, PassInto, Pipelines, RenderPass, TimedPart};
 use crate::memory::{Buffer, Group, Image};
-use crate::pipeline::{Step, Vertices};
+use crate::pipeline::{Blend, Compare, STENCIL_CLEAR, Stencil, Step, Topology, Vertices, Winding};
+use crate::reflect::{Dimension, Sample};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_foundation::{NSRange, NSString};
@@ -25,6 +26,13 @@ use objc2_metal::{
     MTLSamplerMipFilter, MTLSamplerState, MTLScissorRect, MTLSize, MTLStorageMode, MTLStoreAction, MTLTexture,
     MTLTextureDescriptor, MTLTextureType, MTLTextureUsage, MTLViewport, MTLWinding,
 };
+use std::cell::{OnceCell, RefCell};
+use std::ffi::c_void;
+use std::ptr::NonNull;
+use std::rc::Rc;
+
+/// The color attachments every render pass has at most
+const COLOR_ATTACHMENTS: usize = 8;
 
 /// The frame's color, as wgpu's backend draws a headless frame
 pub const COLOR: MTLPixelFormat = MTLPixelFormat::RGBA8Unorm;
@@ -46,9 +54,65 @@ pub struct Kernel {
 /// The pipelines on a device, the frame's colors of `frame`'s format
 pub struct MetalPipelines {
     /// The device they are made on
-    pub device: Device,
+    device: Device,
     /// The frame's colors' format (`ColorFormat::Frame`): a headless frame's `COLOR`, a window's BGRA8
-    pub frame: MTLPixelFormat,
+    pub(super) frame: MTLPixelFormat,
+    /// The pipelines setting a pass's stencil to 0, by the formats and the samples of its attachments
+    stencil_clears: RefCell<Vec<StencilClear>>,
+}
+
+/// The pipeline setting to 0 the stencil of a pass whose colors are of these formats, of these samples a pixel
+type StencilClear = (Vec<MTLPixelFormat>, usize, Rc<Pipeline>);
+
+impl MetalPipelines {
+    /// The pipelines on `device`, the frame's colors in `frame`
+    #[must_use]
+    pub const fn new(device: Device, frame: MTLPixelFormat) -> Self {
+        Self {
+            device,
+            frame,
+            stencil_clears: RefCell::new(Vec::new()),
+        }
+    }
+
+    /// The pipeline setting to 0 the stencil of a pass into colors of the formats `colors`, `samples` a pixel, its
+    /// colors and depth left as they are: made the first time such a pass clears its stencil
+    fn stencil_clear(&self, colors: Vec<MTLPixelFormat>, samples: usize) -> Result<Rc<Pipeline>, String> {
+        let mut made = self.stencil_clears.borrow_mut();
+
+        if let Some((.., pipeline)) = made.iter().find(|(c, s, _)| *c == colors && *s == samples) {
+            return Ok(pipeline.clone());
+        }
+
+        let translated = translate(STENCIL_CLEAR, &[])?;
+        let library = self.device.library(&translated.source)?;
+        let screen = Vertices {
+            buffers: &[],
+            topology: Topology::Triangles,
+            front: Winding::Counterclockwise,
+            cull: false,
+        };
+        let clear = Step {
+            vertex: "vertex",
+            fragment: "fragment",
+            depth_write: false,
+            compare: Compare::Always,
+            stencil: Stencil::Clear,
+            colors: false,
+            blend: Blend::Replace,
+        };
+        let pipeline = Rc::new(pipeline(
+            &self.device,
+            &library,
+            &translated,
+            (screen, (samples, &colors), true),
+            &clear,
+        )?);
+
+        made.push((colors, samples, pipeline.clone()));
+
+        Ok(pipeline)
+    }
 }
 
 impl Pipelines for MetalPipelines {
@@ -153,9 +217,10 @@ pub fn texture(
 
 /// What a group leaves empty is bound with: the samplers (the groups bind none) and an empty texture of each kind
 pub struct Defaults {
-    float: MetalTexture,
-    uint: MetalTexture,
-    float_array: MetalTexture,
+    device: Retained<ProtocolObject<dyn MTLDevice>>,
+    /// An empty texture by what it holds, then by its dimension (`texture`), each made the first time a group leaves
+    /// such a binding empty
+    textures: [[OnceCell<MetalTexture>; 6]; 4],
     /// Linear, between the mipmaps of an image that has some (a model's)
     linear: Retained<ProtocolObject<dyn MTLSamplerState>>,
     /// Compared, nearer or as near: a depth map's (`Slot::Comparison`, the sun's map)
@@ -167,9 +232,7 @@ pub struct Defaults {
 impl Defaults {
     /// Made on `device`; none when Metal makes no sampler
     #[must_use]
-    pub fn new(device: &ProtocolObject<dyn MTLDevice>) -> Option<Self> {
-        let read = MTLTextureUsage::ShaderRead;
-        let empty = |format, kind| texture(device, (format, kind, read), (1, 1), 1);
+    pub fn new(device: &Retained<ProtocolObject<dyn MTLDevice>>) -> Option<Self> {
         let sampler = MTLSamplerDescriptor::new();
 
         sampler.setMinFilter(MTLSamplerMinMagFilter::Linear);
@@ -191,9 +254,8 @@ impl Defaults {
         nearest_sampler.setMagFilter(MTLSamplerMinMagFilter::Nearest);
 
         Some(Self {
-            float: empty(COLOR, MTLTextureType::Type2D),
-            uint: empty(MTLPixelFormat::RGBA8Uint, MTLTextureType::Type2D),
-            float_array: empty(MTLPixelFormat::R32Float, MTLTextureType::Type2DArray),
+            device: device.clone(),
+            textures: Default::default(),
             linear,
             compare,
             nearest: device.newSamplerStateWithDescriptor(&nearest_sampler)?,
@@ -210,14 +272,26 @@ impl Defaults {
         }
     }
 
-    /// The empty texture of a binding's kind
+    /// The empty texture (one texel) of what a binding reads
     #[must_use]
-    pub fn texture(&self, kind: Option<&TextureKind>) -> &ProtocolObject<dyn MTLTexture> {
-        match kind {
-            Some(TextureKind::Uint) => &self.uint,
-            Some(TextureKind::FloatArray) => &self.float_array,
-            _ => &self.float,
-        }
+    pub fn texture(&self, (sample, dimension): (Sample, Dimension)) -> &ProtocolObject<dyn MTLTexture> {
+        let (row, format) = match sample {
+            Sample::Float { .. } => (0, COLOR),
+            Sample::Uint => (1, MTLPixelFormat::RGBA8Uint),
+            Sample::Sint => (2, MTLPixelFormat::RGBA8Sint),
+            Sample::Depth => (3, MTLPixelFormat::Depth32Float),
+        };
+        let (column, kind) = match dimension {
+            Dimension::D1 => (0, MTLTextureType::Type1D),
+            Dimension::D2 => (1, MTLTextureType::Type2D),
+            Dimension::D2Array => (2, MTLTextureType::Type2DArray),
+            Dimension::D3 => (3, MTLTextureType::Type3D),
+            Dimension::Cube => (4, MTLTextureType::TypeCube),
+            Dimension::CubeArray => (5, MTLTextureType::TypeCubeArray),
+        };
+
+        self.textures[row][column]
+            .get_or_init(|| texture(&self.device, (format, kind, MTLTextureUsage::ShaderRead), (1, 1), 1))
     }
 }
 
@@ -240,17 +314,19 @@ pub fn begin(
     Ok(encoder)
 }
 
-/// A render pass being recorded on Metal: its commands, its attachments, the encoder drawing into them, the memory's
-/// objects its groups name, what empty bindings take, its size (the scissor's)
+/// A render pass being recorded on Metal: its attachments, the encoder drawing into them, the pipelines (the one
+/// clearing its stencil), the memory's objects its groups name, what empty bindings take, its size (the scissor's), and
+/// the sizes of the runtime-sized arrays the module bound reads the length of (`array_sizes`)
 pub struct MetalPass<'a> {
-    commands: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
     pass: Retained<MTLRenderPassDescriptor>,
+    pipelines: &'a MetalPipelines,
     encoder: Retained<ProtocolObject<dyn MTLRenderCommandEncoder>>,
     objects: &'a Objects,
     defaults: &'a Defaults,
     size: (u32, u32),
     /// The primitive the pipeline set draws
     primitive: objc2_metal::MTLPrimitiveType,
+    sizes: Vec<u32>,
 }
 
 impl<'a> MetalPass<'a> {
@@ -260,19 +336,20 @@ impl<'a> MetalPass<'a> {
     ///
     /// When Metal begins no encoder
     pub fn new(
-        commands: &Retained<ProtocolObject<dyn MTLCommandBuffer>>,
+        commands: &ProtocolObject<dyn MTLCommandBuffer>,
         pass: Retained<MTLRenderPassDescriptor>,
-        (objects, defaults): (&'a Objects, &'a Defaults),
+        (pipelines, objects, defaults): (&'a MetalPipelines, &'a Objects, &'a Defaults),
         size: (u32, u32),
     ) -> Result<Self, String> {
         Ok(Self {
             encoder: begin(commands, &pass)?,
-            commands: commands.clone(),
             pass,
+            pipelines,
             objects,
             defaults,
             size,
             primitive: objc2_metal::MTLPrimitiveType::Triangle,
+            sizes: Vec::new(),
         })
     }
 
@@ -289,6 +366,7 @@ impl RenderPass<MetalPipelines> for MetalPass<'_> {
         self.encoder.setFrontFacingWinding(pipeline.winding);
         self.encoder.setCullMode(pipeline.cull);
         self.primitive = pipeline.primitive;
+        self.sizes.clear();
     }
 
     fn bind(&mut self, module: &Module, group: u32, bound: &Group<'_>) {
@@ -298,6 +376,18 @@ impl RenderPass<MetalPipelines> for MetalPass<'_> {
             (&module.translated, group),
             bound,
         );
+        if !module.translated.runtime_arrays.is_empty() {
+            array_sizes(&mut self.sizes, self.objects, (&module.translated, group), bound);
+
+            let (bytes, length) = size_bytes(&self.sizes);
+            let slot = usize::from(module.translated.sizes);
+
+            // SAFETY: the sizes' bytes, copied by Metal as the command is encoded, at the slot the translation gave them
+            unsafe {
+                self.encoder.setVertexBytes_length_atIndex(bytes, length, slot);
+                self.encoder.setFragmentBytes_length_atIndex(bytes, length, slot);
+            }
+        }
     }
 
     fn vertex_buffer(&mut self, slot: u32, buffer: &Buffer, offset: u64) {
@@ -347,15 +437,16 @@ impl RenderPass<MetalPipelines> for MetalPass<'_> {
     }
 
     fn clear_stencil(&mut self) -> Result<(), String> {
-        self.encoder.endEncoding();
+        let attached: Vec<Retained<ProtocolObject<dyn MTLTexture>>> = (0..COLOR_ATTACHMENTS)
+            // SAFETY: an attachment within the eight every render pass has
+            .map_while(|index| unsafe { self.pass.colorAttachments().objectAtIndexedSubscript(index) }.texture())
+            .collect();
+        let samples = attached.first().map_or(1, |color| color.sampleCount());
+        let formats = attached.iter().map(|color| color.pixelFormat()).collect();
+        let clear = self.pipelines.stencil_clear(formats, samples)?;
 
-        // SAFETY: attachment 0, which the pass has
-        let color = unsafe { self.pass.colorAttachments().objectAtIndexedSubscript(0) };
-
-        color.setLoadAction(MTLLoadAction::Load);
-        self.pass.depthAttachment().setLoadAction(MTLLoadAction::Load);
-        self.pass.stencilAttachment().setLoadAction(MTLLoadAction::Clear);
-        self.encoder = begin(&self.commands, &self.pass)?;
+        self.set_pipeline(&clear);
+        self.draw((0, 3), 1);
 
         Ok(())
     }
@@ -419,8 +510,8 @@ pub fn bind(
 }
 
 /// A compute pass being recorded on Metal: its encoder, the memory's objects its groups name, what empty bindings take,
-/// the kernel set's workgroup, and the sizes of the runtime-sized arrays its module reads the length of (the buffers
-/// bound at them, in the order of `Translated::runtime_arrays`) with the slot they are given at
+/// the kernel set's workgroup, and the sizes of the runtime-sized arrays its module reads the length of (`array_sizes`)
+/// with the slot they are given at
 pub struct MetalCompute<'a> {
     encoder: Retained<ProtocolObject<dyn MTLComputeCommandEncoder>>,
     objects: &'a Objects,
@@ -477,25 +568,17 @@ impl ComputePass<MetalPipelines> for MetalCompute<'_> {
             return;
         }
 
-        self.sizes.resize(translated.runtime_arrays.len(), 0);
         self.sizes_slot = Some(translated.sizes);
-        for (size, &(array_group, binding)) in self.sizes.iter_mut().zip(&translated.runtime_arrays) {
-            if array_group == group {
-                *size = bound_buffer(self.objects, bound, binding)
-                    .map_or(0, |(buffer, _)| u32::try_from(buffer.length()).unwrap_or(u32::MAX));
-            }
-        }
+        array_sizes(&mut self.sizes, self.objects, (translated, group), bound);
     }
 
     fn dispatch(&mut self, [x, y, z]: [u32; 3]) {
         if let Some(slot) = self.sizes_slot {
-            // SAFETY: the sizes' bytes (four a size), copied by Metal as the dispatch is encoded
+            let (bytes, length) = size_bytes(&self.sizes);
+
+            // SAFETY: the sizes' bytes, copied by Metal as the dispatch is encoded
             unsafe {
-                self.encoder.setBytes_length_atIndex(
-                    std::ptr::NonNull::new(self.sizes.as_ptr().cast_mut().cast()).expect("a slice's pointer"),
-                    size_of_val(self.sizes.as_slice()),
-                    usize::from(slot),
-                );
+                self.encoder.setBytes_length_atIndex(bytes, length, usize::from(slot));
             }
         }
 
@@ -515,6 +598,23 @@ impl ComputePass<MetalPipelines> for MetalCompute<'_> {
             },
         );
     }
+}
+
+/// Keeps in `sizes` the bytes of the buffers `bound` binds, as `group`, at the runtime-sized arrays the module
+/// `translated` reads the length of (0 where none is bound), in the order of `Translated::runtime_arrays`
+fn array_sizes(sizes: &mut Vec<u32>, objects: &Objects, (translated, group): (&Translated, u32), bound: &Group<'_>) {
+    sizes.resize(translated.runtime_arrays.len(), 0);
+    for (size, &(array_group, binding)) in sizes.iter_mut().zip(&translated.runtime_arrays) {
+        if array_group == group {
+            *size = bound_buffer(objects, bound, binding)
+                .map_or(0, |(buffer, _)| u32::try_from(buffer.length()).unwrap_or(u32::MAX));
+        }
+    }
+}
+
+/// Where the bytes of `sizes` start and how many they are, as Metal copies them
+const fn size_bytes(sizes: &[u32]) -> (NonNull<c_void>, usize) {
+    (NonNull::from_ref(sizes).cast(), size_of_val(sizes))
 }
 
 /// The buffer `bound` binds at `binding` and the offset it is read from: its uniforms at 0 (at its offset), its other
@@ -550,38 +650,53 @@ fn bound_texture<'o>(
         .checked_sub(1)
         .and_then(|i| bound.objects.get(i).copied().flatten())
         .and_then(|o| objects.texture(o))
-        .unwrap_or_else(|| defaults.texture(translated.textures.get(&(group, binding))))
+        .unwrap_or_else(|| {
+            let kind = translated.textures.get(&(group, binding));
+
+            defaults.texture(*kind.unwrap_or_else(|| unreachable!("a texture's slot is a texture binding's")))
+        })
 }
 
-/// The frame's pass: its samples resolved into `resolved`, cleared to `clear` (RGBA 0 to 1), its depth to 1 and
-/// kept (a stencil cleared mid-frame begins another pass on them, `Frame::stencil`), its stencil cleared
+/// The frame's pass: its samples resolved into `resolved`, cleared to `clear` (RGBA 0 to 1) and its depth to 1, or both
+/// kept from the frame's pass before (None); stored after it when `kept`, for the frame's next pass, else let go: a GPU
+/// drawing by tiles then writes only the picture to memory. Its stencil always cleared
 #[must_use]
 pub fn frame_pass(
     (color, resolved, depth): (&MetalTexture, &MetalTexture, &MetalTexture),
-    clear: [f64; 4],
+    clear: Option<[f64; 4]>,
+    kept: bool,
 ) -> Retained<MTLRenderPassDescriptor> {
+    let load = clear.map_or(MTLLoadAction::Load, |_| MTLLoadAction::Clear);
+    let [red, green, blue, alpha] = clear.unwrap_or_default();
     let pass = MTLRenderPassDescriptor::new();
     // SAFETY: attachment 0, which every render pass has
     let attachment = unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) };
 
     attachment.setTexture(Some(color));
     attachment.setResolveTexture(Some(resolved));
-    attachment.setLoadAction(MTLLoadAction::Clear);
-    // Kept: a stencil cleared mid-frame begins another pass on them (`Frame::stencil`)
-    attachment.setStoreAction(MTLStoreAction::StoreAndMultisampleResolve);
+    attachment.setLoadAction(load);
+    attachment.setStoreAction(if kept {
+        MTLStoreAction::StoreAndMultisampleResolve
+    } else {
+        MTLStoreAction::MultisampleResolve
+    });
     attachment.setClearColor(MTLClearColor {
-        red: clear[0],
-        green: clear[1],
-        blue: clear[2],
-        alpha: clear[3],
+        red,
+        green,
+        blue,
+        alpha,
     });
 
     let depth_attachment = pass.depthAttachment();
 
     depth_attachment.setTexture(Some(depth));
-    depth_attachment.setLoadAction(MTLLoadAction::Clear);
+    depth_attachment.setLoadAction(load);
     depth_attachment.setClearDepth(1.0);
-    depth_attachment.setStoreAction(MTLStoreAction::Store);
+    depth_attachment.setStoreAction(if kept {
+        MTLStoreAction::Store
+    } else {
+        MTLStoreAction::DontCare
+    });
 
     let stencil_attachment = pass.stencilAttachment();
 
@@ -661,6 +776,7 @@ pub fn target_pass(
 pub struct MetalCommands<'e> {
     pub(super) commands: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
     memory: &'e Memory,
+    pipelines: &'e MetalPipelines,
     defaults: &'e Defaults,
     /// What the frame's own pass draws into; None for commands that are not a frame's
     pub(super) frame: Option<Frame<'e>>,
@@ -670,11 +786,12 @@ impl<'e> MetalCommands<'e> {
     /// The passes of `commands`, their targets in `memory`, what a group leaves empty bound with `defaults`
     pub(super) const fn new(
         commands: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
-        (memory, defaults): (&'e Memory, &'e Defaults),
+        (memory, pipelines, defaults): (&'e Memory, &'e MetalPipelines, &'e Defaults),
     ) -> Self {
         Self {
             commands,
             memory,
+            pipelines,
             defaults,
             frame: None,
         }
@@ -696,7 +813,7 @@ impl<'e> MetalCommands<'e> {
         draw: impl for<'p> FnOnce(&mut MetalPass<'p>) -> R,
     ) -> Result<R, String> {
         let objects = self.memory.objects();
-        let mut encoder = MetalPass::new(&self.commands, pass, (&objects, self.defaults), size)?;
+        let mut encoder = MetalPass::new(&self.commands, pass, (self.pipelines, &objects, self.defaults), size)?;
         let drawn = draw(&mut encoder);
 
         encoder.end();
@@ -798,26 +915,25 @@ impl Commands<MetalPipelines> for MetalCommands<'_> {
         Ok(drawn)
     }
 
-    /// The samples and the depth are always kept: clearing the stencil begins the pass again on them. A part's time is
-    /// not measured: Metal's frames are timed whole
+    /// A part's time is not measured: Metal's frames are timed whole
     fn frame_pass<R>(
         &mut self,
         clear: Option<[f64; 4]>,
-        _timed: Option<TimedPart>,
+        timed: Option<TimedPart>,
         draw: impl for<'p> FnOnce(&mut MetalPass<'p>) -> R,
     ) -> Result<R, String> {
-        let frame = self.frame.as_ref().ok_or(NOT_A_FRAME)?;
-        let pass = frame_pass((frame.samples, &frame.picture, frame.depth), clear.unwrap_or_default());
+        let frame = self.frame.as_mut().ok_or(NOT_A_FRAME)?;
 
-        if clear.is_none() {
-            // SAFETY: attachment 0, which every render pass has
-            let colors = unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) };
-
-            colors.setLoadAction(MTLLoadAction::Load);
-            pass.depthAttachment().setLoadAction(MTLLoadAction::Load);
+        if frame.whole && clear.is_none() {
+            return Err("a second pass of a frame drawn in one".to_owned());
         }
+        frame.whole = timed.is_none();
 
-        self.draw(pass, frame.size, draw)
+        let attachments = (frame.samples, &frame.picture, frame.depth);
+        let pass = frame_pass(attachments, clear, timed.is_some());
+        let size = frame.size;
+
+        self.draw(pass, size, draw)
     }
 
     fn frame_into(&mut self, picture: &Image) -> Result<(), String> {

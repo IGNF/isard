@@ -72,6 +72,11 @@ impl Viewshed {
         self.faces = frame.faces;
     }
 
+    /// Why its targets could not be made, given once: nothing is then drawn
+    pub fn refusal(&mut self) -> Option<String> {
+        self.drawn.as_mut()?.refusal()
+    }
+
     /// What the frame's walk draws before the frame (`SceneAnalyses::observer_depths`): each face of the observers'
     /// cubes, its view and the cube's layer its depth of the solid scene is drawn into
     #[must_use]

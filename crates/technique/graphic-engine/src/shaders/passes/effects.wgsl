@@ -2,7 +2,7 @@
 // function calls, the fullscreen triangle and the fragment calling it. The page's WGSL follows.
 
 struct Effect {
-  // Clip space (WebGL's, z from -1 to 1) to the local frame
+  // The camera's clip space (z from -1 to 1) to the local frame
   inverse: mat4x4<f32>,
   // The canvas (device pixels), the time (seconds), the device pixel ratio
   size: vec4<f32>,
@@ -44,13 +44,7 @@ fn depth_at(p: vec2<i32>) -> f32 {
   let size = vec2<i32>(fx.size.xy);
   let packed = textureLoad(effect_depth, clamp(p, vec2<i32>(0), size - 1), 0);
 
-  if (packed.a < 0.5) {
-    return 1.0;
-  }
-
-  let bytes = vec3<u32>(round(packed.rgb * 255.0));
-
-  return f32(bytes.x | (bytes.y << 8u) | (bytes.z << 16u)) / 16777215.0;
+  return unpack_depth(packed);
 }
 
 // Where the scene stands at a device pixel: metres from the view's center (x east, y south, z up on the plane)

@@ -1,7 +1,7 @@
 //! A projector: a camera's image (a video's frames, a photo) thrown onto the scene from where it stood. The solid scene
 //! is drawn from the projector into a target of depths (packed in colors, as a viewshed's face: the backend's, into
-//! `ProjectorImage::depth_target`); a pass over the screen, in the frame once the layers are drawn, puts each pixel back
-//! in the local frame from the camera's depth of the solid scene, and where the projector sees it lays the image's
+//! `ProjectorImage::depth_target`); a pass over the screen, in the frame once the layers are drawn, puts each pixel
+//! back in the local frame from the camera's depth of the solid scene, and where the projector sees it lays the image's
 //! color there (`projectors.wgsl`). Where it stands and looks: `isard_layers::imagery::projector`.
 
 use super::Picture;

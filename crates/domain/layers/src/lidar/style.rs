@@ -88,6 +88,9 @@ pub struct EdlStyle {
     pub radius: Option<f64>,
 }
 
+/// How far Eye-Dome Lighting reads the neighbours, unless the style says (CSS pixels)
+const EDL_RADIUS: f64 = 1.4;
+
 /// The look of a class of points
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[cfg_attr(isard_api, api(interface))]
@@ -170,31 +173,29 @@ impl PointCloudStyle {
     /// The numbers its points are drawn and loaded by: a size out of its range, or a budget, at its default
     #[must_use]
     pub fn points(&self) -> PointStyle {
-        let defaults = PointStyle::default();
+        let defaults = Self::default();
         let positive = |v: f64, default: f64| Some(v).filter(|v| v.is_finite() && *v > 0.0).unwrap_or(default);
         let range = |range: Option<[f64; 2]>| range.unwrap_or([f64::NAN; 2]);
         let edl = match self.edl {
-            Edl::Enabled(false) => (0.0, defaults.edl.1),
-            Edl::Enabled(true) => (1.0, defaults.edl.1),
+            Edl::Enabled(false) => (0.0, EDL_RADIUS),
+            Edl::Enabled(true) => (1.0, EDL_RADIUS),
             Edl::Tuned(tuned) => (
                 tuned.strength.filter(|v| v.is_finite() && *v >= 0.0).unwrap_or(1.0),
-                tuned
-                    .radius
-                    .map_or(defaults.edl.1, |r| positive(r, defaults.edl.1).min(8.0)),
+                tuned.radius.map_or(EDL_RADIUS, |r| positive(r, EDL_RADIUS).min(8.0)),
             ),
         };
 
         PointStyle {
             color: self.color_by.map(points::PointColor::from),
-            size: positive(self.point_size, defaults.size).min(64.0),
-            max_size: positive(self.max_point_size, defaults.max_size).min(64.0),
+            size: positive(self.point_size, defaults.point_size).min(64.0),
+            max_size: positive(self.max_point_size, defaults.max_point_size).min(64.0),
             adaptive: self.size_mode == SizeMode::Adaptive,
             round: self.shape == Shape::Circle,
             edl,
             elevation: range(self.elevation_range),
             intensity: range(self.intensity_range),
-            max_error: positive(self.max_screen_space_error, defaults.max_error),
-            budget: positive(self.point_budget, defaults.budget as f64).min(1e9) as u64,
+            max_error: positive(self.max_screen_space_error, defaults.max_screen_space_error),
+            budget: positive(self.point_budget, defaults.point_budget).min(1e9) as u64,
         }
     }
 
@@ -264,19 +265,9 @@ pub struct PointStyle {
 }
 
 impl Default for PointStyle {
+    /// The numbers of a style that says nothing
     fn default() -> Self {
-        Self {
-            color: None,
-            size: 2.0,
-            max_size: 4.0,
-            adaptive: true,
-            round: true,
-            edl: (0.0, 1.4),
-            elevation: [f64::NAN; 2],
-            intensity: [f64::NAN; 2],
-            max_error: 1.5,
-            budget: 3_000_000,
-        }
+        PointCloudStyle::default().points()
     }
 }
 

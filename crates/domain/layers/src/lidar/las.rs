@@ -74,13 +74,13 @@ fn f64s<const N: usize>(bytes: &[u8], at: &[usize; N]) -> Option<[f64; N]> {
 }
 
 impl Header {
-    /// The header at the start of a file (its first `HEADER_SIZE` bytes at least)
+    /// The header at the start of a file (its first bytes: 227 for LAS 1.0 to 1.2, 235 for 1.3, `HEADER_SIZE` for 1.4)
     ///
     /// # Errors
     ///
-    /// Errors when the bytes do not start with `LASF`, stop before `HEADER_SIZE` or a field ("truncated LAS
-    /// header"), are not LAS 1.4, give a header size or point data offset too small, or a scale or offset not finite
-    /// (or a zero scale)
+    /// Errors when the bytes do not start with `LASF`, stop before the end of their version's header ("truncated LAS
+    /// header"), are not LAS 1.0 to 1.4, give a header size or point data offset too small, or a scale or offset not
+    /// finite (or a zero scale)
     pub fn parse(bytes: &[u8]) -> Result<Self, String> {
         if bytes.get(..4) != Some(b"LASF") {
             return Err("not a LAS file".into());

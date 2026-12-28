@@ -1,5 +1,6 @@
-// A level of an array's layers computed from the level above it: each texel the mean of the four above it (the last row
-// or column of an odd level above read again)
+// A level of an array's layers computed from the level above it: each texel the mean of the four above it. The last row
+// or column of an odd level above is left out, as a level is half the one above rounded down; a side of one texel is
+// read twice
 
 @group(0) @binding(0) var above: texture_2d_array<f32>;
 @group(0) @binding(1) var level: texture_storage_2d_array<rgba8unorm, write>;

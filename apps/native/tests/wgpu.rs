@@ -3166,6 +3166,127 @@ fn vector_line_under_the_camera() {
     );
 }
 
+/// A network's edge close to the ground and tilted, passing under the camera, over the plane and over the hill's relief:
+/// its part in front of the eye is drawn down to the bottom of the frame, as a vector style's line
+/// (`vector_line_under_the_camera`)
+#[test]
+fn network_edge_under_the_camera() {
+    let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let center = mercator_center();
+    let unit = squares(center, &[]).unit;
+    let ends = [center.x, center.y - 300.0 * unit, center.x, center.y + 300.0 * unit];
+    let network = engine.add_network_at(&ends, &[0, 1], None).expect("a network");
+    let mut style = network_style(24.0, (0.0, 0.0), 720.0);
+
+    style.unreached_color = "rgb(255, 0, 0)".to_owned();
+    engine.style_network(network, &style);
+    engine.set_network_values(network, Some(&[-1.0, -1.0]));
+
+    for relief in [false, true] {
+        if relief {
+            set_hill(&mut engine);
+        }
+        set_camera(&mut engine, CENTER.0, CENTER.1, 20.0, 60.0, 0.0);
+        draw_loaded(&mut engine);
+
+        let frame = engine.read_frame().expect("a headless frame read back");
+
+        for y in [HEIGHT / 2, HEIGHT - 4] {
+            let i = ((y * WIDTH + WIDTH / 2) * 4) as usize;
+            let p = &frame.pixels()[i..i + 4];
+
+            assert!(
+                p[0] > 200 && p[1] < 60 && p[2] < 60,
+                "the edge at row {y}, relief {relief}: {p:?}"
+            );
+        }
+    }
+}
+
+/// With a swipe, a pick finds a layer only on the side of the line it shows on: those drawn in the picking pass (its
+/// columns), and a fill layer, found on the ground without a pass. The volumes and the fills show on the left of the
+/// middle, the lines and circles on its right; what shows answers as without the swipe
+#[test]
+fn a_pick_finds_a_layer_only_on_its_side_of_the_swipe() {
+    let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let ids = add_picked_layers(&mut engine);
+    let middle = f64::from(WIDTH / 2);
+    // Its line at the middle: a point beside it is left out, a pick's own pixel lying on one side or the other
+    let side = |x: f64| (x - middle).abs() > 2.0;
+
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let everywhere = pick_all(&mut engine, &ids, 0.0);
+
+    engine.set_swipe(middle, false, &ids[..1], &ids[1..]);
+    draw_loaded(&mut engine);
+
+    let swiped = pick_all(&mut engine, &ids, 0.0);
+    // Hidden layers that answered without the swipe, on the left and on the right
+    let mut hidden = [0, 0];
+
+    for (&((x, y), before), &(_, after)) in everywhere.iter().zip(&swiped) {
+        let left = f64::from(x) < middle;
+        let shows = |place: u32| (place == 0) == left;
+
+        if !side(f64::from(x)) {
+            continue;
+        }
+        if let Some((place, _)) = after {
+            assert!(shows(place), "at {x}, {y}: layer {place} on the side it is hidden on");
+        }
+        match before {
+            Some((place, _)) if shows(place) => assert_eq!(after, before, "at {x}, {y}"),
+            Some(_) => hidden[usize::from(!left)] += 1,
+            None => assert_eq!(after, None, "at {x}, {y}"),
+        }
+    }
+    assert!(
+        hidden.iter().all(|&count| count > 0),
+        "layers hidden by the swipe on both sides: {hidden:?}"
+    );
+
+    // A square 2 km wide over the whole frame's ground, found by its rings under the point
+    let center = mercator_center();
+    let unit = squares(center, &[]).unit;
+    let (points, ring_start, polygon_start) = fill_geometry(
+        center,
+        unit * 1000.0,
+        &[&[&[(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)]]],
+    );
+    let fills = engine
+        .add_fills(&points, &ring_start, &polygon_start, &[0], 1)
+        .expect("a fill layer");
+
+    engine.set_feature_style(fills, &fill_style([0.95, 0.6, 0.1, 1.0]), None);
+    engine.set_swipe(middle, false, &[fills], &ids);
+    draw_loaded(&mut engine);
+
+    let mut fill_at = |x: f64| {
+        let id = engine.request_pick(x, f64::from(HEIGHT) - 20.0, Some(0.0), Some(Box::from([fills])));
+
+        pick_answer(&mut engine, id).hit.map(|hit| hit.layer)
+    };
+
+    assert_eq!(fill_at(middle - 100.0), Some(fills));
+    assert_eq!(fill_at(middle + 100.0), None);
+}
+
 /// A vector tile's feature picked names its tile and its index there, as the frame the picking pass was drawn with
 /// numbered them: a tile ordered before it that arrives between the request and its answer (the layer numbering its
 /// features tile after tile) shifts nothing. The page once numbered them again at the answer, and named another

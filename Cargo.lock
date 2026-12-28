@@ -1160,6 +1160,7 @@ dependencies = [
  "serde_json",
  "tiff",
  "weezl",
+ "wgpu",
  "wgpu-naga-bridge",
  "wgpu-types",
  "zune-jpeg",

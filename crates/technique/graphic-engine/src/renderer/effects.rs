@@ -78,7 +78,7 @@ pub const fn pass_into<'a>(image: &'a [&'a Image; 1]) -> PassInto<'a> {
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct EffectUniforms {
-    /// Clip space (WebGL's) to the local frame: a pixel's place from its depth
+    /// The camera's clip space (z from -1 to 1) to the local frame: a pixel's place from its depth
     inverse: [f32; 16],
     /// The canvas (device pixels), the time (s), the device pixel ratio
     size: [f32; 4],
@@ -90,7 +90,7 @@ pub struct EffectUniforms {
 /// What the effects read of a frame
 #[derive(Clone, Copy, Debug)]
 pub struct EffectFrame<'a> {
-    /// Clip space (WebGL's) to the local frame
+    /// The camera's clip space (z from -1 to 1) to the local frame
     pub inverse: &'a DMat4,
     /// Units of the local frame per metre of altitude, at the center
     pub vertical: f64,

@@ -1,6 +1,5 @@
-//! A point cloud's draws (`isard_graphic_engine::renderer::points::PointDraws`) against their characterization
-//! (`tests/fixtures/point-draws.json`, recorded once on the scene's draws, `isard_scene::lidar::points`, before they
-//! moved to the graphic engine): the draw list (materials, handles, spans, passes), the look's uniforms, each node's
+//! A point cloud's draws (`isard_graphic_engine::renderer::points::PointDraws`) as they were recorded
+//! (`tests/fixtures/point-draws.json`): a snapshot, which tells that a draw changed, not that it is right. The draw list (materials, handles, spans, passes), the look's uniforms, each node's
 //! slot and uniforms, the EDL's uniforms and targets, on fixed nodes colored by RGB, by class, by elevation and by
 //! intensity, with and without Eye-Dome Lighting, the slots grown, the EDL turned off.
 

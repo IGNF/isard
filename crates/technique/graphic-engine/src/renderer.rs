@@ -1,22 +1,50 @@
-//! What the renderer draws and how, without a GPU of its own: what is behind and under the tiles (`backdrop`), the layers' draw lists (`draw`: each draw's material,
-//! mesh, bindings and spans, by handle of the GPU's memory), each material by its interface (`material`), an
-//! application's materials described at run time (`custom`), the compute kernels' dispatches (`compute`), the frame's
-//! passes as a graph (`graph`) and walked into their targets (`frame`), the camera's depth copied small and read back
-//! (`depth_copy`), an immersive session's eyes laid into its layer (`immersive`), the sun's shadows and the night darkened over the frame (`shadows`), the page's effects over it (`effects`), a vector tile's buffers uploaded (`tiles`), the
-//! feature layers' tables of each feature's style, value and visibility (`feature_tables`), a
-//! decoded mesh's (`meshes`: a model's, a 3D tile's) and its images (`images`), Gaussian splats sorted and projected
-//! (`splats`), a model drawn at many instances (`models`), a point cloud's draws (`points`) and the Eye-Dome Lighting a
-//! layer asks for (`edl`), a quad's projective texture coordinates (`projections`), a 3D Tiles layer's draws (`tiles3d`) and its tiles' fades
-//! (`fades`), the labels' glyph and icon atlases packed as their bitmaps arrive (`glyph_atlas`), a tiled source's pages in a texture array and their Mercator page table (`pages`), the poles' images past them (`polar_caps`), the raster layers draped on
-//! the ground composed into a page a tile (`draping`), the parts each piece
-//! of lines is drawn in over the relief, drawn and read back (`parts`), the anchor of a layer
-//! drawn over the ground and its page tables over the relief and a draped raster (`overlay`), its lists and
-//! dispatches encoded into passes of any backend (`encode`), the view's uniforms (`view`); and the styles of a vector
-//! tile's features packed into the texels its shader reads (`shaders/layers/vectors/*.wgsl`, `FEATURE_TEXELS` per
-//! feature).
+//! What the renderer draws and how, without a GPU of its own: it describes, the backends of `isard-rhi` draw, driven by
+//! one renderer of the walked nodes (`frame::nodes`). A module a subject:
 //!
-//! Technique level: it describes, the backends of `isard-rhi` draw, driven by one renderer of the walked nodes
-//! (`frame::nodes`). See `docs/contribute/decisions.md`.
+//! The frame:
+//! - `graph`: its passes, what each reads and writes;
+//! - `frame`: the graph walked into its targets;
+//! - `draw`: a layer's draw list: each draw's material, mesh, bindings and spans, by handle of the GPU's memory;
+//! - `encode`: the lists encoded into the passes of any backend;
+//! - `material`: each material by its interface: its vertices, its steps in each pass, its module;
+//! - `custom`: the materials an application describes at run time;
+//! - `compute`: the kernels' dispatches;
+//! - `view`: the view's uniforms;
+//! - `refusal`: the targets the GPU refused to make;
+//! - `immersive`: an immersive session's eyes laid into its layer.
+//!
+//! Behind, under and over the layers:
+//! - `backdrop`: the sky, the space, the globe behind and under the tiles;
+//! - `ground`: the relief's tiles, one grid drawn at many instances;
+//! - `draping`: what lies on the ground composed into a page a tile;
+//! - `pages`: a tiled source's tiles in a texture array, and their page table;
+//! - `polar_caps`: a raster layer's images at the poles;
+//! - `shadows`: the sun's shadows, the night;
+//! - `effects`: the page's effects over the frame;
+//! - `depth_copy`: the camera's depth copied small and read back;
+//! - `picking`: what is under a screen point.
+//!
+//! The layers' draws:
+//! - `overlay`: what the layers drawn over the ground share: their anchor, their page tables;
+//! - `feature_tables`: each feature's style, value and visibility;
+//! - `tiles`: a vector tile's buffers, a vector layer's list;
+//! - `glyph_atlas`: the labels' glyphs and icons, packed as their bitmaps arrive;
+//! - `collisions`: the labels' placement;
+//! - `flow`: the trails of a flow's particles;
+//! - `points`: a point cloud's points;
+//! - `edl`: the Eye-Dome Lighting a layer asks for;
+//! - `meshes`: a decoded mesh's buffers;
+//! - `images`: its images;
+//! - `models`: a model drawn at many instances;
+//! - `tiles3d`: a 3D Tiles layer's tiles;
+//! - `fades`: their changes of level;
+//! - `splats`: Gaussian splats, sorted and projected;
+//! - `projections`: a panorama, a projector, an image in the scene;
+//! - `outlines`: segments drawn in space over the frame;
+//! - `viewshed`: what observers see, tinted over the frame.
+//!
+//! And here, the styles of a vector tile's features packed into the texels its shaders read
+//! (`shaders/layers/vectors/*.wgsl`, `FEATURE_TEXELS` a feature). Technique level: see `docs/contribute/decisions.md`.
 
 pub mod backdrop;
 pub mod collisions;
@@ -47,6 +75,7 @@ pub mod picking;
 pub mod points;
 pub mod polar_caps;
 pub mod projections;
+pub mod refusal;
 pub mod shadows;
 pub mod splats;
 pub mod tiles;
@@ -66,7 +95,8 @@ use isard_data::style::{EncodedStyles, FeatureStyle, Primitive, TileStyles};
 ///    x for a fill);
 /// 4. its second values (a line's offset, a circle's stroke width, a building's base);
 /// 5. its zoom range (x included to y excluded, every zoom when y is not past x), a line's blur (CSS pixels), a
-///    circle's (a share of the circle with its stroke) or 1 for a landmark building in z, a line's or a building's pattern's pixel ratio in w (0: none);
+///    circle's (a share of the circle with its stroke) or 1 for a landmark building in z, a line's or a building's
+///    pattern's pixel ratio in w (0: none);
 /// 6. its second color (its color at the end of the tile's zooms, a circle's stroke's); a line's or a building's
 ///    pattern's place in the icon atlas instead.
 pub const FEATURE_TEXELS: usize = 7;

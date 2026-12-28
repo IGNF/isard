@@ -48,7 +48,7 @@ use std::rc::Rc;
 /// Finest level a raster source accepts: the ground's, whose tiles these are drawn on
 pub const MAX_Z: u8 = isard_map::ground::pyramid::MAX_LEVEL;
 /// Texture slots per layer (256 KB each): 256 slots = 64 MB of GPU memory
-const SLOTS: usize = 256;
+const SLOTS: usize = isard_graphic_engine::renderer::pages::MAX_SLOTS;
 /// GPU memory of the pool of a layer with larger tiles (bytes): its slot count follows, from 96 to `SLOTS`
 const POOL_BYTES: usize = 96 << 20;
 /// Pauses before the retries of a tile after a transient error (milliseconds; the last attempt has none): those of a

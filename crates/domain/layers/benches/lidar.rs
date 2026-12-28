@@ -37,6 +37,7 @@ fn grid(info: &Info, (min, side): ([f64; 3], f64)) -> PositionGrid {
     let nodes = PositionGrid::nodes(lo, hi, 9);
 
     PositionGrid {
+        cubic: false,
         min: lo,
         max: hi,
         side: 9,

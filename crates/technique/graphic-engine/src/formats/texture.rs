@@ -1,5 +1,5 @@
-//! An image compressed for the GPU (in the decoding workers on the page): a JPEG or PNG decoded to RGBA8 takes 4 bytes a
-//! pixel and a third more for its mipmaps; in BC1 (desktops) or ETC1 (phones, read as ETC2 RGB) half a byte. Its mip
+//! An image compressed for the GPU (in the decoding workers on the page): a JPEG or PNG decoded to RGBA8 takes 4 bytes
+//! a pixel and a third more for its mipmaps; in BC1 (desktops) or ETC1 (phones, read as ETC2 RGB) half a byte. Its mip
 //! levels made here, by halving (the mean of each 2 × 2 pixels), then each compressed: the GPU cannot make the
 //! mipmaps of a compressed texture.
 //!

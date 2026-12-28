@@ -4,6 +4,7 @@
 //! binds a group's objects at these slots. The vertex buffers take the buffer table from its top down
 //! (`vertex_buffer`), past the resources.
 
+use crate::reflect::{Dimension, Sample, dimension, sample};
 use naga::back::msl;
 use naga::valid::{Capabilities, ValidationFlags, Validator};
 use std::collections::BTreeMap;
@@ -33,18 +34,8 @@ pub enum Slot {
     Nearest(u8),
 }
 
-/// What a module's texture binding reads: an empty one of its kind is bound where the scene leaves its slot empty
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TextureKind {
-    /// A 2D texture of floats (or normalized integers)
-    Float,
-    /// A 2D texture of unsigned integers (a page table)
-    Uint,
-    /// A 2D array of floats (a pool of tiles)
-    FloatArray,
-    /// Another kind (a cube, a depth texture): no empty one made for it
-    Other,
-}
+/// What a module samples in each texture and its dimension, by group and binding
+pub type TextureKinds = BTreeMap<(u32, u32), (Sample, Dimension)>;
 
 /// A module in MSL
 #[derive(Debug)]
@@ -58,8 +49,9 @@ pub struct Translated {
     /// The slot of the buffer of the storage buffers' sizes (a `u32` each, in the order of their declarations), which
     /// a module reading a runtime-sized array's length takes: right after the resources' buffers
     pub sizes: u8,
-    /// The kind of each texture binding, by its group and binding
-    pub textures: BTreeMap<(u32, u32), TextureKind>,
+    /// What each texture binding reads, by its group and binding: an empty one of its kind is bound where the group
+    /// leaves its slot empty
+    pub textures: TextureKinds,
     /// The storage buffers whose runtime-sized arrays the module reads the length of (`arrayLength`), by group and
     /// binding, in the order of the sizes' buffer (`sizes`: naga's, a `u32` each, in the order of their declarations)
     pub runtime_arrays: Vec<(u32, u32)>,
@@ -105,7 +97,7 @@ pub fn translate(wgsl: &str, constants: &[(&str, f64)]) -> Result<Translated, St
     )
     .map_err(|e| e.to_string())?;
     let slots = slots(&module)?;
-    let textures = textures(&module);
+    let textures = textures(&module)?;
     let sizes = slots.values().filter(|slot| matches!(slot, Slot::Buffer(_))).count() as u8;
     let resources: msl::BindingMap = slots
         .iter()
@@ -197,47 +189,25 @@ fn runtime_arrays(module: &naga::Module) -> Vec<(u32, u32)> {
         .collect()
 }
 
-/// The kind of each texture binding of `module`
-fn textures(module: &naga::Module) -> BTreeMap<(u32, u32), TextureKind> {
-    module
-        .global_variables
-        .iter()
-        .filter_map(|(_, global)| {
-            let binding = global.binding?;
-            let naga::TypeInner::Image { dim, arrayed, class } = module.types[global.ty].inner else {
-                return None;
-            };
-            let kind = match (dim, arrayed, class) {
-                (
-                    naga::ImageDimension::D2,
-                    false,
-                    naga::ImageClass::Sampled {
-                        kind: naga::ScalarKind::Uint,
-                        ..
-                    },
-                ) => TextureKind::Uint,
-                (
-                    naga::ImageDimension::D2,
-                    false,
-                    naga::ImageClass::Sampled {
-                        kind: naga::ScalarKind::Float,
-                        ..
-                    },
-                ) => TextureKind::Float,
-                (
-                    naga::ImageDimension::D2,
-                    true,
-                    naga::ImageClass::Sampled {
-                        kind: naga::ScalarKind::Float,
-                        ..
-                    },
-                ) => TextureKind::FloatArray,
-                _ => TextureKind::Other,
-            };
+/// What each texture binding of `module` reads. Whether its floats are filtered is left out: a sampler asks nothing of
+/// the texture's format on Metal
+fn textures(module: &naga::Module) -> Result<TextureKinds, String> {
+    let mut textures = BTreeMap::new();
 
-            Some(((binding.group, binding.binding), kind))
-        })
-        .collect()
+    for (_, global) in module.global_variables.iter() {
+        let (Some(binding), &naga::TypeInner::Image { dim, arrayed, class }) =
+            (global.binding, &module.types[global.ty].inner)
+        else {
+            continue;
+        };
+
+        textures.insert(
+            (binding.group, binding.binding),
+            (sample(class, false)?, dimension(dim, arrayed)),
+        );
+    }
+
+    Ok(textures)
 }
 
 /// The slot of each resource of `module`, by kind, in the order of its groups and bindings
@@ -336,7 +306,10 @@ fn fragment() -> @location(0) vec4<f32> {
         assert_eq!(translated.slots.get(&(0, 0)), Some(&Slot::Buffer(0)));
         assert_eq!(translated.slots.get(&(1, 1)), Some(&Slot::Texture(0)));
         assert_eq!(translated.slots.get(&(1, 2)), Some(&Slot::Sampler(0)));
-        assert_eq!(translated.textures.get(&(1, 1)), Some(&TextureKind::Float));
+        assert_eq!(
+            translated.textures.get(&(1, 1)),
+            Some(&(Sample::Float { filterable: false }, Dimension::D2))
+        );
         assert!(translated.entry_point("vertex").is_some());
         assert!(translated.entry_point("fragment").is_some());
     }

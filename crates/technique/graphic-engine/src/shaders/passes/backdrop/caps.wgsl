@@ -1,6 +1,6 @@
-// A raster layer's polar caps (`raster::caps`), after the globe base's uniforms (`globe.wgsl`): past Web Mercator's
-// last latitude, each pole's image (an azimuthal view of it, as `grid.ts`'s `capLonLat` draws it) on a disc of the
-// sphere at the datum, fading with the globe
+// A raster layer's polar caps (`renderer::polar_caps`), after the globe base's uniforms (`globe.wgsl`): past Web
+// Mercator's last latitude, each pole's image (an azimuthal view of it, drawn by `isard_layers::xyz::caps`) on a disc
+// of the sphere at the datum, fading with the globe
 
 struct Cap {
   // Opacity, saturation
@@ -10,9 +10,6 @@ struct Cap {
 @group(1) @binding(0) var<uniform> cap: Cap;
 @group(1) @binding(1) var images: texture_2d_array<f32>;
 @group(1) @binding(2) var images_sampler: sampler;
-
-// From Web Mercator's last latitude to the pole (radians)
-const CAP: f32 = 0.08637409704956406;
 
 struct CapOut {
   @builtin(position) position: vec4<f32>,

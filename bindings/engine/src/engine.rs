@@ -75,8 +75,6 @@ pub struct Engine {
     /// The solid scene's depth from the camera (the views on `targets`'), drawn before the frame's pass for the shadows
     /// and for the layers asking for it (`Layer::wants_scene_depth`)
     scene_depth: Option<scene::SceneDepth>,
-    /// The relief's ground alone from the camera, for the layers asking for it (`Layer::wants_ground_depth`)
-    ground_depth: Option<scene::SceneDepth>,
     /// The panorama the page set and the projectors' depth (`setPanorama`); the videos and photos in the scene are
     /// layers (`addSceneImage`)
     pub(crate) imagery: crate::imagery::Imagery,
@@ -194,7 +192,6 @@ impl Engine {
             next_wake: Rc::new(Cell::new(f64::INFINITY)),
             picking: picking::pick::Picking::default(),
             scene_depth: None,
-            ground_depth: None,
             feature_styles: std::collections::HashMap::new(),
             unsupported: std::collections::BTreeSet::new(),
             imagery: crate::imagery::Imagery::default(),

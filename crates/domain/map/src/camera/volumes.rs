@@ -28,6 +28,10 @@ pub struct Volume {
     /// An oriented box, far tighter than the sphere for a flat tile (a city's, a kilometre wide and tens of metres
     /// high); none when the source gives only a sphere, or a box too large to be measured as one
     pub oriented: Option<OrientedBox>,
+    /// On the ground, whose height the source does not know (the footprint of a file not read yet, its center at height
+    /// 0): measured on the ground of the view's center, in view when the ground there is anywhere from height 0 to
+    /// twice that of the center (a valley at the center with summits round it, as the tiles without a relief's top)
+    pub on_ground: bool,
 }
 
 impl Volume {
@@ -38,7 +42,23 @@ impl Volume {
         radius: f64::INFINITY,
         error: f64::INFINITY,
         oriented: None,
+        on_ground: false,
     };
+
+    /// The volume with the ground it stands on at `height`, give or take `margin` (metres)
+    fn standing_at(&self, height: f64, margin: f64) -> Self {
+        let up = DVec3::Z * height;
+
+        Self {
+            center: self.center + up,
+            radius: self.radius.hypot(margin),
+            oriented: self.oriented.map(|b| OrientedBox {
+                center: b.center + up,
+                axes: [b.axes[0], b.axes[1], b.axes[2] + DVec3::Z * margin],
+            }),
+            ..*self
+        }
+    }
 
     /// The box about its bounding sphere: west, south, east, north (degrees, the latitudes within the poles), bottom
     /// and top (metres) on `body`; a tileset of any URL framed by `fitBounds`
@@ -123,27 +143,24 @@ impl View {
     /// frustum or behind the globe's horizon (by its sphere, then by its box)
     #[must_use]
     pub fn measure_volume(&self, frustum: &Frustum, volume: &Volume) -> Option<Seen> {
-        let center = self.geodetic(volume.center);
-        let scale = self.pixels_per_metre(volume.center.y);
-        let radius = volume.radius * scale;
-        // Its box, where it has one: out of view though its sphere is not, and farther (the larger of the two
-        // distances, each a bound of the node's)
-        let placed = volume.oriented.as_ref().map(|b| ViewBox::of(self, b));
+        // The height of the ground at the view's center, which a volume on the ground stands at
+        let ground = if volume.on_ground {
+            self.lift / self.pixels_per_metre(volume.center.y)
+        } else {
+            0.0
+        };
 
-        if !frustum.reaches_sphere(center, radius)
-            || self.behind_horizon(center, radius)
-            || placed.as_ref().is_some_and(|b| b.outside(&frustum.planes))
-        {
-            return None;
+        if ground == 0.0 {
+            return Placed::of(self, volume).seen(self, frustum, volume.error);
         }
 
-        let sphere = center.distance(self.eye) - radius;
-        let distance = placed.map_or(sphere, |b| sphere.max(b.distance(self.eye))).max(1e-6);
+        let standing = Placed::of(self, &volume.standing_at(ground, 0.0));
 
-        Some(Seen {
-            error: volume.error * scale * self.scale_at(distance),
-            distance,
-            center,
+        standing.seen(self, frustum, volume.error).or_else(|| {
+            // Out of view at that height: in view if the ground may be higher or lower there, measured as before
+            Placed::of(self, &volume.standing_at(ground, ground.abs()))
+                .in_view(self, frustum)
+                .then(|| standing.measured(self, volume.error))
         })
     }
 
@@ -170,6 +187,60 @@ impl View {
             .dot((center - self.eye).normalize_or_zero())
             .clamp(-1.0, 1.0)
             .acos()
+    }
+}
+
+/// A volume placed in a view's local frame (pixels)
+struct Placed {
+    /// Its sphere's center
+    center: DVec3,
+    /// Its sphere's radius
+    radius: f64,
+    /// Its box, where it has one: out of view though its sphere is not, and farther (the larger of the two distances,
+    /// each a bound of the node's)
+    oriented: Option<ViewBox>,
+    /// Pixels a metre at its latitude
+    scale: f64,
+}
+
+impl Placed {
+    fn of(view: &View, volume: &Volume) -> Self {
+        let scale = view.pixels_per_metre(volume.center.y);
+
+        Self {
+            center: view.geodetic(volume.center),
+            radius: volume.radius * scale,
+            oriented: volume.oriented.as_ref().map(|b| ViewBox::of(view, b)),
+            scale,
+        }
+    }
+
+    /// Whether it is in the frustum and in front of the globe's horizon
+    fn in_view(&self, view: &View, frustum: &Frustum) -> bool {
+        frustum.reaches_sphere(self.center, self.radius)
+            && !view.behind_horizon(self.center, self.radius)
+            && self.oriented.as_ref().is_none_or(|b| !b.outside(&frustum.planes))
+    }
+
+    /// Its distance and its error on screen (`error`, metres), in view or not
+    fn measured(&self, view: &View, error: f64) -> Seen {
+        let sphere = self.center.distance(view.eye) - self.radius;
+        let distance = self
+            .oriented
+            .as_ref()
+            .map_or(sphere, |b| sphere.max(b.distance(view.eye)))
+            .max(1e-6);
+
+        Seen {
+            error: error * self.scale * view.scale_at(distance),
+            distance,
+            center: self.center,
+        }
+    }
+
+    /// `measured`, None out of view
+    fn seen(&self, view: &View, frustum: &Frustum, error: f64) -> Option<Seen> {
+        self.in_view(view, frustum).then(|| self.measured(view, error))
     }
 }
 
@@ -364,6 +435,7 @@ mod tests {
             radius,
             error: 8.0,
             oriented: None,
+            on_ground: false,
         }
     }
 
@@ -387,6 +459,56 @@ mod tests {
 
         assert!(by_box.distance > 4.0 * by_sphere.distance, "{by_box:?} {by_sphere:?}");
         assert!(by_box.error * 4.0 < by_sphere.error);
+    }
+
+    #[test]
+    fn a_footprint_is_in_view_over_a_relief_its_height_unknown() {
+        // A ground 2 000 m high seen at a pitch of 60°, the eye 1 500 m away: the lowest ray meets height 0 more than a
+        // kilometre behind what the camera looks at
+        let mut camera = Camera::new(6.86, 45.83, 16.0);
+
+        (camera.width, camera.height) = (1200.0, 800.0);
+        camera.pitch = 60.0;
+        camera.elevation = 2000.0;
+
+        let view = camera.view();
+        let frustum = view.frustum();
+        // A square of 200 m the camera looks at, its height not known
+        let at = |lat: f64| {
+            let center = DVec3::new(6.86, lat, 0.0);
+
+            Volume {
+                center,
+                radius: 142.0,
+                error: 8.0,
+                oriented: Some(OrientedBox {
+                    center,
+                    axes: [DVec3::X * 100.0, DVec3::Y * 100.0, DVec3::ZERO],
+                }),
+                on_ground: true,
+            }
+        };
+        let seen = view
+            .measure_volume(&frustum, &at(45.83))
+            .expect("what the camera looks at");
+
+        // Measured on the ground of the view's center, not two kilometres under it
+        assert!((seen.distance / view.center_distance - 1.0).abs() < 0.2, "{seen:?}");
+        assert!(
+            view.measure_volume(
+                &frustum,
+                &Volume {
+                    on_ground: false,
+                    ..at(45.83)
+                }
+            )
+            .is_none(),
+            "at height 0, below the screen"
+        );
+        // A summit nearer the eye than the center, at the same place on the map as ground out of view: may be in view
+        assert!(view.measure_volume(&frustum, &at(45.822)).is_some());
+        // Well behind the eye, whatever its height
+        assert!(view.measure_volume(&frustum, &at(45.6)).is_none());
     }
 
     #[test]

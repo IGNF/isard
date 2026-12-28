@@ -8,6 +8,7 @@
 //! files in folders of `hierarchyStepSize` digits.
 
 use crate::lidar::copc::{Entry, Info, Key, Page};
+use crate::lidar::json::cube_side;
 use crate::lidar::potree::{Kind, Layout};
 use serde_json::Value;
 
@@ -87,11 +88,7 @@ pub fn parse(bytes: &[u8]) -> Result<Potree1, String> {
     }
 
     let (min, max) = bounds(&json["boundingBox"]).ok_or("cloud.js without its bounding box")?;
-    let side = max[0] - min[0];
-
-    if side.is_nan() || side <= 0.0 || (0..3).any(|i| ((max[i] - min[i]) - side).abs() > side * 1e-6) {
-        return Err("cloud.js's bounding box is not a cube".into());
-    }
+    let side = cube_side(min, max).ok_or("cloud.js's bounding box is not a cube")?;
 
     let scale = json["scale"]
         .as_f64()
@@ -199,7 +196,7 @@ const NODE: usize = 5;
 ///
 /// # Errors
 ///
-/// Errors on a file that is not a whole number of nodes
+/// Errors on a file that is not a whole number of nodes, or deeper than `copc::MAX_DEPTH`
 pub fn parse_hierarchy(bytes: &[u8], root: Key, step: u32) -> Result<Vec<Entry>, String> {
     if bytes.is_empty() || !bytes.len().is_multiple_of(NODE) {
         return Err("a Potree hierarchy file of a wrong size".into());
@@ -238,12 +235,7 @@ pub fn parse_hierarchy(bytes: &[u8], root: Key, step: u32) -> Result<Vec<Entry>,
         }
         for child in 0..8u32 {
             if mask & (1 << child) != 0 {
-                queue.push(Key {
-                    depth: key.depth + 1,
-                    x: 2 * key.x + ((child >> 2) & 1),
-                    y: 2 * key.y + ((child >> 1) & 1),
-                    z: 2 * key.z + (child & 1),
-                });
+                queue.push(key.child(child).ok_or("a Potree hierarchy too deep")?);
             }
         }
     }
@@ -271,16 +263,9 @@ mod tests {
 
     /// The key of a node's name
     fn key(name: &str) -> Key {
-        name[1..].bytes().fold(Key::ROOT, |k, d| {
-            let c = u32::from(d - b'0');
-
-            Key {
-                depth: k.depth + 1,
-                x: 2 * k.x + ((c >> 2) & 1),
-                y: 2 * k.y + ((c >> 1) & 1),
-                z: 2 * k.z + (c & 1),
-            }
-        })
+        name[1..]
+            .bytes()
+            .fold(Key::ROOT, |k, d| k.child(u32::from(d - b'0')).unwrap())
     }
 
     #[test]

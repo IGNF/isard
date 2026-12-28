@@ -1,7 +1,6 @@
-//! The `SpatialTree`: the one tree of every hierarchical source (vector tiles today; terrain, rasters, 3D Tiles and
-//! point clouds as they are ported). A quadtree or an octree, or a tree with any number of children per node, laid out
-//! as columns (a Structure of Arrays) with `u32` indices and no pointer, so that its columns can go to the GPU as
-//! storage buffers unchanged.
+//! The `SpatialTree`: the one tree of every hierarchical source. A quadtree or an octree, or a tree with any number of
+//! children per node, laid out as columns (a Structure of Arrays) with `u32` indices and no pointer, so that its
+//! columns can go to the GPU as storage buffers unchanged.
 //!
 //! The tree holds what each node is and where it sits: the key its source knows it by, its bounding sphere, its
 //! geometric error, its parent and its children. The children of a node are one contiguous block. Its last column,

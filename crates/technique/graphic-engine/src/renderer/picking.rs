@@ -97,8 +97,8 @@ pub fn nearest(pixels: &[u8], block: (i32, i32, i32, i32), cursor: (i32, i32), r
     best.map(|(_, pixel)| pixel)
 }
 
-/// The block of pixels around the cursor (device pixels, in the target's rows) inside a canvas of `size`, and the radius in device
-/// pixels: `radius` (device pixels) no larger than the canvas's diagonal, 0 if not a number
+/// The block of pixels around the cursor (device pixels, in the target's rows) inside a canvas of `size`, and the
+/// radius in device pixels: `radius` (device pixels) no larger than the canvas's diagonal, 0 if not a number
 #[must_use]
 pub fn block_around(cursor: (i32, i32), radius: f64, size: (i32, i32)) -> ((i32, i32, i32, i32), i32) {
     let diagonal = f64::from(size.0).hypot(f64::from(size.1)).ceil();
@@ -301,14 +301,12 @@ impl<T> Requests<T> {
     }
 }
 
-/// The pixels of `drawn` once the GPU's memory has them: None while on their way, empty when none could be read
-/// (a request without a pass drawn: answered from the ground alone)
+/// The pixels of `drawn` once the GPU's memory has them: None while on their way, empty for a request without a pass
+/// drawn (answered from the ground alone); an error when they could not be read, for the application to report before
+/// it answers from the ground alone
 #[must_use]
-pub fn pixels(gpu: &dyn Gpu, drawn: Option<&Drawn>) -> Option<Vec<u8>> {
-    match drawn {
-        Some(drawn) => Some(gpu.take(&drawn.read)?.unwrap_or_default()),
-        None => Some(Vec::new()),
-    }
+pub fn pixels(gpu: &dyn Gpu, drawn: Option<&Drawn>) -> Option<Result<Vec<u8>, String>> {
+    drawn.map_or_else(|| Some(Ok(Vec::new())), |drawn| gpu.take(&drawn.read))
 }
 
 #[cfg(test)]

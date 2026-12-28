@@ -90,8 +90,22 @@ fn vertex(@builtin(vertex_index) index: u32, @builtin(instance_index) instance: 
     return out;
   }
 
-  let ca = clip_of(older.xy);
-  let cb = clip_of(newer.xy);
+  var ca = clip_of(older.xy);
+  var cb = clip_of(newer.xy);
+  // A segment passing under the camera, cut in front of the eye
+  let span = eye_span(ca.w, cb.w);
+
+  if (span.y <= span.x) {
+    return out;
+  }
+
+  if (span.x > 0.0) {
+    ca = clip_of(mix(older.xy, newer.xy, span.x));
+  }
+
+  if (span.y < 1.0) {
+    cb = clip_of(mix(older.xy, newer.xy, span.y));
+  }
 
   if (ca.w <= 0.0 || cb.w <= 0.0) {
     return out;

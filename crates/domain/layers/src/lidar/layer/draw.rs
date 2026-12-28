@@ -71,6 +71,11 @@ impl PointCloudLayer {
         };
 
         self.draws.prepare((frame.gpu, &points_frame), &look, &nodes, shading);
+        if let Some(error) = self.draws.refusal() {
+            self.host.warn(&format!(
+                "isard: a point cloud drawn without its Eye-Dome Lighting: {error}"
+            ));
+        }
     }
 }
 

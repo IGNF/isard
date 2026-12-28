@@ -284,11 +284,12 @@ pub trait RenderPass<P: Pipelines> {
     /// The stencil's reference of the next draws
     fn stencil_reference(&mut self, reference: u32);
 
-    /// The stencil cleared, the colors and depth drawn so far kept (a pass ended, another begun on them)
+    /// The stencil cleared, the colors and depth drawn so far kept, the viewport and the scissor too: it is cleared
+    /// within them alone. The pipeline and the stencil's reference are to be set again
     ///
     /// # Errors
     ///
-    /// A pass the backend cannot begin again
+    /// A pass the backend has no pipeline to clear the stencil of
     fn clear_stencil(&mut self) -> Result<(), String>;
 
     /// Draws only within `rect` of the pass's target (device pixels: its first column and row, its width and height,

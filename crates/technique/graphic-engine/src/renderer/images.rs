@@ -25,8 +25,8 @@ pub trait MeshImage {
 /// The images of a mesh, one per image its primitives name, none where one could not be read
 pub type MeshImages = Vec<Option<Box<dyn MeshImage>>>;
 
-/// How the application decodes a mesh's images: each its bytes and media type, all given at once to the function, now or
-/// later
+/// How the application decodes a mesh's images: each its bytes and media type, all given at once to the function, now
+/// or later
 pub type DecodeImages = Rc<dyn Fn(Vec<(Rc<[u8]>, String)>, Box<dyn FnOnce(MeshImages)>)>;
 
 /// A mesh's images made images of `gpu`'s memory with their bytes there, as the mesh takes them

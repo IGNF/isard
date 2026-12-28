@@ -8,6 +8,17 @@ use crate::lidar::frame::PositionGrid;
 use crate::lidar::las::{i32_at, u16_at};
 use isard_graphic_engine::renderer::meshes::vertices::points::{Attributes, STRIDE, push};
 
+/// Points a node may hold: past it, refused before anything is allocated (COPC's writers make chunks of a few hundred
+/// thousand points at most, Potree's converters fewer)
+pub const MAX_POINTS: usize = 1 << 22;
+
+/// The bits the colors of a node are shifted by to 8 bits: stored on 16, most files fill them, but some writers store
+/// 8-bit values there. Told for the whole node (`narrow`: none of its values is past 255), for its points to keep their
+/// colors relative to one another; a node of 16-bit colors all under 256, near black, is taken for one of 8 bits
+pub(crate) const fn color_shift(narrow: bool) -> u32 {
+    if narrow { 0 } else { 8 }
+}
+
 /// How the records of a file are laid out (its header)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Layout {
@@ -122,11 +133,7 @@ pub fn vertices(records: &[u8], layout: &Layout, grid: &PositionGrid) -> Result<
     let count = records.len() / length;
     let colors = layout.rgb_offset();
     let rgb_at = |r: &[u8], i: usize| colors.and_then(|at| u16_at(r, at + 2 * i)).unwrap_or(0);
-    let shift = if colors.is_some() && records.chunks(length).all(|r| (0..3).all(|i| rgb_at(r, i) <= 255)) {
-        0
-    } else {
-        8
-    };
+    let shift = color_shift(colors.is_none() || records.chunks(length).all(|r| (0..3).all(|i| rgb_at(r, i) <= 255)));
     let mut out = Vec::with_capacity(count * STRIDE);
 
     for r in records.chunks(length) {
@@ -221,6 +228,7 @@ mod tests {
         let nodes = PositionGrid::nodes([0.0, 0.0], [100.0, 100.0], 2);
 
         PositionGrid {
+            cubic: false,
             min: [0.0, 0.0],
             max: [100.0, 100.0],
             side: 2,

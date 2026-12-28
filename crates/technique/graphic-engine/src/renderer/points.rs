@@ -220,7 +220,7 @@ impl PointDraws {
                     (look.size * ratio) as f32,
                     (look.max_size.max(look.size) * ratio) as f32,
                     look.color as u32 as f32,
-                    1.0,
+                    0.0,
                 ],
                 range: [
                     low as f32,
@@ -339,6 +339,11 @@ impl PointDraws {
             )
             .at((k * SLOT) as u32)
         })
+    }
+
+    /// Why its lit points' targets could not be made, given once: they are then drawn unlit
+    pub fn refusal(&mut self) -> Option<String> {
+        self.edl.refusal()
     }
 
     /// The targets its lit points are drawn into (`Pass::Offscreen`), while the layer asks for EDL

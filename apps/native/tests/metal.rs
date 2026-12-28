@@ -335,7 +335,6 @@ fn compare_cut(
     name: &str,
 ) {
     let scene = Scene {
-        ground: Vec::new(),
         view,
         backdrop: None,
         layers: lists.iter().map(|&l| l.into()).collect(),
@@ -381,7 +380,6 @@ fn compare_sunlit(
     );
 
     let scene = Scene {
-        ground: Vec::new(),
         view,
         backdrop: None,
         layers: pages
@@ -653,7 +651,6 @@ fn projections() {
     let lists: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
     // The blocks' depth drawn from the projector before the frame, the images over the frame in their order: the walk's
     let scene = Scene {
-        ground: Vec::new(),
         view: &view,
         backdrop: None,
         layers: lists.iter().map(|&l| l.into()).collect(),
@@ -722,7 +719,6 @@ fn viewshed() {
 
     let lists: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
     let scene = Scene {
-        ground: Vec::new(),
         view: &view,
         backdrop: None,
         layers: lists.iter().map(|&l| l.into()).collect(),
@@ -1270,7 +1266,6 @@ fn frame_time() {
             );
 
             let scene = Scene {
-                ground: Vec::new(),
                 view: &view,
                 backdrop: None,
                 layers: pages_lists(&ground, index, &layer)
@@ -2285,7 +2280,6 @@ fn effect_ids() {
     );
 
     let scene = Scene {
-        ground: Vec::new(),
         view: &view,
         backdrop: None,
         layers: vec![
@@ -2711,7 +2705,6 @@ fn splats_picture(name: &str, clip: Option<&[f64; 7]>) {
 
     // The frame's graph: the camera's depth, the splats off the frame, the frame with them laid over it
     let scene = Scene {
-        ground: Vec::new(),
         view: &view,
         backdrop: None,
         layers: vec![(draws.list(), &one as &dyn Resources).into()],
@@ -3486,7 +3479,6 @@ fn blocks_with_effects() {
     );
 
     let mut scene = Scene {
-        ground: Vec::new(),
         view: &view,
         backdrop: None,
         layers: Vec::new(),
@@ -3648,7 +3640,6 @@ fn depth_copy() {
     assert_eq!(frame_at(320.0, false), Due::Copy);
 
     let scene = Scene {
-        ground: Vec::new(),
         view: &view,
         backdrop: None,
         layers: vec![(layer.draws.list(), &layer.draws as &dyn Resources).into()],

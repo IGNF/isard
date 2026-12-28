@@ -55,9 +55,11 @@ tiff_reference = { package = "tiff", version = "0.11", default-features = false,
 # Benchmarks (benches/, criterion): `cargo bench -p isard-graphic-engine`; `cargo bench --no-run` only builds them
 criterion.workspace = true
 # Every WGSL module translated to Metal's language (`tests/shaders.rs`), as the Metal backend takes it
-isard-rhi = { path = "../../systems/rhi", features = ["metal", "reflect", "testing"] }
+isard-rhi = { path = "../../systems/rhi", features = ["metal", "reflect", "testing", "wgpu"] }
 # Every WGSL module validated as WebGPU takes it: the version wgpu uses, and wgpu's capabilities of a WebGPU device
 naga = { version = "=30.0.2", features = ["wgsl-in"] }
+# The shaders' functions run on a GPU (`tests/shader_values.rs`)
+wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }
 wgpu-naga-bridge = "=30.0.2"
 wgpu-types = "=30.0.1"
 

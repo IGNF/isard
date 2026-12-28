@@ -91,7 +91,6 @@ impl ViewHost for Engine {
         let (memory, targets) = (&self.shared.memory, &self.map_view.targets);
 
         self.scene_depth = targets.camera().map(|images| scene::SceneDepth::of(memory, images));
-        self.ground_depth = targets.ground().map(|images| scene::SceneDepth::of(memory, images));
     }
 
     /// The earliest frame asked for is the only one kept: one asked for later than it is dropped (its asker asks again

@@ -309,12 +309,15 @@ impl<B: NativeBackend> NativeMap<B> {
                 (&view, &copies),
                 ((x, y), radius, only.as_deref()),
                 (self.size, self.map_view.pixel_ratio),
+                self.map_view.swipe.as_ref(),
                 &(),
             )
             .inspect_err(|e| isard_system::platform::warn(&format!("isard: the picking pass: {e}")))
             .ok()
             .flatten();
         let ground = self.ground_mercator(x, y);
+        // The fills tested on the ground: those shown at the point
+        let only = self.map_view.shown_at(x, only);
 
         self.picks.push(Pick { drawn, ground, only })
     }
@@ -332,6 +335,11 @@ impl<B: NativeBackend> NativeMap<B> {
 
             return None;
         };
+        let pixels = pixels.unwrap_or_else(|error| {
+            isard_system::platform::warn(&format!("isard: a pick not read back: {error}"));
+
+            Vec::new()
+        });
         let drawn = pick.drawn.as_ref().map(|drawn| (drawn, pixels.as_slice()));
 
         Some(PickAnswer {

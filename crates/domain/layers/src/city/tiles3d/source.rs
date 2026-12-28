@@ -453,6 +453,7 @@ impl Tiles for Graft<'_> {
             radius,
             error,
             oriented: bounds,
+            on_ground: false,
         });
         let request_volume = request_volume.map(|volume| Box::new(self.source.raised(volume)));
         let center = if self.source.geoid {

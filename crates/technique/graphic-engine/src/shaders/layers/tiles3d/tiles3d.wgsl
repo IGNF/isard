@@ -22,9 +22,9 @@ struct Tile {
   quantized: array<vec4<f32>, 3>,
 }
 
-// Whether a pixel of a tile fading in or out is left out (`renderer::fades`): each pixel drawn or not by a noise the same from
-// frame to frame and tile to tile (interleaved gradient noise), a tile fading in drawn where it is under t, one fading
-// out where it is t or more: the two levels of a change over complementary pixels
+// Whether a pixel of a tile fading in or out is left out (`renderer::fades`): each pixel drawn or not by a noise the
+// same from frame to frame and tile to tile (interleaved gradient noise), a tile fading in drawn where it is under t,
+// one fading out where it is t or more: the two levels of a change over complementary pixels
 fn faded(position: vec4<f32>) -> bool {
   let fade = tile.own.w;
 
@@ -156,39 +156,20 @@ fn face_shade(n: vec3<f32>) -> f32 {
   return clamp(0.8 + 0.2 * abs(n.z) + 0.15 * dot(n.xy, light), 0.6, 1.0);
 }
 
-// A wall's windows at a point: bays of 3 m along the wall, floors of 3.2 m; `cell` its place in them, `edge` half
-// their change over a pixel (worked out before any branch: the derivatives need every pixel of the quad)
-struct Window {
-  // How much of a window covers the point, its edges smoothed over a pixel
-  cover: f32,
-  // Its bay and floor, its wall (its plane, for the hash), how near (0 as the windows shrink to `fade.y` of a bay a
-  // pixel, from `fade.x`, where they would shimmer)
-  id: vec2<f32>,
-  wall: f32,
-  near: f32,
-}
-
+// Where a point of a wall lies in its windows (`windows.wgsl`): bays along it, floors up from the ellipsoid
 fn window_cell(n: vec3<f32>, local: vec3<f32>) -> vec2<f32> {
   let p = local * anchor_axes();
   let h = n.xy / max(length(n.xy), 1e-6);
 
-  return vec2<f32>(dot(p.xy, vec2<f32>(-h.y, h.x)) / 3.0, (p.z + tile.frame[0].w) / 3.2);
+  return vec2<f32>(dot(p.xy, vec2<f32>(-h.y, h.x)) / BAY, (p.z + tile.frame[0].w) / FLOOR);
 }
 
-fn window_at(n: vec3<f32>, local: vec3<f32>, cell: vec2<f32>, edge: f32, fade: vec2<f32>) -> Window {
+// The number of a point's wall (its plane, to the metre), telling its windows from another's
+fn wall_number(n: vec3<f32>, local: vec3<f32>) -> f32 {
   let p = local * anchor_axes();
   let h = n.xy / max(length(n.xy), 1e-6);
-  var w: Window;
 
-  w.id = floor(cell);
-  w.wall = floor(dot(p.xy, h) + 0.5) + tile.frame[1].x;
-  let f = fract(cell);
-
-  w.near = 1.0 - smoothstep(fade.x, fade.y, edge);
-  w.cover = smoothstep(0.25 - edge, 0.25 + edge, f.x) * smoothstep(0.75 + edge, 0.75 - edge, f.x)
-    * smoothstep(0.3 - edge, 0.3 + edge, f.y) * smoothstep(0.8 + edge, 0.8 - edge, f.y);
-
-  return w;
+  return floor(dot(p.xy, h) + 0.5) + tile.frame[1].x;
 }
 
 // Textured or tinted, by the layer or by its feature; the untextured faces lit as the blocks are, their walls'
@@ -232,12 +213,7 @@ fn fragment(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec
     c = vec4<f32>(c.rgb * shade, c.a);
 
     if (layer.style.y > 0.5 && is_wall(n)) {
-      let w = window_at(n, in.local, cell, edge, vec2<f32>(0.25, 0.5));
-      // Glass, some panes lighter (the sky in them) or darker (blinds); far away, the quarter of the wall the windows
-      // cover as an even tone
-      let glass = mix(vec3<f32>(0.2, 0.25, 0.32), vec3<f32>(0.45, 0.52, 0.62), hash(vec3<f32>(w.id.yx + 3.0, w.wall)));
-
-      c = vec4<f32>(mix(c.rgb, glass * (0.55 + 0.45 * shade), 0.8 * mix(0.25, w.cover, w.near)), c.a);
+      c = vec4<f32>(glazed(c.rgb, window_at(cell, edge, GLASS_FADE), wall_number(n, in.local), shade), c.a);
     }
   }
 
@@ -257,9 +233,8 @@ fn fragment(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec
   return vec4<f32>(c.rgb, c.a * layer.style.x);
 }
 
-// The lit windows at night, added over the untextured meshes' walls once the night has darkened the frame: about one
-// in three lit, the same ones from frame to frame, warm, some bluer (screens); far away, a faint even glow where they
-// are (thousands of windows would add up into a glare)
+// The lit windows at night (`window_light`), added over the untextured meshes' walls once the night has darkened the
+// frame
 @fragment
 fn fragment_lights(in: MeshOut) -> @location(0) vec4<f32> {
   // Before any branch: the derivatives need every pixel of the quad
@@ -272,19 +247,14 @@ fn fragment_lights(in: MeshOut) -> @location(0) vec4<f32> {
     discard;
   }
 
-  let w = window_at(n, in.local, cell, 0.5 * max(fw.x, fw.y), vec2<f32>(0.08, 0.25));
-  let lit = step(0.66, hash(vec3<f32>(w.id.x + 0.37 * w.wall, w.id.y, w.wall + 11.0)));
-  let a = w.cover * lit * w.near * night;
-  let glow = 0.035 * (1.0 - w.near) * night;
+  let w = window_at(cell, 0.5 * max(fw.x, fw.y), LIGHTS_FADE);
+  let wall = wall_number(n, in.local);
+  let chances = vec2<f32>(
+    hash(vec3<f32>(w.id.x + 0.37 * wall, w.id.y, wall + 11.0)),
+    hash(vec3<f32>(w.id.yx, wall + 7.0))
+  );
 
-  if (a + glow <= 0.01) {
-    discard;
-  }
-
-  let warm = vec3<f32>(1.0, 0.78, 0.45);
-  let tint = mix(warm, vec3<f32>(0.75, 0.85, 1.0), step(0.85, hash(vec3<f32>(w.id.yx, w.wall + 7.0))));
-
-  return vec4<f32>((tint * a + warm * glow) * 0.85, 0.0);
+  return vec4<f32>(window_light(w, chances, 1.0, 1.0, night), 0.0);
 }
 
 struct Point {

@@ -30,12 +30,8 @@ fn project(@builtin(global_invocation_id) id: vec3<u32>) {
 fn fragment_splat_alone(in: SplatOut) -> @location(0) vec4<f32> {
   let packed = textureLoad(splat_scene_depth, vec2<i32>(in.position.xy), 0);
 
-  if (packed.a > 0.5) {
-    let bytes = vec3<u32>(round(packed.rgb * 255.0));
-
-    if (in.position.z > f32(bytes.x | (bytes.y << 8u) | (bytes.z << 16u)) / 16777215.0) {
-      discard;
-    }
+  if (in.position.z > unpack_depth(packed)) {
+    discard;
   }
 
   return splat_gaussian(in);

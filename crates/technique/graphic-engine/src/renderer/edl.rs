@@ -9,6 +9,7 @@
 
 use super::draw::{DrawList, Material, Span};
 use super::graph::Target;
+use super::refusal::Refusal;
 use isard_rhi::memory::{Buffer, Gpu, Group, Handle, Image, TargetFormat};
 
 /// The handle of the draw laying the targets over the frame (`Material::Edl`); the layer's own draws keep the others
@@ -65,6 +66,7 @@ struct LitTargets {
 pub struct EyeDomeLighting {
     uniforms: Buffer,
     targets: Option<LitTargets>,
+    refused: Refusal,
 }
 
 impl EyeDomeLighting {
@@ -74,12 +76,14 @@ impl EyeDomeLighting {
         Self {
             uniforms: gpu.uniforms(32),
             targets: None,
+            refused: Refusal::default(),
         }
     }
 
     /// Sets the frame's lighting: with `shading`, its uniforms written for a view of depth range `depth` and its
     /// targets made at the `canvas`'s size (kept while it keeps that size); without, its targets let go. Whether the
-    /// targets are there: the layer then draws lit into them (a canvas past the GPU's largest texture: drawn unlit)
+    /// targets are there: the layer then draws lit into them (a canvas past the GPU's largest texture: drawn unlit, and
+    /// said by the layer: `refusal`)
     pub fn prepare(&mut self, gpu: &dyn Gpu, canvas: (u32, u32), depth: DepthRange, shading: Option<Shading>) -> bool {
         let Some(shading) = shading else {
             self.targets = None;
@@ -94,10 +98,16 @@ impl EyeDomeLighting {
 
         gpu.write(&self.uniforms, 0, bytemuck::cast_slice(&uniforms));
         if self.targets.as_ref().is_none_or(|targets| targets.size != canvas) {
-            self.targets = make_targets(gpu, canvas).ok();
+            self.targets = None;
+            self.targets = self.refused.make(canvas, || make_targets(gpu, canvas));
         }
 
         self.targets.is_some()
+    }
+
+    /// Why its targets could not be made, given once
+    pub fn refusal(&mut self) -> Option<String> {
+        self.refused.take()
     }
 
     /// The targets the lit draws go into (`Pass::Offscreen`, `Resources::offscreen`), while the layer asks for it
@@ -116,8 +126,8 @@ impl EyeDomeLighting {
         })
     }
 
-    /// The group of the draw laying them over the frame (0, `Material::Edl`): its uniforms, the lit colors and the depth
-    /// packed
+    /// The group of the draw laying them over the frame (0, `Material::Edl`): its uniforms, the lit colors and the
+    /// depth packed
     #[must_use]
     pub fn group(&self) -> Option<Group<'_>> {
         let targets = self.targets.as_ref()?;

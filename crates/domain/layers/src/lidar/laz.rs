@@ -5,14 +5,14 @@
 //! LAZ file (an EPT node: LAS 1.0 to 1.4, point formats 0 to 3 or 6 to 8), its header read for its records' layout.
 
 use crate::lidar::las::Header;
-use crate::lidar::points::Layout;
+use crate::lidar::points::{Layout, MAX_POINTS};
 use laz::record::{LayeredPointRecordDecompressor, RecordDecompressor};
 use laz::{LasZipDecompressor, LazItemType, LazVlr};
 use std::io::Cursor;
 
-/// Points a chunk may hold: past it, refused before anything is allocated (COPC writers make chunks of a few hundred
-/// thousand points at most)
-pub const MAX_POINTS: usize = 1 << 22;
+/// Points of a LAZ file decompressed at a time: room is made for its points as they come, a header saying more of them
+/// than the file holds stopped there. The nodes of an EPT hold fewer (tens of thousands): one block, no copy
+const BLOCK: usize = 1 << 17;
 
 /// Decompresses the `count` point records of a chunk (`record_length` bytes each), compressed as the data of the LAZ
 /// VLR `vlr` says
@@ -92,17 +92,14 @@ pub fn decompress_file(bytes: &[u8]) -> Result<(Layout, Vec<u8>), String> {
 
     let length = count.checked_mul(layout.record_length).ok_or("a file too large")?;
     let start = header.point_data_offset as usize;
-    let mut out = vec![0; length];
 
-    // Bit 7 of the format byte: the points are LAZ
-    if bytes.get(104).is_some_and(|f| f & 0x80 == 0) {
-        out.copy_from_slice(
-            bytes
-                .get(start..start + length)
-                .ok_or("a LAS file shorter than its points")?,
-        );
+    if !header.compressed {
+        let records = bytes
+            .get(start..)
+            .and_then(|points| points.get(..length))
+            .ok_or("a LAS file shorter than its points")?;
 
-        return Ok((layout, out));
+        return Ok((layout, records.to_vec()));
     }
 
     let vlrs = header.vlrs(bytes)?;
@@ -117,9 +114,16 @@ pub fn decompress_file(bytes: &[u8]) -> Result<(Layout, Vec<u8>), String> {
 
     let mut decompressor = LasZipDecompressor::new(source, vlr).map_err(|e| format!("LAZ: {e}"))?;
 
-    decompressor
-        .decompress_many(&mut out)
-        .map_err(|e| format!("LAZ points: {e}"))?;
+    let mut out = Vec::new();
+
+    while out.len() < length {
+        let from = out.len();
+
+        out.resize(length.min(from + BLOCK * layout.record_length), 0);
+        decompressor
+            .decompress_many(&mut out[from..])
+            .map_err(|e| format!("LAZ points: {e}"))?;
+    }
 
     Ok((layout, out))
 }
@@ -154,6 +158,12 @@ mod tests {
         // Cut short: an error, not a panic
         assert!(decompress_file(&EPT_NODE[..EPT_NODE.len() - 200]).is_err());
         assert!(decompress_file(&EPT_NODE[..100]).is_err());
+
+        // Four million points said, 13 there: an error once they run out
+        let mut many = EPT_NODE.to_vec();
+
+        many[107..111].copy_from_slice(&(MAX_POINTS as u32).to_le_bytes());
+        assert!(decompress_file(&many).is_err());
     }
 
     fn head(bytes: &[u8]) -> Copc {

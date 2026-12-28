@@ -1,6 +1,7 @@
-//! `SQLite` files read in place, a page at a time, through whatever reads a range of their bytes (an HTTP range request,
-//! a file): the schema, a table's rows in rowid order, a row by its id, the first entry of an index starting with given
-//! values. Enough to read the tiles of an `MBTiles` file or a `GeoPackage` without the whole file; nothing is written.
+//! `SQLite` files read in place, a page at a time, through whatever reads a range of their bytes (an HTTP range
+//! request, a file): the schema, a table's rows in rowid order, a row by its id, the first entry of an index starting
+//! with given values. Enough to read the tiles of an `MBTiles` file or a `GeoPackage` without the whole file; nothing
+//! is written.
 //!
 //! The file format is `SQLite`'s own (<https://www.sqlite.org/fileformat2.html>): pages of 512 to 65,536 bytes, B-trees
 //! of tables (rows by id) and of indexes (keys, the row's id last), records of serial types, payloads longer than a
@@ -176,8 +177,8 @@ impl Pages {
     }
 }
 
-/// A `SQLite` file read in place (see the module): what was read of it kept, its bytes read through the reader each call
-/// is given (the reader of a request: its priority, its cancellation)
+/// A `SQLite` file read in place (see the module): what was read of it kept, its bytes read through the reader each
+/// call is given (the reader of a request: its priority, its cancellation)
 #[derive(Default)]
 pub struct SqliteFile {
     /// The page size and the bytes of a page in use (its reserved end left out), once read
@@ -659,8 +660,8 @@ fn cells(page: &[u8], n: u32) -> Cells {
     Cells { kind, offsets, right }
 }
 
-/// How many bytes of a cell's payload of `size` bytes its page holds, the rest on overflow pages; `usable`, the bytes of
-/// a page in use
+/// How many bytes of a cell's payload of `size` bytes its page holds, the rest on overflow pages; `usable`, the bytes
+/// of a page in use
 const fn local_size(usable: usize, size: usize, index: bool) -> usize {
     let max = if index {
         (usable - 12) * 64 / 255 - 23

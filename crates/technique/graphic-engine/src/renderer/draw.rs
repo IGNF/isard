@@ -35,7 +35,7 @@ pub enum Pass {
 
 /// The targets a layer draws into off the frame (`Pass::Offscreen`), every such layer's: two colors (RGBA8: its colors,
 /// its depth packed), `TargetFormat::Packed` both, and a depth, `TargetFormat::DepthAlone`; single sampled, cleared. A
-/// material may draw into others (`Material::offscreen`: the splats' one color, a fill layer's numbers, no depth)
+/// material may draw into others (`Material::offscreen`: the splats' one color, a page of the ground)
 pub const OFFSCREEN: (usize, memory::TargetFormat) = (2, memory::TargetFormat::DepthAlone);
 
 impl Pass {
@@ -73,8 +73,8 @@ pub enum Material {
     /// A material an application describes at run time (a shader layer's: its WGSL, its attributes, how it is drawn),
     /// interned once (`custom::intern`)
     Custom(custom::CustomId),
-    /// Blocks raised from polygons (`city::extrusion::Block`): lit by the side they face, their windows, colored by their
-    /// feature, its value through a ramp or a network's values
+    /// Blocks raised from polygons (`city::extrusion::Block`): lit by the side they face, their windows, colored by
+    /// their feature, its value through a ramp or a network's values
     Blocks {
         /// Translucent: their depth drawn first, then their colors where that depth is, so that each pixel shows its
         /// nearest face only
@@ -88,8 +88,8 @@ pub enum Material {
         /// Under what the page holds
         under: bool,
     },
-    /// A vector style's lines (`cartography::vector_tiles::TilePiece` instances, bent along the relief), or a fill
-    /// sublayer's outlines; `translucent`, each pixel blended once
+    /// A vector style's lines (`isard_layers::vector_tiles::mesh::TilePiece` instances, bent along the relief), or a
+    /// fill sublayer's outlines; `translucent`, each pixel blended once
     TileLines {
         /// Blended once a pixel
         translucent: bool,
@@ -114,14 +114,14 @@ pub enum Material {
     Atmosphere,
     /// The globe's plain sphere under the tiles (instances of the grid, a patch of the sphere each)
     Globe,
-    /// The poles' images over the globe's sphere, past Web Mercator's last latitude (`polar_caps`; instances of the grid
-    /// as the sphere's patches)
+    /// The poles' images over the globe's sphere, past Web Mercator's last latitude (`polar_caps`; instances of the
+    /// grid as the sphere's patches)
     Caps,
     /// The sun's shadows and the night: over the screen, each pixel put back in the local frame from the camera's
     /// depth and darkened where the sun's map holds something nearer the sun, the night tinting all of it
     Shade,
-    /// A circle layer's points (`scene::sorted_points::Point` instances), as discs with a stroke facing the screen or lying on
-    /// the ground
+    /// A circle layer's points (`scene::sorted_points::Point` instances), as discs with a stroke facing the screen or
+    /// lying on the ground
     Circles,
     /// A line layer's pieces (`scene::pieces::Piece` instances), a strip each built on screen with its round caps and
     /// joins, its dashes; `lifted`, in space (the heights of their ends a second buffer of instances); `translucent`,
@@ -146,10 +146,10 @@ pub enum Material {
     },
     /// A 3D tile's points (`meshes::vertices::points` instances), facing the screen, over the finest level
     TilePoints,
-    /// A point cloud's node's points (`meshes::vertices::points` instances), facing the screen, opaque: sized in pixels or by
-    /// their level's spacing, square or round, colored by their RGB, class, altitude or intensity; drawn in the frame,
-    /// or `lit` into the layer's targets (`Pass::Offscreen`: their colors and depth, which `Edl` lays over the frame),
-    /// and the picking pass (each point its handle; `points`)
+    /// A point cloud's node's points (`meshes::vertices::points` instances), facing the screen, opaque: sized in pixels
+    /// or by their level's spacing, square or round, colored by their RGB, class, altitude or intensity; drawn in the
+    /// frame, or `lit` into the layer's targets (`Pass::Offscreen`: their colors and depth, which `Edl` lays over the
+    /// frame), and the picking pass (each point its handle; `points`)
     Points {
         /// Lit by Eye-Dome Lighting: drawn off the frame
         lit: bool,
@@ -239,14 +239,14 @@ pub enum Material {
         /// Its draws' part
         part: material::ModelPart,
     },
-    /// A symbol layer's glyphs and icons (`isard-layers`' `labels::placement::Quad` instances), facing the screen; `tested`, against
-    /// the depth (in relief, or hidden by the buildings without the scene's depth)
+    /// A symbol layer's glyphs and icons (`isard-layers`' `labels::placement::Quad` instances), facing the screen;
+    /// `tested`, against the depth (in relief, or hidden by the buildings without the scene's depth)
     Symbols {
         /// Tested against the depth
         tested: bool,
     },
-    /// A flow's trails (`scene::flow`, `renderer::flow`): a segment an instance, its ends read from the ring of trails, no vertex
-    /// buffer
+    /// A flow's trails (`scene::flow`, `renderer::flow`): a segment an instance, its ends read from the ring of trails,
+    /// no vertex buffer
     Flow,
     /// A network's pieces (`scene::pieces::Piece` instances, as a line layer's), colored by the values of their edges'
     /// nodes; `halo`, its halo drawn directly, wide and faint, before its lines (in relief, or where the backend draws
@@ -323,9 +323,8 @@ impl Material {
             | Self::RasterMask { .. }
             | Self::RasterReprojection
             | Self::ComposePage => Passes::NONE.with(Pass::Offscreen),
-            // Into the ground's composed pages (`draping`): a vector style's always, a fill or line layer's over the
-            // relief, into the frame on flat ground
-            // A line layer's lines on the ground and a fill layer's fills the same
+            // A vector style's fills and lines, always into the ground's composed pages (`draping`); a fill layer's
+            // fills and a line layer's lines on the ground, into them over the relief and into the frame on flat ground
             Self::TileFills { .. } | Self::TileLines { .. } | Self::Fills | Self::Lines { lifted: false, .. } => {
                 Passes::NONE.with(Pass::Color).with(Pass::Pick).with(Pass::Offscreen)
             }
@@ -435,8 +434,8 @@ pub struct Mesh<'a> {
     pub vertices: Option<&'a memory::Buffer>,
     /// Its indices
     pub indices: Option<&'a memory::Buffer>,
-    /// Its material's second buffer: over a mesh of indices, its instances (the ground's tiles over its grid) bound from
-    /// the draw's first (`Draw::instances`: a slice of the buffer); of a material of instances alone
+    /// Its material's second buffer: over a mesh of indices, its instances (the ground's tiles over its grid) bound
+    /// from the draw's first (`Draw::instances`: a slice of the buffer); of a material of instances alone
     /// (a line's pieces in space, their heights), bound from each span's first as the first buffer
     pub instances: Option<&'a memory::Buffer>,
     /// Its material's last buffer, of vertices, bound whole: a model's features or skin (its third), a 3D tile's
@@ -618,7 +617,7 @@ pub enum Bindings<'a> {
         /// Its sublayer's slot of the layer's feature uniforms, the tile's styles, values, visibility, ramp and line
         /// table
         features: Group<'a>,
-        /// The layer's slot of what the sublayer draws, the icon atlas, the relief's ground depth, the pixels' colors
+        /// The layer's slot of what the sublayer draws, the icon atlas
         sublayer: Group<'a>,
     },
     /// A draw of the ground (`Material::Ground`)
@@ -685,8 +684,8 @@ pub enum Bindings<'a> {
         /// Their data (binding 1, `Group::tables`: a table of `Rgba32Uint` texels, two a splat)
         data: Group<'a>,
     },
-    /// A 3D tile's splats drawn off the frame (`Material::SplatsAlone`): the tile's layer group, none at 2 (the module's
-    /// group 2 is the tile's, the sort's and the projection's, all taken), the scene's depth at 3
+    /// A 3D tile's splats drawn off the frame (`Material::SplatsAlone`): the tile's layer group, none at 2 (the
+    /// module's group 2 is the tile's, the sort's and the projection's, all taken), the scene's depth at 3
     SplatsAlone {
         /// Its slot of the tiles' uniforms, the layer's (as `Tiles3d::layer`)
         layer: Group<'a>,
@@ -726,7 +725,8 @@ pub enum Bindings<'a> {
         /// scales, the ramp (its sampler the backend's)
         network: Group<'a>,
     },
-    /// A network's heat map blurred or laid (`Material::HeatBlur`, `Material::HeatLay`): over the screen, its group at 0
+    /// A network's heat map blurred or laid (`Material::HeatBlur`, `Material::HeatLay`): over the screen, its group at
+    /// 0
     Heat {
         /// The pass's slot of uniforms (binding 0, its offset the slot's), the source map (binding 2; the sampler at 1
         /// the backend's)
