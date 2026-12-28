@@ -180,7 +180,7 @@
             "properties": {
               "id": 2,
               "name": "Centre",
-              "code_commune": 75056,
+              "code_commune": "75056",
               "longitude": 2.3522,
               "latitude": 48.8566,
               "note": "ligne 1\nligne 2"
@@ -192,9 +192,9 @@
             "properties": {
               "id": 3,
               "name": "Sans coordonnees",
-              "code_commune": 69123,
-              "longitude": "",
-              "latitude": "",
+              "code_commune": "69123",
+              "longitude": null,
+              "latitude": null,
               "note": "pas de position"
             }
           },
@@ -204,7 +204,7 @@
             "properties": {
               "id": 4,
               "name": "Lyon",
-              "code_commune": 69123,
+              "code_commune": "69123",
               "longitude": 4.8357,
               "latitude": 45.764,
               "note": ""
@@ -235,12 +235,12 @@
           {
             "type": "Feature",
             "geometry": { "type": "Point", "coordinates": [2.3522, 48.8566] },
-            "properties": { "code": 75056, "nom": "Paris", "x": "2,3522", "y": "48,8566", "population": 2133111 }
+            "properties": { "code": "75056", "nom": "Paris", "x": "2,3522", "y": "48,8566", "population": 2133111 }
           },
           {
             "type": "Feature",
             "geometry": { "type": "Point", "coordinates": [4.8357, 45.764] },
-            "properties": { "code": 69123, "nom": "Lyon", "x": "4,8357", "y": "45,7640", "population": 522250 }
+            "properties": { "code": "69123", "nom": "Lyon", "x": "4,8357", "y": "45,7640", "population": 522250 }
           }
         ]
       }

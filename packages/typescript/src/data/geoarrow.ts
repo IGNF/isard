@@ -151,7 +151,7 @@ const hasZ = (type: ChunkType): boolean => {
   return type.listSize === 4 || (type.listSize === 3 && names[0] !== 'xym');
 };
 
-/** A native chunk's buffers handed to the module: its lists' offsets and its coordinates, interleaved or separated */
+/** A native chunk's buffers handed to the module: its lists' offsets, its coordinates, interleaved or separated, and its validity */
 const addNative = (column: GeoArrowColumn, chunk: Chunk): void => {
   const { offsets, coordinates } = lists(chunk, column.depth());
   const [outer, middle, inner] = offsets;
@@ -168,6 +168,7 @@ const addNative = (column: GeoArrowColumn, chunk: Chunk): void => {
       values,
       coordinates.type.listSize ?? 2,
       hasZ(coordinates.type),
+      validity(chunk),
     );
 
     return;
@@ -176,7 +177,7 @@ const addNative = (column: GeoArrowColumn, chunk: Chunk): void => {
   const [x, y, z] = coordinates.children.map((child) => child.values);
 
   if (!isFloat64(x) || !isFloat64(y)) throw new Error('isard: GeoArrow coordinates not in 64-bit floats');
-  column.separatedChunk(chunk.length, outer, middle, inner, x, y, isFloat64(z) ? z : undefined);
+  column.separatedChunk(chunk.length, outer, middle, inner, x, y, isFloat64(z) ? z : undefined, validity(chunk));
 };
 
 /** A WKB chunk's buffers handed to the module: each row's bytes, its validity */

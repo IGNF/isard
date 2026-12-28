@@ -1,5 +1,5 @@
-//! GeoJSON (RFC 7946) read into columns: a `FeatureCollection`, a `Feature` or an array of features, read in one pass
-//! from its bytes, each geometry written into the layer's kind as it is met (no feature kept in between). What a kind
+//! GeoJSON (RFC 7946) read into columns: a `FeatureCollection`, a `Feature`, a bare geometry (a feature of its own)
+//! or an array of features, read in one pass from its bytes, each geometry written into the layer's kind as it is met (no feature kept in between). What a kind
 //! takes: points Point and MultiPoint; lines LineString, MultiLineString and the rings of Polygon and MultiPolygon;
 //! polygons Polygon and MultiPolygon; the rest is left out, a GeometryCollection's members read one by one. The
 //! positions stay in the data's CRS: the legacy `crs` member's name says which (`Features::crs`), none for longitudes
@@ -21,7 +21,7 @@ pub type Error = serde_json::Error;
 /// GeoJSON's bytes in columns, its geometry read in one kind
 ///
 /// # Errors
-/// When the bytes are not JSON, or a member is not of GeoJSON's type (coordinates that are not numbers)
+/// When the bytes are not JSON, or not GeoJSON (an object without features, geometry nor coordinates), or a member is not of GeoJSON's type (coordinates that are not numbers)
 pub fn read(bytes: &[u8], kind: Kind) -> Result<Features, Error> {
     let mut reader = Reader::new(kind);
     let mut json = serde_json::Deserializer::from_slice(bytes);
@@ -35,7 +35,7 @@ pub fn read(bytes: &[u8], kind: Kind) -> Result<Features, Error> {
 /// The columns being written, feature after feature
 type Reader = FeaturesWriter;
 
-/// The whole document: a collection, a feature, or an array of features
+/// The whole document: a collection, a feature, a geometry, or an array of features
 struct Document<'r>(&'r mut Reader);
 
 impl<'de> DeserializeSeed<'de> for Document<'_> {
@@ -50,7 +50,7 @@ impl<'de> Visitor<'de> for Document<'_> {
     type Value = ();
 
     fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str("a GeoJSON FeatureCollection, Feature or array of features")
+        f.write_str("a GeoJSON FeatureCollection, Feature, geometry or array of features")
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
@@ -60,10 +60,14 @@ impl<'de> Visitor<'de> for Document<'_> {
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
-        // A feature's own members at the top: the document is that feature
+        // A feature's own members at the top, or a geometry's: the document is that feature
         let mut single = false;
+        let mut geometry = GeometryMembers::default();
+        // Something GeoJSON says of a document was met: not a server's `{ "error": … }`
+        let mut geojson = false;
 
         while let Some(key) = map.next_key::<Key>()? {
+            geojson |= !matches!(key, Key::Type | Key::Crs | Key::Id | Key::Other);
             match key {
                 Key::Features => map.next_value_seed(FeatureList(self.0))?,
                 Key::Crs => self.0.crs = crs_name(&map.next_value::<Value>()?),
@@ -74,13 +78,27 @@ impl<'de> Visitor<'de> for Document<'_> {
                     }
                     member(self.0, key, &mut map)?;
                 }
-                Key::Type | Key::Coordinates | Key::Geometries | Key::Other => {
+                Key::Coordinates | Key::Geometries => {
+                    if !single {
+                        single = true;
+                        self.0.feature();
+                    }
+                    geometry.read(self.0, key, &mut map)?;
+                }
+                Key::Type => geometry.read(self.0, key, &mut map)?,
+                Key::Other => {
                     map.next_value::<IgnoredAny>()?;
                 }
             }
         }
 
-        Ok(())
+        if geojson {
+            Ok(())
+        } else {
+            Err(A::Error::custom(
+                "not GeoJSON: an object without features, geometry nor coordinates",
+            ))
+        }
     }
 }
 
@@ -316,32 +334,48 @@ impl<'de> Visitor<'de> for Geometry<'_> {
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
-        let mut shape: Option<Option<Shape>> = None;
-        // Coordinates met before the type: kept until it says how to read them
-        let mut early: Option<Value> = None;
+        let mut members = GeometryMembers::default();
 
         while let Some(key) = map.next_key::<Key>()? {
-            match key {
-                Key::Type => {
-                    let name: String = map.next_value()?;
-                    let known = Shape::of(self.0.geometry.kind(), &name);
+            members.read(self.0, key, &mut map)?;
+        }
 
-                    if let Some(coordinates) = early.take() {
-                        coordinates_into(self.0, known, coordinates).map_err(A::Error::custom)?;
-                    }
-                    shape = Some(known);
+        Ok(())
+    }
+}
+
+/// A geometry's members, read in any order
+#[derive(Default)]
+struct GeometryMembers {
+    /// Whether the type was met
+    typed: bool,
+    /// How the kind writes that type, None for one it leaves out
+    shape: Option<Shape>,
+    /// Coordinates met before the type: kept until it says how to read them
+    early: Option<Value>,
+}
+
+impl GeometryMembers {
+    /// The member `key`'s value, written into the current feature
+    fn read<'de, A: MapAccess<'de>>(&mut self, reader: &mut Reader, key: Key, map: &mut A) -> Result<(), A::Error> {
+        match key {
+            Key::Type => {
+                let name: String = map.next_value()?;
+                let known = Shape::of(reader.geometry.kind(), &name);
+
+                if let Some(coordinates) = self.early.take() {
+                    coordinates_into(reader, known, coordinates).map_err(A::Error::custom)?;
                 }
-                Key::Coordinates => match shape {
-                    Some(known) => map.next_value_seed(Coordinates {
-                        reader: self.0,
-                        shape: known,
-                    })?,
-                    None => early = Some(map.next_value()?),
-                },
-                Key::Geometries => map.next_value_seed(Geometries(self.0))?,
-                _ => {
-                    map.next_value::<IgnoredAny>()?;
-                }
+                (self.typed, self.shape) = (true, known);
+            }
+            Key::Coordinates if self.typed => map.next_value_seed(Coordinates {
+                reader,
+                shape: self.shape,
+            })?,
+            Key::Coordinates => self.early = Some(map.next_value()?),
+            Key::Geometries => map.next_value_seed(Geometries(reader))?,
+            _ => {
+                map.next_value::<IgnoredAny>()?;
             }
         }
 
@@ -610,7 +644,35 @@ mod tests {
     }
 
     #[test]
+    fn a_bare_geometry_is_a_feature() {
+        // RFC 7946, 1.4 and 3: a geometry is a GeoJSON text of its own, its members in any order
+        for json in [
+            r#"{"type":"Point","coordinates":[2,48]}"#,
+            r#"{"coordinates":[2,48],"type":"Point"}"#,
+            r#"{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[2,48]}]}"#,
+        ] {
+            let geometry = read(json.as_bytes(), Kind::Points).unwrap().geometry;
+
+            assert_eq!(
+                (geometry.offsets, geometry.positions),
+                (vec![vec![0, 1]], vec![2.0, 48.0]),
+                "{json}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_point_without_coordinates_is_a_feature_without_geometry() {
+        let json = br#"{"type":"Feature","geometry":{"type":"Point","coordinates":[]},"properties":{}}"#;
+        let geometry = read(json, Kind::Points).unwrap().geometry;
+
+        assert_eq!((geometry.offsets, geometry.positions), (vec![vec![0, 0]], vec![]));
+    }
+
+    #[test]
     fn what_is_not_geojson_is_an_error() {
+        assert!(read(br#"{"error":"no such layer"}"#, Kind::Points).is_err());
+        assert!(read(br#"{"features":[]}"#, Kind::Points).is_ok());
         assert!(read(b"{", Kind::Points).is_err());
         assert!(
             read(

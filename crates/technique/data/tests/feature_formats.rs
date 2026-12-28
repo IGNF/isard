@@ -1,5 +1,5 @@
-//! The format readers against what the TypeScript readers they replace returned (`tests/fixtures/feature-formats.json`,
-//! recorded from them): each case read in the three kinds, compared with its recorded GeoJSON read in the same kind by
+//! The format readers against a frozen reference (`tests/fixtures/feature-formats.json`; a CSV's columns have one type
+//! each, written there by hand): each case read in the three kinds, compared with its recorded GeoJSON read in the same kind by
 //! GeoJSON's reader — the geometry within the fixture's tolerance, every property and id equal. What differs on
 //! purpose is listed in the fixture's `stated`.
 
@@ -166,7 +166,7 @@ fn numbers(value: &Value) -> Value {
 }
 
 #[test]
-fn every_format_reads_as_the_typescript_readers_did() {
+fn every_format_reads_as_the_reference_has_it() {
     let fixture: Value =
         serde_json::from_slice(&std::fs::read(root().join("tests/fixtures/feature-formats.json")).unwrap()).unwrap();
     let tolerance = fixture["tolerance"].as_f64().unwrap();

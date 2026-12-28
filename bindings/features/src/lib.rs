@@ -23,6 +23,7 @@ struct NativeChunk {
     z: Option<Vec<f64>>,
     size: usize,
     interleaved_z: bool,
+    valid: Option<Vec<bool>>,
 }
 
 /// A WKB chunk's buffers, copied in
@@ -95,7 +96,8 @@ impl GeoArrowColumn {
         }
     }
 
-    /// A chunk of interleaved coordinates: `size` numbers a coordinate, the third a height if `z`
+    /// A chunk of interleaved coordinates: `size` numbers a coordinate, the third a height if `z`; `valid` 0 for a null
+    /// row
     #[wasm_bindgen(js_name = interleavedChunk)]
     #[expect(
         clippy::too_many_arguments,
@@ -110,6 +112,7 @@ impl GeoArrowColumn {
         values: Vec<f64>,
         size: usize,
         z: bool,
+        valid: Option<Vec<u8>>,
     ) {
         self.native.push(NativeChunk {
             length,
@@ -119,10 +122,11 @@ impl GeoArrowColumn {
             z: None,
             size,
             interleaved_z: z,
+            valid: valid.map(rows_valid),
         });
     }
 
-    /// A chunk of separated coordinates: x, y and maybe z
+    /// A chunk of separated coordinates: x, y and maybe z; `valid` 0 for a null row
     #[wasm_bindgen(js_name = separatedChunk)]
     #[expect(
         clippy::too_many_arguments,
@@ -137,6 +141,7 @@ impl GeoArrowColumn {
         x: Vec<f64>,
         y: Vec<f64>,
         z: Option<Vec<f64>>,
+        valid: Option<Vec<u8>>,
     ) {
         self.native.push(NativeChunk {
             length,
@@ -146,15 +151,18 @@ impl GeoArrowColumn {
             z,
             size: 0,
             interleaved_z: false,
+            valid: valid.map(rows_valid),
         });
     }
 
     /// A chunk of WKB: each row's bytes from `offsets[i]` to `offsets[i + 1]`, `valid` 0 for a null row
     #[wasm_bindgen(js_name = wkbChunk)]
     pub fn add_wkb(&mut self, offsets: Vec<i32>, bytes: Vec<u8>, valid: Option<Vec<u8>>) {
-        let valid = valid.map(|v| v.iter().map(|&v| v != 0).collect());
-
-        self.binary.push(BinaryChunk { offsets, bytes, valid });
+        self.binary.push(BinaryChunk {
+            offsets,
+            bytes,
+            valid: valid.map(rows_valid),
+        });
     }
 
     /// The column's chunks in a kind (0 points, 1 lines, 2 polygons), the positions in its CRS
@@ -205,9 +213,16 @@ impl GeoArrowColumn {
                         z: c.interleaved_z,
                     },
                 },
+                valid: c.valid.as_deref(),
             })
             .collect()
     }
+}
+
+/// Each row's validity as JavaScript gives it, 0 for a null
+#[expect(clippy::needless_pass_by_value, reason = "a typed array copied in from JavaScript")]
+fn rows_valid(valid: Vec<u8>) -> Vec<bool> {
+    valid.iter().map(|&v| v != 0).collect()
 }
 
 /// The geometry column of a table's schema: the first field with a GeoArrow extension (names, extensions and their

@@ -3,6 +3,7 @@
 //! past); Z kept as the height, M left out. A kind takes what GeoJSON's reader takes (`geojson`), the rest read past.
 //! Or written each in its own type (`write_mixed`, `write_geopackage_mixed`).
 
+use super::MAX_DEPTH;
 use crate::features::geometry::{GeometryWriter, Kind, Position};
 use crate::features::mixed_geometries::MixedGeometries;
 use std::fmt;
@@ -14,6 +15,10 @@ pub enum Error {
     Truncated,
     /// A geometry type WKB does not have (its code)
     Type(u32),
+    /// Collections nested past `MAX_DEPTH`
+    Depth,
+    /// A position that is not one (an empty point is NaN, NaN), where a geometry is written in its own type
+    Position,
 }
 
 impl fmt::Display for Error {
@@ -21,6 +26,8 @@ impl fmt::Display for Error {
         match self {
             Self::Truncated => f.write_str("a WKB geometry cut short"),
             Self::Type(code) => write!(f, "a WKB geometry of type {code}"),
+            Self::Depth => write!(f, "a WKB geometry nested more than {MAX_DEPTH} deep"),
+            Self::Position => f.write_str("a WKB position without numbers"),
         }
     }
 }
@@ -36,6 +43,7 @@ pub fn write(bytes: &[u8], writer: &mut GeometryWriter) -> Result<(), Error> {
         bytes,
         at: 0,
         little: true,
+        depth: 0,
     }
     .write(writer)
 }
@@ -46,6 +54,7 @@ pub fn write_mixed(bytes: &[u8], geometries: &mut MixedGeometries) {
         bytes,
         at: 0,
         little: true,
+        depth: 0,
     };
 
     geometries.geometry(|geometries| reader.write_mixed(None, geometries));
@@ -90,6 +99,8 @@ struct Reader<'a> {
     bytes: &'a [u8],
     at: usize,
     little: bool,
+    /// How many geometries hold the one read
+    depth: usize,
 }
 
 /// A geometry's dimensions past x and y
@@ -206,6 +217,17 @@ impl Reader<'_> {
         Ok((code, dimensions))
     }
 
+    /// What a geometry holds, one level deeper
+    fn nested(&mut self, read: impl FnOnce(&mut Self) -> Result<(), Error>) -> Result<(), Error> {
+        if self.depth == MAX_DEPTH {
+            return Err(Error::Depth);
+        }
+        self.depth += 1;
+        read(self)?;
+        self.depth -= 1;
+        Ok(())
+    }
+
     /// A count, written before what it counts, which `each` writes
     fn counted(
         &mut self,
@@ -232,7 +254,12 @@ impl Reader<'_> {
         }
 
         let position = |reader: &mut Self, geometries: &mut MixedGeometries| {
-            geometries.position(reader.position(dimensions)?);
+            let position = reader.position(dimensions)?;
+
+            if !position.0.is_finite() || !position.1.is_finite() {
+                return Err(Error::Position);
+            }
+            geometries.position(position);
             Ok(())
         };
 
@@ -240,10 +267,13 @@ impl Reader<'_> {
             1 => position(self, geometries),
             2 => self.counted(geometries, position),
             3 => self.counted(geometries, |reader, geometries| reader.counted(geometries, position)),
-            4..=6 => self.counted(geometries, |reader, geometries| {
-                reader.write_mixed(Some(kind), geometries)
-            }),
-            7 => self.counted(geometries, |reader, geometries| reader.write_mixed(None, geometries)),
+            4..=7 => {
+                let multi = (kind != 7).then_some(kind);
+
+                self.nested(|reader| {
+                    reader.counted(geometries, |reader, geometries| reader.write_mixed(multi, geometries))
+                })
+            }
             _ => Err(Error::Type(code)),
         }
     }
@@ -258,12 +288,7 @@ impl Reader<'_> {
             2 => self.write_positions(dimensions, (kind == Kind::Lines).then_some(writer)),
             3 => self.write_rings(dimensions, (kind != Kind::Points).then_some(writer)),
             // The multis and the collections: each part a geometry of its own
-            4..=7 => {
-                for _ in 0..self.u32()? {
-                    self.write(writer)?;
-                }
-                Ok(())
-            }
+            4..=7 => self.nested(|reader| (0..reader.u32()?).try_for_each(|_| reader.write(writer))),
             _ => Err(Error::Type(code)),
         }
     }
@@ -336,5 +361,55 @@ mod tests {
             write(&bytes[..10], &mut GeometryWriter::new(Kind::Points)),
             Err(Error::Truncated)
         );
+    }
+
+    #[test]
+    fn collections_nested_past_the_limit_are_an_error_not_a_stack_overflow() {
+        let nested = |levels: usize| {
+            let mut bytes: Vec<u8> = (0..levels)
+                .flat_map(|_| [header(7), 1u32.to_le_bytes().to_vec()].concat())
+                .collect();
+
+            bytes.extend(header(1));
+            numbers(&mut bytes, &[2.0, 48.0]);
+            bytes
+        };
+        let points = |bytes: &[u8]| {
+            let mut writer = GeometryWriter::new(Kind::Points);
+
+            writer.feature();
+            write(bytes, &mut writer).map(|()| writer.finish().positions)
+        };
+
+        assert_eq!(points(&nested(100)), Ok(vec![2.0, 48.0]));
+        assert_eq!(points(&nested(100_000)), Err(Error::Depth));
+
+        let mut mixed = MixedGeometries::default();
+
+        write_mixed(&nested(100_000), &mut mixed);
+        assert_eq!(mixed.shapes, [0]);
+    }
+
+    #[test]
+    fn an_empty_point_is_a_feature_without_geometry() {
+        // OGC 06-103r4 has no empty point; every writer (GEOS, PostGIS, GeoPackage 1.2, 2.1.3.1) makes it NaN, NaN
+        let mut bytes = header(1);
+
+        numbers(&mut bytes, &[f64::NAN, f64::NAN]);
+
+        let mut writer = GeometryWriter::new(Kind::Points);
+
+        writer.feature();
+        write(&bytes, &mut writer).unwrap();
+
+        let geometry = writer.finish();
+
+        assert_eq!((geometry.offsets, geometry.positions), (vec![vec![0, 0]], vec![]));
+
+        let mut mixed = MixedGeometries::default();
+
+        write_mixed(&bytes, &mut mixed);
+        assert_eq!(mixed.shapes, [0]);
+        assert_eq!(mixed.positions, [] as [f64; 0]);
     }
 }

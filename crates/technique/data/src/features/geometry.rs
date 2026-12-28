@@ -124,6 +124,10 @@ impl GeometryWriter {
 
     /// A position, with its third coordinate if it has one (a height; those before the first one at 0)
     pub fn position(&mut self, x: f64, y: f64, z: Option<f64>) {
+        // An empty point (WKB writes it NaN, NaN; GeoJSON `[]`) or a position cut short is none
+        if !x.is_finite() || !y.is_finite() {
+            return;
+        }
         if z.is_some() && self.heights.is_none() {
             self.heights = Some(vec![0.0; self.positions.len() / 2]);
         }

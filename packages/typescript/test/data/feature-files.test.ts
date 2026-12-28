@@ -176,7 +176,7 @@ describe('the CRS of a .prj', () => {
 describe('CSV', () => {
   const bytes = (text: string) => new TextEncoder().encode(text);
 
-  test('points from lon and lat columns; numbers read, codes kept; quotes; a BOM', async () => {
+  test('points from lon and lat columns; a column of numbers or of texts; quotes; a BOM', async () => {
     const features = await read(
       {
         bytes: bytes(
@@ -189,8 +189,8 @@ describe('CSV', () => {
 
     expect(features).toHaveLength(2);
     expect(first(features[0]?.geometry)).toEqual([expect.closeTo(2.3417, 9), expect.closeTo(48.8626, 9)]);
-    expect(features[0]?.properties).toMatchObject({ nom: 'Paris, 1er', code: 75101, population: 15917 });
-    expect(features[1]?.properties).toMatchObject({ code: '01004', population: '' });
+    expect(features[0]?.properties).toMatchObject({ nom: 'Paris, 1er', code: '75101', population: 15917 });
+    expect(features[1]?.properties).toMatchObject({ code: '01004', population: null });
   });
 
   test('semicolons and decimal commas; columns named; Lambert-93 reprojected; no position, no geometry', async () => {

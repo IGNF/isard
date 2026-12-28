@@ -117,7 +117,8 @@ pub struct GeometryField {
 /// file's `geo` metadata
 ///
 /// # Errors
-/// When a GeoArrow extension is not one of the encodings read, or the table has no geometry column
+/// When a GeoArrow extension is not one of the encodings read, the column's CRS has no code, or the table has no
+/// geometry column
 pub fn geometry_field(fields: &[Field], geo: Option<&str>) -> Result<GeometryField, Error> {
     let json = |text: Option<&str>| text.and_then(|t| serde_json::from_str::<Value>(t).ok());
 
@@ -126,12 +127,12 @@ pub fn geometry_field(fields: &[Field], geo: Option<&str>) -> Result<GeometryFie
             continue;
         };
         let encoding = ColumnEncoding::from_name(name).ok_or_else(|| Error::Extension(name.to_owned()))?;
-        let crs = json(field.metadata).and_then(|m| crs_name(m.get("crs")?));
+        let crs = json(field.metadata).as_ref().and_then(|m| m.get("crs")).map(crs_name);
 
         return Ok(GeometryField {
             name: field.name.to_owned(),
             encoding,
-            crs,
+            crs: crs.transpose()?.flatten(),
         });
     }
 
@@ -152,26 +153,36 @@ pub fn geometry_field(fields: &[Field], geo: Option<&str>) -> Result<GeometryFie
     Ok(GeometryField {
         name: primary.to_owned(),
         encoding: encoding.ok_or(Error::NoGeometry)?,
-        crs: column.get("crs").and_then(crs_name),
+        crs: column.get("crs").map(crs_name).transpose()?.flatten(),
     })
 }
 
 /// A CRS as GeoArrow and GeoParquet give it, as a name: a string (`EPSG:2154`, `OGC:CRS84`, or PROJJSON in a string),
-/// or a PROJJSON object by its `id`
-fn crs_name(crs: &Value) -> Option<String> {
+/// or a PROJJSON object by its `id`; None for null, read as longitudes and latitudes as a column that says nothing
+///
+/// # Errors
+/// When a CRS is given that has no code (a custom or a compound one): its metres would be read as degrees
+fn crs_name(crs: &Value) -> Result<Option<String>, Error> {
     match crs {
-        Value::String(text) if text.trim_start().starts_with('{') => crs_name(&serde_json::from_str(text).ok()?),
-        Value::String(text) => Some(text.clone()),
-        Value::Object(_) => {
-            let id = crs.get("id")?;
-            let authority = id.get("authority")?.as_str()?;
-
-            match id.get("code")? {
-                Value::String(code) => Some(format!("{authority}:{code}")),
-                Value::Number(code) => Some(format!("{authority}:{code}")),
-                _ => None,
-            }
+        Value::Null => Ok(None),
+        Value::String(text) if text.trim_start().starts_with('{') => {
+            crs_name(&serde_json::from_str(text).map_err(|_| Error::Crs("PROJJSON cut short".to_owned()))?)
         }
+        Value::String(text) => Ok(Some(text.clone())),
+        _ => projjson_code(crs)
+            .map(Some)
+            .ok_or_else(|| Error::Crs(crs.get("name").and_then(Value::as_str).unwrap_or("unnamed").to_owned())),
+    }
+}
+
+/// The authority and code of a PROJJSON object's `id` (`EPSG:2154`)
+fn projjson_code(crs: &Value) -> Option<String> {
+    let id = crs.get("id")?;
+    let authority = id.get("authority")?.as_str()?;
+
+    match id.get("code")? {
+        Value::String(code) => Some(format!("{authority}:{code}")),
+        Value::Number(code) => Some(format!("{authority}:{code}")),
         _ => None,
     }
 }
@@ -224,6 +235,8 @@ pub struct Chunk<'a> {
     pub offsets: Vec<&'a [i32]>,
     /// The innermost child's coordinates
     pub coordinates: Coordinates<'a>,
+    /// Whether each row has a geometry (Arrow's validity), None when all have one
+    pub valid: Option<&'a [bool]>,
 }
 
 /// A chunk of a WKB column: each row's bytes from `offsets[i]` to `offsets[i + 1]`
@@ -253,6 +266,8 @@ pub enum Error {
     Extension(String),
     /// No field with a GeoArrow extension, nor GeoParquet metadata naming one
     NoGeometry,
+    /// A CRS given without a code to find it by (its name)
+    Crs(String),
     /// A WKB geometry that cannot be read
     Wkb(wkb::Error),
 }
@@ -272,6 +287,11 @@ impl fmt::Display for Error {
             Self::Layout => f.write_str("a GeoArrow column whose lists do not match its encoding"),
             Self::Extension(name) => write!(f, "a GeoArrow column of geoarrow.{name}, not read"),
             Self::NoGeometry => f.write_str("no GeoArrow geometry column in the table"),
+            Self::Crs(name) => write!(
+                f,
+                "the geometry column's CRS ({name}) has no code: give its id in the column's metadata, or convert the \
+                 table to a CRS that has one"
+            ),
             Self::Wkb(error) => error.fmt(f),
         }
     }
@@ -279,7 +299,7 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// A native column's chunks in one kind
+/// A native column's chunks in one kind, a null row a feature without a geometry
 ///
 /// # Errors
 /// When the kind does not draw the encoding, or a chunk's lists do not match it
@@ -288,12 +308,58 @@ pub fn read(encoding: Encoding, chunks: &[Chunk], kind: Kind) -> Result<Geometry
     let rows = chunks.iter().map(|c| c.length).sum();
     let offsets = as_kind(encoding, gathered.offsets, rows, kind).ok_or(Error::NotDrawnAs { encoding, kind })?;
 
-    Ok(Geometry {
+    let geometry = Geometry {
         kind,
         positions: gathered.positions,
         heights: gathered.heights,
         offsets,
+    };
+
+    // Only a column that has nulls is written again
+    Ok(if chunks.iter().any(|c| c.valid.is_some_and(|v| v.contains(&false))) {
+        without_null_rows(&geometry, chunks)
+    } else {
+        geometry
     })
+}
+
+/// The geometry less what its null rows hold (Arrow leaves anything under a null): those features without geometry
+fn without_null_rows(geometry: &Geometry, chunks: &[Chunk]) -> Geometry {
+    let mut out = Geometry {
+        kind: geometry.kind,
+        positions: Vec::with_capacity(geometry.positions.len()),
+        heights: geometry.heights.as_ref().map(|h| Vec::with_capacity(h.len())),
+        offsets: vec![vec![0]; geometry.offsets.len()],
+    };
+    let valid = chunks
+        .iter()
+        .flat_map(|c| (0..c.length).map(|row| c.valid.is_none_or(|v| v.get(row) == Some(&true))));
+
+    for (row, valid) in valid.enumerate() {
+        if !valid {
+            let end = out.offsets[0].last().copied().unwrap_or(0);
+
+            out.offsets[0].push(end);
+            continue;
+        }
+
+        // The row's lists, level by level, down to its positions
+        let (mut first, mut end) = (row, row + 1);
+
+        for (from, to) in geometry.offsets.iter().zip(&mut out.offsets) {
+            let base = to.last().copied().unwrap_or(0);
+            let start = from[first];
+
+            to.extend(from[first + 1..=end].iter().map(|&o| o - start + base));
+            (first, end) = (start as usize, from[end] as usize);
+        }
+        out.positions.extend_from_slice(&geometry.positions[2 * first..2 * end]);
+        if let (Some(to), Some(from)) = (&mut out.heights, &geometry.heights) {
+            to.extend_from_slice(&from[first..end]);
+        }
+    }
+
+    out
 }
 
 /// A WKB column's chunks in one kind, a row without a geometry (null, or no bytes) a feature without one
@@ -446,6 +512,7 @@ mod tests {
                     size: 2,
                     z: false,
                 },
+                valid: None,
             },
             Chunk {
                 length: 1,
@@ -455,6 +522,7 @@ mod tests {
                     y: &separated.1,
                     z: None,
                 },
+                valid: None,
             },
         ];
         let fills = read(Encoding::Polygon, &chunks, Kind::Polygons).unwrap();
@@ -486,6 +554,7 @@ mod tests {
                 size: 3,
                 z: true,
             },
+            valid: None,
         }];
         let read_points = read(Encoding::Point, &points, Kind::Points).unwrap();
 
@@ -502,6 +571,7 @@ mod tests {
                 size: 2,
                 z: false,
             },
+            valid: None,
         }];
 
         assert_eq!(
@@ -564,5 +634,60 @@ mod tests {
 
         assert_eq!(geometry.offsets, [vec![0, 1, 1, 2]]);
         assert_eq!(geometry.positions, [2.0, 48.0, 2.0, 48.0]);
+    }
+
+    #[test]
+    fn a_null_row_is_a_feature_without_geometry() {
+        // A null point's child holds anything, usually 0, 0
+        let points = [Chunk {
+            length: 3,
+            offsets: vec![],
+            coordinates: Coordinates::Interleaved {
+                values: &[1.0, 2.0, 0.0, 0.0, 3.0, 4.0],
+                size: 2,
+                z: false,
+            },
+            valid: Some(&[true, false, true]),
+        }];
+        let read_points = read(Encoding::Point, &points, Kind::Points).unwrap();
+
+        assert_eq!(read_points.offsets, [vec![0, 1, 1, 2]]);
+        assert_eq!(read_points.positions, [1.0, 2.0, 3.0, 4.0]);
+
+        // Arrow's columnar format lets a null list span values (Variable-size List Layout)
+        let polygons = [Chunk {
+            length: 2,
+            offsets: vec![&[0, 1, 2], &[0, 4, 8]],
+            coordinates: Coordinates::Separated {
+                x: &[0.0, 0.0, 0.0, 0.0, 5.0, 6.0, 6.0, 5.0],
+                y: &[0.0, 0.0, 0.0, 0.0, 5.0, 5.0, 6.0, 5.0],
+                z: None,
+            },
+            valid: Some(&[false, true]),
+        }];
+        let read_polygons = read(Encoding::Polygon, &polygons, Kind::Polygons).unwrap();
+
+        assert_eq!(read_polygons.offsets, [vec![0, 0, 1], vec![0, 1], vec![0, 4]]);
+        assert_eq!(read_polygons.positions, [5.0, 5.0, 6.0, 5.0, 6.0, 6.0, 5.0, 5.0]);
+    }
+
+    #[test]
+    fn a_crs_without_a_code_is_an_error_not_degrees() {
+        let field = |metadata: &'static str| {
+            let fields = [Field {
+                name: "geom",
+                extension: Some("geoarrow.point"),
+                metadata: Some(metadata),
+            }];
+
+            geometry_field(&fields, None).map(|f| f.crs)
+        };
+
+        assert_eq!(field(r#"{"crs":null}"#), Ok(None));
+        assert_eq!(field("{}"), Ok(None));
+        assert_eq!(
+            field(r#"{"crs":{"type":"CompoundCRS","name":"RGF93 v1 / Lambert-93 + NGF-IGN69"}}"#),
+            Err(Error::Crs("RGF93 v1 / Lambert-93 + NGF-IGN69".to_owned()))
+        );
     }
 }
