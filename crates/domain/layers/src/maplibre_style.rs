@@ -89,9 +89,9 @@ pub struct Style {
     pub layers: Vec<StyleLayer>,
     /// The names of the properties its expressions read, by number (`expression::Name::id`)
     pub names: Vec<String>,
-    /// The last zoom at which a paint value of its drawn layers changes (`f64::INFINITY`: one follows the zoom without
-    /// end)
-    pub last_stop: f64,
+    /// The last zoom at which a color of its drawn layers changes, then the last at which another of their paint values
+    /// does (`f64::INFINITY`: one follows the zoom without end)
+    pub last_stops: [f64; 2],
     /// The operators of its expressions isard does not know (they give no value)
     pub unsupported: Vec<String>,
 }
@@ -141,11 +141,11 @@ impl Style {
         let layers: Vec<StyleLayer> = layers.iter().map(|l| StyleLayer::compile(l, &mut compiler)).collect();
 
         Ok(Self {
-            last_stop: layers
+            last_stops: layers
                 .iter()
                 .filter(|layer| layer.drawn.is_some())
-                .map(|layer| layer.paint.last_stop())
-                .fold(0.0, f64::max),
+                .map(|layer| layer.paint.last_stops())
+                .fold([0.0; 2], |[color, other], [c, o]| [color.max(c), other.max(o)]),
             layers,
             names: compiler.names().to_vec(),
             unsupported: compiler.unsupported.into_iter().collect(),

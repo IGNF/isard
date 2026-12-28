@@ -116,8 +116,9 @@ pub fn reads_geometry(style: &Style, at: &TileAt) -> bool {
 }
 
 /// The zooms a tile of level `z` is styled at, whole levels: from the level before its own to two past it. A tile of
-/// the deepest level, which the map stretches, is styled so too when nothing in the style changes further
-/// (`Style::last_stop`): its values are then held, exact at each whole zoom. Else at its own level, two past it and
+/// the deepest level, which the map stretches, is styled so too when nothing in the style changes further, a color past
+/// the next level (its second one, `Paint::feature_style`) nor another value past the last zoom (`Style::last_stops`):
+/// they are then held, exact at each whole zoom. Else at its own level, two past it and
 /// four past it: of level 18, at zooms 20 and 22, where the camera stops by default. The map draws a tile from half a
 /// level under its own to half a level past it, and the ground's pages draw its fills and lines at their own tiles'
 /// zooms, whole levels (`isard_graphic_engine::renderer::draping::tile_zoom`), a level off the tile's while either
@@ -125,8 +126,8 @@ pub fn reads_geometry(style: &Style, at: &TileAt) -> bool {
 /// size is constant past its stops (a road 8 to 9 pixels wide for 5 to 6.5 while zooming out past a level), and a
 /// style's own stops are whole levels, a size read between two of them off by up to 10 % (a road 8.8 pixels wide for
 /// 8.3 at zoom 16)
-fn style_zooms(z: f64, deepest: f64, last_stop: f64) -> [f64; 4] {
-    if z >= deepest && last_stop > z + 2.0 {
+fn style_zooms(z: f64, deepest: f64, [last_color, last_other]: [f64; 2]) -> [f64; 4] {
+    if z >= deepest && (last_color > z + 1.0 || last_other > z + 2.0) {
         [z - 1.0, z, z + 2.0, z + 4.0]
     } else {
         [z - 1.0, z, z + 1.0, z + 2.0]
@@ -414,7 +415,7 @@ pub fn style_tile(style: &Style, layers: &[TileLayer], at: TileAt) -> StyledTile
             extent: 0.0,
         },
         zoom,
-        zooms: style_zooms(zoom, f64::from(deepest), style.last_stop),
+        zooms: style_zooms(zoom, f64::from(deepest), style.last_stops),
         last: if at.z >= deepest { LAST_ZOOM } else { zoom },
         keys: keys_of(layers, &style.names),
         points: landmark_points(layers),
@@ -708,6 +709,22 @@ mod tests {
 
         assert_eq!(zooms((18, 132_800, 80_160)), [17.0, 18.0, 20.0, 22.0]);
         assert_eq!(zooms((17, 66_400, 40_080)), [16.0, 17.0, 18.0, 19.0]);
+
+        // A color changing up to zoom 20, its second one then at 20; a width that far is at the last of four zooms
+        let until_20 = |property: &str, from: &str, to: &str| {
+            let layers = format!(
+                r#"[{{ "id": "near", "type": "line", "source-layer": "landuse",
+                "paint": {{ "{property}": ["interpolate", ["linear"], ["zoom"], 18, {from}, 20, {to}] }} }}]"#
+            );
+
+            styled(&layers, &bytes, (18, 132_800, 80_160), 18, &[]).styles.zooms
+        };
+
+        assert_eq!(
+            until_20("line-color", r#""red""#, r#""blue""#),
+            [17.0, 18.0, 20.0, 22.0]
+        );
+        assert_eq!(until_20("line-width", "1", "8"), [17.0, 18.0, 19.0, 20.0]);
     }
 
     #[test]

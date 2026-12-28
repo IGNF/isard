@@ -367,17 +367,42 @@ fn a_coarser_error_draws_what_it_draws_from_the_start() {
     }
 }
 
-/// The files drawn at each of `zooms` of a building refined by `refine` into its rooms, a tile with a
+/// Where the rooms of a building are in its tileset
+#[derive(Clone, Copy, Debug)]
+enum Rooms {
+    /// A child of the walls
+    Child,
+    /// Under a child of the walls without content
+    Grouped,
+    /// The root of a tileset the walls' child names
+    External,
+}
+
+/// The files drawn at each of `zooms` of a building refined by `refine` into its `rooms`, a tile with a
 /// `viewerRequestVolume` of 500 m
-fn drawn_of_a_building_and_its_rooms(refine: &str, zooms: [f64; 2]) -> [Vec<String>; 2] {
+fn drawn_of_a_building_and_its_rooms(refine: &str, rooms: Rooms, zooms: [f64; 2]) -> [Vec<String>; 2] {
     let url = "https://s/tileset.json";
     let at = isard_geodesy::body::to_ecef(3.06, 50.63, 30.0);
     let sphere = |radius: f64| json!({ "sphere": [at.x, at.y, at.z, radius] });
-    let tileset = json!({ "asset": { "version": "1.0" }, "geometricError": 500, "root": {
-        "boundingVolume": sphere(300.0), "geometricError": 100, "refine": refine, "content": { "uri": "walls.b3dm" },
-        "children": [{ "boundingVolume": sphere(20.0), "geometricError": 0, "viewerRequestVolume": sphere(500.0),
-            "content": { "uri": "rooms.b3dm" } }] } });
-    let files = HashMap::from([(url.to_owned(), tileset.to_string().into_bytes())]);
+    let tileset = |root: serde_json::Value| {
+        json!({ "asset": { "version": "1.0" }, "geometricError": 500, "root": root })
+            .to_string()
+            .into_bytes()
+    };
+    let inside = json!({ "boundingVolume": sphere(20.0), "geometricError": 0, "viewerRequestVolume": sphere(500.0),
+        "refine": "REPLACE", "content": { "uri": "rooms.b3dm" } });
+    let child = match rooms {
+        Rooms::Child => inside.clone(),
+        Rooms::Grouped => json!({ "boundingVolume": sphere(20.0), "geometricError": 90, "children": [inside] }),
+        Rooms::External => json!({ "boundingVolume": sphere(20.0), "geometricError": 90,
+            "content": { "uri": "rooms.json" } }),
+    };
+    let walls = json!({ "boundingVolume": sphere(300.0), "geometricError": 100, "refine": refine,
+        "content": { "uri": "walls.b3dm" }, "children": [child] });
+    let files = HashMap::from([
+        (url.to_owned(), tileset(walls)),
+        ("https://s/rooms.json".to_owned(), tileset(inside)),
+    ]);
 
     zooms.map(|zoom| {
         let view = camera(&json!([3.06, 50.63, zoom, 0.0, 0.0, 1200.0, 800.0]));
@@ -403,14 +428,18 @@ fn a_tile_is_asked_once_the_viewer_stands_in_its_request_volume() {
     // From some 4 km up, then from some 150 m
     let zooms = [14.0, 19.0];
 
-    assert_eq!(
-        drawn_of_a_building_and_its_rooms("ADD", zooms),
-        [vec!["walls.b3dm"], vec!["walls.b3dm", "rooms.b3dm"]]
-    );
-    assert_eq!(
-        drawn_of_a_building_and_its_rooms("REPLACE", zooms),
-        [vec!["walls.b3dm"], vec!["rooms.b3dm"]]
-    );
+    for rooms in [Rooms::Child, Rooms::Grouped, Rooms::External] {
+        assert_eq!(
+            drawn_of_a_building_and_its_rooms("ADD", rooms, zooms),
+            [vec!["walls.b3dm"], vec!["walls.b3dm", "rooms.b3dm"]],
+            "{rooms:?}"
+        );
+        assert_eq!(
+            drawn_of_a_building_and_its_rooms("REPLACE", rooms, zooms),
+            [vec!["walls.b3dm"], vec!["rooms.b3dm"]],
+            "{rooms:?}"
+        );
+    }
 }
 
 /// A coverage far from the camera (Bâtiments 3D seen from Paris, the box in the Ardèche, some 500 km away): the view

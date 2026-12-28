@@ -1831,13 +1831,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   colors the screen shows (sRGB), as they were drawn. COLLADA and IFC models are drawn as before.
 - Vector tiles past zoom 19: roads, and every size and color a style makes follow the zoom, reach what the style says at
   zooms 20 and 22 (OpenFreeMap's Positron drew its minor roads 14.6 px wide for 20 at zoom 20). A style still
-  changing past zoom 20 is followed between these zooms, approximately at 19.
+  changing past zoom 20 (a color past 19) is followed between these zooms, approximately at 19.
 - MapLibre styles: `get` and `has` look into the object given as their second argument, a table written in the style
   (`["get", ["get", "class"], ["literal", { "park": "#0a0" }]]`): they read the feature's property of that name, so that
   the table's colors never showed.
 - 3D Tiles: a tile's `viewerRequestVolume` is read: it is asked for, drawn and refined only while the camera stands
-  inside (the rooms of a building, in the specification's own example), the tile it replaces drawn until then; it was
-  drawn from any distance.
+  inside (the rooms of a building, in the specification's own example), the tile it replaces drawn whole until then
+  (as Cesium does: of several such rooms, until it stands in all of them); it was drawn from any distance.
 - The wind in the streets (`addStreetWind`) keeps the courtyards of buildings whose rings turn the other way open; they
   were filled as buildings.
 - Raster and vector tiles left unasked: when the answers to the last requests allowed at once all came between two
