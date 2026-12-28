@@ -8,6 +8,8 @@ use crate::engine::Engine;
 use isard_layers::city::models::Instance;
 use isard_layers::city::placed::models::{LAMP_HEAD, LAMP_LIGHT};
 use isard_layers::city::placed::trees;
+use isard_layers::layered_map::frame::ViewHost;
+use isard_system::platform;
 use wasm_bindgen::prelude::*;
 
 /// Whether trees grow on a style layer by default (`VectorTiles.trees`): its woods and forests, the grass of its parks
@@ -71,8 +73,13 @@ impl Engine {
 
     /// The frame's part of the placed things (`Map::choose_placed`): the instances chosen set on their model layers
     pub(crate) fn choose_placed(&mut self) {
-        for (id, instances) in self.map_view.layered.choose_placed() {
+        let (chosen, wake_at) = self.map_view.layered.choose_placed(platform::now(), &platform::warn);
+
+        for (id, instances) in chosen {
             self.set_placed_instances(id, instances);
+        }
+        if let Some(at) = wake_at {
+            ViewHost::wake_at(self, at);
         }
     }
 
@@ -123,7 +130,7 @@ impl Engine {
         self.placed_task_arrived(request, Ok(words));
     }
 
-    /// Task `request` of a layer of placed things failed: its tile left empty
+    /// Task `request` of a layer of placed things failed: its tile left empty, told and asked for again later
     #[wasm_bindgen(js_name = placedFailed)]
     pub fn placed_failed(&mut self, request: u32, message: String) {
         self.placed_task_arrived(request, Err(message));

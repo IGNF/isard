@@ -14,6 +14,7 @@ use crate::maplibre_style::expression::{Context, Name, Properties};
 use crate::maplibre_style::value::Value;
 use crate::mvt::{GeometryType, TileFeature, TileLayer};
 use glam::DVec2;
+use isard_geodesy::body::Body;
 use isard_map::camera::tiles::TileId;
 use std::f64::consts::PI;
 
@@ -34,16 +35,14 @@ pub struct Placed {
     pub kind: u8,
 }
 
-/// The Earth's circumference at the equator (metres), as Web Mercator's sphere has it
-const EARTH_METRES: f64 = 40_075_016.686;
-
-/// Metres across tile `tile` at its middle row: the tile's units of distance in metres
+/// Metres across tile `tile` at its middle row: the tile's units of distance in metres. On the Earth: the things placed
+/// are those of `OpenStreetMap`'s tiles
 #[must_use]
 pub fn tile_metres(tile: TileId) -> f64 {
     let n = f64::from(tile.z).exp2();
     let y = (f64::from(tile.y) + 0.5) / n;
 
-    EARTH_METRES * (PI * (1.0 - 2.0 * y)).sinh().atan().cos() / n
+    Body::EARTH.circumference() * (PI * (1.0 - 2.0 * y)).sinh().atan().cos() / n
 }
 
 /// Longitude and latitude (degrees) of a point of tile `tile`, in its units (`extent` across)
@@ -192,7 +191,7 @@ fn kept(style: &Style, layer: usize, feature: TileFeature<'_>, z: u8) -> bool {
     style.layers[layer].filter.holds(&ctx)
 }
 
-/// A feature's property as text, as the page's `String()` writes it ("undefined" without)
+/// A feature's property as text, "undefined" without
 fn text_of(feature: TileFeature<'_>, key: &str) -> String {
     use crate::mvt::Value as V;
 

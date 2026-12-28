@@ -109,6 +109,13 @@ pub const URGENT_REQUESTS: usize = 4;
 pub const RETRY_FIRST_MS: f64 = 1_000.0;
 /// The longest pause before a node that failed is asked again (ms)
 pub const RETRY_MAX_MS: f64 = 30_000.0;
+
+/// The pause before what has failed `failures` times before, and again now, is asked again (ms)
+#[must_use]
+pub fn retry_pause(failures: u32) -> f64 {
+    (RETRY_FIRST_MS * 2f64.powi(failures.min(16) as i32)).min(RETRY_MAX_MS)
+}
+
 /// Levels under a node still loading searched for loaded descendants to stand in for it (MapLibre's
 /// `_retainLoadedChildren`), for a source that asks for it (`Policy::replacing_levels`): the former raster cache's
 /// `DESCENDANT_LEVELS`
@@ -1003,10 +1010,8 @@ impl<C> Streaming<C> {
             return;
         }
 
-        let pause = RETRY_FIRST_MS * 2f64.powi(state.failures.min(16) as i32);
-
+        state.retry_at = now + retry_pause(state.failures);
         state.failures += 1;
-        state.retry_at = now + pause.min(RETRY_MAX_MS);
         self.in_flight -= 1;
         self.changed = true;
         self.unanswered = true;

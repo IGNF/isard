@@ -417,7 +417,15 @@ impl<B: NativeBackend> ViewHost for NativeMap<B> {
     }
 
     fn place_things(&mut self) {
-        for (id, instances) in self.map_view.layered.choose_placed() {
+        let (chosen, wake_at) = self
+            .map_view
+            .layered
+            .choose_placed(isard_system::platform::now(), &isard_system::platform::warn);
+
+        if let Some(at) = wake_at {
+            ViewHost::wake_at(self, at);
+        }
+        for (id, instances) in chosen {
             if let Some(models) = self.layer_mut::<HeldModels>(id) {
                 models.models.set_instances(instances);
             }

@@ -10,18 +10,13 @@ use crate::maplibre_style::Style;
 use crate::maplibre_style::json::Json;
 use crate::mvt::TileLayer;
 use glam::DVec2;
-use isard_geodesy::crs::wrap_degrees;
+use isard_geodesy::crs::{mercator, wrap_degrees};
 use isard_graphic_engine::renderer::view::FOV;
+use isard_graphic_engine::streaming::retry_pause;
 use isard_map::camera::Camera;
 use isard_map::camera::tiles::{TileId, tile_key};
 use isard_system::{HostedTasks, Output, Priority, Task, Tasks, next_task_id};
 use std::collections::HashMap;
-
-/// The Earth's circumference at the equator (metres), as Web Mercator's sphere has it
-const EARTH_METRES: f64 = 40_075_016.686;
-
-/// Metres in a degree of latitude
-const METRES_PER_DEGREE: f64 = EARTH_METRES / 360.0;
 
 /// While the camera moves, the instances chosen again once it has gone this share of the near radius (or turned or
 /// zoomed as much): going through the tiles' things at every frame of a drag would hold the frame
@@ -363,6 +358,10 @@ impl PlacedOptions {
 struct PlacedTile {
     task: u32,
     found: Option<Vec<Placed>>,
+    /// Its failures in a row
+    failures: u32,
+    /// When it is asked for again after a failure (ms)
+    retry_at: Option<f64>,
 }
 
 /// The layer of things placed around the view
@@ -410,8 +409,14 @@ impl PlacedLayer {
     /// The frame's part of the layer at `camera`, whose view covers `bounds` (`[west, south, east, north]`, degrees):
     /// the tiles around the view asked for, those out of it let go, what
     /// arrived taken in; the instances of each model layer (`PlacedOptions::model_layers`) when chosen again (a tile
-    /// arrived or left, the camera gone far enough)
-    pub fn frame(&mut self, camera: &Camera, bounds: [f64; 4]) -> Option<Vec<Vec<Instance>>> {
+    /// arrived or left, the camera gone far enough). A tile that failed is told to `warn` at its first failure and asked
+    /// for again after a pause, as the streamed layers' tiles are (`retry_pause`, from `now`, ms)
+    pub fn frame(
+        &mut self,
+        camera: &Camera,
+        bounds: [f64; 4],
+        (now, warn): (f64, &dyn Fn(&str)),
+    ) -> Option<Vec<Vec<Instance>>> {
         let wanted = if camera.zoom < self.options.min_zoom {
             Vec::new()
         } else {
@@ -430,9 +435,15 @@ impl PlacedLayer {
         let mut changed = self.tiles.len() != before;
 
         for (index, &tile) in wanted.iter().enumerate() {
-            if self.tiles.contains_key(&tile) {
-                continue;
-            }
+            let failures = match self.tiles.get(&tile) {
+                Some(PlacedTile {
+                    failures,
+                    retry_at: Some(at),
+                    ..
+                }) if *at <= now => *failures,
+                Some(_) => continue,
+                None => 0,
+            };
             let id = next_task_id();
             let task = PlacingTask {
                 placing: self.options.placing.clone(),
@@ -447,14 +458,32 @@ impl PlacedLayer {
             });
 
             if started.is_ok() {
-                self.tiles.insert(tile, PlacedTile { task: id, found: None });
+                self.tiles.insert(
+                    tile,
+                    PlacedTile {
+                        task: id,
+                        found: None,
+                        failures,
+                        retry_at: None,
+                    },
+                );
             }
         }
-        for placed in self.tiles.values_mut().filter(|t| t.found.is_none()) {
+        for (tile, placed) in self.tiles.iter_mut().filter(|(_, t)| t.found.is_none()) {
             match self.tasks.take(placed.task) {
                 Some(Ok(words)) => placed.found = Some(from_words(&words)),
-                // A tile not placed (a download failed): nothing in it
-                Some(Err(_)) => placed.found = Some(Vec::new()),
+                // Nothing in it until it is asked for again
+                Some(Err(error)) => {
+                    if placed.failures == 0 {
+                        warn(&format!(
+                            "The things placed in tile {}/{}/{}: {error}",
+                            tile.z, tile.x, tile.y
+                        ));
+                    }
+                    placed.found = Some(Vec::new());
+                    placed.retry_at = Some(now + retry_pause(placed.failures));
+                    placed.failures += 1;
+                }
                 None => continue,
             }
             changed = true;
@@ -468,6 +497,12 @@ impl PlacedLayer {
         self.chosen_for = Some(view);
 
         Some(self.choose(camera))
+    }
+
+    /// When the first of its failed tiles is asked for again (ms): a frame is wanted then
+    #[must_use]
+    pub fn retry_at(&self) -> Option<f64> {
+        self.tiles.values().filter_map(|tile| tile.retry_at).reduce(f64::min)
     }
 
     /// Whether the camera went far enough from view `chosen` to choose the instances again: a share of the near radius,
@@ -486,6 +521,7 @@ impl PlacedLayer {
         let options = &self.options;
         let [lon, lat] = isard_geodesy::crs::lon_lat(camera.center).to_array();
         let cos = lat.to_radians().cos();
+        let degree = metres_per_degree(camera);
         let (east, north, back) = ground_under_camera(camera, lat);
         let near = options.near_radius(camera.zoom) + back;
         let density = options.far.map_or(1.0, |f| f.density);
@@ -496,8 +532,8 @@ impl PlacedLayer {
             .filter_map(|t| t.found.as_deref())
             .flatten()
             .filter_map(|p| {
-                let dx = wrap_degrees(p.lon - lon) * METRES_PER_DEGREE * cos - east;
-                let dy = (p.lat - lat) * METRES_PER_DEGREE - north;
+                let dx = wrap_degrees(p.lon - lon) * degree * cos - east;
+                let dy = (p.lat - lat) * degree - north;
                 let distance = (dx * dx + dy * dy) / (near * near);
 
                 if distance <= 1.0 {
@@ -542,13 +578,18 @@ impl PlacedLayer {
     }
 }
 
+/// Metres in a degree of latitude on the camera's body
+fn metres_per_degree(camera: &Camera) -> f64 {
+    camera.body.circumference() / 360.0
+}
+
 /// The camera's center (metres east and north), zoom, bearing and pitch
 fn view_of(camera: &Camera) -> [f64; 5] {
     let [lon, lat] = isard_geodesy::crs::lon_lat(camera.center).to_array();
 
     [
-        lon * METRES_PER_DEGREE * lat.to_radians().cos(),
-        lat * METRES_PER_DEGREE,
+        lon * metres_per_degree(camera) * lat.to_radians().cos(),
+        lat * metres_per_degree(camera),
         camera.zoom,
         camera.bearing,
         camera.pitch,
@@ -559,7 +600,7 @@ fn view_of(camera: &Camera) -> [f64; 5] {
 /// it (the camera stands behind the center of a tilted view). The camera's own scale at the center (512 pixels a
 /// tile), not the ground's under it: the things chosen the same before and after the relief there has come
 fn ground_under_camera(camera: &Camera, lat: f64) -> (f64, f64, f64) {
-    let metres_per_pixel = EARTH_METRES * lat.to_radians().cos() / (512.0 * camera.zoom.exp2());
+    let metres_per_pixel = camera.body.circumference() * lat.to_radians().cos() / (512.0 * camera.zoom.exp2());
     let back = (0.5 * camera.height / (FOV / 2.0).tan()) * camera.pitch.to_radians().sin() * metres_per_pixel;
     let bearing = camera.bearing.to_radians();
 
@@ -575,12 +616,8 @@ pub fn tiles_around(camera: &Camera, z: u8, max_tiles: usize, [west, south, east
     let center: DVec2 = camera.center * n;
     let reach = (max_tiles as f64).sqrt().ceil() as i64 + 2;
     let (cx, cy) = (center.x.floor() as i64, center.y.floor() as i64);
-    let column = |lon: f64| ((lon + 180.0) / 360.0 * n).floor() as i64;
-    let row = |lat: f64| {
-        let lat = lat.clamp(-85.05, 85.05).to_radians();
-
-        ((1.0 - (lat.tan() + 1.0 / lat.cos()).ln() / std::f64::consts::PI) / 2.0 * n).floor() as i64
-    };
+    let column = |lon: f64| (mercator(lon, 0.0).x * n).floor() as i64;
+    let row = |lat: f64| (mercator(0.0, lat).y * n).floor() as i64;
     let (left, right) = (cx - reach, cx + reach);
     let across = left < 0 || right > n as i64 - 1;
     let columns = if across {
@@ -614,6 +651,7 @@ pub fn tiles_around(camera: &Camera, z: u8, max_tiles: usize, [west, south, east
 #[cfg(test)]
 mod tests {
     use super::*;
+    use isard_map::camera::METRES_PER_DEGREE;
 
     #[test]
     fn a_task_reads_back_as_written() {
@@ -722,6 +760,8 @@ mod tests {
                     placed(200.0 / METRES_PER_DEGREE, 0.2, 0),
                     placed(200.0 / METRES_PER_DEGREE, 0.3, 0),
                 ]),
+                failures: 0,
+                retry_at: None,
             },
         );
         let layers = layer.choose(&camera);
@@ -749,11 +789,56 @@ mod tests {
                     rank: 0.9,
                     kind: 0,
                 }]),
+                failures: 0,
+                retry_at: None,
             },
         );
 
         // 22 metres away
         assert_eq!(layer.choose(&Camera::new(179.9999, 0.0, 16.0))[0].len(), 1);
+    }
+
+    /// A host whose tasks all fail
+    #[derive(Default)]
+    struct Failing(Vec<(u32, Output)>);
+
+    impl Tasks for Failing {
+        fn broadcast(&mut self, _: u32, _: &[u8]) {}
+        fn start(&mut self, task: Task) {
+            self.0.push((task.id, Err("503".to_owned())));
+        }
+        fn cancel(&mut self, _: u32) {}
+        fn forget(&mut self, _: u32) {}
+        fn finished(&mut self) -> Vec<(u32, Output)> {
+            std::mem::take(&mut self.0)
+        }
+    }
+
+    #[test]
+    fn a_tile_that_failed_is_told_once_and_asked_for_again_after_a_pause_longer_each_time() {
+        let options = PlacedOptions::parse(
+            r#"{"furniture":{"max":100},"models":1,"far":false,"near":[100,16],"minZoom":0,"maxTiles":1,"maxInstances":1000,"level":16}"#,
+        )
+        .unwrap();
+        let mut layer = PlacedLayer::new(options, Box::new(Failing::default()));
+        let camera = Camera::new(2.35, 48.85, 16.0);
+        let told = std::cell::RefCell::new(Vec::new());
+        let warn = |message: &str| told.borrow_mut().push(message.to_owned());
+        let mut frame = |now: f64| {
+            layer.frame(&camera, camera.view_bounds(), (now, &warn));
+
+            layer.retry_at()
+        };
+
+        assert_eq!(frame(0.0), Some(1_000.0));
+        assert_eq!(frame(500.0), Some(1_000.0), "not before its pause");
+        assert_eq!(
+            frame(1_000.0),
+            Some(3_000.0),
+            "asked again, failed again: twice the pause"
+        );
+        assert_eq!(told.borrow().len(), 1);
+        assert!(told.borrow()[0].contains("503"), "{told:?}");
     }
 
     /// A host that runs nothing
