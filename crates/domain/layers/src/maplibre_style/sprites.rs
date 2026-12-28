@@ -216,7 +216,10 @@ pub fn sprite_images(index: &Json) -> HashMap<String, IconImage> {
                     at: [0.0, 0.0],
                     width: number("width", 0.0),
                     height: number("height", 0.0),
-                    pixel_ratio: number("pixelRatio", 1.0),
+                    // As `Sprites`: a ratio of 0 would divide by it
+                    pixel_ratio: Some(number("pixelRatio", 1.0))
+                        .filter(|&ratio| ratio > 0.0)
+                        .unwrap_or(1.0),
                     sdf: matches!(image.get("sdf"), Some(Json::Bool(true))),
                     stretch_x: pairs(image.get("stretchX")),
                     stretch_y: pairs(image.get("stretchY")),
@@ -508,6 +511,19 @@ mod tests {
         assert_eq!(images["bus"].width, 2.0);
         assert_eq!(images["roads:shield"].pixel_ratio, 2.0);
         assert!(images["roads:shield"].sdf);
+    }
+
+    #[test]
+    fn a_ratio_that_nothing_can_be_divided_by_is_1() {
+        let images = sprite_images(&json(
+            r#"{"none":{"width":2,"height":2},"zero":{"width":2,"height":2,"pixelRatio":0},
+                "less":{"width":2,"height":2,"pixelRatio":-2},"half":{"width":2,"height":2,"pixelRatio":0.5}}"#,
+        ));
+
+        assert_eq!(
+            ["none", "zero", "less", "half"].map(|name| images[name].pixel_ratio),
+            [1.0, 1.0, 1.0, 0.5]
+        );
     }
 
     #[test]

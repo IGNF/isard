@@ -11,13 +11,12 @@
 use super::content::{self, Mesh};
 use super::metadata::Properties;
 use glam::DMat4;
+use isard_data::bounds;
 use isard_graphic_engine::formats::draco;
-use isard_graphic_engine::formats::gltf::splats::MAX_SPZ_BYTES;
 use isard_graphic_engine::formats::gltf::{self, Inflated};
 #[cfg(feature = "draco")]
 use isard_system::IntoBytes;
 use isard_system::{Fetch, FetchError, Output, Priority, Request, Task};
-use std::io::Read as _;
 
 /// A 3D tile's content to load: where it is, how it is placed, and whether the view waits for it
 #[derive(Clone, Debug, PartialEq)]
@@ -284,13 +283,8 @@ fn decode_with(bytes: &[u8], transform: &DMat4, y_up: bool, draco: &[draco::Geom
         content::spz_requests(bytes)?
             .into_iter()
             .map(|stream| {
-                let mut inflated = Vec::new();
-
-                // No further than what a glTF may use of it: a few megabytes may inflate to gigabytes
-                flate2::read::GzDecoder::new(stream.bytes.as_slice())
-                    .take(MAX_SPZ_BYTES as u64)
-                    .read_to_end(&mut inflated)
-                    .map_err(|e| format!("SPZ: {e}"))?;
+                let gzip = flate2::read::GzDecoder::new(stream.bytes.as_slice());
+                let inflated = bounds::read_to_end(gzip, stream.bytes.len()).map_err(|e| format!("SPZ: {e}"))?;
 
                 Ok(Inflated {
                     view: stream.view,
@@ -311,10 +305,7 @@ fn decode_with(bytes: &[u8], transform: &DMat4, y_up: bool, draco: &[draco::Geom
 /// The content is malformed, or its Draco geometry does not decode
 #[cfg(feature = "draco")]
 pub fn decode(bytes: &[u8], transform: &DMat4, y_up: bool) -> Result<Mesh, String> {
-    let geometry = draco_requests(bytes)?
-        .iter()
-        .map(draco::decode)
-        .collect::<Result<Vec<_>, _>>()?;
+    let geometry = draco::decode_all(&draco_requests(bytes)?)?;
 
     decode_with(bytes, transform, y_up, &geometry)
 }
@@ -349,9 +340,7 @@ pub async fn download_and_decode<F: Fetch<Body: IntoBytes>>(fetch: &F, input: &[
         Err(FetchError::Refused) => return Ok(Loaded::Refused.to_words()),
         Err(e) => return Err(format!("{}: {e}", task.url)),
     };
-    let geometry = draco_requests(&bytes)
-        .and_then(|requests| requests.iter().map(draco::decode).collect::<Result<Vec<_>, _>>())
-        .map_err(|e| format!("{}: {e}", task.url))?;
+    let geometry = draco::decode_all(&draco_requests(&bytes)?).map_err(|e| format!("{}: {e}", task.url))?;
 
     Ok(run(&task, &bytes, &geometry)?.to_words())
 }

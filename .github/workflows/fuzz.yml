@@ -1,6 +1,6 @@
-# Continuous fuzzing of the parsers that read downloaded bytes (3D Tiles glb / b3dm / pnts, meshopt streams, tilesets
-# and subtrees, the heads and hierarchy pages of COPC point clouds, GRIB2 and NetCDF files) and of the polygon triangulation: each target 5 minutes a night (cargo-fuzz, nightly: fuzz/), the corpus
-# kept between runs in the cache, crashes uploaded as artifacts.
+# Continuous fuzzing of the parsers that read downloaded bytes (the targets and what each is fed: fuzz/README.md) and of
+# the polygon triangulation: each target 5 minutes a night (cargo-fuzz, nightly: fuzz/), the corpus kept between runs in
+# the cache, crashes uploaded as artifacts.
 name: Fuzz
 
 on:
@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [decode, meshopt, tileset, subtree, shapes, pnts, copc, grid, sog, mvt]
+        target: [decode, meshopt, tileset, subtree, shapes, pnts, copc, grid, sog, mvt, sqlite, tiff, nitf, collada, ktx2, draco]
     defaults:
       run:
         working-directory: fuzz
@@ -62,9 +62,17 @@ jobs:
           if [ "$TARGET" = decode ]; then seeds="$seeds ../crates/domain/layers/data/tiles3d"; fi
           # The grids from the test files (GRIB2 packed four ways, a CF NetCDF file)
           if [ "$TARGET" = grid ]; then seeds="$seeds ../crates/domain/layers/data/fields"; fi
+          # The formats of rasters and models from their test files
+          case "$TARGET" in
+            sqlite) seeds="$seeds ../tests/fixtures/archives" ;;
+            tiff) seeds="$seeds ../tests/fixtures/cog" ;;
+            nitf) seeds="$seeds ../tests/fixtures/nitf" ;;
+            collada) seeds="$seeds ../crates/technique/graphic-engine/data/collada" ;;
+          esac
           # The target named: the cargo-fuzz binary installed is a musl build, whose own target it would take, and the
           # sanitizer refuses a statically linked libc
-          cargo fuzz run --target x86_64-unknown-linux-gnu "$TARGET" "corpus/$TARGET" $seeds -- -max_total_time="$SECONDS_PER_TARGET" -timeout=10 -rss_limit_mb=2048
+          # 60 s: a Draco stream of a few bytes may ask for 256 MB of points, 0.3 s in release, some 20 times that here
+          cargo fuzz run --target x86_64-unknown-linux-gnu "$TARGET" "corpus/$TARGET" $seeds -- -max_total_time="$SECONDS_PER_TARGET" -timeout=60 -rss_limit_mb=2048
         env:
           TARGET: ${{ matrix.target }}
           SECONDS_PER_TARGET: ${{ inputs.seconds || '300' }}

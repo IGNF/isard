@@ -151,9 +151,10 @@ m.js.add_mbtiles(url="https://…/area.mbtiles")
 An [MBTiles](https://github.com/mapbox/mbtiles-spec) file is a SQLite database of tiles, carried as a file on networks
 without a tile server. isard reads it in place, with no SQLite library: only the database pages a tile needs, by range
 requests of its URL (a `blob:` URL of a dropped file is read whole, it is local). A tile is found through the file's
-index on its level and position, in the `tiles` table or in the `map` and `images` tables of a deduplicated file. Its
-overflow pages are read in one request. Rows are counted from the south, as the format says, and gzipped vector tiles
-are ungzipped. A server ignoring ranges has the whole file read once.
+index on its level and position, in the `tiles` table or in the tables of a deduplicated file (`map` and `images`, or
+Planetiler's `tiles_shallow` and `tiles_data`); a `tiles` view over other tables is an error. Its overflow pages are
+read in one request. Rows are counted from the south, as the format says, and gzipped vector tiles are ungzipped. A
+server ignoring ranges has the whole file read once.
 
 `map.addMbtiles({ url, kind, style, opacity, size, attribution })` reads the `metadata` table first. `format: pbf` gives
 vector tiles, read in the map's workers (`mbtiles://` style sources) and drawn with `style`, or by default `basicStyle`
@@ -186,7 +187,10 @@ one SQLite file. isard reads it in place, as an [MBTiles](#mbtiles) file: only t
   tiles are read by the archives module (`gpkg://` URLs), natively by the engine.
 - **Features**: `openGeoPackage(url).features(table)` gives a feature table as GeoJSON in longitudes and latitudes:
   its geometry column's blobs (a `GP` header, then WKB with Z and M) and its other columns as properties, reprojected
-  from the table's CRS.
+  from the table's CRS. A property has its column's name exactly as the file writes it, capitals, accents and spaces
+  included: a column `NOM` is read by `['get', 'NOM']` or `properties.NOM`, `"Nom commune"` by `['get', 'Nom commune']`.
+  A style, a filter or a label asking for `nom` finds nothing, without an error (versions before this one gave the names
+  in lower case, cut at their first space).
 - **CRS**: an EPSG code of `gpkg_spatial_ref_sys` that isard has built in, else its WKT definition.
 - **Reading more**: `openGeoPackage(url)` also gives `contents()` and `crs(srsId)`.
 - **Not read yet**: elevation tiles (the 2D gridded coverage extension).
@@ -206,7 +210,8 @@ m.js.add_nitf(url="https://…/frame.ntf")
 
 :::
 
-`map.addNitf({ url, images, opacity, attribution })` reads a NITF 2.1 file (MIL-STD-2500C, STANAG 4545) whole and
+`map.addNitf({ url, images, opacity, attribution })` reads a NITF file (2.1, MIL-STD-2500C; NSIF 1.0, STANAG 4545; 2.0,
+MIL-STD-2500A) whole and
 adds each of its images with corners as a raster layer. An image is placed by its four corners (IGEOLO, geographic
 or decimal: the centers of its corner pixels, as GDAL reads them), or a frame's coverage section; its pixels are
 mapped to them bilinearly, and the engine reprojects that grid as it does a WMTS's. Coarser levels are averaged from
@@ -217,7 +222,7 @@ the image's blocks, so a frame shows at any zoom. The reader is isard's Rust one
 |---|---|
 | `NC`, `NM` | 8-bit samples: one band (grey, or colors through its look-up tables) or three (RGB), by pixel, block, row or band |
 | `C3`, `M3` | JPEG blocks, each a JPEG image of its own |
-| `C4`, `M4` | CADRG and CIB frames (vector quantization, MIL-PRF-89038 and 89041): their RPF sections found through the `RPFHDR` extension, 6 × 6 subframes of 12-bit codes into 4 × 4 kernels, into the band's colors |
+| `C4`, `M4` | CADRG and CIB frames (vector quantization, MIL-PRF-89038 and 89041): their RPF sections found through the `RPFHDR` extension of the file's user-defined or extended header, 6 × 6 subframes of 12-bit codes into 4 × 4 kernels, into the band's colors |
 
 Masked images (`NM`, `M3`, `M4`) leave out their blocks marked missing. The blocks are decoded in the map's workers
 and kept. A CADRG or CIB product is many frames, one file each: add each frame (its `A.TOC` is not read yet). Other
@@ -251,9 +256,11 @@ reads the file itself). Its CRS comes from its GeoTIFF keys
 
 - Tiles compressed with Deflate, LZW, JPEG, WebP or not at all, their predictors (horizontal, floating point); bytes,
   integers of 16 or 32 bits and floats of 32 or 64 bits; TIFF and BigTIFF, either byte order. Not read, with an error
-  saying so: 16-bit floats, 64-bit integers, separate planes, a rotation, striped images (not a COG), ZSTD and LERC.
+  saying so: 16-bit floats, 64-bit integers, separate planes, a rotation, striped images (not a COG), ZSTD and LERC,
+  CMYK, YCbCr (but in a JPEG tile) and Lab colors.
 - RGB as it is, a fourth band its alpha only when the file says so (`ExtraSamples`: else a near infrared, not shown);
   its no-data value (GDAL's) transparent.
+- A palette as its colors (without its color map, an error); grey where 0 is white, inverted.
 - One sample (elevations, a simulation's values) colored by `ramp`, `[[value, color], …]` in its units; by default
   grey, from the least to the greatest value of its coarsest overview (bytes grey as they are).
 

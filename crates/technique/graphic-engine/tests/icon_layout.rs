@@ -1,5 +1,5 @@
-//! The icon layout against the page's it replaced (`data/icon-layout.json`, recorded from the page's `icons.ts`
-//! `layoutIcon` before it was deleted): every case's quads and box.
+//! The icon layout against `data/icon-layout.json`, recorded once from the previous implementation: every case's quads
+//! and box.
 
 use isard_graphic_engine::scene::text::{Anchor, IconFit, IconImage, IconLayout, layout_icon};
 use serde_json::Value;

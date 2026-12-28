@@ -12,15 +12,13 @@
 use super::archive::{self, Kind, Ranges};
 use super::reprojection::{Matrix, Plan, SourceCrs};
 use isard_graphic_engine::formats::bytes::ReadBytes;
-use isard_graphic_engine::formats::tiff::{self, Decoding, SampleFormat, Samples, Tiles};
+use isard_graphic_engine::formats::tiff::{self, Decoding, SampleFormat, Samples, Tiles, photometric};
 use isard_graphic_engine::renderer::pages::slots::CELLS;
 use isard_system::{Fetch, FetchError, IntoBytes, Priority};
 use std::rc::Rc;
 
 /// The `GeoTIFF` and GDAL fields read
 mod tag {
-    /// TIFF's `ColorMap`: every red, then every green, then every blue, from 0 to 65535
-    pub const COLOR_MAP: u16 = 320;
     pub const PIXEL_SCALE: u16 = 33550;
     pub const TIEPOINT: u16 = 33922;
     pub const TRANSFORMATION: u16 = 34264;
@@ -30,7 +28,6 @@ mod tag {
 }
 
 /// TIFF's photometric interpretation of an index into the file's colors (land cover)
-const PALETTE: u16 = 3;
 
 /// The `GeoTIFF` keys read
 mod key {
@@ -66,8 +63,6 @@ pub struct Cog {
     pub resolution: [f64; 2],
     /// The value of no data
     pub no_data: Option<f64>,
-    /// The colors its one sample is an index of (red, green, blue), for a file of a palette; none for another
-    pub palette: Option<Vec<[u8; 3]>>,
 }
 
 /// The colors of one sample's values: 256 texels RGBA from `min` to `max`
@@ -180,7 +175,6 @@ impl Cog {
             epsg: code.filter(|&code| code != key::USER_DEFINED),
             origin,
             resolution,
-            palette: (decoding.photometric == PALETTE).then(|| palette(full)).transpose()?,
             no_data: full.text(tag::NO_DATA).and_then(|text| no_data(&text, single)),
             decoding,
         })
@@ -232,12 +226,14 @@ impl Cog {
     #[must_use]
     pub fn takes_colors(&self) -> bool {
         let d = &self.decoding;
-        let colored = d.samples >= 3 && d.photometric != 1;
+        let colored = d.palette.is_some() || self.is_rgb();
 
-        !(d.is_encoded_image()
-            || colored
-            || self.palette.is_some()
-            || (d.bits == 8 && d.format == SampleFormat::Unsigned))
+        !(d.is_encoded_image() || colored || (d.bits == 8 && d.format == SampleFormat::Unsigned))
+    }
+
+    /// Whether a pixel is its red, its green and its blue
+    fn is_rgb(&self) -> bool {
+        self.decoding.samples >= 3 && self.decoding.photometric == photometric::RGB
     }
 
     /// Whether `value` is no data: NaN or the file's value of no data
@@ -254,7 +250,15 @@ impl Cog {
         let shift = if self.decoding.bits == 16 { 8 } else { 0 };
         let byte = |value: f64| (value as i64 >> shift).clamp(0, 255) as u8;
         let alpha_of = |at: usize| self.decoding.alpha.map_or(255, |alpha| byte(samples.get(at + alpha)));
-        let rgb = s >= 3 && self.decoding.photometric != 1;
+        let rgb = self.is_rgb();
+        let palette = self.decoding.palette.as_deref();
+        let white_is_zero = self.decoding.photometric == photometric::WHITE_IS_ZERO;
+        // The color of a first sample without a ramp: its palette's (none past it), else a grey
+        let plain = |value: f64| match palette {
+            Some(palette) => palette.get(value as usize).copied(),
+            None if white_is_zero => Some([255 - byte(value); 3]),
+            None => Some([byte(value); 3]),
+        };
         let scale = colors.map(|c| 255.0 / if c.max > c.min { c.max - c.min } else { 1.0 });
         let mut out = vec![0; within.0 as usize * within.1 as usize * 4];
 
@@ -290,14 +294,11 @@ impl Cog {
                         pixel[..3].copy_from_slice(&colors.rgba[t..t + 3]);
                         pixel[3] = (u32::from(colors.rgba[t + 3]) * u32::from(alpha) / 255) as u8;
                     }
-                    _ => match &self.palette {
-                        Some(palette) => {
-                            if let Some(&[red, green, blue]) = palette.get(first as usize) {
-                                pixel.copy_from_slice(&[red, green, blue, alpha]);
-                            }
+                    _ => {
+                        if let Some([red, green, blue]) = plain(first) {
+                            pixel.copy_from_slice(&[red, green, blue, alpha]);
                         }
-                        None => pixel.copy_from_slice(&[byte(first), byte(first), byte(first), alpha]),
-                    },
+                    }
                 }
             }
         }
@@ -319,26 +320,6 @@ impl Cog {
             })
             .collect()
     }
-}
-
-/// The colors of a file of a palette: 8 of the 16 bits of each, or the 8 a writer left alone (as libtiff reads them)
-fn palette(full: &tiff::Directory) -> Result<Vec<[u8; 3]>, String> {
-    let map = full.numbers(tag::COLOR_MAP);
-    let count = map.len() / 3;
-
-    if count == 0 {
-        return Err("a palette TIFF without its colors".to_owned());
-    }
-
-    let divisor = if map.iter().all(|&value| value < 256.0) {
-        1.0
-    } else {
-        256.0
-    };
-
-    Ok((0..count)
-        .map(|i| [0, 1, 2].map(|band| (map[band * count + i] / divisor) as u8))
-        .collect())
 }
 
 /// Where the pixels stand: the corner of the top-left pixel and a pixel's width and height (CRS units)
@@ -534,8 +515,13 @@ const RANGE_TILES: u32 = 16;
 pub async fn value_range<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result<Option<(f64, f64)>, FetchError> {
     let cog = open(fetch, url, Priority::High).await?;
     let level = cog.levels.len() - 1;
-    let (across, down) = cog.levels[level].across();
-    let count = across * down;
+    let (across, _) = cog.levels[level].across();
+    // Those the file lists: its width and height may announce more
+    let count = if across > 0 {
+        u32::try_from(cog.levels[level].counts.len()).unwrap_or(u32::MAX)
+    } else {
+        0
+    };
     let read = count.min(RANGE_TILES);
     let tiles = futures_util::future::try_join_all((0..read).map(async |i| {
         // The middle of each of `read` equal runs of tiles
@@ -684,6 +670,54 @@ mod tests {
             "{south} {north}"
         );
         assert!(((east - west) - 0.041).abs() < 0.002 && ((north - south) - 0.018).abs() < 0.002);
+    }
+
+    /// A COG of one tile of 8-bit samples decoded as `decoding` says
+    fn cog(decoding: Decoding) -> Cog {
+        Cog {
+            levels: Vec::new(),
+            decoding,
+            epsg: None,
+            origin: [0.0; 2],
+            resolution: [1.0; 2],
+            no_data: Some(9.0),
+        }
+    }
+
+    #[test]
+    fn a_palette_s_indices_take_its_colors_and_a_white_zero_is_white() {
+        let decoding = Decoding {
+            compression: 1,
+            predictor: 1,
+            bits: 8,
+            format: SampleFormat::Unsigned,
+            samples: 1,
+            alpha: None,
+            photometric: photometric::PALETTE,
+            palette: Some(vec![[1, 2, 3], [40, 50, 60]]),
+            little: true,
+            jpeg_tables: None,
+        };
+        // An index past the palette, and no data, are transparent
+        let samples = Samples::U8(vec![1, 0, 200, 9]);
+        let rgba = |decoding: Decoding| cog(decoding).rgba(&samples, (4, 1), (4, 1), None);
+
+        assert_eq!(
+            rgba(decoding.clone()),
+            [40, 50, 60, 255, 1, 2, 3, 255, 0, 0, 0, 0, 0, 0, 0, 0]
+        );
+        assert!(!cog(decoding.clone()).takes_colors());
+
+        let white_is_zero = Decoding {
+            photometric: photometric::WHITE_IS_ZERO,
+            palette: None,
+            ..decoding
+        };
+
+        assert_eq!(
+            rgba(white_is_zero),
+            [254, 254, 254, 255, 255, 255, 255, 255, 55, 55, 55, 255, 0, 0, 0, 0]
+        );
     }
 
     #[test]

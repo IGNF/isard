@@ -1,3 +1,4 @@
+// Changed from basisu 0.1.0: see vendor/README.md and vendor/basisu.patch.
 //! Top-level `Ktx2Transcoder` for Basis Universal KTX2 files. Parses the
 //! container, decodes the ETC1S supercompression global data (codebooks +
 //! per-image slice descriptors), and dispatches `transcode_image_level` to the

@@ -86,6 +86,9 @@ jobs:
       # The site built as the Documentation workflow builds it once merged (a page that does not compile: a `<tag>` of
       # the changelog read as an element), the engines and the package built above
       - run: bun run docs:site
+      # The fuzz targets, a workspace of their own run each night (fuzz.yml): compiled here, on the nightly they need
+      - run: rustup toolchain install nightly --profile minimal && cargo check --bins
+        working-directory: fuzz
       # The crates' dependencies: known vulnerabilities (RustSec), licences, sources (deny.toml)
       - uses: EmbarkStudios/cargo-deny-action@v2
       # The bill of materials a release attaches (scripts/build/sbom.ts): made here too, so that it never breaks unseen

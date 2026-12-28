@@ -18,12 +18,12 @@ mod pmtiles;
 use super::download::{ANSWER_TIMEOUT, BODY_TIMEOUT};
 use super::kept::Once;
 use geopackage::{Content, FeatureTable, Geopackage, Srs, TileTable};
+use isard_data::bounds;
 use isard_graphic_engine::formats::bytes::ReadBytes;
 use isard_system::{Fetch, FetchError, IntoBytes, Priority, Request, Timeout};
 use mbtiles::Mbtiles;
 use pmtiles::Pmtiles;
 use std::cell::RefCell;
-use std::io::Read;
 use std::rc::Rc;
 
 /// Files kept open per thread, the least recently used let go first
@@ -36,9 +36,6 @@ pub(super) const TIMEOUT: Timeout = Timeout {
 /// Past this, a whole file a server sent for a range request (it ignores ranges) is an error rather than kept (bytes);
 /// a file dropped on the page (`blob:`) is kept whatever its size, the page holding it already
 const WHOLE_FILE_MAX: usize = 64 << 20;
-/// Bytes a tile or a directory inflates to at most: far more than any holds (a dense vector tile is a few megabytes),
-/// so that a damaged file does not fill the memory
-const INFLATED_MAX: u64 = 256 << 20;
 
 /// A tile of a file named by its URL
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -411,19 +408,9 @@ fn bounds_of(text: &str) -> Option<[f64; 4]> {
         .filter(|bounds| bounds.iter().all(|value| value.is_finite()))
 }
 
-/// Gzipped bytes inflated, `INFLATED_MAX` at most
+/// Gzipped bytes inflated, within `bounds::MAX_DECODED_BYTES` or its ratio
 fn gunzip(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    let mut out = Vec::with_capacity(bytes.len() * 4);
-
-    flate2::read::GzDecoder::new(bytes)
-        .take(INFLATED_MAX + 1)
-        .read_to_end(&mut out)
-        .map_err(|e| format!("gzip: {e}"))?;
-    if out.len() as u64 > INFLATED_MAX {
-        return Err("gzip: more than a tile or a directory holds".to_owned());
-    }
-
-    Ok(out)
+    bounds::read_to_end(flate2::read::GzDecoder::new(bytes), bytes.len()).map_err(|e| format!("gzip: {e}"))
 }
 
 #[cfg(test)]

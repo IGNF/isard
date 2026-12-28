@@ -5,13 +5,15 @@
 //! - `simplify`: lines simplified (Douglas–Peucker)
 //! - `shapes`: polygons triangulated, cut along a grid of squares, with their prisms over the relief
 //! - `pieces`: lines cut into straight pieces sorted by square of a grid
-//! - `prisms`: the prisms of fills over the relief, how high they reach and the tables their pixels read
+//! - `prisms`: the range of heights a tile's fills span over the relief
 //! - `polylines`: polylines made into pieces and the table of their lines
 //! - `sorted_points`: points sorted by square of a grid, a circle layer's
 //! - `rig`: a model's rig posed at a clip's time
 //! - `lines`: places along a tile's lines, and the lines of one text joined, for the labels along them
 //! - `solids`: small flat-shaded solids made in code (revolved, boxes), the models drawn without a file
 //! - `text`: a label's text shaped with signed distance field glyphs into its quads, its ink and layout boxes
+//! - `flow`: the particles of a field (winds, currents) and the way they move
+//! - `tile_grid`: the mesh every tile of the ground is drawn as
 //!
 //! See `docs/contribute/decisions.md` for what belongs to this level.
 

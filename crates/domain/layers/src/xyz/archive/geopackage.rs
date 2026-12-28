@@ -66,7 +66,8 @@ pub struct FeatureTable {
     pub srs: Option<Srs>,
     /// Each one's geometry
     pub geometries: MixedGeometries,
-    /// Their properties as JSON, an object each: their row's columns but the geometry and the other blobs
+    /// Their properties as JSON, an object each: their row's columns, named as the file writes them, but the geometry and
+    /// the other blobs
     pub properties: String,
 }
 
@@ -148,7 +149,7 @@ impl Geopackage {
         let Some(found) = self.file.table(bytes, table).await? else {
             return Ok(Vec::new());
         };
-        let rows = self.file.rows(bytes, found.root).await?;
+        let rows = self.file.rows(bytes, &found).await?;
 
         Ok(rows.into_iter().map(|row| found.named(row)).collect())
     }
@@ -269,11 +270,11 @@ impl Geopackage {
             None => None,
         };
         let geometry_name = column
-            .map(|column| text(&column, "column_name").to_ascii_lowercase())
+            .map(|column| text(&column, "column_name"))
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| "geom".to_owned());
-        let geometry = found.names.iter().position(|name| *name == geometry_name);
-        let rows = self.file.rows(bytes, found.root).await?;
+        let geometry = found.column(&geometry_name);
+        let rows = self.file.rows(bytes, &found).await?;
         let mut geometries = MixedGeometries::default();
 
         for row in &rows {

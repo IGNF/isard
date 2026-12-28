@@ -1,7 +1,5 @@
-//! The COLLADA reader against the page's former reader: the summaries of `data/collada.json`, recorded by
-//! `scripts/test/collada-fixture.ts` from `parseCollada` (TypeScript) before its port (both deleted with it, commit
-//! 26a5f05c holds them), on the `bim` example's
-//! building and a textured test document (`data/collada/`).
+//! The COLLADA reader against recorded summaries (`data/collada.json`, recorded once from the previous implementation) of
+//! the `bim` example's building and a textured test document (`data/collada/`).
 
 use glam::{DMat4, DVec3};
 use isard_graphic_engine::formats::collada;
@@ -17,7 +15,7 @@ fn close(a: f64, b: &Value, tolerance: f64, what: &str) {
 }
 
 #[test]
-fn reads_what_the_former_reader_read() {
+fn reads_what_was_recorded() {
     let fixture: Value = serde_json::from_slice(&std::fs::read(format!("{DATA}/collada.json")).unwrap()).unwrap();
     let position = fixture["tolerance"]["position"].as_f64().unwrap();
     let sum = fixture["tolerance"]["sum"].as_f64().unwrap();

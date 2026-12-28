@@ -5,13 +5,12 @@
 #![cfg(all(feature = "draco", feature = "animation"))]
 
 use glam::{DMat4, DVec3};
-use isard_graphic_engine::formats::draco;
-use isard_graphic_engine::formats::gltf::{Gltf, parse_glb};
+use isard_graphic_engine::formats::gltf::Mesh;
 use serde_json::Value;
 
 /// What a decoder reads of a model, in the fixture's terms
 struct Summary {
-    /// Per triangle primitive: vertices, triangles, bounds, texture coordinates' bounds, color, textured, targets
+    /// Per triangle primitive: vertices, triangles, their indices' hash, bounds, texture coordinates' bounds, color, textured, targets
     triangles: Vec<Value>,
     /// Per point primitive: count and bounds
     points: Vec<Value>,
@@ -55,19 +54,28 @@ fn linear([r, g, b, a]: [f32; 4]) -> [f64; 4] {
     [channel(r), channel(g), channel(b), f64::from(a)]
 }
 
+/// The triangles' indices as one number, each triangle from its smallest index: swapped corners or triangles change it,
+/// the corner a triangle starts from does not
+fn index_hash(indices: &[u32]) -> u32 {
+    indices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .flat_map(|&[a, b, c]| {
+            if a <= b && a <= c {
+                [a, b, c]
+            } else if b <= c {
+                [b, c, a]
+            } else {
+                [c, a, b]
+            }
+        })
+        .fold(0, |hash: u32, index| hash.wrapping_mul(31).wrapping_add(index))
+}
+
 /// The decoder's reading of a glTF binary, in the scene's axes
 fn summary(bytes: &[u8]) -> Summary {
-    let (json, bin) = parse_glb(bytes).expect("a glTF binary");
-    let draco = Gltf::new(&json, bin, &[], &[])
-        .draco_requests()
-        .expect("its Draco requests")
-        .iter()
-        .map(draco::decode)
-        .collect::<Result<Vec<_>, _>>()
-        .expect("its Draco geometry");
-    let mesh = Gltf::new(&json, bin, &draco, &[])
-        .mesh(&DMat4::IDENTITY)
-        .expect("a model that decodes");
+    let mesh = Mesh::from_glb(bytes, &DMat4::IDENTITY).expect("a model that decodes");
     let at = |p: &[f32; 3]| (mesh.anchor + DVec3::from(p.map(f64::from))).to_array();
     let triangles = mesh
         .primitives
@@ -76,6 +84,7 @@ fn summary(bytes: &[u8]) -> Summary {
             serde_json::json!({
                 "vertices": p.positions.len() / 3,
                 "triangles": p.indices.len() / 3,
+                "indexHash": index_hash(&p.indices),
                 "bounds": bounds(p.positions.as_chunks::<3>().0.iter().map(at)),
                 "uvBounds": uv_bounds(&p.uvs),
                 "color": linear(p.color),
@@ -149,6 +158,7 @@ fn decodes_as_gltf_transform_reads() {
             for (key, tolerance, relative) in [
                 ("vertices", 0.0, 0.0),
                 ("triangles", 0.0, 0.0),
+                ("indexHash", 0.0, 0.0),
                 ("bounds", number("position"), number("relative")),
                 ("uvBounds", number("uv"), 0.0),
                 ("color", number("color"), 0.0),

@@ -1,8 +1,8 @@
 //! The animations of a model (glTF `animations`, `skins`): its nodes kept as a tree beside the primitives flattened
 //! at rest, each vertex bound to entries of a palette of matrices (the joints of its skin, else its node alone),
-//! the palette made at a clip's time for the vertex shader (`Rig::pose`). Moved by the nodes' translations, rotations
-//! and scales, and by the weights of the morph targets (`Rig::weights`: a set a node whose mesh has targets, its
-//! primitives' vertices blended by the engine, `blend`).
+//! the palette made at a clip's time for the vertex shader (`scene::rig::pose`). Moved by the nodes' translations, rotations
+//! and scales, and by the weights of the morph targets (`scene::rig::weights`: a set a node whose mesh has
+//! targets, its primitives' vertices blended by `scene::rig::blend`).
 //!
 //! A vertex at rest `r` (its node's world transform applied, around the anchor, z-up) is posed by entry `j` as
 //! `root · world_j(t) · bind_j · r`: `root` the scene's axes and the anchor, `world_j(t)` the node's world transform
@@ -19,7 +19,8 @@ use glam::{Mat4, Quat, Vec3};
 /// uniform array, 48 bytes each, within the 16 KB every device binds)
 pub const MAX_JOINTS: usize = 256;
 
-/// The skin of a vertex: the palette entries it follows and their weights (0 to 65535, summing to 65535)
+/// The skin of a vertex: the palette entries it follows and their weights (0 to 65535, summing to 65535 but for
+/// the rounding of each)
 pub type Skin = ([u16; 4], [u16; 4]);
 
 /// A node of the tree: its parent (in `Rig::nodes`, parents first) and its transform at rest

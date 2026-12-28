@@ -1,3 +1,4 @@
+// Changed from basisu 0.1.0: see vendor/README.md and vendor/basisu.patch.
 //! The `.basis` container front-end. `.basis` is Basis Universal's own
 //! container format; it wraps the same ETC1S and UASTC payload as KTX2, so the
 //! codebook decode and per-target transcode are shared with the KTX2 path via

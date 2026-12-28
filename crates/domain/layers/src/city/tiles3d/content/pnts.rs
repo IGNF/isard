@@ -349,14 +349,14 @@ mod tests {
         assert_eq!(r.data.len(), 15_300);
         assert!(decode_tile(bytes, &DMat4::IDENTITY, true, &[], &[]).is_err());
 
-        // Stand-in output of the Draco module: positions, colors as bytes in floats, normals
+        // Stand-in output of the Draco module: positions, colors from 0 to 1, normals
         let geometry = draco::Geometry {
             mesh: 0,
             primitive: 0,
             positions: (0..3000).map(|i| (i % 7) as f32).collect(),
             uvs: Vec::new(),
             indices: Vec::new(),
-            colors: [255.0, 0.0, 128.0].repeat(1000),
+            colors: [1.0, 0.0, 128.0 / 255.0].repeat(1000),
             normals: [0.0, 0.0, 1.0].repeat(1000),
         };
         let mesh = decode_tile(bytes, &DMat4::IDENTITY, true, &[geometry], &[]).unwrap();

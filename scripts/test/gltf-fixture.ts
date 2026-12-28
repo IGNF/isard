@@ -16,7 +16,7 @@
  *   meshopt.
  *
  * Per model, the scene walked as the glTF specification says (the default scene's nodes, depth first, each node's
- * world matrix): for each triangle primitive (modes 4, 5 and 6) its vertices, triangles, bounds in the scene (its
+ * world matrix): for each triangle primitive (modes 4, 5 and 6) its vertices, triangles, their indices, bounds in the scene (its
  * morph targets at their weights at rest), the bounds of the texture coordinates of its base color texture (through
  * `KHR_texture_transform`), its base color factor and its morph targets; for each point primitive (mode 0) its count
  * and bounds; the images its base color textures use; its animations' names. Lines are not drawn by isard: left out.
@@ -194,6 +194,47 @@ const transformedUvs = (uvs: number[], transform: Transform | null): number[] =>
   });
 };
 
+/** The triangles of a primitive as the glTF specification lists them (3.7.2.1): `mode` 4 a list, 5 a strip, 6 a fan */
+const trianglesOf = (indices: number[], mode: number): Vec3[] => {
+  const corner = (i: number) => at(indices, i);
+
+  if (mode === 4) {
+    return Array.from({ length: indices.length / 3 }, (_, k) => [corner(3 * k), corner(3 * k + 1), corner(3 * k + 2)]);
+  }
+
+  return Array.from({ length: Math.max(indices.length - 2, 0) }, (_, k) =>
+    mode === 5
+      ? [corner(k), corner(k + 1 + (k % 2)), corner(k + 2 - (k % 2))]
+      : [corner(k + 1), corner(k + 2), corner(0)],
+  );
+};
+
+/** A triangle's corners in their order, from its smallest index */
+const fromSmallest = ([a, b, c]: Vec3): Vec3 => {
+  if (a <= b && a <= c) return [a, b, c];
+
+  return b <= c ? [b, c, a] : [c, a, b];
+};
+
+/**
+ * The triangles' indices as one number, each triangle from its smallest index: swapped corners or triangles change it,
+ * the corner a triangle starts from does not. Those of a mirrored node are wound back (3.7.4)
+ */
+const indexHash = (triangles: Vec3[], mirrored: boolean): number =>
+  triangles
+    .map(([a, b, c]): Vec3 => (mirrored ? [a, c, b] : [a, b, c]))
+    .flatMap(fromSmallest)
+    .reduce((hash, index) => (Math.imul(hash, 31) + index) >>> 0, 0);
+
+/** Whether a column-major 4×4 matrix mirrors: a negative determinant of its axes */
+const mirrors = (m: ArrayLike<number>): boolean => {
+  const [a, b, c] = [0, 4, 8].map((k): Vec3 => [at(m, k), at(m, k + 1), at(m, k + 2)]) as [Vec3, Vec3, Vec3];
+
+  return (
+    a[0] * (b[1] * c[2] - b[2] * c[1]) - b[0] * (a[1] * c[2] - a[2] * c[1]) + c[0] * (a[1] * b[2] - a[2] * b[1]) < 0
+  );
+};
+
 /** What the reference reads of a model */
 const summary = (document: Document) => {
   const rootObject = document.getRoot();
@@ -217,7 +258,8 @@ const summary = (document: Document) => {
         const { info, transform, set } = baseColorTexture(material);
         const uv = primitive.getAttribute(`TEXCOORD_${set}`);
         const uvs = uv ? Array.from({ length: vertices }, (_, i) => uv.getElement(i, [])).flat() : [];
-        const indices = primitive.getIndices()?.getCount() ?? vertices;
+        const indices = Array.from(primitive.getIndices()?.getArray() ?? Array(vertices).keys());
+        const list = trianglesOf(indices, mode);
         const texture = material?.getBaseColorTexture() ?? null;
 
         if (texture) {
@@ -225,7 +267,8 @@ const summary = (document: Document) => {
         }
         triangles.push({
           vertices,
-          triangles: mode === 4 ? indices / 3 : indices - 2,
+          triangles: list.length,
+          indexHash: indexHash(list, mirrors(node.getWorldMatrix())),
           bounds: boundsOf(positions, 3),
           uvBounds:
             uvs.length > 0

@@ -1,6 +1,6 @@
 diff -ru --exclude=Cargo.lock a/Cargo.toml b/Cargo.toml
---- a/Cargo.toml	2026-11-23 10:26:50
-+++ b/Cargo.toml	2026-11-23 10:26:50
+--- a/Cargo.toml	2006-07-24 03:21:28
++++ b/Cargo.toml	2026-12-28 09:08:15
 @@ -45,7 +45,16 @@
  default = [
      "std",
@@ -28,9 +28,14 @@ diff -ru --exclude=Cargo.lock a/Cargo.toml b/Cargo.toml
  default-features = false
  
 diff -ru --exclude=Cargo.lock a/src/basis.rs b/src/basis.rs
---- a/src/basis.rs	2026-11-23 10:26:50
-+++ b/src/basis.rs	2026-11-23 10:26:50
-@@ -537,6 +537,7 @@
+--- a/src/basis.rs	2006-07-24 03:21:28
++++ b/src/basis.rs	2026-12-28 09:08:15
+@@ -1,3 +1,4 @@
++// Changed from basisu 0.1.0: see vendor/README.md and vendor/basisu.patch.
+ //! The `.basis` container front-end. `.basis` is Basis Universal's own
+ //! container format; it wraps the same ETC1S and UASTC payload as KTX2, so the
+ //! codebook decode and per-target transcode are shared with the KTX2 path via
+@@ -537,6 +538,7 @@
                  dispatch::transcode_uastc(img, self.has_alpha, bx, by, lw, lh, fmt, flags, out)
              }
              // Same raw-slice framing as UASTC LDR, HDR per-target dispatch.
@@ -38,7 +43,7 @@ diff -ru --exclude=Cargo.lock a/src/basis.rs b/src/basis.rs
              BasisSourceFormat::UastcHdr4x4 => {
                  let img = self.uastc_slice(image, level)?;
                  dispatch::transcode_uastc_hdr(img, bx, by, lw, lh, fmt, out)
-@@ -560,6 +561,7 @@
+@@ -560,6 +562,7 @@
                  )
              }
              // Raw 6x6 HDR blocks, same slice framing, HDR per-target dispatch.
@@ -46,7 +51,7 @@ diff -ru --exclude=Cargo.lock a/src/basis.rs b/src/basis.rs
              BasisSourceFormat::AstcHdr6x6 => {
                  let img = self.uastc_slice(image, level)?;
                  dispatch::transcode_astc_hdr_6x6(img, bx, by, lw, lh, fmt, flags, out)
-@@ -567,6 +569,7 @@
+@@ -567,6 +570,7 @@
              // The slice is one intermediate stream; decompress it to raw ASTC
              // HDR 6x6 blocks, then the raw 6x6 paths take over. The decoded
              // dimensions must match the slice's recorded dimensions.
@@ -54,7 +59,7 @@ diff -ru --exclude=Cargo.lock a/src/basis.rs b/src/basis.rs
              BasisSourceFormat::UastcHdr6x6 => {
                  let stream = self.uastc_slice(image, level)?;
                  let (blocks, dec_w, dec_h) = crate::uastc_hdr_6x6::decode_6x6_hdr(stream)?;
-@@ -577,6 +580,11 @@
+@@ -577,6 +581,11 @@
              }
              // The slice is one XUASTC stream; the transcode layer validates
              // the stream header against the slice's block counts.
@@ -67,9 +72,14 @@ diff -ru --exclude=Cargo.lock a/src/basis.rs b/src/basis.rs
                  let stream = self.uastc_slice(image, level)?;
                  crate::xuastc::transcode::transcode_xuastc(
 diff -ru --exclude=Cargo.lock a/src/dispatch.rs b/src/dispatch.rs
---- a/src/dispatch.rs	2026-11-23 10:26:50
-+++ b/src/dispatch.rs	2026-11-23 10:26:50
-@@ -100,12 +100,14 @@
+--- a/src/dispatch.rs	2006-07-24 03:21:28
++++ b/src/dispatch.rs	2026-12-28 09:08:15
+@@ -1,3 +1,4 @@
++// Changed from basisu 0.1.0: see vendor/README.md and vendor/basisu.patch.
+ //! Container-independent per-target transcode dispatch, shared by both the KTX2
+ //! and `.basis` front-ends. Each front-end parses its own container framing to
+ //! recover the same inputs: for ETC1S, the decoded codebooks plus a color slice
+@@ -100,12 +101,14 @@
          },
          // PVRTC1_4_RGBA is image-global with alpha; without an alpha slice it
          // falls back to the RGB path.
@@ -84,7 +94,7 @@ diff -ru --exclude=Cargo.lock a/src/dispatch.rs b/src/dispatch.rs
          target::PVRTC1_4_RGB => {
              t.transcode_slice_pvrtc1_4_rgb(rgb, bx, by, vid.map(|(c, _)| c), out)
          }
-@@ -132,12 +134,16 @@
+@@ -132,12 +135,16 @@
              Some(a) => t.transcode_image_eac_rg11(rgb, a, bx, by, vid, out),
              None => t.transcode_slice_eac_rg11_opaque(rgb, bx, by, vid.map(|(c, _)| c), out),
          },
@@ -101,7 +111,7 @@ diff -ru --exclude=Cargo.lock a/src/dispatch.rs b/src/dispatch.rs
          target::PVRTC2_4_RGBA => match alpha {
              Some(a) => t.transcode_image_pvrtc2_rgba(rgb, a, bx, by, vid, out),
              None => t.transcode_slice_pvrtc2_rgba_opaque(rgb, bx, by, vid.map(|(c, _)| c), out),
-@@ -149,6 +155,7 @@
+@@ -149,6 +156,7 @@
          target::ETC1_RGB => t.transcode_slice_etc1(rgb, bx, by, vid.map(|(c, _)| c), out),
          // FXT1 has an 8x4 block (the only such target): output grid is
          // ceil(w/8)*ceil(h/4), two ETC1S 4x4 blocks per FXT1 block.
@@ -109,7 +119,7 @@ diff -ru --exclude=Cargo.lock a/src/dispatch.rs b/src/dispatch.rs
          target::FXT1_RGB => t.transcode_slice_fxt1(rgb, bx, by, lw, lh, vid.map(|(c, _)| c), out),
          target::RGB565 => {
              t.transcode_slice_565(rgb, bx, by, lw, lh, false, vid.map(|(c, _)| c), out)
-@@ -189,9 +196,11 @@
+@@ -189,9 +197,11 @@
      // PVRTC1 is image-global: it can't go through the per-block loop. Build the
      // whole image at once (per-block bounding-box endpoints, then a whole-image
      // modulation pass). `None` for non-pow2 dimensions.
@@ -121,7 +131,7 @@ diff -ru --exclude=Cargo.lock a/src/dispatch.rs b/src/dispatch.rs
      if fmt == target::PVRTC1_4_RGBA {
          // a source with no alpha channel is encoded as PVRTC1_4_RGB instead;
          // both variants produce the same block layout and output size
-@@ -339,6 +348,7 @@
+@@ -339,6 +349,7 @@
  /// uncompressed targets use as the output row pitch and row count. The HDR
  /// path takes no decode flags. `None` for an unsupported target (only HDR
  /// targets are valid here), a short input, or a block the ASTC decode rejects.
@@ -129,7 +139,7 @@ diff -ru --exclude=Cargo.lock a/src/dispatch.rs b/src/dispatch.rs
  pub fn transcode_uastc_hdr(
      img: &[u8],
      bx: u32,
-@@ -413,7 +423,9 @@
+@@ -413,7 +424,9 @@
          target::ETC2_RGBA => Target4x4::Etc2Rgba,
          // Unlike the UASTC path, the raw-ASTC RGBA target never downgrades
          // to RGB for opaque files; it always encodes RGBA endpoints.
@@ -139,7 +149,7 @@ diff -ru --exclude=Cargo.lock a/src/dispatch.rs b/src/dispatch.rs
          target::PVRTC1_4_RGBA => Target4x4::Pvrtc1Rgba,
          target::BC7_RGBA => Target4x4::Bc7,
          _ => return None,
-@@ -429,6 +441,7 @@
+@@ -429,6 +442,7 @@
  /// HIGH_QUALITY enables the encoder's 2-subset search), or the uncompressed
  /// half-float/9E5 rasters.
  #[allow(clippy::too_many_arguments)]
@@ -148,9 +158,14 @@ diff -ru --exclude=Cargo.lock a/src/dispatch.rs b/src/dispatch.rs
      img: &[u8],
      bx: u32,
 diff -ru --exclude=Cargo.lock a/src/lib.rs b/src/lib.rs
---- a/src/lib.rs	2026-11-23 10:26:50
-+++ b/src/lib.rs	2026-11-23 10:26:50
-@@ -19,6 +19,11 @@
+--- a/src/lib.rs	2006-07-24 03:21:28
++++ b/src/lib.rs	2026-12-28 09:08:15
+@@ -1,3 +1,4 @@
++// Changed from basisu 0.1.0: see vendor/README.md and vendor/basisu.patch.
+ //! A complete, bit-exact pure-Rust Basis Universal transcoder.
+ //!
+ //! Open a `.ktx2` or `.basis` Basis Universal texture and transcode any image
+@@ -19,6 +20,11 @@
  //! `alloc`); the `zstd` feature implies `std`.
  
  #![cfg_attr(not(feature = "std"), no_std)]
@@ -163,9 +178,14 @@ diff -ru --exclude=Cargo.lock a/src/lib.rs b/src/lib.rs
  #[macro_use]
  extern crate alloc;
 diff -ru --exclude=Cargo.lock a/src/transcoder.rs b/src/transcoder.rs
---- a/src/transcoder.rs	2026-11-23 10:26:50
-+++ b/src/transcoder.rs	2026-11-23 10:26:50
-@@ -57,7 +57,7 @@
+--- a/src/transcoder.rs	2006-07-24 03:21:28
++++ b/src/transcoder.rs	2026-12-28 09:08:15
+@@ -1,3 +1,4 @@
++// Changed from basisu 0.1.0: see vendor/README.md and vendor/basisu.patch.
+ //! Top-level `Ktx2Transcoder` for Basis Universal KTX2 files. Parses the
+ //! container, decodes the ETC1S supercompression global data (codebooks +
+ //! per-image slice descriptors), and dispatches `transcode_image_level` to the
+@@ -57,7 +58,7 @@
  #[cfg(feature = "zstd")]
  fn zstd_inflate(comp: &[u8], want: usize) -> Option<Vec<u8>> {
      use ruzstd::io::Read;
@@ -174,7 +194,7 @@ diff -ru --exclude=Cargo.lock a/src/transcoder.rs b/src/transcoder.rs
      let mut out = vec![0u8; want];
      // Require an exact fill: read_exact errors if the stream yields fewer bytes.
      dec.read_exact(&mut out).ok()?;
-@@ -331,15 +331,21 @@
+@@ -331,15 +332,21 @@
              // UASTC (LDR/HDR) and the raw ASTC sources share the level/slice
              // layout (contiguous raw 16-byte blocks per image); only the
              // per-target dispatch differs.
@@ -200,7 +220,7 @@ diff -ru --exclude=Cargo.lock a/src/transcoder.rs b/src/transcoder.rs
              BasisFormat::XuastcLdr(b) => {
                  let face_count = self.header.face_count.max(1);
                  let image_index = (level * self.header.layer_count.max(1) * face_count
-@@ -356,6 +362,7 @@
+@@ -356,6 +363,7 @@
              }
              // The intermediate stream decompresses to raw ASTC HDR 6x6 blocks
              // first; the per-target paths are then the raw 6x6 ones.
@@ -208,7 +228,7 @@ diff -ru --exclude=Cargo.lock a/src/transcoder.rs b/src/transcoder.rs
              BasisFormat::UastcHdr6x6 => {
                  let face_count = self.header.face_count.max(1);
                  let image_index = (level * self.header.layer_count.max(1) * face_count
-@@ -431,6 +438,7 @@
+@@ -431,6 +439,7 @@
          let img = level_data.get(img_ofs..img_ofs + total_2d)?;
  
          match self.header.format {
@@ -216,7 +236,7 @@ diff -ru --exclude=Cargo.lock a/src/transcoder.rs b/src/transcoder.rs
              BasisFormat::UastcHdr4x4 => {
                  dispatch::transcode_uastc_hdr(img, bx, by, lw, lh, fmt, out)
              }
-@@ -447,6 +455,7 @@
+@@ -447,6 +456,7 @@
                  self.header.has_alpha,
                  out,
              ),
@@ -225,9 +245,14 @@ diff -ru --exclude=Cargo.lock a/src/transcoder.rs b/src/transcoder.rs
                  dispatch::transcode_astc_hdr_6x6(img, bx, by, lw, lh, fmt, flags, out)
              }
 diff -ru --exclude=Cargo.lock a/src/xuastc/decode.rs b/src/xuastc/decode.rs
---- a/src/xuastc/decode.rs	2026-11-23 10:26:50
-+++ b/src/xuastc/decode.rs	2026-11-23 10:26:50
-@@ -143,7 +143,7 @@
+--- a/src/xuastc/decode.rs	2006-07-24 03:21:28
++++ b/src/xuastc/decode.rs	2026-12-28 09:08:15
+@@ -1,3 +1,4 @@
++// Changed from basisu 0.1.0: see vendor/README.md and vendor/basisu.patch.
+ //! The XUASTC LDR stream decompressor: all three stream syntaxes decoded block
+ //! by block into logical ASTC blocks and handed to a caller callback in raster
+ //! order. The init callback validates the header (aborting before any
+@@ -143,7 +144,7 @@
      // The frame may legitimately decode to fewer bytes than its declared
      // content size, so the output is truncated to what actually decoded;
      // decoding more than the declared size is an error.

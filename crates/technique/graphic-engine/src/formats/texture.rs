@@ -127,7 +127,16 @@ fn bc1(pixels: &[[i32; 3]; 16]) -> u64 {
         }
     }
 
-    let mut axis = [1.0f32, 1.0, 1.0];
+    // From grey, unless the colors vary across it (red to green): then from the channel that varies most
+    let across = covariance.iter().all(|row| row.iter().sum::<f32>().abs() < 1.0);
+    let most = (0..3).fold(0, |most, c| {
+        if covariance[c][c] > covariance[most][most] {
+            c
+        } else {
+            most
+        }
+    });
+    let mut axis = if across { covariance[most] } else { [1.0; 3] };
 
     for _ in 0..4 {
         let next = covariance.map(|row| row[0] * axis[0] + row[1] * axis[1] + row[2] * axis[2]);
@@ -465,5 +474,18 @@ mod tests {
 
             bases[half].map(|v| (v + offset).clamp(0, 255))
         })
+    }
+
+    #[test]
+    fn a_bc1_block_from_red_to_green_keeps_both() {
+        // Half its columns of one, half of the other: their sum is the same, so that they vary across grey
+        let pixels = std::array::from_fn(|i| if i < 8 { [255, 0, 0] } else { [0, 255, 0] });
+        let block = super::bc1(&pixels);
+        let mut ends = [block as u16, (block >> 16) as u16];
+
+        ends.sort_unstable();
+
+        // RGB 565: green is 63 << 5, red 31 << 11
+        assert_eq!(ends, [63 << 5, 31 << 11]);
     }
 }

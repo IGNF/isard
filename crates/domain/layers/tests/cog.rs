@@ -112,6 +112,16 @@ fn the_tiles_decode_to_the_pixels_gdal_wrote() {
     assert_eq!(file.pixel(&dem, 290, 190, 0), 290.0 + 500.0 * 190.0 + 0.25);
     assert_eq!(file.pixel(&dem, 3, 3, 0), -9999.0);
 
+    // The floating point predictor of two bands: the second the first's opposite over 8
+    let file = File::named("two-floats");
+    let two = cog(&file);
+    let first = 290.0 + 500.0 * 190.0 + 0.25;
+
+    assert_eq!(
+        [0, 1].map(|sample| file.pixel(&two, 290, 190, sample)),
+        [first, -first / 8.0]
+    );
+
     let file = File::named("int16-big");
     let int16 = cog(&file);
 

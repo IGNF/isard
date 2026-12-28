@@ -1,6 +1,7 @@
-//! The NITF reader against `tests/fixtures/nitf/` (`scripts/test/nitf-fixture.py`): files GDAL wrote, and what GDAL
-//! reads in them (each image's size, blocks, bands, compression and a lattice of its pixels' colors); the example's
-//! frame of vector quantization, which GDAL does not decode, against the pixels the former TypeScript reader gave.
+//! The NITF reader against `tests/fixtures/nitf/` (`scripts/test/nitf-fixture.py`): files GDAL wrote, one of them
+//! rewritten as NITF 2.0, and what GDAL reads in them (each image's size, blocks, bands, compression and a lattice of its pixels' colors). The frame of
+//! vector quantization is the exception: isard's own writer made it and its pixels were recorded once from the previous
+//! implementation, so that no CADRG or CIB frame of another tool has checked the reader yet.
 
 use isard_graphic_engine::formats::nitf::{Error, File, Image};
 use serde_json::Value;

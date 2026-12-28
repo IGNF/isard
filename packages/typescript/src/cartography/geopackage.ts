@@ -28,7 +28,8 @@ export interface GeoPackage {
   contents(): Promise<GeoPackageContent[]>;
   /** The CRS of an SRS id of the file */
   crs(srsId: number): Promise<CrsLike>;
-  /** A feature table's rows as GeoJSON features in longitudes and latitudes, their other columns their properties */
+  /** A feature table's rows as GeoJSON features in longitudes and latitudes, their other columns their properties,
+   * named exactly as the file writes them (`NOM` is not `nom`) */
   features(table: string): Promise<FeatureCollection<Properties>>;
 }
 

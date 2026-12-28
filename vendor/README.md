@@ -4,7 +4,7 @@
 
 `basisu` from crates.io (Apache-2.0, its license beside it), Basis Universal's reference transcoder ported to Rust:
 the KTX2 images of 3D Tiles and glTF models transcoded for the GPU, in the browser's KTX2 module and natively alike
-(`isard_tiles3d::texture::ktx2`). The whole change is `basisu.patch`; `Cargo.toml` takes the crate from here through
+(`isard_graphic_engine::formats::ktx2`, which checks the sizes a header announces first). The whole change is `basisu.patch`; `Cargo.toml` takes the crate from here through
 `[patch.crates-io]`.
 
 **Why.** It decodes the Zstandard supercompression of UASTC images with `ruzstd` 0.7, which a crafted stream of a few

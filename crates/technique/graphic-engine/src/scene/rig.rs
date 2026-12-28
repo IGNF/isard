@@ -25,10 +25,7 @@ pub fn weights(rig: &Rig, clip: Option<usize>, seconds: f64, out: &mut Vec<Vec<f
     if let Some((clip, t)) = clip_time(rig, clip, seconds) {
         for channel in &clip.weights {
             if let Some(weights) = out.get_mut(channel.set as usize) {
-                let width = weights.len();
-
                 sample(&channel.times, &channel.values, channel.interpolation, t, weights);
-                weights.truncate(width);
             }
         }
     }

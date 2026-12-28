@@ -105,22 +105,32 @@ mod tests {
         );
     }
 
+    /// How far the normal of a triangle points away from `inside`
+    fn outward([a, b, c]: [Point; 3], inside: Point) -> f64 {
+        let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        let normal = [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ];
+
+        (0..3).map(|i| normal[i] * (a[i] - inside[i])).sum()
+    }
+
+    #[test]
+    fn a_cone_s_triangles_face_out() {
+        let cone = Solid::revolved(&[[0.0, 1.0], [2.0, 0.0]], 8);
+
+        // A point on the axis, between the base (0) and the apex (2)
+        assert!(cone.triangles.iter().all(|&t| outward(t, [0.0, 0.5, 0.0]) > 0.0));
+    }
+
     #[test]
     fn a_box_has_twelve_triangles_facing_out() {
         let cuboid = Solid::cuboid([0.0; 3], [1.0; 3]);
 
         assert_eq!(cuboid.triangles.len(), 12);
-        for [a, b, c] in cuboid.triangles {
-            let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-            let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-            let normal = [
-                u[1] * v[2] - u[2] * v[1],
-                u[2] * v[0] - u[0] * v[2],
-                u[0] * v[1] - u[1] * v[0],
-            ];
-            let outward: f64 = (0..3).map(|i| normal[i] * (a[i] - 0.5)).sum();
-
-            assert!(outward > 0.0);
-        }
+        assert!(cuboid.triangles.iter().all(|&t| outward(t, [0.5; 3]) > 0.0));
     }
 }

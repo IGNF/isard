@@ -1,8 +1,8 @@
 //! The entries of a zip archive, read from its central directory: each one's name and bytes, stored or deflated
 //! (`flate2`). What a zipped Shapefile and a SOG file are read from.
 
+use crate::bounds;
 use std::borrow::Cow;
-use std::io::Read;
 
 /// The signature of a zip's local file header
 const LOCAL: u32 = 0x0403_4b50;
@@ -30,18 +30,15 @@ impl Entry<'_> {
     /// Its bytes, inflated when deflated
     ///
     /// # Errors
-    /// A compression other than deflate, or deflated bytes that do not inflate
+    /// A compression other than deflate, or deflated bytes that do not inflate, or do out of proportion (`bounds`)
     pub fn bytes(&self) -> Result<Cow<'_, [u8]>, String> {
         match self.method {
             STORED => Ok(Cow::Borrowed(self.data)),
             DEFLATED => {
-                let mut out = Vec::new();
-
-                flate2::read::DeflateDecoder::new(self.data)
-                    .read_to_end(&mut out)
+                let inflated = bounds::read_to_end(flate2::read::DeflateDecoder::new(self.data), self.data.len())
                     .map_err(|e| format!("{}: {e}", self.name))?;
 
-                Ok(Cow::Owned(out))
+                Ok(Cow::Owned(inflated))
             }
             other => Err(format!("{}: a zip compression other than deflate ({other})", self.name)),
         }

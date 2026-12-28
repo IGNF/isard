@@ -15,3 +15,4 @@ cargo test -p isard-data
 | `features::formats` | the formats read into those columns, never into an object per feature: GeoJSON's bytes (`geojson`, one pass with serde, a nested property kept as its JSON text as MapLibre does), a GeoArrow geometry column's buffers (`geoarrow`, found by its extension or GeoParquet's metadata), WKB (`wkb`), KML, GPX, CSV, TopoJSON and Shapefile (`kml`, `gpx`, `csv`, `topojson`, `shapefile`; `wkt` a CSV's geometry, `xml` what KML and GPX share) |
 | `grids` | values on a regular grid in longitudes and latitudes at times, as a weather file gives them |
 | `zip` | the entries of a zip archive, inflated (a zipped Shapefile, a SOG file) |
+| `bounds` | the memory a size read from a file may take: checked before an allocation, and streams inflated within it |

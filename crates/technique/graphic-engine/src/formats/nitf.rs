@@ -1,5 +1,7 @@
-//! NITF 2.1 (MIL-STD-2500C, STANAG 4545): the images of a file, their blocks decoded into pixels, and their corners.
-//! Its header (its image segments' lengths), each image subheader (size, blocks, bands and their look-up tables,
+//! NITF 2.1 (MIL-STD-2500C), NSIF 1.0 (STANAG 4545, the same format under its own name) and NITF 2.0 (MIL-STD-2500A,
+//! the older CADRG and CIB products; its fields where GDAL's `nitflib` reads them, `frmts/nitf/nitffile.cpp` and
+//! `nitfimage.c` of GDAL 3.12, a file of that version read as GDAL does by `tests/nitf.rs`): the images of a file, their blocks decoded into pixels, and their corners. Its
+//! header (its image segments' lengths), each image subheader (size, blocks, bands and their look-up tables,
 //! compression, `IGEOLO` corners), then the blocks:
 //!
 //! - uncompressed (`NC`, `NM`): 8-bit samples, one band (grey, or colors through its look-up tables) or three (RGB),
@@ -10,9 +12,11 @@
 //!   4 × 4 kernel of the four compression tables, its values colors of the band's look-up tables. The frame's corners
 //!   from its coverage section.
 //!
-//! Masked images (`NM`, `M3`, `M4`) leave out their blocks marked missing. Read from a whole file's bytes; what the
+//! The sizes a file announces are checked against its bytes before anything is allocated for them. Masked images
+//! (`NM`, `M3`, `M4`) leave out their blocks marked missing. Read from a whole file's bytes; what the
 //! corners mean on a map is the domain's (`isard_layers::xyz::nitf`).
 
+use isard_data::bounds;
 use std::fmt;
 use std::ops::Range;
 use zune_jpeg::JpegDecoder;
@@ -27,8 +31,12 @@ pub enum Error {
     NotNitf,
     /// A header or a section ends past the bytes
     Truncated,
+    /// A version of the format not read, as the file writes it (`01.10`)
+    Version(String),
     /// An image of a compression not read (JPEG 2000, `C8`), its code
     Compression(String),
+    /// An image of vector quantization without the RPF sections that hold its compression tables
+    NoRpfSections,
 }
 
 impl fmt::Display for Error {
@@ -36,6 +44,10 @@ impl fmt::Display for Error {
         match self {
             Self::NotNitf => f.write_str("not a NITF file"),
             Self::Truncated => f.write_str("a NITF file cut short"),
+            Self::Version(version) => write!(f, "NITF {version} is not read (2.0, 2.1, NSIF 1.0)"),
+            Self::NoRpfSections => {
+                f.write_str("a NITF image of vector quantization without its RPF sections (not a CADRG or CIB frame)")
+            }
             Self::Compression(code) => write!(f, "a NITF image of compression {code} is not read (NC, C3, C4)"),
         }
     }
@@ -47,7 +59,7 @@ pub type Corner = [f64; 2];
 /// What a file holds: its images
 #[derive(Clone, Debug, PartialEq)]
 pub struct File {
-    /// Its version, as its header writes it (`02.10`)
+    /// Its version, as its header writes it (`02.10`, `02.00`, `01.00` for NSIF)
     pub version: String,
     /// Its images, in the file's order; one of a compression not read as `Error::Compression`, the others read all the
     /// same
@@ -87,7 +99,8 @@ pub struct Image {
     pub corners_at_pixel_centers: bool,
     /// The first band's look-up tables, where they are in the file (red, green, blue; grey alone for one)
     pub luts: Vec<Range<usize>>,
-    /// Where each block's data starts in the file, none for a block missing
+    /// Where each block's data starts in the file, none for a block missing. For three bands laid one after the other
+    /// (`S`), every block of the first, then of the second, then of the third
     pub block_offsets: Vec<Option<usize>>,
     /// Where the image's data ends in the file
     pub data_end: usize,
@@ -107,6 +120,8 @@ const RPF_IMAGE_DESCRIPTION: usize = 136;
 const RPF_SPATIAL_DATA: usize = 140;
 /// An offset that marks a block missing, in a mask table
 const MISSING: usize = 0xffff_ffff;
+/// What a NITF 2.0 header writes for a downgrade that depends on an event, whose description of 40 characters follows
+const DOWNGRADED_BY_EVENT: &[u8] = b"999998";
 
 /// The bytes of a field: `length` from `at`
 fn field(bytes: &[u8], at: usize, length: usize) -> Result<&[u8], Error> {
@@ -295,27 +310,37 @@ fn rpf_frame(bytes: &[u8], location: usize, subframes: usize) -> Result<Option<R
     }))
 }
 
-/// A masked image's block offsets, from the mask table its data starts with (at `data_at`); none when the table
-/// lists no block
-fn masked_offsets(bytes: &[u8], data_at: usize, blocks: usize) -> Result<Option<Vec<Option<usize>>>, Error> {
-    let image_data_offset = u32_at(bytes, data_at)?;
-    let block_record_length = u16_at(bytes, data_at + 4)?;
-    let pad_pixel_bits = u16_at(bytes, data_at + 8)?;
+/// What the mask table a masked image's data starts with says
+struct Mask {
+    /// Where the blocks' data starts in the file, after the table
+    data_at: usize,
+    /// Where each block starts, none for those missing; None when the table lists no block
+    offsets: Option<Vec<Option<usize>>>,
+}
+
+/// The mask table at `table_at`, the first `blocks` of those it lists
+fn mask(bytes: &[u8], table_at: usize, blocks: usize) -> Result<Mask, Error> {
+    let data_at = table_at + u32_at(bytes, table_at)?;
+    let block_record_length = u16_at(bytes, table_at + 4)?;
+    let pad_pixel_bits = u16_at(bytes, table_at + 8)?;
 
     if block_record_length == 0 {
-        return Ok(None);
+        return Ok(Mask { data_at, offsets: None });
     }
 
-    let first = data_at + 10 + pad_pixel_bits.div_ceil(8);
-    let mut offsets = Vec::with_capacity(blocks);
+    let first = table_at + 10 + pad_pixel_bits.div_ceil(8);
+    let offsets = (0..blocks)
+        .map(|i| {
+            let offset = u32_at(bytes, first + 4 * i)?;
 
-    for i in 0..blocks {
-        let offset = u32_at(bytes, first + 4 * i)?;
+            Ok((offset != MISSING).then_some(data_at + offset))
+        })
+        .collect::<Result<_, Error>>()?;
 
-        offsets.push((offset != MISSING).then_some(data_at + image_data_offset + offset));
-    }
-
-    Ok(Some(offsets))
+    Ok(Mask {
+        data_at,
+        offsets: Some(offsets),
+    })
 }
 
 /// Where each JPEG image of an unmasked image's data starts: one after the other, each from its start of image
@@ -338,9 +363,27 @@ fn jpeg_offsets(bytes: &[u8], data: Range<usize>, blocks: usize) -> Vec<Option<u
     offsets
 }
 
-/// An image subheader at `at`, its data in `data`; `rpf_location`: the file's RPF location section, if it has one
-fn image(bytes: &[u8], at: usize, data: Range<usize>, rpf_location: Option<usize>) -> Result<Image, Error> {
+/// What the images of a file are read with
+struct Reading<'a> {
+    bytes: &'a [u8],
+    /// NITF 2.0's fields, rather than 2.1's
+    older: bool,
+    /// The file's RPF location section, if it has one
+    rpf_location: Option<usize>,
+    /// The blocks its images may still list: each takes a byte of the file at least
+    blocks_left: usize,
+}
+
+/// An image subheader at `at`, its data in `data`
+#[expect(clippy::too_many_lines, reason = "the subheader's fields in their order")]
+fn image(reading: &mut Reading, at: usize, data: Range<usize>) -> Result<Image, Error> {
+    let bytes = reading.bytes;
     let mut h = Fields { bytes, at: at + 333 };
+
+    if reading.older && field(bytes, at + 284, 6)? == DOWNGRADED_BY_EVENT {
+        h.skip(40);
+    }
+
     let rows = h.number(8)?;
     let columns = h.number(8)?;
 
@@ -353,7 +396,9 @@ fn image(bytes: &[u8], at: usize, data: Range<usize>, rpf_location: Option<usize
     let coordinates = h.text(1)?;
     let mut corners = None;
 
-    if !coordinates.is_empty() {
+    // None: a space, `N` in NITF 2.0 (which is UTM's northern hemisphere in 2.1). 2.0's `C`, geocentric latitudes, gives
+    // no corners: up to 20 km from the geodetic ones they would be taken for
+    if !coordinates.is_empty() && (!reading.older || coordinates != "N") {
         if coordinates == "G" || coordinates == "D" {
             let texts = std::str::from_utf8(field(bytes, h.at, 60)?).unwrap_or("");
             let at_index = |i: usize| corner(texts.get(15 * i..15 * i + 15).unwrap_or(""), coordinates == "D");
@@ -399,7 +444,13 @@ fn image(bytes: &[u8], at: usize, data: Range<usize>, rpf_location: Option<usize
         height => height,
     };
     let bits_per_pixel = h.number(2)?;
+    // Three bands laid one after the other: a block of each
+    let bands_apart = if mode == "S" && bands >= 3 { 3 } else { 1 };
     let blocks = blocks_per_row * blocks_per_column;
+    let listed_blocks = blocks * bands_apart;
+
+    reading.blocks_left = reading.blocks_left.checked_sub(listed_blocks).ok_or(Error::Truncated)?;
+
     let masked = compression.starts_with('M') || compression == "NM";
     let mut image = Image {
         rows,
@@ -423,18 +474,17 @@ fn image(bytes: &[u8], at: usize, data: Range<usize>, rpf_location: Option<usize
 
     match image.compression.as_str() {
         "C4" | "M4" => {
-            if let Some(location) = rpf_location
-                && let Some(frame) = rpf_frame(bytes, location, blocks)?
-            {
-                image.corners = Some(frame.corners);
-                image.corners_at_pixel_centers = false;
-                image.rpf_tables = Some(frame.tables);
-                image.block_offsets = frame.offsets;
-            }
+            let location = reading.rpf_location.ok_or(Error::NoRpfSections)?;
+            let frame = rpf_frame(bytes, location, blocks)?.ok_or(Error::NoRpfSections)?;
+
+            image.corners = Some(frame.corners);
+            image.corners_at_pixel_centers = false;
+            image.rpf_tables = Some(frame.tables);
+            image.block_offsets = frame.offsets;
         }
         "C3" | "M3" => {
             let listed = if masked {
-                masked_offsets(bytes, data.start, blocks)?
+                mask(bytes, data.start, blocks)?.offsets
             } else {
                 None
             };
@@ -442,16 +492,23 @@ fn image(bytes: &[u8], at: usize, data: Range<usize>, rpf_location: Option<usize
             image.block_offsets = listed.unwrap_or_else(|| jpeg_offsets(bytes, data, blocks));
         }
         _ => {
-            let listed = if masked {
-                masked_offsets(bytes, data.start, blocks)?
+            let Mask { data_at, offsets } = if masked {
+                mask(bytes, data.start, listed_blocks)?
             } else {
-                None
+                Mask {
+                    data_at: data.start,
+                    offsets: None,
+                }
             };
-            // Band after band (`S`): a block here is one band's, the other bands' after every block of the first
-            let block_bytes = block_width * block_height * if image.mode == "S" { 1 } else { bands };
+            let block_bytes = block_width
+                .saturating_mul(block_height)
+                .saturating_mul(if bands_apart > 1 { 1 } else { bands });
 
-            image.block_offsets =
-                listed.unwrap_or_else(|| (0..blocks).map(|i| Some(data.start + i * block_bytes)).collect());
+            image.block_offsets = offsets.unwrap_or_else(|| {
+                (0..listed_blocks)
+                    .map(|i| data_at.checked_add(i.checked_mul(block_bytes)?))
+                    .collect()
+            });
         }
     }
 
@@ -459,56 +516,79 @@ fn image(bytes: &[u8], at: usize, data: Range<usize>, rpf_location: Option<usize
 }
 
 impl File {
-    /// A NITF 2.1 file's images, read from its whole bytes
+    /// A NITF file's images, read from its whole bytes
     ///
     /// # Errors
     ///
-    /// The bytes are not a NITF file's, or end before what its headers announce
+    /// The bytes are not a NITF file's, are of a version not read, or end before what its headers announce
     pub fn parse(bytes: &[u8]) -> Result<Self, Error> {
-        if bytes.get(..4) != Some(b"NITF") {
-            return Err(Error::NotNitf);
-        }
-
-        let version = text(bytes, 4, 5)?.to_owned();
-        let header_length = number(bytes, 354, 6)?;
-        let count = number(bytes, 360, 3)?;
+        let version = match bytes.get(..4) {
+            Some(b"NITF" | b"NSIF") => text(bytes, 4, 5)?.to_owned(),
+            _ => return Err(Error::NotNitf),
+        };
+        let older = match (&bytes[..4], version.as_str()) {
+            (b"NITF", "02.10") | (b"NSIF", "01.00") => false,
+            (b"NITF", "02.00") => true,
+            _ => return Err(Error::Version(version)),
+        };
+        // The header's length, after the security fields
+        let lengths_at = if older && field(bytes, 280, 6)? == DOWNGRADED_BY_EVENT {
+            354 + 40
+        } else {
+            354
+        };
+        let header_length = number(bytes, lengths_at, 6)?;
+        let count = number(bytes, lengths_at + 6, 3)?;
+        let images_at = lengths_at + 9;
         // The file header's extensions, after the other segments' lengths: `RPFHDR`, where a CADRG or CIB frame keeps
         // its location section
         let mut h = Fields {
             bytes,
-            at: 363 + 16 * count,
+            at: images_at + 16 * count,
         };
+        // Bytes of lengths for each graphic, label (in 2.0; a reserved count since), text, data extension and reserved
+        // extension
+        let lengths_of_segments = if older { [10, 7, 9, 13, 11] } else { [10, 0, 9, 13, 11] };
 
-        // Graphics (10 bytes of lengths each), reserved, texts (9), data extensions (13), reserved extensions (11)
-        for lengths in [10, 0, 9, 13, 11] {
+        for lengths in lengths_of_segments {
             let segments = h.number(3)?;
 
             h.skip(lengths * segments);
         }
 
-        let user_length = h.number(5)?;
+        // The user-defined header, then the extended one: either may hold it
+        let mut rpf_location = None;
 
-        h.skip(user_length);
+        for _ in 0..2 {
+            let length = h.number(5)?;
 
-        let extended_length = h.number(5)?;
-        let rpf_location = if extended_length > 3 {
-            rpf_header(bytes, h.at + 3, extended_length - 3)?
-        } else {
-            None
+            // After the number of the segment its end overflows into
+            if length > 3 && rpf_location.is_none() {
+                rpf_location = rpf_header(bytes, h.at + 3, length - 3)?;
+            }
+            h.skip(length);
+        }
+
+        let mut reading = Reading {
+            bytes,
+            older,
+            rpf_location,
+            blocks_left: bytes.len(),
         };
         let mut at = header_length;
         let mut images = Vec::with_capacity(count);
 
         for i in 0..count {
-            let subheader = number(bytes, 363 + 16 * i, 6)?;
-            let data = number(bytes, 369 + 16 * i, 10)?;
-            let data_at = at + subheader;
+            let subheader = number(bytes, images_at + 16 * i, 6)?;
+            let data = number(bytes, images_at + 6 + 16 * i, 10)?;
+            let data_at = at.saturating_add(subheader);
+            let end = data_at.saturating_add(data);
 
-            images.push(match image(bytes, at, data_at..data_at + data, rpf_location) {
+            images.push(match image(&mut reading, at, data_at..end) {
                 Err(error @ (Error::NotNitf | Error::Truncated)) => return Err(error),
                 read => read,
             });
-            at = data_at + data;
+            at = end;
         }
 
         Ok(Self { version, images })
@@ -562,8 +642,8 @@ impl<'a> Palette<'a> {
 
 impl Image {
     /// Block `index`'s pixels (rows of blocks from the top, each from the left) as RGBA, `block_width` ×
-    /// `block_height`; none where the block is missing, or is not read (cut short, samples of another size than 8
-    /// bits, a JPEG image that does not decode)
+    /// `block_height`; none where the block is missing, or is not read (cut short, too large, samples of another size
+    /// than 8 bits, a JPEG image that does not decode)
     #[must_use]
     pub fn block_pixels(&self, bytes: &[u8], index: usize) -> Option<Vec<u8>> {
         let offset = (*self.block_offsets.get(index)?)?;
@@ -571,44 +651,60 @@ impl Image {
         match self.compression.as_str() {
             "C3" | "M3" => self.jpeg_pixels(bytes, offset),
             "C4" | "M4" => self.rpf_pixels(bytes, offset),
-            _ => self.plain_pixels(bytes, offset),
+            _ => self.plain_pixels(bytes, index, offset),
         }
     }
 
-    /// An uncompressed block's pixels
-    fn plain_pixels(&self, bytes: &[u8], offset: usize) -> Option<Vec<u8>> {
+    /// Block `index`'s pixels, uncompressed, its first sample at `offset`
+    fn plain_pixels(&self, bytes: &[u8], index: usize, offset: usize) -> Option<Vec<u8>> {
         if self.bits_per_pixel != 8 {
             return None;
         }
 
-        let (width, pixels) = (self.block_width, self.block_width * self.block_height);
-        let blocks = self.blocks_per_row * self.blocks_per_column;
-        let palette = Palette::new(bytes, self);
-        let mut out = Vec::with_capacity(pixels * 4);
+        let width = self.block_width;
+        let size = bounds::decoded_size(&[width, self.block_height, 4]).ok()?;
+        let pixels = size / 4;
 
         if self.bands < 3 {
-            let values = bytes.get(offset..offset + pixels)?;
+            let palette = Palette::new(bytes, self);
+            let values = field(bytes, offset, pixels).ok()?;
 
-            for &value in values {
-                out.extend_from_slice(&palette.color(value));
-            }
-
-            return Some(out);
+            return Some(values.iter().flat_map(|&value| palette.color(value)).collect());
         }
 
-        // Where band `b` of pixel `p` is, from the block's start
-        let sample_at = |p: usize, b: usize| match self.mode.as_str() {
-            "P" => p * self.bands + b,
-            "R" => (p / width) * width * self.bands + b * width + p % width,
-            "S" => b * blocks * pixels + p,
-            _ => b * pixels + p,
+        // Each band's samples from its first pixel's, and the samples from one pixel to the next, and from the end of a
+        // row to the start of the next
+        let (starts, step, row_gap) = match self.mode.as_str() {
+            "P" => ([offset, offset + 1, offset + 2], self.bands, 0),
+            "R" => (
+                [offset, offset + width, offset + 2 * width],
+                1,
+                (self.bands - 1) * width,
+            ),
+            "S" => {
+                let blocks = self.blocks_per_row * self.blocks_per_column;
+                let band = |b: usize| *self.block_offsets.get(b * blocks + index)?;
+
+                ([offset, band(1)?, band(2)?], 1, 0)
+            }
+            _ => ([offset, offset + pixels, offset + 2 * pixels], 1, 0),
         };
-        let block = bytes.get(offset..)?;
+        let row_length = width.checked_mul(step)?.checked_add(row_gap)?;
+        // From a band's first sample to its last
+        let span = (self.block_height.checked_sub(1)?)
+            .checked_mul(row_length)?
+            .checked_add(width.checked_sub(1)?.checked_mul(step)?)?
+            .checked_add(1)?;
+        let [red, green, blue] = starts.map(|start| field(bytes, start, span).ok());
+        let (red, green, blue) = (red?, green?, blue?);
+        let mut out = Vec::with_capacity(size);
 
-        for p in 0..pixels {
-            let sample = |b: usize| block.get(sample_at(p, b)).copied();
+        for row in 0..self.block_height {
+            for column in 0..width {
+                let at = row * row_length + column * step;
 
-            out.extend_from_slice(&[sample(0)?, sample(1)?, sample(2)?, 255]);
+                out.extend_from_slice(&[red[at], green[at], blue[at], 255]);
+            }
         }
 
         Some(out)
@@ -617,7 +713,13 @@ impl Image {
     /// A subframe's pixels of a CADRG or CIB frame: each code of 12 bits a 4 × 4 kernel, its row `t` in table `t`
     fn rpf_pixels(&self, bytes: &[u8], offset: usize) -> Option<Vec<u8>> {
         let tables = self.rpf_tables.as_ref()?;
-        let codes = bytes.get(offset..offset + RPF_SUBFRAME_BYTES)?;
+        let width = RPF_CODES * 4;
+
+        if (self.block_width, self.block_height) != (width, width) {
+            return None;
+        }
+
+        let codes = field(bytes, offset, RPF_SUBFRAME_BYTES).ok()?;
         let kernels = [
             bytes.get(tables[0].clone())?,
             bytes.get(tables[1].clone())?,
@@ -625,7 +727,6 @@ impl Image {
             bytes.get(tables[3].clone())?,
         ];
         let palette = Palette::new(bytes, self);
-        let width = RPF_CODES * 4;
         let mut out = vec![0; width * width * 4];
 
         for row in 0..RPF_CODES {
@@ -661,15 +762,22 @@ impl Image {
     fn jpeg_pixels(&self, bytes: &[u8], offset: usize) -> Option<Vec<u8>> {
         let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
         let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes.get(offset..self.data_end)?), options);
-        let pixels = decoder.decode().ok()?;
+
+        decoder.decode_headers().ok()?;
+
         let info = decoder.info()?;
         let (width, height) = (usize::from(info.width), usize::from(info.height));
+        let block_size = bounds::decoded_size(&[self.block_width, self.block_height, 4]).ok()?;
+
+        bounds::decoded_size(&[width, height, 4]).ok()?;
+
+        let pixels = decoder.decode().ok()?;
 
         if (width, height) == (self.block_width, self.block_height) {
             return Some(pixels);
         }
 
-        let mut out = vec![0; self.block_width * self.block_height * 4];
+        let mut out = vec![0; block_size];
         let across = width.min(self.block_width) * 4;
 
         for row in 0..height.min(self.block_height) {

@@ -1,15 +1,17 @@
 //! A KTX2 image (Basis Universal: `KHR_texture_basisu`) transcoded for the GPU (feature `ktx2`, `basisu`): into the
-//! best block format the GPU reads, as the page's decoding workers transcoded it with the reference C++ transcoder
-//! (`basisu` is its port, byte for byte), its mip levels as the file holds them.
+//! best block format the GPU reads, its mip levels as the file holds them (`basisu`: the reference C++ transcoder ported
+//! to Rust, byte for byte). The sizes its header announces are checked first: the transcoder allocates them.
 
+use super::bytes::u32_at;
 use super::texture::Level;
 use basisu::TargetFormat;
+use isard_data::bounds;
 
-/// The compressed formats a GPU reads (the page's `TextureFormats`, the device's features natively)
+/// The compressed formats a GPU reads (the features of its device)
 #[derive(Clone, Copy, Debug, Default)]
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "the page's `TextureFormats`, a flag per family the GPU reads"
+    reason = "a flag per family of formats, each independent of the others"
 )]
 pub struct Formats {
     /// ASTC (phones, Apple's GPUs)
@@ -54,18 +56,106 @@ const fn target(formats: Formats, alpha: bool) -> TargetFormat {
     }
 }
 
+/// The first bytes of a KTX2 file
+const MAGIC: &[u8] = b"\xABKTX 20\xBB\r\n\x1A\n";
+/// The supercompression of ETC1S images
+const BASIS_LZ: usize = 1;
+/// The supercompression of UASTC images by Zstandard
+const ZSTANDARD: usize = 2;
+/// Bytes of a 4 × 4 block of UASTC, the largest of the two source formats
+const BLOCK_BYTES: usize = 16;
+
+/// Checks what a KTX2 header announces before the transcoder allocates it (KTX 2.0, sections 3 and 4): one image of
+/// levels within the file, each as large as its pixels make it
+fn check(bytes: &[u8]) -> Result<(), String> {
+    if bytes.get(..MAGIC.len()) != Some(MAGIC) {
+        return Err("KTX2: not a KTX2 file".to_owned());
+    }
+
+    let u64_at = |at: usize| -> Result<usize, String> {
+        let (low, high) = (u32_at(bytes, at)?, u32_at(bytes, at + 4)?);
+
+        if high == 0 {
+            Ok(low)
+        } else {
+            Err("KTX2: a size out of the file".to_owned())
+        }
+    };
+    // A range of the file, its offset and its length at `at`
+    let length_within = |at: usize| -> Result<usize, String> {
+        let (offset, length) = (u64_at(at)?, u64_at(at + 8)?);
+
+        offset
+            .checked_add(length)
+            .filter(|&end| end <= bytes.len())
+            .map(|_| length)
+            .ok_or_else(|| "KTX2: a range out of the file".to_owned())
+    };
+    let (width, height) = (u32_at(bytes, 20)?, u32_at(bytes, 24)?);
+    let (layers, faces, levels) = (u32_at(bytes, 32)?, u32_at(bytes, 36)?, u32_at(bytes, 40)?);
+    let supercompression = u32_at(bytes, 44)?;
+
+    if layers > 1 || faces != 1 {
+        return Err("KTX2: a single image expected".to_owned());
+    }
+    if u32_at(bytes, 48)?
+        .checked_add(u32_at(bytes, 52)?)
+        .is_none_or(|end| end > bytes.len())
+    {
+        return Err("KTX2: a range out of the file".to_owned());
+    }
+
+    let global_data = length_within(64)?;
+
+    // The codebooks' and the tables' lengths, after the endpoints' and the selectors' counts
+    if supercompression == BASIS_LZ {
+        let at = u64_at(64)?;
+        let parts = [4, 8, 12]
+            .iter()
+            .try_fold(20_usize, |sum, part| sum.checked_add(u32_at(bytes, at + part).ok()?));
+
+        if parts.is_none_or(|parts| parts > global_data) {
+            return Err("KTX2: tables out of the file".to_owned());
+        }
+    }
+    for level in 0..levels {
+        let at = 80 + level * 24;
+
+        length_within(at)?;
+
+        let blocks = |side: usize| side.checked_shr(level as u32).unwrap_or(0).max(1).div_ceil(4);
+        let size = bounds::decoded_size(&[blocks(width), blocks(height), BLOCK_BYTES])?;
+
+        if supercompression == ZSTANDARD && u64_at(at + 16)? != size {
+            return Err("KTX2: a level of the wrong size".to_owned());
+        }
+    }
+
+    Ok(())
+}
+
 /// A KTX2 image transcoded for a GPU of `formats`
 ///
 /// # Errors
 ///
-/// Not a Basis Universal KTX2 file, or one that cannot be transcoded
+/// Not a Basis Universal KTX2 file, one of several images (layers, faces) or larger than `bounds` allows, or one that
+/// cannot be transcoded
 pub fn transcode(bytes: &[u8], formats: Formats) -> Result<Transcoded, String> {
     let ktx2 = |e: basisu::Error| format!("KTX2: {e:?}");
+
+    check(bytes)?;
+
     let file = basisu::Transcoder::new(bytes).map_err(ktx2)?;
     let format = target(formats, file.has_alpha());
     let levels = (0..file.level_count())
         .map(|level| {
             let info = file.image_level_info(level).map_err(ktx2)?;
+
+            // Four bytes a pixel uncompressed, one at most in a block format
+            if format == TargetFormat::Rgba32 {
+                bounds::decoded_size(&[info.width as usize, info.height as usize, 4])?;
+            }
+
             let data = file.transcode(level, format, basisu::DecodeFlags::NONE).map_err(ktx2)?;
 
             Ok(Level {

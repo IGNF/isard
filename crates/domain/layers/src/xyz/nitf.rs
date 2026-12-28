@@ -36,6 +36,9 @@ const FILE_TIMEOUT: Timeout = Timeout {
 /// CADRG frames' worth, a frame's 36 subframes of 256 × 256 pixels being 9 MB
 const KEPT_BLOCK_BYTES: usize = 36 << 20;
 
+/// Blocks a file keeps at most, so that looking for one stays short in an image of blocks of a few pixels
+const KEPT_BLOCKS: usize = 1024;
+
 /// The deepest level a tile is asked at: a tile there averages 2¹² × 2¹² pixels into each of its own, an image a million
 /// pixels across in one tile
 const MAX_LEVEL: u8 = 12;
@@ -163,9 +166,13 @@ pub struct ImageLayer {
     pub corners: [f64; 8],
 }
 
-/// Image `index` of the file at `url` as a raster layer; none without corners
+/// Image `index` of the file at `url` as a raster layer; none without corners or without pixels
 #[must_use]
 pub fn image_layer(url: &str, index: usize, image: &Image) -> Option<ImageLayer> {
+    if image.columns == 0 || image.rows == 0 {
+        return None;
+    }
+
     let corners = Corners::of_image(image)?;
     let (columns, rows) = (image.columns as f64, image.rows as f64);
     let levels = (columns.max(rows) / TILE as f64).log2().ceil().max(0.0) as u32;
@@ -358,7 +365,7 @@ pub async fn tile<F: Fetch<Body: IntoBytes>>(
 }
 
 impl Opened {
-    /// Block `block` of image `index` decoded, kept for the next tiles within `KEPT_BLOCK_BYTES`
+    /// Block `block` of image `index` decoded, kept for the next tiles within `KEPT_BLOCK_BYTES` and `KEPT_BLOCKS`
     fn block(&self, index: usize, image: &Image, block: usize) -> Block {
         let mut blocks = self.blocks.borrow_mut();
 
@@ -375,7 +382,7 @@ impl Opened {
         let bytes_of = |block: &Block| block.as_ref().map_or(0, |pixels| pixels.len());
         let mut kept: usize = blocks.iter().map(|(_, block)| bytes_of(block)).sum::<usize>() + bytes_of(&pixels);
 
-        while kept > KEPT_BLOCK_BYTES && !blocks.is_empty() {
+        while (kept > KEPT_BLOCK_BYTES || blocks.len() >= KEPT_BLOCKS) && !blocks.is_empty() {
             kept -= bytes_of(&blocks.remove(0).1);
         }
         blocks.push(((index, block), pixels.clone()));
