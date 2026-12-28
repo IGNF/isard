@@ -32,9 +32,11 @@ Engine.camera
 Engine.cameraMoved
 Engine.clearPanorama
 Engine.clearPivot
+Engine.clipVolumeHandles
 Engine.create
 Engine.customMatrix
 Engine.drag
+Engine.dragClipVolume
 Engine.easeTo
 Engine.elevationAt
 Engine.fitBounds
@@ -56,6 +58,7 @@ Engine.lineOfSight
 Engine.linkExtrusionNetwork
 Engine.localMatrix
 Engine.memory
+Engine.metersPerPixel
 Engine.modelFeature
 Engine.modelIfc
 Engine.modelInstance
@@ -259,13 +262,13 @@ StyleRasters.opacities
 StyleRasters.sources
 StyleRasters.under
 StyleRasters.unsupported
+checkNetwork
 circleRing
 isStreet
 isWoodland
 lampHead
 lampLight
 loadVectorStyle
-rampColors
 tileKeyBounds
 treeInstances
 treeSpacing

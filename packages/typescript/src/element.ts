@@ -6,7 +6,7 @@
  * whole API; its events are DOM events, `isard-<event>` (`isard-load`, `isard-moveend`, `isard-click`…).
  */
 
-import { ATTRIBUTES } from './element.api.ts';
+import { ATTRIBUTES, EVENTS } from './element.api.ts';
 import { isLiveOption, LIVE_OPTIONS } from './map/live-options.ts';
 import { GeoMap } from './map.ts';
 import type { GeoMapOptions, LonLat, MapEvents } from './types.ts';
@@ -45,29 +45,11 @@ const attributeValue = (name: Attribute, text: string | null): unknown => {
   return text;
 };
 
-/** The map's events the element tells, each as `isard-<name>` */
-const EVENTS = [
-  'movestart',
-  'move',
-  'moveend',
-  'resize',
-  'hover',
-  'hoverfeature',
-  'click',
-  'render',
-  'quality',
-  'gpulost',
-  'idle',
-  'leave',
-  'clipvolume',
-] as const satisfies readonly (keyof MapEvents)[];
-
-type ElementEvent = (typeof EVENTS)[number];
-
-const isMapEvent = (name: string): name is ElementEvent => EVENTS.some((event) => event === name);
+/** One of the map's events, which the element tells as `isard-<name>` */
+const isMapEvent = (name: string): name is keyof MapEvents => EVENTS.some((event) => event === name);
 
 /** The element's DOM events and their `detail` */
-export type IsardMapEventMap = { [K in ElementEvent as `isard-${K}`]: CustomEvent<MapEvents[K]> } & {
+export type IsardMapEventMap = { [K in keyof MapEvents as `isard-${K}`]: CustomEvent<MapEvents[K]> } & {
   'isard-load': CustomEvent<GeoMap>;
   'isard-error': CustomEvent<unknown>;
 };
@@ -102,7 +84,7 @@ export class IsardMapElement extends Base {
   #map: GeoMap | undefined;
   #creating = false;
   /** The map's events listened to: only those the page listens to (`hoverfeature` picks at every move) */
-  readonly #listened = new Map<ElementEvent, () => void>();
+  readonly #listened = new Map<keyof MapEvents, () => void>();
   #ready = deferred();
 
   constructor() {
@@ -247,7 +229,7 @@ export class IsardMapElement extends Base {
   }
 
   /** The map's event `type` told as `isard-<type>`, if the map is there */
-  #listen(type: ElementEvent): void {
+  #listen(type: keyof MapEvents): void {
     if (!this.#map) return;
     this.#listened.set(
       type,

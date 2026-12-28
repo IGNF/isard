@@ -65,6 +65,21 @@ pub struct Colors {
     pub max: f64,
 }
 
+impl Colors {
+    /// A ramp's: its 256 texels, from the least to the greatest of its `values`, in any order; from 0 to 1 without any
+    #[must_use]
+    pub fn over(values: &[f64], rgba: Vec<u8>) -> Self {
+        let least = values.iter().copied().reduce(f64::min).unwrap_or(0.0);
+        let greatest = values.iter().copied().reduce(f64::max).unwrap_or(1.0);
+
+        Self {
+            rgba,
+            min: least,
+            max: greatest,
+        }
+    }
+}
+
 /// A tile of a COG named by its URL
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CogTile<'a> {
@@ -652,5 +667,17 @@ mod tests {
 
         assert!(mosaic[0].is_nan() && mosaic[3].is_nan());
         assert_eq!((mosaic[2], mosaic[6]), (5.0, 6.0));
+    }
+
+    #[test]
+    fn a_ramp_in_any_order_goes_from_its_least_value_to_its_greatest() {
+        let range = |values: &[f64]| {
+            let colors = Colors::over(values, Vec::new());
+
+            (colors.min, colors.max)
+        };
+
+        assert_eq!(range(&[10.0, 0.0]), (0.0, 10.0));
+        assert_eq!(range(&[]), (0.0, 1.0));
     }
 }

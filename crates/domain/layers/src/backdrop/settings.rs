@@ -1,0 +1,163 @@
+//! The backdrop's settings as the page gives them: the body the map is drawn on (`GeoMapOptions.body`) with its halo and
+//! the color of its globe, the atmosphere over the plane (`GeoMapOptions.atmosphere`), their defaults filled in.
+
+use super::{Atmosphere, HALO, halo};
+use crate::maplibre_style::color::parse_css_color;
+use isard_geodesy::body::Body;
+use serde::Deserialize;
+
+/// The Moon's globe where no tile covers it, a grey of its regolith
+const MOON_COLOR: &str = "#77756f";
+/// Mars's
+const MARS_COLOR: &str = "#b5714a";
+/// Mars's halo, a faint butterscotch of dust
+const MARS_HALO: &str = "rgba(232, 168, 120, 0.6)";
+/// The Earth's globe under its tiles, before a basemap gives it its sea's color
+const EARTH_COLOR: &str = "#cacaca";
+/// Another body's
+const BODY_COLOR: &str = "#808080";
+
+/// The body the map is drawn on and how its globe looks
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CelestialBody {
+    /// Its ellipsoid and the range of its relief
+    pub body: Body,
+    /// The halo of its atmosphere: RGB 0-1 and its strength, 0 without an atmosphere
+    pub halo: [f32; 4],
+    /// The color of its globe where no tile covers it (RGB 0-1)
+    pub color: [f32; 3],
+}
+
+/// The page's `CelestialBody`: a name, or a body's options
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Given {
+    Named(Name),
+    Other(BodyOptions),
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Name {
+    Earth,
+    Moon,
+    Mars,
+}
+
+#[derive(Deserialize)]
+struct BodyOptions {
+    radius: f64,
+    flattening: Option<f64>,
+    atmosphere: Option<Air>,
+    color: Option<String>,
+    relief: Option<(f64, f64)>,
+}
+
+/// An atmosphere's halo: the Earth's (`true`), none, or of a CSS color
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Air {
+    Earth(bool),
+    Colored(String),
+}
+
+impl CelestialBody {
+    /// The body the page names or describes (JSON)
+    ///
+    /// # Errors
+    ///
+    /// When `json` is neither `"earth"`, `"moon"`, `"mars"` nor a body with its radius
+    pub fn from_json(json: &str) -> Result<Self, String> {
+        let given = serde_json::from_str(json).map_err(|_| {
+            format!("body: {json} is none of \"earth\", \"moon\", \"mars\" and a body with its radius in metres ({{ radius, flattening, atmosphere, color, relief }}, the radius alone required)")
+        })?;
+
+        Ok(match given {
+            Given::Named(Name::Earth) => Self {
+                body: Body::EARTH,
+                halo: HALO,
+                color: rgb(EARTH_COLOR),
+            },
+            Given::Named(Name::Moon) => Self {
+                body: Body::MOON,
+                halo: halo(None),
+                color: rgb(MOON_COLOR),
+            },
+            Given::Named(Name::Mars) => Self {
+                body: Body::MARS,
+                halo: css_halo(MARS_HALO),
+                color: rgb(MARS_COLOR),
+            },
+            Given::Other(options) => options.body(),
+        })
+    }
+}
+
+impl BodyOptions {
+    fn body(&self) -> CelestialBody {
+        let relief = self
+            .relief
+            .filter(|(lowest, highest)| *lowest <= 0.0 && *highest >= 0.0)
+            .unwrap_or((-0.01 * self.radius, 0.01 * self.radius));
+
+        CelestialBody {
+            body: Body {
+                radius: self.radius,
+                flattening: self.flattening.unwrap_or(0.0),
+                relief,
+            },
+            halo: match &self.atmosphere {
+                Some(Air::Earth(true)) => HALO,
+                Some(Air::Colored(color)) => css_halo(color),
+                Some(Air::Earth(false)) | None => halo(None),
+            },
+            color: rgb(self.color.as_deref().unwrap_or(BODY_COLOR)),
+        }
+    }
+}
+
+/// The page's `AtmosphereOptions`
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AtmosphereOptions {
+    sky_color: Option<String>,
+    horizon_color: Option<String>,
+    fog_color: Option<String>,
+    sky_horizon_blend: Option<f32>,
+    horizon_fog_blend: Option<f32>,
+    fog_ground_blend: Option<f32>,
+}
+
+impl Atmosphere {
+    /// The atmosphere the page describes (JSON), `MapLibre`'s defaults for what it leaves out
+    ///
+    /// # Errors
+    ///
+    /// When `json` is not `AtmosphereOptions`
+    pub fn from_json(json: &str) -> Result<Self, String> {
+        let given: AtmosphereOptions = serde_json::from_str(json).map_err(|error| format!("atmosphere: {error}"))?;
+
+        Ok(Self {
+            sky: rgb(given.sky_color.as_deref().unwrap_or("#9cc7ec")),
+            horizon: rgb(given.horizon_color.as_deref().unwrap_or("#e8f1f8")),
+            fog: rgb(given.fog_color.as_deref().unwrap_or("#f2f5f8")),
+            sky_horizon_blend: given.sky_horizon_blend.unwrap_or(0.6),
+            horizon_fog_blend: given.horizon_fog_blend.unwrap_or(0.7),
+            fog_ground_blend: given.fog_ground_blend.unwrap_or(0.4),
+        })
+    }
+}
+
+/// A CSS color's red, green and blue (0-1), its alpha dropped; black for what is not a color
+fn rgb(css: &str) -> [f32; 3] {
+    let [r, g, b, _] = parse_css_color(css).map_or([0.0; 4], |color| color.0);
+
+    [r as f32, g as f32, b as f32]
+}
+
+/// The halo of a CSS color, its alpha the halo's strength; none for what is not a color
+fn css_halo(css: &str) -> [f32; 4] {
+    let color = parse_css_color(css).map(|color| color.0.map(|channel| channel as f32));
+
+    halo(color.as_ref().map(<[f32; 4]>::as_slice))
+}

@@ -9,10 +9,10 @@ import { seaOf } from './cartography/basemaps.ts';
 import { cogGrid } from './cartography/cog-grid.ts';
 import { isNitfTile } from './cartography/nitf.ts';
 import type { Priority } from './decoding/tasks.ts';
+import { keptCopy } from './map/kept.ts';
 import type { TerrainModel, TerrainOptions, TerrainSource } from './types.api.ts';
 import type {
   AtmosphereOptions,
-  BodyOptions,
   CelestialBody,
   Collisions,
   Filled,
@@ -21,7 +21,6 @@ import type {
   Projection,
 } from './types.ts';
 import { parseCssColor } from './util/color.ts';
-import { defined } from './util/defined.ts';
 import { touchScreen } from './util/device.ts';
 import { requestRules, sendRules } from './util/requests.ts';
 import type { Engine } from './wasm/isard_webgpu.js';
@@ -36,7 +35,8 @@ export type ReadsCogTile = (
 
 /** Settings replayed on a new engine after a GPU device loss */
 export interface Settings {
-  body: Filled<BodyOptions>;
+  /** The body the map is drawn on, as given: the engine reads it (`isard_layers::backdrop::settings`) */
+  body: CelestialBody | undefined;
   zoomRange: [min: number, max: number];
   maxPitch: number;
   /** The globe, Web Mercator's plane or a projected CRS's (`GeoMapOptions.projection`) */
@@ -46,7 +46,7 @@ export interface Settings {
   /** Seen through parallel rays (`GeoMapOptions.orthographic`) */
   orthographic: boolean;
   sky: boolean;
-  atmosphere: Float32Array | undefined;
+  atmosphere: AtmosphereOptions | undefined;
   /** Reads the tiles of the COGs for the engine */
   cogTile: ReadsCogTile;
   terrain:
@@ -63,44 +63,9 @@ export interface Settings {
   /** The GPU memory budget (bytes) */
   memory: number;
   background: [r: number, g: number, b: number];
-  globeColor: [r: number, g: number, b: number];
+  /** The Earth's globe under its tiles, the sea of its basemap; undefined off the Earth: the body's own color */
+  globeColor: [r: number, g: number, b: number] | undefined;
 }
-
-/** The named bodies; a body's `color` is that of its globe under the tiles (the Earth's follows its basemap), its
- * `relief` the range of its ground (the Earth's dry land, from the Dead Sea to Everest). Mars: the sphere of its
- * equatorial radius (its data take planetocentric latitudes), a faint butterscotch halo of dust */
-const BODIES: Record<Exclude<CelestialBody, BodyOptions>, Filled<BodyOptions>> = {
-  earth: { radius: 6378137, flattening: 1 / 298.257223563, atmosphere: true, color: '#cacaca', relief: [-450, 8900] },
-  moon: { radius: 1737400, flattening: 0, atmosphere: false, color: '#77756f', relief: [-9200, 10800] },
-  mars: {
-    radius: 3396190,
-    flattening: 0,
-    atmosphere: 'rgba(232, 168, 120, 0.6)',
-    color: '#b5714a',
-    relief: [-8300, 21300],
-  },
-};
-
-/** The Earth's halo, RGB 0-1 and its strength: what `atmosphere: true` draws */
-const EARTH_HALO = Float32Array.of(0.42, 0.66, 1, 1);
-
-/** A body from the option, its defaults filled in */
-export const bodySettings = (body: CelestialBody | undefined): Filled<BodyOptions> => {
-  if (body === undefined || typeof body === 'string') return BODIES[body ?? 'earth'];
-
-  const relief: [number, number] = [-0.01 * body.radius, 0.01 * body.radius];
-
-  return { radius: body.radius, flattening: 0, atmosphere: false, color: '#808080', relief, ...defined(body) };
-};
-
-/** The halo of an atmosphere for the engine (RGB 0-1 and its strength, the color's alpha): undefined for none */
-export const haloSettings = (atmosphere: boolean | string): Float32Array | undefined => {
-  if (atmosphere === true) return EARTH_HALO;
-
-  const color = atmosphere === false ? undefined : parseCssColor(atmosphere);
-
-  return color && Float32Array.from(color);
-};
 
 /** Whether a source is a COG: said by its `format`, else by its URL's extension */
 const isCogSource = (source: TerrainSource): boolean =>
@@ -130,20 +95,6 @@ export const terrainSettings = (terrain: boolean | TerrainModel | TerrainOptions
   return { options: JSON.stringify(given), cogs, attributions: [] };
 };
 
-/** Sky settings for the engine: colors (RGB 0-1) and blends, MapLibre's defaults */
-export const atmosphereSettings = (options: AtmosphereOptions | undefined): Float32Array | undefined => {
-  if (!options) return undefined;
-
-  return Float32Array.from([
-    ...rgb(options.skyColor ?? '#9cc7ec'),
-    ...rgb(options.horizonColor ?? '#e8f1f8'),
-    ...rgb(options.fogColor ?? '#f2f5f8'),
-    options.skyHorizonBlend ?? 0.6,
-    options.horizonFogBlend ?? 0.7,
-    options.fogGroundBlend ?? 0.4,
-  ]);
-};
-
 /** A CSS color to RGB 0-1 (its alpha dropped); black if unknown */
 export const rgb = (color: string): [r: number, g: number, b: number] => {
   const [r, g, b] = parseCssColor(color) ?? [0, 0, 0, 1];
@@ -156,23 +107,21 @@ export const defaultBackground = (earth: boolean): string => (earth ? '#f2f2f0' 
 
 /** The settings of a map from its options; `earth`: the map is of the Earth */
 export const mapSettings = (options: GeoMapOptions, earth: boolean, cogTile: ReadsCogTile): Settings => {
-  const body = bodySettings(options.body);
-
   return {
-    body,
+    body: keptCopy(options.body),
     zoomRange: [options.minZoom ?? 0, options.maxZoom ?? 22],
     maxPitch: options.maxPitch ?? 70,
     projection: options.projection ?? 'globe',
     collisions: collisionSettings(options.collisions),
     orthographic: options.orthographic ?? false,
     sky: options.sky ?? true,
-    atmosphere: atmosphereSettings(options.atmosphere),
+    atmosphere: keptCopy(options.atmosphere),
     cogTile,
     terrain: terrainSettings(options.terrain),
     loading: options.loading ?? 'immediate',
     memory: memoryBudget(options.memory),
     background: rgb(options.background ?? defaultBackground(earth)),
-    globeColor: earth ? seaOf('osm-positron') : rgb(body.color),
+    globeColor: earth ? seaOf('osm-positron') : undefined,
   };
 };
 
@@ -245,12 +194,17 @@ export const reportingFirstFailure = <A extends [url: string, ...rest: unknown[]
 };
 
 /** Gives a new engine the settings that are not declared in Rust and the page's request rules (the declared ones:
- * `GeoMapApi.sendSettings`); `nitfTiles` makes the tiles of its NITF images */
-export const applySettings = (engine: Engine, settings: Settings, nitfTiles: NitfTiles): void => {
+ * `GeoMapApi.sendSettings`); `nitfTiles` makes the tiles of its NITF images. A relief it refuses throws, unless
+ * `refused` is given (after a GPU loss, where the relief may have been set with no engine to refuse it): told to it, and
+ * the map goes on without relief */
+export const applySettings = (
+  engine: Engine,
+  settings: Settings,
+  nitfTiles: NitfTiles,
+  refused?: (error: unknown) => void,
+): void => {
   // The body first: the layers' shaders may take its size
-  const { radius, flattening, atmosphere: air, relief } = settings.body;
-
-  engine.setBody(radius, flattening, haloSettings(air), ...relief);
+  engine.setBody(settings.body);
   sendRules(engine, requestRules());
   // The tiles of a file, read by the module loaded with the first one: the bytes of a PMTiles or MBTiles archive's or
   // of a GeoPackage's tile table (the source tiles of its grid, which the engine plans), a COG's tile as an image or
@@ -274,8 +228,15 @@ export const applySettings = (engine: Engine, settings: Settings, nitfTiles: Nit
   engine.setMemoryBudget(settings.memory);
 
   const { terrain } = settings;
-  const credits = engine.setTerrain(terrain?.options, [], terrain?.cogs ?? []);
 
-  if (terrain) terrain.attributions = credits;
-  engine.setGlobeColor(...settings.globeColor);
+  try {
+    const credits = engine.setTerrain(terrain?.options, [], terrain?.cogs ?? []);
+
+    if (terrain) terrain.attributions = credits;
+  } catch (error) {
+    if (!refused) throw error;
+    settings.terrain = undefined;
+    refused(error);
+  }
+  if (settings.globeColor) engine.setGlobeColor(...settings.globeColor);
 };

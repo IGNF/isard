@@ -7,24 +7,8 @@
  * (`isard_graphic_engine::scene::text::layout_icon`).
  */
 
+import type { ImageOptions } from '../types.api.ts';
 import type { DecodeSheet, Engine, LoadedVectorStyle } from '../wasm/isard_webgpu.js';
-
-/** An image of a sprite's index: its place in the sheet (pixels) and how it is drawn */
-export interface SpriteIcon {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  /** Image pixels per CSS pixel (default 1; 2 in an `@2x` sheet) */
-  pixelRatio?: number;
-  /** A signed distance field in alpha, drawn in the icon color */
-  sdf?: boolean;
-  /** Columns and rows that stretch when the icon is fitted to its text (image pixels): the others keep their size */
-  stretchX?: [number, number][];
-  stretchY?: [number, number][];
-  /** Where the text goes when the icon is fitted to it: left, top, right, bottom (image pixels) */
-  content?: [number, number, number, number];
-}
 
 /** RGBA pixels, straight alpha, row after row */
 export interface Pixels {
@@ -32,9 +16,6 @@ export interface Pixels {
   height: number;
   data: Uint8Array | Uint8ClampedArray;
 }
-
-/** How an image of the application is drawn (`map.addImage`): `SpriteIcon` without its place */
-export type ImageOptions = Omit<SpriteIcon, 'x' | 'y' | 'width' | 'height'>;
 
 /** An icon in the atlas: its place (texels) and how it is drawn */
 export interface Icon {

@@ -1,16 +1,17 @@
 /** Web host · networks — a network's nodes and lines projected by the page for the engine; knows nothing of how they
  * are drawn (the layer, its options and its style are declared in Rust: `network.api.ts`). */
 
-import { validateNetwork } from '../map/checks.ts';
+import { loadedEngine } from '../engine-loader.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
 import type { NetworkOptions } from './network.api.ts';
 
 /** What `addNetwork` gives the engine, made once and kept for an engine made anew (the GPU lost): the nodes and the
  * lines' points in Mercator [0, 1], y towards the south, as 32-bit offsets from the first node (exact to the
  * centimetre across a region, half the memory of 64-bit numbers: millions of points for a region). Projected here:
- * `Math.tan` and `Math.log` run natively, several times faster than in WebAssembly */
+ * `Math.tan` and `Math.log` run natively, several times faster than in WebAssembly. Arrays that are not a network's
+ * throw here, whether the map has its engine or not */
 export const networkGeometry = ({ nodes, edges, lines }: NetworkOptions) => {
-  validateNetwork(nodes, edges);
+  loadedEngine().checkNetwork(nodes.length, edges);
 
   const origin = Float64Array.of(mercatorX(nodes[0] ?? 0), mercatorY(nodes[1] ?? 0));
 

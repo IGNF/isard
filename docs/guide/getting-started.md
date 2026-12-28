@@ -30,7 +30,7 @@ data that needs it (`isard_tiles3d_bg.wasm`, 99 KB, a 3D tile's content decoded 
 `isard_sog_bg.wasm` for SOG splats; `isard_collada_bg.wasm` for COLLADA models; `isard_vector_tiles_bg.wasm`, 56 KB, the vector tiles read and those drawn as geometry; `isard_archives_bg.wasm`
 for the tiles of PMTiles archives and MBTiles files; `isard_nitf_bg.wasm` for NITF files;
 `isard_grid_bg.wasm`, 70 KB, GRIB2 and NetCDF files, with the first file `map.readGrids` reads or the first streets'
-wind; `isard_coordinate_grids_bg.wasm`, the MGRS grid and the CRS grids, with the first `addMgrsGrid` or `addCrsGrid`) and one worker, `decoder.worker.js`, which prepares the vector tiles, 3D Tiles, models and point clouds. It draws through WebGPU, which every current browser gives on most computers
+wind; `isard_coordinate_grids_bg.wasm`, the MGRS grid and the CRS grids, with the first `addMgrsGrid` or `addCrsGrid`; `isard_report_bg.wasm`, the reading of a `map.report()`, with the first one) and one worker, `decoder.worker.js`, which prepares the vector tiles, 3D Tiles, models and point clouds. It draws through WebGPU, which every current browser gives on most computers
 ([WebGPU on the computers](./devices#webgpu-on-the-computers)).
 
 ## A first map

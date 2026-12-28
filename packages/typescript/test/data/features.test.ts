@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { rampTexels } from '../../src/cartography/cog-grid.ts';
 import { parseColor } from '../../src/data/features.ts';
 import { interpolate, stops } from '../../src/style/values.ts';
 import '../shared/loaded-engine.ts';
@@ -45,16 +44,5 @@ describe('features', () => {
     expect(interpolate(s, 20)).toBe(6);
     expect(interpolate(7, 3)).toBe(7);
     expect(interpolate([], 3)).toBe(0);
-  });
-
-  test('rampTexels: the range and its ends', () => {
-    const { rgba, min, max } = rampTexels([
-      [10, '#000'],
-      [0, '#fff'],
-    ]);
-
-    expect([min, max]).toEqual([0, 10]);
-    expect([...rgba.subarray(0, 4)]).toEqual([255, 255, 255, 255]);
-    expect([...rgba.subarray(255 * 4)]).toEqual([0, 0, 0, 255]);
   });
 });

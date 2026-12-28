@@ -200,8 +200,7 @@ animation). `isard-map` does not run the frame: it only raises change flags (the
 changed). This follows MapLibre's `Map._render`, and Cesium, which sends its requests after the draw.
 
 **Tile selection.** `streaming` selects the tiles in every frame where the view or the tree changed, and skips it
-when the view is identical: one traversal by screen-space error over the `SpatialTree`. No timer drives it: the
-250 ms refresh constant of the TypeScript package (`VECTOR_MOVE_REFRESH_MS`) goes. Requests are held back in two ways: a tile is requested only once it has been on screen long enough, and a
+when the view is identical: one traversal by screen-space error over the `SpatialTree`. No timer drives it. Requests are held back in two ways: a tile is requested only once it has been on screen long enough, and a
 request no longer wanted is cancelled. Each threshold is one constant in `streaming`.
 For vector tiles, the geometric error of a level is the tile's size in metres divided by 724, and a tile is refined
 past an error of 1 CSS pixel, as Cesium compares a level's error on screen: this gives exactly today's rule (a tile

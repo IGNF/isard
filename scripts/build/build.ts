@@ -8,7 +8,8 @@
  *    demo, the viewer and the examples (bundled together from the package sources); the benchmark too with `--bench`
  *    (iTowns, three.js, MapLibre).
  * 3. The map description's JSON Schema (scripts/build/api/schema.ts), then the package's sizes against their budgets
- *    (scripts/build/size.ts): over one, the build fails.
+ *    (scripts/build/size.ts): over one, the build fails; and the bundle of `GeoMap` alone without the embedded modules
+ *    it does not use (scripts/build/unused-modules.ts).
  *
  *   bun run build              everything
  *   bun run build:bench        and the benchmark's pages
@@ -22,6 +23,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { $ } from 'bun';
 import { checkSizes } from './size.ts';
+import { checkUnusedModules } from './unused-modules.ts';
 
 const root = join(import.meta.dir, '../..');
 const bin = join(process.env.CARGO_HOME ?? join(homedir(), '.cargo'), 'bin');
@@ -151,6 +153,12 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     crate: 'isard_bindings_coordinate_grids',
     cargo: ['-p', 'isard-bindings-coordinate-grids'],
     why: 'the MGRS grid and the CRS grids (`addMgrsGrid`, `addCrsGrid`) on crates/domain/layers, through bindings/coordinate-grids, fetched with the first grid',
+  },
+  {
+    name: 'isard_report',
+    crate: 'isard_bindings_report',
+    cargo: ['-p', 'isard-bindings-report'],
+    why: 'the reading of a recording of `GeoMap.report` (isard-map), through bindings/report, fetched with the first report',
   },
   {
     name: 'isard_geodesy',
@@ -428,3 +436,6 @@ await $`bun scripts/build/api/schema.ts`;
 // What the package ships, gzipped, against its budgets (scripts/build/size.ts): over one, the build fails
 if (profile) console.log('PROFILE: the engines keep their names, sizes not checked');
 else if (!checkSizes()) process.exit(1);
+
+// No embedded module in the bundle of an application that does not use it (scripts/build/unused-modules.ts)
+if (!(await checkUnusedModules())) process.exit(1);

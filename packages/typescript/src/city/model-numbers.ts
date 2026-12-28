@@ -169,11 +169,6 @@ export const positionOf = (numbers: Float64Array | undefined): ModelPosition | u
   return { lonLat: [lon, lat], altitude, heading };
 };
 
-/** @internal An IFC model's storeys shown to engine `engine`'s layer `id`: up to that one from the lowest, all when undefined */
-export const sendStoreys = (engine: Engine, id: number, storeys: number | undefined): void => {
-  engine.setModelStoreys(id, storeys);
-};
-
 /** @internal An IFC model's summary as the engine keeps it, its place left out when the file has none */
 export const ifcOf = (summary: IfcSummary | undefined): IfcSummary | undefined => {
   if (!summary) return undefined;

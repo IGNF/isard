@@ -8,12 +8,13 @@ import { readFileSync } from 'node:fs';
 import type { LineOfSightResult } from '../../src/types.api.ts';
 import {
   type Camera,
+  checkNetwork,
+  Engine,
   FeatureExpressions,
   type FirstPersonView,
   initSync,
   loadVectorStyle,
   type PickResult,
-  rampColors,
 } from '../../src/wasm/isard_webgpu.js';
 import { fakeAtlases } from '../cartography/fake-atlases.ts';
 
@@ -30,6 +31,8 @@ export class FakeEngine {
   static customMatrix(_lon: number, _lat: number, _altitude: number): Float32Array | undefined {
     return FakeEngine.matrix;
   }
+  /** The geoid's height, the real one: computed without a GPU */
+  static readonly geoidHeight = Engine.geoidHeight;
   /** Methods that throw in the next engine created */
   static failNext = new Set<string>();
   calls: Call[] = [];
@@ -99,6 +102,15 @@ export class FakeEngine {
 
     const own: Record<string, (...args: never[]) => unknown> = {
       gpuDevice: () => this.device,
+      // The engine reads it and refuses a color that is not a text (`Atmosphere::from_json`)
+      setAtmosphere: (atmosphere?: { skyColor?: unknown }) => {
+        if (atmosphere?.skyColor !== undefined && typeof atmosphere.skyColor !== 'string')
+          throw new Error('isard: atmosphere: invalid type');
+      },
+      // The engine refuses a line without both its ends
+      setSightLines: (lines: { from?: unknown; to?: unknown }[]) => {
+        if (lines.some((line) => !line.from || !line.to)) throw new Error('isard: line of sight: from and to');
+      },
       // The credits of the relief the engine read (`TERRAIN_CREDITS`), none without one
       setTerrain: (options?: string) => (options === undefined ? [] : [TERRAIN_CREDITS]),
       camera: () => ({ ...this.cam, center: [...this.cam.center] }),
@@ -316,7 +328,7 @@ export class FakeStyleRasters {
 
 /** What the engine's module computes without a GPU, the real one: a style loaded, its expressions, the colors of a
  * ramp */
-const computed = { FeatureExpressions, loadVectorStyle, rampColors };
+const computed = { checkNetwork, FeatureExpressions, loadVectorStyle };
 
 initSync({ module: readFileSync(new URL('../../src/wasm/isard_webgpu_bg.wasm', import.meta.url)) });
 

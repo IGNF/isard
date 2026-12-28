@@ -14,12 +14,14 @@ import {
   epsgCode,
   forwardMany,
   getCrs,
+  gridNorth,
   inverseMany,
   isBuiltInCrs,
 } from '../geodesy/geodesy.api.ts';
 import type { GeoMap } from '../map.ts';
+import type { CrsGridLabel, CrsGridOptions, MgrsGridLabel, MgrsGridOptions } from '../types.api.ts';
 import type { LonLat } from '../types.ts';
-import { compileModule } from '../util/compile.ts';
+import { loadedOnce } from '../util/compile.ts';
 import {
   type GridDrawing,
   GridLabelKind,
@@ -30,17 +32,6 @@ import {
   ProjectedGrid,
 } from '../wasm/isard_coordinate_grids.js';
 import type { SymbolLayer } from './symbols.api.ts';
-
-export interface MgrsGridOptions {
-  /** Default `'#7a2f2f'` */
-  color?: string;
-  /** CSS pixels (default 1) */
-  width?: number;
-  /** 0 to 1 (default 0.8) */
-  opacity?: number;
-  /** The zones', squares' and lines' names (default true) */
-  labels?: boolean;
-}
 
 /** An MGRS grid on the map */
 export interface MgrsGrid {
@@ -53,39 +44,13 @@ export interface MgrsGrid {
   remove(): void;
 }
 
-/** A label of the MGRS grid: its text, larger for a zone's or a square's name than for a line's kilometres */
-export interface MgrsGridLabel {
-  text: string;
-  name: boolean;
-}
-
-/** What a grid needs of the map */
+/** @internal What a grid needs of the map */
 export type MgrsGridHost = Pick<
   GeoMap,
   'getBounds' | 'metersPerPixel' | 'addLines' | 'addSymbols' | 'on' | 'coordinateGridsUrl'
 >;
+/** @internal What a CRS's grid needs of the map */
 export type CrsGridHost = MgrsGridHost & Pick<GeoMap, 'addFills'>;
-
-export interface CrsGridOptions {
-  /** The CRS (default `'EPSG:2154'`, Lambert-93) */
-  crs?: CrsLike;
-  /** The step between two lines, in the CRS's units (default: fitted to the zoom, some 150 CSS pixels) */
-  spacing?: number;
-  /** Default `'#3b4a6b'` */
-  color?: string;
-  /** CSS pixels (default 1) */
-  width?: number;
-  /** 0 to 1 (default 0.7) */
-  opacity?: number;
-  /** The lines' coordinates written along the view's west and south edges (default true) */
-  labels?: boolean;
-  /** The area the lines stay in, `[west, south, east, north]` in degrees (default: the CRS's area of use, Lambert-93's
-   * for Lambert-93; none for another CRS, the lines then over the whole view) */
-  extent?: [west: number, south: number, east: number, north: number];
-  /** That area's rectangle in the CRS shaded and edged under the lines, bent as the map draws it: `true`, or its color
-   * (default the grid's) and the shade's opacity (default 0.1). Nothing without an area */
-  footprint?: boolean | { color?: string; opacity?: number };
-}
 
 /** A CRS grid on the map */
 export interface CrsGrid {
@@ -102,12 +67,6 @@ export interface CrsGrid {
    * from then */
   readonly ready: Promise<void>;
   remove(): void;
-}
-
-/** A CRS grid label's text and where it stands of its point */
-export interface CrsGridLabel {
-  text: string;
-  anchor: 'bottom-left' | 'left';
 }
 
 /** Longitude and latitude pairs as positions, from pair `from` to pair `to` */
@@ -151,29 +110,14 @@ const featuresOf = <L>(
 };
 
 /** The coordinate grids module, fetched and compiled once for the page */
-let loaded: Promise<void> | undefined;
-
-/** The coordinate grids module ready: fetched from `url` the first time (a failed fetch is tried again by the next
- * grid) */
-const loadGrids = (url: string | URL): Promise<void> => {
-  loaded ??= compileModule(url, 'the coordinate grids module').then(
-    (module) => {
-      initSync({ module });
-    },
-    (error: unknown) => {
-      loaded = undefined;
-      throw error;
-    },
-  );
-
-  return loaded;
-};
+/** The coordinate grids module ready, fetched with the first grid */
+const loadGrids = loadedOnce('the coordinate grids module', (module) => initSync({ module }));
 
 /** The view a grid is drawn for: its bounds and its metres a pixel (NaN when the map does not say) */
 const viewOf = (map: Pick<GeoMap, 'getBounds' | 'metersPerPixel'>) =>
   [...map.getBounds(), map.metersPerPixel() ?? Number.NaN] as const;
 
-/** Adds the MGRS grid to the map (see `GeoMap.addMgrsGrid`) */
+/** @internal Adds the MGRS grid to the map (see `GeoMap.addMgrsGrid`) */
 export const addMgrsGrid = (map: MgrsGridHost, options: MgrsGridOptions = {}): MgrsGrid => {
   const { color = '#7a2f2f', width = 1, opacity = 0.8, labels = true } = options;
   const lines = map.addLines({ data: [], color, width, opacity });
@@ -229,7 +173,7 @@ export const addMgrsGrid = (map: MgrsGridHost, options: MgrsGridOptions = {}): M
   };
 };
 
-/** Adds a CRS's grid to the map (see `GeoMap.addCrsGrid`) */
+/** @internal Adds a CRS's grid to the map (see `GeoMap.addCrsGrid`) */
 export const addCrsGrid = (map: CrsGridHost, options: CrsGridOptions = {}): CrsGrid => {
   const { color = '#3b4a6b', width = 1, opacity = 0.7, labels = true } = options;
   const { crs: name = 'EPSG:2154' } = options;
@@ -331,3 +275,7 @@ export const addCrsGrid = (map: CrsGridHost, options: CrsGridOptions = {}): CrsG
     },
   };
 };
+
+/** Where a CRS's grid north points at a position, the view's center by default */
+export const gridNorthOf = (map: Pick<GeoMap, 'getCamera'>, crs: CrsLike, lonLat?: LonLat): number =>
+  gridNorth(crs, lonLat ?? map.getCamera().center);

@@ -33,4 +33,43 @@ impl VisibilityMethods {
         #[api(ts = "ViewshedOptions | readonly ViewshedOptions[] | undefined")] observers: ViewshedOptions,
     ) {
     }
+
+    /// Whether a point sees another: the solid scene's depth drawn from the one looking at the other (the relief, the 3D
+    /// Tiles, the extrusions, the models; what the map has loaded for its view only: `addLineOfSight` loads the relief
+    /// along its line), the first surface in the way placed along the line, the relief's profile under it. Resolves once
+    /// the map has loaded what it was loading, and a frame or two later; nothing drawn (`addLineOfSight` draws one).
+    /// Rejected after `timeout` milliseconds (default 5000)
+    #[api(
+        function = "lineOfSight",
+        from = "analysis/sight.ts",
+        returns = "Promise<LineOfSightResult>",
+        python = false
+    )]
+    fn line_of_sight(
+        ends: LineOfSightEnds,
+        #[api(ts = "{ timeout?: number | undefined }", optional)] options: Option<Page>,
+    ) {
+    }
+
+    /// A line of sight drawn in the scene: in one color up to the first surface in the way, in another past it, faint
+    /// behind what hides it; the relief along it loaded for it, wherever the view is, and measured again as the tiles
+    /// arrive (`measure()` gives what it measured once the map has loaded them)
+    #[api(
+        function = "addLineOfSight",
+        from = "analysis/sight.ts",
+        returns = "LineOfSight",
+        python = false
+    )]
+    fn add_line_of_sight(options: LineOfSightOptions) {}
+}
+
+/// A point of a line of sight: where it stands, and metres above the ground (a roof's height, an eye's)
+#[api(alias = "[lon: number, lat: number, height?: number]")]
+pub struct SightPoint {
+    /// Degrees
+    pub lon: f64,
+    /// Degrees
+    pub lat: f64,
+    /// Metres above the ground
+    pub height: Option<f64>,
 }

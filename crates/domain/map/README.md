@@ -35,6 +35,7 @@ cargo test -p isard-map     # the unit tests, and the references (tests/: PROJ, 
 | `map::update` | the map's loop of a frame (`Map::update`): the relief, the raster layers composed on the ground, the other layers in their order; what it asks its host meanwhile (`FrameHooks`) |
 | `map::pick`, `map::masks` | the layers a picking pass draws and the feature its pixels answer; the masks a layer of polygons or the data cut in a raster's tiles |
 | `map::host` | what a layer loading its own data asks of the application holding the map (`LayerHost`): its clock, a frame, its console |
+| `report` | what `GeoMap.report` recorded, read (`Recording`, `Analysis`): the frames, the GPU's time by part, the requests by server, the causes of slowness and what holds the map back |
 | `camera` | the camera as the page sets it (`MapLibre`'s center, zoom, pitch, bearing; viewport, zoom bounds, globe, flat view, orthographic, body, elevation) and `clamp`, its limits; `TILE_SIZE`, `MAX_PITCH`, the globe's zooms |
 | `camera::frames` | the view of a frame (`View`): its matrices, the local frame in pixels round the center, ECEF and east-north-up frames placed in it, what the horizon hides, the world's copies |
 | `camera::globe` | the sphere of a view, its blend into the Mercator plane between zooms 5 and 7, put off under a tilted camera |

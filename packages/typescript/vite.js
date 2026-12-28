@@ -34,6 +34,7 @@ const FILES = [
   'isard_regrid_bg.wasm',
   'isard_grid_bg.wasm',
   'isard_coordinate_grids_bg.wasm',
+  'isard_report_bg.wasm',
   'isard_services_bg.wasm',
   'decoder.worker.js',
   'decoder.page.js',

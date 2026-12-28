@@ -229,7 +229,7 @@ describe('device loss', () => {
 
     expect(fresh).not.toBe(engine);
     expect(engine.freed).toBe(true);
-    expect(fresh.calls[0]).toEqual(['setBody', [1737400, 0, undefined, -9200, 10800]]);
+    expect(fresh.calls[0]).toEqual(['setBody', ['moon']]);
     expect(fresh.last('setZoomRange')).toEqual([3, 22]);
     expect(fresh.last('setMaxPitch')).toEqual([50]);
     expect(fresh.last('setProjection')?.[0]).toBe(false);
@@ -273,6 +273,31 @@ describe('device loss', () => {
     expect(fresh).not.toBe(engine);
     expect(fresh.args('addCircles').length).toBe(1);
     expect(map.getCamera()).toMatchObject({ center: [5, 6], zoom: 7 });
+  });
+});
+
+describe('a map without its engine', () => {
+  test("the geoid's height is known while the GPU is lost and once the map is destroyed", async () => {
+    const { map } = await create();
+    // A point of tests/fixtures/geoid.json, PROJ's height there (metres)
+    const height = () => map.geoidHeight([2.35, 48.85]);
+
+    expect(height()).toBeCloseTo(43.7955, 1);
+    await loseDevice(map);
+    expect(height()).toBeCloseTo(43.7955, 1);
+    await restoreDevice();
+    map.destroy();
+    expect(height()).toBeCloseTo(43.7955, 1);
+  });
+
+  test('no scale, no counters and no relief to read, as before the engine is there', async () => {
+    const { map } = await create();
+    const answers = () => [map.metersPerPixel(), map.stats(), map.elevationAt([2.35, 48.85])];
+
+    await loseDevice(map);
+    expect(answers()).toEqual([undefined, undefined, undefined]);
+    map.destroy();
+    expect(answers()).toEqual([undefined, undefined, undefined]);
   });
 });
 

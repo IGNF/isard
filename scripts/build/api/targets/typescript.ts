@@ -605,7 +605,6 @@ const ownFeatureLayerFile = (api: Api, model: Model, layer: FeatureLayer, import
     ...otherFileImports(path, declaredTypes(api, model), body),
     ...used(['FEATURE_DEFAULTS', 'type FeatureLayerStyle'], 'data/features.api.ts'),
     ...used(['type FeatureData', 'type Filter', 'type Position', 'type Size', 'type Styled'], 'data/features.ts'),
-    ...used(['type Placement'], 'types.ts'),
     ...used(['type Feature', 'type Properties'], 'util/geojson.ts'),
     ...layer.types.map(({ module, names }) => typeImport(names, fromHere(module))),
     `import { ${layer.classBase} } from '${layer.converters}';`,
@@ -1370,19 +1369,38 @@ const addSceneObjects = (objects: SceneObject[]): string[] =>
 /** A setting's TypeScript type: its `ts`, else its Rust type's */
 const settingType = (api: Api, s: Setting): string => s.ts ?? tsType(api, s.field.type);
 
-/** A setting's engine call with the value kept: as it is, its elements (`spread`), or what `args` makes of it */
-const settingCall = (s: Setting): string => {
-  if (s.args) return `this.engine.${s.engine}(...${s.args}(this.settings.${s.store}))`;
-  if (s.spread) return `this.engine.${s.engine}(...this.settings.${s.spread})`;
+/** A setting's engine call with its `value`, by default the one kept: as it is, its elements (`spread`), or what `args`
+ * makes of it */
+const settingCall = (s: Setting, value = `this.settings.${s.spread ?? s.store}`): string => {
+  if (s.args) return `this.engine.${s.engine}(...${s.args}(${value}))`;
 
-  return `this.engine.${s.engine}(this.settings.${s.store})`;
+  return `this.engine.${s.engine}(${s.spread ? '...' : ''}${value})`;
+};
+
+/** Whether a setting is an object the engine takes as it is, the map's copy of it then its own */
+const keepsCopy = (api: Api, s: Setting): boolean =>
+  !s.convert && !s.args && !s.spread && !/^(boolean|number|string)\b/.test(settingType(api, s));
+
+/** What a setting's setter does with the value given: the engine first, which throws on a value it refuses, then the
+ * settings, so that a new engine is never given a value refused. One kept in a part of what the engine takes (a bound
+ * of `zoomRange`) goes there first, the call reading the whole. An object given to the engine as it is, is kept as a
+ * copy (`keptCopy`): what the caller does with its own later is not the map's */
+const settingSet = (api: Api, s: Setting): string[] => {
+  const store = `this.settings.${s.store}`;
+  const converted = s.convert ? `${s.convert}(${s.name})` : s.name;
+
+  if (s.spread && s.spread !== s.store) return [`${store} = ${converted};`, `${settingCall(s)};`];
+  if (!s.convert) {
+    return [`${settingCall(s, s.name)};`, `${store} = ${keepsCopy(api, s) ? `keptCopy(${s.name})` : s.name};`];
+  }
+
+  return [`const kept = ${converted};`, '', `${settingCall(s, 'kept')};`, `${store} = kept;`];
 };
 
 /** GeoMap's setters and getters of the settings */
 const settingMethods = (api: Api, settings: Setting[]): string[] =>
   settings.flatMap((s) => {
     const type = settingType(api, s);
-    const kept = s.convert ? `${s.convert}(${s.name})` : s.name;
     const getter = s.getter
       ? [tsDoc(s.field.doc, '  '), `  ${s.getter}(): ${type} {`, `    return this.settings.${s.store};`, '  }', '']
       : [];
@@ -1390,8 +1408,7 @@ const settingMethods = (api: Api, settings: Setting[]): string[] =>
     return [
       tsDoc(s.field.doc, '  '),
       `  ${s.setter}(${s.name}: ${type}): void {`,
-      `    this.settings.${s.store} = ${kept};`,
-      `    ${settingCall(s)};`,
+      ...settingSet(api, s).map((line) => line && `    ${line}`),
       '    this.requestRender();',
       '  }',
       '',
@@ -1401,7 +1418,7 @@ const settingMethods = (api: Api, settings: Setting[]): string[] =>
 
 /** The settings given again to a new engine (at its creation, after a GPU loss), each engine call once */
 const settingsSent = (settings: Setting[]): string[] => {
-  const calls = [...new Set(settings.map(settingCall))];
+  const calls = [...new Set(settings.map((s) => settingCall(s)))];
 
   return [
     '  /** @internal Gives a new engine the settings kept: at its creation, after a GPU loss */',
@@ -1437,7 +1454,12 @@ const mapMethodsOf = (methods: MapMethod[]): string[] =>
     if (m.kept) return keptMethod(m, m.kept);
 
     const params = m.params
-      .map((p) => (p.default ? `${p.name} = ${p.default}` : `${p.name}${p.optional ? '?' : ''}: ${p.type}`))
+      .map((p) => {
+        // An object's type said with its default; a number's, a boolean's read from it
+        if (p.default) return p.default === '{}' ? `${p.name}: ${p.type} = {}` : `${p.name} = ${p.default}`;
+
+        return `${p.name}${p.optional ? '?' : ''}: ${p.type}`;
+      })
       .join(', ');
     const call = mapMethodCall(m);
     const change = m.on === 'model' ? `this.changed(${call})` : call;
@@ -1478,7 +1500,7 @@ const keptMethod = (m: MapMethod, kept: string): string[] => {
     `  ${m.name}(${value.name}: ${value.type}): void {`,
     `    this.engine.${m.call}(${keptArgs(m, value.name)});`,
     `    this.kept.${kept} = keptCopy(${value.name});`,
-    ...(m.companion ? [`    this.${m.companion}(${value.name});`] : []),
+    ...(m.companion ? [`    this.${m.companion}(this.kept.${kept});`] : []),
     '  }',
     '',
     ...(m.getter
@@ -1504,23 +1526,30 @@ const keptValues = (methods: MapMethod[]): string[] => {
     '  /** @internal What the kept map methods were last given, by their field */',
     `  private readonly kept: { ${kept.map(({ m, field }) => `${field}?: ${keptType(m)}`).join('; ')} } = {};`,
     '',
-    '  /** @internal Gives the engine again what the kept map methods were last given: a new engine */',
-    '  protected sendKept(): void {',
-    ...kept.map(({ m, field }) => `    this.engine.${m.call}(${keptArgs(m, `this.kept.${field}`)});`),
+    '  /** @internal Gives the engine again what the kept map methods were last given: a new engine. One it refuses (set',
+    '   * while the GPU was lost, with no engine to refuse it) is told to `refused` and no longer kept, the others given */',
+    '  protected sendKept(refused: (error: unknown) => void): void {',
+    ...kept.flatMap(({ m, field }) => [
+      '    try {',
+      `      this.engine.${m.call}(${keptArgs(m, `this.kept.${field}`)});`,
+      '    } catch (error) {',
+      `      this.kept.${field} = undefined;`,
+      ...(m.companion ? [`      this.${m.companion}(undefined);`] : []),
+      '      refused(error);',
+      '    }',
+    ]),
     '  }',
     '',
   ];
 };
 
-/** The classes of `[imports]` that the map methods over a function or the map's own method take or return
+/** The classes of `[imports]` that the map methods take or return
  * (`VectorTiles`, `FollowedWfs`), imported as types */
 const returnedImports = (model: Model, imports: Record<string, string>): string[] =>
   Object.keys(imports)
     .filter((type) =>
-      model.mapMethods.some(
-        (m) =>
-          (m.on === 'function' || m.on === 'map') &&
-          new RegExp(`\\b${type}\\b`).test([m.returns ?? '', ...m.params.map((p) => p.type)].join(' ')),
+      model.mapMethods.some((m) =>
+        new RegExp(`\\b${type}\\b`).test([m.returns ?? '', ...m.params.map((p) => p.type)].join(' ')),
       ),
     )
     .map((type) => {
@@ -1599,7 +1628,9 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
       model.mapMethods.filter((m) => m.on === 'function').map((m) => `import { ${m.call} } from './${m.from}';`),
     ),
     ...new Set(model.mapMethods.filter((m) => m.kept && m.args).map((m) => `import { ${m.args} } from './${m.from}';`)),
-    ...(model.mapMethods.some((m) => m.kept) ? ["import { keptCopy } from './map/kept.ts';"] : []),
+    ...(model.mapMethods.some((m) => m.kept) || model.settings.some((s) => keepsCopy(model.api, s))
+      ? ["import { keptCopy } from './map/kept.ts';"]
+      : []),
     // The classes the functions' results name, from wasm-facade.toml's [imports]
     ...returnedImports(model, imports),
     ...dependencyImports(imports, MAP, layers),
@@ -1699,6 +1730,7 @@ const tagOf = (api: Api, declared: Interface): { field: string; value: string } 
 const interfaceOf = (api: Api, declared: Interface): string[] => {
   const fields = declared.fields ?? [];
   const tag = tagOf(api, declared);
+  const generics = text(declared.api.generics);
   // A flattened struct is extended: as its `ts` says where it is not taken whole (`Partial<Camera>`)
   const parents = fields.filter((f) => f.api.flatten).map((f) => text(f.api.ts) ?? f.type);
   // A field `internal` is the page's to the engine (a COG source's loader), not the user's
@@ -1706,7 +1738,7 @@ const interfaceOf = (api: Api, declared: Interface): string[] => {
 
   return [
     tsDoc(declared.doc),
-    `export interface ${declared.name}${parents.length ? ` extends ${parents.join(', ')}` : ''} {`,
+    `export interface ${declared.name}${generics ? `<${generics}>` : ''}${parents.length ? ` extends ${parents.join(', ')}` : ''} {`,
     ...(tag ? [`  ${tag.field}: '${tag.value}';`] : []),
     ...own.flatMap((f) => {
       const option = /^Option<(.*)>$/.exec(f.type);
@@ -1716,7 +1748,7 @@ const interfaceOf = (api: Api, declared: Interface): string[] => {
 
       // Optional, undefined too, as the SDK's hand-written objects are (`exactOptionalPropertyTypes`)
       const alone = type.includes('=>') ? `(${type})` : type;
-      const written = optional && !type.endsWith('| undefined') ? `${alone} | undefined` : type;
+      const written = optional && type !== 'unknown' && !type.endsWith('| undefined') ? `${alone} | undefined` : type;
 
       return [tsDoc(f.doc, '  '), `  ${text(f.api.name) ?? camel(f.name)}${optional ? '?' : ''}: ${written};`];
     }),
@@ -1797,12 +1829,12 @@ const HAND_WRITTEN_TYPES: Record<string, string> = {
   LonLat: './geodesy/lon-lat.ts',
   CrsLike: './geodesy/geodesy.api.ts',
   Geometry: './util/geojson.ts',
+  Feature: './util/geojson.ts',
   FeatureData: './util/geojson.ts',
   Properties: './util/geojson.ts',
   GeoArrowTable: './data/geoarrow.ts',
   Ramp: './util/color.ts',
   Size: './data/features.ts',
-  SightPoint: './analysis/sight.ts',
   TileMatrixSet: './services/services.api.ts',
 };
 
@@ -1961,7 +1993,7 @@ const ownTypeFiles = (api: Api, model: Model): Output[] => {
 
 /** A host's events, whichever modules declare them (the map's: its time's, its camera's, its pointer's), as one
  * interface: named by the first declaration that says so (`name = "MapEvents"`), documented by it */
-const hostEvents = (api: Api): HostEvents[] => {
+export const hostEvents = (api: Api): HostEvents[] => {
   const byHost = new Map<string, HostEvents>();
 
   events(api).forEach((declared) => {
@@ -1991,7 +2023,7 @@ const typesFile = (api: Api, model: Model): string => {
 
   return joined([
     `// ${HEADER}`,
-    "/** Types made from the Rust declarations: the map's settings (`types.ts`'s `GeoMapOptions` extends them), the",
+    "/** Types made from the Rust declarations: the map's settings (`GeoMapOptions` extends them), the",
     " * objects the map's methods take and return (its camera's), a map's description */",
     '',
     ...handWritten,

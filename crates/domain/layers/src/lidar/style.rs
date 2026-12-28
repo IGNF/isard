@@ -385,7 +385,7 @@ pub fn default_class(code: u8) -> Class {
 }
 
 /// A ramp of byte colors as 256 RGBA texels from its lowest value to its highest, each stop's color reached at its
-/// value and interpolated between (`isard_data::style::ramp_texels`, the page's `rampTexels`)
+/// value and interpolated between (`isard_data::style::ramp_texels`)
 #[must_use]
 pub fn ramp_texels(ramp: &[(f64, [u8; 4])]) -> Vec<u8> {
     let stops: Vec<(f64, [f64; 4])> = ramp

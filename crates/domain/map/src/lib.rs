@@ -9,6 +9,7 @@
 //! - `map`: what outlives an engine: the layers' order (`map::layers::Layers`), the clock, the sun
 //! - `navigation`: what moves the camera: the user's gestures (drag, zoom at a point, turns round a pivot), who placed
 //!   it last, the relief it follows, its eye kept clear of the relief and the buildings (`Navigation`)
+//! - `report`: what `GeoMap.report` recorded, read: the frames, the GPU's time, the servers, the causes of slowness
 //! - `time`: the map's time in milliseconds since 1970 (UTC), as JavaScript's `Date` counts them: ISO and CF dates,
 //!   series of steps, the map's clock, the sun's position
 //!
@@ -21,4 +22,5 @@ pub mod camera;
 pub mod ground;
 pub mod map;
 pub mod navigation;
+pub mod report;
 pub mod time;

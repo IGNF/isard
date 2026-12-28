@@ -12,13 +12,13 @@ import type { ApplicationCrs, Crs, CrsLike } from '../geodesy/geodesy.api.ts';
 import { prepareGeodesy } from '../geodesy/module.ts';
 import { crsOfWkt } from '../geodesy/wkt.ts';
 import { Layer } from '../layers/layers.ts';
-import { report } from '../map/checks.ts';
 import type { Json } from '../style/style.ts';
 import type { FeatureLayerData } from '../types.api.ts';
 import type { LayerHost } from '../types.ts';
 import { parseColor, type Ramp } from '../util/color.ts';
 import type { Feature, FeatureCollection, FeatureData, Geometry, Position, Properties } from '../util/geojson.ts';
 import { isRecord } from '../util/guards.ts';
+import { report } from '../util/report.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import {
   circleArrays,

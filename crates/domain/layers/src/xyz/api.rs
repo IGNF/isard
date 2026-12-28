@@ -19,7 +19,7 @@
     credits = "attribution",
     file = "cartography/raster.api.ts",
     converters = "./raster.ts",
-    types = "types.ts: RasterMask; util/color.ts: Ramp; geodesy/geodesy.api.ts: CrsLike; cartography/raster.ts: EngineSource"
+    types = "util/color.ts: Ramp; geodesy/geodesy.api.ts: CrsLike; cartography/raster.ts: EngineSource"
 )]
 impl RasterLayer {
     /// Its opacity and saturation; a change gives one or both, the other kept
@@ -146,6 +146,14 @@ pub struct RasterTime {
     pub format: Option<Page>,
 }
 
+/// The raster layers' counters
+#[api(class, map_methods)]
+impl RasterMethods {
+    /// Tile counters of the raster layers, for diagnostics
+    #[api(engine = "stats", returns = "RasterLayerStats[]", python = false)]
+    fn stats() {}
+}
+
 /// The files of tiles the map adds whole (`archive::layer`): their images as a raster layer, or their vector tiles
 /// drawn with the style given or a plain one of their layers' names (`basicStyle`)
 #[api(class, map_methods)]
@@ -195,7 +203,7 @@ impl ArchiveMethods {
 }
 
 /// What `map.addGeoPackage` takes
-#[api(interface, types = "types.ts: Placement")]
+#[api(interface)]
 pub struct GeoPackageOptions {
     #[api(flatten)]
     pub placement: Placement,
@@ -210,7 +218,7 @@ pub struct GeoPackageOptions {
 }
 
 /// What `map.addPmtiles` and `map.addMbtiles` take
-#[api(interface, types = "types.ts: Placement; style/style.ts: Style")]
+#[api(interface, types = "style/style.ts: Style")]
 pub struct ArchiveOptions {
     #[api(flatten)]
     pub placement: Placement,
@@ -231,7 +239,7 @@ pub struct ArchiveOptions {
 }
 
 /// What `map.addNitf` takes
-#[api(interface, types = "types.ts: Placement")]
+#[api(interface)]
 pub struct NitfOptions {
     #[api(flatten)]
     pub placement: Placement,
@@ -260,4 +268,78 @@ pub enum RasterGrid {
     /// The tile matrices of a WMTS in any CRS
     #[api(ts = "TileMatrixSet")]
     Matrices(TileMatrixSet),
+}
+
+/// Where a raster layer shows (`RasterOptions.mask`): within polygons, or outside them with `outside` (a nautical chart
+/// at sea, the polygons the land). GeoJSON polygons (`polygons`), cut by the engine in each tile as it arrives; the
+/// polygons of a vector tiles' source layer (`vectorTiles`, `layer`, a `MapLibre` `filter`: a coastline, a municipality),
+/// or another raster layer's tiles (`raster`: their alpha, or their altitudes), read by the engine where it draws the layer,
+/// on the ground and on the 3D layers it is draped on. With polygons, the tiles the mask leaves wholly out are not fetched
+#[api(union)]
+pub enum RasterMask {
+    /// GeoJSON polygons
+    Polygons(PolygonsMask),
+    /// The polygons of a vector tiles' source layer
+    VectorTiles(VectorTilesMask),
+    /// Another raster layer's tiles
+    Raster(RasterTilesMask),
+}
+
+/// A raster layer shown within GeoJSON polygons (`RasterMask`)
+#[api(interface)]
+pub struct PolygonsMask {
+    /// Polygons in longitudes and latitudes, their holes left out, those that overlap joined: a geometry or features,
+    /// other geometries ignored
+    #[api(ts = "Geometry | FeatureData")]
+    pub polygons: Page,
+    /// Shown outside them (default false)
+    pub outside: Option<bool>,
+}
+
+/// A raster layer shown within the polygons of vector tiles (`RasterMask`)
+#[api(interface, types = "cartography/vectortiles.ts: VectorTiles; style/style.ts: Json")]
+pub struct VectorTilesMask {
+    /// Shown where these tiles' polygons are, drawn as sharp as the ground at each zoom; nothing is shown until they
+    /// are loaded
+    #[api(ts = "VectorTiles")]
+    pub vector_tiles: Page,
+    /// The source layer of its polygons (`water`, `landuse`…)
+    pub layer: String,
+    /// A `MapLibre` filter of its features (`['==', ['get', 'class'], 'ocean']`)
+    #[api(ts = "Json")]
+    pub filter: Option<Page>,
+    /// Shown outside them (default false)
+    pub outside: Option<bool>,
+}
+
+/// A raster layer shown where another one's tiles are (`RasterMask`)
+#[api(interface, types = "cartography/raster.api.ts: RasterLayer")]
+pub struct RasterTilesMask {
+    /// Another raster layer of the map: shown where its tiles are opaque; or, with `range`, by its altitudes. Read at
+    /// the other layer's own levels, its own mask counted; nothing is shown where the other layer has no tile loaded
+    #[api(ts = "RasterLayer")]
+    pub raster: Page,
+    /// Shown where the other raster's altitudes lie in this range (metres, inclusive): its tiles a relief's PNG in
+    /// `encoding` (land and sea from an elevation: `[0, 9000]`)
+    #[api(ts = "[min: number, max: number]")]
+    pub range: Option<[f64; 2]>,
+    /// The other raster's encoding of its altitudes (default 'terrarium')
+    pub encoding: Option<PngEncoding>,
+    /// Shown outside them (default false)
+    pub outside: Option<bool>,
+}
+
+/// A table of a GeoPackage, as `gpkg_contents` lists it
+#[api(interface)]
+pub struct GeoPackageContent {
+    /// Its name
+    pub table: String,
+    /// `'tiles'`, `'features'`, `'2d-gridded-coverage'` (elevations) or another extension's
+    pub data_type: String,
+    /// Its identifier
+    pub identifier: String,
+    /// Its description
+    pub description: String,
+    /// The CRS of its coordinates, an id of the file (`GeoPackage.crs`)
+    pub srs_id: f64,
 }

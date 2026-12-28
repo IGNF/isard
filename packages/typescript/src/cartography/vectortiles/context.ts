@@ -7,7 +7,6 @@ import type { TaskAsked, TaskResult } from '../../decoding/tasks.ts';
 import type { Layer } from '../../layers/layers.ts';
 import type { GeoMap } from '../../map.ts';
 import type { StyleLayer } from '../../style/style.ts';
-import type { TileRequests } from './requests.ts';
 import type { EngineStyle } from './style.ts';
 
 /** The style layers things are placed on and their source, as the workers were told them under `key` */
@@ -43,8 +42,6 @@ export interface VectorTilesContext {
   /** The style's sprites loaded and given to the map's icons (under `iconPrefix`), once: the engine cuts the labels'
    * icons and the fills' patterns from them */
   addSprites(): Promise<void>;
-  /** Makes a layer's tiles follow the view, its `requests` aborted when it is destroyed or the layer removed */
-  followView(layer: Layer, update: () => Promise<unknown>, requests: TileRequests, moving: () => unknown): void;
   /** Calls `stop` when it is destroyed or the layer removed, once */
   stopWith(layer: Layer, stop: () => void): void;
 }

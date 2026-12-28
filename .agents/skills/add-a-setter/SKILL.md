@@ -25,13 +25,15 @@ section 2 is only for `main` code not yet ported, and for the web host layer (DO
 
 ```ts
 setFacades(facades: boolean): void {
-  this.#facades = facades;                          // 1. the object's copy (its private field)
-  this.map.engine.setFacades(this.id, facades);     // 2. the engine (one call, values already prepared)
+  this.map.engine.setFacades(this.id, facades);     // 1. the engine (one call, values already prepared)
+  this.#facades = facades;                          // 2. the object's copy (its private field)
   this.map.requestRender();                         // 3. a frame
   this.emit('change', { facades });                 // 4. the event (add-an-event)
 }
 ```
 
+- The engine before the copy: a value it refuses throws and is not kept, so that a new engine (after a GPU loss) is
+  never given it.
 - A parameter that only changes the **style**: restyle what is kept, nothing is requested again.
 - A parameter that changes the **cut** (the number of features in a tile): invalidate (`lifecycle`), with no separate
   path.

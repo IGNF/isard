@@ -241,7 +241,6 @@ export const addSpec = <P = Record<string, unknown>>(map: GeoMap, spec: LayerSpe
 
 import type { GeoMap } from '../map.ts';
 import type { FeatureData, Styled } from '../data/features.ts';
-import type { Placement } from '../types.ts';
 import type { Properties } from '../util/geojson.ts';
 import { MarkLayerBase } from './marks.ts';
 
@@ -363,8 +362,8 @@ export abstract class GeoMapApi {
 
   /** Highest tilt (default 60) */
   setMaxTilt(maxTilt: number): void {
+    this.engine.setMaxTilt(maxTilt);
     this.settings.maxTilt = maxTilt;
-    this.engine.setMaxTilt(this.settings.maxTilt);
     this.requestRender();
   }
 
@@ -375,8 +374,10 @@ export abstract class GeoMapApi {
 
   /** The ink */
   setInk(ink: string): void {
-    this.settings.ink = rgb(ink);
-    this.engine.setInk(...this.settings.ink);
+    const kept = rgb(ink);
+
+    this.engine.setInk(...kept);
+    this.settings.ink = kept;
     this.requestRender();
   }
 
@@ -425,7 +426,7 @@ export const LIVE_SETTINGS: { [K in keyof GeoMapSettings]: (map: GeoMap, options
 
 ── packages/typescript/src/types.api.ts
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
-/** Types made from the Rust declarations: the map's settings (`types.ts`'s `GeoMapOptions` extends them), the
+/** Types made from the Rust declarations: the map's settings (`GeoMapOptions` extends them), the
  * objects the map's methods take and return (its camera's), a map's description */
 
 

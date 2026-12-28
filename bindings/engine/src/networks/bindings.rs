@@ -2,9 +2,25 @@
 
 use super::NetworkLayer;
 use crate::engine::Engine;
-use isard_layers::networks::points_from;
 use isard_layers::networks::style::NetworkStyle;
+use isard_layers::networks::{check, points_from};
 use wasm_bindgen::prelude::*;
+
+/// An error of a network's arrays, as the page reads it
+fn refused(error: &str) -> JsError {
+    JsError::new(&format!("isard: {error}"))
+}
+
+/// Throws unless `edges` are pairs of the nodes given by `numbers` numbers (`networks::check`): asked before the layer
+/// is made, which waits for an engine while the GPU is lost
+///
+/// # Errors
+///
+/// When a count is odd or an edge names a node past the last
+#[wasm_bindgen(js_name = checkNetwork)]
+pub fn check_network(numbers: usize, edges: &[u32]) -> Result<(), JsError> {
+    check(numbers, edges).map_err(|error| refused(&error))
+}
 
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r"
@@ -41,18 +57,22 @@ impl Engine {
         edges: &[u32],
         line_start: Option<Box<[u32]>>,
         line_points: Option<Box<[f32]>>,
-    ) -> Result<u32, crate::host::Error> {
+    ) -> Result<u32, JsError> {
         let &[x, y] = origin else {
-            return Err("a network's origin is two numbers".into());
+            return Err(JsError::new("isard: a network's origin is two numbers"));
         };
+
+        // The count of the nodes only, before their points are made, which leave an odd number out: the layer checks
+        // the edges
+        check(nodes.len(), &[]).map_err(|error| refused(&error))?;
+
         let origin = glam::DVec2::new(x, y);
         let mercator = points_from(origin, nodes);
         let line_points = line_points.map(|offsets| points_from(origin, &offsets));
         let lines = line_start.as_deref().zip(line_points.as_deref());
 
-        let id = self.add_network_at(&mercator, edges, lines)?;
-
-        Ok(id)
+        self.add_network_at(&mercator, edges, lines)
+            .map_err(|error| refused(&error))
     }
 
     /// One value per node; negative = unreached. Undefined: every node unreached

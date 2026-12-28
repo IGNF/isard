@@ -4,9 +4,9 @@
  */
 
 import type { ModelLayer } from '../city/models.api.ts';
-import type { TreeOptions } from '../city/trees.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
+import type { TreeOptions } from '../types.api.ts';
 
 /** The hand-written layers by their type and the options of their `add…` method */
 export type HandWrittenLayerSpec<P = Record<string, unknown>> = { type: 'trees' } & TreeOptions<P>;

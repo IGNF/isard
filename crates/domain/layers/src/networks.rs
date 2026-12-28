@@ -34,17 +34,30 @@ pub fn points_from(origin: DVec2, offsets: &[f32]) -> Vec<f64> {
     points
 }
 
-/// Edges as node index pairs: an even count, every node among the `nodes`
+/// A network's arrays as the page gives them: `numbers` of its nodes, a longitude and a latitude each, and its edges as
+/// node index pairs, every node among them
 ///
 /// # Errors
 ///
-/// When the count is odd or an edge names a node past the last
-pub fn check_edges(edges: &[u32], nodes: usize) -> Result<(), String> {
-    if !edges.len().is_multiple_of(2) {
-        return Err(format!("edges: node pairs expected, {} numbers", edges.len()));
+/// When a count is odd or an edge names a node past the last
+pub fn check(numbers: usize, edges: &[u32]) -> Result<(), String> {
+    if !numbers.is_multiple_of(2) {
+        return Err(format!("network nodes must be lon, lat pairs (length {numbers})"));
     }
-    if let Some(bad) = edges.iter().find(|&&i| i as usize >= nodes) {
-        return Err(format!("edge to node {bad}, only {nodes} nodes"));
+    if !edges.len().is_multiple_of(2) {
+        return Err(format!(
+            "network edges must be node index pairs (length {})",
+            edges.len()
+        ));
+    }
+
+    let nodes = numbers / 2;
+
+    if let Some((at, bad)) = edges.iter().enumerate().find(|&(_, &node)| node as usize >= nodes) {
+        return Err(format!(
+            "network edge {} refers to node {bad}, of {nodes} nodes",
+            at / 2
+        ));
     }
 
     Ok(())
@@ -109,11 +122,18 @@ mod tests {
 
     #[test]
     fn edges_are_checked_before_any_upload() {
-        assert!(check_edges(&[0, 1, 1, 2], 3).is_ok());
-        assert!(check_edges(&[0, 1, 2], 3).is_err());
-        assert!(check_edges(&[0, 3], 3).is_err());
-        // An odd count past a full row of the texture (it used to panic)
-        assert!(check_edges(&vec![0; 2 * 4096 + 1], 1).is_err());
+        assert_eq!(check(6, &[0, 1, 1, 2]), Ok(()));
+
+        let refused = |numbers, edges: &[u32]| check(numbers, edges).unwrap_err();
+
+        assert_eq!(refused(3, &[0, 1]), "network nodes must be lon, lat pairs (length 3)");
+        assert_eq!(
+            refused(6, &[0, 1, 2]),
+            "network edges must be node index pairs (length 3)"
+        );
+        assert_eq!(refused(6, &[0, 1, 1, 3]), "network edge 1 refers to node 3, of 3 nodes");
+        // Whatever the length
+        assert!(check(2, &vec![0; 2 * 4096 + 1]).is_err());
     }
 
     #[test]

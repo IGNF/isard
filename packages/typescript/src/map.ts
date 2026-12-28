@@ -7,24 +7,15 @@
  */
 
 import { ClipVolumeHandles } from './analysis/clip-volume.ts';
-import { drawSights, LineOfSight, measureSight, type SightHost } from './analysis/sight.ts';
+import { type LineOfSight, restoreSights } from './analysis/sight.ts';
 import { BasemapLayers } from './cartography/basemap-layers.ts';
 import { seaOf } from './cartography/basemaps.ts';
-import {
-  addCrsGrid,
-  addMgrsGrid,
-  type CrsGrid,
-  type CrsGridOptions,
-  type MgrsGrid,
-  type MgrsGridOptions,
-} from './cartography/coordinate-grids.ts';
 import { IGN_PRESETS } from './cartography/geoplateforme.ts';
 import { Glyphs } from './cartography/glyphs.ts';
-import { Icons, type ImageOptions, type Pixels, readPixels } from './cartography/icons.ts';
+import { Icons, type Pixels, readPixels } from './cartography/icons.ts';
 import { SymbolLayer } from './cartography/symbols.api.ts';
 import { VectorTiles, type VectorTilesOptions } from './cartography/vectortiles.ts';
 import { ModelLayer } from './city/models.api.ts';
-import { addTrees, type TreeOptions } from './city/trees.ts';
 import type { GeometryKind } from './data/columns.ts';
 import type { Feature, Properties } from './data/features.ts';
 import type { FeatureFileRead, FeatureFileSource } from './data/files.ts';
@@ -38,16 +29,15 @@ import {
   gridUrl,
   loadEngine,
   preparePageDecoder,
+  reportUrl,
   requireWebGpu,
   servicesUrl,
   vectorTilesUrl,
 } from './engine-loader.ts';
-import { type CrsLike, getCrs, gridNorth } from './geodesy/geodesy.api.ts';
-import { photoModel } from './imagery/module.api.ts';
+import { type CrsLike, getCrs } from './geodesy/geodesy.api.ts';
 import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
 import type { Layer } from './layers/layers.ts';
 import { createCanvas, labelCanvas, watchPixelRatio } from './map/canvas.ts';
-import { checkBasemap, report } from './map/checks.ts';
 import { Clock } from './map/clock.ts';
 import { Credits } from './map/credits.ts';
 import { DescriptionState } from './map/description-state.ts';
@@ -59,23 +49,15 @@ import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import type { InScene, SceneHost } from './map/in-scene.ts';
 import { addSpec, type LayerSpec } from './map/layer-descriptions.api.ts';
 import { type DescribedLayer, type Loaded, loadAll, loadSpec } from './map/layer-spec.ts';
-import { type QualitySettings, qualitySettings } from './map/module.api.ts';
+import { checkBasemap, type QualitySettings, qualitySettings } from './map/module.api.ts';
 import { mapModule } from './map/module.ts';
 import { OverlayHost } from './map/overlay-host.ts';
-import { record } from './map/report.ts';
+import { record, reportReader } from './map/report.ts';
 import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/xr.ts';
 import { GeoMapApi } from './map.api.ts';
 import { setServicesUrl } from './services/module.ts';
 import { mapSettings, planeCode, type Settings, terrainSettings } from './settings.ts';
-import type {
-  FlowField,
-  FollowWfsOptions,
-  ImageFields,
-  LineOfSightEnds,
-  LineOfSightOptions,
-  LineOfSightResult,
-  MapDescription,
-} from './types.api.ts';
+import type { FollowWfsOptions, ImageOptions, MapDescription } from './types.api.ts';
 import type {
   Basemap,
   ClipVolume,
@@ -84,13 +66,11 @@ import type {
   FollowOptions,
   GeoMapOptions,
   Gestures,
-  LonLat,
   MapEvents,
   MapGpuTimings,
   MapMemory,
   MapReport,
   MapReportOptions,
-  PhotoOptions,
   PickOptions,
   Point,
   Quality,
@@ -102,12 +82,10 @@ import { AttributionControl, type Control, type ControlPosition } from './ui/con
 import { DEFAULT_GESTURES, Interaction, NO_GESTURES } from './ui/interaction.ts';
 import type { Positioned } from './ui/overlay.ts';
 import { touchScreen } from './util/device.ts';
-import { fetchOk } from './util/fetch.ts';
-import { RAD } from './util/geo.ts';
-import { imagePixels } from './util/image-pixels.ts';
+import { report } from './util/report.ts';
 import { onRequestRules, sendRules } from './util/requests.ts';
 import { LayerRank, MapChange, MapModel } from './wasm/isard_map.js';
-import type { Camera, Engine, LabelAtlases, PickHit, RasterLayerStats } from './wasm/isard_webgpu.js';
+import type { Camera, Engine, LabelAtlases, PickHit } from './wasm/isard_webgpu.js';
 
 export type { LayerSpec } from './map/layer-descriptions.api.ts';
 
@@ -119,17 +97,14 @@ const BODY_START: Camera = { center: [0, 0], zoom: 2, pitch: 0, bearing: 0 };
 /** The least GPU memory budget a lost device leaves the map (bytes, `lighten`) */
 const MIN_MEMORY = 64 * 2 ** 20;
 
-/** A network's defaults: the values past which it is unreached (half an hour of travel, in seconds), its halo's
- * opacity at the middle of a line (a glow, not a second line) */
-
 /** A layer whose picked features come back with their properties (lines, circles, fills, extrusions, 3D Tiles…) */
 const hasFeatures = (layer: Layer): layer is Layer & { featureAt(index: number, node?: number): Feature | undefined } =>
   'featureAt' in layer && typeof layer.featureAt === 'function';
 
-/** A map (see `GeoMap.create`); layers take it as their host */
 /** The parts of a frame by their code in the engine's GPU timings (`Engine.gpuTimings`) */
 const GPU_PARTS = ['backdrop', 'ground', 'layer', 'shadows', 'panorama', 'viewshed', 'projectors', 'effects'] as const;
 
+/** A map (see `GeoMap.create`); layers take it as their host */
 export class GeoMap extends GeoMapApi {
   readonly canvas: HTMLCanvasElement;
   #engine: Engine;
@@ -154,7 +129,6 @@ export class GeoMap extends GeoMapApi {
   #orderToSend = false;
   /** The basemap and the hillshade */
   private readonly basemaps: BasemapLayers;
-  /** The glyphs and icons of the symbol layers */
   /** The glyphs and icons of the symbol layers, made on first use */
   #glyphs: Glyphs | undefined;
   #icons: Icons | undefined;
@@ -169,6 +143,8 @@ export class GeoMap extends GeoMapApi {
   protected readonly settings: Settings;
   /** @internal Where the workers load the grid module from (`isard_grid_bg.wasm`) */
   readonly gridUrl: string;
+  /** Where the page loads the report module from (`isard_report_bg.wasm`) */
+  private readonly reportUrl: string | URL;
   /** @internal Where the page loads the coordinate grids module from (`isard_coordinate_grids_bg.wasm`) */
   readonly coordinateGridsUrl: string | URL;
   /** The GPU is lost (the WebGPU device): nothing is drawn until a new engine is there */
@@ -188,7 +164,6 @@ export class GeoMap extends GeoMapApi {
   /** The picking for 'hoverfeature', its answer emitted on a later frame */
   private readonly hoverPick = new HoverPick(
     () => this.engine,
-    () => this.lost,
     (result) =>
       this.emit('hoverfeature', {
         point: [result.x, result.y],
@@ -224,18 +199,13 @@ export class GeoMap extends GeoMapApi {
     const bindings = await loadEngine(engineUrl(options));
     const map = new GeoMap(container, options, bindings.Engine);
 
-    // Its device asked for: the map started on a placeholder meanwhile, its layers created on the engine once it is
-    // there (as after a device loss)
-    map.adopt(await map.engines.create(map.canvas, () => map.requestRender(), map.settings, map.engines.nitfTile));
-    // Its description's layers, in their order, what they read downloaded first
-    const layers = options.layers ?? [];
-    const loaded = await loadAll(map, layers);
-
-    layers.forEach((spec, i) => {
-      const done = loaded[i];
-
-      if (done) map.#description.added(spec, done);
-    });
+    try {
+      await map.start(options);
+    } catch (error) {
+      // An option the engine refuses, no device, a layer that cannot be read: nothing of the map stays in the page
+      map.destroy();
+      throw error;
+    }
 
     // A profiling script's page (`window.__isardProfile` set before isard loads): its maps, to time
     if (Reflect.get(globalThis, '__isardProfile')) {
@@ -245,6 +215,27 @@ export class GeoMap extends GeoMapApi {
     }
 
     return map;
+  }
+
+  /** Its controls, its engine made, then its description's `layers`. What may refuse an option is here, not in the
+   * constructor: a map half made has no one to destroy it */
+  private async start(options: GeoMapOptions): Promise<void> {
+    const layers = options.layers ?? [];
+
+    this.addControls(options);
+    // Its device asked for: the map started on a placeholder meanwhile, its layers created on the engine once it is
+    // there (as after a device loss)
+    this.adopt(
+      await this.engines.create(this.canvas, () => this.requestRender(), this.settings, this.engines.nitfTile),
+    );
+    // In their order, what they read downloaded first
+    const loaded = await loadAll(this, layers);
+
+    layers.forEach((spec, i) => {
+      const done = loaded[i];
+
+      if (done) this.#description.added(spec, done);
+    });
   }
 
   private constructor(container: HTMLElement, options: GeoMapOptions, engineClass: EngineClass) {
@@ -260,6 +251,7 @@ export class GeoMap extends GeoMapApi {
     if (!moduleUrl('vectorTiles')) setModules({ vectorTiles: vectorTilesUrl(options) });
     this.gridUrl = gridUrl(options);
     this.coordinateGridsUrl = coordinateGridsUrl(options);
+    this.reportUrl = reportUrl(options);
     // The services' module in the map's assets too (`assetsUrl`): a service asked from this page loads it there
     setServicesUrl(servicesUrl(options));
 
@@ -267,9 +259,9 @@ export class GeoMap extends GeoMapApi {
     this.container = container;
     this.canvas = createCanvas();
     this.glyphsUrl = options.glyphs;
-    this.overlays = new OverlayHost(container, this.canvas, this);
     this.earth = (options.body ?? 'earth') === 'earth';
     this.settings = mapSettings(options, this.earth, this.engines.cogTile);
+    this.overlays = new OverlayHost(container, this.canvas, this);
     this.frames = new FrameLoop(
       {
         engine: () => this.engine,
@@ -328,11 +320,12 @@ export class GeoMap extends GeoMapApi {
     this.interaction = (options.interactive ?? true) ? new Interaction(this, options.gestures) : undefined;
     this.ariaLabel = options.ariaLabel ?? 'Map';
     labelCanvas(this.canvas, this.getGestures().keyboard, this.ariaLabel);
+  }
 
+  /** The credits, unless the description's controls place them, and these controls */
+  private addControls(options: GeoMapOptions): void {
     const attribution = options.attributionControl ?? true;
     const controls = options.controls ?? [];
-
-    // The credits, unless the description's controls place them
     const credits =
       attribution !== false && !controls.some((spec) => spec.type === 'attribution')
         ? new AttributionControl(attribution === true ? {} : attribution)
@@ -509,7 +502,7 @@ export class GeoMap extends GeoMapApi {
     if (this.gone) return;
 
     const engine = await this.engines
-      .create(this.canvas, () => this.requestRender(), this.settings, this.engines.nitfTile)
+      .create(this.canvas, () => this.requestRender(), this.settings, this.engines.nitfTile, report)
       .catch((error: unknown) => {
         report(new Error('isard: no new WebGPU device after the GPU was lost, the map left blank', { cause: error }));
       });
@@ -543,7 +536,7 @@ export class GeoMap extends GeoMapApi {
     this.lostAtlases = undefined;
     this.#engine.free();
     this.#engine = engine;
-    this.sendSettings();
+    this.giveSettings();
     if (atlases) engine.adoptAtlases(atlases);
     // The vector basemaps' sprites, after the atlases: those the old engine handed over keep their places
     this.icons.attach(engine);
@@ -561,11 +554,26 @@ export class GeoMap extends GeoMapApi {
     this.inScene.forEach((item) => {
       item.attach(this.engine);
     });
-    if (this.sightLines.size > 0) drawSights(this.engine, [...this.sightLines]);
-    this.sendKept();
+    restoreSights(this, report);
+    this.sendKept(report);
     this.applySun();
     this.resize();
     this.requestRender();
+  }
+
+  /**
+   * The settings kept, given to the new engine. An atmosphere set while the device was lost met no engine to refuse it:
+   * one that is not valid is reported and left out here, the map drawn again without it
+   */
+  private giveSettings(): void {
+    try {
+      this.sendSettings();
+    } catch (error) {
+      if (!this.lost) throw error;
+      report(error);
+      this.settings.atmosphere = undefined;
+      this.sendSettings();
+    }
   }
 
   /** Creates the layers in the new engine, in their order; a layer that fails is reported and left out */
@@ -742,12 +750,6 @@ export class GeoMap extends GeoMapApi {
     this.unfollow = this.on('time', () => place(false));
   }
 
-  /** Height of the French geoid above the ellipsoid at a position (metres; 0 away from France): what turns an
-   * altitude (NGF-IGN69: the BD TOPO's, the RGE ALTI's) into a height above the ellipsoid (`fitBounds`, `refine`) */
-  geoidHeight([lon, lat]: LonLat): number {
-    return this.engines.geoidHeight(lon, lat);
-  }
-
   // ── Time ──
 
   /** @internal What a change of the map module's object changed (`MapModel`'s answers): the time told (the layers
@@ -764,8 +766,8 @@ export class GeoMap extends GeoMapApi {
 
   /** The effects and the followed WFS, given again to a new engine */
   private readonly inScene = new Set<InScene>();
-  /** The lines of sight drawn, given again to a new engine */
-  private readonly sightLines = new Set<LineOfSight>();
+  /** @internal The lines of sight drawn, given again to a new engine */
+  readonly sightLines = new Set<LineOfSight>();
   /** @internal What the effects need of the map */
   protected readonly scene: SceneHost = {
     requestRender: () => this.requestRender(),
@@ -795,35 +797,6 @@ export class GeoMap extends GeoMapApi {
     this.requestRender();
   }
 
-  /** Whether a point sees another: the solid scene's depth drawn from the one looking at the other (the relief, the 3D
-   * Tiles, the extrusions, the models; what the map has loaded for its view only: `addLineOfSight` loads the relief
-   * along its line), the first surface in the way placed along the line, the relief's profile under it. Resolves once
-   * the map has loaded what it was loading, and a frame or two later; nothing drawn (`addLineOfSight` draws one) */
-  lineOfSight(ends: LineOfSightEnds, { timeout = 5000 } = {}): Promise<LineOfSightResult> {
-    return measureSight(this.sightHost, ends, timeout);
-  }
-
-  /** A line of sight drawn in the scene: in one color up to the first surface in the way, in another past it, faint
-   * behind what hides it; the relief along it loaded for it, wherever the view is, and measured again as the tiles
-   * arrive (`measure()` gives what it measured once the map has loaded them) */
-  addLineOfSight(options: LineOfSightOptions): LineOfSight {
-    const line = new LineOfSight(this.sightHost, options);
-
-    this.sightLines.add(line);
-    drawSights(this.engine, [...this.sightLines]);
-
-    return line;
-  }
-
-  /** What a line of sight needs of the map */
-  private readonly sightHost: SightHost = {
-    engine: () => this.engine,
-    requestRender: () => this.requestRender(),
-    whenIdle: () => this.whenIdle(),
-    drawSights: () => drawSights(this.engine, [...this.sightLines]),
-    forget: (line) => this.sightLines.delete(line),
-  };
-
   /** The clipping volume's handles over the map, while it has them */
   private clipHandles: ClipVolumeHandles | undefined;
 
@@ -843,9 +816,8 @@ export class GeoMap extends GeoMapApi {
   private addClipHandles(volume: ClipVolume): ClipVolumeHandles {
     const handles = new ClipVolumeHandles(
       {
-        project: (lonLat, height) => this.project(lonLat, height),
+        engine: () => this.engine,
         unproject: (point) => this.unproject(point),
-        elevationAt: (lonLat) => this.elevationAt(lonLat),
         getCanvas: () => this.canvas,
         moved: (moved) => {
           this.setClipVolume(moved);
@@ -853,7 +825,6 @@ export class GeoMap extends GeoMapApi {
         },
       },
       volume,
-      this.settings.body.radius,
     );
 
     this.overlays.attach(handles, handles.element);
@@ -926,14 +897,10 @@ export class GeoMap extends GeoMapApi {
         gpuTimings: () => this.gpuTimings(),
         rasterStats: () => this.stats(),
         memory: () => this.memory(),
+        reader: () => reportReader(this.reportUrl),
       },
       options.seconds,
     );
-  }
-
-  /** Tile counters of the raster layers, for diagnostics */
-  stats(): RasterLayerStats[] {
-    return this.engine.stats();
   }
 
   /** Times the parts of each frame on the GPU (`gpuTimings`): timestamps, read a few frames later, each part drawn in
@@ -952,21 +919,8 @@ export class GeoMap extends GeoMapApi {
 
     if (flat.length === 0) return undefined;
 
-    // A part timed in several passes (a layer's passes off the frame, the scene's depths and its shadows): their sum,
-    // where it came first
-    const summed = Array.from({ length: (flat.length - 1) / 3 }, (_, k) => flat.subarray(1 + k * 3, 4 + k * 3)).reduce(
-      (sums, [code = 0, id = -1, ms = 0]) => {
-        const key = `${code}|${id}`;
-        const sum = sums.get(key);
-
-        if (sum) sum.ms += ms;
-        else sums.set(key, { code, id, ms });
-
-        return sums;
-      },
-      new Map<string, { code: number; id: number; ms: number }>(),
-    );
-    const parts = [...summed.values()].map(({ code, id, ms }) => {
+    const parts = Array.from({ length: (flat.length - 1) / 3 }, (_, k) => {
+      const [code = 0, id = -1, ms = 0] = flat.subarray(1 + k * 3, 4 + k * 3);
       const layer = id >= 0 ? this.layers.find((l) => l.id === id) : undefined;
 
       return { part: GPU_PARTS[code] ?? 'layer', ms, ...(layer && { layer }) };
@@ -1039,16 +993,8 @@ export class GeoMap extends GeoMapApi {
    * scale bar; undefined above the horizon */
   metersPerPixel(point?: Point): number | undefined {
     const [x, y] = point ?? [this.canvas.clientWidth / 2, this.canvas.clientHeight / 2];
-    const a = this.unproject([x - 0.5, y]);
-    const b = this.unproject([x + 0.5, y]);
 
-    if (!a || !b) return undefined;
-
-    // Haversine, on the mean radius of the body
-    const [dLat, dLon] = [(b[1] - a[1]) * RAD, (b[0] - a[0]) * RAD];
-    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * RAD) * Math.cos(b[1] * RAD) * Math.sin(dLon / 2) ** 2;
-
-    return 2 * this.settings.body.radius * Math.asin(Math.min(1, Math.sqrt(h)));
+    return this.engine.metersPerPixel(x, y);
   }
 
   /** The camera's gestures now (`Gestures`): each one on or off, their speeds */
@@ -1099,12 +1045,15 @@ export class GeoMap extends GeoMapApi {
   /** Replaces the basemap and the IGN hillshade, under the other layers (hillshade by default: 0, none). The former
    * names of the Géoplateforme basemaps throw, naming the new ones */
   setBasemap(basemap: Basemap, hillshade = 0): void {
-    const name = checkBasemap(basemap);
-
-    this.basemaps.replace(name);
+    checkBasemap(basemap);
+    this.basemaps.replace(basemap);
     // Off the Earth, the body's own color
-    if (this.earth) this.settings.globeColor = seaOf(name);
-    this.engine.setGlobeColor(...this.settings.globeColor);
+    if (this.earth) {
+      const sea = seaOf(basemap);
+
+      this.settings.globeColor = sea;
+      this.engine.setGlobeColor(...sea);
+    }
     this.basemaps.addHillshade(hillshade);
     this.credits.changed();
   }
@@ -1299,64 +1248,6 @@ export class GeoMap extends GeoMapApi {
     if (before) this.moveLayer(layer, before);
 
     return layer;
-  }
-
-  /**
-   * The fields of an image (PNG, as wind maps ship them), a flow layer's `fields`: the east component in red, the north
-   * in green, each scaled from 0-255 to its range (`u`, `v`, m/s), none where the image is transparent, its pixels the
-   * grid's points over `bounds`; `count` fields one under the other (a model's hours, the first at the top; default 1)
-   */
-  async flowFieldsFromImage(url: string | URL, fields: ImageFields, init?: RequestInit): Promise<FlowField[]> {
-    const { data, width } = await imagePixels(url, init);
-
-    return this.engine.flowFieldsFromPixels(new Uint8Array(data.buffer), width, fields);
-  }
-
-  /** Trees at the points of a source that has them (a city's street trees), broadleaved or conifers by their data,
-   * scaled to their height (see `TreeOptions`); the conifers on a layer that goes with the one returned */
-  addTrees<P = Record<string, unknown>>(options: TreeOptions<P>): ModelLayer {
-    return addTrees((o) => this.addModels(o), options);
-  }
-
-  /** A photo standing where it was taken, facing its way (see `PhotoOptions`): flat on a frame across its field of
-   * view, a 360° one on a band round its camera; resolves once its image is read */
-  async addPhoto(options: PhotoOptions): Promise<ModelLayer> {
-    const { url, data, lonLat, heading = 0, before, ...shape } = options;
-    const bytes = async (): Promise<Uint8Array> => {
-      if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-      if (data) return new Uint8Array(data);
-      if (!url) throw new Error('isard: a photo needs a url or data');
-
-      return new Uint8Array(await (await fetchOk(url)).arrayBuffer());
-    };
-
-    return this.addModels({
-      data: photoModel(await bytes(), shape),
-      instances: [{ lonLat, heading }],
-      ...(before && { before }),
-    });
-  }
-
-  /**
-   * The grid of a projected CRS over the map (see `CrsGridOptions`): Lambert-93's kilometric grid by default, its lines
-   * every round step fitted to the zoom, labelled with their coordinate along the view's west and south edges, made
-   * again as the camera stops, kept to the CRS's area of use (`extent`), that area's rectangle shaded under them on
-   * request (`footprint`). `grid.remove()` takes it away
-   */
-  addCrsGrid(options: CrsGridOptions = {}): CrsGrid {
-    return addCrsGrid(this, options);
-  }
-
-  /** The MGRS grid (#263): the UTM zones and latitude bands far out, then the 100 km squares named, then their 10 km
-   * and 1 km lines labelled with their kilometres; made again as the camera stops */
-  addMgrsGrid(options: MgrsGridOptions = {}): MgrsGrid {
-    return addMgrsGrid(this, options);
-  }
-
-  /** The bearing (degrees) at which a projected CRS's grid north points up at a position (default the view's
-   * center): `map.easeTo({ bearing: map.gridNorth('EPSG:2154') })` faces Lambert-93's north */
-  gridNorth(crs: CrsLike, lonLat?: LonLat): number {
-    return gridNorth(crs, lonLat ?? this.getCamera().center);
   }
 
   /** @internal A WFS followed into a layer (`followWfs`), given again to a new engine, stopped with the layer */

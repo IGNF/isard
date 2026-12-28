@@ -5,7 +5,6 @@
 //! a raster of values
 
 use crate::engine::Engine;
-use isard_layers::feature_layers::style::ramp_of;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::load::{Archives, LoadedStyle, SourceTiles, StyleInput, load_style};
 use isard_layers::maplibre_style::rasters;
@@ -315,16 +314,4 @@ impl StyleRasters {
     pub fn opacities(&self, zoom: f64) -> Vec<f64> {
         self.0.opacities(zoom)
     }
-}
-
-/// The 256 RGBA texels of a ramp: its `values`, in any order, and the CSS color at each (black for what is not one).
-/// Asked by the SDK's `cartography/cog-grid.ts` for a COG's grid, which the engine opens
-#[wasm_bindgen(js_name = rampColors)]
-#[must_use]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "wasm-bindgen takes a list of texts by value"
-)]
-pub fn ramp_colors(values: &[f64], colors: Vec<String>) -> Vec<u8> {
-    ramp_of(values.iter().copied().zip(colors.iter().map(String::as_str)))
 }

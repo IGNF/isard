@@ -5,6 +5,8 @@
 //! on the map) and its labels (a place and a text), made again when the camera stops. The projections, the zones and
 //! the squares' letters are `isard-geodesy`'s; the feature layers draw the result.
 
+#[cfg(isard_api)]
+pub mod api;
 pub mod crs;
 pub mod mgrs;
 
