@@ -6,6 +6,7 @@ import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import type { ArchiveOptions, GeoPackageOptions, NitfOptions } from '../types.api.ts';
 import type { PhotoOptions } from '../types.ts';
+import { fetchOk } from '../util/fetch.ts';
 import { type FeatureData, isFeatureData } from '../util/geojson.ts';
 import { type FeatureLayerType, isFeatureLayerSpec } from './feature-layers.api.ts';
 import { addSpec, type LayerSpec } from './layer-descriptions.api.ts';
@@ -49,10 +50,7 @@ const byUrl = (spec: LayerDescription): spec is Extract<LayerDescription, { type
 
 /** A GeoJSON file's features, checked */
 export const download = async (url: string): Promise<FeatureData> => {
-  const response = await fetch(url);
-
-  if (!response.ok) throw new Error(`isard: ${url} answered ${response.status}`);
-
+  const response = await fetchOk(url);
   const data: unknown = await response.json();
 
   if (!isFeatureData(data)) throw new Error(`isard: ${url} holds no GeoJSON features`);

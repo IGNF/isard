@@ -16,7 +16,7 @@ use isard_graphic_engine::spatial::{HAS_CONTENT, NO_NODE};
 use isard_graphic_engine::streaming::{Policy, SIBLINGS, Streaming};
 use isard_layers::city::tiles3d::source::{COVERAGE_LEVELS, ROOT, Tiles3dSource};
 use isard_layers::city::tiles3d::tileset::Content;
-use isard_map::camera::volumes::{Focus, StreamedVolumes};
+use isard_map::camera::volumes::Focus;
 use isard_map::camera::{Camera, View};
 use isard_system::url::resolve_signed;
 use serde_json::{Value as Json, json};
@@ -129,12 +129,7 @@ fn settle(
     for _ in 0..200 {
         let read: &Tiles3dSource = source;
 
-        streaming.update(
-            read,
-            &StreamedVolumes::new(view, focus, move |key| read.volume(key)),
-            (false, false),
-            0.0,
-        );
+        streaming.update(read, &read.seen_from(view, focus), (false, false), 0.0);
 
         let mut answered = false;
 
@@ -223,11 +218,7 @@ fn streamed(files: &HashMap<String, Vec<u8>>, url: &str, scenario: &Json, (max_e
 
             let read = &source;
 
-            streaming.keep(
-                read,
-                Some(&StreamedVolumes::new(&destination, focus, |key| read.volume(key))),
-                usize::MAX,
-            );
+            streaming.keep(read, Some(&read.seen_from(&destination, focus)), usize::MAX);
         }
         settle(&mut streaming, &mut source, files, (&view, focus), (ready, coarse));
     }
@@ -365,12 +356,7 @@ fn a_coarser_error_draws_what_it_draws_from_the_start() {
         refined.max_error = 32.0;
         let read = &source;
 
-        refined.update(
-            read,
-            &StreamedVolumes::new(&view, None, |key| read.volume(key)),
-            (true, false),
-            0.0,
-        );
+        refined.update(read, &read.seen_from(&view, None), (true, false), 0.0);
         settle(&mut refined, &mut source, &files_of, (&view, None), ("all", 0));
 
         let mut source = Tiles3dSource::new(url);
@@ -378,6 +364,81 @@ fn a_coarser_error_draws_what_it_draws_from_the_start() {
 
         settle(&mut coarse, &mut source, &files_of, (&view, None), ("all", 0));
         assert_eq!(drawn(&refined), drawn(&coarse), "camera {c}");
+    }
+}
+
+/// Where the rooms of a building are in its tileset
+#[derive(Clone, Copy, Debug)]
+enum Rooms {
+    /// A child of the walls
+    Child,
+    /// Under a child of the walls without content
+    Grouped,
+    /// The root of a tileset the walls' child names
+    External,
+}
+
+/// The files drawn at each of `zooms` of a building refined by `refine` into its `rooms`, a tile with a
+/// `viewerRequestVolume` of 500 m
+fn drawn_of_a_building_and_its_rooms(refine: &str, rooms: Rooms, zooms: [f64; 2]) -> [Vec<String>; 2] {
+    let url = "https://s/tileset.json";
+    let at = isard_geodesy::body::to_ecef(3.06, 50.63, 30.0);
+    let sphere = |radius: f64| json!({ "sphere": [at.x, at.y, at.z, radius] });
+    let tileset = |root: serde_json::Value| {
+        json!({ "asset": { "version": "1.0" }, "geometricError": 500, "root": root })
+            .to_string()
+            .into_bytes()
+    };
+    let inside = json!({ "boundingVolume": sphere(20.0), "geometricError": 0, "viewerRequestVolume": sphere(500.0),
+        "refine": "REPLACE", "content": { "uri": "rooms.b3dm" } });
+    let child = match rooms {
+        Rooms::Child => inside.clone(),
+        Rooms::Grouped => json!({ "boundingVolume": sphere(20.0), "geometricError": 90, "children": [inside] }),
+        Rooms::External => json!({ "boundingVolume": sphere(20.0), "geometricError": 90,
+            "content": { "uri": "rooms.json" } }),
+    };
+    let walls = json!({ "boundingVolume": sphere(300.0), "geometricError": 100, "refine": refine,
+        "content": { "uri": "walls.b3dm" }, "children": [child] });
+    let files = HashMap::from([
+        (url.to_owned(), tileset(walls)),
+        ("https://s/rooms.json".to_owned(), tileset(inside)),
+    ]);
+
+    zooms.map(|zoom| {
+        let view = camera(&json!([3.06, 50.63, zoom, 0.0, 0.0, 1200.0, 800.0]));
+        let mut source = Tiles3dSource::new(url);
+        let mut streaming = streaming(1.0);
+
+        settle(&mut streaming, &mut source, &files, (&view, None), ("all", 0));
+        streaming
+            .drawn()
+            .iter()
+            .filter_map(|&node| match source.content(streaming.tree().key(node)) {
+                Some(Content::Mesh(url)) => Some(url.rsplit('/').next().unwrap_or_default().to_owned()),
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+/// A tile with a `viewerRequestVolume` (the rooms of a building): neither asked nor drawn while the viewer is out of
+/// it, though in view and coarse for it; the walls it would replace stay until then
+#[test]
+fn a_tile_is_asked_once_the_viewer_stands_in_its_request_volume() {
+    // From some 4 km up, then from some 150 m
+    let zooms = [14.0, 19.0];
+
+    for rooms in [Rooms::Child, Rooms::Grouped, Rooms::External] {
+        assert_eq!(
+            drawn_of_a_building_and_its_rooms("ADD", rooms, zooms),
+            [vec!["walls.b3dm"], vec!["walls.b3dm", "rooms.b3dm"]],
+            "{rooms:?}"
+        );
+        assert_eq!(
+            drawn_of_a_building_and_its_rooms("REPLACE", rooms, zooms),
+            [vec!["walls.b3dm"], vec!["rooms.b3dm"]],
+            "{rooms:?}"
+        );
     }
 }
 
@@ -404,7 +465,7 @@ fn a_box_far_from_the_camera_gets_its_coverage() {
             }
             streaming.update(
                 &*source,
-                &StreamedVolumes::new(&view, None, |key| source.volume(key)),
+                &source.seen_from(&view, None),
                 (now == 0, false),
                 f64::from(now),
             );

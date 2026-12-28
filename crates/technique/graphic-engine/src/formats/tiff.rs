@@ -36,9 +36,15 @@ mod tag {
     pub const TILE_HEIGHT: u16 = 323;
     pub const TILE_OFFSETS: u16 = 324;
     pub const TILE_COUNTS: u16 = 325;
+    pub const EXTRA_SAMPLES: u16 = 338;
     pub const SAMPLE_FORMAT: u16 = 339;
     pub const JPEG_TABLES: u16 = 347;
 }
+
+/// `ExtraSamples`' code of an alpha the colors are multiplied by
+const ASSOCIATED_ALPHA: f64 = 1.0;
+/// `ExtraSamples`' code of an alpha apart from the colors
+const UNASSOCIATED_ALPHA: f64 = 2.0;
 
 /// TIFF's codes of the compressions read
 pub mod compression {
@@ -111,12 +117,14 @@ pub struct Decoding {
     pub compression: u16,
     /// 1 none, 2 horizontal differencing, 3 floating point
     pub predictor: u16,
-    /// Bits of a sample: 8, 16, 32 or 64
+    /// Bits of a sample: 8, 16 or 32 for integers, 32 or 64 for floating point numbers
     pub bits: u8,
     /// How a sample's bits are read
     pub format: SampleFormat,
     /// Samples a pixel, interleaved
     pub samples: usize,
+    /// Which of a pixel's samples is its alpha, when the file says one is
+    pub alpha: Option<usize>,
     /// TIFF's photometric interpretation: 1 grey, 2 RGB, 6 `YCbCr` (JPEG)…
     pub photometric: u16,
     /// The tiles' samples are little-endian
@@ -259,20 +267,35 @@ impl Directory {
 
         let bits = self.first(tag::BITS, 8.0) as u8;
 
-        if ![8, 16, 32, 64].contains(&bits) {
-            return Err(format!("a TIFF of {bits} bits a sample is not read"));
+        let format = match self.first(tag::SAMPLE_FORMAT, 1.0) as u32 {
+            2 => SampleFormat::Signed,
+            3 => SampleFormat::Float,
+            _ => SampleFormat::Unsigned,
+        };
+        let (sizes, numbers): (&[u8], _) = match format {
+            SampleFormat::Float => (&[32, 64], "floating point numbers"),
+            SampleFormat::Signed | SampleFormat::Unsigned => (&[8, 16, 32], "integers"),
+        };
+
+        if !sizes.contains(&bits) {
+            return Err(format!("a TIFF of {numbers} of {bits} bits is not read"));
         }
+
+        // The extra samples come last. One left unspecified, or not said, is a band like another (a near infrared)
+        let samples = (self.first(tag::SAMPLES, 1.0) as usize).max(1);
+        let extra = self.numbers(tag::EXTRA_SAMPLES);
+        let alpha = extra
+            .iter()
+            .position(|&kind| kind == ASSOCIATED_ALPHA || kind == UNASSOCIATED_ALPHA)
+            .and_then(|at| Some(samples.checked_sub(extra.len())? + at));
 
         Ok(Decoding {
             compression: self.first(tag::COMPRESSION, 1.0) as u16,
             predictor: self.first(tag::PREDICTOR, 1.0) as u16,
             bits,
-            format: match self.first(tag::SAMPLE_FORMAT, 1.0) as u32 {
-                2 => SampleFormat::Signed,
-                3 => SampleFormat::Float,
-                _ => SampleFormat::Unsigned,
-            },
-            samples: (self.first(tag::SAMPLES, 1.0) as usize).max(1),
+            format,
+            samples,
+            alpha,
             photometric: self.first(tag::PHOTOMETRIC, 1.0) as u16,
             little,
             jpeg_tables: self.bytes(tag::JPEG_TABLES).map(<[u8]>::to_vec),
@@ -568,11 +591,24 @@ impl Decoding {
             bytes.chunks_exact_mut(size).for_each(<[u8]>::reverse);
         }
 
-        let differenced = self.predictor == 2 && self.format != SampleFormat::Float;
+        let differenced = self.predictor == 2;
         let step = self.samples;
 
         // The bytes are little-endian from here. The differencing wraps, as the integers of its size do
         Ok(match (self.format, size) {
+            // Floats differenced are so by their bits, taken as integers (libtiff's `horDiff32` and `horDiff64`)
+            (SampleFormat::Float, 8) if differenced => Samples::F64(
+                summed(numbers(&bytes, u64::from_le_bytes), true, row, step)
+                    .into_iter()
+                    .map(f64::from_bits)
+                    .collect(),
+            ),
+            (SampleFormat::Float, _) if differenced => Samples::F32(
+                summed(numbers(&bytes, u32::from_le_bytes), true, row, step)
+                    .into_iter()
+                    .map(f32::from_bits)
+                    .collect(),
+            ),
             (SampleFormat::Float, 8) => Samples::F64(numbers(&bytes, f64::from_le_bytes)),
             (SampleFormat::Float, _) => Samples::F32(numbers(&bytes, f32::from_le_bytes)),
             (SampleFormat::Signed, 1) => {
@@ -615,7 +651,7 @@ macro_rules! wrapping {
     )*};
 }
 
-wrapping!(u8, i8, u16, i16, u32, i32);
+wrapping!(u8, i8, u16, i16, u32, i32, u64);
 
 /// Horizontal differencing undone when `differenced`: in each row of `row` samples, each sample added to the one of
 /// the pixel before (`step` samples before)
@@ -691,6 +727,7 @@ mod tests {
             bits,
             format,
             samples: 1,
+            alpha: None,
             photometric: 1,
             little,
             jpeg_tables: None,
@@ -765,6 +802,63 @@ mod tests {
             .expect("samples");
 
         assert_eq!(samples, Samples::U16(vec![1, 3, 65535, 1]));
+    }
+
+    #[test]
+    fn horizontal_differencing_of_floats_sums_their_bits() {
+        // As libtiff's `horDiff32` and `horDiff64` write them: the bits of each value less the one before, as integers
+        let values = [120.5f32, 121.25, -3.0];
+        let bits = values.map(f32::to_bits);
+        let tile = [bits[0], bits[1].wrapping_sub(bits[0]), bits[2].wrapping_sub(bits[1])].map(u32::to_le_bytes);
+        let samples = decoding(compression::NONE, 2, 32, SampleFormat::Float, true)
+            .samples(tile.as_flattened(), 3, 1)
+            .expect("samples");
+
+        assert_eq!(samples, Samples::F32(values.to_vec()));
+
+        let bits = [1.5f64, -2.25].map(f64::to_bits);
+        let tile = [bits[0], bits[1].wrapping_sub(bits[0])].map(u64::to_be_bytes);
+        let samples = decoding(compression::NONE, 2, 64, SampleFormat::Float, false)
+            .samples(tile.as_flattened(), 2, 1)
+            .expect("samples");
+
+        assert_eq!(samples, Samples::F64(vec![1.5, -2.25]));
+    }
+
+    /// A directory of fields of numbers
+    fn fields(fields: &[(u16, &[f64])]) -> Directory {
+        Directory {
+            fields: fields
+                .iter()
+                .map(|&(tag, numbers)| (tag, Field::Numbers(numbers.to_vec())))
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn numbers_of_a_size_not_read_are_refused() {
+        // Unsigned 1, signed 2, floating point 3
+        let read = |bits: f64, format: f64| fields(&[(258, &[bits]), (339, &[format])]).decoding(true).is_ok();
+
+        assert!(read(8.0, 1.0) && read(32.0, 2.0) && read(32.0, 3.0) && read(64.0, 3.0));
+        assert!(!read(16.0, 3.0) && !read(64.0, 1.0) && !read(64.0, 2.0));
+    }
+
+    #[test]
+    fn the_alpha_is_the_extra_sample_said_to_be_one() {
+        let alpha = |samples: f64, extra: &[f64]| {
+            fields(&[(277, &[samples]), (338, extra)])
+                .decoding(true)
+                .expect("read")
+                .alpha
+        };
+
+        // ExtraSamples: 0 unspecified (a near infrared band), 1 associated alpha, 2 unassociated
+        assert_eq!(alpha(4.0, &[2.0]), Some(3));
+        assert_eq!(alpha(2.0, &[1.0]), Some(1));
+        assert_eq!(alpha(5.0, &[0.0, 2.0]), Some(4));
+        assert_eq!(alpha(4.0, &[0.0]), None);
+        assert_eq!(alpha(4.0, &[]), None);
     }
 
     #[test]

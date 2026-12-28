@@ -21,20 +21,23 @@ use zune_jpeg::zune_core::colorspace::ColorSpace;
 use zune_jpeg::zune_core::options::DecoderOptions;
 
 /// Why a file's images are not read
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
     /// The bytes do not start as a NITF file's
     NotNitf,
     /// A header or a section ends past the bytes
     Truncated,
+    /// An image of a compression not read (JPEG 2000, `C8`), its code
+    Compression(String),
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::NotNitf => "not a NITF file",
-            Self::Truncated => "a NITF file cut short",
-        })
+        match self {
+            Self::NotNitf => f.write_str("not a NITF file"),
+            Self::Truncated => f.write_str("a NITF file cut short"),
+            Self::Compression(code) => write!(f, "a NITF image of compression {code} is not read (NC, C3, C4)"),
+        }
     }
 }
 
@@ -46,8 +49,9 @@ pub type Corner = [f64; 2];
 pub struct File {
     /// Its version, as its header writes it (`02.10`)
     pub version: String,
-    /// Its images, in the file's order
-    pub images: Vec<Image>,
+    /// Its images, in the file's order; one of a compression not read as `Error::Compression`, the others read all the
+    /// same
+    pub images: Vec<Result<Image, Error>>,
 }
 
 /// An image of the file: what its subheader says, and where its blocks are
@@ -379,6 +383,10 @@ fn image(bytes: &[u8], at: usize, data: Range<usize>, rpf_location: Option<usize
 
     h.skip(1);
 
+    if !["NC", "NM", "C3", "M3", "C4", "M4"].contains(&compression.as_str()) {
+        return Err(Error::Compression(compression));
+    }
+
     let mode = h.text(1)?.to_owned();
     let blocks_per_row = h.number(4)?;
     let blocks_per_column = h.number(4)?;
@@ -496,7 +504,10 @@ impl File {
             let data = number(bytes, 369 + 16 * i, 10)?;
             let data_at = at + subheader;
 
-            images.push(image(bytes, at, data_at..data_at + data, rpf_location)?);
+            images.push(match image(bytes, at, data_at..data_at + data, rpf_location) {
+                Err(error @ (Error::NotNitf | Error::Truncated)) => return Err(error),
+                read => read,
+            });
             at = data_at + data;
         }
 

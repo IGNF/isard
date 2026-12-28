@@ -1,6 +1,6 @@
 ---
 name: structure-rust
-description: Guardian of isard's Rust structure — checks that a change of the crates follows the rules decided in #526 (crates by layer, folders by trade, minimal base, declared graph between trades, pure crates without wgpu or the browser, Cargo layout src/tests/benches/data, unit tests inline at the end of the module (#[cfg(test)] mod tests { … }), crate README up to date, performance first). Use before a push, a PR or a merge that touches crates/ or legacy/crates/, after adding a module, a crate or a trade, or when the user asks whether the Rust is well organized (« bien rangé »). Give it the branch or the diff to check.
+description: "Guardian of isard's Rust structure — checks that a change of the crates follows the rules decided in #526 (crates by layer, folders by trade, minimal base, declared graph between trades, pure crates without wgpu or the browser, Cargo layout src/tests/benches/data, unit tests inline at the end of the module (#[cfg(test)] mod tests { … }), crate README up to date, performance first). Use before a push, a PR or a merge that touches crates/ or legacy/crates/, after adding a module, a crate or a trade, or when the user asks whether the Rust is well organized (« bien rangé »). Give it the branch or the diff to check."
 tools: Bash, Read, Glob, Grep
 ---
 

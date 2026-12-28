@@ -3,6 +3,7 @@
 //! `tests/tiff_reference.rs`; read by range requests: `tests/archives.rs`.
 
 use isard_graphic_engine::formats::bytes::ReadBytes;
+use isard_graphic_engine::formats::tiff::Samples;
 use isard_layers::xyz::cog::{Cog, Colors};
 use std::task::{Context, Poll, Waker};
 
@@ -151,4 +152,31 @@ fn a_tile_at_the_edge_keeps_its_pixels_within_the_image() {
 
     assert!(dem.values(&samples, level.tile, within)[0].is_nan());
     assert_eq!(dem.rgba(&samples, level.tile, within, Some(&grey))[..4], [0, 0, 0, 0]);
+}
+
+#[test]
+fn a_no_data_of_floats_is_the_float_nearest_its_text() {
+    // GDAL writes the value in decimal: -0.1 is no float, the pixels hold the nearest one
+    let mut file = File::named("dem-deflate");
+    let at = file.0.windows(6).position(|w| w == b"-9999\0").expect("the no data");
+
+    file.0[at..at + 6].copy_from_slice(b"-0.1\0\0");
+
+    let dem = cog(&file);
+    let values = dem.values(&Samples::F32(vec![-0.1, 0.1]), (2, 1), (2, 1));
+
+    assert!(values[0].is_nan());
+    assert_eq!(values[1], 0.1);
+}
+
+#[test]
+fn a_fourth_band_is_the_alpha_only_when_the_file_says_so() {
+    let mut image = cog(&File::named("rgb-lzw"));
+    let samples = Samples::U8(vec![10, 20, 30, 40]);
+
+    image.decoding.samples = 4;
+    image.decoding.alpha = None;
+    assert_eq!(image.rgba(&samples, (1, 1), (1, 1), None), [10, 20, 30, 255]);
+    image.decoding.alpha = Some(3);
+    assert_eq!(image.rgba(&samples, (1, 1), (1, 1), None), [10, 20, 30, 40]);
 }

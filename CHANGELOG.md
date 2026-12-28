@@ -1792,6 +1792,54 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- A description's data given by URL (`map.load`, `map.setSpec`, `GeoMapOptions.layers`) is asked for with the page's
+  rules: `setRequestHeaders` adds its headers and `setAllowedOrigins` refuses it; both were ignored. An error status now
+  reads `isard: <url>: HTTP <status>`, as every other request's.
+- A background taken out of a description (`map.setSpec`) goes back to the body's own color: black off the Earth, where
+  it took the Earth's light grey.
+- `isard/vite` copies `decoder.page.js`: in a production build, a map with `workers: false`, or in a browser without
+  workers, could load no 3D Tiles, point cloud nor model.
+- A polar stereographic of `+lat_ts=90` keeps its `+k`: a UPS as PROJ 4 wrote it (`+lat_ts=90 +k=0.994`) was placed up
+  to 4 km too far from the pole.
+- A point cloud whose WKT gives no code to its projected CRS no longer takes its base CRS's, its metres read as degrees:
+  Lambert-93 is known by its name, another CRS is to be given (`crs`).
+- A 3D Tiles volume centered on the Earth's axis or center has a latitude and a height; they were not numbers, and its
+  tile was never refined.
+- GeoTIFF: floating point samples differenced horizontally (`PREDICTOR=2`) are read (only the first column of each tile
+  was right); a no data of 32-bit floats is found whatever its decimals (`-9999.9`, `-3.40282347e+38`); a fourth band
+  (or a second one beside a grey) is transparency only when the file says so (`ExtraSamples`), so that an orthophoto of
+  red, green, blue and near infrared is opaque; 16-bit floats and 64-bit integers are refused with a message instead of
+  read as other numbers.
+- NITF: an image of a compression not read (JPEG 2000, `C8`) is left out with a warning naming it instead of drawn as
+  noise, the file's other images drawn; it is an error when the file has no other, or when `images` asks for it.
+- 3D Tiles: a tile's transform scales its geometric error, as the specification asks: a model in millimetres (its root
+  scaled by 0.001) was refined to its leaves, one scaled up stayed coarse. A tile of several contents draws the first
+  one isard reads, where an unread one listed before it (`.geojson`, `.gltf`) left the tile empty.
+- Vector tiles: polygons whose rings turn the other way (a version 1 tile's) are drawn, their holes cut, and their trees
+  planted; they vanished, or showed their hole only.
+- MapLibre styles: `in` and `index-of` seek a missing value as "null" in a text, as MapLibre: `["in", ["get", "class"],
+  "motorway trunk"]` kept every feature without a class.
+- A tile refused by its server (400, 401, 403…) is no longer asked three times in a row at each try, only once; it is
+  still tried again after a pause, longer at each refusal (30 s at most), so that it comes back once the page has given
+  new credentials (`setRequestHeaders`). The tiles and the styles' files share one rule (408, 429 and 5xx may pass).
+- Eye-dome lighting (`edl: true`) in an orthographic view reads the depth as parallel rays write it: a cloud turned
+  nearly black at every small step. Its points sized by their spacing (`sizeMode: 'adaptive'`, the default) are there as
+  large as in perspective at the center of the view; they all took the largest size.
+- glTF models: a material's `baseColorFactor` and the points' `COLOR_0` are linear, as the specification says, and are
+  encoded for the screen: an untextured model was drawn too dark and too saturated (a factor of 0.5 as 128 instead of
+  188). The built-in trees, lamps and furniture keep their look: their `colors` are, and are now documented as, the
+  colors the screen shows (sRGB), as they were drawn. COLLADA and IFC models are drawn as before.
+- Vector tiles past zoom 19: roads, and every size and color a style makes follow the zoom, reach what the style says at
+  zooms 20 and 22 (OpenFreeMap's Positron drew its minor roads 14.6 px wide for 20 at zoom 20). A style still
+  changing past zoom 20 (a color past 19) is followed between these zooms, approximately at 19.
+- MapLibre styles: `get` and `has` look into the object given as their second argument, a table written in the style
+  (`["get", ["get", "class"], ["literal", { "park": "#0a0" }]]`): they read the feature's property of that name, so that
+  the table's colors never showed.
+- 3D Tiles: a tile's `viewerRequestVolume` is read: it is asked for, drawn and refined only while the camera stands
+  inside (the rooms of a building, in the specification's own example), the tile it replaces drawn whole until then
+  (as Cesium does: of several such rooms, until it stands in all of them); it was drawn from any distance.
+- The wind in the streets (`addStreetWind`) keeps the courtyards of buildings whose rings turn the other way open; they
+  were filled as buildings.
 - Raster and vector tiles left unasked: when the answers to the last requests allowed at once all came between two
   frames (from a cache), or all failed, the map said it was loaded and the rest was asked at the next gesture only. The
   streaming now says that it is to be updated again (`Streaming::needs_update`) and a frame is asked for.
@@ -2012,6 +2060,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   them: they were in the year 19,700,101.
 - A vector basemap's labels whose `layers` function throws (`VectorTiles.labels({ layers })`) say so once in the console,
   as `vectors()` does; they were missing without a word.
+- Altitudes in Corsica are raised by its own geoid grid (the IGN's RAC23, to NGF-IGN78, every node kept): they took the
+  edge of the mainland's and stood 0.9 to 3.7 m too low (3.2 m at Corte) under ellipsoidal data. Files prepared there by
+  `isard heights` are to be made again, from the original file (a converted one would be corrected twice): heights 0.9
+  to 3.7 m too low with `--to ellipsoidal`, altitudes as much too high with `--to altitude`, and nothing says so when
+  they are loaded. The grid fades in over 1.6 km at its edges: at sea, and over the north of Sardinia.
+- An ellipsoid a metre or more from WGS 84's is refused even with a null `+towgs84` (or `TOWGS84` in a `.prj`), as other
+  datums are, rather than its latitudes taken as WGS 84's (91 m away on International 1924, 21 km on a sphere).
+- `wmtsGrid` reads the corners of EPSG:4258 and EPSG:4171 latitude first, as EPSG:4326's, and those of the UPS zones
+  (EPSG:32661, 32761) northing first: such a WMTS (the Spanish IGN's in ETRS89) asked for the wrong tiles.
 
 ### Removed
 

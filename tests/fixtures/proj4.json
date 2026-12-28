@@ -1110,6 +1110,43 @@
       ]
     },
     {
+      "what": "UPS north as PROJ 4 wrote EPSG:32661",
+      "definition": "+proj=stere +lat_0=90 +lat_ts=90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +ellps=WGS84 +datum=WGS84 +units=m +no_defs",
+      "read": true,
+      "code": 32661,
+      "points": [
+        {
+          "lon": 10,
+          "lat": 84,
+          "x": 2115776.050745,
+          "y": 1343401.388264,
+          "convergence": 10,
+          "scale": 0.99673
+        }
+      ]
+    },
+    {
+      "what": "International 1924 with a null shift, as PROJ 4 wrote EPSG:2984",
+      "definition": "+proj=lcc +lat_1=-20.66666666666667 +lat_2=-22.33333333333333 +lat_0=-21.5 +lon_0=166 +x_0=400000 +y_0=300000 +ellps=intl +towgs84=0,0,0,0,0,0,0 +units=m +no_defs",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "its ellipsoid by its axes",
+      "definition": "+proj=lcc +lat_1=-20.66666666666667 +lat_2=-22.33333333333333 +lat_0=-21.5 +lon_0=166 +x_0=400000 +y_0=300000 +a=6378388 +rf=297 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "a sphere with a null shift, as PROJ 4 wrote EPSG:4055",
+      "definition": "+proj=longlat +a=6378137 +b=6378137 +towgs84=0,0,0,0,0,0,0 +no_defs",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
       "what": "an oblique stereographic",
       "definition": "+proj=stere +lat_0=45 +lon_0=5 +k=1 +x_0=0 +y_0=0 +datum=WGS84",
       "read": false,

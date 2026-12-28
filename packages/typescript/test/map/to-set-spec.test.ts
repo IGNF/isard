@@ -179,6 +179,20 @@ describe('setSpec', () => {
     expect(map.toSpec().controls).toEqual([{ type: 'scale', maxWidth: 200 }]);
   });
 
+  test("a background no longer described goes back to the body's: black off the Earth", async () => {
+    for (const [body, color] of [
+      ['moon', '#000000'],
+      ['earth', '#f2f2f0'],
+    ] as const) {
+      const { map } = await create({ body, background: '#ff0000' });
+      const setBackground = spyOn(GeoMap.prototype, 'setBackground');
+
+      await map.setSpec({ body });
+      expect(setBackground.mock.calls).toEqual([[color]]);
+      setBackground.mockRestore();
+    }
+  });
+
   test('another body throws: a map keeps its body', async () => {
     const { map } = await create();
 

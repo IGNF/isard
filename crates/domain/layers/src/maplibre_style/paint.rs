@@ -84,10 +84,39 @@ impl Paint {
     /// Whether one of its values reads the feature (else every feature of a tile has the same style)
     #[must_use]
     pub fn reads_feature(&self) -> bool {
+        self.expressions().any(Expression::reads_feature)
+    }
+
+    /// The last zoom at which its colors change (`color_values`), then the last at which another of its values does: 0
+    /// when none reads the zoom, infinite when one reads it without stops (one mixing both, which MapLibre refuses, is
+    /// taken at its stops)
+    pub(super) fn last_stops(&self) -> [f64; 2] {
+        let last = |values: &[&Option<Expression>]| {
+            values
+                .iter()
+                .filter_map(|value| value.as_ref())
+                .filter(|expression| expression.reads_zoom())
+                .filter_map(|expression| expression.zoom_stops().last().copied())
+                .map(|stop| if stop > 0.0 { stop } else { f64::INFINITY })
+                .fold(0.0, f64::max)
+        };
+
+        [last(&self.color_values()), last(&self.other_values())]
+    }
+
+    /// The values it is made of
+    fn expressions(&self) -> impl Iterator<Item = &Expression> {
+        self.color_values().into_iter().chain(self.other_values()).flatten()
+    }
+
+    /// The values making the two colors the engine mixes over the zooms
+    fn color_values(&self) -> [&Option<Expression>; 3] {
+        [&self.color, &self.feature_opacity, &self.outline_color]
+    }
+
+    /// Its values other than `color_values`
+    fn other_values(&self) -> [&Option<Expression>; 11] {
         [
-            &self.color,
-            &self.feature_opacity,
-            &self.outline_color,
             &self.pattern,
             &self.width,
             &self.gap_width,
@@ -100,9 +129,6 @@ impl Paint {
             &self.height,
             &self.base,
         ]
-        .into_iter()
-        .flatten()
-        .any(Expression::reads_feature)
     }
 
     /// The style of a feature's `part` (its context's zoom unread), over a tile styled at `zooms`, shown over
@@ -144,9 +170,10 @@ impl Paint {
 
             [r, g, b, a * opacity].map(|c| c as f32)
         };
-        // The colors at the tile's own level and the next (its second and third zooms, whole levels): the engine mixes
-        // the two between them, the zooms its pages are mostly drawn at, and holds them past (a color's stops past them,
-        // over the four zooms, read as a line between the first and the last left a path a third lighter at zoom 16)
+        // The colors at the tile's own level and the next, or two past it for the deepest of a style still changing (its
+        // second and third zooms, whole levels): the engine mixes the two between them, the zooms its pages are mostly drawn at, and holds them
+        // past (a color's stops past them, over the four zooms, read as a line between the first and the last left a
+        // path a third lighter at zoom 16)
         let (color_start, color_end) = (zooms[1], zooms[2]);
         let middle = color_start;
         // Its pattern at the tile's level: its name's index in the tile's list

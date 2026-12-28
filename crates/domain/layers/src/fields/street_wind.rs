@@ -193,35 +193,13 @@ impl Rings {
                     (f64::from(row) + f64::from(y) / extent) / n,
                 )
             };
-            let (types, lists, features) = (
-                layer.geometry_types(),
-                layer.point_list_start(),
-                layer.feature_list_start(),
-            );
 
-            for (feature, kind) in types.iter().enumerate() {
-                if *kind != GeometryType::Polygon {
+            for feature in layer.features() {
+                if feature.geometry_type() != GeometryType::Polygon {
                     continue;
                 }
 
-                let (first, end) = (features[feature] as usize, features[feature + 1] as usize);
-                let ring = |list: usize| &layer.points()[lists[list] as usize..lists[list + 1] as usize];
-                let mut list = first;
-
-                // A ring turning clockwise on screen starts a polygon, the others are its holes (the vector tile
-                // specification); a ring of no area is left out
-                while list < end {
-                    let polygon = list;
-
-                    list += 1;
-                    while list < end && signed_area(ring(list)) <= 0 {
-                        list += 1;
-                    }
-
-                    let rings: Vec<&[[i32; 2]]> = (polygon..list)
-                        .map(ring)
-                        .filter(|points| signed_area(points) != 0)
-                        .collect();
+                for rings in mvt::polygons(feature.geometry()) {
                     let (mut min, mut max) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
 
                     for &point in rings.iter().flat_map(|points| points.iter()) {
@@ -229,7 +207,7 @@ impl Rings {
 
                         (min, max) = ([min[0].min(x), min[1].min(y)], [max[0].max(x), max[1].max(y)]);
                     }
-                    if rings.is_empty() || max[0] < x0 || min[0] > x1 || max[1] < y0 || min[1] > y1 {
+                    if max[0] < x0 || min[0] > x1 || max[1] < y0 || min[1] > y1 {
                         continue;
                     }
                     self.polygon_start.push(self.ring_start.len() as u32);
@@ -248,19 +226,6 @@ impl Rings {
 
         Ok(())
     }
-}
-
-/// Twice a ring's signed area in tile units: positive when it turns clockwise on screen (y down), an exterior ring
-fn signed_area(points: &[[i32; 2]]) -> i64 {
-    let n = points.len();
-
-    (0..n)
-        .map(|i| {
-            let ([x0, y0], [x1, y1]) = (points[i], points[(i + 1) % n]);
-
-            i64::from(x0) * i64::from(y1) - i64::from(x1) * i64::from(y0)
-        })
-        .sum()
 }
 
 /// The flows of a square's streets round its buildings
@@ -746,6 +711,20 @@ mod tests {
     fn a_task_reads_back_from_its_bytes() {
         assert_eq!(StreetWindTask::from_bytes(&task().to_bytes()), Ok(task()));
         assert!(StreetWindTask::from_bytes(&[1, 2]).is_err());
+    }
+
+    #[test]
+    fn a_courtyard_stays_one_in_a_tile_whose_rings_turn_the_other_way() {
+        let turned = |ring: &[[i32; 2]]| ring.iter().rev().copied().collect::<Vec<_>>();
+        let outer = turned(&[[0, 0], [2048, 0], [2048, 2048], [0, 2048]]);
+        let courtyard = turned(&[[512, 512], [512, 1024], [1024, 1024], [1024, 512]]);
+        let mut rings = Rings::default();
+
+        rings
+            .add_tile(&task(), 14, (8192, 5898), &building_tile(&[&outer, &courtyard]))
+            .expect("a tile");
+        assert_eq!(rings.polygon_start.len(), 1);
+        assert_eq!(rings.ring_start.len(), 2);
     }
 
     #[test]

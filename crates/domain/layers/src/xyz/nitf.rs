@@ -10,7 +10,7 @@ use super::archive::Once;
 use super::reprojection::SourceCrs;
 use super::tile_matrix_set::{TileMatrix, TileMatrixSet};
 use isard_graphic_engine::formats::bmp;
-use isard_graphic_engine::formats::nitf::{File, Image};
+use isard_graphic_engine::formats::nitf::{Error, File, Image};
 use isard_system::{Fetch, IntoBytes, Priority, Request};
 use serde::Serialize;
 use std::cell::RefCell;
@@ -265,17 +265,62 @@ async fn opened<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str, priority: Prior
     .await
 }
 
-/// The images of the file at `url` (absolute) as raster layers, in the file's order; none for an image without
-/// corners
+/// The images of a file to draw
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ImageLayers {
+    /// Each as a raster layer
+    pub layers: Vec<ImageLayer>,
+    /// The images left out for their compression, as a sentence for the page or the application to say once
+    pub unread: Option<String>,
+}
+
+/// The images of the file at `url` (absolute) as raster layers: those of the numbers `asked`, in their order, else all
+/// of the file; an image without corners is left out
 ///
 /// # Errors
 ///
-/// The file could not be read, or is not a NITF file, as a sentence
-pub async fn layers<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result<Vec<Option<ImageLayer>>, String> {
-    let open = opened(fetch, url, Priority::High).await?;
-    let images = open.file.images.iter().enumerate();
+/// As a sentence: the file could not be read, is not a NITF file, or its images are of a compression isard does not
+/// read (all of them, or one asked for)
+pub async fn layers<F: Fetch<Body: IntoBytes>>(
+    fetch: &F,
+    url: &str,
+    asked: Option<&[usize]>,
+) -> Result<ImageLayers, String> {
+    layers_of(url, &opened(fetch, url, Priority::High).await?.file.images, asked)
+}
 
-    Ok(images.map(|(index, image)| image_layer(url, index, image)).collect())
+/// `layers`, of a file's `images`
+fn layers_of(url: &str, images: &[Result<Image, Error>], asked: Option<&[usize]>) -> Result<ImageLayers, String> {
+    if let Some(asked) = asked {
+        let layers = asked
+            .iter()
+            .filter_map(|&index| match images.get(index)? {
+                Ok(image) => image_layer(url, index, image).map(Ok),
+                Err(error) => Some(Err(format!("image {index}: {error}"))),
+            })
+            .collect::<Result<_, _>>()?;
+
+        return Ok(ImageLayers { layers, unread: None });
+    }
+
+    let unread: Vec<String> = images
+        .iter()
+        .enumerate()
+        .filter_map(|(index, image)| Some(format!("image {index}: {}", image.as_ref().err()?)))
+        .collect();
+    let unread = (!unread.is_empty()).then(|| unread.join("; "));
+
+    match unread {
+        Some(unread) if images.iter().all(Result::is_err) => Err(unread),
+        unread => Ok(ImageLayers {
+            layers: images
+                .iter()
+                .enumerate()
+                .filter_map(|(index, image)| image_layer(url, index, image.as_ref().ok()?))
+                .collect(),
+            unread,
+        }),
+    }
 }
 
 /// A tile of an image as a BMP picture of `TILE` × `TILE` pixels (RGBA as they are: every platform's decoder reads
@@ -326,7 +371,7 @@ impl Opened {
     /// it covers, as opaque as the image has of them (none past its edges, nor in its missing blocks); None past the
     /// image
     fn tile_pixels(&self, index: usize, (z, x, y): (u8, usize, usize)) -> Option<Vec<u8>> {
-        let image = self.file.images.get(index)?;
+        let image = self.file.images.get(index)?.as_ref().ok()?;
 
         if z > MAX_LEVEL {
             return None;
@@ -419,7 +464,7 @@ mod tests {
             bytes: pixels,
             file: File {
                 version: "02.10".to_owned(),
-                images: vec![image],
+                images: vec![Ok(image)],
             },
             blocks: RefCell::default(),
         }
@@ -459,7 +504,7 @@ mod tests {
 
     #[test]
     fn corners_at_pixel_centers_are_carried_half_a_pixel_out() {
-        let mut image = opened(5, 3, 8).file.images.remove(0);
+        let mut image = opened(5, 3, 8).file.images.remove(0).expect("an image read");
 
         image.corners_at_pixel_centers = true;
 
@@ -474,7 +519,7 @@ mod tests {
 
     #[test]
     fn an_image_has_levels_down_to_one_tile_over_its_unit_square() {
-        let image = opened(1000, 300, 64).file.images.remove(0);
+        let image = opened(1000, 300, 64).file.images.remove(0).expect("an image read");
         let layer = image_layer("https://example.org/a.ntf", 0, &image).expect("an image with corners");
         let matrices = &layer.grid.matrices;
 
@@ -493,6 +538,33 @@ mod tests {
             (matrices[1].resolution, matrices[1].resolution_y),
             (2.0 / 1000.0, Some(2.0 / 300.0))
         );
+    }
+
+    #[test]
+    fn an_image_of_a_compression_not_read_is_left_out_of_the_others_and_said() {
+        let read = || opened(100, 100, 64).file.images.remove(0);
+        let unread = || Err(Error::Compression("C8".to_owned()));
+        let urls = |images: &[Result<Image, Error>], asked: Option<&[usize]>| {
+            layers_of("a.ntf", images, asked).map(|l| {
+                let urls: Vec<String> = l.layers.into_iter().map(|layer| layer.url).collect();
+
+                (urls, l.unread)
+            })
+        };
+        let second = || vec!["nitf://a.ntf/1/{z}/{x}/{y}".to_owned()];
+        let said = "image 0: a NITF image of compression C8 is not read (NC, C3, C4)".to_owned();
+
+        assert_eq!(urls(&[unread(), read()], None), Ok((second(), Some(said.clone()))));
+        // Asked for by its number: an error, unless another is
+        assert_eq!(urls(&[unread(), read()], Some(&[1])), Ok((second(), None)));
+        assert_eq!(urls(&[unread(), read()], Some(&[1, 0])), Err(said.clone()));
+        assert_eq!(urls(&[unread()], None), Err(said));
+
+        // An image without corners: read, not placed, not said
+        let mut nowhere = read().expect("an image");
+
+        nowhere.corners = None;
+        assert_eq!(urls(&[Ok(nowhere), read()], None), Ok((second(), None)));
     }
 
     #[test]

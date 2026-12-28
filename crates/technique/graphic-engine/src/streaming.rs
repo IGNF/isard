@@ -151,6 +151,11 @@ pub trait Source {
 pub trait View {
     /// How node `node` of `tree` appears in the view; None when it is out of view
     fn measure<C>(&self, tree: &SpatialTree<C>, node: u32) -> Option<Measure>;
+
+    /// Whether node `node`, not to be asked yet though it may be in view, keeps the content it would replace drawn
+    fn waits<C>(&self, _tree: &SpatialTree<C>, _node: u32) -> bool {
+        false
+    }
 }
 
 /// The six planes of the frustum as bits (`Frustum::cover`): left, right, bottom, top, near, far
@@ -1236,7 +1241,11 @@ impl<C> Streaming<C> {
                 continue;
             }
 
-            let refine = (coarse || through) && within && !self.tree.children(node).is_empty();
+            // A content its children replace stays whole, for all of them, while one is not to be asked yet (as Cesium
+            // does)
+            let kept =
+                coarse && !adds && !through && self.tree.has(node, HAS_CONTENT) && self.one_waits_under(node, view);
+            let refine = (coarse || through) && within && !kept && !self.tree.children(node).is_empty();
 
             if refine && found.selected.len() + next.len() < MAX_SELECTED {
                 if adds {
@@ -1256,6 +1265,16 @@ impl<C> Streaming<C> {
         found
     }
 
+    /// Whether one of the nodes that would replace the content of `node` waits (`View::waits`): one of its children, or
+    /// of those under a child that draws nothing itself (a group of tiles, an external tileset)
+    fn one_waits_under<V: View>(&self, node: u32, view: &V) -> bool {
+        self.tree.children(node).any(|child| {
+            let draws = self.tree.has(child, HAS_CONTENT) && !self.tree.has(child, CHILDREN_IN_CONTENT);
+
+            view.waits(&self.tree, child) || (!draws && self.one_waits_under(child, view))
+        })
+    }
+
     /// Measures the children of `node`, refined, and adds them to the nodes to visit. A child of a node adding to its
     /// own content is left out where that content, seen from the child, already meets the error (as Cesium and
     /// 3DTilesRendererJS do); a child out of view of a node replaced by its children, its content to load, is a sibling
@@ -1272,7 +1291,8 @@ impl<C> Streaming<C> {
                 None if !adds
                     && self.policy.siblings > 0
                     && self.tree.has(child, HAS_CONTENT)
-                    && !self.holds(child) =>
+                    && !self.holds(child)
+                    && !view.waits(&self.tree, child) =>
                 {
                     siblings.push(child);
                 }

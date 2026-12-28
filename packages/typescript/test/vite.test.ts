@@ -8,14 +8,14 @@ import { join } from 'node:path';
 
 const root = join(import.meta.dir, '..');
 
-test('the Vite plugin copies every module the package loads', () => {
+test('the Vite plugin copies every file the package loads by URL', () => {
   const loader = readFileSync(join(root, 'src/engine-loader.ts'), 'utf8');
   const plugin = readFileSync(join(root, 'vite.js'), 'utf8');
-  const loaded = new Set([...loader.matchAll(/'(isard_\w+_bg\.wasm)'/g)].map((m) => m[1]));
+  const type = /export type AssetFile =([^;]*);/.exec(loader)?.[1] ?? '';
+  const loaded = new Set([...type.matchAll(/'([\w.]+)'/g)].map((m) => m[1]));
   const files = /const FILES = \[([^\]]*)\]/.exec(plugin)?.[1] ?? '';
   const copied = new Set([...files.matchAll(/'([\w.]+)'/g)].map((m) => m[1]));
 
   expect(loaded.size).toBeGreaterThan(8);
-  expect([...loaded].filter((module) => !copied.has(module))).toEqual([]);
-  expect(copied.has('decoder.worker.js')).toBe(true);
+  expect([...loaded].filter((file) => !copied.has(file))).toEqual([]);
 });

@@ -10,16 +10,20 @@ use isard_system::web::{Browser, FetchPriority, rules};
 use wasm_bindgen::prelude::*;
 
 /// The images of the NITF file at `url` (absolute) as raster layers (`map.addNitf`, `isard_layers::xyz::nitf`), as
-/// JSON: for each image of the file, in its order, its tiles' `url` template, its `grid` and its `corners`; null for
-/// an image without corners
+/// JSON: `layers`, those of the numbers `images` in their order, else all those with corners (the tiles' `url`
+/// template, the `grid` and the `corners` of each), and `unread`, a sentence on those left out for their compression
+/// (else null)
 ///
 /// # Errors
 ///
-/// `isard: <url>: …`: the file could not be read, or is not a NITF file
+/// `isard: <url>: …`: the file could not be read, is not a NITF file, or no image, or one asked for, is of a
+/// compression isard reads
 #[wasm_bindgen(js_name = nitfLayers)]
-pub async fn nitf_layers(url: String) -> Result<String, JsError> {
+pub async fn nitf_layers(url: String, images: Option<Vec<usize>>) -> Result<String, JsError> {
     let failed = |error: String| JsError::new(&format!("isard: {url}: {error}"));
-    let layers = nitf::layers(&Browser::new(None), &url).await.map_err(failed)?;
+    let layers = nitf::layers(&Browser::new(None), &url, images.as_deref())
+        .await
+        .map_err(failed)?;
 
     serde_json::to_string(&layers).map_err(|error| failed(error.to_string()))
 }

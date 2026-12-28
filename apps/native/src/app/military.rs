@@ -152,7 +152,7 @@ fn point_places(geometry: Option<&Json>) -> Vec<[f64; 2]> {
 /// An evaluated value as the provider's fields hold it
 fn json_of(value: &Value<'_>) -> JsonValue {
     match value {
-        Value::Null | Value::Unsupported | Value::Color(_) => JsonValue::Null,
+        Value::Null | Value::Unsupported | Value::Color(_) | Value::Object(_) => JsonValue::Null,
         Value::Bool(b) => JsonValue::Bool(*b),
         Value::Number(n) => json!(n),
         Value::String(text) => JsonValue::String(text.clone().into_owned()),

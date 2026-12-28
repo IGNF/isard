@@ -19,9 +19,10 @@ use super::implicit::Placeholder;
 use super::tileset::{self, Content, Inherited, Tile, Tiles};
 use glam::{DMat4, DVec3};
 use isard_geodesy::body as geodesy;
-use isard_graphic_engine::spatial::{CHILDREN_IN_CONTENT, HAS_CONTENT, Node, REFINE_ADD};
-use isard_graphic_engine::streaming::{Source, Streaming};
-use isard_map::camera::volumes::Volume;
+use isard_graphic_engine::spatial::{CHILDREN_IN_CONTENT, HAS_CONTENT, Node, REFINE_ADD, SpatialTree};
+use isard_graphic_engine::streaming::{self, Measure, Source, Streaming};
+use isard_map::camera::View;
+use isard_map::camera::volumes::{Focus, StreamedVolumes, Volume};
 
 /// Most tiles of a tree: an external tileset read past it is refused. Each one adds a whole tileset, and a tileset may
 /// graft others (itself under another name) without end
@@ -39,13 +40,15 @@ pub const COVERAGE_LEVELS: u32 = 2;
 struct Entry {
     /// Its bounding volume, as the view measures it
     volume: Volume,
+    /// The volume the viewer is to stand in for it to be drawn or refined; boxed, as few tiles have one
+    request_volume: Option<Box<Volume>>,
     /// The ground under it: west, south, east, north (degrees), its coverage
     ground: [f64; 4],
     /// Its bounding sphere's center (ECEF), the tree's column
     center: DVec3,
     /// REPLACE refinement (its children replace it), else ADD
     replace: bool,
-    /// Its contents (the first one loaded: several are one task's)
+    /// Its contents (one is loaded: `content`)
     contents: Vec<Content>,
     /// The world transform of its contents, and the up axis of their glTF
     transform: DMat4,
@@ -95,6 +98,7 @@ impl Tiles3dSource {
     fn limited(url: &str, max_tiles: usize) -> Self {
         let root = Entry {
             volume: Volume::EVERYWHERE,
+            request_volume: None,
             ground: [-180.0, -90.0, 180.0, 90.0],
             center: DVec3::ZERO,
             replace: true,
@@ -134,10 +138,26 @@ impl Tiles3dSource {
         &self.tiles[key as usize].volume
     }
 
-    /// The content of tile `key` to load (its first), none for an empty tile
+    /// Its tiles as `view` sees them: the tiles meeting `focus` refined to the finest, first, and those whose
+    /// `viewerRequestVolume` the eye is out of left out with all under them, neither asked nor drawn
+    #[must_use]
+    pub fn seen_from<'a>(&'a self, view: &'a View, focus: Option<Focus>) -> impl streaming::View + 'a {
+        TilesSeen {
+            source: self,
+            view,
+            volumes: StreamedVolumes::new(view, focus, |key| self.volume(key)),
+        }
+    }
+
+    /// The content of tile `key` to load (the first one isard reads), none for an empty tile
     #[must_use]
     pub fn content(&self, key: u64) -> Option<&Content> {
-        self.tiles[key as usize].contents.first()
+        let contents = &self.tiles[key as usize].contents;
+
+        contents
+            .iter()
+            .find(|content| !matches!(content, Content::Unsupported))
+            .or(contents.first())
     }
 
     /// The world transform of tile `key`'s content, and whether its glTF is y-up
@@ -173,7 +193,7 @@ impl Tiles3dSource {
     #[must_use]
     pub fn node(&self, key: u64) -> Node {
         let entry = &self.tiles[key as usize];
-        let content = match entry.contents.first() {
+        let content = match self.content(key) {
             Some(Content::Mesh(_)) => HAS_CONTENT,
             Some(Content::Tileset(_)) => HAS_CONTENT | CHILDREN_IN_CONTENT,
             Some(Content::Unsupported) | None => 0,
@@ -338,6 +358,29 @@ struct Graft<'a> {
     limited: bool,
 }
 
+/// The tiles of a source as a view sees them (`Tiles3dSource::seen_from`)
+struct TilesSeen<'a, V> {
+    source: &'a Tiles3dSource,
+    view: &'a View,
+    volumes: V,
+}
+
+impl<V: streaming::View> streaming::View for TilesSeen<'_, V> {
+    fn measure<C>(&self, tree: &SpatialTree<C>, node: u32) -> Option<Measure> {
+        if self.waits(tree, node) {
+            return None;
+        }
+
+        self.volumes.measure(tree, node)
+    }
+
+    fn waits<C>(&self, tree: &SpatialTree<C>, node: u32) -> bool {
+        let requested = &self.source.tiles[tree.key(node) as usize].request_volume;
+
+        requested.as_ref().is_some_and(|volume| !self.view.eye_is_in(volume))
+    }
+}
+
 impl Tiles for Graft<'_> {
     fn room(&self) -> Result<(), String> {
         if self.limited && self.source.tiles.len() >= self.source.max_tiles {
@@ -352,6 +395,7 @@ impl Tiles for Graft<'_> {
             center,
             radius,
             bounds,
+            request_volume,
             ground,
             error,
             replace,
@@ -371,6 +415,7 @@ impl Tiles for Graft<'_> {
                 error,
                 oriented: bounds,
             },
+            request_volume: request_volume.map(Box::new),
             ground,
             center,
             replace,
@@ -550,5 +595,24 @@ mod tests {
                 .is_ok()
         );
         assert_eq!(source.len(), 6);
+    }
+
+    #[test]
+    fn a_content_not_read_does_not_hide_the_next_one() {
+        let json = format!(
+            r#"{{"root":{}}}"#,
+            sphere_tile(
+                3.06,
+                50.63,
+                800.0,
+                2.0,
+                r#","contents":[{"uri":"a.geojson"},{"uri":"b.glb"}]"#
+            )
+        );
+        let mut source = Tiles3dSource::new(URL);
+        let root = source.read(ROOT, json.as_bytes(), URL).unwrap()[0];
+
+        assert_eq!(root.flags, HAS_CONTENT);
+        assert!(matches!(source.content(root.key), Some(Content::Mesh(url)) if url.contains("b.glb")));
     }
 }

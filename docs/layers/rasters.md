@@ -220,7 +220,8 @@ the image's blocks, so a frame shows at any zoom. The reader is isard's Rust one
 
 Masked images (`NM`, `M3`, `M4`) leave out their blocks marked missing. The blocks are decoded in the map's workers
 and kept. A CADRG or CIB product is many frames, one file each: add each frame (its `A.TOC` is not read yet). Other
-compressions (JPEG 2000 `C8`, bi-level `C1`) are not read. `addRaster` takes such an image itself: the `url`, `grid`
+compressions (JPEG 2000 `C8`, bi-level `C1`) are not read: such an image is left out with a warning, and is an error
+when it is the file's only one or one asked for (`images`). `addRaster` takes such an image itself: the `url`, `grid`
 and `corners` of a grid known by its four corners alone.
 
 ## Cloud-Optimized GeoTIFF
@@ -248,9 +249,10 @@ reads the file itself). Its CRS comes from its GeoTIFF keys
 (Lambert-93, the CC zones, UTM, longitudes and latitudes, those registered), or `crs`.
 
 - Tiles compressed with Deflate, LZW, JPEG, WebP or not at all, their predictors (horizontal, floating point); bytes,
-  integers of 16 or 32 bits and floats; TIFF and BigTIFF, either byte order. Not read: separate planes, a rotation,
-  striped images (not a COG), ZSTD and LERC.
-- RGB as it is, its alpha kept; its no-data value (GDAL's) transparent.
+  integers of 16 or 32 bits and floats of 32 or 64 bits; TIFF and BigTIFF, either byte order. Not read, with an error
+  saying so: 16-bit floats, 64-bit integers, separate planes, a rotation, striped images (not a COG), ZSTD and LERC.
+- RGB as it is, a fourth band its alpha only when the file says so (`ExtraSamples`: else a near infrared, not shown);
+  its no-data value (GDAL's) transparent.
 - One sample (elevations, a simulation's values) colored by `ramp`, `[[value, color], …]` in its units; by default
   grey, from the least to the greatest value of its coarsest overview (bytes grey as they are).
 

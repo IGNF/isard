@@ -6,7 +6,7 @@
 
 use glam::{DMat4, DVec3};
 use isard_graphic_engine::renderer::draw::PICK_ID_MAX;
-use isard_graphic_engine::renderer::edl::Shading;
+use isard_graphic_engine::renderer::edl::{DepthRange, Shading};
 use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
 use isard_graphic_engine::renderer::points::{
     CLASSES, NODE_UNIFORMS, PointColor, PointDraws, PointLook, PointNode, PointsFrame,
@@ -236,7 +236,7 @@ fn recorded(gpu: &Recording, draws: &PointDraws, count: usize) -> Json {
         _ => None,
     });
     let edl = draws.edl_group().map(|group| {
-        let uniforms = group.uniforms.map(|buffer| gpu.floats(buffer.id(), 0, 16));
+        let uniforms = group.uniforms.map(|buffer| gpu.floats(buffer.id(), 0, 32));
         let targets = gpu.targets.borrow();
         let target = draws.target().map(|target| {
             let colors: Vec<Json> = target.colors.iter().map(|c| targets[&c.id()].clone()).collect();
@@ -276,13 +276,21 @@ fn cases() -> Json {
         size: (800.0, 600.0),
         pixel_ratio: 1.0,
         canvas: (800, 600),
-        near_far: (2.0, 5000.0),
+        depth: DepthRange {
+            near: 2.0,
+            far: 5000.0,
+            orthographic: false,
+        },
     };
     let retina = PointsFrame {
         size: (640.0, 400.0),
         pixel_ratio: 2.0,
         canvas: (1280, 800),
-        near_far: (0.5, 120_000.0),
+        depth: DepthRange {
+            near: 0.5,
+            far: 120_000.0,
+            orthographic: false,
+        },
     };
     let rgb = look(PointColor::Rgb, [0.0, 1.0], true);
     let classes = look(PointColor::Classification, [0.0, 1.0], true);

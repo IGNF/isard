@@ -3,7 +3,9 @@
 // darkened; the depth written as the points'
 
 struct Edl {
-  // The view's near and far planes, the strength, the radius (device pixels)
+  // The distance (metres of the view's depth) of a depth d: (x + y d) / (z + w d) (`edl::distance_of_depth`)
+  distance: vec4<f32>,
+  // The strength, the radius (device pixels)
   params: vec4<f32>,
 }
 
@@ -35,11 +37,7 @@ fn depth_at(p: vec2<i32>) -> f32 {
 }
 
 fn log_depth(d: f32) -> f32 {
-  let z = d * 2.0 - 1.0;
-  let n = edl.params.x;
-  let f = edl.params.y;
-
-  return log2(2.0 * n * f / (f + n - z * (f - n)));
+  return log2((edl.distance.x + edl.distance.y * d) / (edl.distance.z + edl.distance.w * d));
 }
 
 struct LaidOut {
@@ -62,7 +60,7 @@ fn fragment_edl(in: ScreenOut) -> LaidOut {
 
   for (var i = 0; i < 8; i += 1) {
     let a = f32(i) * 0.7853982;
-    let q = clamp(p + vec2<i32>(round(vec2<f32>(cos(a), sin(a)) * edl.params.w)), vec2<i32>(0), size);
+    let q = clamp(p + vec2<i32>(round(vec2<f32>(cos(a), sin(a)) * edl.params.y)), vec2<i32>(0), size);
     let n = depth_at(q);
 
     // A neighbour without a point counts for nothing
@@ -71,7 +69,7 @@ fn fragment_edl(in: ScreenOut) -> LaidOut {
     }
   }
 
-  let shade = exp(-sum / 8.0 * 300.0 * edl.params.z);
+  let shade = exp(-sum / 8.0 * 300.0 * edl.params.x);
   var out: LaidOut;
 
   out.color = vec4<f32>(textureLoad(edl_color, p, 0).rgb * shade, 1.0);
