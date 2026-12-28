@@ -201,7 +201,10 @@ mod tests {
     fn on_screen(camera: &Camera, view: &View, m: DVec2, altitude: f64) -> DVec2 {
         let clip = view.view_proj * view.surface(m, altitude * view.vertical).extend(1.0);
 
-        DVec2::new(clip.x / clip.w * camera.width, -clip.y / clip.w * camera.height) / 2.0
+        DVec2::new(
+            (1.0 + clip.x / clip.w) * camera.width,
+            (1.0 - clip.y / clip.w) * camera.height,
+        ) / 2.0
     }
 
     #[test]
@@ -250,6 +253,29 @@ mod tests {
 
         assert!((center.x + 179.99).abs() < 1e-6, "{center}");
         assert!((center.y.abs() - 0.02).abs() < 1e-6, "{center}");
+    }
+
+    #[test]
+    fn on_the_globe_the_point_grabbed_stays_under_the_pointer() {
+        let mut camera = Camera::new(3.06, 50.63, 4.0);
+
+        (camera.width, camera.height, camera.globe) = (1200.0, 800.0, true);
+        (camera.pitch, camera.bearing) = (20.0, 30.0);
+
+        let (from, to) = (DVec2::new(450.0, 450.0), DVec2::new(700.0, 350.0));
+        let grabbed = camera.ground(&camera.view(), from.x, from.y).unwrap();
+
+        camera.pan(from, to);
+
+        let now = on_screen(&camera, &camera.view(), grabbed, 0.0);
+
+        assert!((now - to).length() < 0.5, "panned: {now}");
+
+        camera.zoom_at(0.5, to);
+
+        let still = on_screen(&camera, &camera.view(), grabbed, 0.0);
+
+        assert!((still - to).length() < 0.5, "zoomed: {still}");
     }
 
     #[test]

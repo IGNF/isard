@@ -2659,7 +2659,10 @@
           ]
         },
         "layers": [],
-        "limit": { "by": "network", "message": "the network: the frames are fine, data.geopf.fr:8443 answers in 3910.7 ms" },
+        "limit": {
+          "by": "network",
+          "message": "the network: the frames are fine, data.geopf.fr:8443 answers in 3910.7 ms"
+        },
         "causes": [
           {
             "code": "slow-server",

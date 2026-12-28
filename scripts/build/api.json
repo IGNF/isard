@@ -1388,7 +1388,7 @@
             "returns": "[west: number, south: number, east: number, north: number]"
           },
           "async": false,
-          "doc": "Longitudes and latitudes the view covers on the ground: `[west, south, east, north]`",
+          "doc": "Longitudes and latitudes the view covers on the ground: `[west, south, east, north]`. Across the antimeridian\nthey go past ±180° (`[170, -10, 190, 10]`), so that west stays less than east; every longitude (-180 to 180) for a\nview of more than the world or with a pole in it",
           "export": "get_bounds",
           "flags": [],
           "name": "get_bounds",
@@ -1925,7 +1925,7 @@
       "fields": [
         {
           "api": {},
-          "doc": "The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set before)",
+          "doc": "The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set before);\nbelow 0 the time runs backwards",
           "name": "speed",
           "type": "Option<f64>"
         },
@@ -3913,7 +3913,7 @@
             "py": "float | dict[str, float]",
             "ts": "number | { top?: number; right?: number; bottom?: number; left?: number }"
           },
-          "doc": "Room left around the box, CSS pixels: one for all sides, or each (`top`, `right`, `bottom`, `left`; default 40)",
+          "doc": "Room left around the box, CSS pixels: one for all sides, or each (`top`, `right`, `bottom`, `left`, none on\na side left out); default 40",
           "name": "padding",
           "type": "Option<f64>"
         },

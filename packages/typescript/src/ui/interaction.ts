@@ -109,8 +109,7 @@ export class Interaction {
     container.addEventListener('wheel', wheel, { passive: false });
     this.cleanup.push(() => container.removeEventListener('wheel', wheel));
     listen('dblclick', (e) => {
-      if (this.gestures.doubleClickZoom)
-        this.map.engine.zoomBy(e.shiftKey ? -1 : 1, ...this.local(e));
+      if (this.gestures.doubleClickZoom) this.map.engine.zoomBy(e.shiftKey ? -1 : 1, ...this.local(e));
     });
     listen('contextmenu', (e) => e.preventDefault());
 

@@ -761,8 +761,8 @@ the canvas less the padding, at the pitch and bearing given (default the current
 flight with `fly`, a jump with `duration: 0`. Throws for a box that is not one (west past east, south
 past north)
 
-padding: Room left around the box, CSS pixels: one for all sides, or each (`top`, `right`, `bottom`, `left`;
-    default 40)
+padding: Room left around the box, CSS pixels: one for all sides, or each (`top`, `right`, `bottom`, `left`,
+    none on a side left out); default 40
 pitch: The camera's pitch there, degrees (default the current one)
 bearing: The camera's bearing there, degrees (default the current one)
 max_zoom: The closest zoom, for a small box (default the map's)
@@ -773,7 +773,9 @@ duration: Milliseconds
 
 ### `get_bounds(then=None)`
 
-Longitudes and latitudes the view covers on the ground: `[west, south, east, north]`: as a handle (`then=`
+Longitudes and latitudes the view covers on the ground: `[west, south, east, north]`. Across the
+antimeridian they go past ±180° (`[170, -10, 190, 10]`), so that west stays less than east; every
+longitude (-180 to 180) for a view of more than the world or with a pole in it: as a handle (`then=`
 gives it as plain data)
 
 ### `get_first_person(then=None)`
@@ -883,7 +885,7 @@ Runs the map's clock: from its time, at `speed` over `range` (from its start whe
 looping unless `loop: false`; a `'time'` event a frame
 
 speed: The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set
-    before)
+    before); below 0 the time runs backwards
 range: The times it runs between, and the times `set_time` is held within (default none, or the one set
     before)
 loop: At the end of the range, it starts again from its start rather than stopping (default true)
@@ -911,7 +913,7 @@ through: as a handle (`then=` gives it as plain data)
 Sets how the map's clock runs without starting or stopping it
 
 speed: The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set
-    before)
+    before); below 0 the time runs backwards
 range: The times it runs between, and the times `set_time` is held within (default none, or the one set
     before)
 loop: At the end of the range, it starts again from its start rather than stopping (default true)

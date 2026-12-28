@@ -160,7 +160,8 @@ pub struct FlyToOptions {
 pub struct FitBoundsOptions {
     #[api(flatten)]
     pub flight: FlyToOptions,
-    /// Room left around the box, CSS pixels: one for all sides, or each (`top`, `right`, `bottom`, `left`; default 40)
+    /// Room left around the box, CSS pixels: one for all sides, or each (`top`, `right`, `bottom`, `left`, none on
+    /// a side left out); default 40
     #[api(
         py = "float | dict[str, float]",
         ts = "number | { top?: number; right?: number; bottom?: number; left?: number }"
