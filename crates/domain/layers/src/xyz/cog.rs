@@ -128,13 +128,14 @@ pub fn template(file: &str) -> String {
     format!("cog://{file}/{{z}}/{{x}}/{{y}}")
 }
 
-/// Whether a URL is a `GeoTIFF`'s (`.tif`, `.tiff`, before its query): read as a COG
+/// Whether a URL is a `GeoTIFF`'s (`.tif`, `.tiff`, before its query): read as a COG; not a template of tiles that are
+/// `GeoTIFF`s (`{z}`)
 #[must_use]
 pub fn is_cog(url: &str) -> bool {
     let path = url.split(['?', '#']).next().unwrap_or(url);
     let extension = path.rsplit_once('.').map_or("", |(_, extension)| extension);
 
-    extension.eq_ignore_ascii_case("tif") || extension.eq_ignore_ascii_case("tiff")
+    !url.contains("{z}") && (extension.eq_ignore_ascii_case("tif") || extension.eq_ignore_ascii_case("tiff"))
 }
 
 impl Cog {
