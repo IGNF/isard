@@ -4,6 +4,7 @@
 
 use crate::Named;
 use glam::DVec2;
+use isard_layers::xyz::cog::no_data;
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Seek, Write};
 use std::path::Path;
@@ -19,6 +20,8 @@ const GT_MODEL_TYPE: u16 = 1024;
 const GT_RASTER_TYPE: u16 = 1025;
 const GEOGRAPHIC_TYPE: u16 = 2048;
 const PROJECTED_CS_TYPE: u16 = 3072;
+/// The code of a CRS the GeoKeys describe themselves, without an EPSG code
+const USER_DEFINED: u16 = 32767;
 /// `ModelTransformationTag`: a matrix in place of the scale and tie point (a rotated image)
 const MODEL_TRANSFORMATION: u16 = 34264;
 
@@ -71,8 +74,9 @@ pub(crate) struct Raster {
     pub nodata: Option<f64>,
 }
 
-/// Its GeoKeys' CRS (a projected one, else a geographic one) and whether a pixel is a point
-fn geokeys(keys: &[u16]) -> Result<(Named, bool), String> {
+/// Its GeoKeys' CRS (a projected one, else a geographic one; an error for none or one not built in) and whether a pixel
+/// is a point
+fn geokeys(keys: &[u16]) -> (Result<Named, String>, bool) {
     let value = |key: u16| {
         keys.get(4..)
             .unwrap_or_default()
@@ -82,18 +86,18 @@ fn geokeys(keys: &[u16]) -> Result<(Named, bool), String> {
             .find(|entry| entry[0] == key && entry[1] == 0)
             .map(|entry| entry[3])
     };
-    let point = value(GT_RASTER_TYPE) == Some(2);
     let code = value(PROJECTED_CS_TYPE).or_else(|| value(GEOGRAPHIC_TYPE));
+    let crs = match code {
+        Some(USER_DEFINED) | None => Err("its GeoKeys name no EPSG code".into()),
+        Some(code) => Named::epsg(u32::from(code)),
+    };
 
-    match code {
-        Some(32767) | None => Err("its CRS is not an EPSG code (user-defined GeoKeys): --from names it".into()),
-        Some(code) => Ok((Named::epsg(u32::from(code))?, point)),
-    }
+    (crs, value(GT_RASTER_TYPE) == Some(2))
 }
 
 impl Raster {
-    /// A GeoTIFF's first image
-    pub fn read(path: &Path) -> Result<Self, String> {
+    /// A GeoTIFF's first image, in the CRS `named` by the command's `option`, else in its GeoKeys'
+    pub fn read(path: &Path, option: &str, named: Option<Named>) -> Result<Self, String> {
         let at = |e: tiff::TiffError| format!("{}: {e}", path.display());
         let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut decoder = Decoder::new(BufReader::new(file))
@@ -129,13 +133,19 @@ impl Raster {
 
         let scale = decoder.get_tag_f64_vec(Tag::ModelPixelScaleTag).map_err(at)?;
         let tie = decoder.get_tag_f64_vec(Tag::ModelTiepointTag).map_err(at)?;
-        let keys = decoder.get_tag_u16_vec(Tag::GeoKeyDirectoryTag).map_err(at)?;
-        let (crs, point) = geokeys(&keys).map_err(|e| format!("{}: {e}", path.display()))?;
+        let keys = match decoder.find_tag(Tag::GeoKeyDirectoryTag).map_err(at)? {
+            Some(keys) => keys.into_u16_vec().map_err(at)?,
+            None => Vec::new(),
+        };
+        let (own, point) = geokeys(&keys);
+        let crs = match named {
+            Some(crs) => crs,
+            None => own.map_err(|e| format!("{}: {e} ({option} names its CRS)", path.display()))?,
+        };
         let nodata = decoder
             .find_tag(Tag::GdalNodata)
             .map_err(at)?
-            .and_then(|v| v.into_string().ok())
-            .and_then(|s| s.trim_matches(char::from(0)).trim().parse().ok());
+            .and_then(|v| v.into_string().ok());
         let ([sx, sy, ..], [i, j, _, x, y, ..]) = (scale.as_slice(), tie.as_slice()) else {
             return Err(format!("{}: no pixel scale or tie point", path.display()));
         };
@@ -157,10 +167,31 @@ impl Raster {
             width,
             height,
             bands,
+            nodata: nodata.and_then(|text| no_data(text.trim_matches('\0'), matches!(samples, Samples::F32(_)))),
             samples,
             georef: Georef { crs, origin, pixel },
-            nodata,
         })
+    }
+
+    /// Whether `write` has an encoding for its bands and their format: an error that names them otherwise
+    pub fn check_writable(&self) -> Result<(), String> {
+        let bands = self.bands;
+        let (format, written): (_, &[usize]) = match self.samples {
+            Samples::U8(_) => ("8-bit unsigned", &[1, 3, 4]),
+            Samples::U16(_) => ("16-bit unsigned", &[1, 3, 4]),
+            Samples::I16(_) => ("16-bit signed", &[1]),
+            Samples::I32(_) => ("32-bit signed", &[1]),
+            Samples::F32(_) => ("32-bit float", &[1, 3]),
+            Samples::F64(_) => ("64-bit float", &[1]),
+        };
+
+        if written.contains(&bands) {
+            Ok(())
+        } else {
+            Err(format!(
+                "{bands} bands of {format} samples: not written ({written:?} are)"
+            ))
+        }
     }
 
     /// Its GeoKeys
@@ -222,8 +253,10 @@ impl Raster {
         image.write_data(data)
     }
 
-    /// Written to a GeoTIFF
+    /// Written to a GeoTIFF; the file is not touched for bands that are not (`check_writable`)
     pub fn write(&self, path: &Path) -> Result<(), String> {
+        self.check_writable()?;
+
         let file = File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut encoder = TiffEncoder::new(BufWriter::new(file))
             .map_err(|e| e.to_string())?
@@ -240,12 +273,7 @@ impl Raster {
             (Samples::F32(v), 1) => self.encode::<colortype::Gray32Float, _>(&mut encoder, v),
             (Samples::F32(v), 3) => self.encode::<colortype::RGB32Float, _>(&mut encoder, v),
             (Samples::F64(v), 1) => self.encode::<colortype::Gray64Float, _>(&mut encoder, v),
-            (_, bands) => {
-                return Err(format!(
-                    "{}: {bands} bands of this sample format, not written",
-                    path.display()
-                ));
-            }
+            (_, bands) => return Err(format!("{bands} bands: not written")),
         };
 
         written.map_err(|e| format!("{}: {e}", path.display()))
@@ -284,7 +312,7 @@ pub(crate) mod tests {
 
         raster.write(&path).unwrap();
 
-        let read = Raster::read(&path).unwrap();
+        let read = Raster::read(&path, "--from", None).unwrap();
 
         std::fs::remove_file(&path).unwrap();
         assert_eq!((read.width, read.height, read.bands), (3, 2, 1));
@@ -317,7 +345,7 @@ pub(crate) mod tests {
 
         raster.write(&path).unwrap();
 
-        let read = Raster::read(&path).unwrap();
+        let read = Raster::read(&path, "--from", None).unwrap();
 
         std::fs::remove_file(&path).unwrap();
         assert_eq!(read, raster);
@@ -330,8 +358,63 @@ pub(crate) mod tests {
         // Projected Lambert-93, a pixel a point
         let keys = [1, 1, 0, 3, 1024, 0, 1, 1, 1025, 0, 1, 2, 3072, 0, 1, 2154];
 
-        assert_eq!(geokeys(&keys).unwrap(), (Named::epsg(2154).unwrap(), true));
-        assert!(geokeys(&[1, 1, 0, 1, 3072, 0, 1, 32767]).is_err());
-        assert!(geokeys(&[1, 1, 0, 1, 3072, 0, 1, 27572]).is_err());
+        assert_eq!(geokeys(&keys), (Ok(Named::epsg(2154).unwrap()), true));
+        assert!(geokeys(&[1, 1, 0, 1, 3072, 0, 1, 32767]).0.is_err());
+        assert!(geokeys(&[1, 1, 0, 1, 3072, 0, 1, 27572]).0.is_err());
+    }
+
+    #[test]
+    fn a_crs_without_an_epsg_code_is_named_by_the_option() {
+        let path = temporary("user-defined.tif");
+        let l93 = Named::epsg(2154).unwrap();
+        // A code past 16 bits is written as a user-defined CRS
+        let raster = Raster {
+            georef: Georef {
+                crs: Named {
+                    code: 999_999,
+                    crs: l93.crs,
+                },
+                ..heights().georef
+            },
+            ..heights()
+        };
+
+        raster.write(&path).unwrap();
+
+        let unnamed = Raster::read(&path, "--crs", None).unwrap_err();
+        let named = Raster::read(&path, "--crs", Some(l93)).unwrap();
+
+        std::fs::remove_file(&path).unwrap();
+        assert!(unnamed.contains("--crs"), "{unnamed}");
+        assert_eq!(named.georef, heights().georef);
+    }
+
+    #[test]
+    fn a_no_data_value_read_as_the_floats_hold_it() {
+        // GDAL writes the decimal text: neither is a 32-bit float once parsed in 64 bits
+        for (text, value) in [("-9999.9", -9999.9f32), ("-3.40282346638529e+38", f32::MIN)] {
+            assert_eq!(no_data(text, true), Some(f64::from(value)), "{text}");
+        }
+    }
+
+    #[test]
+    fn bands_that_are_not_written_leave_the_output_alone() {
+        let path = temporary("kept.tif");
+        let two_bands = Raster {
+            width: 1,
+            height: 1,
+            bands: 2,
+            samples: Samples::U8(vec![1, 2]),
+            ..heights()
+        };
+
+        std::fs::write(&path, "kept").unwrap();
+
+        let error = two_bands.write(&path).unwrap_err();
+        let kept = std::fs::read_to_string(&path).unwrap();
+
+        std::fs::remove_file(&path).unwrap();
+        assert!(error.starts_with("2 bands of 8-bit unsigned"), "{error}");
+        assert_eq!(kept, "kept");
     }
 }

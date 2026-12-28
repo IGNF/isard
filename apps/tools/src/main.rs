@@ -17,7 +17,7 @@
 //! - `splat-tiles`: a file of Gaussian splats cut into 3D Tiles with levels of detail (`isard-layers`'s decoders)
 //! - `inspect`: a file read by the crate that owns its format, found by its first bytes (`isard-layers`' LAS, LAZ and
 //!   COPC, `isard-layers`' GRIB2 and NetCDF, `isard-layers`'s tiles), and what it understands of it
-//! - `tiles`: the tiles a camera chooses (`isard-map`'s camera, the tiles `isard-layers`' ground streams), on the plane or the globe
+//! - `tiles`: the tiles a camera chooses (`isard-map`'s camera, the tiles `isard_map::ground::tiles::GroundTiles` streams), on the plane or the globe
 //! - `assets`: the files isard loads from third-party hosts by default (web-ifc, fonts, styles and sprites) gathered
 //!   into a folder for a closed network
 //! - `draws`: a scene's layers prepared without a GPU (`isard-layers`), their draw lists and the frame's passes as a
@@ -78,7 +78,7 @@ Each crate on its own, without the map nor a GPU:
       glb, b3dm, i3dm, pnts or cmpt (isard-layers: meshes, points, images, features). A COPC file's head alone takes
       its hierarchy page (--page) and a chunk of it (--chunk) apart
   isard tiles [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--globe]
-      The tiles the camera chooses (isard-layers' ground, streamed): how many at each level, the most wanted first,
+      The tiles the camera chooses (isard-map's ground, streamed): how many at each level, the most wanted first,
       on the globe its blend with the plane (defaults: Paris, zoom 15, straight down, 1920x1080)
   isard draws [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--blocks <n>]
       A grid of --blocks × --blocks buildings (default 3) and circles prepared by isard-layers for the
@@ -109,6 +109,9 @@ impl Args {
             if word.starts_with("--")
                 && let Some((name, value)) = word.split_once('=')
             {
+                if FLAGS.contains(&name) {
+                    return Err(format!("{name} takes no value"));
+                }
                 args.options.push((name.to_owned(), Some(value.to_owned())));
             } else if !word.starts_with("--") {
                 args.positional.push(word);
@@ -222,19 +225,18 @@ fn reproject(args: &Args) -> Result<String, String> {
     let to = args.crs("--to")?.unwrap_or(Named::WGS84);
 
     if is_tiff(input) {
-        let raster = raster::Raster::read(input)?;
+        let raster = raster::Raster::read(input, "--from", from)?;
         let resolution = args
             .option("--resolution")
             .map(|r| r.parse::<f64>().map_err(|_| format!("--resolution {r}: not a number")))
             .transpose()?;
-        let from = from.map_or(Ok(raster.georef.crs), Ok::<_, String>)?;
-        let warped = warp::reproject(&raster, from, to, resolution, args.flag("--nearest"))?;
+        let warped = warp::reproject(&raster, to, resolution, args.flag("--nearest"))?;
 
         warped.write(output)?;
 
         return Ok(format!(
             "{} × {} pixels in EPSG:{} to {} × {} in EPSG:{}",
-            raster.width, raster.height, from.code, warped.width, warped.height, to.code
+            raster.width, raster.height, raster.georef.crs.code, warped.width, warped.height, to.code
         ));
     }
 
@@ -243,7 +245,7 @@ fn reproject(args: &Args) -> Result<String, String> {
         Some(from) => from,
         None => geojson::crs_of(&data)?.ok_or("no `crs` member: --from names the CRS of the coordinates")?,
     };
-    let count = geojson::reproject(&mut data, from, to);
+    let count = geojson::reproject(&mut data, from, to)?;
 
     geojson::write(output, &data)?;
 
@@ -259,10 +261,9 @@ fn heights(args: &Args) -> Result<String, String> {
     };
 
     if is_tiff(input) {
-        let mut raster = raster::Raster::read(input)?;
-        let crs = args.crs("--crs")?.unwrap_or(raster.georef.crs);
+        let mut raster = raster::Raster::read(input, "--crs", args.crs("--crs")?)?;
 
-        warp::heights(&mut raster, crs, heights)?;
+        warp::heights(&mut raster, heights)?;
         raster.write(output)?;
 
         return Ok(format!("{} × {} heights", raster.width, raster.height));
@@ -304,7 +305,25 @@ fn attitudes(args: &Args) -> Result<String, String> {
     ))
 }
 
+/// The reference points made again with PROJ: the projections' and the geoid's reports, an error if one of them fails
+fn proj_check(args: &Args) -> Result<String, String> {
+    let projections = proj::check(
+        Path::new(args.option("--fixture").unwrap_or("tests/fixtures/crs.json")),
+        args.flag("--write"),
+    );
+    let geoid = geoid_check::check(
+        Path::new(args.option("--geoid-fixture").unwrap_or("tests/fixtures/geoid.json")),
+        args.flag("--write"),
+    );
+
+    match (projections, geoid) {
+        (Ok(a), Ok(b)) => Ok(format!("{a}\n{b}")),
+        (Err(a), Ok(b) | Err(b)) | (Ok(a), Err(b)) => Err(format!("{a}\n{b}")),
+    }
+}
+
 fn run(command: &str, args: &Args) -> Result<String, String> {
+    let unknown = || format!("{command}: no such command\n\n{USAGE}");
     let known: &[&str] = match command {
         "reproject" => &["--from", "--to", "--resolution", "--nearest"],
         "heights" => &["--to", "--crs"],
@@ -315,7 +334,7 @@ fn run(command: &str, args: &Args) -> Result<String, String> {
         "inspect" => &["--page", "--chunk"],
         "draws" => &["--center", "--zoom", "--pitch", "--bearing", "--size", "--blocks"],
         "tiles" => &["--center", "--zoom", "--pitch", "--bearing", "--size", "--globe"],
-        _ => return Err(format!("{command}: no such command\n\n{USAGE}")),
+        _ => return Err(unknown()),
     };
 
     if let Some(option) = args.unknown(known) {
@@ -332,23 +351,9 @@ fn run(command: &str, args: &Args) -> Result<String, String> {
         "inspect" => inspect::run(args),
         "draws" => draws::run(args),
         "tiles" => tiles::run(args),
-        _ => {
-            let projections = proj::check(
-                Path::new(args.option("--fixture").unwrap_or("tests/fixtures/crs.json")),
-                args.flag("--write"),
-            );
-            let geoid = geoid_check::check(
-                Path::new(args.option("--geoid-fixture").unwrap_or("tests/fixtures/geoid.json")),
-                args.flag("--write"),
-            );
-
-            match (projections, geoid) {
-                (Ok(a), Ok(b)) => Ok(format!("{a}\n{b}")),
-                (Err(e), Ok(b)) => Err(format!("{e}\n{b}")),
-                (Ok(a), Err(e)) => Err(format!("{a}\n{e}")),
-                (Err(e), Err(f)) => Err(format!("{e}\n{f}")),
-            }
-        }
+        "proj-check" => proj_check(args),
+        // `assets` in a wasm32 build, which has no network
+        _ => Err(unknown()),
     }
 }
 
@@ -401,6 +406,8 @@ mod tests {
         assert_eq!(a.unknown(&["--to", "--nearest"]), None);
         assert_eq!(a.unknown(&["--to"]), Some("--nearest"));
         assert!(Args::parse(["--to".to_owned()].into_iter()).is_err());
+        // `--write=false` would write
+        assert!(Args::parse(["--write=false".to_owned()].into_iter()).is_err());
         assert!(a.crs("--from").unwrap().is_none());
         assert!(args(&["--to", "EPSG:27572"]).crs("--to").is_err());
     }

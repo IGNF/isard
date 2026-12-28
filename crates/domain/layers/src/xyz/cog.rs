@@ -37,6 +37,15 @@ mod key {
     pub const USER_DEFINED: u32 = 32767;
 }
 
+/// The value of no data written in GDAL's tag, as the samples hold it: 32-bit floats (`single`) hold the float nearest
+/// the decimal text (`-9999.9`, `-3.40282347e+38`)
+#[must_use]
+pub fn no_data(text: &str, single: bool) -> Option<f64> {
+    let value: f64 = text.trim().parse().ok()?;
+
+    Some(if single { f64::from(value as f32) } else { value })
+}
+
 /// A COG's head: its levels, how its tiles decode, and where its pixels stand
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cog {
@@ -156,21 +165,14 @@ impl Cog {
         let code = key(key::PROJECTED_CRS).or_else(|| key(key::GEOGRAPHIC_CRS));
         let (origin, resolution) = placement(full, key(key::RASTER_TYPE) == Some(2))?;
         let decoding = full.decoding(tiff.little)?;
-        // In 32-bit floats, the pixels hold the float nearest the decimal text (`-9999.9`, `-3.40282347e+38`)
-        let as_stored = |value: f64| match (decoding.format, decoding.bits) {
-            (SampleFormat::Float, 32) => f64::from(value as f32),
-            _ => value,
-        };
+        let single = decoding.format == SampleFormat::Float && decoding.bits == 32;
 
         Ok(Self {
             levels,
             epsg: code.filter(|&code| code != key::USER_DEFINED),
             origin,
             resolution,
-            no_data: full
-                .text(tag::NO_DATA)
-                .and_then(|text| text.trim().parse().ok())
-                .map(as_stored),
+            no_data: full.text(tag::NO_DATA).and_then(|text| no_data(&text, single)),
             decoding,
         })
     }

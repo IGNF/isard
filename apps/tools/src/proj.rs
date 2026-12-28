@@ -178,6 +178,34 @@ pub(crate) fn deviation(point: &Point) -> Option<[f64; 4]> {
 /// The tolerances of `deviation`'s four numbers
 const TOLERANCES: [f64; 4] = [1e-3, 1e-3, 1e-6, 1e-7];
 
+/// How far isard's projections are from the points at worst, and what of them fails: past a tolerance, or in a CRS isard
+/// does not project
+fn against_isard(points: &[Point]) -> ([f64; 4], Vec<String>) {
+    let mut worst = [0.0f64; 4];
+    let mut failures = Vec::new();
+
+    for p in points {
+        let place = format!("EPSG:{} at {}, {}", p.code, p.lon, p.lat);
+        let Some(d) = deviation(p) else {
+            failures.push(format!("{place}: isard does not project this CRS"));
+
+            continue;
+        };
+
+        worst = std::array::from_fn(|i| worst[i].max(d[i]));
+
+        // A deviation that is not a number is within no tolerance
+        if !d.iter().zip(TOLERANCES).all(|(d, t)| *d < t) {
+            failures.push(format!(
+                "{place}: {:.4} m forward, {:.4} m back, {:e}° of convergence, {:e} of scale",
+                d[0], d[1], d[2], d[3]
+            ));
+        }
+    }
+
+    (worst, failures)
+}
+
 /// A fixture's points
 pub(crate) fn points(fixture: &Value) -> Result<Vec<Point>, String> {
     fixture["points"]
@@ -263,21 +291,7 @@ pub(crate) fn check(path: &Path, write: bool) -> Result<String, String> {
         })
         .map(|(_, new)| new)
         .collect();
-    let worst = fresh
-        .iter()
-        .filter_map(deviation)
-        .fold([0.0f64; 4], |worst, d| std::array::from_fn(|i| worst[i].max(d[i])));
-    let failures: Vec<String> = fresh
-        .iter()
-        .filter_map(|p| deviation(p).map(|d| (p, d)))
-        .filter(|(_, d)| d.iter().zip(TOLERANCES).any(|(d, t)| *d >= t))
-        .map(|(p, d)| {
-            format!(
-                "EPSG:{} at {}, {}: {:.4} m forward, {:.4} m back, {:e}° of convergence, {:e} of scale",
-                p.code, p.lon, p.lat, d[0], d[1], d[2], d[3]
-            )
-        })
-        .collect();
+    let (worst, failures) = against_isard(&fresh);
 
     let _ = writeln!(
         report,
@@ -368,5 +382,22 @@ Convergence : -0d28'28.11\" [ -0.47447492 ]
             .collect();
 
         assert_eq!(again, points);
+    }
+
+    #[test]
+    fn a_point_of_a_crs_isard_does_not_project_fails() {
+        let fixture: Value = serde_json::from_str(POINTS).unwrap();
+        let mut points = points(&fixture).unwrap();
+
+        assert_eq!(against_isard(&points).1, Vec::<String>::new());
+
+        // A CRS not built in (Lambert II étendu), then a point moved by a metre
+        points[0].code = 27572;
+        points[1].xy.x += 1.0;
+
+        let failures = against_isard(&points).1;
+
+        assert_eq!(failures.len(), 2, "{failures:?}");
+        assert!(failures[0].contains("does not project"), "{failures:?}");
     }
 }
