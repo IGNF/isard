@@ -86,7 +86,8 @@ pub struct Placing {
     pub shift: [f64; 3],
     /// Metres per length unit of the project
     pub unit: f64,
-    /// Its map conversion: eastings, northings, orthogonal height, x axis' abscissa and ordinate, scale
+    /// Its map conversion: eastings, northings, orthogonal height, x axis' abscissa and ordinate, scale (the map's
+    /// metres in a length unit of the project)
     pub map: Option<[f64; 6]>,
     /// The name of its map conversion's CRS (`EPSG:32760`)
     pub crs: Option<String>,
@@ -214,7 +215,11 @@ impl Document {
 
             // A conversion-based unit: its factor, in metres when its unit is
             let factor = file.follow(unit.get(3));
-            let value = factor.as_ref().and_then(|f| f.get(0).number());
+            // One that is no size (0, negative) is not taken: what is placed by it would stand nowhere
+            let value = factor
+                .as_ref()
+                .and_then(|f| f.get(0).number())
+                .filter(|v| v.is_finite() && *v > 0.0);
 
             if let (Some(factor), Some(value)) = (factor, value) {
                 return value * file.follow(factor.get(1)).map_or(1.0, |unit| prefix(unit.get(2)));
@@ -393,7 +398,8 @@ impl Document {
         let first = |class| file.ids(class).next().and_then(|id| file.entity(id));
         let conversion = first("IFCMAPCONVERSION");
         let map = conversion.as_ref().map(|c| {
-            // Eastings, northings, height, x axis' abscissa and ordinate, scale; the axis and the scale 1 without
+            // Eastings, northings, height, x axis' abscissa and ordinate, scale. Without a scale, the lengths are the
+            // map's (metres): the scale is the project's unit, as the files that give one write it
             let [e, n, h, ax, ay, scale] = [2, 3, 4, 5, 6, 7].map(|i| c.get(i).number());
 
             [
@@ -402,7 +408,7 @@ impl Document {
                 h.unwrap_or(0.0),
                 ax.unwrap_or(1.0),
                 ay.unwrap_or(0.0),
-                scale.unwrap_or(1.0),
+                scale.unwrap_or(unit),
             ]
         });
         let crs = conversion
@@ -746,6 +752,26 @@ mod tests {
         );
         assert!((model.placing.unit - 0.001).abs() < 1e-15);
         assert_eq!(model.placing.site, None);
+    }
+
+    #[test]
+    fn a_map_conversion_without_a_scale_keeps_metres() {
+        // In millimetres, along the map's axes; the geometry brought 100 m west
+        let file = FILE.replace(
+            "ENDSEC;\nEND-ISO",
+            "#30=IFCMAPCONVERSION(#31,#32,650000.,6860000.,35.,1.,0.,$);\n#32=IFCPROJECTEDCRS('EPSG:2154',$,$,$,$,$,$);\n\
+             ENDSEC;\nEND-ISO",
+        );
+        let mut placing = Document::read(file.as_bytes()).unwrap().model().unwrap().placing;
+
+        placing.shift = [-100.0, 0.0, 0.0];
+
+        let placed = place(&placing).unwrap();
+        let there = Crs::from_epsg(2154)
+            .unwrap()
+            .forward(placed.lon_lat.x, placed.lon_lat.y);
+
+        assert!((there - DVec2::new(650_100.0, 6_860_000.0)).length() < 1e-3, "{there}");
     }
 
     #[test]
