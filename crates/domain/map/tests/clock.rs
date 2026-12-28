@@ -1,4 +1,4 @@
-//! The clock as it ran in TypeScript (`tests/fixtures/clock.json`): each operation replayed, then its time, whether it
+//! The clock against a frozen reference (`tests/fixtures/clock.json`): each operation replayed, then its time, whether it
 //! runs and whether the layers are told compared with what was recorded
 
 use isard_map::time::clock::{Clock, ClockOptions};

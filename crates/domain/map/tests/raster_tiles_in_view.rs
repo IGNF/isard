@@ -1,51 +1,19 @@
 //! The raster tiles a view wants on the streaming traversal (`isard_graphic_engine::streaming` over
-//! `ground::pyramid::XyzSource`, measured by `isard_map::camera::tiles::StreamedTiles` at 362 CSS pixels), against the
-//! former selection's, recorded in `tests/fixtures/raster-tiles-in-view.json` (recorded from the former selection, deleted in slice 27.0, levels 0 to 19): the same
-//! tiles, in the same order, for every view that does not hold the previous one's (`held`: the hysteresis follows the
-//! view before, not the measure alone).
+//! `ground::pyramid::XyzSource`, measured by `isard_map::camera::tiles::StreamedTiles` at 362 CSS pixels) against a
+//! frozen reference, `tests/fixtures/raster-tiles-in-view.json` (levels 0 to 19): the same tiles, in the same order, for
+//! every view that does not hold the previous one's (`held`: the hysteresis follows the view before, not the measure
+//! alone).
 
+mod common;
+
+use common::{camera, tops};
 use isard_graphic_engine::streaming::Streaming;
-use isard_map::camera::Camera;
-use isard_map::camera::tiles::key_tile;
-use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileId, TileMeasure};
+use isard_map::camera::tiles::{StreamedTiles, TileMeasure, key_tile};
 use isard_map::ground::pyramid::{RASTER_PIXELS, XyzSource};
 use serde_json::Value as Json;
-use std::collections::HashMap;
-
-/// The camera of a recorded view, 1280 × 800 CSS pixels
-fn camera(view: &Json) -> Camera {
-    let c = &view["camera"];
-    let number = |key: &str| c[key].as_f64().unwrap_or(0.0);
-    let mut camera = Camera::new(number("lon"), number("lat"), number("zoom"));
-
-    camera.width = 1280.0;
-    camera.height = 800.0;
-    camera.pitch = number("pitch");
-    camera.bearing = number("bearing");
-    camera.globe = c["globe"].as_bool().unwrap_or(false);
-    camera.elevation = number("elevation");
-
-    camera
-}
-
-/// The relief's tops of a recorded view (level, column, row, metres)
-fn tops(view: &Json) -> ReliefTops {
-    let tops: HashMap<TileId, f32> = view["tops"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|t| {
-            let n = |i: usize| t[i].as_f64().unwrap_or(0.0);
-
-            (TileId::new(n(0) as u8, n(1) as u32, n(2) as u32), n(3) as f32)
-        })
-        .collect();
-
-    ReliefTops::new(tops)
-}
 
 #[test]
-fn the_traversal_wants_the_raster_tiles_the_former_selection_wanted() {
+fn the_traversal_wants_the_recorded_raster_tiles() {
     let path = format!(
         "{}/../../../tests/fixtures/raster-tiles-in-view.json",
         env!("CARGO_MANIFEST_DIR")

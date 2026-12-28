@@ -376,8 +376,8 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         drop(own);
         map_view.upload_ground(backend.memory());
 
-        // What loads may wait for the camera to rest: a frame asked for then, as a host draws a frame only when asked.
-        // None if nothing loads
+        // What loads may wait for the camera to rest: a frame asked for then, as a host draws a frame only when asked,
+        // and only while something loads
         let rests = map_view.layered.map.nav.moving_until();
 
         if moving && updated.loading {
