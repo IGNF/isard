@@ -9,7 +9,8 @@
 //! is in memory already is read without a download (`expandable`). The children of the other tiles were read with
 //! their tileset: `Source::children` gives them.
 //!
-//! A tileset grafting itself (directly or through others) is refused, and so is anything past `MAX_TILES`.
+//! A tileset grafting itself (directly or through others) is refused, one that is the content of a tile with children of
+//! its own too, and so is anything past `MAX_TILES`.
 //!
 //! Where a tileset's tiles stand inside a box (`coverage`, the vector tiles' buildings left out there) is read from the
 //! tree: the streaming reads the tilesets meeting the box whatever the view (`Streaming::explore`), `COVERAGE_LEVELS`
@@ -22,7 +23,7 @@ use isard_geodesy::body as geodesy;
 use isard_graphic_engine::spatial::{CHILDREN_IN_CONTENT, HAS_CONTENT, Node, REFINE_ADD, SpatialTree};
 use isard_graphic_engine::streaming::{self, Measure, Source, Streaming};
 use isard_map::camera::View;
-use isard_map::camera::volumes::{Focus, StreamedVolumes, Volume};
+use isard_map::camera::volumes::{Focus, OrientedBox, StreamedVolumes, Volume};
 
 /// Most tiles of a tree: an external tileset read past it is refused. Each one adds a whole tileset, and a tileset may
 /// graft others (itself under another name) without end
@@ -61,8 +62,9 @@ struct Entry {
     implicit: Option<Placeholder>,
     /// The tileset it was read from (`Tiles3dSource::tilesets`); none for `ROOT`
     tileset: Option<usize>,
-    /// Its content read into its children (`Tiles3dSource::read`), or found not to be readable: read again (its
-    /// children let go of and asked again), it gives the same ones
+    /// Its content was read into its children (`Tiles3dSource::read`), or is a subtree that does not parse: read again
+    /// (its children let go of and asked again), it gives the same ones. A tileset that could not be read leaves it
+    /// false, and is read again
     read: bool,
 }
 
@@ -75,6 +77,8 @@ pub struct Tiles3dSource {
     max_tiles: usize,
     /// The root tileset's file when it is made in memory (`in_memory`), until read
     root_file: Option<Vec<u8>>,
+    /// Its heights are altitudes (`raised_by_geoid`)
+    geoid: bool,
 }
 
 impl Tiles3dSource {
@@ -92,6 +96,13 @@ impl Tiles3dSource {
             root_file: Some(file),
             ..Self::new(url)
         }
+    }
+
+    /// Its heights are altitudes if `geoid` (NGF-IGN69): the volumes of its tiles raised by the geoid's height at their
+    /// center, as the layer raises their contents, so that a tile is culled and measured where it is drawn
+    #[must_use]
+    pub fn raised_by_geoid(self, geoid: bool) -> Self {
+        Self { geoid, ..self }
     }
 
     /// `new`, refusing tilesets past `max_tiles`
@@ -117,6 +128,25 @@ impl Tiles3dSource {
             tilesets: Vec::new(),
             max_tiles,
             root_file: None,
+            geoid: false,
+        }
+    }
+
+    /// `volume` where its tile is drawn (`raised_by_geoid`)
+    fn raised(&self, volume: Volume) -> Volume {
+        if !self.geoid {
+            return volume;
+        }
+
+        let raise = |p: DVec3| p.with_z(p.z + isard_geodesy::geoid::height(p.x, p.y));
+
+        Volume {
+            center: raise(volume.center),
+            oriented: volume.oriented.map(|bounds| OrientedBox {
+                center: raise(bounds.center),
+                ..bounds
+            }),
+            ..volume
         }
     }
 
@@ -219,8 +249,9 @@ impl Tiles3dSource {
     ///
     /// # Errors
     ///
-    /// A tileset past `MAX_TILES`, one grafting itself, a JSON that is not a tileset, a bad bounding volume or implicit
-    /// tiling, a subtree that does not parse, a tileset too deep: nothing is read
+    /// A tileset past `MAX_TILES`, one grafting itself, one under a tile that has children of its own, a JSON that is not
+    /// a tileset, a bad bounding volume or implicit tiling, a subtree that does not parse, a tileset too deep: nothing is
+    /// read
     pub fn read(&mut self, key: u64, bytes: &[u8], url: &str) -> Result<Vec<Node>, String> {
         let at = key as usize;
 
@@ -232,6 +263,12 @@ impl Tiles3dSource {
         }
         if self.tiles.len() >= self.max_tiles {
             return Err(format!("tileset: more than {} tiles", self.max_tiles));
+        }
+        // "The tile has no children" when its content is a tileset (3D Tiles 1.1, external tilesets)
+        if !self.tiles[at].children.is_empty() {
+            return Err(format!(
+                "tileset {url} is the content of a tile that has children: left out"
+            ));
         }
 
         let tileset = self.tiles[at].tileset;
@@ -335,9 +372,14 @@ impl Tiles3dSource {
     }
 }
 
-/// Whether two boxes (west, south, east, north) overlap
+/// Whether two boxes (west, south, east, north, degrees) overlap, one of them written a turn away from the other too
+/// (170 to 190, and -180 to -170)
 fn overlap([west, south, east, north]: [f64; 4], [w, s, e, n]: [f64; 4]) -> bool {
-    west <= e && w <= east && south <= n && s <= north
+    let along = [-360.0, 0.0, 360.0]
+        .iter()
+        .any(|turn| west <= e + turn && w + turn <= east);
+
+    along && south <= n && s <= north
 }
 
 impl Source for Tiles3dSource {
@@ -406,16 +448,23 @@ impl Tiles for Graft<'_> {
             children: _,
             implicit,
         } = tile;
+        let volume = self.source.raised(Volume {
+            center: geodesy::from_ecef(center),
+            radius,
+            error,
+            oriented: bounds,
+        });
+        let request_volume = request_volume.map(|volume| Box::new(self.source.raised(volume)));
+        let center = if self.source.geoid {
+            geodesy::to_ecef(volume.center.x, volume.center.y, volume.center.z)
+        } else {
+            center
+        };
         let tiles = &mut self.source.tiles;
 
         tiles.push(Entry {
-            volume: Volume {
-                center: geodesy::from_ecef(center),
-                radius,
-                error,
-                oriented: bounds,
-            },
-            request_volume: request_volume.map(Box::new),
+            volume,
+            request_volume,
             ground,
             center,
             replace,
@@ -595,6 +644,49 @@ mod tests {
                 .is_ok()
         );
         assert_eq!(source.len(), 6);
+    }
+
+    #[test]
+    fn a_tileset_under_a_tile_with_children_is_refused() {
+        let mut source = Tiles3dSource::new(URL);
+        let root = source.read(ROOT, tileset().as_bytes(), URL).unwrap()[0].key;
+        let before = source.len();
+        let error = source
+            .read(root, tileset().as_bytes(), "https://example.org/mesh/root.b3dm")
+            .unwrap_err();
+
+        assert!(error.contains("a tile that has children"), "{error}");
+        assert_eq!(source.len(), before);
+    }
+
+    #[test]
+    fn the_volumes_of_a_source_of_altitudes_are_raised_by_the_geoid() {
+        let root = |geoid: bool| {
+            let mut source = Tiles3dSource::new(URL).raised_by_geoid(geoid);
+            let root = source.read(ROOT, tileset().as_bytes(), URL).unwrap()[0];
+
+            (source.volume(root.key).center, root.bounds)
+        };
+        let ((as_given, _), (raised, bounds)) = (root(false), root(true));
+
+        // The tile given 30 m high over Lille, where RAF20 has the geoid 43.94 m above the ellipsoid (PROJ's `cct`)
+        assert!((as_given.z - 30.0).abs() < 1e-6);
+        assert!((raised.z - 73.94).abs() < 0.05, "{}", raised.z);
+        // The tree's sphere too
+        let center = geodesy::from_ecef(DVec3::new(bounds[0].into(), bounds[1].into(), bounds[2].into()));
+
+        assert!((center.z - raised.z).abs() < 1.0);
+    }
+
+    #[test]
+    fn boxes_overlap_across_the_antimeridian() {
+        // Fiji's Taveuni, from 179.8 to 180.2
+        let taveuni = [179.8, -17.0, 180.2, -16.7];
+
+        assert!(overlap(taveuni, [-179.9, -17.0, -179.5, -16.8]));
+        assert!(overlap([-179.9, -17.0, -179.5, -16.8], taveuni));
+        assert!(!overlap(taveuni, [-179.7, -17.0, -179.5, -16.8]));
+        assert!(!overlap(taveuni, [-10.0, -17.0, 10.0, -16.8]));
     }
 
     #[test]

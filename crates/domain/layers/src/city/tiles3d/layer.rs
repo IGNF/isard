@@ -225,7 +225,8 @@ impl Tiles3dLayer {
         let source = match &splats {
             Some(placement) => Tiles3dSource::in_memory(&url, splats::tileset(&url, placement).into_bytes()),
             None => Tiles3dSource::new(&url),
-        };
+        }
+        .raised_by_geoid(geoid);
         let mut streaming = Streaming::new(glam::DVec3::ZERO, max_error, usize::MAX);
 
         // No hysteresis, as Cesium and 3DTilesRendererJS: the error doubles while splats move
@@ -355,14 +356,10 @@ impl Tiles3dLayer {
     }
 
     /// The box of its root tile, about its bounding sphere: west, south, east, north (degrees), bottom and top (metres
-    /// above the ellipsoid, the geoid's height added for a layer of altitudes); None before its root tileset
+    /// above the ellipsoid); None before its root tileset
     #[must_use]
     pub fn bounds(&self) -> Option<[f64; 6]> {
-        let root = self.root_volume()?;
-        let [west, south, east, north, bottom, top] = root.degrees_box();
-        let geoid = self.geoid_height(root.center.x, root.center.y);
-
-        Some([west, south, east, north, bottom + geoid, top + geoid])
+        self.root_volume().map(Volume::degrees_box)
     }
 
     /// How its tiles are refined and drawn: the screen-space error (CSS pixels) above which a tile is refined, its
@@ -415,31 +412,17 @@ impl Tiles3dLayer {
     }
 
     /// A box loaded to its finest tiles, first, in view or not: west, south, east, north (degrees), bottom and top
-    /// (metres above the ellipsoid); None for none. A layer of altitudes has its tiles stand at them: the box lowered
-    /// by the geoid
+    /// (metres above the ellipsoid); None for none
     pub fn set_focus(&mut self, focus: Option<[f64; 6]>) {
-        self.focus = focus.map(|[west, south, east, north, bottom, top]| {
-            let geoid = self.geoid_height(f64::midpoint(west, east), f64::midpoint(south, north));
-
-            Focus {
-                west,
-                south,
-                east,
-                north,
-                bottom: bottom - geoid,
-                top: top - geoid,
-            }
+        self.focus = focus.map(|[west, south, east, north, bottom, top]| Focus {
+            west,
+            south,
+            east,
+            north,
+            bottom,
+            top,
         });
         self.focus_selected = false;
-    }
-
-    /// The geoid's height at a longitude and latitude for a layer of altitudes (metres), 0 for the others
-    fn geoid_height(&self, lon: f64, lat: f64) -> f64 {
-        if self.geoid {
-            isard_geodesy::geoid::height(lon, lat)
-        } else {
-            0.0
-        }
     }
 
     /// The colors of the features of the tiles drawn that hold none of the current version, or whose features standing
