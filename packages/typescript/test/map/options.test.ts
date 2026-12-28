@@ -321,7 +321,7 @@ describe('options', () => {
     expect(engine.last('setBackground')).toEqual([0, 0, 0]);
   });
 
-  test('credits follow the basemap, hillshade and relief; former basemap names still work', async () => {
+  test('credits follow the basemap, hillshade and relief; a name basemaps no longer have throws, naming the new one', async () => {
     const container = new FakeElement('div');
     const map = await GeoMap.create(container as unknown as HTMLElement, {
       basemap: 'ign-plan',
@@ -556,5 +556,30 @@ describe("the tiles of files' failures", () => {
     await expect(read('cog://https://h/b.tif/2/0/0', 'auto')).rejects.toBe(failure);
     expect(warn).toHaveBeenCalledTimes(2);
     warn.mockRestore();
+  });
+});
+
+describe("where a map's files are served from", () => {
+  test("a map without `assetsUrl` leaves the services' module where another map set it; a minimap takes its map's", async () => {
+    const { servicesModuleUrl } = await import('../../src/services/module.ts');
+    const { MinimapControl } = await import('../../src/ui/minimap.ts');
+    const { map } = await create({ assetsUrl: 'https://cdn.test/isard/' });
+
+    expect(String(servicesModuleUrl())).toStartWith('https://cdn.test/isard/');
+    await create();
+    expect(String(servicesModuleUrl())).toStartWith('https://cdn.test/isard/');
+
+    const made = spyOn(GeoMap, 'create').mockImplementation(() => new Promise(() => undefined));
+
+    new MinimapControl().onAdd(map);
+    expect(made.mock.calls[0]?.[1]?.assetsUrl).toBe('https://cdn.test/isard/');
+    made.mockRestore();
+  });
+
+  test("a raster's `loader` with the equirectangular grid is refused: it would never be called", async () => {
+    const { map } = await create();
+    const loader = async () => new Uint8Array();
+
+    expect(() => map.addRaster({ loader, grid: 'equirectangular', maxZoom: 5 } as never)).toThrow('loader');
   });
 });

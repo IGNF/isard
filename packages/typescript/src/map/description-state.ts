@@ -5,7 +5,7 @@
  * removed, the new ones added, all in the description's order.
  */
 
-import { applyLayerChange, type BoundLayerSpec, layerChange } from '../bind/layers.ts';
+import { applyLayerChange, type BoundLayerSpec, type LayerChange, layerChange } from '../bind/layers.ts';
 import { IGN_PRESETS } from '../cartography/geoplateforme.ts';
 import { VectorTiles } from '../cartography/vectortiles.ts';
 import { Layer } from '../layers/layers.ts';
@@ -16,7 +16,7 @@ import type { GeoMapOptions } from '../types.ts';
 import { type ControlSpec, controlOf } from '../ui/control-spec.ts';
 import type { Control } from '../ui/controls.ts';
 import { sameJson } from '../util/same.ts';
-import { type DescribedLayer, type Downloads, downloaded, type Loaded, loadSpec } from './layer-spec.ts';
+import { type DescribedLayer, type Downloads, dataUrl, downloaded, type Loaded, loadSpec } from './layer-spec.ts';
 
 /** The camera's settings of a description */
 const CAMERA = ['center', 'zoom', 'pitch', 'bearing'] as const;
@@ -24,9 +24,10 @@ const CAMERA = ['center', 'zoom', 'pitch', 'bearing'] as const;
 /** The scene's settings: the description's other keys */
 type Scene = Omit<MapDescription, 'layers' | 'controls' | (typeof CAMERA)[number]>;
 
-/** A described layer on the map, what it was added as, and how a description finds it again */
+/** A described layer on the map, and what it was added as */
 interface Entry {
-  key: string;
+  /** How many descriptions the map had been given (`setSpec`) when it was added: those after it alone may remove it */
+  given: number;
   spec: DescribedLayer;
   loaded: Loaded;
 }
@@ -53,20 +54,51 @@ const keysOf = (specs: readonly DescribedLayer[]): string[] => {
 const expanded = <T extends Pick<GeoMapOptions, 'preset'>>(spec: T): T =>
   spec.preset ? { ...IGN_PRESETS[spec.preset], ...spec } : spec;
 
-/** The layers a loaded description gives */
+/** A layer of the next description: the one it is on the map now, if any, and what brings it there (undefined: kept as
+ * it is) */
+interface Step {
+  spec: DescribedLayer;
+  old: Entry | undefined;
+  change: LayerChange | undefined;
+}
+
+/** What brings `old` to its new description: nothing, a change, or a layer made anew */
+const stepOf = (old: Entry | undefined, spec: DescribedLayer): Step => {
+  if (old && sameJson(old.spec, spec)) return { spec, old, change: undefined };
+  if (!old || LOADED_TYPES.has(spec.type) || !(old.loaded instanceof Layer))
+    return { spec, old, change: { rebuild: true } };
+
+  // The descriptions as isard/bind compares them: a data URL is a value like another, downloaded when it changed
+  return { spec, old, change: layerChange(old.spec as BoundLayerSpec, spec as BoundLayerSpec, sameJson) };
+};
+
+/** The GeoJSON file a step reads before it touches the map, if any */
+const urlOf = ({ spec, change }: Step): string | undefined => {
+  if (!change) return undefined;
+  if (change.rebuild) return dataUrl(spec);
+
+  return typeof change.own.data === 'string' ? change.own.data : undefined;
+};
+
+/** The layers a loaded description gives; of vector tiles, those they draw (their labels stay above) */
 const layersOf = (loaded: Loaded): Layer[] => {
   if (Array.isArray(loaded)) return loaded;
+  if (loaded instanceof VectorTiles) return loaded.vectorLayers;
 
   return loaded instanceof Layer ? [loaded] : [];
 };
 
 /** Whether what a description gave is still on the map */
 const stillThere = (map: GeoMap, loaded: Loaded): boolean =>
-  loaded instanceof VectorTiles || layersOf(loaded).some((layer) => map.hasLayer(layer));
+  loaded instanceof VectorTiles ? !loaded.removed : layersOf(loaded).some((layer) => map.hasLayer(layer));
 
 /** Takes what a description gave off the map */
 const removeLoaded = (loaded: Loaded): void => {
-  if (loaded instanceof VectorTiles) loaded.remove();
+  if (loaded instanceof VectorTiles) {
+    loaded.remove();
+
+    return;
+  }
   layersOf(loaded)
     .filter((layer) => !layer.removed)
     .forEach((layer) => {
@@ -90,7 +122,7 @@ const applyScene = (map: GeoMap, prev: Scene, next: Scene): void => {
   if (changed('sky')) map.setSky(next.sky ?? true);
   if (changed('background')) map.setBackground(next.background ?? defaultBackground(earth));
   if (changed('sun')) map.setSun(next.sun);
-  if (changed('quality') && next.quality !== undefined) map.setQuality(next.quality);
+  if (changed('quality')) map.setQuality(next.quality ?? 'high');
   if (changed('loading')) map.setLoading(next.loading ?? 'immediate');
   if (changed('targetFrameRate')) map.setTargetFrameRate(next.targetFrameRate);
   if (changed('minZoom')) map.setMinZoom(next.minZoom ?? 0);
@@ -110,6 +142,10 @@ const sceneOf = (spec: MapDescription): Scene => {
 export class DescriptionState {
   private scene: Scene = {};
   private entries: Entry[] = [];
+  /** The descriptions given so far (`setSpec`) */
+  private given = 0;
+  /** The descriptions' layers brought to the map one description after the other, the last given last */
+  private layering: Promise<void> = Promise.resolve();
   private controls: { spec: ControlSpec; control: Control }[] = [];
   /** The credits the map placed by itself (`attributionControl`): left to a described one */
   private defaultCredits: Control | undefined;
@@ -125,9 +161,7 @@ export class DescriptionState {
 
   /** A layer added from its description, last */
   added(spec: DescribedLayer, loaded: Loaded): void {
-    const keys = keysOf([...this.entries.map((e) => e.spec), spec]);
-
-    this.entries.push({ key: keys.at(-1) ?? '', spec, loaded });
+    this.entries.push({ given: this.given, spec, loaded });
   }
 
   /** The description as given, the camera as it stands (to the centimetre, the thousandth of a level, of a degree),
@@ -153,7 +187,9 @@ export class DescriptionState {
     };
   }
 
-  /** The map brought to another description, only what changed applied; resolves once its layers are there */
+  /** The map brought to another description, only what changed applied: its scene at once, its layers after those of the
+   * descriptions given before; resolves once they are there. A layer that cannot be read rejects, the layers left as
+   * they were */
   async setSpec(given: MapDescription): Promise<void> {
     const next = expanded(given);
     const scene = sceneOf(next);
@@ -162,7 +198,15 @@ export class DescriptionState {
     this.scene = scene;
     this.moveCamera(next);
     this.setControls(next.controls ?? []);
-    await this.setLayers(next.layers ?? []);
+
+    this.given += 1;
+
+    const { given: turn } = this;
+    const brought = this.layering.then(() => this.setLayers(next.layers ?? [], turn));
+
+    // A failure is this call's: the next description is brought all the same
+    this.layering = brought.catch(() => undefined);
+    await brought;
   }
 
   private moveCamera(next: MapDescription): void {
@@ -201,30 +245,54 @@ export class DescriptionState {
     });
   }
 
-  /** Each layer kept, changed or made anew, the others removed, the new added; then all in the description's order */
-  private async setLayers(specs: readonly DescribedLayer[]): Promise<void> {
-    const keys = keysOf(specs);
-    const known = new Map(this.entries.filter((e) => stillThere(this.map, e.loaded)).map((e) => [e.key, e]));
+  /** Each layer kept, changed or made anew, the others removed, the new added; then all in the description's order. What
+   * they read is downloaded first, and the layers made anew are there before the old ones go: a file that cannot be read
+   * leaves the map as it was */
+  private async setLayers(specs: readonly DescribedLayer[], given: number): Promise<void> {
+    const before = this.entries.filter((e) => e.given < given && stillThere(this.map, e.loaded));
+    const keys = keysOf(before.map((e) => e.spec));
+    const known = new Map(before.map((e, i) => [keys[i], e]));
+    const steps = keysOf(specs).map((key, i) => {
+      const old = known.get(key);
+
+      known.delete(key);
+
+      return stepOf(old, specs[i] as DescribedLayer);
+    });
     // A file read by several layers downloaded once
     const downloads: Downloads = new Map();
+
+    await Promise.all(steps.map(urlOf).map((url) => url !== undefined && downloaded(url, downloads)));
+
+    const made = await this.makeAnew(steps, downloads);
     const entries = await Promise.all(
-      specs.map(async (spec, i): Promise<Entry> => {
-        const key = keys[i] ?? '';
-        const old = known.get(key);
+      steps.map(async (step): Promise<Entry> => {
+        const { spec, old, change } = step;
+        const anew = made.get(step);
 
-        known.delete(key);
+        if (anew || !old) return { given, spec, loaded: anew ?? [] };
+        if (change && !change.rebuild && old.loaded instanceof Layer) {
+          const url = urlOf(step);
 
-        return { key, spec, loaded: await this.layer(old, spec, downloads) };
+          if (url !== undefined) change.own.data = await downloaded(url, downloads);
+          applyLayerChange(old.loaded, spec as BoundLayerSpec, change);
+        }
+
+        return { given, spec, loaded: old.loaded };
       }),
     );
+    const kept = new Set(entries.map((e) => e.loaded));
 
-    known.forEach((e) => {
-      removeLoaded(e.loaded);
-    });
-    this.entries = entries;
+    before
+      .filter((e) => !kept.has(e.loaded))
+      .forEach((e) => {
+        removeLoaded(e.loaded);
+      });
+    // Those the application added meanwhile stay, above the description's
+    this.entries = [...entries, ...this.entries.filter((e) => !before.includes(e) && stillThere(this.map, e.loaded))];
     // From the top down, each under the one above it, the engine given the order once
     this.map.reorderLayers(() => {
-      entries
+      this.entries
         .flatMap((e) => layersOf(e.loaded))
         .reduceRight<Layer | undefined>((above, layer) => {
           if (above) layer.moveBefore(above);
@@ -234,31 +302,23 @@ export class DescriptionState {
     });
   }
 
-  /** A layer brought to its new description: kept, changed, or made anew */
-  private async layer(old: Entry | undefined, spec: DescribedLayer, downloads: Downloads): Promise<Loaded> {
-    if (!old) return loadSpec(this.map, spec, downloads);
-    if (sameJson(old.spec, spec)) return old.loaded;
+  /** The layers of the steps that make one, added; all taken off again if one fails */
+  private async makeAnew(steps: readonly Step[], downloads: Downloads): Promise<Map<Step, Loaded>> {
+    const anew = steps.filter(({ change }) => change?.rebuild);
+    const results = await Promise.allSettled(anew.map(({ spec }) => loadSpec(this.map, spec, downloads)));
+    const failure = results.find((result) => result.status === 'rejected');
 
-    const layer = old.loaded;
-
-    if (LOADED_TYPES.has(spec.type) || !(layer instanceof Layer)) {
-      removeLoaded(layer);
-
-      return loadSpec(this.map, spec, downloads);
+    if (failure) {
+      results.forEach((result) => {
+        if (result.status === 'fulfilled') removeLoaded(result.value);
+      });
+      throw failure.reason;
     }
 
-    // The descriptions as isard/bind compares them: a data URL is a value like another, downloaded when it changed
-    const change = layerChange(old.spec as BoundLayerSpec, spec as BoundLayerSpec, sameJson);
-
-    if (!change) return layer;
-    if (change.rebuild) {
-      layer.remove();
-
-      return loadSpec(this.map, spec, downloads);
-    }
-    if (typeof change.own.data === 'string') change.own.data = await downloaded(change.own.data, downloads);
-    applyLayerChange(layer, spec as BoundLayerSpec, change);
-
-    return layer;
+    return new Map(
+      results.flatMap((result, i): [Step, Loaded][] =>
+        result.status === 'fulfilled' ? [[anew[i] as Step, result.value]] : [],
+      ),
+    );
   }
 }

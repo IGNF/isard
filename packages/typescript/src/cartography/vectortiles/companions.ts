@@ -1,10 +1,10 @@
 /**
  * The companions of the vector layer of a vector basemap (`VectorTiles.vectors`): its fills, lines and buildings cut by
- * the workers into geometry the engine draws. The engine chooses the tiles of
- * the view at each frame (its streaming) and starts their tasks itself (`isard_system::ports::tasks`), its style
- * broadcast to the workers once and restyling its tiles as the application changes it
- * (`isard_layers::vector_tiles::layer`): this layer is the page's side of those tasks (a `TaskHost` of its own, tasks
- * named `vectors`), which runs each on the worker of its source tile and hands its result to the engine.
+ * the workers into geometry the engine draws. The engine chooses the tiles of the view at each frame (its streaming) and
+ * starts their tasks itself (`isard_system::ports::tasks`), its style broadcast to the workers once and restyling its
+ * tiles as the application changes it (`isard_layers::vector_tiles::layer`): this layer is the page's side of those
+ * tasks (a `TaskHost` of its own, tasks named `vectors`), which runs each on the worker of its source tile and hands its
+ * result to the engine.
  */
 
 import type { Tiles3dLayer } from '../../city/tiles3d.api.ts';
@@ -78,8 +78,6 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   constructor(context: VectorTilesContext, vector: VectorLayerBase, options: VectorsOptions) {
     super();
 
-    const { layers = () => true } = options;
-
     this.context = context;
     this.vector = vector;
     this.key = context.newLayerKey('vectors');
@@ -88,13 +86,10 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
       context.map.addTiles3d({ ...options.buildings3d, ...(options.before && { before: options.before }) });
     if (this.buildings) {
       vector.companions.push(this.buildings);
+      vector.whenShown.push(() => this.buildings?.setShown(vector.visible));
       this.buildings.setFacades(options.facades ?? false);
       if (options.drape) this.buildings.setDrape(options.drape);
     }
-    context.ready
-      .then(({ style, rasters }) => this.addRasters(style.layers.filter(layers), rasters))
-      .catch(() => undefined);
-
     const hasPatterns = context.ready.then((loaded) => !context.destroyed() && this.sendStyle(loaded, options));
 
     this.loaded = hasPatterns.then(() => undefined);
@@ -125,10 +120,17 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   }
 
   private setStyle(
-    { style, engineStyle, tiles, maxzoom }: EngineStyle,
+    { style, engineStyle, rasters, tiles, maxzoom }: EngineStyle,
     { layers: keep = () => true, extraLayers = [], streets, roofs = 'data' }: VectorsOptions,
   ): boolean {
-    const { places, patterns } = engineStyle.drawnLayers(keptLayers(style.layers, keep), JSON.stringify(extraLayers));
+    const kept = keptLayers(style.layers, keep);
+
+    this.addRasters(
+      style.layers.filter((_, i) => kept[i]),
+      rasters,
+    );
+
+    const { places, patterns } = engineStyle.drawnLayers(kept, JSON.stringify(extraLayers));
     const all = [...style.layers, ...extraLayers];
     const layers = Array.from(places).flatMap((place) => all[place] ?? []);
     // Their lines glowing at night by `streets`, else the engine's streets
@@ -169,7 +171,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
       const opacities = styled.opacities(context.map.getCamera().zoom);
 
       rasters.forEach((source, i) => {
-        const opacity = opacities[i] ?? 0;
+        const opacity = vector.visible ? (opacities[i] ?? 0) : 0;
         const layer = shown[i];
 
         if (layer) {
@@ -193,6 +195,8 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
     show();
 
     const follow = context.map.on('move', show);
+
+    vector.whenShown.push(show);
 
     vector.setUnder(styled.under());
     context.stopWith(vector, () => {

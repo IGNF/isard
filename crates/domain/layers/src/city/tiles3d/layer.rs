@@ -155,6 +155,9 @@ pub struct Tiles3dLayer {
     prepared: HashMap<u32, MeshImages>,
     /// The frame's draws: the scene's list, the tiles with splats
     draws: Draws,
+    /// Drawn or not (`setTiles3dShown`); hidden, its tiles are kept and loaded all the same: the vector basemap over it
+    /// asks which buildings it covers
+    pub shown: bool,
     /// The walls of its untextured meshes show their windows: glass by day, some lit at night (`setTiles3dFacades`)
     pub facades: bool,
     /// Its tiles' opaque images compressed for the GPU in the workers, BC1 or ETC1 (`addTiles3d`'s
@@ -262,6 +265,7 @@ impl Tiles3dLayer {
             focus_selected: false,
             coverage_asked: Vec::new(),
             opacity: 1.0,
+            shown: true,
             color: None,
             feature_colors: None,
             feature_time: None,
@@ -563,13 +567,16 @@ impl Tiles3dLayer {
     }
 
     /// The tiles the frame draws: the wanted ones loaded, then those standing in for tiles still loading, the deepest
-    /// first (each drawn only where the finer ones before it are not)
+    /// first (each drawn only where the finer ones before it are not); none while the layer is hidden
     fn choose_draws(&mut self) {
         let streaming = &self.streaming;
         let tree = streaming.tree();
 
         self.draw.clear();
         self.backfill.clear();
+        if !self.shown {
+            return;
+        }
         for &node in streaming.drawn().iter().filter(|&&node| streaming.holds(node)) {
             if streaming.is_wanted(node) {
                 self.draw.push(node as usize);
@@ -1000,6 +1007,18 @@ mod tests {
         assert_eq!(city.colors(), [[HIDDEN; 2]]);
         assert!(city.go_to(1920));
         assert_eq!(city.colors(), [[LAYER_COLOR, HIDDEN]]);
+    }
+
+    #[test]
+    fn a_layer_hidden_draws_no_tile_and_all_of_them_once_shown_again() {
+        let mut city = City::dated(2, 1960);
+
+        city.layer.shown = false;
+        city.frame();
+        assert_eq!(city.layer.stats.drawn, 0);
+        city.layer.shown = true;
+        city.frame();
+        assert_eq!(city.layer.stats.drawn, 2);
     }
 
     #[test]

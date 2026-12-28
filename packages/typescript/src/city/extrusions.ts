@@ -56,6 +56,10 @@ interface Tile<P> {
 /** TileKey of the set given as `data` */
 const DATA = Symbol('data');
 
+/** What the engine reads as no value (`isard_graphic_engine::renderer::feature_tables::NO_VALUE`): a network without a
+ * limit (`Infinity`, which a shader's comparisons need not keep) reaches up to it */
+const NO_VALUE = 1e29;
+
 /** What the extrusion layer keeps and sends to the engine: its buildings by tile, each tile a batch of the engine, the
  * network coloring them, the raster draped on their roofs; its public methods are the generated `ExtrusionLayer`'s
  * (`extrusions.api.ts`) */
@@ -318,7 +322,7 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
     // A network removed (or not created) links to nothing
     const network = n && n.layer.id >= 0 ? n.layer.id : undefined;
 
-    engine.linkExtrusionNetwork(id, network, n ? Math.min(n.max, 1e29) : 0);
+    engine.linkExtrusionNetwork(id, network, n ? Math.min(n.max, NO_VALUE) : 0);
   }
 
   /** @internal */

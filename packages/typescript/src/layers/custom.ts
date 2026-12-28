@@ -94,8 +94,7 @@ export interface CustomLayerInterface {
   pick?(point: Point): unknown;
 }
 
-/** The model-view-projection of a local frame in the engine running the map (`Engine.customMatrix`) */
-/** @internal */
+/** @internal The model-view-projection of a local frame in the engine running the map (`Engine.customMatrix`) */
 export type CustomMatrix = (lon: number, lat: number, altitude: number) => Float32Array | undefined;
 
 /** A matrix in WebGPU's clip depth (0 to 1) turned to WebGL's (-1 to 1): z' = 2z - w */

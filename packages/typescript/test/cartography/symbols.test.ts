@@ -24,9 +24,13 @@ const layer = async (
 ) => {
   const asked: Asked[] = [];
   const loads: [readonly string[], number[]][] = [];
+  /** The map between a GPU lost and the next: its engine makes no label */
+  const gpu = { lost: false };
   let lacking = missing;
   let resolve: (anchors: Float64Array) => void = () => {};
   const labels = (features: string, images: string) => {
+    if (gpu.lost) return undefined;
+
     const parsed = { features: JSON.parse(features), images: JSON.parse(images) } as Asked;
 
     asked.push(parsed);
@@ -75,7 +79,7 @@ const layer = async (
   symbols.attach(engine as never);
   await new Promise((r) => setTimeout(r, 0));
 
-  return { symbols, asked, loads, labelled };
+  return { symbols, asked, loads, labelled, gpu, engine: engine as never };
 };
 
 /** What `act` sends, `sent` asked for before it */
@@ -302,5 +306,44 @@ describe('labels asked of the engine', () => {
     expect(labels.map((l) => [(l.parts as { text: string }[])[0]?.text, l.height])).toEqual(
       Array.from({ length: 300 }, (_, i) => [`n${i}`, i]),
     );
+  });
+});
+
+describe('labels made again', () => {
+  test('data given while the GPU is lost is labelled in the next engine', async () => {
+    const { symbols, asked, labelled, gpu, engine } = await layer();
+
+    gpu.lost = true;
+    symbols.setData([point('Paris', 2)]);
+    await new Promise((r) => setTimeout(r, 0));
+    gpu.lost = false;
+
+    // The old labels first, then those of the data
+    const sent = labelled().then(() => labelled());
+
+    symbols.attach(engine);
+    expect(await sent).toHaveLength(2);
+    expect(asked.at(-1)?.features).toHaveLength(1);
+  });
+
+  test('an image added after the labels that name it: labelled again, once; another image does nothing', async () => {
+    const icons = new Icons(() => fakeAtlases() as never);
+    const { symbols, asked, labelled } = await layer({ icon: (p: P) => p.icon ?? '' }, icons);
+
+    await after(labelled(), () => symbols.setData([point('Paris', 2, 'town')]));
+
+    const before = asked.length;
+
+    symbols.imageChanged('river');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked).toHaveLength(before);
+    icons.add('town', image(4, 4));
+    await after(labelled(), () => {
+      symbols.imageChanged('town');
+      symbols.imageChanged('town');
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked).toHaveLength(before + 1);
+    expect(Object.keys(asked.at(-1)?.images ?? {})).toEqual(['town']);
   });
 });

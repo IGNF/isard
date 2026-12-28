@@ -1,8 +1,9 @@
 /**
  * The Géoplateforme's data (IGN, France; open, no key): its WMTS and WMS rasters as raster layers; its WFS features as
- * GeoJSON are the services module's (`geoplateformeWfs`). Its basemaps, hillshade, terrain model and vector styles are named options of the map (`'ign-plan'`,
- * `hillshade`, `terrain: 'ign'`, `PLAN_STYLES`); the rasters credit the IGN by themselves. Its services (geocoding,
- * routes, altitudes) are those of the services module, declared in `bindings/services`.
+ * GeoJSON are the services module's (`geoplateformeWfs`). Its basemaps, hillshade, terrain model and vector styles are
+ * named options of the map (`'ign-plan'`, `hillshade`, `terrain: 'ign'`, `PLAN_STYLES`); the rasters credit the IGN by
+ * themselves. Its services (geocoding, routes, altitudes) are those of the services module, declared in
+ * `bindings/services`.
  */
 
 import type { ExtrusionOptions } from '../city/extrusions.api.ts';

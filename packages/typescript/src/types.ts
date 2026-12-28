@@ -20,8 +20,8 @@ export interface LayerHost {
   requestRender(): void;
   /** Forgets a removed layer */
   detach(layer: Layer): void;
-  /** Moves a layer under `before`, or on top */
-  moveLayer(layer: Layer, before: Layer | undefined): void;
+  /** Moves layers, in their present order, under `before` and its companions, or on top */
+  moveLayers(layers: readonly Layer[], before: Layer | undefined): void;
   /** A layer created again in the engine (new id): put at the place of its old id, which is removed */
   replaceLayer(layer: Layer, old: number): void;
   /** Resolves once the map is idle (everything in view loaded and drawn) */

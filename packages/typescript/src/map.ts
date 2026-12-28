@@ -141,6 +141,8 @@ export class GeoMap extends GeoMapApi {
   private readonly overlays: OverlayHost;
   /** @internal */
   protected readonly settings: Settings;
+  /** @internal The folder its files are served from (`GeoMapOptions.assetsUrl`), for a map made beside it (a minimap) */
+  readonly assetsUrl: string | URL | undefined;
   /** @internal Where the workers load the grid module from (`isard_grid_bg.wasm`) */
   readonly gridUrl: string;
   /** Where the page loads the report module from (`isard_report_bg.wasm`) */
@@ -252,8 +254,10 @@ export class GeoMap extends GeoMapApi {
     this.gridUrl = gridUrl(options);
     this.coordinateGridsUrl = coordinateGridsUrl(options);
     this.reportUrl = reportUrl(options);
-    // The services' module in the map's assets too (`assetsUrl`): a service asked from this page loads it there
-    setServicesUrl(servicesUrl(options));
+    this.assetsUrl = options.assetsUrl;
+    // The services' module in the map's assets too: a service asked from this page loads it there. A map given no
+    // assets leaves the page's as another map set them
+    if (options.assetsUrl) setServicesUrl(servicesUrl(options));
 
     this.basemaps = new BasemapLayers(this);
     this.container = container;
@@ -394,6 +398,12 @@ export class GeoMap extends GeoMapApi {
    * instead of once a layer: `setSpec` puts every layer of a description in its place
    */
   reorderLayers(move: () => void): void {
+    // Within another reordering: the order sent at the end of that one
+    if (this.#reordering) {
+      move();
+
+      return;
+    }
     this.#reordering = true;
     try {
       move();
@@ -483,7 +493,8 @@ export class GeoMap extends GeoMapApi {
 
     const camera = this.getCamera();
 
-    // The videos and photos let go of it before it is freed: none calls it after (each attached again to the next)
+    // The effects and the WFS followed let go of it before it is freed: none calls it after (each attached again to the
+    // next)
     this.inScene.forEach((item) => {
       item.drop();
     });
@@ -650,6 +661,23 @@ export class GeoMap extends GeoMapApi {
       this.model.moveLayer(id, under);
     });
     this.requestRender();
+  }
+
+  /** @internal Moves layers, in their present order, under `before` and what is drawn with it (the rasters of a vector
+   * basemap's style, under its vectors), or on top of all */
+  moveLayers(layers: readonly Layer[], before: Layer | undefined): void {
+    const moved = new Set(layers);
+    const over = new Set(before?.group);
+    const order = this.layers;
+    const under = order.find((layer) => over.has(layer) && !moved.has(layer));
+
+    this.reorderLayers(() => {
+      order
+        .filter((layer) => moved.has(layer))
+        .forEach((layer) => {
+          this.moveLayer(layer, under);
+        });
+    });
   }
 
   /** @internal Moves a layer under all the others (the basemap, the hillshade) */
@@ -1147,16 +1175,23 @@ export class GeoMap extends GeoMapApi {
     return work;
   }
 
-  /** @internal Resolves once the map is idle (everything in view loaded and drawn) */
+  /** Those waiting for the map to be idle (`whenIdle`), told too when it is destroyed */
+  readonly #idleWaits = new Set<() => void>();
+
+  /** @internal Resolves once the map is idle (everything in view loaded and drawn), or destroyed: nothing more to wait
+   * for */
   whenIdle(): Promise<void> {
     if (this.gone) return Promise.resolve();
 
     return new Promise((resolve) => {
-      const off = this.on('idle', () => {
+      const done = () => {
         off();
+        this.#idleWaits.delete(done);
         resolve();
-      });
+      };
+      const off = this.on('idle', done);
 
+      this.#idleWaits.add(done);
       this.frames.requestIdle();
     });
   }
@@ -1190,6 +1225,14 @@ export class GeoMap extends GeoMapApi {
 
     if (!pixels) throw new Error(`isard: the image ${name} has no pixels`);
     this.icons.add(name, pixels, options);
+    this.imageChanged(name);
+  }
+
+  /** The image `name` added, replaced or removed: the symbol layers whose icons name it labelled again */
+  private imageChanged(name: string): void {
+    this.layers.forEach((layer) => {
+      if (layer instanceof SymbolLayer) layer.imageChanged(name);
+    });
   }
 
   hasImage(name: string): boolean {
@@ -1198,6 +1241,7 @@ export class GeoMap extends GeoMapApi {
 
   removeImage(name: string): void {
     this.#icons?.remove(name);
+    this.imageChanged(name);
   }
 
   /**
@@ -1366,6 +1410,9 @@ export class GeoMap extends GeoMapApi {
     this.#engine = destroyedEngine(camera);
     this.lost = true;
     this.overlays.destroy();
+    this.#idleWaits.forEach((done) => {
+      done();
+    });
     this.listeners.clear();
   }
 }

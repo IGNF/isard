@@ -49,6 +49,7 @@ const HAND_WRITTEN: Record<string, readonly string[]> = {
     'hasLayer',
     'keepOnTop',
     'moveLayer',
+    'moveLayers',
     'moveLayerToBottom',
     'replaceLayer',
     'placeLayer',

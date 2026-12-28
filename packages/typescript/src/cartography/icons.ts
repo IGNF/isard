@@ -74,8 +74,6 @@ export class Icons {
   private attached = false;
   /** The atlas said once that it is full */
   private full = false;
-  /** Bumped each time images are added or removed: labels laid out without some of theirs are laid out again */
-  version = 0;
 
   /** `engine`: the map's engine of the moment */
   constructor(private readonly engine: () => Engine) {}
@@ -107,7 +105,6 @@ export class Icons {
     this.images.set(name, { pixels, options });
     // Packed again on its next use (its old place stays taken)
     this.packed.delete(name);
-    this.version += 1;
   }
 
   has(name: string): boolean {
@@ -118,7 +115,6 @@ export class Icons {
   remove(name: string): void {
     this.images.delete(name);
     this.packed.delete(name);
-    this.version += 1;
   }
 
   /** The image of this name, packed into the atlas on first use; undefined if there is none */

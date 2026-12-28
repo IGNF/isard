@@ -212,6 +212,13 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
   /** The style the labels were last made with */
   private shapedStyle: SymbolStyle<P> | undefined;
   private labels: Labels | undefined;
+  /** The labels are of the data and style given last; not while they are made, nor after the GPU was lost meanwhile (no
+   * engine to shape them) */
+  private current = false;
+  /** The images its icons named when last labelled, there or not */
+  private readonly images = new Set<string>();
+  /** A labelling is about to start for the images changed (`imageChanged`) */
+  private relabelling = false;
 
   constructor(
     private readonly host: GlyphHost,
@@ -240,6 +247,17 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
     if (!this.shapedStyle || relabels(this.shapedStyle, style)) void this.update();
   }
 
+  /** @internal The map's image `name` was added, replaced or removed: labelled again if an icon names it, once for the
+   * images changed in the same task */
+  imageChanged(name: string): void {
+    if (this.relabelling || !this.images.has(name)) return;
+    this.relabelling = true;
+    queueMicrotask(() => {
+      this.relabelling = false;
+      if (!this.removed) void this.update();
+    });
+  }
+
   /** Makes the labels, a slice of features at a time, and sends them */
   private async update(): Promise<void> {
     const generation = ++this.generation;
@@ -248,6 +266,8 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
     let since = performance.now();
 
     this.shapedStyle = this.style;
+    this.current = false;
+    this.images.clear();
 
     // A frame let through past `SLICE_MS`
     for (let from = 0; from < features.length; from += SLICE_FEATURES) {
@@ -263,6 +283,7 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
       pieces.push(piece);
     }
     this.labels = concat(pieces);
+    this.current = true;
     if (this.id >= 0) this.send(this.map.engine, this.id);
     this.map.requestRender();
   }
@@ -345,6 +366,8 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
       const iconName = read(st.icon) ?? '';
       const icon = iconName ? this.host.icons.get(iconName) : undefined;
 
+      if (iconName) this.images.add(iconName);
+
       if (!parts.some((t) => t.text) && !icon) return;
       if (icon) images[iconName] = icon;
 
@@ -407,11 +430,9 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
     const id = engine.addSymbols();
 
     if (this.labels) this.send(engine, id);
-    else {
-      this.sendLayer(engine, id);
-      // The first labelling, once the id is known
-      queueMicrotask(() => void this.update());
-    }
+    else this.sendLayer(engine, id);
+    // The first labelling, or one the loss of the GPU stopped, once the id is known
+    if (!this.current) queueMicrotask(() => void this.update());
 
     return id;
   }

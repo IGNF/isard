@@ -391,3 +391,36 @@ describe('layers', () => {
     expect(internals.vectorSets.size).toBe(0);
   });
 });
+
+describe('the order of a layer and its companions', () => {
+  const tiles = (id: string) => ({ url: `https://tiles.example/${id}/{z}/{x}/{y}.png`, id });
+  /** The map's layers by their names, from the lowest */
+  const names = (map: object, named: Record<string, Layer>) =>
+    (Reflect.get(map, 'layers') as Layer[]).flatMap((layer) =>
+      Object.keys(named).filter((name) => named[name] === layer),
+    );
+
+  test('moved with its companions, which keep their places around it; another moved under it goes under them', async () => {
+    const { map } = await create();
+    const [low, under, layer, over, high] = ['low', 'under', 'layer', 'over', 'high'].map((id) =>
+      map.addRaster(tiles(id)),
+    ) as Layer[] as [Layer, Layer, Layer, Layer, Layer];
+    const named = { low, under, layer, over, high };
+
+    layer.companions.push(over, under);
+    layer.moveBefore(undefined);
+    expect(names(map, named)).toEqual(['low', 'high', 'under', 'layer', 'over']);
+    layer.moveBefore(low);
+    expect(names(map, named)).toEqual(['under', 'layer', 'over', 'low', 'high']);
+    high.moveBefore(layer);
+    expect(names(map, named)).toEqual(['high', 'under', 'layer', 'over', 'low']);
+  });
+
+  test('a layer waiting for a map destroyed first is done waiting', async () => {
+    const { map } = await create();
+    const idle = map.whenIdle();
+
+    map.destroy();
+    await expect(idle).resolves.toBeUndefined();
+  });
+});

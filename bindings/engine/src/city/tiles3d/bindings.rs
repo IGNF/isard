@@ -170,6 +170,15 @@ impl Engine {
         }
     }
 
+    /// Shows a 3D Tiles layer or hides it, its tiles kept
+    #[wasm_bindgen(js_name = setTiles3dShown)]
+    pub fn set_tiles3d_shown(&mut self, id: u32, shown: bool) {
+        if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
+            layer.shown = shown;
+        }
+        (self.map_view.redraw)();
+    }
+
     /// Each feature of a 3D Tiles layer its color (null: the layer's)
     // `colors(properties, count) → Uint8Array`: called once a tile with its properties (one object per feature,
     // undefined without) and its count of features, answering RGBA bytes for each (alpha 0: the layer's color, 1:
