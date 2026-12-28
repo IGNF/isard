@@ -8,8 +8,8 @@ import { unpacked } from '../shared/packed-tile.ts';
 import { taskInput } from '../shared/vector-tile-task.ts';
 import { type Fingerprint, fingerprint } from './vector-tile-geometry-fingerprint.ts';
 
-/** The characterization (`tests/fixtures/vector-tile-geometry.json`, recorded on the former TypeScript cut at main
- * 228724bc) */
+/** The tiles' geometry expected (`tests/fixtures/vector-tile-geometry.json`), recorded from another implementation of the
+ * cut */
 interface Fixture {
   sourceMaxZoom: number;
   deepest: number;
@@ -30,7 +30,7 @@ interface Fixture {
 
 /**
  * The arrays allowed to differ a little in the case with generated roofs: the metres per Mercator unit the roofs are
- * built with now come from `isard-geodesy` (2π × 6,378,137 m) where the former cut wrote 40,075,016.686 m, a relative
+ * built with come from `isard-geodesy` (2π × 6,378,137 m) where the recorded cut wrote 40,075,016.686 m, a relative
  * 1.1e-11, and a few generated roofs fall the other side of a threshold. Compared by their length and sum within a
  * thousandth (`crates/domain/layers/tests/vector_tile_geometry.rs`)
  */

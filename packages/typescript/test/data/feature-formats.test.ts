@@ -1,8 +1,8 @@
 /**
- * The feature file formats against the readers they had in TypeScript: for each case of
- * `tests/fixtures/feature-formats.json` (a KML, GPX, CSV, TopoJSON or Shapefile input), the GeoJSON the TypeScript
- * readers returned before they moved to Rust (`isard_data::features::formats`, read here as a layer reads them:
- * `data/files.ts`, a zip inflated by the platform), compared in each kind with that GeoJSON read by the same module.
+ * The feature file formats read as GeoJSON: for each case of `tests/fixtures/feature-formats.json` (a KML, GPX, CSV,
+ * TopoJSON or Shapefile input and the GeoJSON it says, recorded from another implementation of the readers), the file
+ * read as a layer reads it (`data/files.ts`, a zip inflated by the platform; `isard_data::features::formats`), compared
+ * in each kind with that GeoJSON read by the same module.
  * The Rust side of the contract, with its WKB blobs: `crates/technique/data/tests/feature_formats.rs`.
  */
 import { describe, expect, test } from 'bun:test';

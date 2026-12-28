@@ -75,6 +75,7 @@
     },
     "./map.schema.json": "./dist/map.schema.json",
     "./decoder.worker.js": "./dist/decoder.worker.js",
+    "./decoder.page.js": "./dist/decoder.page.js",
     "./isard_webgpu_bg.wasm": "./dist/isard_webgpu_bg.wasm",
     "./isard_points_bg.wasm": "./dist/isard_points_bg.wasm",
     "./isard_potree_bg.wasm": "./dist/isard_potree_bg.wasm",

@@ -1,11 +1,9 @@
 /**
- * The feature layers' style characterized before it is ported to Rust (slice 17.4): for each case of
- * `tests/fixtures/feature-styles.json` (a layer, its features' properties, its style, the map's time, its values), what
- * the style became in the engine: the 32 floats of each feature (`expected.style`), the mask of the features drawn, the
- * ramp's texels and the layer-wide style. Recorded once from the former TypeScript (`applyStyle`, `mask`, `stops`,
- * `evaluate`, `passes` of `data/features.ts`, before slice 17.4). The style is now evaluated in Rust: this test checks
- * what the page sends the engine for it (`sent`: `styleFeatures`, `setFeatureProperties`), and `isard-layers`' test
- * `feature_layers_style.rs` that the engine makes the `expected` of it.
+ * What a feature layer's style sends the engine: for each case of `tests/fixtures/feature-styles.json` (a layer, its
+ * features' properties, its style, the map's time, its values), the calls the page makes (`sent`: `styleFeatures`,
+ * `setFeatureProperties`). What the engine makes of them (`expected`: the 32 floats of each feature, the mask of the
+ * features drawn, the ramp's texels, the layer-wide style) is checked by `isard-layers`' test `feature_layers_style.rs`;
+ * those values were recorded from another implementation of the style.
  *
  *   ISARD_RECORD_FEATURE_STYLES=1 bun test test/data/feature-styles.test.ts    records `sent` again
  */

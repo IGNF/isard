@@ -107,10 +107,12 @@ describe('map.load', () => {
     routes.set('https://data.test/gone.geojson', () => new Response('', { status: 404 }));
     routes.set('https://data.test/not.geojson', () => Response.json({ hello: 'world' }));
 
-    expect(map.load({ type: 'circles', data: 'https://data.test/gone.geojson' })).rejects.toThrow(
+    await expect(map.load({ type: 'circles', data: 'https://data.test/gone.geojson' })).rejects.toThrow(
       'gone.geojson: HTTP 404',
     );
-    expect(map.load({ type: 'fills', data: 'https://data.test/not.geojson' })).rejects.toThrow('no GeoJSON features');
+    await expect(map.load({ type: 'fills', data: 'https://data.test/not.geojson' })).rejects.toThrow(
+      'no GeoJSON features',
+    );
   });
 
   test("a data's URL asked for with the page's headers, refused out of the allowed origins", async () => {

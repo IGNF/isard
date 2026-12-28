@@ -19,3 +19,12 @@ test('the Vite plugin copies every file the package loads by URL', () => {
   expect(loaded.size).toBeGreaterThan(8);
   expect([...loaded].filter((file) => !copied.has(file))).toEqual([]);
 });
+
+test('the package exports every file the worker or a page may be given the URL of', () => {
+  const { exports } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { exports: object };
+  const plugin = readFileSync(join(root, 'vite.js'), 'utf8');
+  const files = /const FILES = \[([^\]]*)\]/.exec(plugin)?.[1] ?? '';
+  const copied = [...files.matchAll(/'([\w.]+)'/g)].map((m) => m[1] ?? '');
+
+  expect(copied.filter((file) => !Object.hasOwn(exports, `./${file}`))).toEqual([]);
+});
