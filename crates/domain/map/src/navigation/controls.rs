@@ -6,9 +6,9 @@
 use super::flight::Easing;
 use super::requests::CameraRequest;
 use super::{Movement, Navigation, Surfaces};
-use crate::camera::Pose;
-use crate::camera::{FirstPerson, METRES_PER_DEGREE};
+use crate::camera::{FirstPerson, Pose, TILE_SIZE};
 use glam::{DVec2, DVec3};
+use isard_geodesy::body::Body;
 use isard_geodesy::crs::{lon_lat, mercator};
 
 /// Zoom levels per wheel pixel (a mouse notch is about 100 px: 1/3 of a level)
@@ -22,6 +22,17 @@ pub const WHEEL_EASE_MS: f64 = 47.0;
 pub const INERTIA_DECAY: f64 = 280.0;
 /// The drag's last moves the release speed is measured on (ms)
 pub const INERTIA_WINDOW: f64 = 50.0;
+/// The slowest pan a release keeps going (CSS pixels per ms): under it the pointer had stopped, and a map that slides
+/// after it would not have been asked to
+const INERTIA_FROM: f64 = 0.1;
+/// The speed under which the pan kept on release stops (CSS pixels per ms): a third of a pixel a frame at 60 Hz, no
+/// longer seen moving, for frames no longer drawn
+const INERTIA_UNTIL: f64 = 0.02;
+/// The shortest time a release speed is measured over (ms, a frame at 60 Hz): two moves told at once give no speed
+const INERTIA_SPAN: f64 = 16.0;
+/// The wheel's zoom left under which it is made at once (levels: 0.14 % of the scale, a pixel at the edge of a 1400 px
+/// view), so that the easing ends
+const WHEEL_LAST: f64 = 0.002;
 /// CSS pixels per arrow key press
 pub const KEY_PAN: f64 = 100.0;
 /// Degrees per Shift + left or right arrow
@@ -144,8 +155,8 @@ impl Key {
 fn panned(pose: Pose, screen: DVec2) -> CameraRequest {
     let bearing = pose.bearing.to_radians();
     let tilted = DVec2::new(screen.x, screen.y / pose.pitch.to_radians().cos().max(0.25));
-    // Web Mercator units (0 to 1 across the world, y down); the world is 512 CSS pixels at zoom 0
-    let world = 512.0 * 2f64.powf(pose.zoom);
+    // Web Mercator units (0 to 1 across the world, y down)
+    let world = TILE_SIZE * 2f64.powf(pose.zoom);
     let moved = DVec2::new(
         tilted.x * bearing.cos() - tilted.y * bearing.sin(),
         tilted.x * bearing.sin() + tilted.y * bearing.cos(),
@@ -336,16 +347,16 @@ impl Controls {
     }
 
     /// The drag released at `at` (CSS pixels) at `now` (ms): the pan kept going at the speed of its last moves, if
-    /// fast enough (a tenth of a pixel a millisecond); whether it goes on
+    /// fast enough (`INERTIA_FROM`); whether it goes on
     pub fn release(&mut self, now: f64, at: DVec2) -> bool {
         let recent: Vec<_> = self.trail.iter().filter(|(t, _)| now - t < INERTIA_WINDOW).collect();
 
         self.inertia = match recent.as_slice() {
             [first, _, ..] => {
-                let span = (now - first.0).max(16.0);
+                let span = (now - first.0).max(INERTIA_SPAN);
                 let speed = recent.iter().map(|(_, moved)| *moved).sum::<DVec2>() / span;
 
-                (speed.length() >= 0.1).then_some((speed, at, now))
+                (speed.length() >= INERTIA_FROM).then_some((speed, at, now))
             }
             _ => None,
         };
@@ -416,7 +427,7 @@ impl Controls {
 
         if let Some((pending, at)) = self.wheel {
             let share = 1.0 - (-step_ms(self.wheel_step, now) / WHEEL_EASE_MS).exp();
-            let last = pending.abs() < 0.002;
+            let last = pending.abs() < WHEEL_LAST;
             let zoom = if last { pending } else { pending * share };
 
             self.wheel_step = Some(now);
@@ -428,7 +439,7 @@ impl Controls {
             let to = at + speed * dt;
             let slower = speed * (-dt / INERTIA_DECAY).exp();
 
-            self.inertia = (slower.length() > 0.02).then_some((slower, to, now));
+            self.inertia = (slower.length() > INERTIA_UNTIL).then_some((slower, to, now));
             moves.pan = Some((at, to));
         }
         if !self.flying.is_empty() {
@@ -441,10 +452,10 @@ impl Controls {
     }
 }
 
-/// The street-level eye after a flight's step: `direction` (forward, right, up, times the speed asked) for `seconds`,
+/// The street-level eye after a flight's step over `body`: `direction` (forward, right, up, times the speed asked) for `seconds`,
 /// at `FLY_SPEED` metres a second, as fast as its height above 10 m; no lower than `FLY_FLOOR`
 #[must_use]
-pub fn flown((at, eye): (Pose, FirstPerson), direction: DVec3, seconds: f64) -> (Pose, FirstPerson) {
+pub fn flown((at, eye): (Pose, FirstPerson), direction: DVec3, seconds: f64, body: &Body) -> (Pose, FirstPerson) {
     let speed = FLY_SPEED * (eye.height / 10.0).max(1.0) * seconds;
     let bearing = at.bearing.to_radians();
     // Metres east and north
@@ -453,8 +464,8 @@ pub fn flown((at, eye): (Pose, FirstPerson), direction: DVec3, seconds: f64) -> 
 
     (
         Pose {
-            lon: at.lon + east / (METRES_PER_DEGREE * at.lat.to_radians().cos()),
-            lat: at.lat + north / METRES_PER_DEGREE,
+            lon: at.lon + east / (body.metres_per_degree() * at.lat.to_radians().cos()),
+            lat: at.lat + north / body.metres_per_degree(),
             ..at
         },
         FirstPerson {
@@ -593,7 +604,7 @@ impl Navigation {
             self.pan(surfaces, from, to);
         }
         if let (Some((direction, seconds)), Some(eye)) = (moves.fly, self.first_person()) {
-            let (at, eye) = flown(eye, direction, seconds);
+            let (at, eye) = flown(eye, direction, seconds, &self.camera.body);
 
             self.stand(surfaces, at, eye);
         }

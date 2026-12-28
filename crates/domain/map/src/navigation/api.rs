@@ -47,7 +47,9 @@ impl CameraMethods {
     ) {
     }
 
-    /// Longitudes and latitudes the view covers on the ground: `[west, south, east, north]`
+    /// Longitudes and latitudes the view covers on the ground: `[west, south, east, north]`. Across the antimeridian
+    /// they go past ±180° (`[170, -10, 190, 10]`), so that west stays less than east; every longitude (-180 to 180) for a
+    /// view of more than the world or with a pole in it
     #[api(
         engine = "bounds",
         returns = "[west: number, south: number, east: number, north: number]"

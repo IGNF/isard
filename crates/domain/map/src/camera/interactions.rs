@@ -74,10 +74,10 @@ impl Camera {
             return;
         }
 
-        // The center from the pivot, in Mercator units: east, north (Mercator y runs south), up
-        let per_metre = view.vertical / view.world_size;
-        let d = self.center - pivot;
-        let (east, north, up) = (d.x, -d.y, (self.elevation - altitude) * per_metre);
+        // The center from the pivot, in pixels of the local frame (the center its origin): east, north (its y runs
+        // south), up. In a projection, the grid's east and north, which the bearing counts from
+        let pivot_at = view.position(pivot, -(pivot.x - self.center.x).round());
+        let (east, north, up) = (-pivot_at.x, pivot_at.y, (self.elevation - altitude) * view.vertical);
         // The tilt, in the vertical plane of the heading: along it and up, the part across it kept
         let (sin, cos) = before.0.to_radians().sin_cos();
         let (along, across) = (east * sin + north * cos, east * cos - north * sin);
@@ -88,8 +88,8 @@ impl Camera {
         let (turn_sin, turn_cos) = (self.bearing - before.0).to_radians().sin_cos();
         let (east, north) = (east * turn_cos + north * turn_sin, north * turn_cos - east * turn_sin);
 
-        self.center = pivot + DVec2::new(east, -north);
-        self.elevation = altitude + up / per_metre;
+        self.center = view.plane_mercator(DVec2::new(pivot_at.x + east, pivot_at.y - north));
+        self.elevation = altitude + up / view.vertical;
         self.clamp();
     }
 
@@ -131,22 +131,28 @@ impl Camera {
         let back = DVec2::new(view.eye.x, view.eye.y);
 
         if back.length() > 1e-9 {
-            let shift = back.normalize() * delta * pitch.tan() * pixels_per_metre / view.world_size;
-
-            self.center += shift;
+            self.center = view.plane_mercator(back.normalize() * delta * pitch.tan() * pixels_per_metre);
         }
         self.zoom += (distance / (distance - along)).log2();
         self.elevation = elevation;
         self.clamp();
     }
 
-    /// Moves the center by the ground offset from `b` to `a` (Mercator points).
+    /// Moves the center by the ground offset from `b` to `a` (Mercator points): on a projected plane, the offset in the
+    /// projection, whose plane slides as it is.
     ///
     /// On the globe, the move is made in longitude and latitude (a turn of the globe: Mercator offsets stretch towards
     /// the poles), and the zoom follows the latitude so that the globe keeps its size on screen: its radius is
     /// 2^zoom / cos(latitude), to match the Mercator scale at the center. Without this, dragging the globe north or
     /// south would look like zooming.
     fn shift_center(&mut self, a: DVec2, b: DVec2) {
+        if let Some(plane) = self.plane_frame() {
+            self.center = plane.mercator(plane.offset(a) - plane.offset(b));
+            self.clamp();
+
+            return;
+        }
+
         let factor = self.globe().factor;
         let before = lon_lat(self.center);
 
@@ -169,6 +175,110 @@ impl Camera {
 
             self.zoom += factor * (after.y.to_radians().cos() / before.y.to_radians().cos()).log2();
             self.clamp();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::View;
+    use super::*;
+    use isard_geodesy::projection::Projection;
+
+    /// Cameras over Lille tilted and turned, on Web Mercator's plane, in Lambert-93 and in UTM 31 N
+    fn cameras(zoom: f64) -> [Camera; 3] {
+        [None, Some(2154), Some(32631)].map(|epsg| {
+            let mut camera = Camera::new(3.06, 50.63, zoom);
+
+            (camera.width, camera.height) = (1200.0, 800.0);
+            (camera.pitch, camera.bearing, camera.elevation) = (55.0, 30.0, 800.0);
+            camera.plane = epsg.and_then(Projection::from_epsg);
+            camera
+        })
+    }
+
+    /// Where a place at an altitude (metres) shows (CSS pixels)
+    fn on_screen(camera: &Camera, view: &View, m: DVec2, altitude: f64) -> DVec2 {
+        let clip = view.view_proj * view.surface(m, altitude * view.vertical).extend(1.0);
+
+        DVec2::new(clip.x / clip.w * camera.width, -clip.y / clip.w * camera.height) / 2.0
+    }
+
+    #[test]
+    fn nothing_moves_on_screen_as_the_center_comes_down_to_finer_relief() {
+        for mut camera in cameras(14.0) {
+            // Places round the center at several altitudes: they all stay only if the eye does
+            let places = [(3.06, 50.63, 1000.0), (3.075, 50.635, 300.0), (3.05, 50.64, 0.0)];
+            let shown = |camera: &Camera| {
+                let view = camera.view();
+
+                places.map(|(lon, lat, altitude)| on_screen(camera, &view, mercator(lon, lat), altitude))
+            };
+            let before = shown(&camera);
+
+            camera.settle_elevation(950.0);
+            for (a, b) in before.iter().zip(shown(&camera)) {
+                // Web Mercator's scale follows the latitude of the center: a few hundredths of a pixel
+                assert!((*a - b).length() < 0.1, "{:?}: {a} {b}", camera.plane);
+            }
+        }
+    }
+
+    #[test]
+    fn a_turn_around_a_point_keeps_it_on_screen_in_any_plane() {
+        for mut camera in cameras(14.0) {
+            let (pivot, altitude) = (mercator(3.07, 50.64), 900.0);
+            let before = on_screen(&camera, &camera.view(), pivot, altitude);
+
+            camera.rotate_around(pivot, altitude, 40.0, -15.0);
+
+            let after = on_screen(&camera, &camera.view(), pivot, altitude);
+
+            assert!((before - after).length() < 0.1, "{:?}: {before} {after}", camera.plane);
+        }
+    }
+
+    #[test]
+    fn a_turn_around_a_point_across_the_antimeridian_stays_beside_it() {
+        let mut camera = Camera::new(179.99, 0.0, 14.0);
+
+        (camera.width, camera.height) = (1200.0, 800.0);
+        camera.rotate_around(mercator(-179.99, 0.0), 0.0, 90.0, 0.0);
+
+        // 0.02° from the point still, now south or north of it
+        let center = lon_lat(camera.center);
+
+        assert!((center.x + 179.99).abs() < 1e-6, "{center}");
+        assert!((center.y.abs() - 0.02).abs() < 1e-6, "{center}");
+    }
+
+    #[test]
+    fn the_point_grabbed_stays_under_the_pointer_far_from_the_center() {
+        for mut camera in cameras(7.0) {
+            let (from, to) = (DVec2::new(100.0, 700.0), DVec2::new(1000.0, 300.0));
+            let grabbed = camera.ground(&camera.view(), from.x, from.y).unwrap();
+
+            camera.pan(from, to);
+
+            let now = camera.ground(&camera.view(), to.x, to.y).unwrap();
+
+            assert!(
+                (now - grabbed).length() * camera.world_size() < 1e-3,
+                "{:?}: panned",
+                camera.plane
+            );
+
+            let under = camera.ground(&camera.view(), from.x, from.y).unwrap();
+
+            camera.zoom_at(1.3, from);
+
+            let still = camera.ground(&camera.view(), from.x, from.y).unwrap();
+
+            assert!(
+                (still - under).length() * camera.world_size() < 1e-3,
+                "{:?}: zoomed",
+                camera.plane
+            );
         }
     }
 }

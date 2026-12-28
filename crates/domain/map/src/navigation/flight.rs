@@ -2,9 +2,9 @@
 //! in (`flyTo`, van Wijk and Nuij's optimal path, as `MapLibre`'s), each a function of the time. The navigation holds
 //! the running one and places the camera where it is at each frame's time (`Navigation::advance_flight`).
 
-use crate::camera::Pose;
+use crate::camera::{Pose, TILE_SIZE};
 use glam::DVec2;
-use isard_geodesy::crs::{lon_lat, mercator};
+use isard_geodesy::crs::{lon_lat, longitude_near, mercator};
 
 /// The progress of a flight against its time, both from 0 to 1
 #[derive(Clone, Debug, PartialEq)]
@@ -63,9 +63,9 @@ fn bezier(t: f64) -> f64 {
 /// screens per second, its duration (ms) if given instead, its easing
 #[derive(Clone, Debug, PartialEq)]
 pub struct FlyOptions {
-    /// How far it zooms out on its way (`MapLibre`'s `curve`, its ρ)
+    /// How far it zooms out on its way (`MapLibre`'s `curve`, its ρ); the default's unless above 0
     pub curve: f64,
-    /// Average speed, screens per second
+    /// Average speed, screens per second; the default's unless above 0
     pub speed: f64,
     /// Its duration (ms) instead of one from its speed
     pub duration: Option<f64>,
@@ -153,12 +153,15 @@ pub struct Flight {
 
 impl Flight {
     /// An ease from `from` to `to`, starting at `start` and lasting `duration` (ms), each value mixed by the easing's
-    /// progress, the bearing turning the shortest way round
+    /// progress, the bearing turning and the longitude going the shortest way round (across the antimeridian if
+    /// shorter)
     #[must_use]
     pub fn ease(from: Pose, to: Pose, start: f64, duration: f64, easing: Easing) -> Self {
+        let lon = longitude_near(to.lon, from.lon);
+
         Self {
             from,
-            to,
+            to: Pose { lon, ..to },
             start,
             duration,
             turn: shortest_turn(from.bearing, to.bearing),
@@ -172,16 +175,19 @@ impl Flight {
     #[must_use]
     pub fn fly(from: Pose, to: Pose, viewport: f64, start: f64, options: FlyOptions) -> Self {
         let FlyOptions {
-            curve: rho,
+            curve,
             speed,
             duration,
             easing,
         } = options;
+        let default = FlyOptions::default();
+        let rho = if curve > 0.0 { curve } else { default.curve };
+        let speed = if speed > 0.0 { speed } else { default.speed };
         let (m0, m1) = (mercator(from.lon, from.lat), mercator(to.lon, to.lat));
         // Across the antimeridian, the short way
         let shift = DVec2::new(m1.x - m0.x - (m1.x - m0.x).round(), m1.y - m0.y);
-        // In pixels at the start's zoom (a 512 px world at zoom 0)
-        let u1 = shift.length() * 512.0 * from.zoom.exp2();
+        // In pixels at the start's zoom
+        let u1 = shift.length() * TILE_SIZE * from.zoom.exp2();
         let w0 = viewport.max(1.0);
         let w1 = w0 / (to.zoom - from.zoom).exp2();
         let rho2 = rho * rho;
@@ -286,6 +292,43 @@ mod tests {
 
         assert!((easing.at(0.25) - 0.25).abs() < 1e-12);
         assert!((easing.at(1.0) - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn an_ease_crosses_the_antimeridian_the_short_way() {
+        for (from, to) in [(179.0, -179.0), (-179.0, 179.0)] {
+            let at = |lon: f64| Pose { lon, ..PARIS };
+            let ease = Flight::ease(at(from), at(to), 0.0, 100.0, Easing::Sampled([0.0, 1.0].into()));
+
+            // Half way, 1° from each
+            assert!((ease.at(50.0).0.lon.abs() - 180.0).abs() < 1e-9, "{:?}", ease.at(50.0));
+            // At its end, the longitude asked or its copy a turn away
+            assert!(
+                ((ease.at(100.0).0.lon - to) % 360.0).abs() < 1e-9,
+                "{:?}",
+                ease.at(100.0)
+            );
+        }
+    }
+
+    #[test]
+    fn a_speed_or_a_curve_not_above_zero_flies_at_the_default_one() {
+        let to = Pose { lon: 5.37, ..PARIS };
+        let flight = |curve: f64, speed: f64| {
+            let options = FlyOptions {
+                curve,
+                speed,
+                ..FlyOptions::default()
+            };
+
+            Flight::fly(PARIS, to, 800.0, 0.0, options)
+        };
+        let default = flight(1.42, 1.2);
+
+        assert!(default.at(10.0).1);
+        for (curve, speed) in [(1.42, 0.0), (1.42, -1.0), (0.0, 1.2), (f64::NAN, f64::NAN)] {
+            assert_eq!(flight(curve, speed), default, "{curve} {speed}");
+        }
     }
 
     #[test]

@@ -11,7 +11,7 @@ map.getCamera(); // { center, zoom, pitch, bearing }
 map.setCamera({ zoom: 16, pitch: 45 });
 map.easeTo({ center: [2.35, 48.85] }, 600); // or { duration, easing }
 map.flyTo({ center: [5.72, 45.19], zoom: 13 }, { duration: 2600 }); // zooms out on its way, as MapLibre
-map.getBounds(); // [west, south, east, north] of the ground in view
+map.getBounds(); // [west, south, east, north] of the ground in view, past ±180° across the antimeridian
 ```
 
 Two projections: `'globe'` (a sphere up to zoom 5, blending into Web Mercator up to zoom 7; under a tilted camera, which

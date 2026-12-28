@@ -1,8 +1,10 @@
 //! Ground queries: the ray through a screen point, where it meets the surface at an altitude (on the plane, the
 //! sphere, or their blend by Newton's method), and the ground point a point of the local frame stands over.
 
-use super::{Camera, View};
+use super::{Camera, MAX_LAT, View};
 use glam::{DMat3, DVec2, DVec3, DVec4};
+use isard_geodesy::crs::{lon_lat, longitude_near};
+use isard_geodesy::projection::Projection;
 
 /// Root of `f` (3 unknowns, 3 equations in pixels) from `start` by Newton's method, the Jacobian by finite steps of
 /// `step` (about a pixel's worth of each unknown); None if it does not come within a thousandth of a pixel
@@ -181,13 +183,14 @@ impl Camera {
 
     /// The longitudes and latitudes the view covers (west, south, east, north, degrees): its edges' ground points at
     /// the camera's altitude, or where they go off it, on the copy of the world of the camera's center, past ±180°
-    /// across the antimeridian (a view of more than the world: the whole world, -180° to 180°). Where a flow's
-    /// particles are born (`isard_graphic_engine::scene::flow::Spawn`)
+    /// across the antimeridian (a view of more than the world, or with a pole in it: every longitude, -180° to 180°).
+    /// Where a flow's particles are born (`isard_graphic_engine::scene::flow::Spawn`)
     #[must_use]
     pub fn view_bounds(&self) -> [f64; 4] {
         const STEPS: u32 = 8;
         let view = self.view();
         let (w, h) = (self.width, self.height);
+        let center = lon_lat(self.center).x;
         let (lo, hi) = (0..=STEPS)
             .flat_map(|k| {
                 let t = f64::from(k) / f64::from(STEPS);
@@ -195,23 +198,125 @@ impl Camera {
                 [(t * w, 0.0), (t * w, h), (0.0, t * h), (w, t * h)]
             })
             .map(|(x, y)| {
-                let m = self.ground_at(&view, x, y, self.elevation).unwrap_or_else(|| {
+                let hit = self.ground_at(&view, x, y, self.elevation);
+                // The globe and a projection give longitudes within ±180°; Web Mercator's plane, on their own copy
+                let wrapped = view.plane.is_some() || (hit.is_some() && view.globe.factor > 0.0);
+                let place = lon_lat(hit.unwrap_or_else(|| {
                     let (_, far) = self.ray(&view, x, y);
 
                     view.plane_mercator(DVec2::new(far.x, far.y))
-                });
+                }));
 
-                isard_geodesy::crs::lon_lat(m)
+                if wrapped {
+                    DVec2::new(longitude_near(place.x, center), place.y)
+                } else {
+                    place
+                }
             })
             .fold((DVec2::INFINITY, DVec2::NEG_INFINITY), |(lo, hi), p| {
                 (lo.min(p), hi.max(p))
             });
-        let (west, east) = if hi.x - lo.x >= 360.0 {
+        // A pole inside the screen: its edges go round it, across every longitude, and none of them is as near it
+        let (north_pole, south_pole) = (sees_pole(&view, 90.0), sees_pole(&view, -90.0));
+        let (west, east) = if north_pole || south_pole || hi.x - lo.x >= 360.0 {
             (-180.0, 180.0)
         } else {
             (lo.x, hi.x)
         };
+        let south = if south_pole { -MAX_LAT } else { lo.y.max(-MAX_LAT) };
+        let north = if north_pole { MAX_LAT } else { hi.y.min(MAX_LAT) };
 
-        [west, lo.y.max(-super::MAX_LAT), east, hi.y.min(super::MAX_LAT)]
+        [west, south, east, north]
+    }
+}
+
+/// Whether the pole at `lat` (90 or -90) is on the screen: in front of the globe's horizon, or on the plane of a polar
+/// grid; never on Web Mercator's plane nor a country's grid, which do not draw it
+fn sees_pole(view: &View, lat: f64) -> bool {
+    let pole = match view.plane.map(|plane| (plane, plane.plane())) {
+        Some((plane, Projection::Conic(conic))) if conic.is_polar() => {
+            let from_center = (conic.forward(0.0, lat) - plane.center()) * plane.pixels_per_metre();
+
+            DVec3::new(from_center.x, -from_center.y, view.lift)
+        }
+        None if view.globe.factor >= 0.5 => {
+            let pole = view.sphere_center() + view.globe.local(DVec3::Z * lat.signum()) * view.globe.radius;
+
+            if !view.faces_camera(pole) {
+                return false;
+            }
+            pole
+        }
+        _ => return false,
+    };
+    let clip = view.view_proj * pole.extend(1.0);
+
+    clip.w > 0.0 && clip.x.abs() <= clip.w && clip.y.abs() <= clip.w
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn camera(lon: f64, lat: f64, zoom: f64) -> Camera {
+        let mut camera = Camera::new(lon, lat, zoom);
+
+        (camera.width, camera.height) = (1200.0, 800.0);
+        camera
+    }
+
+    #[test]
+    fn the_bounds_go_past_the_antimeridian_with_the_view() {
+        for globe in [false, true] {
+            let bounds = |lon: f64| {
+                let mut camera = camera(lon, 0.0, 5.0);
+
+                camera.globe = globe;
+                camera.view_bounds()
+            };
+            let [west, _, east, _] = bounds(0.0);
+
+            // On the plane, 1200 of the world's 16 384 pixels at zoom 5, a little more on the globe, which leans away
+            assert!((east - 13.18).abs() < if globe { 2.0 } else { 0.01 }, "{east}");
+            for lon in [179.5, -179.5] {
+                let [moved_west, _, moved_east, _] = bounds(lon);
+
+                assert!(
+                    (moved_west - (lon + west)).abs() < 1e-6,
+                    "globe {globe}: {moved_west} for {lon}"
+                );
+                assert!(
+                    (moved_east - (lon + east)).abs() < 1e-6,
+                    "globe {globe}: {moved_east} for {lon}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_pole_in_view_gives_every_longitude_up_to_it() {
+        let mut globe = camera(30.0, 80.0, 2.0);
+
+        globe.globe = true;
+
+        let mut grid = camera(30.0, 80.0, 2.0);
+
+        grid.plane = Projection::from_epsg(3413);
+
+        for camera in [globe, grid] {
+            let [west, south, east, north] = camera.view_bounds();
+
+            assert_eq!([west, east, north], [-180.0, 180.0, MAX_LAT]);
+            assert!(south < 80.0 && south > 0.0, "{south}");
+        }
+
+        // Lille's plane at the same zoom: no pole in it
+        let mut lambert = camera(3.06, 50.63, 6.0);
+
+        lambert.plane = Projection::from_epsg(2154);
+
+        let [west, _, east, north] = lambert.view_bounds();
+
+        assert!(west > -40.0 && east < 50.0 && north < 70.0, "{west} {east} {north}");
     }
 }

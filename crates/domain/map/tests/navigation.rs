@@ -3,7 +3,8 @@
 //! camera the user moved settling onto relief, a camera the application set following it; each step's camera
 //! recorded (Mercator center, zoom, pitch, bearing, elevation), the tolerance in the file.
 //!
-//! Recorded from the legacy navigation (the former engine crate's `navigation.rs`, before it moved here);
+//! A frozen reference of what the gestures do, not of what they should: the geometry itself (the ground grabbed stays
+//! under the pointer, the eye does not move) is tested in `camera::interactions`, in every plane.
 //! `ISARD_RECORD=1 cargo test -p isard-map --test navigation` writes the section again from the code.
 
 use glam::DVec2;
@@ -149,7 +150,7 @@ fn the_gestures_move_the_camera_as_recorded() {
 
     if std::env::var("ISARD_RECORD").is_ok() {
         fixture["about"] = json!(
-            "The camera's trajectories: each step's camera as [Mercator x, Mercator y, zoom, pitch, bearing, elevation]. `gestures`: recorded from the navigation by crates/domain/map/tests/navigation.rs (first from the legacy navigation) (an 800 × 600 camera over Paris, pitched 50°, flat relief at 100 m)"
+            "The camera's trajectories: each step's camera as [Mercator x, Mercator y, zoom, pitch, bearing, elevation]. `gestures`: recorded from the navigation by crates/domain/map/tests/navigation.rs (an 800 × 600 camera over Paris, pitched 50°, flat relief at 100 m)"
         );
         fixture["gestures"] = json!({
             "tolerance": 1e-9,

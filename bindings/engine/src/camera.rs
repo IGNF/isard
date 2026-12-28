@@ -511,13 +511,11 @@ impl Engine {
     }
 
     /// Longitudes and latitudes the view covers on the ground, `[west, south, east, north]` (degrees): the screen's
-    /// border cast on the ground, or on the far plane where it passes the horizon
+    /// border cast on the ground, or on the far plane where it passes the horizon (`Camera::view_bounds`)
     #[must_use]
     #[wasm_bindgen(unchecked_return_type = "[west: number, south: number, east: number, north: number]")]
     pub fn bounds(&self) -> JsValue {
-        let [west, south, east, north] = self.view_bounds();
-
-        [west.max(-180.0), south, east.min(180.0), north]
+        self.view_bounds()
             .into_iter()
             .map(JsValue::from)
             .collect::<js_sys::Array>()

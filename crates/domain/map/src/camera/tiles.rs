@@ -14,14 +14,8 @@ use std::collections::HashMap;
 
 /// How much larger on screen than `tile_px` a far tile may stay: its distance over the screen center's, up to this
 pub const FAR_COARSENING: f64 = 2.0;
-/// Finest level a selection reaches (a tile's column and row are u32)
-pub const MAX_Z: u8 = 30;
 /// On the globe, tiles coarser than this are always split (they would be too curved for their mesh)
 pub const GLOBE_MIN_Z: u8 = 2;
-
-/// Half-angle of the foveated cone around the view axis (radians): tiles inside it load even while the camera moves
-/// (Cesium's foveated loading)
-pub const FOVEA: f64 = isard_graphic_engine::renderer::view::FOV * 0.3;
 
 /// The highest ground of the relief loaded under each tile (metres, as drawn: exaggerated), its ancestors holding
 /// the highest of theirs: a tile's selection lifts it to its own, or to its nearest ancestor's (`top`).
@@ -155,8 +149,6 @@ pub struct SeenTile {
     pub size: f64,
     /// The order it loads in, the lowest first: its distance to the camera, raised away from the screen center
     pub priority: f64,
-    /// Inside the foveated cone
-    pub central: bool,
 }
 
 /// What a view measures every tile with: the copies of the world it draws, its axis, the relief's tops, its reach.
@@ -197,7 +189,6 @@ impl<'a> TileMeasure<'a> {
             apparent,
             size: apparent / far.clamp(1.0, FAR_COARSENING),
             priority: distance * (1.0 + 3.0 * angle / (isard_graphic_engine::renderer::view::FOV / 2.0)),
-            central: angle <= FOVEA,
         })
     }
 
@@ -336,14 +327,7 @@ fn measure(view: &View, tile: TileId, (copies, axis): (&[f64], &Axis), tops: &Re
             .fold(f64::INFINITY, f64::min)
     };
 
-    // Through parallel rays, as large far as near: at the scale of the center
-    let scale = if view.orthographic {
-        1.0
-    } else {
-        view.center_distance / distance
-    };
-
-    Some((side * (n - 1) as f64 * scale, distance, angle))
+    Some((side * (n - 1) as f64 * view.scale_at(distance), distance, angle))
 }
 
 /// Whether the samples of a tile, and on the globe its point nearest to the one under the camera, are in the frustum
@@ -461,8 +445,7 @@ pub struct StreamedTiles<'a> {
     /// The size on screen past which the source's tiles are refined (CSS pixels): a tile's error is its size over it
     pub refine_pixels: f64,
     /// The source's first level with content: above it a tile is refined only where that level would show
-    /// (`TileMeasure::reaches_first_level`), as the former raster selection did; 0 for the vector tiles, whose
-    /// traversal goes down every level as the former one did
+    /// (`TileMeasure::reaches_first_level`); 0 for the vector tiles, whose traversal goes down every level
     pub first_level: u8,
 }
 

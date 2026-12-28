@@ -1,7 +1,8 @@
 //! Perspective camera, with the same conventions as `MapLibre` (center, zoom, pitch, bearing), so camera settings move
 //! from one engine to the other unchanged.
 //!
-//! Two projections: Web Mercator (a plane) and the globe. The globe is a sphere at low zoom that blends into the
+//! Three families of views: Web Mercator (a plane), a projection's plane (`Camera::plane`: a country's conic grid, a
+//! UTM zone, a polar grid) and the globe. The globe is a sphere at low zoom that blends into the
 //! Mercator plane between zooms 5 and 7 (`GLOBE_FULL`, `GLOBE_NONE`), later under a tilted camera, which sees much
 //! farther than its center (`globe_tilt`, up to `GLOBE_TILT_LEVELS`); above, the globe and Mercator views are the
 //! same. The sphere radius makes one zoom level mean the same scale at the center in both projections.
@@ -22,6 +23,7 @@
 //!
 //! Submodules, one subject each:
 //! - `frames`: Mercator and body coordinates, `View` and its frames of reference (local frame, ECEF, ENU).
+//! - `plane`: the plane of a projected view (`PlaneFrame`), `conic` or `transverse` as its projection is.
 //! - `globe`: the sphere of a view, its blend into the plane and how a tilt puts it off.
 //! - `first_person`: the view from an eye standing above the center (a street-level view).
 //! - `ground`: rays through screen points and where they meet the surface; the ground a point stands over.
@@ -34,6 +36,10 @@
 //! - `tiles`: how a view sees the Web Mercator tiles (`TileMeasure`), what the tiles' streaming traverses with.
 //! - `volumes`: how a view sees the bounding volumes of a 3D Tiles tileset (`StreamedVolumes`), what its streaming
 //!   traverses with.
+//! - `pose`: where the camera is and looks, as the application gives it (`Pose`).
+//! - `cube`: the six faces of a cube around a point, what an eye sees all around it.
+//! - `observer`: an observer placed in the scene (`Observer`), what a viewshed sees from.
+//! - `uniforms`: what the shaders read of a view.
 //! - `visible`: what a layer over the ground reads of the view: its squares in view (`Visible`), its look, the horizon.
 
 mod clearance;
@@ -60,7 +66,7 @@ pub mod volumes;
 pub use conic::ConicFrame;
 pub use first_person::FirstPerson;
 pub use fit::{FitBox, Padding};
-pub use frames::{METRES_PER_DEGREE, View};
+pub use frames::View;
 pub use globe::Globe;
 pub use plane::{PlaneFrame, reaches};
 pub use pose::Pose;
@@ -75,6 +81,9 @@ use std::f64::consts::PI;
 
 /// Size of the world in CSS pixels at zoom 0 (`MapLibre` convention)
 pub const TILE_SIZE: f64 = 512.0;
+/// How much further the far plane goes over relief, whose valleys lie below the center and are seen further than the
+/// plane at its altitude: further would cost depth precision, nearer would cut deep valleys off at the horizon
+const VALLEY_MARGIN: f64 = 1.25;
 /// Default pitch limit; `Camera::max_pitch` can raise it up to `PITCH_LIMIT`
 pub const MAX_PITCH: f64 = 70.0;
 /// Highest pitch a camera accepts: above, the view is almost all horizon
@@ -269,7 +278,7 @@ impl Camera {
         }
         // Valleys of the relief lie below the center: some margin
         if self.elevation != 0.0 {
-            far *= 1.25;
+            far *= VALLEY_MARGIN;
         }
 
         let near = self.height / 50.0;
@@ -362,10 +371,7 @@ mod tests {
 
         c.width = 1000.0;
         c.height = 650.0;
-        c.first_person = Some(FirstPerson {
-            height: 2.5,
-            fov: 75f64.to_radians(),
-        });
+        c.first_person = Some(FirstPerson { height: 2.5, fov: 75.0 });
         c.pitch = 120.0;
 
         let center = c.center;
@@ -864,6 +870,27 @@ mod tests {
                     (high.z - 100.0 * v.pixels_per_metre(center.y)).abs() < 1e-3 * high.z.abs().max(1.0),
                     "{body:?}: {high}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn a_model_in_a_polar_grid_is_as_large_as_the_ground_under_it() {
+        // `proj -S EPSG:3413` at 45° W 60° N: a scale factor of 1.03943 both ways, 2 349 829 m from the pole on each
+        // axis at 0° E
+        for lon in [-45.0, 0.0] {
+            let mut c = Camera::new(lon, 60.0, 12.0);
+
+            (c.width, c.height) = (1200.0, 800.0);
+            c.plane = Projection::from_epsg(3413);
+
+            let view = c.view();
+            let frame = view.enu_matrix(DVec3::new(lon, 60.0, 0.0));
+
+            for axis in [frame.x_axis, frame.y_axis] {
+                let stretch = axis.truncate().length() / view.pixels_per_metre(60.0);
+
+                assert!((stretch - 1.039_43).abs() < 1e-5, "{stretch}");
             }
         }
     }
@@ -1460,7 +1487,7 @@ mod tests {
     fn a_street_level_eye_is_not_moved() {
         let mut c = camera();
 
-        c.first_person = Some(FirstPerson { height: 1.7, fov: 1.2 });
+        c.first_person = Some(FirstPerson { height: 1.7, fov: 70.0 });
 
         assert!(!c.keep_eye_above(2.0, |_| Some(1000.0)));
     }

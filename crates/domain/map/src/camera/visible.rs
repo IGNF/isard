@@ -3,8 +3,10 @@
 //! frame to frame (`Visible`); and the camera as its anchor reads it (`layer_camera`, the globe's horizon). The grid and its items are the graphic
 //! engine's (`isard_graphic_engine::scene::pieces`); this module only reads the view.
 
+use crate::camera::frames::HORIZON_SHARE;
 use crate::camera::{Camera, View};
 use glam::{DVec2, DVec3};
+use isard_geodesy::projection::Projection;
 use isard_graphic_engine::renderer::frame::LayerCamera;
 use isard_graphic_engine::scene::pieces::{Grid, ranges, ranges_into};
 use isard_graphic_engine::scene::world_shift;
@@ -60,7 +62,7 @@ pub fn horizon(view: &View) -> [f32; 4] {
     let eye = view.eye - view.sphere_center();
     let r = view.globe.radius;
 
-    [eye.x as f32, eye.y as f32, eye.z as f32, (0.98 * r * r) as f32]
+    [eye.x as f32, eye.y as f32, eye.z as f32, (HORIZON_SHARE * r * r) as f32]
 }
 
 /// Ranges of pieces (`first..end`) in the squares of `grid` that may show in `view`, merged when consecutive; `start`:
@@ -154,15 +156,19 @@ pub type Look = ((f64, f64), f64, f64, bool);
 #[derive(Default)]
 pub struct Visible {
     /// What they were worked out for: the view (matrix, center, scale, globe) and the look
-    key: Option<[u64; 26]>,
+    key: Option<ViewKey>,
     squares: Vec<u32>,
     ranges: Vec<(u32, u32)>,
 }
 
+/// What the squares in view depend on: the bits of the view's numbers and of the look, and the view's projection (two
+/// UTM zones seen from the same camera have the same numbers)
+type ViewKey = ([u64; 26], Option<Projection>);
+
 impl Visible {
     /// The bits of everything the squares in view depend on: the view's matrix, center, scale, globe blend and
-    /// vertical scale, and the look
-    fn key(view: &View, ((low, high), shift, margin, far): Look) -> [u64; 26] {
+    /// vertical scale, and the look; and its projection
+    fn key(view: &View, ((low, high), shift, margin, far): Look) -> ViewKey {
         let mut key = [0u64; 26];
 
         for (k, v) in view.view_proj.to_cols_array().into_iter().enumerate() {
@@ -186,7 +192,7 @@ impl Visible {
             key[16 + k] = v.to_bits();
         }
 
-        key
+        (key, view.plane.map(|plane| plane.plane()))
     }
 
     /// The ranges of items (`start`: the first of each square, and the end) in the squares of `grid` in view, worked
@@ -229,7 +235,8 @@ impl Visible {
         &self.ranges
     }
 
-    /// The squares in view of the last `update`, in increasing order
+    /// The squares in view of the last `update`: in increasing order after `update`, the nearest the eye first after
+    /// `update_nearest_first`
     #[must_use]
     pub fn squares(&self) -> &[u32] {
         &self.squares
@@ -389,6 +396,30 @@ mod tests {
 
         assert!(!some.is_empty() && some.len() < all.len());
         assert!(one_by_one.iter().all(|s| some.contains(s)), "a square in view left out");
+    }
+
+    #[test]
+    fn another_projection_under_a_still_camera_has_its_own_squares() {
+        // Two UTM zones at the same place: the same numbers in the view, the grid's north turned by some 16°
+        let (nodes, edges) = town(200);
+        let pieces = build(&nodes, &edges, None, DVec2::ZERO);
+        let view = |epsg: u32| {
+            let mut camera = Camera::new(2.45, 48.78, 15.0);
+
+            (camera.width, camera.height) = (1200.0, 800.0);
+            camera.plane = Projection::from_epsg(epsg);
+            camera.view()
+        };
+        let look = ((0.0, 0.0), 0.0, 0.0, true);
+        let mut kept = Visible::default();
+        let before = kept.update(&pieces.grid, &pieces.start, &view(32631), look).to_vec();
+        let after = kept.update(&pieces.grid, &pieces.start, &view(32635), look).to_vec();
+        let fresh = Visible::default()
+            .update(&pieces.grid, &pieces.start, &view(32635), look)
+            .to_vec();
+
+        assert_eq!(after, fresh);
+        assert_ne!(after, before);
     }
 
     #[test]
