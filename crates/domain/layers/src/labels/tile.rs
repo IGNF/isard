@@ -93,19 +93,19 @@ impl Fonts {
     /// A range that failed at `now` (ms) for a reason that may pass (no answer, the server's own failure): its
     /// characters stay blank in the tiles labelled until then, and the first tile labelled once its pause is over
     /// (`retry_pause`) asks for it again. The tiles labelled together each ask for the range: their failures count for
-    /// one
-    pub fn failed(&mut self, range: GlyphRange, now: f64) {
+    /// one. Gives back what is left of the pause, ms: a map that does not move labels again after it
+    pub fn failed(&mut self, range: GlyphRange, now: f64) -> f64 {
         let asked = self.asked.entry(range).or_insert(Asked {
             again: now,
             failures: 0,
         });
 
-        if asked.again > now {
-            return;
+        if asked.again <= now {
+            asked.again = now + retry_pause(asked.failures);
+            asked.failures += 1;
         }
 
-        asked.again = now + retry_pause(asked.failures);
-        asked.failures += 1;
+        asked.again - now
     }
 }
 
@@ -793,11 +793,11 @@ mod tests {
         };
 
         assert!(asks(&fonts, 0.0));
-        fonts.failed(range.clone(), 0.0);
+        assert_eq!(fonts.failed(range.clone(), 0.0), 1_000.0);
         // Another tile's request of the same range, sent with the first
-        fonts.failed(range.clone(), 10.0);
+        assert_eq!(fonts.failed(range.clone(), 10.0), 990.0);
         assert_eq!([999.0, 1_000.0].map(|now| asks(&fonts, now)), [false, true]);
-        fonts.failed(range.clone(), 1_000.0);
+        assert_eq!(fonts.failed(range.clone(), 1_000.0), 2_000.0);
         assert_eq!([2_999.0, 3_000.0].map(|now| asks(&fonts, now)), [false, true]);
 
         // Not there, or malformed: never again
