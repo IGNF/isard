@@ -2,8 +2,9 @@
 //! each of its sides, its top and its bottom to size it and one at its middle to move it, on the screen; and what a drag
 //! of one of them changes of the volume. The page draws them and follows the pointer.
 
-use super::{AltitudeReference, ClipVolume};
+use super::{ClipVolume, from_center};
 use glam::{DVec2, DVec3};
+use isard_geodesy::crs::longitude_near;
 use serde::Serialize;
 use std::f64::consts::TAU;
 
@@ -19,6 +20,8 @@ pub struct Ground {
     pub radius: f64,
     /// The relief's altitude under the volume (metres), 0 where none is loaded
     pub relief: f64,
+    /// Where the relief draws the sea level there (metres, `isard_map::map::Map::sea_level`)
+    pub sea: f64,
 }
 
 /// A drag of a handle, on the screen (CSS pixels)
@@ -137,6 +140,7 @@ impl ClipVolume {
 
         // As far as the ground under the pointer moved from the spot grabbed
         let (grabbed, now) = drag.ground?;
+        let now = DVec2::new(longitude_near(now.x, grabbed.x), now.y);
         let metres = (now - grabbed) / degrees_a_metre(grabbed, ground.radius);
 
         Some(match handle.action {
@@ -160,13 +164,18 @@ impl ClipVolume {
     ) -> Option<DVec2> {
         let base = self.base();
         let place = moved(self.center(), at.truncate(), ground.radius);
-        // `project` measures from the relief: an altitude above the ellipsoid less the relief under the volume
-        let relief = match base.altitude_reference.unwrap_or_default() {
-            AltitudeReference::Sea => ground.relief,
-            AltitudeReference::Ground => 0.0,
-        };
+        let from = base
+            .altitude_reference
+            .unwrap_or_default()
+            .origin(|| ground.relief, || ground.sea);
 
-        project(place.x, place.y, base.altitude.unwrap_or(0.0) - relief + at.z).map(DVec2::from_array)
+        // `project` measures from the relief under the volume
+        project(
+            place.x,
+            place.y,
+            base.altitude.unwrap_or(0.0) + from - ground.relief + at.z,
+        )
+        .map(DVec2::from_array)
     }
 
     /// The outline of the volume's foot (metres east and north of its center)
@@ -181,7 +190,7 @@ impl ClipVolume {
                 volume
                     .polygon
                     .iter()
-                    .map(|vertex| (DVec2::from_array(*vertex) - center) / degrees_a_metre(center, radius))
+                    .map(|vertex| from_center(*vertex, center) / degrees_a_metre(center, radius))
                     .collect()
             }
             Self::Box(volume) => {

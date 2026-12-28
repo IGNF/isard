@@ -495,12 +495,13 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
             drawn
         };
         let exaggeration = map.map.terrain.as_ref().map(|(_, e)| f64::from(*e));
+        let sea = |lon, lat| map.map.sea_level(lon, lat);
 
         map.viewshed.prepare(
             gpu,
             (view, size, self.pixel_ratio as f32),
             self.targets.camera_depth(),
-            (ground, exaggeration),
+            (ground, sea, exaggeration),
         );
         if measure_due {
             (self.redraw)();

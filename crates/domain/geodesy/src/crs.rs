@@ -36,6 +36,13 @@ pub fn mercator(lon: f64, lat: f64) -> DVec2 {
     )
 }
 
+/// A longitude's copy nearest another, within half a turn of it (degrees): past ±180° beside the antimeridian, so that
+/// a line, a box or a mean of places on both sides of it does not go round the world
+#[must_use]
+pub fn longitude_near(lon: f64, near: f64) -> f64 {
+    lon - 360.0 * ((lon - near) / 360.0).round()
+}
+
 /// Mercator coordinates in [0, 1] to longitude and latitude (degrees)
 #[must_use]
 pub fn lon_lat(m: DVec2) -> DVec2 {

@@ -581,7 +581,7 @@ pub fn clip_box(numbers: [f64; 7], section: Option<[f32; 3]>) -> isard_analysis:
 
     isard_analysis::visibility::clip::PlacedVolume {
         foot: glam::DVec3::new(lon, lat, altitude),
-        ground: false,
+        reference: isard_map::ground::AltitudeReference::Ellipsoid,
         height,
         heading: heading.to_radians(),
         shape: isard_analysis::visibility::clip::Shape::Box(glam::DVec2::new(width, length) / 2.0),

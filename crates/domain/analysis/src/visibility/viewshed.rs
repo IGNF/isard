@@ -2,13 +2,13 @@
 //! range, all around or one way only, and the look of the result), read and checked here (`Settings`); the relief
 //! loaded round the observers (`relief_tiles`); and a frame's passes declared as plain data (`Settings::frame`): where
 //! each observer's eye stands in the camera's local frame, the views of its cube's faces, what is compared and the
-//! colors. This crate draws nothing: `isard_graphic_engine::renderer::viewshed` runs the passes, on every backend; the viewshed a map
-//! draws is `drawn::Viewshed`
+//! colors. This crate draws nothing: `isard_graphic_engine::renderer::viewshed` runs the passes, on every backend; the
+//! viewshed a map draws is `drawn::Viewshed`
 
 pub mod drawn;
 
 use glam::{DVec2, DVec3};
-use isard_geodesy::crs::mercator;
+use isard_geodesy::crs::{longitude_near, mercator};
 use isard_graphic_engine::renderer::outlines::Band;
 use isard_graphic_engine::renderer::viewshed::{Coverage, Observed, Passes};
 use isard_map::camera::View;
@@ -58,10 +58,10 @@ pub struct ViewshedOptions {
     pub fov: Option<f64>,
     /// Angle of view up and down, degrees (default 40)
     pub vertical_fov: Option<f64>,
-    /// A coverage at this altitude (metres above sea level) in place of the scene's tint: the plane at that altitude
-    /// (the shell round the globe) tinted where an observer sees it and where one reaches it hidden by the relief, the
-    /// buildings or the 3D Tiles (a radar's coverage of an aircraft flying there; the elevation limits by `tilt` and
-    /// `verticalFov`, the azimuth's by `direction` and `fov`), left out under the relief
+    /// A coverage at this altitude (metres above the sea, as the relief's altitudes) in place of the scene's tint: the
+    /// plane at that altitude (the shell round the globe) tinted where an observer sees it and where one reaches it
+    /// hidden by the relief, the buildings or the 3D Tiles (a radar's coverage of an aircraft flying there; the
+    /// elevation limits by `tilt` and `verticalFov`, the azimuth's by `direction` and `fov`), left out under the relief
     pub altitude: Option<f64>,
     /// The space within reach drawn in 3D as a haze, up to the scene (default false): what an observer sees of it in
     /// `visibleColor`, what the relief, the buildings or the 3D Tiles hide in `hiddenColor`, fainter, the surfaces
@@ -83,9 +83,9 @@ pub struct Settings {
     pub opacity: f32,
     /// The color of the cones' edges drawn in 3D, if they are
     pub outline: Option<[f32; 3]>,
-    /// A coverage at this altitude (metres, as the relief's altitudes) in place of the surfaces' tint: the plane at that
-    /// altitude (the shell round the globe) tinted where the observers see it and where they reach it hidden (a
-    /// radar's coverage of an aircraft flying there), left out under the relief
+    /// A coverage at this altitude (metres above the sea, `isard_map::map::Map::sea_level`) in place of the surfaces'
+    /// tint: the plane at that altitude (the shell round the globe) tinted where the observers see it and where they
+    /// reach it hidden (a radar's coverage of an aircraft flying there), left out under the relief
     pub altitude: Option<f64>,
     /// The space the observers reach drawn as a haze, up to the scene: what they see of it in the visible color, what
     /// the relief, the buildings or the 3D Tiles hide in the hidden one (a radar's coverage volume)
@@ -165,14 +165,15 @@ impl Settings {
 
     /// A frame's passes seen from `view`: each observer's eye over the relief (`ground`: its altitude under a point,
     /// longitude and latitude in degrees, 0 without), the views of its cube's faces, what is compared and the colors.
-    /// `exaggeration` is the relief's (None: the map has none; a coverage's altitude is raised as the relief is);
-    /// `pixel_ratio` device pixels a CSS pixel, for the outline's width
+    /// `sea` is where the relief draws the sea level under a point (`isard_map::map::Map::sea_level`) and
+    /// `exaggeration` the relief's (None: the map has none), which raise a coverage's altitude as they do the relief's
+    /// altitudes; `pixel_ratio` device pixels a CSS pixel, for the outline's width
     #[must_use]
     pub fn frame(
         &self,
         view: &View,
         mut ground: impl FnMut(f64, f64) -> f64,
-        exaggeration: Option<f64>,
+        (sea, exaggeration): (impl Fn(f64, f64) -> f64, Option<f64>),
         pixel_ratio: f32,
     ) -> Frame {
         let eyes: Vec<Eye> = self
@@ -221,7 +222,10 @@ impl Settings {
                 flat: exaggeration.is_none() && view.globe.factor <= 0.0,
                 coverage: coverage(
                     view,
-                    self.altitude.map(|altitude| altitude * exaggeration.unwrap_or(1.0)),
+                    // At the first observer: within a reach the sea level varies by a metre or two
+                    self.altitude.zip(self.observers.first()).map(|(altitude, observer)| {
+                        altitude * exaggeration.unwrap_or(1.0) + sea(observer.position.x, observer.position.y)
+                    }),
                 ),
                 volume: self.volume,
                 visible: self.visible,
@@ -265,7 +269,7 @@ fn observer(options: &ViewshedOptions) -> Observer {
 }
 
 /// What the observers' sight is compared on, in the local frame of `view`: the scene's surfaces, or with an `altitude`
-/// (metres, as the relief's altitudes) the plane at it, the shell round the globe
+/// (metres, as the relief is drawn) the plane at it, the shell round the globe
 fn coverage(view: &View, altitude: Option<f64>) -> Coverage {
     let Some(altitude) = altitude else {
         return Coverage::Surfaces;
@@ -380,20 +384,29 @@ pub fn relief_tiles(
 ) -> (Vec<TileId>, Vec<TileId>) {
     let at: Vec<(DVec2, DVec2, f64, f64, u8)> = reaches
         .into_iter()
-        .map(|r| {
-            // Mercator units to metres there (at the middle of a line); a line's mesh as fine as its heights only (its
-            // probe needs no finer, and a long line would take the whole budget)
-            (
-                mercator(r.from.x, r.from.y),
-                mercator(r.to.x, r.to.y),
-                circumference * f64::midpoint(r.from.y, r.to.y).to_radians().cos(),
-                r.range,
-                if r.from == r.to {
-                    max_z.saturating_add(PAST_ELEVATION)
-                } else {
-                    max_z
-                },
-            )
+        .flat_map(|r| {
+            let from = mercator(r.from.x, r.from.y);
+            // The short way round, past the world's edge for a line across the antimeridian
+            let to = mercator(longitude_near(r.to.x, r.from.x), r.to.y);
+            // Mercator units to metres there (at the middle of a line)
+            let metres = circumference * f64::midpoint(r.from.y, r.to.y).to_radians().cos();
+            // A line's mesh as fine as its heights only (its probe needs no finer, and a long line would take the whole
+            // budget)
+            let finest = if r.from == r.to {
+                max_z.saturating_add(PAST_ELEVATION)
+            } else {
+                max_z
+            };
+            // At most the whole world: a parallel's length goes to 0 at the poles
+            let margin = (r.range / metres).clamp(0.0, 1.0);
+            let (west, east) = (from.x.min(to.x) - margin, from.x.max(to.x) + margin);
+
+            // Once in each copy of the world it reaches into: its tiles are the world's, x in [0, 1]
+            (west.floor() as i32..=east.floor() as i32).map(move |world| {
+                let copy = DVec2::X * f64::from(world);
+
+                (from - copy, to - copy, metres, r.range, finest)
+            })
         })
         .collect();
     let mut mesh = Vec::new();
@@ -502,7 +515,7 @@ mod tests {
         ]"##;
         let settings = Settings::from_json(json, rgb).expect("two observers");
         let view = isard_map::camera::Camera::new(2.35, 48.85, 14.0).view();
-        let frame = settings.frame(&view, |_, _| 0.0, None, 2.0);
+        let frame = settings.frame(&view, |_, _| 0.0, (|_, _| 0.0, None), 2.0);
 
         assert_eq!(frame.faces.len(), 2);
         assert_eq!(frame.passes.observers.len(), 2);
@@ -519,6 +532,59 @@ mod tests {
             height: 15.0,
             range,
             cone: None,
+        }
+    }
+
+    #[test]
+    fn a_coverage_stands_above_the_sea_where_the_relief_draws_it() {
+        let settings =
+            Settings::from_json(r#"{ "position": [2.35, 48.85], "altitude": 3000 }"#, rgb).expect("an observer");
+        let view = isard_map::camera::Camera::new(2.35, 48.85, 14.0).view();
+        // RAF20's height in Paris, 44.6 m (PROJ's fr_ign_RAF20.tif), on a relief drawn at twice its height
+        let height = |sea: f64| match settings
+            .frame(&view, |_, _| 0.0, (|_, _| sea, Some(2.0)), 1.0)
+            .passes
+            .coverage
+        {
+            Coverage::Plane(z) => z,
+            _ => panic!("a plane"),
+        };
+        let at = |metres: f64| view.geodetic(DVec3::new(2.35, 48.85, metres)).z;
+
+        assert!((height(0.0) - at(6000.0)).abs() < 1e-6);
+        assert!((height(2.0 * 44.6) - at(6089.2)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_relief_across_the_antimeridian_is_loaded_on_both_sides() {
+        let near = |lon: f64| Reach {
+            from: DVec2::new(lon, -17.0),
+            to: DVec2::new(lon, -17.0),
+            range: 5000.0,
+        };
+        let line = Reach {
+            from: DVec2::new(179.99, -17.0),
+            to: DVec2::new(-179.99, -17.0),
+            range: 100.0,
+        };
+
+        for reach in [near(179.99), near(-179.99), line] {
+            let (tiles, _) = relief_tiles([reach], 40_075_016.7, 10);
+            let sides = |east: bool| {
+                tiles.iter().any(|t| {
+                    let (min, max) = t.bounds();
+
+                    if east { min.x <= 0.0 } else { max.x >= 1.0 }
+                })
+            };
+
+            assert!(sides(true) && sides(false), "{reach:?}");
+            // A line goes the short way: none of its tiles at Greenwich
+            assert!(!tiles.iter().any(|t| {
+                let (min, max) = t.bounds();
+
+                min.x <= 0.5 && 0.5 <= max.x
+            }));
         }
     }
 

@@ -196,19 +196,19 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
         Ok(())
     }
 
-    /// The clipping volume in `view`'s local frame, on the relief under its foot when it stands on the ground;
-    /// `NO_CLIP` without one
+    /// The clipping volume in `view`'s local frame, its altitude counted from the relief under its foot, the
+    /// sea level or the ellipsoid (`AltitudeReference`); `NO_CLIP` without one
     #[must_use]
     pub fn clip_in(&self, view: &isard_map::camera::View) -> isard_graphic_engine::renderer::view::Clip {
         let Some(volume) = &self.clip_volume else {
             return isard_graphic_engine::renderer::view::NO_CLIP;
         };
-        let ground = if volume.ground {
-            self.map.elevation_at(volume.foot.x, volume.foot.y).unwrap_or(0.0)
-        } else {
-            0.0
-        };
+        let (lon, lat) = (volume.foot.x, volume.foot.y);
+        let from = volume.reference.origin(
+            || self.map.elevation_at(lon, lat).unwrap_or(0.0),
+            || self.map.sea_level(lon, lat),
+        );
 
-        volume.in_view(view, ground)
+        volume.in_view(view, from)
     }
 }

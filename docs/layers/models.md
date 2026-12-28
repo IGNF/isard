@@ -283,7 +283,7 @@ to leave them open): a closed mesh (a wall, a slab) shows its section as on a pl
 the picking are cut alike: what is cut casts no shadow and cannot be clicked.
 
 ```ts
-// Every volume: its foot's altitude, metres above the ground or the ellipsoid (`altitudeReference: 'sea'`), its height
+// Every volume: its foot's altitude, metres above the ground or the sea (`altitudeReference: 'sea'`), its height
 const common = {
   altitude: place.elevation - 2.05,
   altitudeReference: "sea",

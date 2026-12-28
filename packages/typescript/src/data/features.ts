@@ -386,7 +386,7 @@ export const engineArrays = {
    * above the sea; none for lines on the ground */
   lines: <P>(
     rows: FeatureLayerRows<P>,
-    { altitudeReference }: { altitudeReference?: 'ground' | 'sea' | undefined },
+    { altitudeReference }: { altitudeReference?: 'ground' | 'sea' | 'ellipsoid' | undefined },
   ) => {
     const geometry = rowsGeometry(rows, 'lines');
     const { heights, positions } = geometry;
@@ -394,7 +394,7 @@ export const engineArrays = {
     return {
       ...lineArrays(geometry),
       heights: altitudeReference ? (heights ?? new Float64Array(positions.length / 2)) : undefined,
-      sea: altitudeReference === 'sea',
+      sea: altitudeReference !== undefined && altitudeReference !== 'ground',
     };
   },
 };

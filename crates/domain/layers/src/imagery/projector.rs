@@ -7,19 +7,9 @@ use glam::{DQuat, DVec2, DVec3};
 use isard_graphic_engine::renderer::projections::projectors::ProjectorFrame;
 use isard_map::camera::View;
 use isard_map::camera::observer::{Cone, Eye, Observer};
+use isard_map::ground::AltitudeReference;
 use isard_rhi::memory::Object;
 use serde::{Deserialize, Serialize};
-
-/// What a camera's height is above
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum AltitudeReference {
-    /// The relief under it
-    #[default]
-    Ground,
-    /// The sea level (an aircraft's altitude)
-    Sea,
-}
 
 /// A camera an image is thrown from, as it saw the scene: what it leaves out takes the projector's defaults. The page
 /// gives it as JSON (`addProjectedImage`, `addVideo`), `klvCamera` makes it from a drone video's metadata
@@ -75,14 +65,14 @@ impl ProjectorCamera {
 /// A camera an image is thrown from
 #[derive(Clone, Copy, Debug)]
 pub struct Projector {
-    /// Where it stands (metres above the ground) and how far it throws
+    /// Where it stands (metres above its `reference`) and how far it throws
     pub observer: Observer,
     /// Where it looks, and its angles of view
     pub cone: Cone,
     /// Degrees about its axis, its right side down
     pub roll: f64,
-    /// Whether its height is above sea level (an aircraft's altitude), not above the ground under it
-    pub above_sea: bool,
+    /// What its height is above (the sea: an aircraft's altitude)
+    pub reference: AltitudeReference,
 }
 
 impl Projector {
@@ -116,7 +106,7 @@ impl Projector {
                 up: or(Some(up), 40.0).clamp(1.0, 170.0),
             },
             roll: or(camera.roll, 0.0),
-            above_sea: camera.altitude_reference == Some(AltitudeReference::Sea),
+            reference: camera.altitude_reference.unwrap_or_default(),
         }
     }
 
@@ -141,15 +131,15 @@ impl Projector {
         view.looking((eye.eye, forward, up), (2.0 * y.atan(), x / y), (eye.near, eye.far))
     }
 
-    /// Its eye in the local frame of `view`, `ground` the relief's altitude under it (metres, 0 without; left out for a
-    /// height above sea level)
+    /// Its eye in the local frame of `view`, `from` the altitude its height is counted from (metres,
+    /// `AltitudeReference::origin`)
     #[must_use]
-    pub fn eye(&self, view: &View, ground: f64) -> Eye {
-        self.observer.eye(view, if self.above_sea { 0.0 } else { ground })
+    pub fn eye(&self, view: &View, from: f64) -> Eye {
+        self.observer.eye(view, from)
     }
 
     /// The view from it in the local frame of `view` (its depth of the solid scene is drawn from there), and what its
-    /// pass reads of a frame on a canvas of `canvas` (device pixels): `ground` the relief's altitude under it, `flat`
+    /// pass reads of a frame on a canvas of `canvas` (device pixels): `ground` what its height is above (`eye`), `flat`
     /// whether the scene is (no relief, no globe), its image at `opacity`, `camera_depth` the camera's depth of the
     /// solid scene
     #[must_use]
@@ -217,23 +207,25 @@ mod tests {
         // Its angle up from the one across on a 16:9 image
         assert!((p.cone.across - 60.0).abs() < 1e-12 && (p.cone.up - 35.983_397_771_357_62).abs() < 1e-9);
         assert!(p.roll.abs() < 1e-12);
-        assert!(!p.above_sea);
+        assert_eq!(p.reference, AltitudeReference::Ground);
     }
 
     #[test]
-    fn a_height_above_sea_level_leaves_the_ground_out() {
-        let view = isard_map::camera::Camera::new(0.0, 0.0, 12.0).view();
+    fn a_height_is_above_the_ground_unless_it_says_the_sea() {
         let above_ground = camera([0.0, 0.0], (1000.0, 5000.0), (0.0, -30.0), (20.0, 10.0));
         let above_sea = ProjectorCamera {
             altitude_reference: Some(AltitudeReference::Sea),
             ..above_ground
         };
-        let ground = Projector::from_camera(&above_ground, None).eye(&view, 400.0).eye;
-        let sea = Projector::from_camera(&above_sea, None).eye(&view, 400.0).eye;
 
-        // Above the ground, 400 m higher than above sea level
-        assert!(ground.z > sea.z);
-        assert!(Projector::from_camera(&above_sea, None).above_sea);
+        assert_eq!(
+            Projector::from_camera(&above_ground, None).reference,
+            AltitudeReference::Ground
+        );
+        assert_eq!(
+            Projector::from_camera(&above_sea, None).reference,
+            AltitudeReference::Sea
+        );
     }
 
     #[test]

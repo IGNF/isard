@@ -777,6 +777,13 @@ impl<H: RasterHost, A: AltitudeSource<H>> isard_map::ground::Raster for RasterLa
 
 /// The map's relief is a raster layer whose tiles are altitudes
 impl<H: RasterHost, A: AltitudeSource<H>> isard_map::ground::Relief for RasterLayer<H, A> {
+    fn raised_by_geoid(&self) -> bool {
+        self.options
+            .relief
+            .as_ref()
+            .is_some_and(AltitudeSource::raised_by_geoid)
+    }
+
     fn kept_altitudes(&self) -> Option<&isard_map::ground::kept::KeptAltitudes> {
         self.tiles.kept_altitudes()
     }

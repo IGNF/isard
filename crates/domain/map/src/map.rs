@@ -156,6 +156,25 @@ impl<L: Layer + ?Sized, R: Relief> Map<L, R> {
         self.relief_at(isard_geodesy::crs::mercator(lon, lat))
     }
 
+    /// Where the relief draws the sea level at a position in degrees (`ground::sea_level`)
+    #[must_use]
+    pub fn sea_level(&self, lon: f64, lat: f64) -> f64 {
+        let relief = self
+            .terrain
+            .as_ref()
+            .and_then(|(source, exaggeration)| crate::ground::frame_relief(source, *exaggeration));
+
+        crate::ground::sea_level(relief, lon, lat)
+    }
+
+    /// The relief's altitude above the sea at a position in degrees (`elevation_at` less `sea_level`), as a sensor's
+    /// altitude is given
+    #[must_use]
+    pub fn altitude_above_sea(&self, lon: f64, lat: f64) -> Option<f64> {
+        self.elevation_at(lon, lat)
+            .map(|altitude| altitude - self.sea_level(lon, lat))
+    }
+
     /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
     /// the CPU; None without relief or before its tiles
     #[must_use]

@@ -85,7 +85,7 @@ impl Engine {
 
         change(image);
 
-        let ground = |[lon, lat]: [f64; 2]| self.map_view.layered.map.elevation_at(lon, lat);
+        let ground = |[lon, lat]: [f64; 2]| self.map_view.layered.map.altitude_above_sea(lon, lat);
         let camera = self.layer::<SceneImage>(id).and_then(|image| image.camera(&ground));
 
         if let (Some(camera), Some(image)) = (camera, self.layer_mut::<SceneImage>(id)) {

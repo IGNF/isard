@@ -135,6 +135,8 @@ pub struct Relief<'a, Altitudes: ?Sized> {
     pub exaggeration: f32,
     /// Its altitudes on the CPU
     pub altitudes: &'a Altitudes,
+    /// Whether its altitudes, above the sea, are raised by the geoid's height to heights above the ellipsoid
+    pub raised_by_geoid: bool,
 }
 
 impl<Altitudes: ?Sized> Clone for Relief<'_, Altitudes> {

@@ -302,6 +302,7 @@ fn relief_of(tiles: &RasterTiles) -> Option<isard_graphic_engine::renderer::fram
         pages: tiles.pages(),
         exaggeration: 1.0,
         altitudes: tiles.kept_altitudes()?,
+        raised_by_geoid: false,
     })
 }
 
@@ -711,7 +712,12 @@ fn viewshed() {
 
     viewshed.set(Some(settings.expect("two observers")));
     // Flat ground under the observers, no relief
-    viewshed.prepare(gpu, (&view, canvas, 1.0), targets.camera_depth(), (|_, _| 0.0, None));
+    viewshed.prepare(
+        gpu,
+        (&view, canvas, 1.0),
+        targets.camera_depth(),
+        (|_, _| 0.0, |_, _| 0.0, None),
+    );
 
     let lists: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
     let scene = Scene {

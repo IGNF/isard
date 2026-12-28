@@ -60,6 +60,10 @@ impl<H: RasterHost> AltitudeSource<H> for Rc<Relief<H>> {
     fn fill(&self, heights: &mut [f32], tile: TileId, ancestor: Option<(TileId, &[f32])>) {
         fill_no_data(heights, tile, ancestor);
     }
+
+    fn raised_by_geoid(&self) -> bool {
+        self.geoid
+    }
 }
 
 /// What a relief's source downloads with: the host, with the attempt's abort, or a request of its own for what several

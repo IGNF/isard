@@ -93,6 +93,7 @@ fn frame<'a>(
             },
             exaggeration: 1.5,
             altitudes: &r.altitudes,
+            raised_by_geoid: false,
         }),
         drape: None,
         night: 0.0,

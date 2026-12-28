@@ -91,7 +91,7 @@ impl<B: NativeBackend> NativeMap<B> {
     pub(super) fn play_videos(&mut self) {
         let gpu = self.backend.memory();
         let map = &self.map_view.layered.map;
-        let ground = |[lon, lat]: [f64; 2]| map.elevation_at(lon, lat);
+        let ground = |[lon, lat]: [f64; 2]| map.altitude_above_sea(lon, lat);
 
         for (index, video) in &mut self.videos {
             let image = &mut self.scene_images[*index];

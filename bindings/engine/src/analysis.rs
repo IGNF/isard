@@ -179,6 +179,7 @@ impl Engine {
         Ground {
             radius: map.nav.camera.body.radius,
             relief: map.elevation_at(center.x, center.y).unwrap_or(0.0),
+            sea: map.sea_level(center.x, center.y),
         }
     }
 }

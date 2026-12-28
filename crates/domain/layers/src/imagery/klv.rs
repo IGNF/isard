@@ -3,8 +3,9 @@
 //! (timed by their Precision Time Stamp), each the platform's attitude, the sensor's place, angles and fields of view;
 //! the camera a frame was taken from, as a projector throws it (`ProjectorCamera`).
 
-use super::projector::{AltitudeReference, ProjectorCamera};
+use super::projector::ProjectorCamera;
 use glam::{DMat3, DVec3};
+use isard_map::ground::AltitudeReference;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -455,11 +456,11 @@ fn offset(a: [f64; 2], b: [f64; 2]) -> (f64, f64) {
 }
 
 /// The camera of a packet, as a projector throws it (`None` without the sensor's place, altitude and field of view
-/// across). It looks at the frame's center where the packet gives it, at the altitude `ground_at` gives there (the
-/// map's relief), else the packet's: the platform's and the sensor's angles of a packet often disagree with its
-/// center by degrees, which at kilometres is the image elsewhere. Else, and for its roll, the platform's heading, pitch
-/// and roll composed with the sensor's azimuth, elevation and roll relative to it. Its range a half again the distance
-/// to the center (the slant range, else 10 km)
+/// across). It looks at the frame's center where the packet gives it, at the altitude above the sea, as the sensor's,
+/// that `ground_at` gives there (the map's relief), else the packet's: the platform's and the sensor's angles of a
+/// packet often disagree with its center by degrees, which at kilometres is the image elsewhere. Else, and for its
+/// roll, the platform's heading, pitch and roll composed with the sensor's azimuth, elevation and roll relative to it.
+/// Its range a half again the distance to the center (the slant range, else 10 km)
 #[must_use]
 pub fn camera(frame: &KlvFrame, ground_at: Option<&dyn Fn([f64; 2]) -> Option<f64>>) -> Option<ProjectorCamera> {
     let (sensor, platform) = (&frame.sensor, &frame.platform);
