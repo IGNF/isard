@@ -1,14 +1,11 @@
 //! How a raster source loads and draws a sequence of views on the streaming traversal (`isard_layers::xyz::tiles::RasterTiles`
-//! over `isard_graphic_engine::streaming`), against the former selection and cache recorded before slice 12.4
+//! over `isard_graphic_engine::streaming`), against a recording of the selection and the cache isard 2 had
 //! (`tests/fixtures/raster-tiles-streaming.json`): the requests of each frame, the tiles the ground draws and what each
 //! draws (its own texture, the tile standing in, the fade), with arrivals, a tile not served (404), a tile that fails,
 //! a source changed and a pool too small for a grazing view. The differences the traversal makes on purpose are
 //! checked as such, each with its reason (`stated` in the file, and the comments here); the requests' urgency is not
 //! compared: the traversal makes urgent the first `URGENT_REQUESTS` of the view's order and the coarse covers, the
 //! former cache every tile in the foveal cone (both ask the screen center's first).
-//!
-//! The ground's tiles and samples are this crate's until slice 14, hence the test here rather than in
-//! `crates/domain/layers/tests`.
 
 use isard_graphic_engine::renderer::ground::{Clock, GroundSource, Look};
 use isard_graphic_engine::streaming::Load;

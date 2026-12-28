@@ -119,27 +119,31 @@ impl FlowLayer {
         Ok(layer)
     }
 
-    /// New fields at their times (a model's hours, sorted here; one field alone at time 0): on another grid, the
-    /// trails start again
+    /// New fields at their times (a model's hours, sorted here; one field alone at time 0; none: no trails):
+    /// on another grid, the trails start again
     pub fn set_fields(&mut self, mut fields: Vec<TimedField>) {
         fields.sort_by(|a, b| a.time.total_cmp(&b.time));
         self.times = fields.iter().map(|f| f.time).collect();
         self.fields = fields;
         self.shown = None;
+        if self.fields.is_empty() {
+            self.trails.set_field((0, 0), (Vec::new(), Vec::new()), &[0.0; 4]);
+        }
         self.show();
     }
 
     /// The time the fields are mixed at (milliseconds since 1970): between two of the model's hours, the field goes
-    /// linearly from one to the other (before the first and after the last, theirs); the particles go on
-    pub fn set_time(&mut self, time: f64) {
-        self.time = Some(time);
+    /// linearly from one to the other (before the first and after the last, theirs); None: the first field's. The
+    /// particles go on
+    pub fn set_time(&mut self, time: Option<f64>) {
+        self.time = time;
         self.show();
     }
 
     /// The map's time: the layer's if it follows the map's clock
     pub fn set_map_time(&mut self, time: f64) {
         if self.clock {
-            self.set_time(time);
+            self.set_time(Some(time));
         }
     }
 
@@ -251,7 +255,7 @@ impl FlowLayer {
 }
 
 impl isard_map::map::layer::Layer for FlowLayer {
-    // Its trails listed; its particles move when its application steps it (`Flow::step`)
+    // Its trails listed; its particles move when its application steps it (`advance`, `step`)
     fn update(&mut self, frame: &crate::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
         self.trails.prepare(frame);
 

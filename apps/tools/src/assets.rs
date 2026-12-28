@@ -12,7 +12,7 @@ use isard_layers::labels::glyphs::GLYPHS_URL;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::sprites::sprite_file;
 use isard_layers::vector_tiles::known_styles::style_urls;
-use isard_layers::xyz::template::encode_component;
+use isard_system::url::component;
 use serde_json::{Map, Value, json};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -243,9 +243,7 @@ pub(crate) fn gather(what: &Gather, get: Get, write: Write, log: &mut dyn FnMut(
             .collect();
 
         pooled(&files, |(font, url, range)| {
-            let url = url
-                .replace("{fontstack}", &encode_component(font))
-                .replace("{range}", range);
+            let url = url.replace("{fontstack}", &component(font)).replace("{range}", range);
 
             match get(&url)? {
                 Some(bytes) => write(&format!("fonts/{font}/{range}.pbf"), &bytes),
@@ -413,10 +411,8 @@ mod tests {
 
     #[test]
     fn fonts_by_range_and_styles_rewritten_to_the_folder_their_sources_kept() {
-        let font = |url: &str, name: &str, range: &str| {
-            url.replace("{fontstack}", &encode_component(name))
-                .replace("{range}", range)
-        };
+        let font =
+            |url: &str, name: &str, range: &str| url.replace("{fontstack}", &component(name)).replace("{range}", range);
         let mut files = HashMap::from([
             (font(OFM, "Noto Sans Regular", "0-255"), "noto 0".to_owned()),
             (font(OFM, "Noto Sans Regular", "256-511"), "noto 256".to_owned()),

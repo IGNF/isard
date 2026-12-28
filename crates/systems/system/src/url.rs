@@ -134,6 +134,28 @@ pub fn component(text: &str) -> String {
     escaped(text, b"-_.!~*'()", false)
 }
 
+/// A URL's component as it was before `component` escaped it; None where an escape is cut short or the bytes are not
+/// UTF-8
+#[must_use]
+pub fn decoded(text: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut rest = text.as_bytes();
+
+    while let [first, after @ ..] = rest {
+        if *first == b'%' {
+            let (escape, after) = after.split_at_checked(2)?;
+
+            bytes.push(u8::from_str_radix(std::str::from_utf8(escape).ok()?, 16).ok()?);
+            rest = after;
+        } else {
+            bytes.push(*first);
+            rest = after;
+        }
+    }
+
+    String::from_utf8(bytes).ok()
+}
+
 /// `text` as a value of a URL's query, encoded as the browser's `URLSearchParams` encodes it: everything but letters,
 /// digits and `*-._` as `%XX` of its UTF-8 bytes, a space as `+`
 #[must_use]
@@ -285,5 +307,16 @@ mod tests {
             resolve_signed("https://h.org/a/t.json?key=1", "//o.org/x.glb"),
             "https://o.org/x.glb"
         );
+    }
+
+    #[test]
+    fn a_component_decodes_to_what_was_encoded() {
+        let text = r#"{"tiles":"https://s/{z}/{y}/{x}.pbf?clé=é"}"#;
+        let encoded = component(text);
+
+        assert!(!encoded.contains(['/', '{', '"']));
+        assert_eq!(decoded(&encoded).as_deref(), Some(text));
+        assert_eq!(decoded("a%2"), None);
+        assert_eq!(decoded("%FF"), None);
     }
 }

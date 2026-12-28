@@ -456,7 +456,7 @@ fn wind_fields(path: &str) -> Result<Vec<isard_layers::fields::wind::TimedField>
     let grids = isard_layers::fields::read(&bytes).map_err(|e| format!("--wind {path}: {e}"))?;
 
     let fields =
-        isard_layers::fields::wind::wind_fields(&grids, &isard_layers::fields::wind::WindComponents::default());
+        isard_layers::fields::wind::wind_fields(&grids, &isard_layers::fields::wind::WindComponents::default())?;
 
     if fields.is_empty() {
         return Err(format!(

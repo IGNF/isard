@@ -20,7 +20,7 @@ pub trait AltitudeSource<H: RasterHost>: Clone + 'static {
     ///
     /// # Errors
     ///
-    /// A failure worth a retry, or a server asking for fewer requests
+    /// A failure worth a retry, a server asking for fewer requests, or a failure for good
     fn altitudes(
         &self,
         tile: TileId,
@@ -125,7 +125,8 @@ pub enum GridTile<'a, H: RasterHost> {
 ///
 /// # Errors
 ///
-/// No tile there (`FetchFailure::Missing`), a failure worth a retry, or a server asking for fewer requests
+/// No tile there (`FetchFailure::Missing`), a failure worth a retry, a server asking for fewer requests, or a failure
+/// for good
 pub async fn attempt<H: RasterHost, A: AltitudeSource<H>>(
     attempt: &Attempt<'_, H, A>,
 ) -> Result<Pixels<H>, FetchFailure> {
@@ -154,6 +155,9 @@ pub async fn attempt<H: RasterHost, A: AltitudeSource<H>>(
                 .map(Pixels::Mosaic);
         }
         GridTile::File(file, url) => {
+            // The timeouts are those of the file's requests, as a mosaic's
+            attempt.responded.set(true);
+
             let grid = file.grid(url).await?;
             let template = super::cog::template(url);
             let plan = grid.plan(&template, attempt.tile, size).ok_or(FetchFailure::Missing)?;

@@ -32,6 +32,7 @@ struct Product {
     category: u8,
     number: u8,
     level: Option<(u8, f64)>,
+    member: Option<i32>,
     /// Milliseconds after the reference time
     forecast: f64,
 }
@@ -65,10 +66,10 @@ struct Packing {
 ///
 /// # Errors
 ///
-/// When a message is malformed or of a grid or a packing not read
+/// When a message is malformed or of a grid or a packing not read, said with its number in the file, from 1
 pub fn read(bytes: &[u8]) -> Result<Vec<Grid>, String> {
     let mut grids = Vec::new();
-    let mut at = 0;
+    let (mut at, mut number) = (0, 0);
 
     while at + 16 <= bytes.len() {
         if &bytes[at..at + 4] != b"GRIB" {
@@ -86,7 +87,8 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Grid>, String> {
             .filter(|m| m.len() >= 16)
             .ok_or("message past the end of the file")?;
 
-        message_fields(message, &mut grids)?;
+        number += 1;
+        message_fields(message, &mut grids).map_err(|error| format!("GRIB message {number}: {error}"))?;
         at += length;
     }
 
@@ -170,6 +172,11 @@ fn lat_lon(s: &[u8]) -> Result<LatLon, String> {
         ));
     }
 
+    // Octets 39 to 42: the unit of the angles, a millionth of a degree when it is 0 or missing
+    if ![0, u32::MAX].contains(&u32_at(s, 38)?) {
+        return Err("a grid with a basic angle of its own (not read)".into());
+    }
+
     let micro = |at: usize| signed32(s, at).map(|v| f64::from(v) * 1e-6);
     let step = |at: usize| u32_at(s, at).map(|v| if v == u32::MAX { 0.0 } else { f64::from(v) * 1e-6 });
 
@@ -208,16 +215,29 @@ fn product_of(s: &[u8]) -> Result<Product, String> {
     };
     let surface = s[22];
     let level = (surface != 255).then(|| {
+        // All ones: the surface has no value (the ground, the sea level), 0
+        if s[23] == u8::MAX || s[24..28] == [u8::MAX; 4] {
+            return (surface, 0.0);
+        }
+
         let scale = i32::from(signed8(s[23]));
         let value = f64::from(signed32(s, 24).unwrap_or(0));
 
         (surface, value / 10f64.powi(scale))
     });
 
+    // An ensemble's member (templates 4.1 and 4.11): octet 35 its kind (code table 4.6; 2: negatively perturbed), octet
+    // 36 its number
+    let member = matches!(template, 1 | 11)
+        .then(|| Some((s.get(34)?, i32::from(*s.get(35)?))))
+        .flatten()
+        .map(|(&kind, number)| if kind == 2 { -number } else { number });
+
     Ok(Product {
         category: s[9],
         number: s[10],
         level,
+        member,
         forecast: f64::from(signed32(s, 18)?) * unit_ms,
     })
 }
@@ -342,13 +362,9 @@ fn simple(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
         .collect()
 }
 
-/// 5.42: `points` integers of `bits` bits, CCSDS-compressed (none to decode for a constant field, 0 bits)
+/// 5.42: `points` integers of `bits` bits, CCSDS-compressed
 fn compressed(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
     let (flags, block, interval) = p.ccsds.ok_or("section 5 has no CCSDS parameters")?;
-
-    if p.bits == 0 {
-        return Ok(vec![Some(0); p.points]);
-    }
 
     let options = ccsds::Options {
         bits: p.bits,
@@ -509,6 +525,7 @@ fn field(discipline: u8, reference: f64, grid: &LatLon, product: &Product, value
         standard_name: standard.map(String::from),
         units: units.map(String::from),
         level: product.level.map(|(kind, value)| (surface(kind), value)),
+        member: product.member,
         time: Some(reference + product.forecast),
         width: ni,
         height: nj,
@@ -812,5 +829,55 @@ mod tests {
         };
 
         assert!(unpack(&groups, &[0; 16], None, 4).is_err());
+    }
+
+    #[test]
+    fn a_surface_without_a_value_keeps_its_kind() {
+        let mut section = vec![0; 34];
+
+        // Hours; the ground (table 4.5: 1), its scale and its value missing, all ones
+        section[17] = 1;
+        section[22] = 1;
+        section[23..28].fill(0xff);
+
+        assert_eq!(product_of(&section).unwrap().level, Some((1, 0.0)));
+    }
+
+    #[test]
+    fn the_member_of_an_ensemble_is_read_with_its_sign() {
+        // Template 4.1 (WMO manual on codes 306): octets 8 and 9 the template, 18 the unit of time (1: hours), 23 and 29
+        // no surface, 35 the kind of member, 36 its number
+        let member = |template: u8, kind: u8, number: u8| {
+            let mut section = [0; 37];
+
+            (section[8], section[17], section[22], section[28]) = (template, 1, 255, 255);
+            (section[34], section[35], section[36]) = (kind, number, 30);
+
+            product_of(&section).expect("a product").member
+        };
+
+        assert_eq!(member(1, 3, 7), Some(7));
+        assert_eq!(member(11, 2, 7), Some(-7));
+        assert_eq!(member(1, 1, 0), Some(0));
+        assert_eq!(member(0, 3, 7), None);
+    }
+
+    #[test]
+    fn a_grid_in_another_unit_of_angle_is_refused_with_its_message() {
+        let mut file = include_bytes!("../../data/fields/arome_ccsds.grib2").to_vec();
+        // The sections from the 16th byte, each its length then its number
+        let mut at = 16;
+
+        while file[at + 4] != 3 {
+            at += u32_at(&file, at).expect("a length") as usize;
+        }
+        file[at + 41] = 1;
+
+        let error = read(&file).expect_err("a basic angle");
+
+        assert!(
+            error.starts_with("GRIB message 1: ") && error.contains("basic angle"),
+            "{error}"
+        );
     }
 }

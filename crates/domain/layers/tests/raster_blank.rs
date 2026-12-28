@@ -1,4 +1,4 @@
-//! A source's blank tiles (`raster::blank`) on recorded answers of the Géoplateforme's orthophotos
+//! A source's blank tiles (`xyz::blank`) on recorded answers of the Géoplateforme's orthophotos
 //! (`ORTHOIMAGERY.ORTHOPHOTOS`, `PM`, JPEG) near Mont Blanc, where the orthophotos end at the Italian border
 
 use isard_layers::xyz::blank::Blank;

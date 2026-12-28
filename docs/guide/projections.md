@@ -132,8 +132,8 @@ map.addRaster({
 ```
 
 A grid without matrices asks for one image a tile: `{bbox}` is the box of the Web Mercator tile in the CRS (minimum
-x, minimum y, maximum x, maximum y), a pixel larger, `{width}` and `{height}` the tile's size. In WMS 1.3, EPSG:4326
-puts the latitude first: ask for `CRS=CRS:84` with a `grid` in `'CRS:84'` instead.
+x, minimum y, maximum x, maximum y), a pixel larger, `{width}` and `{height}` the tile's size. A WMS 1.3.0 in a CRS
+whose axes put the latitude first (EPSG:4326, EPSG:4258, EPSG:4171) is sent it so, as the standard says.
 
 ### Longitudes and latitudes
 

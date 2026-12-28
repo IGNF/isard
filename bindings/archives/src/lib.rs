@@ -8,7 +8,7 @@
 use isard_layers::vector_tiles::basic_style::basic_style;
 use isard_layers::xyz::archive::{self, ArchivedTile};
 use isard_layers::xyz::cog::{self, CogTile, Colors};
-use isard_system::web::{Browser, FetchPriority, rules};
+use isard_system::web::{Browser, FetchPriority, failures, rules};
 use wasm_bindgen::prelude::*;
 
 /// The bytes of the tile of a file at `url` (`pmtiles://<file>/{z}/{x}/{y}` or `mbtiles://…`), decompressed, read at
@@ -22,7 +22,7 @@ pub async fn read_archive_tile(
     url: String,
     priority: FetchPriority,
     signal: web_sys::AbortSignal,
-) -> Result<JsValue, JsError> {
+) -> Result<JsValue, JsValue> {
     let tile = ArchivedTile::of_url(&url).ok_or_else(|| {
         JsError::new(&format!(
             "isard: {url}: not a pmtiles://, mbtiles:// or gpkg:// tile URL"
@@ -30,7 +30,7 @@ pub async fn read_archive_tile(
     })?;
     let bytes = archive::tile(&Browser::new(Some(signal)), &tile, priority.into())
         .await
-        .map_err(|error| JsError::new(&format!("isard: {url}: {error}")))?;
+        .map_err(|error| failures::thrown(&url, &error))?;
 
     Ok(bytes.map_or(JsValue::UNDEFINED, |bytes| js_sys::Uint8Array::from(&bytes[..]).into()))
 }
@@ -206,10 +206,10 @@ fn object(fields: &[(&str, JsValue)]) -> Result<JsValue, JsError> {
     js_name = describeCog,
     unchecked_return_type = "{ ids: string[]; numbers: Float64Array; extent: Float64Array; epsg: number | undefined; takesColors: boolean }"
 )]
-pub async fn describe_cog(url: String) -> Result<JsValue, JsError> {
+pub async fn describe_cog(url: String) -> Result<JsValue, JsValue> {
     let file = cog::open(&Browser::new(None), &url, isard_system::Priority::High)
         .await
-        .map_err(|error| JsError::new(&format!("isard: {url}: {error}")))?;
+        .map_err(|error| failures::thrown(&url, &error))?;
     let matrices = file.matrices();
     let numbers: Vec<f64> = matrices
         .iter()
@@ -232,6 +232,7 @@ pub async fn describe_cog(url: String) -> Result<JsValue, JsError> {
         ("epsg", file.epsg.into()),
         ("takesColors", file.takes_colors().into()),
     ])
+    .map_err(JsValue::from)
 }
 
 /// The least and greatest values of the coarsest level of the COG at `url`, for the grey its one sample is colored
@@ -241,10 +242,10 @@ pub async fn describe_cog(url: String) -> Result<JsValue, JsError> {
 ///
 /// `isard: <url>: …`: the file or a tile could not be read
 #[wasm_bindgen(js_name = cogValueRange, unchecked_return_type = "[least: number, greatest: number] | undefined")]
-pub async fn cog_value_range(url: String) -> Result<JsValue, JsError> {
+pub async fn cog_value_range(url: String) -> Result<JsValue, JsValue> {
     let range = cog::value_range(&Browser::new(None), &url)
         .await
-        .map_err(|error| JsError::new(&format!("isard: {url}: {error}")))?;
+        .map_err(|error| failures::thrown(&url, &error))?;
 
     Ok(range.map_or(JsValue::UNDEFINED, |(least, greatest)| {
         js_sys::Array::of2(&least.into(), &greatest.into()).into()
@@ -275,7 +276,7 @@ pub async fn read_cog_tile(
     rgba: Option<Vec<u8>>,
     min: f64,
     max: f64,
-) -> Result<JsValue, JsError> {
+) -> Result<JsValue, JsValue> {
     let colors = rgba
         .filter(|rgba| rgba.len() == 1024)
         .map(|rgba| Colors { rgba, min, max });
@@ -286,7 +287,7 @@ pub async fn read_cog_tile(
         priority.into(),
     )
     .await
-    .map_err(|error| JsError::new(&format!("isard: {url}: {error}")))?;
+    .map_err(|error| failures::thrown(&url, &error))?;
     let (name, bytes, (width, height)) = match image {
         None => return Ok(JsValue::UNDEFINED),
         Some(cog::Image::Pixels(rgba, size)) => ("pixels", rgba, size),
@@ -298,6 +299,7 @@ pub async fn read_cog_tile(
         ("width", width.into()),
         ("height", height.into()),
     ])
+    .map_err(JsValue::from)
 }
 
 /// The values of the same tile (its first sample, NaN where there is no data), `width` × `height` within the file's
@@ -314,10 +316,10 @@ pub async fn read_cog_values(
     url: String,
     priority: FetchPriority,
     signal: web_sys::AbortSignal,
-) -> Result<JsValue, JsError> {
+) -> Result<JsValue, JsValue> {
     let values = cog::values(&Browser::new(Some(signal)), &cog_tile(&url)?, priority.into())
         .await
-        .map_err(|error| JsError::new(&format!("isard: {url}: {error}")))?;
+        .map_err(|error| failures::thrown(&url, &error))?;
     let Some((values, (width, height))) = values else {
         return Ok(JsValue::UNDEFINED);
     };
@@ -327,6 +329,7 @@ pub async fn read_cog_values(
         ("width", width.into()),
         ("height", height.into()),
     ])
+    .map_err(JsValue::from)
 }
 
 /// A plain MapLibre style, as JSON, for vector tiles known only by their layers' names: `source` the JSON of its

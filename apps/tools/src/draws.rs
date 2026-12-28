@@ -493,7 +493,6 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
             (circles.list(), &circles as &dyn Resources).into(),
         ],
         copies: &[],
-        ground: Vec::new(),
         shadows: None,
         analyses: SceneAnalyses::default(),
         depth_copy: None,

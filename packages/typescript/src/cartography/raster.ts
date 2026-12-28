@@ -9,13 +9,13 @@
 import type { Geometry, Position } from '../data/features.ts';
 import { forwardMany, getCrs, inverseMany } from '../geodesy/geodesy.api.ts';
 import { Layer } from '../layers/layers.ts';
-import { stepAtOrBefore } from '../map/module.api.ts';
+import { isCog, stepAtOrBefore } from '../map/module.api.ts';
 import type { GeoMap } from '../map.ts';
 import type { TileMatrixSet } from '../services/services.api.ts';
 import type { PolygonsMask, RasterMask, RasterStyle, RasterTime, VectorTilesMask } from '../types.api.ts';
 import { absoluteUrl } from '../util/absolute-url.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
-import { isArchiveUrl, isCog } from './archives.ts';
+import { isArchiveUrl } from './archives.ts';
 import { cogGrid } from './cog-grid.ts';
 import type { RasterOptions } from './raster.api.ts';
 import type { VectorLayer } from './vectors.api.ts';

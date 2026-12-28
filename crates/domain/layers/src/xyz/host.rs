@@ -2,15 +2,19 @@
 //! (`fetch_encoded_image`, decoded by `isard_system`'s `ImageDecode` port through `decode_image` and
 //! `decode_pixels`; `fetch_bytes`), the tiles an application draws itself (`DrawsTiles`), a raster's grid as it gives
 //! it (`GivesGrid`), the images copied into textures (`DecodedImage`), its clock, its tasks on the frame's thread and
-//! its console. A request's timeouts are here too (`give_up_after`, `with_timeouts`).
+//! its console. A request's timeouts are here too (`timed_out`, `with_timeouts`).
 //!
 //! Each host implements `RasterHost` once: the browser in the page's engine, the native one in `super::native`. A
 //! raster is generic over it, so that calls go straight to the host: nothing dynamic on a frame's paths nor for a
 //! tile.
 
 use super::grid::GridSource;
+use futures_util::future::{Either, select};
 use isard_map::camera::tiles::TileId;
+use isard_system::FetchError;
+use isard_system::retry::{AskAgain, ask_again};
 use std::cell::Cell;
+use std::pin::pin;
 use std::rc::Rc;
 
 /// Age past which a request its server has not answered is given up as hung (ms): aborted and counted a failure
@@ -19,7 +23,7 @@ pub const ANSWER_TIMEOUT_MS: f64 = super::download::ANSWER_TIMEOUT.as_millis() a
 pub const BODY_TIMEOUT_MS: f64 = super::download::BODY_TIMEOUT.as_millis() as f64;
 
 /// Why a tile could not be had
-#[derive(Clone, Copy)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FetchFailure {
     /// No tile at this place (404, 204): final
     Missing,
@@ -27,6 +31,23 @@ pub enum FetchFailure {
     Transient,
     /// The server asks for fewer requests (429, 503): retried later, the source slowing down
     Throttled,
+    /// The same request would fail alike (a refusal, a file that cannot be read): not asked again before the source
+    /// changes. What failed and why, a sentence the layer says once
+    Final(Rc<str>),
+}
+
+impl FetchFailure {
+    /// The failure of the request of `url`, by the one retry rule (`isard_system::retry::ask_again`)
+    #[must_use]
+    pub fn of(url: &str, error: &FetchError) -> Self {
+        match (error, ask_again(error)) {
+            // The page's rules (`setAllowedOrigins`) have said it
+            (FetchError::Refused, _) => Self::Missing,
+            (_, AskAgain::Never) => Self::Final(format!("{url}: {error}").into()),
+            (_, AskAgain::Slower) => Self::Throttled,
+            (_, AskAgain::Later) => Self::Transient,
+        }
+    }
 }
 
 /// A raster tile's request
@@ -212,33 +233,22 @@ pub trait GivesGrid<H: RasterHost> {
     fn grid(self) -> Option<GridSource<H>>;
 }
 
-/// A flag a request's tasks share
-pub type Flag = Rc<Cell<bool>>;
+/// Resolves once a request is past its time: its server has not answered (`responded`) by `ANSWER_TIMEOUT_MS`, or its
+/// body has not all come by `BODY_TIMEOUT_MS`; sooner when it is `done`
+pub async fn timed_out<H: RasterHost>(responded: &Cell<bool>, done: &Cell<bool>) {
+    H::sleep(ANSWER_TIMEOUT_MS).await;
 
-/// Gives up a request after `ms` (aborted, `timed_out` set) unless it is `done` by then, or, for the answer's timeout,
-/// its server `responded`
-pub fn give_up_after<H: RasterHost>(
-    ms: f64,
-    abort: &H::Abort,
-    (responded, done, timed_out): (Option<&Flag>, &Flag, &Flag),
-) {
-    let (abort, responded, done, timed_out) = (abort.clone(), responded.cloned(), done.clone(), timed_out.clone());
-
-    H::spawn(async move {
-        H::sleep(ms).await;
-        if !done.get() && !responded.is_some_and(|r| r.get()) {
-            timed_out.set(true);
-            abort.abort();
-        }
-    });
+    if responded.get() && !done.get() {
+        H::sleep(BODY_TIMEOUT_MS - ANSWER_TIMEOUT_MS).await;
+    }
 }
 
 /// What `load` gives for a request of `url` of its own (not a tile's: several wait for it), given up past a tile's
-/// timeouts
+/// timeouts even if `load` ignores its abort (a page's loader)
 ///
 /// # Errors
 ///
-/// What `load` fails with, or `FetchFailure::Transient` when no request can start
+/// What `load` fails with, or `FetchFailure::Transient` past the timeouts or when no request can start
 pub async fn with_timeouts<H: RasterHost, T>(
     url: &str,
     reload: bool,
@@ -246,10 +256,7 @@ pub async fn with_timeouts<H: RasterHost, T>(
     load: impl AsyncFnOnce(&TileRequest<'_, H::Abort>) -> Result<T, FetchFailure>,
 ) -> Result<T, FetchFailure> {
     let abort = H::Abort::start().ok_or(FetchFailure::Transient)?;
-    let (responded, done, timed_out) = (Rc::default(), Rc::default(), Rc::default());
-
-    give_up_after::<H>(ANSWER_TIMEOUT_MS, &abort, (Some(&responded), &done, &timed_out));
-    give_up_after::<H>(BODY_TIMEOUT_MS, &abort, (None, &done, &timed_out));
+    let (responded, done) = (Cell::new(false), Cell::new(false));
     let request = TileRequest {
         url,
         abort: &abort,
@@ -257,24 +264,30 @@ pub async fn with_timeouts<H: RasterHost, T>(
         reload,
         urgent,
     };
-    let loaded = load(&request).await;
+    let loading = pin!(load(&request));
+    let late = pin!(timed_out::<H>(&responded, &done));
+    let loaded = select(loading, late).await;
 
-    done.set(true);
+    match loaded {
+        Either::Left((loaded, _)) => loaded,
+        Either::Right(_) => {
+            abort.abort();
 
-    loaded
+            Err(FetchFailure::Transient)
+        }
+    }
 }
 
-/// A tile's response status sorted as the `Fetch` port sorts it (`isard_system::ports::fetch::has_body`): missing
-/// (204, 404, 410: no tile there), throttled (429, 503), failed (another status that is not a success)
+/// The status of the answer to the request of `url` sorted as the `Fetch` port sorts it
+/// (`isard_system::ports::fetch::has_body`): missing (204, 404, 410: no tile there), else as `FetchFailure::of`
 ///
 /// # Errors
 ///
 /// The status is not a success
-pub fn status(code: u16) -> Result<(), FetchFailure> {
+pub fn status(url: &str, code: u16) -> Result<(), FetchFailure> {
     match isard_system::ports::fetch::has_body(code) {
         Ok(true) => Ok(()),
         Ok(false) => Err(FetchFailure::Missing),
-        Err(error) if error.is_throttled() => Err(FetchFailure::Throttled),
-        Err(_) => Err(FetchFailure::Transient),
+        Err(error) => Err(FetchFailure::of(url, &error)),
     }
 }

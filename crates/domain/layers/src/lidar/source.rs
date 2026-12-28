@@ -789,8 +789,8 @@ fn ground_radius(bbox: [f64; 4]) -> f64 {
 fn ground_box(bbox: [f64; 4]) -> Option<OrientedBox> {
     let [west, south, east, north] = bbox;
     let center = ground_center(bbox);
-    let half_east = (east - west) / 2.0 * METRES_PER_DEGREE * center.y.to_radians().cos();
-    let half_north = (north - south) / 2.0 * METRES_PER_DEGREE;
+    let half_east = (east - west) / 2.0 * Body::EARTH.metres_per_degree() * center.y.to_radians().cos();
+    let half_north = (north - south) / 2.0 * Body::EARTH.metres_per_degree();
 
     (half_east.max(half_north) * 2.0 <= LARGEST_BOX).then_some(OrientedBox {
         center,

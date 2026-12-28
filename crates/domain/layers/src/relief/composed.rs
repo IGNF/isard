@@ -3,6 +3,7 @@
 //! `elevationAt`, follow the composed surface. A source stops at its finest level: its finer tiles are cut from its
 //! tile of that level (`cut_from_ancestor`).
 
+use crate::xyz::reprojection::eastward;
 use glam::DVec2;
 use isard_geodesy::crs::mercator;
 use isard_map::camera::tiles::TileId;
@@ -45,8 +46,8 @@ pub enum Coverage {
     Pixels(Vec<u8>),
 }
 
-/// The pixels of `tile` within `extent`: their centers within its bounds and its mask (the rings even-odd, as a
-/// `GeoJSON` polygon's holes)
+/// The pixels of `tile` within `extent`: their centers within its bounds and one of its mask's polygons (the rings of
+/// each even-odd: its holes left out)
 #[must_use]
 pub fn coverage(extent: &Extent, tile: TileId) -> Coverage {
     let n = f64::from(1u32 << tile.z);
@@ -59,17 +60,27 @@ pub fn coverage(extent: &Extent, tile: TileId) -> Coverage {
             (m.y * n - f64::from(tile.y)) * side,
         )
     };
-    let rings: Vec<Vec<DVec2>> = extent
+    let polygons: Vec<Vec<Vec<DVec2>>> = extent
         .mask
         .iter()
         .flatten()
-        .flatten()
-        .map(|ring| ring.iter().map(|p| pixel(p.x, p.y)).collect())
+        .map(|rings| {
+            rings
+                .iter()
+                .map(|ring| ring.iter().map(|p| pixel(p.x, p.y)).collect())
+                .collect()
+        })
         .collect();
     // The box of each in the tile's pixels: north-west and south-east corners
-    let bounds = extent.bounds.map(|[w, s, e, north]| (pixel(w, north), pixel(e, s)));
+    let bounds = extent.bounds.map(eastward).map(|[w, s, e, north]| {
+        let (nw, se) = (pixel(w, north), pixel(e, s));
+        // West of the box: what of it goes on past 180°, a turn back
+        let turn = DVec2::new(if nw.x >= side { n * side } else { 0.0 }, 0.0);
+
+        (nw - turn, se - turn)
+    });
     let mask_box = extent.mask.is_some().then(|| {
-        let points = rings.iter().flatten();
+        let points = polygons.iter().flatten().flatten();
 
         (
             points.clone().fold(DVec2::INFINITY, |a, &p| a.min(p)),
@@ -103,29 +114,33 @@ pub fn coverage(extent: &Extent, tile: TileId) -> Coverage {
             continue;
         }
 
-        // Where the rings cross the row, west to east: inside between each pair
-        crossings.clear();
-        if extent.mask.is_some() {
-            for ring in &rings {
-                for pair in ring.windows(2) {
-                    let (a, b) = (pair[0], pair[1]);
+        let row = &mut out[row * SIDE..(row + 1) * SIDE];
+        let mut fill = |from: f64, to: f64| {
+            let from = (from.max(bounds_nw.x) - 0.5).ceil().max(0.0);
+            let to = (to.min(bounds_se.x) - 0.5).floor().min(side - 1.0);
 
-                    if (a.y <= cy) != (b.y <= cy) {
-                        crossings.push(a.x + (cy - a.y) / (b.y - a.y) * (b.x - a.x));
-                    }
+            if from <= to {
+                row[from as usize..=to as usize].fill(1);
+            }
+        };
+
+        if extent.mask.is_none() {
+            fill(f64::NEG_INFINITY, f64::INFINITY);
+        }
+        for rings in &polygons {
+            // Where its rings cross the row, west to east: inside between each pair
+            crossings.clear();
+            for pair in rings.iter().flat_map(|ring| ring.windows(2)) {
+                let (a, b) = (pair[0], pair[1]);
+
+                if (a.y <= cy) != (b.y <= cy) {
+                    crossings.push(a.x + (cy - a.y) / (b.y - a.y) * (b.x - a.x));
                 }
             }
             crossings.sort_by(f64::total_cmp);
-        } else {
-            crossings.extend([f64::NEG_INFINITY, f64::INFINITY]);
-        }
 
-        for pair in crossings.as_chunks::<2>().0 {
-            let from = (pair[0] - 0.5).ceil().max((bounds_nw.x - 0.5).ceil()).max(0.0);
-            let to = (pair[1] - 0.5).floor().min((bounds_se.x - 0.5).floor()).min(side - 1.0);
-
-            if from <= to {
-                out[row * SIDE + from as usize..=row * SIDE + to as usize].fill(1);
+            for pair in crossings.as_chunks::<2>().0 {
+                fill(pair[0], pair[1]);
             }
         }
     }
@@ -263,5 +278,44 @@ mod tests {
         assert!(layer(&Coverage::Everywhere, Some(&grid)).hides_those_under(0.0));
         assert!(!layer(&Coverage::Everywhere, Some(&grid)).hides_those_under(10.0));
         assert!(!layer(&Coverage::Pixels(vec![1; PIXELS]), Some(&grid)).hides_those_under(0.0));
+    }
+
+    #[test]
+    fn bounds_across_the_antimeridian_cover_both_their_sides() {
+        let extent = Extent {
+            bounds: Some([176.8, -21.0, -178.2, -12.4]),
+            mask: None,
+        };
+        let covered = |lon: f64| {
+            let m = mercator(lon, -17.0) * 256.0;
+
+            coverage(&extent, TileId::new(8, m.x as u32, m.y as u32))
+        };
+
+        assert_eq!(
+            [178.4, -179.0].map(covered),
+            [Coverage::Everywhere, Coverage::Everywhere]
+        );
+        assert_eq!([170.0, -170.0, 0.0].map(covered), [const { Coverage::Nowhere }; 3]);
+    }
+
+    #[test]
+    fn overlapping_polygons_of_a_mask_are_joined() {
+        let square = |west: f64, east: f64| {
+            [[west, 44.0], [east, 44.0], [east, 46.0], [west, 46.0], [west, 44.0]]
+                .map(|[lon, lat]| DVec2::new(lon, lat))
+                .to_vec()
+        };
+        let extent = Extent {
+            bounds: None,
+            mask: Some(vec![vec![square(1.0, 3.0)], vec![square(2.0, 4.0)]]),
+        };
+        // Within both
+        let m = mercator(2.5, 45.0) * 1024.0;
+
+        assert_eq!(
+            coverage(&extent, TileId::new(10, m.x as u32, m.y as u32)),
+            Coverage::Pixels(vec![1; PIXELS])
+        );
     }
 }

@@ -13,11 +13,12 @@
 use crate::mvt::writer::LayerWriter;
 use crate::mvt::{self, GeometryType};
 use crate::xyz::reprojection::{Bounds, Matrix, Reprojection};
-use crate::xyz::template::{decode_component, encode_component, grid_tile_url};
+use crate::xyz::template::grid_tile_url;
 use crate::xyz::tile_matrix_set::TileMatrixSet;
 use glam::DVec2;
 use isard_geodesy::crs::{Crs, lon_lat, mercator};
 use isard_graphic_engine::scene::clip::{clip_line, clip_ring};
+use isard_system::url::{component, decoded};
 use serde::{Deserialize, Serialize};
 
 /// What the URL of a tile of a source in another grid starts with
@@ -115,7 +116,7 @@ impl Regrid {
         let json = serde_json::to_string(&described)
             .map_err(|e| format!("isard: vector tiles in the grid of {}: {e}", set.crs))?;
 
-        Ok(format!("{SCHEME}{}/{{z}}/{{x}}/{{y}}", encode_component(&json)))
+        Ok(format!("{SCHEME}{}/{{z}}/{{x}}/{{y}}", component(&json)))
     }
 
     /// What the URL of a tile of a source in another grid asks: the part of it that names the source (`of_source`,
@@ -147,7 +148,7 @@ impl Regrid {
     ///
     /// Not what `template` wrote, or as `new`
     pub fn of_source(source: &str) -> Result<Self, String> {
-        let described: Described = decode_component(source)
+        let described: Described = decoded(source)
             .and_then(|json| serde_json::from_str(&json).ok())
             .ok_or_else(|| unreadable(source))?;
 

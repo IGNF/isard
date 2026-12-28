@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { archiveDescription, isCog, tileBytes } from '../../src/cartography/archives.ts';
+import { archiveDescription, tileBytes } from '../../src/cartography/archives.ts';
+import { isCog } from '../../src/map/module.api.ts';
 import { setModules } from '../../src/decoding/task-modules.ts';
 
 /** A fixture of tests/fixtures (scripts/test/archives-fixture.ts) */

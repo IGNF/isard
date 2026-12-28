@@ -141,10 +141,11 @@ struct NamedCrs {
     properties: CrsName,
 }
 
-/// Its name, none in another kind of `crs` member (iTowns' samples give an EPSG `code`, read as Lambert-93 as before)
+/// Its name, or its EPSG code (iTowns' samples)
 #[derive(Default, Deserialize)]
 struct CrsName {
     name: Option<String>,
+    code: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -193,7 +194,11 @@ pub fn orientations(text: &str) -> Result<PanoramaOrientations, String> {
         .collect();
     let crs = file
         .crs
-        .and_then(|crs| crs.properties.name)
+        .and_then(|crs| {
+            let CrsName { name, code } = crs.properties;
+
+            name.or_else(|| code.map(|code| format!("EPSG:{code}")))
+        })
         .unwrap_or_else(|| DEFAULT_CRS.to_owned());
 
     Ok(PanoramaOrientations { crs, panoramas })
@@ -252,7 +257,8 @@ mod tests {
         // iTowns' Paris sample: an EPSG code, no name
         let coded = r#"{"crs":{"type":"EPSG","properties":{"code":2154}},"features":[]}"#;
 
-        assert_eq!(orientations(coded).unwrap().crs, DEFAULT_CRS);
+        assert_eq!(orientations(coded).unwrap().crs, "EPSG:2154");
+        assert_eq!(orientations(&coded.replace("2154", "32631")).unwrap().crs, "EPSG:32631");
     }
 
     #[test]
@@ -260,6 +266,12 @@ mod tests {
         let (heading, rotation) = to_true_north([350.0, 0.0, 0.0], 15.0);
 
         assert!((heading - 5.0).abs() < 1e-9);
-        assert_eq!(rotation.len(), 9);
+        // The same as a heading of 5° from the true north
+        let (_, expected) = to_true_north([5.0, 0.0, 0.0], 0.0);
+
+        assert!(
+            rotation.iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-12),
+            "{rotation:?}"
+        );
     }
 }

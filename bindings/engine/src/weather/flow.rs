@@ -98,15 +98,13 @@ impl Engine {
         self.change_flow(id, |layer| layer.set_fields(fields));
     }
 
-    /// The time a flow layer's fields are mixed at (ms since 1970), unless it follows the map's clock
+    /// The time a flow layer's fields are mixed at (ms since 1970, or a `Date`); undefined: its first field's
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setFlowTime)]
     pub fn set_flow_time(&mut self, id: u32, time: &JsValue) {
-        let time = time_of(time);
+        let time = Some(time_of(time)).filter(|time| time.is_finite());
 
-        if time.is_finite() {
-            self.change_flow(id, |layer| layer.set_time(time));
-        }
+        self.change_flow(id, |layer| layer.set_time(time));
     }
 
     /// Whether a flow layer's fields are mixed at the map's time (`setMapTime`) rather than its own
@@ -182,11 +180,15 @@ impl Engine {
         self.change_flow(id, |layer| layer.set_weights(weights.at(0), weights.at(1)));
     }
 
-    /// The fields of a flow layer from grids (`readGrids`): their east and north components paired by time and level,
-    /// sorted by time (`WindComponents`)
+    /// The fields of a flow layer from grids (`readGrids`): their east and north components paired by time, level,
+    /// ensemble member and place, sorted by time (`WindComponents`)
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when an east component has several north ones, none with its name
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = windFields)]
-    pub fn wind_fields(&self, grids: &JsValue, which: &JsValue) -> Array {
+    pub fn wind_fields(&self, grids: &JsValue, which: &JsValue) -> Result<Array, crate::host::Error> {
         let grids: Vec<Grid> = Array::from(grids).iter().map(|g| page_grid(&g)).collect();
         let level = get(which, "level");
         let which = WindComponents {
@@ -198,12 +200,13 @@ impl Engine {
                     number(&level, "value"),
                 )
             }),
+            member: get(which, "member").as_f64().map(|member| member as i32),
         };
 
-        wind::wind_fields(&grids, &which)
+        Ok(wind::wind_fields(&grids, &which)?
             .iter()
             .map(timed_field_to_page)
-            .collect()
+            .collect())
     }
 
     /// The wind at a place and a time (east and north, m/s) from fields (`windFields`); undefined outside them
@@ -327,6 +330,7 @@ fn page_grid(grid: &JsValue) -> Grid {
                 number(&level, "value"),
             )
         }),
+        member: get(grid, "member").as_f64().map(|member| member as i32),
         time: time.is_finite().then_some(time),
         width: number(grid, "width") as usize,
         height: number(grid, "height") as usize,

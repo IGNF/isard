@@ -6,7 +6,7 @@
 //! (`cartography/nitf.ts`).
 
 use isard_layers::xyz::nitf::{self, NitfTile};
-use isard_system::web::{Browser, FetchPriority, rules};
+use isard_system::web::{Browser, FetchPriority, failures, rules};
 use wasm_bindgen::prelude::*;
 
 /// The images of the NITF file at `url` (absolute) as raster layers (`map.addNitf`, `isard_layers::xyz::nitf`), as
@@ -29,21 +29,17 @@ pub async fn nitf_layers(url: String, images: Option<Vec<usize>>) -> Result<Stri
 }
 
 /// The tile of an image of a NITF file at `url` (`nitf://<file>/<image>/{z}/{x}/{y}`) as a BMP picture, made from
-/// the image's blocks (the file read whole at `priority`, once, aborted with `signal`); undefined past the image
+/// the image's blocks (the file read whole at `priority`, once for all its tiles); undefined past the image
 ///
 /// # Errors
 ///
 /// `isard: <url>: …`: not such a URL, the file could not be read, or is not a NITF file
 #[wasm_bindgen(js_name = readNitfTile, unchecked_return_type = "Uint8Array<ArrayBuffer> | undefined")]
-pub async fn read_nitf_tile(
-    url: String,
-    priority: FetchPriority,
-    signal: web_sys::AbortSignal,
-) -> Result<JsValue, JsError> {
+pub async fn read_nitf_tile(url: String, priority: FetchPriority) -> Result<JsValue, JsValue> {
     let tile = NitfTile::of_url(&url).ok_or_else(|| JsError::new(&format!("isard: {url}: not a nitf:// tile URL")))?;
-    let picture = nitf::tile(&Browser::new(Some(signal)), &tile, priority.into())
+    let picture = nitf::tile(&Browser::new(None), &tile, priority.into())
         .await
-        .map_err(|error| JsError::new(&format!("isard: {url}: {error}")))?;
+        .map_err(|error| failures::thrown(&url, &error))?;
 
     Ok(picture.map_or(JsValue::UNDEFINED, |bytes| js_sys::Uint8Array::from(&bytes[..]).into()))
 }

@@ -8,7 +8,7 @@ use crate::ports::clock::Clock;
 use crate::ports::fetch::{Answer, Fetch, FetchError, Request, has_body};
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
-use std::pin::Pin;
+use std::pin::{Pin, pin};
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
@@ -104,12 +104,33 @@ pub struct LocalFetch<'a> {
 impl Fetch for LocalFetch<'_> {
     type Body = Vec<u8>;
 
+    /// The answer comes whole: when its server started to answer is not known, so that of the request's timeouts only
+    /// the body's counts
     async fn fetch(&self, request: &Request) -> Result<Option<Vec<u8>>, FetchError> {
-        let Answer { status, body, .. } = self
+        let mut answer = self
             .network
-            .get(&request.url, request.range.clone(), request.reload, self.abort)
-            .await
-            .ok_or_else(|| FetchError::Network("no answer".to_owned()))?;
+            .get(&request.url, request.range.clone(), request.reload, self.abort);
+        let mut late = pin!(async {
+            match request.timeout {
+                Some(timeout) => Local.sleep(timeout.body).await,
+                None => std::future::pending().await,
+            }
+        });
+        let answered = std::future::poll_fn(|context| {
+            if let Poll::Ready(answer) = answer.as_mut().poll(context) {
+                return Poll::Ready(Ok(answer));
+            }
+
+            late.as_mut().poll(context).map(|()| Err(FetchError::TimedOut))
+        })
+        .await?;
+        let Some(Answer { status, body, .. }) = answered else {
+            return Err(if self.abort.aborted() {
+                FetchError::Aborted
+            } else {
+                FetchError::Network("no answer".to_owned())
+            });
+        };
 
         Ok(has_body(status)?.then_some(body))
     }
@@ -118,6 +139,7 @@ impl Fetch for LocalFetch<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Timeout;
     use crate::native::block_on;
 
     #[test]
@@ -192,9 +214,37 @@ mod tests {
 
         abort.abort();
         assert!(abort.aborted());
-        assert_eq!(
-            get("https://example.test/200"),
-            Err(FetchError::Network("no answer".to_owned()))
-        );
+        assert_eq!(get("https://example.test/200"), Err(FetchError::Aborted));
+    }
+
+    /// Never answers
+    struct Hung;
+
+    impl LocalNetwork for Hung {
+        fn get(&self, _: &str, _: Option<Range<u64>>, _: bool, _: &Abort) -> LocalFuture<Option<Answer>> {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    #[test]
+    fn a_request_past_its_time_is_given_up() {
+        let abort = Abort::default();
+        let fetch = LocalFetch {
+            network: Rc::new(Hung),
+            abort: &abort,
+        };
+        let request = Request {
+            timeout: Some(Timeout {
+                answer: Duration::ZERO,
+                body: Duration::from_millis(5),
+            }),
+            ..Request::new("https://example.test/hung")
+        };
+        let mut fetched = pin!(fetch.fetch(&request));
+        let mut context = Context::from_waker(Waker::noop());
+
+        assert!(fetched.as_mut().poll(&mut context).is_pending());
+        std::thread::sleep(Duration::from_millis(10));
+        assert_eq!(fetched.poll(&mut context), Poll::Ready(Err(FetchError::TimedOut)));
     }
 }

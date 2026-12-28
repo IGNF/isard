@@ -49,6 +49,7 @@ fn own_frame(origin: [f64; 3], min: [f64; 2], max: [f64; 2]) -> PositionGrid {
         min,
         max,
         side: 2,
+        cubic: false,
         vertical_scale: 1.0,
         base: nodes.iter().map(|[x, y]| DVec3::new(x - ox, y - oy, -oz)).collect(),
         up: vec![DVec3::Z; nodes.len()],

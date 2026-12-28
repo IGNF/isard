@@ -77,7 +77,7 @@ pub struct TileMatrixSet {
 
 /// Whether a CRS's corners are written latitude or northing first: as EPSG orders its axes when named by its code there
 /// (`CRS:84` and the IGN's `IGNF:WGS84G`, the same CRS, are longitude first)
-fn north_first(crs: &str) -> bool {
+pub(super) fn north_first(crs: &str) -> bool {
     crs.to_ascii_uppercase().contains("EPSG") && epsg_code(crs).is_some_and(is_north_first_epsg)
 }
 

@@ -4,6 +4,7 @@
 //! sequences and photos on the map are its own vector tiles and their style (the SDK's `panoramaxStyle`). Its API
 //! answers any page (CORS), no key.
 
+use super::photo::Projection;
 use isard_system::url::component;
 use isard_system::{Fetch, IntoBytes, Request};
 use serde::{Deserialize, Serialize};
@@ -35,7 +36,7 @@ pub struct Picture {
     pub heading: f64,
     /// A flat photo, or a 360° one (equirectangular)
     #[cfg_attr(isard_api, api(ts = "'flat' | 'equirectangular'"))]
-    pub projection: String,
+    pub projection: Projection,
     /// Its field of view across, degrees (360 for a 360° photo)
     pub fov: f64,
     /// Its width over its height (its camera's sensor; 4 / 3 when unknown)
@@ -96,7 +97,7 @@ pub struct Photo {
     pub heading: f64,
     /// A flat photo, or a 360° one
     #[cfg_attr(isard_api, api(ts = "'flat' | 'equirectangular'"))]
-    pub projection: String,
+    pub projection: Projection,
     /// Its field of view across, degrees
     pub fov: f64,
 }
@@ -203,7 +204,7 @@ pub fn photo(picture: &Picture) -> Photo {
         url: picture.images.sd.clone(),
         lon_lat: picture.lon_lat,
         heading: picture.heading,
-        projection: picture.projection.clone(),
+        projection: picture.projection,
         fov: picture.fov,
     }
 }
@@ -214,7 +215,7 @@ pub fn photo(picture: &Picture) -> Photo {
 pub fn panoramas(pictures: &[Picture]) -> Vec<PanoramaPhoto> {
     pictures
         .iter()
-        .filter(|p| p.projection == "equirectangular")
+        .filter(|p| p.projection == Projection::Equirectangular)
         .map(|p| PanoramaPhoto {
             url: p.images.sd.clone(),
             lon_lat: p.lon_lat,
@@ -307,7 +308,11 @@ fn picture_of(item: &Value) -> Option<Picture> {
         lon_lat: [lon, lat],
         date: date.to_owned(),
         heading: properties.get("view:azimuth").and_then(Value::as_f64).unwrap_or(0.0),
-        projection: if fov >= 360.0 { "equirectangular" } else { "flat" }.to_owned(),
+        projection: if fov >= 360.0 {
+            Projection::Equirectangular
+        } else {
+            Projection::Flat
+        },
         fov,
         aspect,
         images: Images {
@@ -338,7 +343,7 @@ mod tests {
         });
         let picture = picture_of(&item).expect("a photo");
 
-        assert_eq!((picture.projection.as_str(), picture.fov), ("flat", 70.0));
+        assert_eq!((picture.projection, picture.fov), (Projection::Flat, 70.0));
         assert!((picture.aspect - 4.0 / 3.0).abs() < 1e-12);
         assert_eq!(picture.date, "2024-01-01T00:00:00Z");
         assert_eq!(picture.previous.as_deref(), Some("z"));
@@ -347,13 +352,13 @@ mod tests {
 
     #[test]
     fn only_the_360_degree_photos_are_panoramas() {
-        let picture = |id: &str, projection: &str| Picture {
+        let picture = |id: &str, projection: Projection| Picture {
             id: id.to_owned(),
             sequence: "s".to_owned(),
             lon_lat: [2.33, 48.87],
             date: String::new(),
             heading: 30.0,
-            projection: projection.to_owned(),
+            projection,
             fov: 360.0,
             aspect: 2.0,
             images: Images {
@@ -366,7 +371,10 @@ mod tests {
             previous: None,
             next: None,
         };
-        let photos = panoramas(&[picture("a", "equirectangular"), picture("b", "flat")]);
+        let photos = panoramas(&[
+            picture("a", Projection::Equirectangular),
+            picture("b", Projection::Flat),
+        ]);
 
         assert_eq!(photos.len(), 1);
         assert_eq!(photos[0].url, "a.jpg");

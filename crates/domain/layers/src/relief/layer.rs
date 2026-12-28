@@ -89,7 +89,7 @@ impl<H: RasterHost> ReliefLayer<H> {
                     options,
                     source: resolved.source,
                     body,
-                    geoid: terrain_geoid(Some(resolved.geoid), &body),
+                    geoid: terrain_geoid(resolved.geoid, &body),
                     loaders,
                     cogs,
                     credits: resolved.credits,

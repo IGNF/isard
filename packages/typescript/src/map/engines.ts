@@ -171,7 +171,7 @@ export class MapEngines {
   /** The picture of a NITF image's tile (`nitf://<file>/<image>/{z}/{x}/{y}`), made by a worker (in the page without
    * them); undefined past the image */
   readonly nitfTile: NitfTiles = (url, priority, signal) =>
-    this.fileTasks()?.nitfTile(url, priority, signal) ?? nitfTilePicture(url, priority, signal);
+    this.fileTasks()?.nitfTile(url, priority, signal) ?? nitfTilePicture(url, priority);
 
   /** The workers reading the tiles of files: the tiles' pool, unless the map has no workers (`workers: false` or 0,
    * or none in this browser): that is done in the page then */

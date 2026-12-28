@@ -11,7 +11,8 @@ use std::task::{Context, Poll, Waker};
 /// `int16-big`. `rgb-*`: red the column, green the row, blue their sum (bytes, Lambert-93, 10 m); `dem-*`: the
 /// column plus 500 times the row plus 0.25 (floats, no data -9999 in the first 10 × 10, longitudes and latitudes
 /// from 6° E, 46° N, 0.001° by 0.0005°); `int16-big`: the column less 3 times the row (big-endian `BigTIFF`, UTM
-/// 31N, 20 m)
+/// 31N, 20 m). `palette`, written by hand from TIFF 6.0: 32 × 32 pixels in tiles of 16, the column as the index of a color (red 200 less the index, green
+/// three times it, blue 7)
 struct File(Vec<u8>);
 
 impl File {
@@ -179,4 +180,22 @@ fn a_fourth_band_is_the_alpha_only_when_the_file_says_so() {
     assert_eq!(image.rgba(&samples, (1, 1), (1, 1), None), [10, 20, 30, 255]);
     image.decoding.alpha = Some(3);
     assert_eq!(image.rgba(&samples, (1, 1), (1, 1), None), [10, 20, 30, 40]);
+}
+
+#[test]
+fn the_indices_of_a_palette_are_drawn_in_its_colors() {
+    let file = File::named("palette");
+    let image = cog(&file);
+    let level = &image.levels[0];
+    let ((offset, length), within) = level.tile(1, 0).expect("the second tile");
+    let samples = image
+        .decoding
+        .samples(&file.0[offset as usize..(offset + length) as usize], 16, 16)
+        .expect("decoded");
+    let rgba = image.rgba(&samples, level.tile, within, None);
+
+    // Column 21: 200 - 21, 3 × 21, 7
+    assert_eq!(rgba[5 * 4..6 * 4], [179, 63, 7, 255]);
+    // No ramp is asked for: its colors are its own
+    assert!(!image.takes_colors());
 }

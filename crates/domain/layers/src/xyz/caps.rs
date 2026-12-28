@@ -3,30 +3,34 @@
 //! disc of the globe (`isard_graphic_engine::renderer::polar_caps`). The layer plans each pole from the layer's grid and fetches the
 //! mosaic of its source images (`super::grid::Grid::cap`); the GPU draws the pole from it as it draws a
 //! reprojected tile (`isard_graphic_engine::renderer::pages::slots::Job::Reproject`).
-//! Asked for once the globe shows, kept in a target of two layers (the north, the south).
+//! Asked for once the globe shows, kept in a target of two layers (the north, the south). Only a grid known as the
+//! raster is added has caps: a COG's, read from its file with its first tile, draws nothing past that latitude.
 
 use super::grid::Grid;
-use super::host::{Aborts, Mosaic, RasterHost};
+use super::host::{Aborts, FetchFailure, Mosaic, RasterHost, TileRequest};
 use super::layer::RasterLayer;
 use isard_graphic_engine::renderer::ground;
 use isard_graphic_engine::renderer::pages::slots::{Job, MaskJobs, Masking};
 use isard_graphic_engine::renderer::polar_caps::PolarCaps;
+use isard_graphic_engine::streaming::{RETRY_FIRST_MS, RETRY_MAX_MS};
 use isard_rhi::memory::{Gpu, TargetFormat};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// Pixels across a cap's image: some 1.1 km a pixel, finer than the globe shows it before it turns into the plane
 pub const CAP_PX: u32 = 1024;
 
-/// A pole's mosaic arrived, not drawn yet
-type Inbox<H> = Rc<RefCell<Vec<(u32, Mosaic<<H as RasterHost>::Image>)>>>;
+/// A pole's answer, not drawn yet: its mosaic, or why there is none for good (`FetchFailure::Missing`, `Final`)
+type Inbox<H> = Rc<RefCell<Vec<(u32, Result<Mosaic<<H as RasterHost>::Image>, FetchFailure>)>>>;
+
+/// Where a layer's caps are downloaded from: its URL template and the blank tiles of its server (`super::blank`)
+type Source = (String, Rc<[(u32, u64)]>);
 
 /// A raster layer's polar caps: their grid and source, their images, what arrived
 pub struct Caps<H: RasterHost> {
     /// The layer's grid, which plans them
     grid: Rc<Grid<H>>,
-    /// The layer's URL template, their source tiles'
-    url: String,
+    source: Source,
     /// The poles' images, drawn by the GPU, and their draws over the globe
     pub drawn: PolarCaps,
     /// The poles drawn this frame from their mosaics, before the globe reads them
@@ -41,18 +45,22 @@ pub struct Caps<H: RasterHost> {
 }
 
 impl<H: RasterHost> Caps<H> {
-    /// The caps of a source at `url` in `grid`, drawn as instances of the ground's grid `tiles`, none asked for
+    /// The caps of `source` in `grid`, drawn as instances of the ground's grid `tiles`, none asked for
     /// yet
     ///
     /// # Errors
     ///
     /// When the GPU makes no target of `CAP_PX` a side
-    pub fn new(memory: &dyn Gpu, tiles: Rc<ground::Grid>, (grid, url): (Rc<Grid<H>>, String)) -> Result<Self, String> {
+    pub fn new(
+        memory: &dyn Gpu,
+        tiles: Rc<ground::Grid>,
+        (grid, source): (Rc<Grid<H>>, Source),
+    ) -> Result<Self, String> {
         let images = memory.target_layers(TargetFormat::Colors, (CAP_PX, CAP_PX), 2, false)?;
 
         Ok(Self {
             grid,
-            url,
+            source,
             drawn: PolarCaps::new(memory, tiles, images),
             jobs: MaskJobs::default(),
             asked: false,
@@ -63,37 +71,61 @@ impl<H: RasterHost> Caps<H> {
         })
     }
 
-    /// Another URL (the layer's source changed): its caps asked for again, the old ones shown until they arrive
-    pub fn set_url(&mut self, url: String) {
+    /// The layer's source changed: its caps asked for again, the old ones shown until the new ones arrive, or it is known
+    /// that there are none
+    pub fn set_source(&mut self, source: Source) {
         if let Some(abort) = self.abort.take() {
             abort.abort();
         }
         self.inbox.borrow_mut().clear();
-        self.url = url;
+        self.source = source;
         self.asked = false;
     }
 
     /// Asks for both caps once the globe shows (`globe`: its factor), queues the drawing of those arrived, lists
-    /// the poles there with the layer's `look` (its opacity, its saturation); `redraw` asked for as each arrives
-    pub fn prepare(&mut self, memory: &dyn Gpu, globe: f64, look: (f32, f32), redraw: &Rc<dyn Fn()>) {
+    /// the poles there with the layer's `look` (its opacity, its saturation); `redraw` asked for as each arrives.
+    /// Why a pole failed for good, when one just did
+    pub fn prepare(
+        &mut self,
+        memory: &dyn Gpu,
+        globe: f64,
+        look: (f32, f32),
+        redraw: &Rc<dyn Fn()>,
+    ) -> Option<Rc<str>> {
         if globe > 0.0 && !self.asked {
             self.request(redraw);
         }
 
-        for (pole, mut mosaic) in self.inbox.borrow_mut().drain(..) {
-            if let Ok(picture) = mosaic.picture(memory) {
+        let mut failed = None;
+
+        for (pole, answer) in self.inbox.borrow_mut().drain(..) {
+            let mut mosaic = match answer {
+                Ok(mosaic) => mosaic,
+                Err(failure) => {
+                    if let FetchFailure::Final(why) = failure {
+                        failed = Some(why);
+                    }
+                    self.ready[pole as usize] = false;
+                    continue;
+                }
+            };
+            let picture = mosaic.picture(memory);
+
+            self.ready[pole as usize] = picture.is_ok();
+            if let Ok(picture) = picture {
                 self.jobs.push(Job::Reproject {
                     slot: pole as u16,
                     mosaic: picture,
                     mesh: std::mem::take(&mut mosaic.mesh),
                 });
-                self.ready[pole as usize] = true;
             }
             self.uploaded.push(mosaic);
         }
         self.jobs.prepare(memory, CAP_PX);
 
         self.drawn.prepare(memory, look, self.ready);
+
+        failed
     }
 
     /// Whether a pole's image is there
@@ -116,7 +148,7 @@ impl<H: RasterHost> Caps<H> {
         self.uploaded.clear();
     }
 
-    /// Asks for both caps; one the source has nothing for, or that fails, stays the globe's color
+    /// Asks for both caps; one the source has nothing for stays the globe's color
     fn request(&mut self, redraw: &Rc<dyn Fn()>) {
         let Some(abort) = H::Abort::start() else {
             return;
@@ -124,24 +156,54 @@ impl<H: RasterHost> Caps<H> {
 
         self.asked = true;
         for pole in 0..2 {
-            let (grid, url, abort, inbox, redraw) = (
+            let (grid, (url, blank), abort, inbox, redraw) = (
                 self.grid.clone(),
-                self.url.clone(),
+                self.source.clone(),
                 abort.clone(),
                 self.inbox.clone(),
                 redraw.clone(),
             );
 
             H::spawn(async move {
-                if let Ok(mosaic) = grid.cap(&url, pole == 0, CAP_PX, &abort).await
-                    && !abort.aborted()
-                {
-                    inbox.borrow_mut().push((pole, mosaic));
+                let answer = cap(&grid, (&url, &blank), pole == 0, &abort).await;
+
+                if !abort.aborted() {
+                    inbox.borrow_mut().push((pole, answer));
                     redraw();
                 }
             });
         }
         self.abort = Some(abort);
+    }
+}
+
+/// The mosaic of a pole, asked again as a tile is (`isard_graphic_engine::streaming`) while it fails for a reason that
+/// may pass: after `RETRY_FIRST_MS`, then twice as long each time, up to `RETRY_MAX_MS`
+async fn cap<H: RasterHost>(
+    grid: &Grid<H>,
+    (url, blank): (&str, &Rc<[(u32, u64)]>),
+    north: bool,
+    abort: &H::Abort,
+) -> Result<Mosaic<H::Image>, FetchFailure> {
+    let responded = Cell::new(false);
+    let mut request = TileRequest {
+        url,
+        abort,
+        responded: &responded,
+        reload: false,
+        urgent: false,
+    };
+    let mut pause = RETRY_FIRST_MS;
+
+    loop {
+        match grid.cap(north, CAP_PX, blank, &request).await {
+            Err(FetchFailure::Transient | FetchFailure::Throttled) if !abort.aborted() => {
+                H::sleep(pause).await;
+                pause = (2.0 * pause).min(RETRY_MAX_MS);
+                request.reload = true;
+            }
+            answer => return answer,
+        }
     }
 }
 
@@ -161,11 +223,11 @@ impl<H: RasterHost> RasterLayer<H> {
     /// color there; drawn as instances of the ground's grid `tiles`
     pub fn set_caps(&mut self, memory: &dyn Gpu, tiles: Rc<ground::Grid>) {
         let grid = self.options.grid.clone().filter(|grid| grid.reaches_caps());
-        let url = self.options.url.clone();
+        let source = (self.options.url.clone(), self.blank_tiles());
 
         match (&mut self.caps, grid) {
-            (Some(caps), Some(_)) => caps.set_url(url),
-            (caps, grid) => *caps = grid.and_then(|grid| Caps::new(memory, tiles, (grid, url)).ok()),
+            (Some(caps), Some(_)) => caps.set_source(source),
+            (caps, grid) => *caps = grid.and_then(|grid| Caps::new(memory, tiles, (grid, source)).ok()),
         }
     }
 
@@ -182,8 +244,13 @@ impl<H: RasterHost> RasterLayer<H> {
     pub fn prepare_caps(&mut self, memory: &dyn Gpu, view: &isard_map::camera::View, redraw: &Rc<dyn Fn()>) {
         let look = isard_graphic_engine::renderer::ground::GroundSource::look(self);
 
-        if let Some(caps) = &mut self.caps {
-            caps.prepare(memory, view.globe.factor, (look.opacity, look.saturation), redraw);
+        let failed = self
+            .caps
+            .as_mut()
+            .and_then(|caps| caps.prepare(memory, view.globe.factor, (look.opacity, look.saturation), redraw));
+
+        if let Some(why) = failed {
+            self.say_failure(&why);
         }
     }
 }
@@ -225,11 +292,21 @@ mod tests {
         };
 
         // The north's image arrives, copied by the frame's preparation
-        caps.inbox.borrow_mut().push((0, mosaic));
+        caps.inbox.borrow_mut().push((0, Ok(mosaic)));
         caps.prepare(&gpu, 0.0, (1.0, 1.0), &(Rc::new(|| {}) as Rc<dyn Fn()>));
         assert_eq!(caps.uploaded.len(), 1);
 
         layer.frame_drawn();
         assert!(layer.caps.as_ref().is_some_and(|caps| caps.uploaded.is_empty()));
+
+        // The new source has nothing at that pole: the old one's image goes
+        let caps = layer.caps.as_mut().expect("its caps");
+
+        assert!(caps.shows());
+        caps.set_source(("https://other.test/{z}/{x}/{y}".into(), Rc::from([])));
+        assert!(caps.shows(), "until it is known");
+        caps.inbox.borrow_mut().push((0, Err(FetchFailure::Missing)));
+        caps.prepare(&gpu, 0.0, (1.0, 1.0), &(Rc::new(|| {}) as Rc<dyn Fn()>));
+        assert!(!caps.shows());
     }
 }

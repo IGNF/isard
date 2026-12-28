@@ -230,7 +230,7 @@ and `corners` of a grid known by its four corners alone.
 ::: code-group
 
 ```ts [TypeScript]
-map.addRaster({ url: 'https://…/ortho.tif' });                                // its colors
+map.addRaster({ url: 'https://…/ortho.tif' });                                // its colors, those of its palette too
 map.addRaster({ url: 'https://…/dem.tif', ramp: [[0, '#2f6b3a'], [3000, '#ffffff']] }); // one sample colored
 map.addRaster({ url: 'https://…/swiss.tif', crs: proj4('EPSG:2056') });        // a CRS not built in
 ```

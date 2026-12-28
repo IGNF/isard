@@ -15,6 +15,7 @@ import { runPlace, setPlacingStyle } from '../city/worker/placed.ts';
 import { prepareTiles3d, runTiles3d } from '../city/worker/tiles3d.ts';
 import { readFeatureFile, transfersOf } from '../data/files.ts';
 import { runPointCloud } from '../lidar/worker/points.ts';
+import { askAgainOf } from '../util/fetch.ts';
 import { runFieldTask } from '../weather/worker/fields.ts';
 import { type Answer, type Running, rulesChanged, setModules } from './task-modules.ts';
 import { type TaskAsked, type TaskReply, type TaskRequest, type TaskStart, WEB_IFC } from './tasks.ts';
@@ -53,7 +54,7 @@ const run = async (asked: TaskAsked, running: Running): Promise<Answer> => {
       return [{ task: 'cog', attached }, handed ? [handed] : []];
     }
     case 'nitfTile': {
-      const attached = await nitfTilePicture(asked.url, asked.priority, running.signal);
+      const attached = await nitfTilePicture(asked.url, asked.priority);
 
       return [{ task: 'nitfTile', attached }, attached ? [attached.buffer] : []];
     }
@@ -86,7 +87,15 @@ const start = async (message: TaskStart, reply: Reply): Promise<void> => {
 
     reply({ type: 'result', id, ...result }, transfer);
   } catch (error) {
-    reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
+    const askAgain = askAgainOf(error);
+
+    reply({
+      type: 'error',
+      id,
+      error: String(error),
+      aborted: controller.signal.aborted,
+      ...(askAgain && { askAgain }),
+    });
   } finally {
     controllers.delete(id);
   }

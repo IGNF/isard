@@ -332,6 +332,8 @@ impl PanoramaSet {
 
     /// Its opacity, 0 to 1
     pub fn set_opacity(&mut self, opacity: f32) {
+        let opacity = opacity.clamp(0.0, 1.0);
+
         self.opacity = opacity;
         if let Some((settings, _)) = &mut self.shown {
             settings.opacity = opacity;

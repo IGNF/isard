@@ -3,8 +3,8 @@
 //! `geoplateformeWms` and its basemaps (`basemap: 'ign-ortho'`, `hillshade`) through the map module, the native app's
 //! basemap directly.
 
-use super::template::encode_component;
 use super::tile_matrix_set::{TileMatrix, TileMatrixSet};
+use isard_system::url::component;
 
 /// The template of a layer of the Géoplateforme's WMTS in tile matrix set `matrix_set`: `{z}`, `{x}`, `{y}` filled by
 /// `template::tile_url`. The layer names are those of its capabilities
@@ -14,9 +14,9 @@ pub fn wmts_template(layer: &str, format: &str, style: &str, matrix_set: &str) -
     format!(
         "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&STYLE={}&TILEMATRIXSET={}\
 &TILEMATRIX={{z}}&TILEROW={{y}}&TILECOL={{x}}&LAYER={}&FORMAT={format}",
-        encode_component(style),
-        encode_component(matrix_set),
-        encode_component(layer)
+        component(style),
+        component(matrix_set),
+        component(layer)
     )
 }
 
@@ -36,8 +36,8 @@ pub fn wms_template(layers: &str, format: &str, styles: &str, crs: &str) -> Stri
     format!(
         "https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&CRS={asked}&BBOX={{bbox}}&{size}\
 &TRANSPARENT=TRUE&LAYERS={}&STYLES={}&FORMAT={format}",
-        encode_component(layers),
-        encode_component(styles)
+        component(layers),
+        component(styles)
     )
 }
 

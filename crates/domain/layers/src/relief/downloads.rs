@@ -7,13 +7,13 @@ use super::presets::TerrainOptions;
 use super::source::{Downloads, ReliefSource};
 use crate::xyz::attempt::AltitudeSource;
 use crate::xyz::file_grid::FileGrid;
-use crate::xyz::host::{Aborts, DrawsTiles, FetchFailure, RasterHost, TileRequest};
+use crate::xyz::host::{DrawsTiles, FetchFailure, RasterHost, TileRequest, with_timeouts};
 use isard_geodesy::body::Body;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::kept::SIDE;
 use std::rc::Rc;
 
-/// A relief: its source (`super::source`) and the application's loaders it reads some sources with (a COG)
+/// A relief: its source (`super::source`) and the application's loaders it reads some sources with
 pub struct Relief<H: RasterHost> {
     /// Its options, as given (their exaggeration aside)
     pub options: TerrainOptions,
@@ -66,8 +66,8 @@ impl<H: RasterHost> AltitudeSource<H> for Rc<Relief<H>> {
     }
 }
 
-/// What a relief's source downloads with: the host, with the attempt's abort, or a request of its own for what several
-/// tiles wait for (a tile its finer ones are cut from, a DTED cell)
+/// What a relief's source downloads with: the host, with the attempt's request, or one of its own for what several tiles
+/// wait for (a tile its finer ones are cut from, a DTED cell)
 struct HostDownloads<'a, H: RasterHost> {
     relief: &'a Relief<H>,
     request: &'a TileRequest<'a, H::Abort>,
@@ -75,17 +75,21 @@ struct HostDownloads<'a, H: RasterHost> {
 }
 
 impl<H: RasterHost> HostDownloads<'_, H> {
-    /// The abort of a download: the attempt's, unless several tiles wait for it
-    fn abort(&self, shared: bool) -> H::Abort {
-        shared
-            .then(<H::Abort as Aborts>::start)
-            .flatten()
-            .unwrap_or_else(|| self.request.abort.clone())
-    }
+    /// What `load` gives for `url`, with the attempt's abort, or, when several tiles wait for it (`shared`), an abort
+    /// and timeouts of its own; no tile there is none
+    async fn load<T>(
+        &self,
+        url: &str,
+        shared: bool,
+        load: impl AsyncFnOnce(&TileRequest<'_, H::Abort>) -> Result<T, FetchFailure>,
+    ) -> Result<Option<T>, FetchFailure> {
+        let loaded = if shared {
+            with_timeouts::<H, _>(url, self.request.reload, self.request.urgent, load).await
+        } else {
+            load(&TileRequest { url, ..*self.request }).await
+        };
 
-    /// No tile there is none, the others are errors
-    fn found<T>(answer: Result<T, FetchFailure>) -> Result<Option<T>, FetchFailure> {
-        match answer {
+        match loaded {
             Ok(value) => Ok(Some(value)),
             Err(FetchFailure::Missing) => Ok(None),
             Err(error) => Err(error),
@@ -94,59 +98,221 @@ impl<H: RasterHost> HostDownloads<'_, H> {
 }
 
 impl<H: RasterHost> Downloads for HostDownloads<'_, H> {
-    type Error = FetchFailure;
+    fn waits_for_shared(&self) {
+        self.request.responded.set(true);
+    }
 
     async fn bytes(&self, url: &str, shared: bool) -> Result<Option<Vec<u8>>, FetchFailure> {
-        let abort = self.abort(shared);
-        let request = TileRequest {
-            url,
-            abort: &abort,
-            ..*self.request
-        };
-
-        Self::found(H::fetch_bytes(&request).await)
+        self.load(url, shared, async |request| H::fetch_bytes(request).await)
+            .await
     }
 
     async fn pixels(&self, url: &str, shared: bool) -> Result<Option<Vec<u8>>, FetchFailure> {
-        let abort = self.abort(shared);
-        let request = TileRequest {
-            url,
-            abort: &abort,
-            ..*self.request
-        };
-        let Some(encoded) = Self::found(H::fetch_encoded_image(&request, &[]).await)? else {
-            return Ok(None);
-        };
+        self.load(url, shared, async |request| {
+            let encoded = H::fetch_encoded_image(request, &[]).await?;
 
-        H::decode_pixels(encoded, SIDE as u32, self.decoders, &abort)
-            .await
-            .map(Some)
+            H::decode_pixels(encoded, SIDE as u32, self.decoders, request.abort).await
+        })
+        .await
     }
 
     async fn loader(&self, loader: usize, tile: TileId, shared: bool) -> Result<Option<Vec<f32>>, FetchFailure> {
         let Some(loader) = self.relief.loaders.get(loader) else {
-            return Err(self.unreadable(format!("no loader {loader} given with the relief")));
+            return Err(FetchFailure::Final(
+                format!("the relief: no loader {loader} given with it").into(),
+            ));
         };
 
-        Self::found(loader.heights(tile, &self.abort(shared)).await)
+        self.load(self.request.url, shared, async |request| {
+            // The application's answer comes whole: only its whole time counts
+            request.responded.set(true);
+            loader.heights(tile, request.abort).await
+        })
+        .await
     }
 
-    async fn cog(&self, cog: usize, url: &str, tile: TileId, shared: bool) -> Result<Option<Vec<f32>>, FetchFailure> {
+    async fn cog(&self, cog: usize, url: &str, tile: TileId) -> Result<Option<Vec<f32>>, FetchFailure> {
         let Some(grid) = self.relief.cogs.get(cog) else {
-            return Err(self.unreadable(format!("no COG {cog} given with the relief")));
-        };
-        let abort = self.abort(shared);
-        let request = TileRequest {
-            url,
-            abort: &abort,
-            ..*self.request
+            return Err(FetchFailure::Final(
+                format!("the relief: no COG {cog} given with it").into(),
+            ));
         };
 
-        Self::found(grid.heights(url, tile, &request).await)
+        self.load(url, false, async |request| grid.heights(url, tile, request).await)
+            .await
+    }
+}
+
+#[cfg(all(test, feature = "native"))]
+mod tests {
+    use super::*;
+    use crate::relief::composed::{Extent, TerrainMode};
+    use crate::relief::source::{Altitudes, Source};
+    use crate::xyz::host::{ANSWER_TIMEOUT_MS, BODY_TIMEOUT_MS};
+    use crate::xyz::native::Abort;
+    use crate::xyz::scripted::{self, Answer, Scripted};
+    use std::cell::{Cell, RefCell};
+
+    /// The tile of the source's finest level (5) the tiles asked for are cut from
+    const ANCESTOR: &str = "https://relief.test/5/16/11";
+
+    fn relief(altitudes: Altitudes) -> Rc<Relief<Scripted>> {
+        let source = Source {
+            altitudes,
+            max_z: 5,
+            extent: Extent::default(),
+            mode: TerrainMode::Replace,
+        };
+
+        Rc::new(Relief {
+            options: TerrainOptions::default(),
+            source: ReliefSource::new(vec![source], true, &Body::EARTH),
+            body: Body::EARTH,
+            geoid: false,
+            loaders: Vec::new(),
+            cogs: Vec::new(),
+            credits: Vec::new(),
+        })
     }
 
-    fn unreadable(&self, why: String) -> FetchFailure {
-        H::warn(&format!("isard: the relief: {why}"));
-        FetchFailure::Transient
+    fn grids() -> Rc<Relief<Scripted>> {
+        relief(Altitudes::Grid("https://relief.test/{z}/{x}/{y}".to_owned()))
+    }
+
+    /// The altitudes of a tile, once they came or not
+    type Got = Option<Result<Option<Vec<f32>>, FetchFailure>>;
+
+    /// A tile asked for: its abort, whether it counts as answered, what it got
+    #[derive(Clone, Default)]
+    struct Asked {
+        abort: Abort,
+        responded: Rc<Cell<bool>>,
+        got: Rc<RefCell<Got>>,
+    }
+
+    impl Asked {
+        fn failure(&self) -> Option<FetchFailure> {
+            self.got.borrow().as_ref()?.as_ref().err().cloned()
+        }
+
+        /// The altitude of its first pixel
+        fn altitude(&self) -> Option<f32> {
+            self.got
+                .borrow()
+                .as_ref()?
+                .as_ref()
+                .ok()?
+                .as_ref()
+                .map(|heights| heights[0])
+        }
+
+        fn waits(&self) -> bool {
+            self.got.borrow().is_none()
+        }
+    }
+
+    /// Tile 6/`x`/22 asked for, run by `scripted::pass` as the layer's task is
+    fn ask(relief: &Rc<Relief<Scripted>>, x: u32) -> Asked {
+        let asked = Asked::default();
+        let (relief, task) = (relief.clone(), asked.clone());
+
+        Scripted::spawn(async move {
+            let request = TileRequest {
+                url: "",
+                abort: &task.abort,
+                responded: &task.responded,
+                reload: false,
+                urgent: false,
+            };
+            let got = relief.altitudes(TileId::new(6, x, 22), &request, &()).await;
+
+            *task.got.borrow_mut() = Some(got);
+        });
+
+        asked
+    }
+
+    /// A grid of 7 m
+    fn seven_metres() -> Vec<u8> {
+        7f32.to_le_bytes().repeat(SIDE * SIDE)
+    }
+
+    #[test]
+    fn a_shared_tile_that_hangs_is_given_up_once_for_those_that_wait_then_asked_again() {
+        let relief = grids();
+
+        scripted::answer(ANCESTOR, Answer::Hangs);
+        let waiting = [ask(&relief, 32), ask(&relief, 33)];
+
+        scripted::pass(ANSWER_TIMEOUT_MS - 1.0);
+        assert!(waiting.iter().all(Asked::waits));
+        // Their own answer timeout does not cut them: it is the shared request's
+        assert!(waiting.iter().all(|tile| tile.responded.get()));
+
+        scripted::pass(1.0);
+        for tile in &waiting {
+            assert_eq!(tile.failure(), Some(FetchFailure::Transient));
+        }
+        assert_eq!(scripted::asked(), [ANCESTOR]);
+
+        scripted::answer(ANCESTOR, Answer::Body(0.0, seven_metres()));
+        let again = [ask(&relief, 32), ask(&relief, 33)];
+
+        scripted::pass(0.0);
+        assert_eq!(again.each_ref().map(Asked::altitude), [Some(7.0); 2]);
+        assert_eq!(scripted::asked(), [ANCESTOR; 2]);
+    }
+
+    #[test]
+    fn a_shared_tile_goes_on_downloading_past_the_answer_timeout_and_the_cancel_of_the_first_that_asked() {
+        let relief = grids();
+
+        scripted::answer(ANCESTOR, Answer::Body(30_000.0, seven_metres()));
+        let (first, second) = (ask(&relief, 32), ask(&relief, 33));
+
+        scripted::pass(ANSWER_TIMEOUT_MS + 1.0);
+        first.abort.abort();
+        assert!(second.waits());
+        scripted::pass(20_000.0);
+        assert_eq!(second.altitude(), Some(7.0));
+
+        // Kept for the next
+        let third = ask(&relief, 32);
+
+        scripted::pass(0.0);
+        assert_eq!(third.altitude(), Some(7.0));
+        assert_eq!(scripted::asked(), [ANCESTOR]);
+    }
+
+    #[test]
+    fn a_shared_tile_whose_body_never_ends_is_given_up() {
+        let relief = grids();
+
+        scripted::answer(ANCESTOR, Answer::Body(f64::INFINITY, Vec::new()));
+        let tile = ask(&relief, 32);
+
+        scripted::pass(ANSWER_TIMEOUT_MS);
+        assert!(tile.waits());
+        scripted::pass(BODY_TIMEOUT_MS - ANSWER_TIMEOUT_MS);
+        assert_eq!(tile.failure(), Some(FetchFailure::Transient));
+    }
+
+    #[test]
+    fn a_dted_cell_that_cannot_be_read_is_downloaded_once() {
+        let cell = "https://relief.test/n45.dt1";
+        let relief = relief(Altitudes::Dted(cell.to_owned()));
+
+        scripted::answer(cell, Answer::Body(0.0, b"<html>".to_vec()));
+        for x in [32, 33] {
+            let tile = ask(&relief, x);
+
+            scripted::pass(0.0);
+            let Some(FetchFailure::Final(why)) = tile.failure() else {
+                panic!("a failure for good: {:?}", tile.failure());
+            };
+
+            assert!(why.contains(cell) && why.contains("not a DTED file"), "{why}");
+        }
+        assert_eq!(scripted::asked(), [cell]);
     }
 }

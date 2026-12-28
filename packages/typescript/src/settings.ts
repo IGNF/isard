@@ -4,12 +4,13 @@
  * `sendSettings`, the others (the body, the relief, the files' reader) by `applySettings`.
  */
 
-import { type CogRead, type CogTile, isCog, tileBytes } from './cartography/archives.ts';
+import { type CogRead, type CogTile, tileBytes } from './cartography/archives.ts';
 import { seaOf } from './cartography/basemaps.ts';
 import { cogGrid } from './cartography/cog-grid.ts';
 import { isNitfTile } from './cartography/nitf.ts';
 import type { Priority } from './decoding/tasks.ts';
 import { keptCopy } from './map/kept.ts';
+import { isCog } from './map/module.api.ts';
 import type { TerrainModel, TerrainOptions, TerrainSource } from './types.api.ts';
 import type {
   AtmosphereOptions,
@@ -23,6 +24,7 @@ import type {
 import { absoluteUrl } from './util/absolute-url.ts';
 import { parseCssColor } from './util/color.ts';
 import { touchScreen } from './util/device.ts';
+import { askAgainOf } from './util/fetch.ts';
 import { requestRules, sendRules } from './util/requests.ts';
 import type { Engine } from './wasm/isard_webgpu.js';
 
@@ -172,7 +174,7 @@ export type NitfTiles = (
 /** A reader of the tiles of files (`Engine.setArchiveReader`) that says the first failure of each file on the
  * console: the engine asks a failed tile again after a pause without a word, so that a file that cannot be read at
  * all (its module not found, a format not read) would otherwise fail in silence for ever. A request given up is no
- * failure */
+ * failure; one that will not be asked again is said by its layer */
 export const reportingFirstFailure = <A extends [url: string, ...rest: unknown[]], T>(
   read: (...args: A) => Promise<T>,
 ): ((...args: A) => Promise<T>) => {
@@ -185,7 +187,10 @@ export const reportingFirstFailure = <A extends [url: string, ...rest: unknown[]
       // The file: the tile's URL without its level, column and row
       const file = args[0].replace(/(?:\/[^/]+){3}$/, '');
 
-      if (!(error instanceof DOMException && error.name === 'AbortError') && !reported.has(file)) {
+      const saidElsewhere =
+        (error instanceof DOMException && error.name === 'AbortError') || askAgainOf(error) === 'never';
+
+      if (!saidElsewhere && !reported.has(file)) {
         reported.add(file);
         console.warn(`isard: ${file}: a tile could not be read (its next failures not reported)`, error);
       }

@@ -1,5 +1,5 @@
-//! The native host of a raster source (`Native`, the `RasterHost` of isard's own platform code): the network the application gives (`set_network`: an
-//! `isard_system::native::local::LocalNetwork`, which answers later), the images decoded on isard's decoding threads
+//! The native host of a raster source (`Native`, the `RasterHost` of isard's own platform code): the network the
+//! application gives (`set_network`: an `isard_system::native::local::LocalNetwork`, which answers later), the images decoded on isard's decoding threads
 //! (`isard_system::native::images`, given with the application's wake by `set_images`), the tiles it draws itself
 //! (`Tiles`), the files read in place through the network (archives, NITF, COG). The tasks, the clock and
 //! the console are `isard_system`'s (`native::local`, `native::console`).
@@ -12,13 +12,14 @@ use super::grid::{Grid, GridSource};
 use super::host::{Aborts, DecodedImage, DrawsTiles, FetchFailure, GivesGrid, RasterHost, TileRequest, status};
 use super::nitf::{self, NitfTile};
 use futures_util::FutureExt;
+use isard_graphic_engine::formats::bmp;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::kept::SIDE;
 pub use isard_system::native::images::{Image, Images};
 pub use isard_system::native::local::Abort;
 use isard_system::native::local::{LocalFetch, LocalFuture, LocalNetwork};
 use isard_system::platform;
-use isard_system::{Answer, DecodeSize, Decoded, ImageDecode};
+use isard_system::{Answer, DecodeSize, Decoded, FetchError, ImageDecode};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -73,7 +74,9 @@ impl PartialEq for TileLoader {
 
 impl DrawsTiles<Image, Abort> for TileLoader {
     async fn image(&self, tile: TileId, size: u32, abort: &Abort) -> Result<Image, FetchFailure> {
-        sized(self.0.image(tile, size, abort).await?, size)
+        let image = self.0.image(tile, size, abort).await?;
+
+        sized(image, size).await
     }
 
     async fn heights(&self, tile: TileId, abort: &Abort) -> Result<Vec<f32>, FetchFailure> {
@@ -82,7 +85,14 @@ impl DrawsTiles<Image, Abort> for TileLoader {
         if heights.len() == SIDE * SIDE {
             Ok(heights)
         } else {
-            Err(FetchFailure::Transient)
+            Err(FetchFailure::Final(
+                format!(
+                    "a loader's {} altitudes, where a tile has {}",
+                    heights.len(),
+                    SIDE * SIDE
+                )
+                .into(),
+            ))
         }
     }
 }
@@ -94,13 +104,18 @@ impl GivesGrid<Native> for GridSource<Native> {
     }
 }
 
-/// An image of `size` × `size`: one of another size is an error (a texture's slot takes that size only)
-fn sized(image: Image, size: u32) -> Result<Image, FetchFailure> {
-    if image.size() == (size, size) {
-        Ok(image)
-    } else {
-        Err(FetchFailure::Transient)
+/// An image of a loader at `size` × `size` (a texture's slot takes that size only): another size is resized as a
+/// downloaded image is, on the decoding threads, which take its pixels as a BMP picture
+async fn sized(image: Image, size: u32) -> Result<Image, FetchFailure> {
+    let (width, height) = image.size();
+
+    if (width, height) == (size, size) {
+        return Ok(image);
     }
+
+    let picture = bmp::rgba(image.pixels(), width as usize, height as usize);
+
+    Native::decode_sized(picture, (size, size), &Abort::default()).await
 }
 
 thread_local! {
@@ -127,16 +142,16 @@ pub fn decoding_threads() -> Option<Images> {
     IMAGES.with(|i| i.borrow().clone())
 }
 
-/// What a tile's file is read through: the application's network given up with the tile's abort, at the tile's
-/// priority
+/// What a tile's file is read through: the application's network, given up with `abort`, at the tile's priority. The
+/// requests of the file have timeouts of their own: the tile's answer timeout is theirs
 fn file_fetch<'a>(
-    request: &'a TileRequest<'_, Abort>,
+    request: &TileRequest<'_, Abort>,
+    abort: &'a Abort,
 ) -> Result<(LocalFetch<'a>, isard_system::Priority), FetchFailure> {
     let network = NETWORK.with(|n| n.borrow().clone()).ok_or(FetchFailure::Missing)?;
-    let fetch = LocalFetch {
-        network,
-        abort: request.abort,
-    };
+    let fetch = LocalFetch { network, abort };
+
+    request.responded.set(true);
     let priority = if request.urgent {
         isard_system::Priority::High
     } else {
@@ -147,34 +162,26 @@ fn file_fetch<'a>(
 }
 
 /// The bytes of a tile of a file (`pmtiles://<file>/{z}/{x}/{y}`, `mbtiles://…`), read in place through the network;
-/// none there is no tile, a file that could not be read an error, retried as a network's
+/// none there is no tile
 async fn archived(request: &TileRequest<'_, Abort>, tile: &ArchivedTile<'_>) -> Result<Vec<u8>, FetchFailure> {
-    let (fetch, priority) = file_fetch(request)?;
+    let (fetch, priority) = file_fetch(request, request.abort)?;
     let bytes = archive::tile(&fetch, tile, priority)
         .await
-        .map_err(|_| FetchFailure::Transient)?;
+        .map_err(|error| FetchFailure::of(request.url, &error))?;
 
-    request.responded.set(true);
     bytes.ok_or(FetchFailure::Missing)
 }
 
 /// The picture of a tile of a NITF file's image (`nitf://<file>/<image>/{z}/{x}/{y}`), made from the file read whole
-/// through the network (`super::nitf`); past the image is no tile, a file that could not be read an
-/// error, retried as a network's
+/// through the network (`super::nitf`), not given up with the tile that asked first; past the image is no tile
 async fn nitf_tile(request: &TileRequest<'_, Abort>, tile: &NitfTile<'_>) -> Result<Vec<u8>, FetchFailure> {
-    let (fetch, priority) = file_fetch(request)?;
+    let of_the_file = Abort::default();
+    let (fetch, priority) = file_fetch(request, &of_the_file)?;
     let picture = nitf::tile(&fetch, tile, priority)
         .await
-        .map_err(|_| FetchFailure::Transient)?;
+        .map_err(|error| FetchFailure::of(request.url, &error))?;
 
-    request.responded.set(true);
     picture.ok_or(FetchFailure::Missing)
-}
-
-/// A file that could not be read: said, and worth a retry
-fn unreadable(url: &str, error: &str) -> FetchFailure {
-    isard_system::native::console::warn(&format!("isard: {url}: {error}"));
-    FetchFailure::Transient
 }
 
 /// The grid of the Cloud-Optimized `GeoTIFF` of a raster or of a relief, read from its file with its first tile
@@ -202,22 +209,26 @@ async fn open_cog(
     };
     let file = cog::open(&fetch, url, isard_system::Priority::High)
         .await
-        .map_err(|error| unreadable(url, &error))?;
+        .map_err(|error| FetchFailure::of(url, &error))?;
     let crs = crs
         .or_else(|| file.epsg.and_then(isard_geodesy::crs::Crs::from_epsg))
-        .ok_or_else(|| unreadable(url, "its CRS is not built in: give it"))?;
+        .ok_or_else(|| {
+            let why = "its CRS is not built in: give it".to_owned();
+
+            FetchFailure::of(url, &FetchError::Unreadable(why))
+        })?;
     let stops = match ramp {
         Some(ramp) => Some(ramp),
         None if file.takes_colors() => cog::value_range(&fetch, url)
             .await
-            .map_err(|error| unreadable(url, &error))?
+            .map_err(|error| FetchFailure::of(url, &error))?
             .map(|(least, greatest)| vec![(least, [0.0, 0.0, 0.0, 1.0]), (greatest, [1.0; 4])]),
         None => None,
     };
-    let colors = stops.filter(|stops| !stops.is_empty()).map(|stops| cog::Colors {
-        rgba: isard_data::style::ramp_texels(&stops, 256),
-        min: stops.iter().map(|stop| stop.0).fold(f64::INFINITY, f64::min),
-        max: stops.iter().map(|stop| stop.0).fold(f64::NEG_INFINITY, f64::max),
+    let colors = stops.filter(|stops| !stops.is_empty()).map(|stops| {
+        let values: Vec<f64> = stops.iter().map(|stop| stop.0).collect();
+
+        cog::Colors::over(&values, isard_data::style::ramp_texels(&stops, 256))
     });
 
     Ok(Rc::new(Grid::of_cog(
@@ -228,18 +239,22 @@ async fn open_cog(
     )))
 }
 
-/// The answer to a GET of a tile's URL through the application's network, its status sorted
+/// The answer to a GET of a tile's URL through the application's network, its status sorted. It comes whole: when its
+/// server started to answer is not known, so that only its whole time counts (`BODY_TIMEOUT_MS`), a server that hangs
+/// being the application's network to give up
 async fn get(request: &TileRequest<'_, Abort>) -> Result<Vec<u8>, FetchFailure> {
     let Some(network) = NETWORK.with(|n| n.borrow().clone()) else {
         return Err(FetchFailure::Missing);
     };
+
+    request.responded.set(true);
+
     let Answer { status, body, .. } = network
         .get(request.url, None, request.reload, request.abort)
         .await
         .ok_or(FetchFailure::Transient)?;
 
-    request.responded.set(true);
-    self::status(status)?;
+    self::status(request.url, status)?;
 
     Ok(body)
 }
@@ -320,12 +335,11 @@ impl RasterHost for Native {
 
     async fn cog_image(request: &TileRequest<'_, Abort>, colors: Option<&cog::Colors>) -> Result<Image, FetchFailure> {
         let tile = cog::CogTile::of_url(request.url).ok_or(FetchFailure::Missing)?;
-        let (fetch, priority) = file_fetch(request)?;
+        let (fetch, priority) = file_fetch(request, request.abort)?;
         let image = cog::image(&fetch, &tile, colors, priority)
             .await
-            .map_err(|error| unreadable(request.url, &error))?;
+            .map_err(|error| FetchFailure::of(request.url, &error))?;
 
-        request.responded.set(true);
         match image.ok_or(FetchFailure::Missing)? {
             cog::Image::Pixels(rgba, (width, height)) => Image::new(width, height, rgba).ok_or(FetchFailure::Transient),
             cog::Image::Encoded { bytes, tile, within } => {
@@ -352,12 +366,11 @@ impl RasterHost for Native {
 
     async fn cog_values(request: &TileRequest<'_, Abort>) -> Result<(Vec<f32>, (u32, u32)), FetchFailure> {
         let tile = cog::CogTile::of_url(request.url).ok_or(FetchFailure::Missing)?;
-        let (fetch, priority) = file_fetch(request)?;
+        let (fetch, priority) = file_fetch(request, request.abort)?;
         let values = cog::values(&fetch, &tile, priority)
             .await
-            .map_err(|error| unreadable(request.url, &error))?;
+            .map_err(|error| FetchFailure::of(request.url, &error))?;
 
-        request.responded.set(true);
         values.ok_or(FetchFailure::Missing)
     }
 
@@ -372,5 +385,126 @@ impl RasterHost for Native {
 
     async fn fetch_bytes(request: &TileRequest<'_, Abort>) -> Result<Vec<u8>, FetchFailure> {
         get(request).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use isard_system::native::block_on;
+    use std::cell::Cell;
+    use std::ops::Range;
+    use std::pin::pin;
+    use std::task::{Context, Poll, Waker};
+
+    /// Answers every request with a status and a body once `answers`, keeping the requests' aborts
+    #[derive(Default)]
+    struct Server {
+        answers: Rc<Cell<bool>>,
+        status: Cell<u16>,
+        asked: RefCell<Vec<Abort>>,
+    }
+
+    impl LocalNetwork for Server {
+        fn get(&self, _: &str, _: Option<Range<u64>>, _: bool, abort: &Abort) -> LocalFuture<Option<Answer>> {
+            let (answers, status) = (self.answers.clone(), self.status.get());
+
+            self.asked.borrow_mut().push(abort.clone());
+
+            Box::pin(std::future::poll_fn(move |_| {
+                if answers.get() {
+                    Poll::Ready(Some(Answer::new(status, b"not a NITF file".to_vec())))
+                } else {
+                    Poll::Pending
+                }
+            }))
+        }
+    }
+
+    fn server(status: u16) -> Rc<Server> {
+        let server = Rc::new(Server::default());
+
+        server.status.set(status);
+        set_network(Some(server.clone()));
+
+        server
+    }
+
+    fn request<'a>(url: &'a str, abort: &'a Abort, responded: &'a Cell<bool>) -> TileRequest<'a, Abort> {
+        TileRequest {
+            url,
+            abort,
+            responded,
+            reload: false,
+            urgent: false,
+        }
+    }
+
+    #[test]
+    fn a_nitf_file_slow_to_come_is_downloaded_once_for_its_tiles_and_not_cut_with_the_first() {
+        let server = server(200);
+        let aborts = [Abort::default(), Abort::default()];
+        let responded = [Cell::new(false), Cell::new(false)];
+        let requests = [
+            request("nitf://https://slow.test/a.ntf/0/0/0/0", &aborts[0], &responded[0]),
+            request("nitf://https://slow.test/a.ntf/0/0/1/0", &aborts[1], &responded[1]),
+        ];
+        let [mut first, mut second] = requests
+            .each_ref()
+            .map(|r| Box::pin(Native::fetch_encoded_image(r, &[])));
+        let mut context = Context::from_waker(Waker::noop());
+
+        assert!(first.as_mut().poll(&mut context).is_pending());
+        assert!(second.as_mut().poll(&mut context).is_pending());
+        // The tiles' answer timeout does not cut the file
+        assert!(responded.iter().all(Cell::get));
+
+        aborts[0].abort();
+        assert_eq!(server.asked.borrow().len(), 1);
+        assert!(!server.asked.borrow()[0].aborted());
+
+        // The task of a tile cancelled runs on (`xyz::layer`): the file is that of the other
+        server.answers.set(true);
+        for tile in [first, second] {
+            assert!(matches!(block_on(tile), Err(FetchFailure::Final(why)) if why.contains("a.ntf")));
+        }
+        assert_eq!(server.asked.borrow().len(), 1);
+    }
+
+    #[test]
+    fn a_nitf_file_that_cannot_be_read_is_not_downloaded_again_but_one_not_there_is() {
+        for (status, requests) in [(200, 1), (404, 2), (403, 2)] {
+            let server = server(status);
+            let url = format!("nitf://https://unread.test/{status}.ntf/0/0/0/0");
+
+            server.answers.set(true);
+            for _ in 0..2 {
+                let (abort, responded) = (Abort::default(), Cell::new(false));
+                let request = request(&url, &abort, &responded);
+                let tile = block_on(pin!(Native::fetch_encoded_image(&request, &[])));
+
+                assert!(matches!(tile, Err(FetchFailure::Final(_))), "{status}: {tile:?}");
+            }
+            assert_eq!(server.asked.borrow().len(), requests, "{status}");
+        }
+    }
+
+    #[test]
+    fn an_image_of_a_loader_of_another_size_is_resized() {
+        let image = Image::new(2, 1, [255, 0, 0, 255].repeat(2)).expect("2 pixels");
+
+        set_images(Images::new(1, &(std::sync::Arc::new(|| {}) as _)).expect("a decoding thread"));
+
+        let mut resized = pin!(sized(image, 4));
+        let mut context = Context::from_waker(Waker::noop());
+        let resized = loop {
+            if let Poll::Ready(resized) = resized.as_mut().poll(&mut context) {
+                break resized.expect("an image");
+            }
+            std::thread::yield_now();
+        };
+
+        assert_eq!(resized.size(), (4, 4));
+        assert_eq!(resized.pixels()[..4], [255, 0, 0, 255]);
     }
 }

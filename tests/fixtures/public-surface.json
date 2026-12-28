@@ -1151,6 +1151,7 @@
         "bounds": "[ west: number, south: number, east: number, north: number ]",
         "height": "number",
         "level?": "{ kind: string; value: number; } | undefined",
+        "member?": "number | undefined",
         "name": "string",
         "standardName?": "string | undefined",
         "time?": "number | undefined",
@@ -3141,6 +3142,7 @@
       "WindComponents": {
         "": "interface",
         "level?": "{ kind: string; value: number; } | undefined",
+        "member?": "number | undefined",
         "u?": "string | undefined",
         "v?": "string | undefined"
       },
@@ -4105,6 +4107,7 @@
       "windGrids": "const: (url: string, options?: WindComponents) => Source<TimedField[]>",
       "windGrids(options: WindComponents)": {
         "level?": "{ kind: string; value: number; } | undefined",
+        "member?": "number | undefined",
         "u?": "string | undefined",
         "v?": "string | undefined"
       }

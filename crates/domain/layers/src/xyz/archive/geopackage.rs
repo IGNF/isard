@@ -323,23 +323,10 @@ impl Geopackage {
     }
 }
 
-/// A table's name from a tile URL: its percent-encoded bytes (`%2F`) decoded
+/// A table's name from a tile URL: its percent-encoded bytes (`%2F`) decoded, or as it is when it is not
+/// encoded (`100%`)
 pub(super) fn table_name(encoded: &str) -> String {
-    let bytes = encoded.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-
-    while at < bytes.len() {
-        let hex = (bytes[at] == b'%')
-            .then(|| encoded.get(at + 1..at + 3))
-            .flatten()
-            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
-
-        out.push(hex.unwrap_or(bytes[at]));
-        at += if hex.is_some() { 3 } else { 1 };
-    }
-
-    String::from_utf8_lossy(&out).into_owned()
+    isard_system::url::decoded(encoded).unwrap_or_else(|| encoded.to_owned())
 }
 
 #[cfg(test)]

@@ -2,10 +2,9 @@
 //! range requests, as Protomaps publishes them. The header and the root directory come in the first request, the leaf
 //! directories as needed (`LEAVES` kept), each tile in its own range; gzip through `flate2`.
 
-use super::{Once, gunzip};
+use super::gunzip;
+use crate::xyz::kept::{Kept, Once};
 use isard_graphic_engine::formats::bytes::ReadBytes;
-use std::cell::RefCell;
-use std::collections::VecDeque;
 use std::rc::Rc;
 
 /// Bytes of the header
@@ -91,6 +90,12 @@ pub(super) struct Entry {
     pub run_length: u64,
 }
 
+/// `from` + `by`, both read from the file: an error past what 64 bits hold
+fn place(from: u64, by: u64) -> Result<u64, String> {
+    from.checked_add(by)
+        .ok_or_else(|| "a PMTiles directory out of its archive".to_owned())
+}
+
 /// The tiles before level `z`: (4^z - 1) / 3
 const fn level_start(z: u8) -> u64 {
     ((1u64 << (2 * z)) - 1) / 3
@@ -162,7 +167,7 @@ pub(super) fn read_directory(bytes: &[u8]) -> Result<Vec<Entry>, String> {
     let mut tile_id = 0;
 
     for _ in 0..count {
-        tile_id += next()?;
+        tile_id = place(tile_id, next()?)?;
         entries.push(Entry {
             tile_id,
             offset: 0,
@@ -181,7 +186,7 @@ pub(super) fn read_directory(bytes: &[u8]) -> Result<Vec<Entry>, String> {
 
         // 0 after the first: right after the previous entry's bytes
         entries[i].offset = match (value, i.checked_sub(1)) {
-            (0, Some(previous)) => entries[previous].offset + entries[previous].length,
+            (0, Some(previous)) => place(entries[previous].offset, entries[previous].length)?,
             _ => value.saturating_sub(1),
         };
     }
@@ -209,10 +214,19 @@ fn decompressed(bytes: Vec<u8>, compression: u8) -> Result<Vec<u8>, String> {
 }
 
 /// A `PMTiles` archive: what was read of it (its header, its root directory, the last leaf directories)
-#[derive(Default)]
 pub(super) struct Pmtiles {
-    head: Once<Rc<(Header, Vec<Entry>)>>,
-    leaves: RefCell<VecDeque<(u64, Rc<[Entry]>)>>,
+    head: Once<Rc<(Header, Vec<Entry>)>, String>,
+    /// By where they start in the file: the tiles of a first view share theirs
+    leaves: Kept<u64, Rc<[Entry]>, String>,
+}
+
+impl Default for Pmtiles {
+    fn default() -> Self {
+        Self {
+            head: Once::default(),
+            leaves: Kept::new(LEAVES),
+        }
+    }
 }
 
 impl Pmtiles {
@@ -223,9 +237,10 @@ impl Pmtiles {
                 let first = bytes.read_bytes(0, FIRST).await?;
                 let header = Header::read(&first)?;
                 let (offset, length) = header.root_directory;
-                let root = match first.get(offset as usize..(offset + length) as usize) {
-                    Some(root) => root.to_vec(),
-                    None => bytes.read_bytes(offset, length).await?,
+                let end = place(offset, length)?;
+                let root = match (usize::try_from(offset), usize::try_from(end)) {
+                    (Ok(offset), Ok(end)) if end <= first.len() => first[offset..end].to_vec(),
+                    _ => bytes.read_bytes(offset, length).await?,
                 };
                 let root = read_directory(&decompressed(root, header.internal_compression)?)?;
 
@@ -263,28 +278,15 @@ impl Pmtiles {
 
     /// A leaf directory, at `offset` from the leaf directories' start
     async fn leaf(&self, bytes: &impl ReadBytes, header: &Header, entry: Entry) -> Result<Rc<[Entry]>, String> {
-        let offset = header.leaf_directories.0 + entry.offset;
-        let kept = self
-            .leaves
-            .borrow()
-            .iter()
-            .find(|(at, _)| *at == offset)
-            .map(|(_, leaf)| leaf.clone());
+        let offset = place(header.leaf_directories.0, entry.offset)?;
 
-        if let Some(leaf) = kept {
-            return Ok(leaf);
-        }
+        self.leaves
+            .get(offset, async {
+                let raw = bytes.read_bytes(offset, entry.length).await?;
 
-        let raw = bytes.read_bytes(offset, entry.length).await?;
-        let leaf: Rc<[Entry]> = read_directory(&decompressed(raw, header.internal_compression)?)?.into();
-        let mut leaves = self.leaves.borrow_mut();
-
-        leaves.push_back((offset, leaf.clone()));
-        if leaves.len() > LEAVES {
-            leaves.pop_front();
-        }
-
-        Ok(leaf)
+                Ok(read_directory(&decompressed(raw, header.internal_compression)?)?.into())
+            })
+            .await
     }
 
     /// The bytes of tile z/x/y, decompressed (a vector tile ungzipped); None where the archive has none
@@ -313,7 +315,7 @@ impl Pmtiles {
 
             if entry.run_length > 0 {
                 let raw = bytes
-                    .read_bytes(header.tile_data.0 + entry.offset, entry.length)
+                    .read_bytes(place(header.tile_data.0, entry.offset)?, entry.length)
                     .await?;
 
                 return decompressed(raw, header.tile_compression).map(Some);
@@ -354,6 +356,17 @@ mod tests {
         assert_eq!(find_entry(&entries, 3), Some(entries[0]));
         assert_eq!(find_entry(&entries, 4), None);
         assert_eq!(find_entry(&entries, 1000), Some(entries[1]));
+    }
+
+    #[test]
+    fn a_directory_whose_numbers_do_not_fit_is_an_error() {
+        // Two entries, their ids 1 and u64::MAX further (a varint of ten bytes)
+        let mut bytes = vec![2, 1];
+
+        bytes.extend([0xff; 9]);
+        bytes.push(1);
+        bytes.extend([1; 6]);
+        assert!(read_directory(&bytes).is_err());
     }
 
     #[test]

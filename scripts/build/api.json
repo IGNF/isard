@@ -3655,7 +3655,7 @@
             "returns": "Promise<Grid[]>"
           },
           "async": false,
-          "doc": "The grids of a GRIB2 or classic NetCDF file (its URL, or its bytes): a weather or ocean model's fields on grids\nof longitudes and latitudes, read on a decoding worker by the grid module (loaded with the first file). GRIB2 on\na regular latitude/longitude grid, packed simply, in groups or in groups of spatial differences (NOAA's GFS);\nNetCDF-3 with the CF conventions. `windFields` pairs a wind's components into the fields of `addFlow`;\n`options.signal` aborts the reading",
+          "doc": "The grids of a GRIB2 or classic NetCDF file (its URL, or its bytes): a weather or ocean model's fields on grids\nof longitudes and latitudes, read on a decoding worker by the grid module (loaded with the first file). GRIB2 on\na regular latitude/longitude grid, packed simply, in groups, in groups of spatial differences (NOAA's GFS) or\nwith CCSDS (Météo-France's AROME, ECMWF's open data);\nNetCDF-3 with the CF conventions. `windFields` pairs a wind's components into the fields of `addFlow`;\n`options.signal` aborts the reading",
           "export": "read_grids",
           "flags": [],
           "name": "read_grids",
@@ -3684,7 +3684,7 @@
             "returns": "TimedField[]"
           },
           "async": false,
-          "doc": "The fields of a flow layer from grids: their east and north components (by their standard names\n`eastward_wind`… or names `UGRD`, `u10`…; `which` names them) paired by time and level, at a level (by default\nthe first found: a model's 10 m wind), sorted by time",
+          "doc": "The fields of a flow layer from grids: their east and north components (by their standard names\n`eastward_wind`… or names `UGRD`, `u10`…; `which` names them) paired by time, level, ensemble member and place,\nsorted by time. One component at one level, of one member and over one region: those of the first found that\n`which` allows (a model's 10 m wind). Throws when an east component has several north ones, none with its name",
           "export": "wind_fields",
           "flags": [],
           "name": "wind_fields",
@@ -5000,6 +5000,14 @@
           "doc": "The level: its kind (`height above ground`, `isobaric`…) and value (metres, pascals…), when the file gives one",
           "name": "level",
           "type": "Option<(String, f64)>"
+        },
+        {
+          "api": {
+            "ts": "number"
+          },
+          "doc": "The member of an ensemble it is of (a GRIB2 perturbation number, negative for a negative perturbation; a CF\n`realization`), when the file gives one",
+          "name": "member",
+          "type": "Option<i32>"
         },
         {
           "api": {},
@@ -8445,7 +8453,7 @@
           },
           "doc": "A flat photo, or a 360° one",
           "name": "projection",
-          "type": "String"
+          "type": "Projection"
         },
         {
           "api": {},
@@ -8662,7 +8670,7 @@
           },
           "doc": "A flat photo, or a 360° one (equirectangular)",
           "name": "projection",
-          "type": "String"
+          "type": "Projection"
         },
         {
           "api": {},
@@ -12378,7 +12386,7 @@
       "api": {
         "interface": true
       },
-      "doc": "A source of relief: a model, the altitudes of a `url`, or in a composed relief (`TerrainOptions.sources`) a\nconstant `height`, where it applies (`bounds`, `mask`) and how (`mode`)",
+      "doc": "A source of relief: a model, the altitudes of a `url`, or a constant `height`, where it applies (`bounds`, `mask`) and how (`mode`)",
       "fields": [
         {
           "api": {},
@@ -14531,6 +14539,14 @@
           "doc": "The level: its kind (`height above ground`, `isobaric`…) and value (metres, pascals…)",
           "name": "level",
           "type": "Option<(String, f64)>"
+        },
+        {
+          "api": {
+            "ts": "number"
+          },
+          "doc": "The member of an ensemble (default the first found)",
+          "name": "member",
+          "type": "Option<i32>"
         }
       ],
       "kind": "struct",
@@ -15364,6 +15380,26 @@
       "params": [
         {
           "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "bool"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "Whether a URL is a `GeoTIFF`'s (`.tif`, `.tiff`, before its query): read as a Cloud-Optimized one",
+      "export": "isCog",
+      "flags": [],
+      "kind": "function",
+      "name": "is_cog",
+      "params": [
+        {
+          "name": "url",
           "type": "&str"
         }
       ],

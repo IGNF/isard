@@ -3,11 +3,13 @@
 //! and its credits. The models isard knows by name: on the Earth the Terrain Tiles of AWS (worldwide, Terrarium PNGs)
 //! by default, or the IGN's terrain model (France, raised by the geoid); NASA's on the Moon and Mars.
 
+use super::MAX_LEVEL;
 use super::composed::{Extent, TerrainMode};
 use super::dted;
 use super::encodings::Encoding;
 use super::source::{Altitudes, ReliefSource, Source};
 use crate::vector_tiles::known_styles;
+use crate::xyz::cog::is_cog;
 use glam::DVec2;
 use isard_geodesy::body::Body;
 use serde::Deserialize;
@@ -34,8 +36,6 @@ const MARS_TERRAIN: (&str, &str) = (
     "<a href=\"https://trek.nasa.gov/mars/\">NASA Mars Trek</a>: MOLA terrain model, NASA/JPL/GSFC",
 );
 const BODY_TERRAIN_MAX_LEVEL: u8 = 8;
-/// The finest level of a source that says none
-const MAX_LEVEL: u8 = 15;
 
 /// The Earth's named terrain models. `'terrain-tiles'`: worldwide, the Terrain Tiles of AWS's open data registry
 /// (SRTM, EU-DEM, GMTED… merged by Mapzen, 30 m in most places), the sea floor flattened at sea level. `'ign'`: France,
@@ -87,8 +87,7 @@ pub enum Mask {
     MultiPolygon(Vec<Vec<Vec<Vec<f64>>>>),
 }
 
-/// A source of relief: a model, the altitudes of a `url`, or in a composed relief (`TerrainOptions.sources`) a
-/// constant `height`, where it applies (`bounds`, `mask`) and how (`mode`)
+/// A source of relief: a model, the altitudes of a `url`, or a constant `height`, where it applies (`bounds`, `mask`) and how (`mode`)
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 #[cfg_attr(isard_api, api(interface))]
@@ -219,27 +218,22 @@ struct Resolution {
 ///
 /// A body without a model of its own and no URL, a PNG encoding without a tile template, a COG without its grid
 pub fn resolve(options: &TerrainOptions, body: &Body) -> Result<Resolved, String> {
-    if options.sources.is_empty() {
-        let one = resolve_source(&options.source, body)?;
-        let source = Source {
-            altitudes: one.altitudes,
-            max_z: one.max_z,
-            extent: Extent::default(),
-            mode: TerrainMode::Replace,
-        };
-
-        return Ok(Resolved {
-            source: ReliefSource::new(vec![source], false, body),
-            max_z: options.source.max_zoom.unwrap_or(one.max_z),
-            geoid: options.geoid.unwrap_or(one.geoid),
-            credits: one.credits.into_iter().collect(),
-        });
-    }
-
-    let mut sources = Vec::with_capacity(options.sources.len());
+    // One source that applies everywhere is the relief itself; one within bounds or a mask, or a height, a composition
+    let one = &options.source;
+    let composed = !options.sources.is_empty()
+        || one.bounds.is_some()
+        || one.mask.is_some()
+        || one.mode.is_some()
+        || one.height.is_some();
+    let given = if options.sources.is_empty() {
+        std::slice::from_ref(one)
+    } else {
+        &options.sources
+    };
+    let mut sources = Vec::with_capacity(given.len());
     let (mut geoid, mut credits) = (false, Vec::<String>::new());
 
-    for given in &options.sources {
+    for given in given {
         // A constant height is a source of its own, unless the source names a model or a URL
         let resolution = match given.height {
             Some(height) if given.url.is_none() && given.model.is_none() => Resolution {
@@ -274,7 +268,7 @@ pub fn resolve(options: &TerrainOptions, body: &Body) -> Result<Resolved, String
         .unwrap_or(0);
 
     Ok(Resolved {
-        source: ReliefSource::new(sources, true, body),
+        source: ReliefSource::new(sources, composed, body),
         max_z: options.source.max_zoom.unwrap_or(finest),
         geoid: options.geoid.unwrap_or(geoid),
         credits,
@@ -334,7 +328,8 @@ fn model(options: &TerrainSource, body: &Body) -> Result<Resolution, String> {
     let preset = preset.filter(|_| options.url.is_none());
     let format = options
         .format
-        .or_else(|| dted::is_dted(&url).then_some(TerrainFormat::Dted));
+        .or_else(|| dted::is_dted(&url).then_some(TerrainFormat::Dted))
+        .or_else(|| is_cog(&url).then_some(TerrainFormat::Cog));
 
     match format {
         Some(TerrainFormat::Cog) => match options.cog {
@@ -433,7 +428,7 @@ UNIT[\"Meter\",1]]"
     format!("{base}/exportImage?f=image&format=bsq&pixelType=F32&size=256,256&bboxSR={crs}&imageSR={crs}&bbox={{bbox}}")
 }
 
-/// Where a composed source applies
+/// Where a source applies
 fn extent(options: &TerrainSource) -> Extent {
     let ring = |ring: &Vec<Vec<f64>>| -> Vec<DVec2> {
         ring.iter()
@@ -448,5 +443,41 @@ fn extent(options: &TerrainSource) -> Extent {
             Mask::Polygon(rings) => vec![polygon(rings)],
             Mask::MultiPolygon(polygons) => polygons.iter().map(polygon).collect(),
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_single_source_keeps_to_its_bounds_and_its_height() {
+        let resolved = |json: &str| {
+            let options = TerrainOptions::from_json(json)
+                .expect("a relief")
+                .expect("one asked for");
+
+            resolve(&options, &Body::EARTH).expect("resolved").source
+        };
+        let bounded = resolved(r#"{"model":"ign","bounds":[1,44,2,45]}"#);
+        let height = resolved(r#"{"height":100}"#);
+
+        assert_eq!(bounded.sources()[0].extent.bounds, Some([1.0, 44.0, 2.0, 45.0]));
+        assert!(matches!(height.sources()[0].altitudes, Altitudes::Height(100.0)));
+    }
+
+    #[test]
+    fn a_geotiff_is_a_cog_without_being_told() {
+        let options = TerrainOptions {
+            source: TerrainSource {
+                url: Some("https://e.fr/dem.tif".into()),
+                cog: Some(0),
+                ..TerrainSource::default()
+            },
+            ..TerrainOptions::default()
+        };
+        let resolved = resolve(&options, &Body::EARTH).expect("resolved");
+
+        assert!(matches!(resolved.source.sources()[0].altitudes, Altitudes::Cog(0, _)));
     }
 }

@@ -4702,17 +4702,17 @@
       {
         "url": "https://example.org/dted/n45_e006.dt11",
         "isDted": false,
-        "maxZoom": 11
+        "maxZoom": 13
       },
       {
         "url": "https://example.org/dted/n45_e006.dt1x",
         "isDted": false,
-        "maxZoom": 11
+        "maxZoom": 13
       },
       {
         "url": "https://example.org/dted.dt1/file.tif",
         "isDted": false,
-        "maxZoom": 11
+        "maxZoom": 13
       },
       {
         "url": "https://example.org/n45_e006.hgt",

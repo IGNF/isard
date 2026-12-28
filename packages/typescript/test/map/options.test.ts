@@ -7,6 +7,7 @@ import { mapHarness } from '../shared/map-harness.ts';
 
 const { GeoMap, create, canvasOf, maps, loseDevice, restoreDevice, reported } = await mapHarness();
 const { memoryBudget, reportingFirstFailure } = await import('../../src/settings.ts');
+const { errorAskingAgain } = await import('../../src/util/fetch.ts');
 const { geoplateformeWms, geoplateformeWmts } = await import('../../src/cartography/geoplateforme.ts');
 const { IGN_ATTRIBUTION, OPENFREEMAP_ATTRIBUTION } = await import('../../src/cartography/basemaps.ts');
 
@@ -554,6 +555,15 @@ describe("the tiles of files' failures", () => {
 
     // Another file: said too
     await expect(read('cog://https://h/b.tif/2/0/0', 'auto')).rejects.toBe(failure);
+    expect(warn).toHaveBeenCalledTimes(2);
+
+    // One never asked again: its layer says it
+    const refusal = errorAskingAgain('isard: cog://https://h/c.tif/0/0/0: HTTP 403', 'never');
+    const refused = reportingFirstFailure(async (_url: string) => {
+      throw refusal;
+    });
+
+    await expect(refused('cog://https://h/c.tif/0/0/0')).rejects.toBe(refusal);
     expect(warn).toHaveBeenCalledTimes(2);
     warn.mockRestore();
   });

@@ -10,7 +10,7 @@
 
 use super::template::grid_tile_url;
 use glam::DVec2;
-use isard_geodesy::crs::{Crs, lon_lat, mercator};
+use isard_geodesy::crs::{Crs, WEB_MERCATOR_MAX_LATITUDE, lon_lat, mercator};
 use isard_graphic_engine::renderer::pages::slots::CELLS;
 
 /// Points of the mesh along each side of a tile
@@ -21,7 +21,7 @@ const MAX_BOOST: f64 = 8.0;
 /// Pixels of a mosaic at most: a coarser level beyond, nothing if even the coarsest is larger
 const MAX_MOSAIC: f64 = 2048.0 * 2048.0;
 /// The latitude past which Web Mercator's tiles stop and a polar cap begins (degrees)
-pub const CAP_LATITUDE: f64 = 85.051_128_779_806_6;
+pub const CAP_LATITUDE: f64 = WEB_MERCATOR_MAX_LATITUDE;
 
 /// The source's CRS as the planning takes it: points converted in place, two numbers each, NaN where it has none.
 /// `isard_geodesy`'s CRSs natively; in a browser, the page's geodesy module, which holds the CRSs the application
@@ -90,7 +90,7 @@ impl From<&super::tile_matrix_set::TileMatrix> for Matrix {
 pub struct Reprojection {
     /// Its levels, the coarsest first; none for a WMS (one image of each tile's box)
     pub matrices: Vec<Matrix>,
-    /// Longitudes and latitudes the source covers (west, south, east, north): nothing asked outside
+    /// Longitudes and latitudes the source covers (west, south, east, north; `eastward`): nothing asked outside
     pub bounds: Option<[f64; 4]>,
     /// The bounds in its CRS (minimum x, minimum y, maximum x, maximum y), a little larger for curved edges
     pub extent: Option<[f64; 4]>,
@@ -163,6 +163,13 @@ impl Bounds {
     fn get(self) -> Option<[f64; 4]> {
         (self.0[0] <= self.0[2]).then_some(self.0)
     }
+}
+
+/// A box of longitudes and latitudes (west, south, east, north) with its east past 180° when it is given smaller than
+/// its west: a box across the antimeridian, as RFC 7946 (5.2) and the OGC's extents write it
+#[must_use]
+pub fn eastward([west, south, east, north]: [f64; 4]) -> [f64; 4] {
+    [west, south, if east < west { east + 360.0 } else { east }, north]
 }
 
 /// The levels of tiles in longitudes and latitudes, two 256-pixel tiles side by side at level 0, rows from the north
@@ -313,15 +320,19 @@ impl Reprojection {
     pub fn new(mut matrices: Vec<Matrix>, bounds: Option<[f64; 4]>, crs: &mut dyn SourceCrs) -> Self {
         matrices.sort_by(|a, b| b.resolution.total_cmp(&a.resolution));
 
+        let bounds = bounds.map(eastward);
         // The bounds' outline and inside projected: the box of the CRS around them, a little larger (curved edges)
         let extent = bounds.and_then(|[w, s, e, n]| {
-            let mut points = Vec::with_capacity(2 * 81);
+            // Across the antimeridian, both its sides: a CRS in longitudes has nothing past 180°
+            let sides: &[f64] = if e > 180.0 { &[180.0, -180.0] } else { &[] };
+            let longitudes = (0..=8)
+                .map(|i| w + (e - w) * f64::from(i) / 8.0)
+                .map(|lon| if lon > 180.0 { lon - 360.0 } else { lon })
+                .chain(sides.iter().copied());
+            let mut points: Vec<f64> = longitudes
+                .flat_map(|lon| (0..=8).flat_map(move |j| [lon, s + (n - s) * f64::from(j) / 8.0]))
+                .collect();
 
-            for i in 0..=8 {
-                for j in 0..=8 {
-                    points.extend([w + (e - w) * f64::from(i) / 8.0, s + (n - s) * f64::from(j) / 8.0]);
-                }
-            }
             crs.forward_points(&mut points);
 
             let b = Bounds::of(&points)?;
@@ -349,7 +360,12 @@ impl Reprojection {
         let north_west = lon_lat(DVec2::new(x / tiles, y / tiles));
         let south_east = lon_lat(DVec2::new((x + 1.0) / tiles, (y + 1.0) / tiles));
 
-        south_east.x <= west || north_west.x >= east || north_west.y <= south || south_east.y >= north
+        // The tile, then its copy a turn east, for a source that goes on past 180°
+        let beside = [0.0, 360.0]
+            .iter()
+            .all(|turn| south_east.x + turn <= west || north_west.x + turn >= east);
+
+        beside || north_west.y <= south || south_east.y >= north
     }
 
     /// The level whose size (`size_of`: a pixel's, a tile's) is the nearest to `target` in ratio, the coarsest of two
@@ -569,21 +585,20 @@ impl Reprojection {
         let [lon, lat] = if let Some([w, s, e, n]) = self.bounds {
             [f64::midpoint(w, e), f64::midpoint(s, n)]
         } else {
-            {
-                let [l0, r0, l1, r1] =
-                    coarse
-                        .limits
-                        .unwrap_or([0.0, 0.0, coarse.matrix_width - 1.0, coarse.matrix_height - 1.0]);
-                let span = coarse.resolution * coarse.tile_width;
-                let (cx, cy) = ((l0 + l1 + 1.0) / 2.0, (r0 + r1 + 1.0) / 2.0);
-                let mut middle = [coarse.origin[0] + cx * span, coarse.origin[1] - cy * span];
+            let [l0, r0, l1, r1] =
+                coarse
+                    .limits
+                    .unwrap_or([0.0, 0.0, coarse.matrix_width - 1.0, coarse.matrix_height - 1.0]);
+            let across = coarse.resolution * coarse.tile_width;
+            let down = coarse.resolution_y * coarse.tile_height;
+            let (cx, cy) = ((l0 + l1 + 1.0) / 2.0, (r0 + r1 + 1.0) / 2.0);
+            let mut middle = [coarse.origin[0] + cx * across, coarse.origin[1] - cy * down];
 
-                if (cx + cy).is_finite() {
-                    crs.inverse_points(&mut middle);
-                    middle
-                } else {
-                    [0.0, 0.0]
-                }
+            if (cx + cy).is_finite() {
+                crs.inverse_points(&mut middle);
+                middle
+            } else {
+                [0.0, 0.0]
             }
         };
         // CRS units per pixel of a 256-pixel tile at zoom 0 there
@@ -632,5 +647,22 @@ mod tests {
         );
 
         assert_eq!(url, "L:3/4/5?0,1.5,600000,0.30000000000000004&256x512");
+    }
+
+    #[test]
+    fn a_box_across_the_antimeridian_is_covered_on_both_its_sides() {
+        let mut crs = Crs::from_epsg(4326).expect("longitudes and latitudes are built in");
+        // Fiji: Suva at 178.4° east, Vanua Balavu at 178.9° west
+        let grid = Reprojection::new(equirectangular(0, 8), Some([176.8, -21.0, -178.2, -12.4]), &mut crs);
+        let mut plan = |lon: f64, lat: f64| {
+            let m = mercator(lon, lat) * 128.0;
+
+            grid.plan_tile("{z}/{x}/{y}", (7, m.x as u32, m.y as u32), 256.0, &mut crs)
+        };
+
+        assert!(plan(178.4, -18.1).is_some());
+        assert!(plan(-178.9, -17.2).is_some());
+        assert!(plan(2.35, -18.0).is_none());
+        assert!(plan(170.0, -18.0).is_none() && plan(-170.0, -18.0).is_none());
     }
 }

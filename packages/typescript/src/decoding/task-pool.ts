@@ -16,6 +16,7 @@ import type { CogRead, CogTile } from '../cartography/archives.ts';
 import type { GeometryKind } from '../data/columns.ts';
 import type { FeatureFileRead, FeatureFileSource } from '../data/files.ts';
 import { compileModule } from '../util/compile.ts';
+import { errorAskingAgain } from '../util/fetch.ts';
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
 import type { TextureFormats } from '../wasm/isard_tiles3d.js';
 import type { TileLoaderLike } from '../wasm/isard_webgpu.js';
@@ -477,7 +478,7 @@ export class TaskPool implements TileLoaderLike {
     channel.busy -= 1;
     this.pending.delete(reply.id);
     if (reply.type === 'error') {
-      pending.taker.failed(reply.aborted ? aborted(reply.id) : new Error(reply.error));
+      pending.taker.failed(reply.aborted ? aborted(reply.id) : errorAskingAgain(reply.error, reply.askAgain));
     } else if (pending.cancelled) {
       closeBitmaps(reply);
       if (reply.kept) channel.post({ type: 'forget', id: reply.id });

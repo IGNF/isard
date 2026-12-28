@@ -6,21 +6,31 @@
 //! kept) and averaged where it is coarser; the file is read whole, once. The format itself is read by
 //! `graphic_engine::formats::nitf`.
 
-use super::archive::Once;
+use super::download::ANSWER_TIMEOUT;
+use super::kept::Kept;
 use super::reprojection::SourceCrs;
 use super::tile_matrix_set::{TileMatrix, TileMatrixSet};
 use isard_graphic_engine::formats::bmp;
 use isard_graphic_engine::formats::nitf::{Error, File, Image};
-use isard_system::{Fetch, IntoBytes, Priority, Request};
+use isard_system::{Fetch, FetchError, IntoBytes, Priority, Request, Timeout};
 use serde::Serialize;
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
 /// Pixels a tile side
 pub const TILE: usize = 256;
 
-/// Files kept open on a thread, each whole in memory: as many as the page's reader kept before it
+/// Files kept open on a thread, each whole in memory: the memory they take against downloading a file again (not
+/// measured)
 const FILES: usize = 8;
+
+/// How long a file may take to download whole: ten minutes, some 100 MB at 1.5 Mbit/s; the tiles that wait for it are
+/// asked again meanwhile, without starting it again
+const FILE_TIMEOUT: Timeout = Timeout {
+    answer: ANSWER_TIMEOUT,
+    body: Duration::from_secs(600),
+};
 
 /// Bytes of decoded blocks a file keeps for its next tiles (neighbouring tiles and coarser levels share blocks): four
 /// CADRG frames' worth, a frame's 36 subframes of 256 × 256 pixels being 9 MB
@@ -32,16 +42,30 @@ const MAX_LEVEL: u8 = 12;
 
 /// The unit square placed on the map by its four corners (longitudes and latitudes: top left, top right, bottom
 /// right, bottom left), bilinearly between them: the CRS of a grid known by its corners alone (x from 0 to 1 across, y
-/// from 0 to -1 down)
+/// from 0 to -1 down). Across the antimeridian their longitudes go on past 180° (`Corners::new`)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Corners(pub [[f64; 2]; 4]);
 
+/// `lon` as the copy of its meridian nearest to `near` (degrees)
+fn nearest_turn(lon: f64, near: f64) -> f64 {
+    lon - 360.0 * ((lon - near) / 360.0).round()
+}
+
 impl Corners {
+    /// Corners at these longitudes and latitudes, each less than half a turn from the first: an image across the
+    /// antimeridian goes on past 180° rather than back round the world
+    #[must_use]
+    pub fn new(corners: [[f64; 2]; 4]) -> Self {
+        let first = corners[0][0];
+
+        Self(corners.map(|[lon, lat]| [nearest_turn(lon, first), lat]))
+    }
+
     /// An image's outer corners; none where its file does not give them. Corners given at the centers of the corner
     /// pixels (`IGEOLO`) are carried half a pixel outwards
     #[must_use]
     pub fn of_image(image: &Image) -> Option<Self> {
-        let given = Self(image.corners?);
+        let given = Self::new(image.corners?);
 
         if !image.corners_at_pixel_centers || image.columns < 2 || image.rows < 2 {
             return Some(given);
@@ -71,6 +95,7 @@ impl Corners {
     #[must_use]
     pub fn find(&self, [lon, lat]: [f64; 2]) -> [f64; 2] {
         let [tl, tr, br, bl] = self.0;
+        let lon = nearest_turn(lon, f64::midpoint(tl[0], br[0]));
         let (mut u, mut v) = (0.5, 0.5);
 
         for _ in 0..8 {
@@ -106,7 +131,7 @@ impl Corners {
 impl From<[f64; 8]> for Corners {
     /// The corners from their longitudes and latitudes one after the other
     fn from(c: [f64; 8]) -> Self {
-        Self([[c[0], c[1]], [c[2], c[3]], [c[4], c[5]], [c[6], c[7]]])
+        Self::new([[c[0], c[1]], [c[2], c[3]], [c[4], c[5]], [c[6], c[7]]])
     }
 }
 
@@ -219,42 +244,28 @@ struct Opened {
     blocks: RefCell<Vec<((usize, usize), Block)>>,
 }
 
-/// A file being read or read, the tiles of a first view waiting on the one read
-type Reading = Rc<Once<Rc<Opened>>>;
-
 thread_local! {
-    /// The files open on this thread, by URL, the most recently used last
-    static OPEN: RefCell<Vec<(String, Reading)>> = const { RefCell::new(Vec::new()) };
+    /// The files open on this thread, by URL
+    static OPEN: Rc<Kept<String, Rc<Opened>, FetchError>> = Rc::new(Kept::new(FILES));
 }
 
 /// The file at `url`, read whole through `fetch` the first time (the tiles of a first view waiting on the one read)
-async fn opened<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str, priority: Priority) -> Result<Rc<Opened>, String> {
-    let file = OPEN.with_borrow_mut(|open| {
-        let entry = match open.iter().position(|(file, _)| file == url) {
-            Some(at) => open.remove(at),
-            None => (url.to_owned(), Rc::default()),
-        };
-        let file = entry.1.clone();
+async fn opened<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str, priority: Priority) -> Result<Rc<Opened>, FetchError> {
+    let open = OPEN.with(Rc::clone);
 
-        open.push(entry);
-        if open.len() > FILES {
-            open.remove(0);
-        }
-
-        file
-    });
-
-    file.get_or_load(async {
+    open.get(url.to_owned(), async {
         let request = Request {
             priority,
+            timeout: Some(FILE_TIMEOUT),
             ..Request::new(url)
         };
-        let bytes = match fetch.fetch(&request).await {
-            Ok(Some(body)) => body.into_bytes(),
-            Ok(None) => return Err("no file there".to_owned()),
-            Err(error) => return Err(error.to_string()),
-        };
-        let file = File::parse(&bytes).map_err(|error| error.to_string())?;
+        let bytes = fetch
+            .fetch(&request)
+            .await?
+            // Not kept, as a file that cannot be read is: it may be put there later
+            .ok_or(FetchError::Status(404))?
+            .into_bytes();
+        let file = File::parse(&bytes).map_err(|error| FetchError::Unreadable(error.to_string()))?;
 
         Ok(Rc::new(Opened {
             bytes,
@@ -286,7 +297,11 @@ pub async fn layers<F: Fetch<Body: IntoBytes>>(
     url: &str,
     asked: Option<&[usize]>,
 ) -> Result<ImageLayers, String> {
-    layers_of(url, &opened(fetch, url, Priority::High).await?.file.images, asked)
+    let open = opened(fetch, url, Priority::High)
+        .await
+        .map_err(|error| error.to_string())?;
+
+    layers_of(url, &open.file.images, asked)
 }
 
 /// `layers`, of a file's `images`
@@ -325,16 +340,17 @@ fn layers_of(url: &str, images: &[Result<Image, Error>], asked: Option<&[usize]>
 
 /// A tile of an image as a BMP picture of `TILE` × `TILE` pixels (RGBA as they are: every platform's decoder reads
 /// it, nothing to decompress), transparent where the image has nothing; None past the image; `priority` its file's
-/// request's
+/// request's. `fetch` is not given up with the tile: the file is that of all its tiles, and goes on downloading for
+/// them
 ///
 /// # Errors
 ///
-/// The file could not be read, or is not a NITF file, as a sentence
+/// The file could not be read, or is not a NITF file (`FetchError::Unreadable`)
 pub async fn tile<F: Fetch<Body: IntoBytes>>(
     fetch: &F,
     tile: &NitfTile<'_>,
     priority: Priority,
-) -> Result<Option<Vec<u8>>, String> {
+) -> Result<Option<Vec<u8>>, FetchError> {
     let open = opened(fetch, tile.file, priority).await?;
     let pixels = open.tile_pixels(tile.image, tile.zxy);
 
@@ -368,8 +384,8 @@ impl Opened {
     }
 
     /// The RGBA pixels of tile `x`, `y` of level `z` of image `index`: each the mean of the 2ᶻ × 2ᶻ pixels of the image
-    /// it covers, as opaque as the image has of them (none past its edges, nor in its missing blocks); None past the
-    /// image
+    /// it covers, as opaque as the image has of them (none past its edges, nor in its missing blocks, nor where a block
+    /// is transparent); None past the image
     fn tile_pixels(&self, index: usize, (z, x, y): (u8, usize, usize)) -> Option<Vec<u8>> {
         let image = self.file.images.get(index)?.as_ref().ok()?;
 
@@ -404,7 +420,8 @@ impl Opened {
                     let from = &block[((py - top) * block_width + left.max(x0) - left) * 4..];
                     let across = left.max(x0)..(left + block_width).min(x1);
 
-                    for (px, pixel) in across.zip(from.as_chunks::<4>().0) {
+                    // A block's pixels are opaque or transparent, black then: those are not of the mean
+                    for (px, pixel) in across.zip(from.as_chunks::<4>().0).filter(|(_, pixel)| pixel[3] != 0) {
                         let sum = &mut line[(px - x0) >> z];
 
                         sum[0] += u32::from(pixel[0]);
@@ -595,5 +612,47 @@ mod tests {
         assert_eq!(pixel(0, 19)[3], 255);
         assert_eq!(pixel(0, 20)[3], 0);
         assert_eq!(open.tile_pixels(0, (1, 1, 0)), None);
+    }
+
+    #[test]
+    fn an_image_across_the_antimeridian_goes_the_short_way() {
+        let corners = Corners::from([179.9, 1.0, -179.9, 1.0, -179.9, 0.0, 179.9, 0.0]);
+        let close = |found: [f64; 2], expected: [f64; 2]| {
+            assert!(
+                (found[0] - expected[0]).abs() < 1e-9 && (found[1] - expected[1]).abs() < 1e-9,
+                "{found:?} for {expected:?}"
+            );
+        };
+
+        close(corners.place(0.5, 0.5), [180.0, 0.5]);
+        // 179.95° west, three quarters of the way across, however it is written
+        close(corners.find([-179.95, 0.5]), [0.75, 0.5]);
+        close(corners.find([180.05, 0.5]), [0.75, 0.5]);
+
+        let mut image = opened(100, 100, 64).file.images.remove(0).expect("an image read");
+
+        image.corners = Some([[179.9, 1.0], [-179.9, 1.0], [-179.9, 0.0], [179.9, 0.0]]);
+        let [west, _, east, _] = image_layer("a.ntf", 0, &image)
+            .and_then(|l| l.grid.bounds)
+            .expect("bounds");
+
+        assert!((east - west - 0.2).abs() < 1e-9, "{west} {east}");
+    }
+
+    #[test]
+    fn the_transparent_pixels_of_a_block_are_not_of_a_tile_s_colors() {
+        let open = opened(64, 64, 64);
+        // Every other column transparent, as a JPEG block's pixels past its picture
+        let block: Vec<u8> = (0..64 * 64)
+            .flat_map(|p| if p % 2 == 0 { [200, 100, 50, 255] } else { [0; 4] })
+            .collect();
+
+        open.blocks.borrow_mut().push(((0, 0), Some(block.into())));
+
+        let coarse = open.tile_pixels(0, (1, 0, 0)).expect("a tile within the image");
+        let fine = open.tile_pixels(0, (0, 0, 0)).expect("a tile within the image");
+
+        assert_eq!(coarse[..4], [200, 100, 50, 127]);
+        assert_eq!(fine[..8], [200, 100, 50, 255, 0, 0, 0, 0]);
     }
 }

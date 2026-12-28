@@ -39,9 +39,7 @@ pub async fn download_or_read<F: Fetch<Body: IntoBytes + for<'a> From<&'a [u8]>>
     let Some(tile) = ArchivedTile::of_url(url) else {
         return download(fetch, clock, url, priority).await;
     };
-    let bytes = archive::tile(fetch, &tile, priority)
-        .await
-        .map_err(FetchError::Unreadable)?;
+    let bytes = archive::tile(fetch, &tile, priority).await?;
 
     Ok(bytes.map(|bytes| F::Body::from(&bytes[..])))
 }

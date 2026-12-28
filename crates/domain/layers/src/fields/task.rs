@@ -6,6 +6,7 @@
 //! The same function runs on both hosts: in a browser on the page's decoding workers through the grid module
 //! (`bindings/fields`), natively on the application's threads.
 
+use super::bytes::{Reader, Writer, cut};
 use isard_data::grids::Grid;
 use isard_system::{Fetch, IntoBytes, Output, Priority, Request, Task};
 
@@ -86,19 +87,20 @@ pub async fn download_and_read<F: Fetch<Body: IntoBytes>>(fetch: &F, input: &[u8
     super::read(&file).map(|grids| to_words(&grids))
 }
 
-/// Grids in words: their bytes (`Writer`'s order: each grid's name, standard name, units, level, time, size, bounds and
+/// Grids in words: their bytes (`Writer`'s order: each grid's name, standard name, units, level, member, time, size, bounds and
 /// values), the first word their length
 #[must_use]
 pub fn to_words(grids: &[Grid]) -> Box<[u64]> {
-    let mut out = Writer(Vec::new());
+    let mut out = Writer::default();
 
     out.count(grids.len());
     for grid in grids {
-        out.text(Some(&grid.name));
-        out.text(grid.standard_name.as_deref());
-        out.text(grid.units.as_deref());
-        out.text(grid.level.as_ref().map(|(kind, _)| kind.as_str()));
+        out.text(&grid.name);
+        out.maybe(grid.standard_name.as_deref());
+        out.maybe(grid.units.as_deref());
+        out.maybe(grid.level.as_ref().map(|(kind, _)| kind.as_str()));
         out.number(grid.level.as_ref().map_or(f64::NAN, |&(_, value)| value));
+        out.number(grid.member.map_or(f64::NAN, f64::from));
         out.number(grid.time.unwrap_or(f64::NAN));
         out.count(grid.width);
         out.count(grid.height);
@@ -136,11 +138,12 @@ pub fn grids_from_words(words: &[u64]) -> Result<Vec<Grid>, String> {
     let mut grids = Vec::with_capacity(count.min(1024));
 
     for _ in 0..count {
-        let name = read.text()?.unwrap_or_default();
-        let standard_name = read.text()?;
-        let units = read.text()?;
-        let kind = read.text()?;
+        let name = read.text()?;
+        let standard_name = read.maybe()?;
+        let units = read.maybe()?;
+        let kind = read.maybe()?;
         let value = read.number()?;
+        let member = Some(read.number()?).filter(|m| !m.is_nan()).map(|m| m as i32);
         let time = Some(read.number()?).filter(|t| !t.is_nan());
         let width = read.count()?;
         let height = read.count()?;
@@ -159,6 +162,7 @@ pub fn grids_from_words(words: &[u64]) -> Result<Vec<Grid>, String> {
             standard_name,
             units,
             level: kind.map(|kind| (kind, value)),
+            member,
             time,
             width,
             height,
@@ -168,68 +172,6 @@ pub fn grids_from_words(words: &[u64]) -> Result<Vec<Grid>, String> {
     }
 
     Ok(grids)
-}
-
-/// The error of words cut short
-fn cut() -> String {
-    "a grids task's words: cut short".to_owned()
-}
-
-/// Grids' fields written one after the other, little-endian: a count as u32, a number as f64, a text as a flag then its
-/// bytes after their count
-struct Writer(Vec<u8>);
-
-impl Writer {
-    fn count(&mut self, count: usize) {
-        self.0.extend_from_slice(&(count as u32).to_le_bytes());
-    }
-
-    fn number(&mut self, number: f64) {
-        self.0.extend_from_slice(&number.to_le_bytes());
-    }
-
-    fn text(&mut self, text: Option<&str>) {
-        self.0.push(u8::from(text.is_some()));
-        if let Some(text) = text {
-            self.count(text.len());
-            self.0.extend_from_slice(text.as_bytes());
-        }
-    }
-}
-
-/// The fields `Writer` wrote, read in the same order
-struct Reader<'a>(&'a [u8]);
-
-impl<'a> Reader<'a> {
-    fn take(&mut self, length: usize) -> Result<&'a [u8], String> {
-        let (taken, rest) = self.0.split_at_checked(length).ok_or_else(cut)?;
-
-        self.0 = rest;
-
-        Ok(taken)
-    }
-
-    fn count(&mut self) -> Result<usize, String> {
-        let bytes = self.take(4)?.try_into().map_err(|_| cut())?;
-
-        Ok(u32::from_le_bytes(bytes) as usize)
-    }
-
-    fn number(&mut self) -> Result<f64, String> {
-        Ok(f64::from_le_bytes(self.take(8)?.try_into().map_err(|_| cut())?))
-    }
-
-    fn text(&mut self) -> Result<Option<String>, String> {
-        if self.take(1)?[0] == 0 {
-            return Ok(None);
-        }
-
-        let length = self.count()?;
-
-        String::from_utf8(self.take(length)?.to_vec())
-            .map(Some)
-            .map_err(|e| format!("a grids task's words: {e}"))
-    }
 }
 
 #[cfg(test)]
@@ -255,6 +197,7 @@ mod tests {
                 standard_name: Some("eastward_wind".into()),
                 units: Some("m s-1".into()),
                 level: Some(("heightAboveGround".into(), 10.0)),
+                member: Some(-3),
                 time: Some(1.7e12),
                 width: 2,
                 height: 1,

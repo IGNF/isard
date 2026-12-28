@@ -4,7 +4,8 @@
 //! them in, found through their indexes. Rows counted from the south, as the specification says; gzipped tiles (vector
 //! tiles) ungzipped.
 
-use super::{Once, gunzip};
+use super::gunzip;
+use crate::xyz::kept::Once;
 use isard_graphic_engine::formats::bytes::ReadBytes;
 use isard_graphic_engine::formats::sqlite::{SqlValue, SqliteFile};
 
@@ -18,7 +19,7 @@ const POSITION: [&str; 3] = ["zoom_level", "tile_column", "tile_row"];
 pub(super) struct Mbtiles {
     file: SqliteFile,
     /// Whether its tiles are in `map` and `images` (deduplicated) rather than in `tiles`, once its schema is read
-    deduplicated: Once<bool>,
+    deduplicated: Once<bool, String>,
 }
 
 impl Mbtiles {

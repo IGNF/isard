@@ -64,9 +64,6 @@ export const archiveUrl = (url: string, base?: string): string | undefined => {
 /** Whether a URL names a tile of a PMTiles archive or an MBTiles file */
 export const isArchiveUrl = (url: string): boolean => url.startsWith('pmtiles://') || url.startsWith('mbtiles://');
 
-/** A URL of a GeoTIFF (`.tif`, `.tiff`): read as a COG; not a template of tiles that are GeoTIFFs (`{z}`) */
-export const isCog = (url: string): boolean => !url.includes('{z}') && /\.tiff?(?:[?#]|$)/i.test(url);
-
 /** How a COG's tile is read: its values (a relief's altitudes), or an image, its one sample colored by 256 colors
  * from `min` to `max` (none: grey) */
 export type CogRead = 'values' | { rgba?: Uint8Array; min?: number; max?: number };

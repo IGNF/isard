@@ -7,13 +7,13 @@ use super::composed::{self, Coverage, Extent, Layer, TerrainMode};
 use super::dted::{self, Cell};
 use super::encodings::{self, Encoding};
 use super::{altitudes, grid};
+use crate::xyz::host::FetchFailure;
+use crate::xyz::kept::Kept;
 use crate::xyz::template::tile_url;
 use isard_geodesy::body::Body;
 use isard_map::camera::tiles::TileId;
-use std::cell::RefCell;
-use std::collections::VecDeque;
+use isard_system::FetchError;
 use std::rc::Rc;
-use std::task::{Poll, Waker};
 
 /// Where a source's altitudes come from
 #[derive(Clone, Debug, PartialEq)]
@@ -55,16 +55,16 @@ pub struct Source {
 
 /// What the relief's tiles are downloaded with: the engine's host
 pub trait Downloads {
-    /// Why a download failed
-    type Error;
+    /// The tile asked for now waits for a value several tiles share, whose download has timeouts of its own
+    fn waits_for_shared(&self);
 
     /// The body at `url`; None where there is nothing (204, 404, 410). `shared`: several tiles wait for it, so it is
-    /// not cancelled with the tile that asked first
-    fn bytes(&self, url: &str, shared: bool) -> impl Future<Output = Result<Option<Vec<u8>>, Self::Error>>;
+    /// not cancelled with the tile that asked first, and has timeouts of its own
+    fn bytes(&self, url: &str, shared: bool) -> impl Future<Output = Result<Option<Vec<u8>>, FetchFailure>>;
 
     /// The image at `url` decoded into `SIDE` × `SIDE` RGBA pixels, straight alpha, its colors as they are (another
     /// size resized to the nearest pixel); None where there is nothing
-    fn pixels(&self, url: &str, shared: bool) -> impl Future<Output = Result<Option<Vec<u8>>, Self::Error>>;
+    fn pixels(&self, url: &str, shared: bool) -> impl Future<Output = Result<Option<Vec<u8>>, FetchFailure>>;
 
     /// Tile `tile` from the page's loader `loader`; None where it has none
     fn loader(
@@ -72,19 +72,11 @@ pub trait Downloads {
         loader: usize,
         tile: TileId,
         shared: bool,
-    ) -> impl Future<Output = Result<Option<Vec<f32>>, Self::Error>>;
+    ) -> impl Future<Output = Result<Option<Vec<f32>>, FetchFailure>>;
 
-    /// Tile `tile` from the values of the COG at `url`, its grid the one of index `cog`; None where it has none
-    fn cog(
-        &self,
-        cog: usize,
-        url: &str,
-        tile: TileId,
-        shared: bool,
-    ) -> impl Future<Output = Result<Option<Vec<f32>>, Self::Error>>;
-
-    /// The error of a body that is not what it should be (a grid, a DTED cell)
-    fn unreadable(&self, why: String) -> Self::Error;
+    /// Tile `tile` from the values of the COG at `url`, its grid the one of index `cog`, under the timeouts of the
+    /// file's own requests; None where it has none
+    fn cog(&self, cog: usize, url: &str, tile: TileId) -> impl Future<Output = Result<Option<Vec<f32>>, FetchFailure>>;
 }
 
 /// A tile's altitudes, shared by the tiles cut from it
@@ -100,9 +92,9 @@ pub struct ReliefSource {
     composed: bool,
     body: Body,
     /// The tiles at a source's finest level, by source, column and row
-    kept: Kept<(usize, u32, u32), Option<SharedTile>>,
+    kept: Kept<(usize, u32, u32), Option<SharedTile>, FetchFailure>,
     /// The DTED cells read, by source
-    cells: Kept<usize, Rc<Cell>>,
+    cells: Kept<usize, Rc<Cell>, FetchFailure>,
 }
 
 impl ReliefSource {
@@ -130,7 +122,7 @@ impl ReliefSource {
     /// # Errors
     ///
     /// A download failed, or its body is not what it should be
-    pub async fn altitudes<D: Downloads>(&self, tile: TileId, downloads: &D) -> Result<Option<Vec<f32>>, D::Error> {
+    pub async fn altitudes<D: Downloads>(&self, tile: TileId, downloads: &D) -> Result<Option<Vec<f32>>, FetchFailure> {
         if !self.composed {
             return self.load(0, tile, false, downloads).await;
         }
@@ -186,7 +178,7 @@ impl ReliefSource {
         k: usize,
         tile: TileId,
         downloads: &D,
-    ) -> Result<Option<Rc<[f32]>>, D::Error> {
+    ) -> Result<Option<Rc<[f32]>>, FetchFailure> {
         let max_z = self.sources[k].max_z;
 
         if tile.z <= max_z {
@@ -199,9 +191,12 @@ impl ReliefSource {
             x: tile.x >> levels,
             y: tile.y >> levels,
         };
+
+        downloads.waits_for_shared();
+
         let grid = self
             .kept
-            .get((k, ancestor.x, ancestor.y), || async {
+            .get((k, ancestor.x, ancestor.y), async {
                 Ok(self.load(k, ancestor, true, downloads).await?.map(Rc::from))
             })
             .await?;
@@ -216,131 +211,46 @@ impl ReliefSource {
         tile: TileId,
         shared: bool,
         downloads: &D,
-    ) -> Result<Option<Vec<f32>>, D::Error> {
+    ) -> Result<Option<Vec<f32>>, FetchFailure> {
         let at = |template: &str| tile_url(template, (tile.z, tile.x, tile.y), &self.body);
 
         match &self.sources[k].altitudes {
-            Altitudes::Grid(url) => match downloads.bytes(&at(url), shared).await? {
-                Some(bytes) => grid::read(&bytes)
-                    .map(Some)
-                    .map_err(|e| downloads.unreadable(e.to_string())),
-                None => Ok(None),
-            },
+            Altitudes::Grid(template) => {
+                let url = at(template);
+
+                match downloads.bytes(&url, shared).await? {
+                    Some(bytes) => grid::read(&bytes).map(Some).map_err(|e| unreadable(&url, &e)),
+                    None => Ok(None),
+                }
+            }
             Altitudes::Encoded { url, encoding, floor } => Ok(downloads
                 .pixels(&at(url), shared)
                 .await?
                 .map(|rgba| encodings::altitudes(&rgba, *encoding, *floor))),
             Altitudes::Dted(url) => {
+                downloads.waits_for_shared();
+
                 let cell = self
                     .cells
-                    .get(k, || async {
+                    .get(k, async {
                         let Some(bytes) = downloads.bytes(url, true).await? else {
-                            return Err(downloads.unreadable(format!("DTED {url}: no file there")));
+                            return Err(unreadable(url, &"no file there"));
                         };
 
-                        dted::parse(&bytes)
-                            .map(Rc::new)
-                            .map_err(|e| downloads.unreadable(format!("DTED {url}: {e}")))
+                        dted::parse(&bytes).map(Rc::new).map_err(|e| unreadable(url, &e))
                     })
                     .await?;
 
                 Ok(cell.tile(tile))
             }
             Altitudes::Loader(loader) => downloads.loader(*loader, tile, shared).await,
-            Altitudes::Cog(cog, url) => downloads.cog(*cog, url, tile, shared).await,
+            Altitudes::Cog(cog, url) => downloads.cog(*cog, url, tile).await,
             Altitudes::Height(_) => Ok(None),
         }
     }
 }
 
-/// Values made once per key and kept, the oldest forgotten past their number; one asked for while it is being made is
-/// waited for rather than made again, and one that failed is made again by the next to ask
-struct Kept<K, V> {
-    entries: RefCell<VecDeque<(K, Entry<V>)>>,
-    most: usize,
-}
-
-/// A value kept, or being made and who waits for it
-enum Entry<V> {
-    Making(Vec<Waker>),
-    Made(V),
-}
-
-impl<K: PartialEq + Copy, V: Clone> Kept<K, V> {
-    const fn new(most: usize) -> Self {
-        Self {
-            entries: RefCell::new(VecDeque::new()),
-            most,
-        }
-    }
-
-    /// The value of `key`, made by `make` unless it is kept or being made (waited for then)
-    async fn get<E, F: Future<Output = Result<V, E>>>(&self, key: K, make: impl FnOnce() -> F) -> Result<V, E> {
-        // Kept, or being made elsewhere: waited for until it is made, or forgotten (it failed: made here then)
-        let kept = std::future::poll_fn(|context| {
-            let mut entries = self.entries.borrow_mut();
-
-            match entries.iter_mut().find(|(k, _)| *k == key) {
-                Some((_, Entry::Made(value))) => Poll::Ready(Some(value.clone())),
-                Some((_, Entry::Making(waiting))) => {
-                    waiting.push(context.waker().clone());
-                    Poll::Pending
-                }
-                None => {
-                    entries.push_back((key, Entry::Making(Vec::new())));
-                    Poll::Ready(None)
-                }
-            }
-        })
-        .await;
-
-        if let Some(value) = kept {
-            return Ok(value);
-        }
-
-        // Made here: those waiting are woken however it ends, even if this task is dropped before
-        let mut making = Making {
-            kept: self,
-            key,
-            made: None,
-        };
-        let result = make().await;
-
-        if let Ok(value) = &result {
-            making.made = Some(value.clone());
-        }
-
-        result
-    }
-}
-
-/// A value being made: on drop, kept if made, else forgotten, and those waiting for it woken
-struct Making<'a, K: PartialEq + Copy, V> {
-    kept: &'a Kept<K, V>,
-    key: K,
-    made: Option<V>,
-}
-
-impl<K: PartialEq + Copy, V> Drop for Making<'_, K, V> {
-    fn drop(&mut self) {
-        let mut entries = self.kept.entries.borrow_mut();
-        let Some(at) = entries.iter().position(|(k, _)| *k == self.key) else {
-            return;
-        };
-        let waiting = match self.made.take() {
-            Some(value) => std::mem::replace(&mut entries[at].1, Entry::Made(value)),
-            None => entries.remove(at).map_or(Entry::Making(Vec::new()), |(_, entry)| entry),
-        };
-
-        // The oldest made forgotten; never one being made, whose maker wakes those waiting for it
-        while entries.len() > self.kept.most
-            && let Some(oldest) = entries.iter().position(|(_, entry)| matches!(entry, Entry::Made(_)))
-        {
-            entries.remove(oldest);
-        }
-        drop(entries);
-        if let Entry::Making(waiting) = waiting {
-            waiting.into_iter().for_each(Waker::wake);
-        }
-    }
+/// The failure of a body that is not what it should be (a grid, a DTED cell): the same bytes would come again
+fn unreadable(url: &str, why: &dyn std::fmt::Display) -> FetchFailure {
+    FetchFailure::of(url, &FetchError::Unreadable(why.to_string()))
 }
