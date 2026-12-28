@@ -344,7 +344,7 @@ impl ModelLayer {
     pub fn place_at(&mut self, time: f64) -> bool {
         // The same time given again (each frame of a paused clock) moves nothing
         let clocked = self.animation.as_ref().is_some_and(|a| a.clock) && time.to_bits() != self.time.to_bits();
-        let mut moved = clocked;
+        let mut moved = false;
 
         self.time = time;
 
@@ -363,11 +363,12 @@ impl ModelLayer {
             moved |= next != *instance;
             *instance = next;
         }
+        // A clip moves the model's vertices, not its instances: nothing of theirs to write again
         if moved {
             self.version += 1;
         }
 
-        moved
+        moved || clocked
     }
 }
 
@@ -547,6 +548,7 @@ mod tests {
             since: 0.0,
         }));
         assert!(layer.place_at(10_000.0));
+        assert_eq!(layer.version(), 0, "no instance moved");
         assert!(!layer.place_at(10_000.0));
         assert!(!layer.advance(20_000.0));
         assert_eq!(layer.pose(), Some(("", 5.0)));
