@@ -8,6 +8,7 @@
 //! - `prisms`: the range of heights a tile's fills span over the relief
 //! - `polylines`: polylines made into pieces and the table of their lines
 //! - `sorted_points`: points sorted by square of a grid, a circle layer's
+//! - `stops`: a size following the zoom (a label's, a line's width), the four stops the shaders read
 //! - `rig`: a model's rig posed at a clip's time
 //! - `lines`: places along a tile's lines, and the lines of one text joined, for the labels along them
 //! - `solids`: small flat-shaded solids made in code (revolved, boxes), the models drawn without a file
@@ -28,6 +29,7 @@ pub mod shapes;
 pub mod simplify;
 pub mod solids;
 pub mod sorted_points;
+pub mod stops;
 pub mod text;
 pub mod tile_grid;
 

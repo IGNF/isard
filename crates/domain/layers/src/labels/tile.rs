@@ -16,12 +16,12 @@
 use super::candidates::{Candidate, LabelStyle, LabelTile, Overlap, Size, candidates};
 use super::glyphs::{self, Glyph};
 use super::placement::{LABEL_FLOATS, QUAD_FLOATS, flag};
-use crate::feature_layers::style::Stops;
 use crate::mvt::TileLayer;
 use crate::xyz::download::download;
 use glam::DVec2;
 use isard_geodesy::crs::mercator;
 use isard_graphic_engine::renderer::glyph_atlas::GlyphAtlas;
+use isard_graphic_engine::scene::stops::Stops;
 use isard_graphic_engine::scene::text::{
     Anchor, IconFit, IconImage, IconLayout, Placed, Shaped, TextLayout, TextPart, layout_icon, shape,
 };

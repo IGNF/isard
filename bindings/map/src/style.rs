@@ -2,7 +2,8 @@
 //! `isard_layers::feature_layers`): a CSS color, zoom stops at a zoom. The functions are declared for
 //! `bun run api`, which writes the SDK's (`map/module.api.ts`).
 
-use isard_layers::feature_layers::style::{self, Stops};
+use isard_graphic_engine::scene::stops::{self, Stops};
+use isard_layers::feature_layers::style;
 use isard_layers::maplibre_style::color::parse_css_color;
 use wasm_bindgen::prelude::*;
 
@@ -20,7 +21,7 @@ pub fn css_color(css: &str) -> Vec<f64> {
 #[wasm_bindgen(js_name = valueAtZoom)]
 #[must_use]
 pub fn value_at_zoom(stops: &[f64], zoom: f64) -> f64 {
-    style::value_at(stops.as_chunks::<2>().0, zoom)
+    stops::value_at(stops.as_chunks::<2>().0, zoom)
 }
 
 /// Zoom stops (a zoom then its value, in increasing zooms) as the shaders read them: four zooms, then the value at

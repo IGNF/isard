@@ -1,9 +1,9 @@
 //! Domain · networks — how a network is drawn: the style the page gives (`NetworkStyle`) and the numbers its lines
 //! and halo are drawn by each frame (`LineStyle`); does not know the GPU.
 
-use crate::feature_layers::style::Stops;
 use crate::maplibre_style::color::parse_css_color;
 use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
+use isard_graphic_engine::scene::stops::Stops;
 use serde::Deserialize;
 
 /// A width in CSS pixels: the same at every zoom, or zoom stops `[[zoom, width], …]`, linear between them
