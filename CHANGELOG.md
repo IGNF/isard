@@ -7,1810 +7,127 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
-- `VectorLayer.setOpacity(opacity)`, `getOpacity()` and the `opacity` option of `tiles.vectors()`: the layer's opacity
-  as a whole, its fills and lines shown through as one image (what overlaps in it does not show through), as a raster
-  layer's. It is the opacity of the ground's draw of the layer's pages, so changing it draws no page again; the
-  layer's buildings and circles keep their own. `addPmtiles` and `addMbtiles` apply their `opacity` through it.
+- `npx isard …` runs isard's command line from the npm package, without Rust: its binary for macOS, Linux and Windows
+  comes in an optional dependency (`isard-cli-…`), the machine's only. `ISARD_BINARY` names another binary.
 
-- Natively, tactical graphics are drawn as on the web: `isard-native --tactical JSON` takes `addTacticalGraphics`'
-  options (`width`, `fillOpacity`, `textSize`) with the graphics the page gives `tacticalGraphic` (`sidc`, `points`,
-  `options`), made by the same `defense::tactical` and drawn as the page's four layers (filled arrows, solid and dashed
-  lines, labels) on wgpu and on Metal.
+- `VectorLayer.setOpacity(opacity)`, `getOpacity()` and the `opacity` option of `tiles.vectors()`: the layer's fills and
+  lines shown through as one image, without drawing its tiles again. Its buildings and circles keep their own.
 
-- `isard/react` exports a component for every declared feature layer: `<Extrusions>`, `<Symbols>` and `<Volumes>` join
-  `<Circles>`, `<Fills>`, `<Lines>` (each `<Layer type="…">`); and `FirstPersonProps`, the props of `<FirstPerson>`.
+- `vectors({ extraLayers })` (`<Geometry extraLayers>`): style layers of the style's source drawn after the style's own; a
+  `fill-extrusion` layer raises the buildings a style draws flat (PLAN IGN's `bati_surf`).
 
-- Natively, vector tiles of a source in another grid (an OGC API - Tiles tileset in Lambert-93, in a UTM zone…) are
-  read as on the web: a layer whose tile URL is `isard_layers::vector_tiles::regrid::Regrid::template(tiles, &grid)`
-  has each of its Web Mercator tiles made from the source's tiles by the tile's task (`task::download_and_run`).
+- A style's `raster` layers (a hillshade or an ortho mixed with its vectors) are drawn, under the style's vector layer.
 
-- `ogcTiles` gives a vector tileset in another grid as Web Mercator tiles too (`regridded`: the `regrid:` URL
-  template a style's source takes and the map zooms its matrices span; none where the grid's CRS is not built into
-  isard). `ogcSource` reads it there.
+- `ogcTiles` and `ogcSource` read a vector tileset in another grid (Lambert-93, a UTM zone…) as Web Mercator tiles.
 
-- Natively, Cloud-Optimized GeoTIFFs (rasters and relief) and the tile tables of GeoPackages are read as on the web:
-  `isard_engine::host::native::cog_grid` gives `add_raster` and `set_terrain` a COG's grid, read from the file with
-  its first tile; `gpkg://<file>/<table>/{z}/{x}/{y}` tiles are read by `isard_layers::xyz::archive`.
-- Python: `set_clip_volume`, made from the Rust declaration as `GeoMap.setClipVolume` is.
-- Python: `add_raster`, `add_models`, `add_point_cloud`, `add_network`, `add_flow`, `add_street_wind`,
-  `add_panoramas`, `add_projected_image`, `add_video` and `add_splats` are `Map`'s methods made from the Rust declarations, each
-  option a typed keyword (its whole options still given by position: `m.add_raster(wmts)`); the same calls as the
-  map's methods taken by name before, an options object's keys now in the declaration's order.
+- `addLines`, `addCircles` and `addFills` read files themselves: `data: { url | bytes | parts, format }`, `format` one of
+  `geojson`, `kml`, `gpx`, `csv`, `topojson`, `shapefile`. The layer starts empty; `whenLoaded()` resolves once its file
+  is drawn.
 
-- `isard-layers::defense::tactical`: a military plan's tactical graphics computed in Rust (a symbol code read, its
-  lines, arrows, areas and labels from its control points), for the native applications as for the page.
-  `isard/military`'s `tacticalGraphic`, `tacticalKind` and `mergeTactical` are generated over it (a module of their
-  own, `isard_defense_bg.wasm`, embedded in the package and compiled at the first graphic), in place of the SDK's
-  hand-written TypeScript; the same graphics, checked against those recorded before (`tests/fixtures/tactical.json`).
+- `addModels({ format: 'ifc' })`: an IFC model arrives storey by storey, placed where its file says. `setStoreys(i)`,
+  `getStoreys()` and the option `storeys` show it up to a storey, `getIfc()` gives its place, storeys and elements, and a
+  picked element's feature carries its class, name, storey and, with `pickFeature`, its property sets.
 
-- `Tiles3dLayer.coverage(area)`: where the layer's tiles stand inside a box, read from the tree the layer streams (down
-  to its external tilesets' children: the cities of the IGN's Bâtiments 3D), its tilesets there read whether in view or
-  not. The vector tiles' `buildings3d` takes it, in place of a second download of the `tileset.json` by the page
-  (`city/tileset.ts` is gone). `isard-graphic-engine`'s streaming reads the tree where a caller looks besides the view
-  (`Streaming::explore`, `region_ends`: several regions at once, a given number of tilesets deep). isard's generator
-  sends a wait's parameters to the engine at each asking.
+- `addModels({ builtIn })`: a model isard makes in place of a file (`'broadleaved'`, `'conifer'`, a street lamp, a bus
+  shelter, a waste basket, a post box, a Wallace fountain, bicycle racks, a bench).
 
-- `npx isard …` runs isard's command line (the Rust tool of `apps/tools`: `npx isard assets` for a closed network)
-  from the npm package `isard`, without Rust, the way Biome ships its own: its binary for each platform in its own
-  package (`isard-cli-darwin-arm64`, `isard-cli-darwin-x64`, `isard-cli-linux-x64`, `isard-cli-linux-arm64`,
-  `isard-cli-win32-x64`), at isard's version, which `isard` lists as optional dependencies so that npm installs the
-  machine's only; `bin/isard.js` runs it (`ISARD_BINARY` for another binary). The Release workflow builds the five
-  binaries, publishes their packages before `isard` and attaches them to the GitHub release.
+- `Tiles3dLayer.coverage(area)`: where the layer's tiles stand inside a box, read from its tilesets there.
 
-- `vectors({ extraLayers })`: style layers of the style's source drawn after the style's own, as `raster()` takes
-  them (and `<Geometry extraLayers>` in React): a `fill-extrusion` layer raises the buildings a style draws flat (PLAN
-  IGN's `bati_surf`). The `flood` and `globe-ign` examples raise theirs so.
+- `Panoramas.setOpacity` and `getOpacity`; `Video.getCamera`, `getCorners` and `getOpacity`; a photo and a video take
+  `before`.
 
-- `addModels({ builtIn })`: a model isard makes in place of a file, the basemap's own: a broadleaved tree or a conifer
-  (`'broadleaved'`, `'conifer'`, simplified for far away `'broadleaved-far'`, `'conifer-far'`), a street lamp, a bus
-  shelter, a waste basket, a post box, a Wallace fountain, bicycle racks, a bench; a tree's `colors` (`trunk`,
-  `crown`). Their meshes are made in Rust (`isard-graphic-engine::scene::solids`,
-  `isard-layers::city::placed::models`) straight into the model layer, no glTF made by the page and read back.
-  `VectorTiles.trees`, `lamps`, `furniture` and `addTrees` draw them.
+- `registerCrs(name, '+proj=…')`: a proj4 definition on WGS 84's datum, in metres (Lambert conformal conic, transverse
+  Mercator, UTM, polar stereographic), read by isard itself. Any other method, datum or unit is refused by name.
 
-- `Panoramas.setOpacity` / `getOpacity`: the panoramas' opacity changed after they are added.
+- `addCrsGrid`'s `extent` keeps the grid to an area (by default Lambert-93's area of use for Lambert-93) and `footprint`
+  shades it.
 
-- The native application shows images in the scene on both backends (wgpu and Metal), with the page's options as JSON:
-  `--projected-image` (`map.addProjectedImage`'s, a photo thrown from its camera) and `--panoramas`
-  (`map.addPanoramas`' 360° photos, the first shown). Their state and frame are shared by both renderers
-  (`isard_engine::imagery`), and the frame's walk draws them: each projector's depth before the frame, the images over it.
+- The style expressions `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `to-rgba`, `slice`, `index-of`, `let`, `var`,
+  `interpolate-hcl`, `interpolate-lab` and `cubic-bezier` (#461 to #464).
 
-- The native application shows the basemap's icons (road shields, points of interest) on wgpu and on Metal, as the
-  page does. A style's sprites are now read by the engine on every host (`isard_layers::maplibre_style::sprites`): the host
-  fetches a sprite's index and decodes its sheet (the page: `createImageBitmap`; natively: the `image` crate), the
-  engine reads the index and cuts each image into the icon atlas the first time a label or a pattern shows it. The
-  page's own cutting (`cartography/icons.ts`) is gone.
+- Blurred circles (#465): `addCircles`' `blur`, and `circle-blur` in a vector style.
 
-- The native application plays videos in the scene: `--video JSON` takes `map.addVideo`'s options (the video and its
-  KLV metadata each a URL or a file's path, or a `camera` or `corners`), on wgpu and on Metal. Its frames come from a
-  new port of `isard-system`, `VideoDecode` (a video's frame at a time), given by AVFoundation on Apple's systems;
-  Linux and Windows answer "videos are not available on this OS yet". The map's clock drives the video, as Cesium's
-  `VideoSynchronizer` does.
+- The Géoplateforme's services, open and without a key: `geoplateformeReverseGeocode`, `geoplateformeRoute`,
+  `geoplateformeIsochrone` and `geoplateformeElevations`. Catalogs: `wmtsCapabilities(url)`, `parseWmtsCapabilities(xml)`
+  and `ogcCollections(url)`.
 
-- The native app draws a raster of another grid, planned by the engine itself (`isard_engine::raster::Grid`: each
-  Web Mercator tile planned from the grid, its source tiles fetched together, decoded at their own size and copied
-  into the tile's mosaic by `Gpu::copy_image_at`, then drawn by the GPU): `--basemap plan-lambert93`, PLAN IGN served
-  in Lambert-93, on wgpu and on Metal. The Metal app now draws its rasters' slot jobs (reprojected tiles, masks) as the
-  wgpu backend does. The Géoplateforme's Lambert-93 levels are read in Rust
-  (`isard_layers::xyz::geoplateforme::lambert93_grid`).
+- A contract to draw military symbols without milsymbol, `MilitarySymbolProvider`: a symbol code, a size and the
+  symbol's fields in, an image and its anchor out.
 
-- The native applications draw the viewshed as the page does: its passes are the renderer's
-  (`isard-graphic-engine`'s `renderer::viewshed`: each observer's cube of depths, its comparison, the tint and the
-  coverage volume, as draw lists of the frame's walk), run by wgpu and by Metal alike; a picture of each proves it
-  (`viewshed`). `isard-rhi` blends by maximum (`Blend::Max`). The shaders publish a first hook, `filter_color`
-  (`shaders/shared/filter.wgsl`): a filter over the frame whose color a module fills, the viewshed's tint and volume
-  the first two.
-- Military symbols drawn in Rust, without milsymbol: `isard_layers::defense::symbols::image(sidc, size)` gives a
-  symbol of MIL-STD-2525 or APP-6 as an image (RGBA and its anchor) from its code, natively and, through the new
-  module `isard_military_symbols_bg.wasm` (`symbolImage`), in a browser. The frames, icons and modifiers are tables
-  written from milsymbol (MIT) by `scripts/dev/military-symbols.ts`, the icons' letters Arimo's outlines, the
-  rasterizer `tiny-skia`. First increment: MIL-STD-2525C's letter codes and MIL-STD-2525D and APP-6D's 20-digit
-  codes of the units, equipment, installations, air, sea and subsurface symbols, their affiliations, the present and
-  planned statuses, the echelons, headquarters, task force, feint and mobility; the text fields come later
-  (`crates/domain/layers/README.md`). Checked against milsymbol's rendering of 487 codes. The SDK's
-  `addMilitarySymbols` still asks milsymbol: the module is not connected yet.
-- Python: `Map.set_orthographic`, `set_sky`, `set_atmosphere`, `set_loading`, `set_collisions`, `project`, `unproject`
-  and `surface_at`, as the JavaScript map has them (declared in Rust once, `crates/domain/map/src/map/api.rs`,
-  `navigation/api.rs`).
-- Natively, military symbols are drawn as on the web: `isard-native --military JSON` takes `addMilitarySymbols`'
-  options (`data`, `sidc` and the `symbol` fields as MapLibre expressions, `size`, `height`, `overlap`) and draws the
-  points with isard's own symbols (`defense::symbols::DrawnSymbols`) through the page's `SymbolImages`, on wgpu and on
-  Metal.
-- Military symbols drawn in Rust, without milsymbol: `isard_layers::defense::symbols::image(sidc, size, fields)` gives a
-  symbol of MIL-STD-2525 or APP-6 as an image (RGBA and its anchor) from its code, natively and, through the new
-  module `isard_military_symbols_bg.wasm` (`symbolImage`), in a browser. The frames, icons and modifiers are tables
-  written from milsymbol (MIT) by `scripts/dev/military-symbols.ts`, the icons' letters Arimo's outlines, the
-  rasterizer `tiny-skia`. First increment: MIL-STD-2525C's letter codes and MIL-STD-2525D and APP-6D's 20-digit
-  codes of the units, equipment, installations, air, sea and subsurface symbols, their affiliations, the present and
-  planned statuses, the echelons, headquarters, task force, feint and mobility, and the text fields around the frame
-  (designation, higher formation, date and time, quantity…: milsymbol's options, the image widened as milsymbol's).
-  Checked against milsymbol's rendering of 503 codes, 16 of them with fields. The SDK's
-  `addMilitarySymbols` still asks milsymbol: the module is not connected yet.
-- `GroundLayer`, `ShaderLayer` and `Effect` are made from their Rust declarations, with the getters they lacked:
-  `getBounds`, `getVisible`, `getTexture`, `getUniform` (ground), `getAnchor`, `getAltitude`, `getCounts`, `getIndices`,
-  `getAttribute`, `getTexture`, `getUniform`, `getVisible` (shader), `Effect.values`; and the option `enabled` of
-  `addEffect`. Python: `add_ground` and `add_shader_layer` are `Map`'s methods, each option a typed keyword.
+- A raster in another grid, a COG included, can be masked by vector tiles or by another raster, and mask one; the edge of
+  a vector mask is as sharp as the ground at any zoom.
 
-- Natively on Metal, a map's frame runs the steps of the page's (`isard_layers::layered_map::view::MapView`, which
-  both hosts hold), which closes these gaps: the layers bind the camera's depth (`FrameImages::scene_depth`, none
-  before); the copies of the world are in the scene and in the pick; the pick draws over the map's
-  whole relief (`Ground::relief_list`) within the map's clipping volume; a probe draws the layers' lists and the
-  relief's, and for a floor only the layers carrying their ground; the sight lines count in the relief loaded off the
-  view, with the viewshed's observers; a point cloud is prepared by the map's update, its nodes received and uploaded
-  by the frame's steps; the raster layers' masks are prepared before the budgets are kept; a frame is asked while a
-  probe is on its way back, and while labels fade.
-- Natively, ground layers are drawn as on the web, on wgpu and on Metal: `isard_layers::relief::ground_layer::GroundLayer`
-  runs an application's WGSL `ground(offset)` over the ground's tiles, drawn again by the common renderer (a custom
-  material of the ground, `isard_graphic_engine::renderer::custom::GroundMaterial`) where the page's engine drew them
-  with a pipeline of its own.
+- `addRaster`'s `corners`: a grid known by its four corners alone.
+
+- Getters for what was only set: `getStyle()` and `getValues()` of the feature layers, `getStyle()` and `getMask()` of a
+  raster, `getGlow`, `getHighlight`, `getInstances`, `getDrape` and `getAnimation` of a model layer, `getValues`,
+  `getCosts`, `getEdgeWidths` and `getStyle` of a network, `getPaintProperty` and `getLayoutProperty` of a vector layer,
+  those of `GroundLayer`, `ShaderLayer` and `Effect.values`. `NetworkLayer.setValues(undefined)` draws every node
+  unreached; `addEffect` takes `enabled`.
+
+- `isard/react` exports `<Extrusions>`, `<Symbols>` and `<Volumes>` beside `<Circles>`, `<Fills>` and `<Lines>`;
+  `<isard-map>` tells `isard-time`.
+
+- Python: each option a typed keyword on `Map` and its `add_…` methods, and `set_clip_volume`, `set_orthographic`,
+  `set_sky`, `set_atmosphere`, `set_loading`, `set_collisions`, `get_quality`, `set_quality`, `set_target_frame_rate`,
+  `project`, `unproject`, `surface_at`, `get_camera`, `get_bounds`, `get_first_person`, `add_ground` and
+  `add_shader_layer`.
+
+- The native application (`apps/native`), on wgpu and on Metal alike: icons and labels of the basemap, models, point
+  clouds, photos and videos in the scene, panoramas, the wind, NITF images, rasters in Lambert-93, trees, lamps and street
+  furniture, military symbols and tactical graphics, viewsheds, picking (`--pick X,Y`), and the page's gestures and
+  flights. `--help` lists its options.
+
+- The examples *3D Tiles in Draco* and, with both grids side by side, *Lambert-93*; the benchmark against CesiumJS
+  1.147.0 and Siradel's Horizon 26.1.1.
 
 ### Changed
 
-- More of the public API is declared in Rust and generated: `lineOfSight`, `addLineOfSight`, `geoidHeight`, `stats`,
-  `addPhoto`, `addTrees`, `addCrsGrid`, `addMgrsGrid`, `gridNorth` and `flowFieldsFromImage` of `GeoMap`, called as before,
-  and the types they name, the report's, the picks', the masks' and `VectorTiles`' options'. A raster mask's three forms have
-  their names (`PolygonsMask`, `VectorTilesMask`, `RasterTilesMask`) and so have a report's frames (`MapReportFrames`). An
-  optional field of these types takes `undefined` as the other options do; with TypeScript's `exactOptionalPropertyTypes`,
-  code passing one on (`MapReport.gpu`, `FeatureHit.node`) says `| undefined`.
-- A network's arrays, a basemap's name and a COG's `ramp` are read in Rust only, with the same results and messages;
-  `setBasemap('hillshade')`, which put the relief's shading in place of a basemap, throws as for any unknown one.
-- `<isard-map>` tells every event of the map, the list made from their declarations: `isard-time` was missing.
 - `map.report()` downloads its module with the first report (`isard_report_bg.wasm`): with your own copy of isard's
   files, copy this one too.
-- What the TypeScript worked out a second time is read in Rust only, with the same results: the analysis of
-  `map.report()` (`isard_map::report`), the clip volume's outline and handles (`isard_analysis::visibility::clip`, one
-  call a frame instead of one a point), the metres a pixel covers, the bodies' and the atmosphere's sizes, colors and
-  defaults (`isard_layers::backdrop::settings`). `body` or `atmosphere` given a value that is not one (another name, a
-  body without its radius) throws, naming the option.
 - What the engine refuses is thrown as an `Error` whose message begins with `isard:`, where some calls threw a text. A
   setting or a line of sight refused is not kept, one set while the GPU is lost is told in the console and left out of
   the map restored, a map refused at its creation leaves neither canvas nor engine in the page, and the map
   keeps its own copy of the `body` and the `atmosphere`: changing the object given changes nothing until it is set again.
-- An MBTiles file whose metadata gives no `maxzoom` is read down to the deepest level of its tiles, on the web and
-  natively: the web stopped at level 14, the native application asked for tiles down to 19 and left blanks.
-- Vector tiles are styled and labelled faster: whether a style's expression reads the zoom or the feature is worked out
-  once instead of for every feature (styling a tile of Paris under Liberty takes 45 % less time), and the roof under a
-  label is searched ring by ring rather than building by building (the labels of that tile take a third less).
-
-- The page's engine is a binding: the crate `isard-wgpu` of `legacy/crates/renderers/wgpu` is `isard-bindings-engine` in
-  `bindings/engine`, its exports to JavaScript each in the module of its trade (`cartography`, `data`, `relief`,
-  `geodesy`, `city`, `lidar`, `imagery`, `weather`, `networks`, `analysis`, their names checked by
-  `scripts/lint/trades.ts`; `camera`, `settings`, `custom`, `xr` and `engine` beside them). The module `isard_webgpu`
-  and every export are unchanged: `tests/fixtures/engine-exports.txt` lists its types, functions, methods and fields.
-  `legacy/` is deleted; the lint now keeps the crates of `crates/` from depending on `bindings/` and `apps/`, and the
-  other bindings from the page's engine. The software bill of materials lists the seven modules embedded in the
-  package's JavaScript too.
-- A map's view holds what every host gave the same way: the callback asking for a frame (`MapView::redraw`) and the
-  pixel ratio (`MapView::pixel_ratio`); a host asks for a later frame through one method (`ViewHost::wake_at`) and keeps
-  the earliest only. On the page, the frame that copies the depth of the view the camera stopped on shares that one
-  timer instead of a timer of its own; natively on Metal, it no longer postpones an earlier one already asked. So every
-  frame of a move asks for it until it is due, and a street wind square that failed for its retry: a frame asked for
-  sooner by something else no longer makes them lost.
-- One frame for both hosts: `isard_layers::layered_map::frame::ViewFrame` is the only implementation of the renderer's
-  `FrameSource`; the page's engine and the native application each implement the port `ViewHost` (where the frame goes,
-  the clock and the wake-ups, their own layers, effects and images in the scene) and no longer write the frame's steps.
-  `MapView` gains the steps that were each host's: `prepare_targets`, `upload_ground`, `relief_arrived`,
-  `prepare_viewshed`, `prepare_sights`. Natively this follows the page: the camera's depth is drawn for its readers only
-  (always while the sun casts shadows, as the application's does), the relief's ground alone is drawn for the layers
-  reading it, a frame is asked when relief arrives during a frame, when a viewshed's observer waits for the relief under
-  it, and with lines of sight when the probe's answer changed or is on its way back, what the raster layers draw into
-  their pages goes with the frame's commands, and the ground's draws are uploaded only when there are some. The images
-  in the scene are prepared by one function (`isard_layers::imagery::layer::prepare_images`): the projectors' shared
-  depth is made when an image is thrown in the frame, and a depth the GPU does not make is an error on every host.
-- One view of a map for both hosts: `isard_layers::layered_map::view::MapView<B, H>` holds the map, the renderer, the
-  backdrop, the frame graph's targets, the depth copy, the labels' placement, the probes, the sun's shadows and the
-  swipe, and runs the frame's steps the page's engine and the native application each wrote (`take_results`,
-  `upload_next`, `show_labels`, `prepare_depth_copy`, `observed_relief`, `update`, `prepare_shadows`, `scene`,
-  `draw_pick`, `run_probe`, `frame_drawn`). A host drawing layers outside the draw lists prepares them through the
-  port `OwnLayers` (the page's own WebGPU layers; `()` natively). The page's `layer::Frame` keeps what these layers
-  read.
-- On the page, a 3D Tiles layer and a point cloud are told the memory budget the map unloads their tiles by
-  (`Map::tiles_budget`: the map's budget less the pools of its raster layers and of its relief), as natively. They
-  were told the budget less the relief's pool alone, so on a map with raster layers they asked for tiles up to a size
-  the map did not keep.
-- A layer writes its lists into the frame's scene itself: `Layer::lists(scene, layering)` (`isard_map::map::layer`)
-  replaces `list` and `stages`, so no list of lists is made for each layer at each frame. The scene's lists are
-  assembled once for the page's engine and the native application (`isard_layers::layered_map::frame_scene`).
-  `Layer::scene` and `scene_mut` are `as_any` and `as_any_mut`; `Layers::scene_layer` is `layer_of`.
-- Natively on Metal, vector tiles' labels that cannot be shown are warned of and the frame is drawn, as on wgpu (the
-  frame stopped with the error); the frame, the gestures and the tiles' retries read one clock.
-
-- The page's engine draws its frame through the renderer every backend shares (`Renderer<Wgpu>::draw`, as the native
-  Metal application): same pictures, same passes. What changes on the page: `gpuTimings()` counts the compute of a 3D
-  Tiles layer's splats and, with a custom WebGPU layer on the map, the passes before the page draws, to no part.
-
-- `legacy/crates/engine` (`isard-engine`) is deleted, nothing changed in what is drawn or loaded. What an engine holds
-  is `isard_layers::layered_map::LayeredMap`: the map of `isard-map` and, beside it, what its layers share (the sprites,
-  the fonts, the vector tiles' loading, the placed things, the task hosts, the clipping volume, the sight lines, the
-  viewshed). A vector tile layer that cuts a raster layer is drawn by the map's own loop
-  (`isard_map::map::masks::draw_polygon_masks`), asked through two methods of `Layer` (`cuts_with_polygons`,
-  `polygons_to_come`). The layers' host is `isard_layers::layered_map::host::LayersHost`, on the clock, the console
-  and the tasks of the raster host (`RasterHost::error` added). `RasterLayer` has one type parameter, its host: its
-  polar caps are `Caps<H>`.
-
-- Natively, a camera flight's destination is loaded in advance as on the web: the raster layers and the relief keep
-  its tiles, the 3D Tiles layers load its tiles while the camera flies there. The native app gave its layers no
-  destination before.
-
-- The rasters are `isard-layers`' and the ground's tiles the map's, nothing changed in what is drawn or loaded: the
-  altitudes kept on the CPU, the tiles' pyramid and the ground's own tiles under the map (`isard_map::ground::{kept,
-  pyramid, tiles}`), `type Altitudes` gone from `Layer`; a raster's polygon mask in `isard_layers::xyz::mask`, its jobs
-  in the pool's slots in `isard_graphic_engine::renderer::pages::slots`; its tiles, its host (`RasterHost`), one
-  attempt at a tile, the blank tiles and the grids in `isard_layers::xyz::{tiles, host, native, attempt, blank, grid,
-  file_grid, source_images}`; the raster layer itself `isard_layers::xyz::layer::RasterLayer` (formerly
-  `isard_engine::raster::RasterSource`), the relief made from `setTerrain`'s options in `isard_layers::relief::layer`.
-  The page's raster types are the wgpu engine's (`render/layers/raster/page.rs`), the platform's clock, tasks and
-  console `isard_system::platform`. `legacy/crates/core`, `isard_engine::{host, raster}` and `isard_scene::raster`
-  are deleted.
-
-- The Rust 3D Tiles layer is `isard-layers`': `isard_engine::tiles3d` is `isard_layers::city::tiles3d::layer`, one
-  `Tiles3dLayer` for every renderer (no `TileBackend` any more), made with where its tasks run, how its images are
-  decoded and what it asks of its application (`Tiles3dHost`). What a layer asks of its application is
-  `isard_map::map::host::LayerHost` (`isard_layers::lidar::layer::Host` before). In a browser, a texture of a 3D tile
-  or of a model the GPU cannot make is said in the console, as natively.
-- Natively, a raster layer is draped on a 3D Tiles layer and on a model layer as in the page: `Engine::set_drape`
-  hands the drape to the layer itself (`Layer::set_drape`, said by the four layers a raster drapes on: 3D Tiles,
-  extrusions, a vector tiles layer's buildings, models), where it named each layer type, two of them in the page's
-  build only. Pictures of a raster draped on extrusions and on a 3D Tiles mesh compare wgpu and Metal.
-- `Drape` (what `setDrape` and the `drape` option take) is declared in Rust and generated with the other types: its
-  `faces` and `opacity` may be given `undefined`, and Python's `drape` keyword of `add_tiles3d` and `add_models` is
-  typed as the dictionary it takes.
-- A pick at a point (`pickFeature`, `pick`, `'hoverfeature'`) answers what is drawn there: lines, circles and a
-  network's edges are no longer drawn 8 pixels wider in the picking pass, so a point 4 pixels beside a thin line no
-  longer picks it (MapLibre's `queryRenderedFeatures` tests a point against the drawn width). A tolerance is the pick's
-  `radius` (`GeoMap.hoverPicking.radius` for the hover).
-
-- A vector style's fills and lines are drawn into the ground's composed pages, on flat ground as over the relief
-  (`isard_graphic_engine::renderer::draping`: a page of 512 texels a ground tile, the raster layers under them
-  composed first, the style drawn over them from the page's own view), in place of a draw a sublayer and a tile in
-  each frame and, over the relief, of prisms marked in the stencil, pixels colored off the frame from the ground under
-  them and line pieces sorted by their parts. The ground then reads one page a tile and the style costs nothing in a
-  frame where nothing changed; a page is drawn again when a vector tile over it arrives or changes and when the style
-  changes. Each page is drawn at the zoom of its own ground tile (the level before the tile's: `draping::tile_zoom`),
-  as MapLibre's terrain and Cesium's imagery choose a draped tile's level from its size on the screen: a zoom draws no
-  page again, the ground's tiles change level (held near the threshold by their hysteresis) and bring their pages, a
-  line's width within 41 % of the style's, as a raster tile of it; in a tilted view the ground near the eye has finer
-  tiles, its lines as wide and as sharp as the style says there (a fill layer's and a line layer's pages over the
-  relief are drawn at the camera's zoom, four times a level, within 9 %). A vector tile is styled at whole zooms, from
-  the level before its own to two past it (six for the source's deepest), its two colors at its level and the next,
-  so that a page reads the style's own stops. A dash of a vector style's line covers the share of a pixel it lies on
-  and carries its line's caps, as a canvas and MapLibre draw it (a thin dotted path had lost a third of its ink). A
-  vector style's circles still face the screen (`circle-pitch-alignment: viewport`, MapLibre's default; the former
-  drawn images laid them on the ground) and are now smaller further away in a tilted view, as MapLibre's
-  `circle-pitch-scale: map`, at the camera's zoom. On wgpu and on
-  Metal alike (an off-frame list may be drawn from a view of its own: `Resources::offscreen_view`). A fill's edge is
-  as sharp as a page's texel on the ground, no more exact to the screen's pixel, and a line is as wide on the ground
-  as its page's level says (narrower far away in a tilted view). A vector style's lines are still picked in the frame; its fills are
-  no longer in the features' ids the effects read. Drawn by the GPU where the workers' canvas drew the images, a
-  vector style over the relief takes a few more draws a frame while pages are drawn (a draw a tile for its sublayers
-  of lines, one for a page's consecutive fill sublayers of the same slots, and its upright circles in the frame):
-  some 12 more in Bâtiments 3D, some 28 in the flood example (52 before), for no more time measured.
-
-- The map's vector basemaps (`basemap: 'ign-plan-grey-vector'`…), the vector archives (`addPmtiles`, `addMbtiles` of vector
-  tiles) and the viewer's style are a `VectorLayer` (`tiles.vectors()`), no longer a `RasterLayer` of images the
-  workers drew: `map.getLayers()` and `addPmtiles`'s `VectorTiles` hold a vector layer, which has no `setSaturation`,
-  no mask and cannot be the raster of a `Drape` or of a `RasterMask`; nothing else draws a vector style into images
-  to drape or to mask with. What they kept of the images: they are a backdrop the picking does not answer
-  (`pickFeature`, `pick`, `'hoverfeature'`), an archive's `opacity` applies to the whole layer, the basemap's
-  buildings are flat in their color and its streets do not glow at night. What changes: a vector archive's
-  `fill-extrusion` layers are raised (buildings in relief, as any `tiles.vectors()`; leave them out with
-  `map.vectorTiles({ style }).vectors({ layers })`), and its `vectors()` layer is credited with the archive's
-  `attribution` like its labels.
-
-- A style's `raster` layers (a hillshade or an ortho mixed with its vectors: OpenFreeMap Liberty's shaded relief up to
-  zoom 7) are raster layers of the map placed under the style's vector layer by `tiles.vectors()` and by the vector
-  basemap, at their `raster-opacity` at the camera's zoom, moved and removed with it; the backgrounds before them in
-  the style are drawn under them. A fill or a line before a raster layer in a style stays over it.
-
-- Fills and lines drawn into the ground's pages over a raster layer whose source stops short of the view's level (an
-  ortho or a shaded relief of few levels under a vector style) are as sharp as over the others: the pages are then the
-  ground's own tiles', not the raster's enlarged ones.
-
-- A layer drawn into the ground's pages keeps its place in the stack: after a layer drawn into the frame (circles,
-  buildings, models between a raster layer and a vector layer), on another side of a swipe than the raster layers
-  under it (`setSwipe({ layers: [vectorLayer] })`), or at an opacity of its own, it has pages of its own, drawn by a
-  draw of the ground at its place. The labels end no run of pages: they stay over them.
-
-- A fill or a line of a vector style moved by pixels of the screen (`fill-translate-anchor: viewport`) is drawn again
-  into its pages as the camera turns, a degree at a time.
-
-- A vector style's `line-dasharray` is read up to four lengths (dash, gap, dash, gap); the images drew any number.
-
-- A vector tile's features are styled over a level either side of the tile's own (half a level before; from a level
-  under it for a tile of the deepest level, then at its own, two and six past it): a page of the ground or a frame a
-  level off the tile's, while either changes level first, draws its lines as wide as the style says there (a road was 8
-  to 9 pixels wide for 5 to 6.5 while zooming out past a level).
-
-- A dash of a vector style's line has its line's caps (`line-cap` round or square: half a width past each end, as a
-  canvas and MapLibre draw it), and a dashed line with a dash of no length and butt caps draws nothing. The dashes of
-  every line (a vector style's, a line layer's) cover the share of each pixel they lie over, where a smooth step two
-  pixels wide left a thin path's short dashes a third lighter.
-
-- A fill layer's fills over the relief are no longer in the features' ids the effects read (`ids: true`,
-  `feature_at`), as a vector layer's fills: on flat ground they still are.
-
-- A 3D Tiles content's task and a model layer's glTF binary run in one call of the 3D Tiles module in the decoding
-  workers (slice 27.2c): `runTiles3dTask` downloads the content through the `Fetch` port, and both decode the file and
-  prepare its images for the GPU in Rust (`createImageBitmap` through `isard_system::web::images`, straight alpha and
-  no color space conversion as for raster tiles; an opaque image compressed in BC1 or ETC1; KTX2 transcoded). A model's
-  glTF binary is still downloaded by the worker while the module loads (a map's first model is the module's first
-  task). `isard_ktx2_bg.wasm` is now the 3D Tiles module built with basisu, loaded only when the 3D Tiles module hands
-  a file over to it (`TaskHandOver`), which then runs the same task on the same bytes; a file with KTX2 images is
-  recognized by the name `KHR_texture_basisu` in its bytes. `isard_draco_bg.wasm` stays the decoder alone: a file
-  with Draco geometry comes back with its Draco requests, decoded by it, and the same module runs the task again
-  with their geometry (a Draco build of the 3D Tiles module carried that module twice: the Draco example's first
-  image was 0.26 s later on Fast 4G). The worker's TypeScript image preparation, Draco orchestration and BC1/ETC1
-  canvas read are gone; the module exports `downloadTiles3dContent`, `dracoRequests`, `isSogFile`, `decodeModel`,
-  `compressImage` and `transcodeKtx2` are removed (internal, not in the package's entries).
-
-- Python: `Map`'s constructor is made from the Rust declaration of `GeoMapOptions`: every option of `GeoMap.create`
-  a typed keyword (the camera's, the settings', `terrain`, `time`, `sun`, then `body`, `projection`, `basemap`,
-  `quality`, `preset`…), then the widget's `height`; its keywords are keyword-only (`center` no longer by position,
-  which no example nor page of the docs did), `basemap`'s hint the names of `BasemapName`. The widget's start view
-  (all of France: `center=(2.35, 46.6)`, `zoom=5`) is declared in Rust (`py_default` on the camera's fields); the
-  same options sent to the page.
-
-- Python: `Map.add_tiles3d` is made from the 3D Tiles layer's declaration: every option of `Tiles3dOptions` a typed
-  keyword (`max_screen_space_error`, `opacity`, `point_size`, `color`, `feature_color`, `time`, `geoid`, `facades`,
-  `compress_textures`, `drape`); the same layer added.
-
-- React components and `<isard-map>`'s attributes generated from the Rust declarations: `<StreetWind>`
-  (`component` on its map layer), `<ClipVolume>` and `<FirstPerson>` (`component` on `setClipVolume`, `setFirstPerson`),
-  `LayerHandles`, `isard/react`'s entry, and the 15 attributes (`attribute` on the camera's fields, the map options'
-  and `setTerrain`'s value). `<FirstPerson>` with new props now sets the new view at once, no longer the camera
-  turning around a point in between (as `<ClipVolume>` did already). `FirstPerson`'s signature reads
-  `(view: FirstPersonProps)`.
-
-- What a map's description gives by layer type is generated from the Rust declarations (`description = "<type>"` on a
-  map layer): `LayerSpec`, `map.add`'s dispatch, and the keys the bindings and `map.setSpec` compare (those `setStyle`
-  takes, those set at creation only, those a setter of the layer's own takes, with the value given for undefined), in
-  `map/layer-descriptions.api.ts`; the ground, shader and trees layers, whose classes are still hand-written, in
-  `map/layer-descriptions.hand-written.ts`. Characterized first (`tests/fixtures/layer-changes.json`: every key of
-  every type, and `setSpec`'s engine calls), identical but for what the declarations say better: a flow layer's
-  `clock` and a model layer's `storeys`, `glow` and `highlight` are set by their setters instead of the layer made
-  anew; a flow layer's `field` and a model layer's `altitudeReference`, which no setter takes and whose change was
-  dropped, now make the layer anew. The diff itself stays in TypeScript, an exception written in
-  `docs/contribute/target.md` (a JSON crossing writes out the data the page compares by identity: 31–37 ms for 5,000
-  polygons against 0.02 ms). Public surface: `LayerSpec` lists its types in the declarations' order and
-  names `HandWrittenLayerSpec` (now exported: the ground, shader and trees layers' descriptions, not declared in Rust yet), `FeatureType` is `FeatureLayerType` (the same six types), `<Layer>`'s default type
-  parameter follows.
-
-- The engine's tasks on the web go through one host, one protocol and one worker script (slice 27.2a, MapLibre's
-  form). `isard_system::web::tasks::WebTasks` is the web `Tasks` host for the tasks of every kind, built with its
-  task's name; the engine takes the page's side once (`Engine.setTasks(host: TaskHost)`) and gets every result by
-  `taskArrived(task, id, words, attached, last)` or `taskFailed(task, id, error)`. The page's pool is
-  `decoding/task-pool.ts` (`TaskPool`: the least busy worker, the worker of an affinity key, cancellation, the page
-  itself without workers), its protocol `decoding/tasks.ts` (`start`, `cancel`, `forget`, `broadcast`, a result in
-  8-byte words), each task's function in its trade's `worker/` folder. Removed from the engine's module:
-  `setModelTasks`, `setTiles3dTasks`, `setPointCloudTasks`, `setGridTasks`, `setStreetWindTasks`, `modelArrived`,
-  `ifcStoreyArrived`, `modelFailed`, `tiles3dArrived`, `tiles3dFailed`, `pointCloudArrived`, `pointCloudFailed`,
-  `gridsArrived`, `gridsFailed`, `streetWindArrived`, `streetWindFailed` and the interfaces `ModelTaskHost`,
-  `Tiles3dTaskHost`, `PointCloudTaskHost`, `FieldTaskHost` (none was in the package's public entries). The built files
-  keep their names (`decoder.worker.js`, `decoder.page.js`) and the options theirs (`workers`, `workerUrl`). What
-  changes for a page: a wasm module that failed to load in a worker (the 3D Tiles, Draco, KTX2, COLLADA, IFC or SOG
-  module) is loaded again by the next task that needs it, as the point cloud and grid modules already were, instead of
-  failing every later task; a task's input is transferred to its worker, no longer copied a second time; a file of
-  grids, a street wind square, an IFC model and its elements' properties count in a worker's load like the others.
-  Each worker gets one `broadcast` message per kind of task when it starts (an empty state, which no task reads yet).
-  A model task whose input cannot be read now fails in its worker and comes back through `taskFailed`, instead of
-  failing on the page before the task is sent.
-- The clock, the tasks of the frame's thread and the console are `isard-system`'s, no longer the legacy engine's host
-  (`isard_engine::host`): the `Clock` port reads the time too (`now`, milliseconds on a monotonic clock), natively
-  `isard_system::native::local` holds what a thread that never waits asks (`spawn`, `run_tasks`, `Local`, `Abort`,
-  `LocalNetwork`, formerly `host::native::Network`, and `LocalFetch`) and `native::console` the standard error, in a
-  browser `web::console`. A native application imports `run_tasks`, `Abort`, `LocalFuture` and `LocalNetwork` from
-  there. The host's own `block_on` is gone (`isard_system::native::block_on`).
-
-- `addMilitarySymbols` takes its symbols' images through a contract, `provider` (`MilitarySymbolProvider`: a symbol
-  code, a size and the symbol's fields in; an RGBA image and its anchor out), asked once per symbol as MapLibre asks
-  for a style's missing image, in place of `milsymbol`. milsymbol is its web implementation:
-  `addMilitarySymbols(map, { provider: milsymbolProvider(ms), … })` (Python: `ref("milsymbol:provider")`). A code the
-  provider does not draw is absent. A symbol's `size` is the layer's only (no longer overridden by `symbol`'s
-  fields). Natively the same contract is the trait `isard_layers::defense::symbol_images::SymbolImageProvider`,
-  which isard's own symbols fulfil (`defense::symbols::DrawnSymbols`, feature `military-symbols`); without a
-  provider the symbols are absent. What the layer chooses (the image's name, the size asked, the icon's offset) is
-  Rust's (`isard-layers::defense::symbol_images`), `addMilitarySymbols` and `addTacticalGraphics` are declared in Rust and
-  generated (wasm-facade's new pattern `layer_group`: feature layers added together with ready-made options). The
-  types `MilitaryHost`, `TacticalHost` and `MilsymbolOptions` are gone (the functions take what they use of the map,
-  `Pick<GeoMap, …>`); `MilitarySymbolImage` and `MilitarySymbolProvider` are new.
-
-- Vector tiles of a source in another grid (`ogcSource(url, { tileMatrixSet })`) are recomposed into Web Mercator
-  tiles in Rust (`isard_layers::vector_tiles::regrid`, the tile written by `vector_tiles::mvt_writer`), by a module of
-  their own in the map's workers (`isard_regrid_bg.wasm`, loaded with the first such tile, given the source tiles'
-  bytes as downloaded), in place of the SDK's TypeScript (`cartography/regrid.ts`, `clip.ts`, `data/mvt-writer.ts`,
-  gone): the same source tiles asked and the same features made as the former code, recorded for Lambert-93, a polar
-  grid, WorldCRS84Quad and `AdV_25832` (`tests/fixtures/regrid.json`, `crates/domain/layers/tests/regrid.rs`). The
-  features keep their ids. The source's URL and its zooms are `ogcTiles`' (`regridded`); the reprojection module
-  (`isard_reprojection_bg.wasm`, `bindings/reprojection`, `cartography/grid.ts`), which had no other caller, is gone.
-
-- Cloud-Optimized GeoTIFFs and GeoPackage tile tables are read in Rust: the TIFF structure and its tiles by
-  `isard-graphic-engine` (`formats::tiff`, checked against the `tiff` crate), a COG's grid, colors and values by
-  `isard-layers` (`xyz::cog`), a GeoPackage's tile tables by `xyz::archive::geopackage`. The engine plans a COG's
-  tiles and the GPU reprojects them, as any other grid; its tiles are still decoded in the map's workers. A COG's
-  relief is resampled by the engine from the file's values. `map.addGeoPackage` and `GeoPackageOptions` are generated
-  from their Rust declaration. A COG, as the other grids, can no longer be masked by data nor mask another raster
-  (a mask of polygons cuts it).
-- `openGeoPackage(url)` no longer gives `grid(table)` and `tile(table, z, x, y)`: `map.addGeoPackage` reads the tile
-  tables.
-- Nothing plans a raster's tiles in the page any more: `cartography/resample.ts` (the mosaics drawn in the workers),
-  the workers' `reproject` work, `grid.ts`'s planning and the reprojection module's `planTile` are gone with their
-  last users (COG, NITF); the module keeps the zooms of a vector tileset in another tile matrix set (`ogcSource`). A
-  raster's `loader` gives the engine images only.
-- NITF files are read in Rust (slice 13.6): `isard-graphic-engine`'s `formats::nitf` reads a file's images (header,
-  subheaders, blocks uncompressed, JPEG or of CADRG's and CIB's vector quantization, corners) and `isard-layers`'
-  `xyz::nitf` makes each image a grid of its own placed by its corners, its tiles of 256 pixels made from its blocks
-  (`nitf://<file>/<image>/{z}/{x}/{y}`). `map.addNitf` is declared in Rust and generated; the engine plans its tiles
-  as any raster's of another grid (`addRaster`'s new `corners`: a grid known by its four corners alone, their longitudes and
-  latitudes top left, top right, bottom right, bottom left, as the `coordinates` of MapLibre's image source), the
-  map's workers make them through a module of its own (`isard_nitf_bg.wasm`, loaded with the first NITF file: a
-  PMTiles or MBTiles file never loads its JPEG decoder), and the native applications read the same files (`isard-native
-  --nitf`). Checked against what GDAL reads in `tests/fixtures/nitf/` (`scripts/test/nitf-fixture.py`). `IGEOLO`
-  corners are now the centers of the corner pixels, as the standard and GDAL have them (an image moves by half a
-  pixel); blocks laid band after band (`IMODE` `S`) are read; pixels past an image's columns and rows (its last
-  blocks' padding) are no longer drawn. `parseNitf`, `blockPixels`, `jpegBlock`, `nitfGrid` and their types
-  (`NitfFile`, `NitfImage`, `NitfCorner`, `RpfFrame`) are no longer exported: the SDK's TypeScript reader is gone
-  (`cartography/nitf.ts`, `nitf-tiles.ts`, `nitflayer.ts`).
-
-- The lines of sight are read, placed and drawn in Rust. `isard-analysis` (`visibility::sight`) reads the page's objects
-  (`LineOfSightEnds`, `LineOfSightOptions`: its TypeScript types are generated from them, with `LineOfSightResult`,
-  `SightProfilePoint` and the new `SightObstacle`) and builds a line's result, the first surface in the way and the
-  relief's profile under it; the engine gives it the relief's altitude, the crate not knowing the layers. The lines
-  are drawn by `isard-graphic-engine` as a list of the frame (`renderer::outlines`, the material `Outline`), on wgpu
-  and on Metal alike: the native application draws the lines given to `Map::set_sight_lines`. The solid scene's depth
-  from a viewshed's observers is drawn by the frame's walk as a projector's is (`SceneAnalyses::observer_depths`, a
-  face of the cube a node), in place of the wgpu engine's own passes. `map.lineOfSight` and `addLineOfSight` are
-  unchanged for the page, but: a line's color that is not a CSS color throws (it was drawn black), and so does a point
-  without a longitude and a latitude; a profile's `ground` and an obstacle's `height` are left out where no relief is
-  loaded (they were `undefined`). The engine's `lineOfSight` takes the ends and returns the result, `setSightLines`
-  takes the lines' options.
-
-- The clipping volume is read in Rust, and its API is generated. `map.setClipVolume` and `getClipVolume` are declared in
-  `isard-analysis` (`visibility/api.rs`) with the volume's types (`ClipVolume`, `ClipBox`, `ClipCylinder`,
-  `ClipPolygon`), and the engine reads the page's object itself (`visibility::clip`: its foot's center, a polygon's
-  vertices in metres, its section's color) instead of ten numbers prepared by the page. The engine's map keeps the
-  placed volume for wgpu and Metal alike, so the native application's frame is cut as the page's is. An object that
-  is not a volume (no `shape`, a size missing) now throws instead of being ignored. The visibility computations
-  (clipping volume, lines of sight, viewshed's observers) moved from the legacy core to `isard-analysis`.
-
-- The network layer is declared in Rust (`isard_layers::networks`, out of the old core and scene): its class
-  (`networks/network.api.ts`), its options and `NetworkStyle` are generated, the engine reads the style from the
-  page's object (its ramp with it: `setNetworkRamp` is gone, and the 25 numbers of `setNetworkStyle`), and takes the
-  nodes as 32-bit Mercator offsets from the first one, at the first creation as after a lost GPU (exact to the
-  centimetre across a region). `NetworkLayer` gains `getValues`, `getCosts`, `getEdgeWidths` and `getStyle`;
-  `setValues(undefined)` draws every node unreached.
-
-- A GeoJSON symbol layer's labels (`map.addSymbols`) are shaped by the engine, as a vector tile's are: the page
-  evaluates the layer's style for each feature and gives it to `labelFeatures` (`isard-layers::labels::features`), which
-  shapes the texts and lays out the icons with the vector tiles' code and packs their glyphs; the engine reads the glyph
-  ranges it asks the page to fetch (`addGlyphRange`). The page's shaping (`glyphs.ts` `shape`), icon layout (`icons.ts`
-  `layoutIcon`) and glyph reader (`glyph-ranges.ts`) are gone. `TextPart` is declared in Rust. A GeoJSON layer is
-  labelled once as a whole, not cut into tiles. A text's number (which tells labels apart from one set to the next) is
-  now a hash of the text, as a tile's; a line in a geometry collection is labelled along it as a line feature is.
-
-- A vector basemap's labels (`VectorTiles.labels`) follow the tiles of the style's vector source the engine streams
-  (as MapLibre's symbol layers follow their source's pyramid), never deeper than the map's zoom (floored, as MapLibre's
-  `coveringTiles`): a tile drawn deeper near the camera gives way to its tile at that level, whose labels come from a
-  task of labels alone when it is not drawn (`TiledLabels::label_tiles`); the tiles cut from one source tile all at one
-  level, its deepest there, so that its labels are numbered alike and placed in its order, the source tiles in MapLibre's
-  order (level, then column and row); each tile's labels kept and joined by the engine
-  (`isard_layers::labels::layer::TiledLabels`) in MapLibre's placement order (the deepest tiles first, then by column
-  and row) and moved with the atlases after a GPU loss; a style layer's labels show while the map's zoom is in its
-  `minzoom`..`maxzoom`, whatever the zoom of the tile they were cut at (as MapLibre hides a layer by the map's zoom); the
-  `maxTiles` option is gone. The native application labels through the same layer (all the style's symbol layers; no icons natively yet).
-- The photos and videos in the scene declared in Rust (slice 24, `isard-layers::imagery::api`) and generated by
-  wasm-facade (`imagery/projected-image.api.ts`, `imagery/video.api.ts`) over their page side
-  (`imagery/scene-images.ts`: the photo read, the `<video>` element and its frames): each is one layer of the engine
-  (`addSceneImage`, `setSceneImagePlace`, `setSceneImageOpacity`, `setSceneImageKlv`, `setSceneImageTime`,
-  `setSceneImageFrame`; removed by `removeLayer`, made again in a new engine as every layer is), in place of
-  `addProjector`, `setProjector`, `removeProjector`, `setProjectorImage`, `setProjectorKlv`, `setProjectorTime`,
-  `addQuad`, `setQuad`, `removeQuad`, `setQuadImage`; a video moved from a camera to a quad stays the same layer. API:
-  `addProjectedImage` returns the layer at once (shown once its photo is read, no longer a `Promise`); `Video.klv` is
-  `getPackets()` (`setPackets` gives packets read elsewhere), and `getCamera`, `getCorners`, `getOpacity` are new;
-  `VideoOptions` is one interface (`camera`, `corners`, `klv` each optional; `VideoPlace` is gone); both take
-  `before`. `map/in-scene.ts` keeps only what the effects and the followed WFS share.
-
-- A drone video's KLV metadata read by isard's Rust (slice 24.3): `parseKlv`, `klvCamera` and `klvCameraAt` are
-  generated from `isard-layers::imagery::klv` into a module of their own, compiled at their first call
-  (`bindings/imagery`, `imagery/module.api.ts`, the packets and cameras crossing as JSON: the map module compiled with
-  the first map stays as it was; `imagery/klv.ts` is gone), with `KlvFrame` and its `KlvPlatform`, `KlvSensor`, `KlvFrameCenter`, and
-  `ProjectorCamera` declared once in Rust. `klvCameraAt`'s second parameter is named `seconds`. A video given its
-  metadata hands its packets to the engine once (`setProjectorKlv`), which takes each frame's camera from them at the
-  video's time (`setProjectorTime`), aimed at the relief it has loaded: the page no longer computes a camera per frame.
-  The engine takes a projector's camera and a quad's corners as JSON (`addProjector`, `setProjector`, `addQuad`,
-  `setQuad`), its angle of view up made from the image copied; the ten numbers of a camera (`cameraNumbers`) are gone.
-  The generator: an embedded module's function, parameter or record marked `json` crosses as JSON.
-- A calibrated panorama set's files read by isard's Rust (slice 24.3): the orientations (each attitude turned to true
-  north by `isard-geodesy`'s `Attitude`) and the cameras' calibration in `isard-layers::imagery::read`, called through
-  the imagery module. The positions are converted, and the grid's north taken, through the geodesy module (`getCrs`'s
-  CRSs: built in, registered by a proj4 definition, or an application's object, which now works for panoramas too),
-  the imagery module carrying no projection of its own. The engine's `setPanorama` takes
-  the cameras as JSON, as their calibration file gives them, in place of 25 numbers each; a 360° photo's camera is a
-  calibration too. A panorama's `heading` is its attitude's once turned to true north (pitch and roll counted: within
-  0.1° of the file's heading plus grid north).
-- A photo standing where it was taken made by isard's Rust (slice 24.3): its surface (a flat frame, a 360° band), its
-  image's size and its glTF binary in `isard-layers::imagery::photo`, the binary written by
-  `isard-graphic-engine::formats::gltf::write_glb`. `photoModel(image, shape)` is generated into the imagery module, its
-  second parameter (`PhotoShape`: `projection`, `fov`, `span`, `height`, `distance`) now required (`{}` for the
-  defaults); `PhotoOptions` comes from `types.ts`. `imagery/photos.ts` (`photoMesh`, `imageSize`) is gone.
-- The images projected onto the scene drawn by `isard-graphic-engine::renderer::projections` (slice 24.2): a panorama's
-  images, a projector's, an image on four corners, each a list of one draw (`Material::Panorama`, `Projector`, `Quad`)
-  encoded by the backend like any other, its images copied through the GPU's memory (`Gpu::picture`, `copy_image`
-  taking a video's frame or a canvas). `legacy/crates/renderers/wgpu/src/engine/media` is gone. The web API is
-  unchanged.
-- The imagery's computations in `isard-layers::imagery` (slice 24.1): a video's KLV metadata (MISB ST 0601) read in
-  Rust (`klv`: checked against MISB ST 0601.8's example Local Set and the SDK's reading, `tests/fixtures/klv.json`),
-  a panorama's cameras (`panorama`) and a projector (`projector`); where a projector or a viewshed looks from in
-  `isard-map::camera::observer`; a quad's projective texture coordinates in `isard-graphic-engine::renderer::projections`.
-  `legacy/crates/core/src/imagery` is gone. The web API is unchanged.
-- The point cloud layer is in `isard-layers::lidar::layer` (slice 21.5), drawn the same way by wgpu and Metal: its files
-  streamed, its tasks, its nodes on the GPU, its draws and counters; a point picked placed by `lidar::pick`.
-  `legacy/crates/lidar` is gone. The native application shows a point cloud (`isard-native --pointcloud <url>`), decoded
-  on the application's threads. Natively `add_point_cloud` returns a `Result`, takes its CRS through
-  `own_or_built_in`, and a style's color is a `PointColor`. The web API is unchanged.
-- Point clouds loaded as tasks, natively on the application's threads and in a browser on the decoding workers
-  (`isard-layers::lidar::task`, the point cloud module's `runPointCloudTask`): a file's head, a hierarchy page, a
-  cloud's files and a node's points downloaded through the `Fetch` port (range requests) and decoded in one place;
-  their nodes uploaded at the frame's upload step, within its budget shared with the vector tiles. A `429` or `503`
-  slows the cloud's requests down (the streaming's pause) instead of being asked again by the worker after the
-  server's `Retry-After`; a node the server does not have (`404`) is no longer asked again. With `workers: false` the
-  page loads point clouds itself. Natively the application sets where they load (`set_point_cloud_tasks`). The point
-  cloud module grows to 84 KB gzipped (its downloads), the Potree module to 176 KB.
-
-- **A point cloud cut in files has its files as nodes of its tree** (slice 21.2, decision D1): the cells of a fixed
-  zoom under its root (LiDAR HD's index tiles at zoom 12, the page's `files` for each cell of zoom `minZoom`, a VPC's
-  files at once), each file opened once its footprint counts on screen, then its head, pages and nodes, all traversed
-  by the graphic engine's streaming (one point budget, the screen's middle first, `requestsPerSecond` its request
-  limit). `maxFiles` is removed; `files(bbox, { signal })` is called for each cell, no more with the view's `center`;
-  `minZoom` is the zoom of those cells (default 14) and no longer gates LiDAR HD or a VPC. The engine's
-  `followPointCloudFiles` and `setPointCloudFiles(id, urls)` are one `setPointCloudFiles(id, vpc, files, minZoom)`,
-  `addPointCloud` takes one URL or none. The nodes drawn are no longer held 500 ms (D2): the streaming's hysteresis
-  keeps them.
-- A point cloud's formats are read in `isard-layers::lidar` (feature `lidar`, with `laz` and `brotli`): the LAS header,
-  the LAZ chunks, the COPC, EPT and Potree hierarchies, a node's vertices, the file's CRS to ECEF, a VPC's and LiDAR HD's
-  files, the default classes and altitude ramp, moved from `legacy/crates/lidar`, which keeps its traversal until it
-  moves onto the streaming. The workers' point cloud modules (`isard_points_bg.wasm`, `isard_potree_bg.wasm`) are built
-  by `bindings/points` and `bindings/potree`, their exports unchanged. One ramp of colors in texels,
-  `isard_data::style::ramp_texels`, for the feature layers and the points.
-- `addPointCloud` no longer reads 3D Tiles: a `tileset.json` URL, or `format: '3dtiles'`, throws an error naming
-  `addTiles3d`, which draws 3D Tiles points with the same `pointSize` and `maxScreenSpaceError` (as Cesium, deck.gl and
-  iTowns draw them through their 3D Tiles layer). `PointCloudLayer.stats()` gives only `PointCloudStats`.
-
-- A 3D Tiles layer is added the same way on every backend: `isard-engine`'s `Map::add_tiles3d` (with
-  `tiles3d::Tiles3dOptions`) makes it and adds it, wgpu's `addTiles3d` and the native app's Metal map call it; the
-  layer's style, features' colors, focus box and root box are its own methods (`set_style`, `set_feature_colors`,
-  `set_focus`, `bounds`, the box about a sphere `isard-map`'s `Volume::degrees_box`), the wgpu bindings only call them.
-
-- A raster's `{time}` is filled by the engine: `Engine.addRaster` and `setRasterSource` take the template and the time
-  shown (`time`), replaced by `isard-layers::xyz::template::at_time`; the page fills the template of the tiles it
-  draws itself (COGs, grids, data masks) with the same function, by the map module's internal `urlAtTime`.
-- A raster layer's source (template, time, loader, polar caps) is an internal setting of the generated class
-  (`setSource`, sent by `sendSource`), as its style and mask; the base's hand-written sending is gone. isard's
-  generator marks a map layer's setting declared `internal` as `@internal`.
-
-- A raster layer's PMTiles or MBTiles tiles are read by the engine, like its other tiles (its retries, blank tiles,
-  decoding at `size`): in a browser through the page's archives module (`Engine.setArchiveReader`), natively by
-  `isard-layers::xyz::archive` itself; the page's loader of archive tiles is gone.
-
-- The basemaps' sea colors under their tiles and the Géoplateforme basemaps' former names read in Rust
-  (`isard-layers::xyz::basemaps`), by the map module; the native app's globe takes its basemap's sea as the SDK's
-  `setBasemap` does (the orthophotos' dark blue, no longer the light grey of `osm-positron`).
-- The map module's functions the SDK calls for itself (the Géoplateforme's templates, the series' steps) are marked
-  internal: out of the SDK's declarations and React Native's method names.
-
-- The former 3D Tiles crate `isard-tiles3d` (`legacy/crates/tiles3d`) is gone: its last test, the characterization of
-  the uploads, is `crates/domain/layers/tests/tiles3d_uploads.rs` (features `draco` and `sog`); the engine, the wgpu
-  renderer and the tools take the native decoders from `isard-layers` (features `draco` and `sog`) directly.
-
-- The map module's size budget follows its growth with the basemaps' sea and former names (#700): 49.9 KB gzipped.
-
-- `addLines`, `addCircles` and `addFills` read files themselves: `data: { url | bytes | parts, format }`, `format` one
-  of `geojson`, `kml`, `gpx`, `csv`, `topojson`, `shapefile` (`FeatureFile`; a CSV's `lon`, `lat`, `wkt`, `delimiter`,
-  a TopoJSON's object or a zip's Shapefile by `name`, `crs` over the file's own). The readers are Rust's
-  (`isard-data::features::formats`, by the `isard_features` module), run in a decoding worker that receives the page's
-  compiled module; the layer starts empty and `whenLoaded()` resolves once its file is drawn. A zipped Shapefile is
-  inflated by the browser (`DecompressionStream`) and its parts read by Rust; a `.cpg` the module does not read
-  (`1251`, `KOI8-R`) is decoded by the browser's `TextDecoder`. Measured in the page under Bun (load 13–15): the
-  communes of Lyon (436 KB zip) 5.9–6.7 ms against 7.8–8.3 ms for the former reader, a CSV of 200,000 rows 74 ms against
-  115 ms. React's `shapefile(url)` and `gpx(url)` sources give the file to the layer. The features module grows from 58
-  to 195 KB gzipped (the readers of six formats), the decoding workers by 3 KB.
-
-- A GeoArrow table's geometry column is read in Rust (`isard-data::features::formats::geoarrow`, WKB by
-  `features::formats::wkb`), by a module embedded in the package and compiled with the first table a feature layer is
-  given, `isard_features` (`bindings/features`); the SDK lists the table's buffers and keeps its attributes. The same
-  columns as before (`test/data/geoarrow.test.ts`), as fast for native encodings, WKB five times faster. GeoJSON is read in Rust too (`features::formats::geojson`,
-  into columns in one pass, `isard-layers::feature_layers::read` converting its `crs` member's positions to Mercator),
-  checked against what the feature layers give the engine today (`tests/fixtures/feature-layers.json`); the layers
-  still read the objects they are given in TypeScript, `JSON.stringify` then the Rust reader being five times slower.
-
-- Raster tiles load through the same streaming traversal as the vector tiles (`isard-graphic-engine`'s `streaming`, extended
-  with tiles not served, a cap on the tiles held, coarse tiles first, nodes kept besides the view, the levels flown through skipped in a
-  flight (smooth profile) and a per-source request limit halved when the server throttles, grouped in its `Policy`, all off by default); their pool and page table moved to the renderer (`renderer::pages`). The
-  same tiles are asked and drawn on the recorded views; a tile of a source changed (`setTime`) now replaces its former
-  image at once instead of fading in over its ancestor, and a request no longer needed is cancelled after 250 ms
-  instead of 300.
-- The tile matrix sets of WMTS layers and OGC API - Tiles tilesets read in Rust (`isard-layers::xyz::tile_matrix_set`,
-  the tilesets' metadata by `isard-services::catalog::ogc_api::read_tileset`), by the services module: `wmtsGrid`,
-  `parseWmtsGrid`, `parseTileMatrixSet`, `ogcTiles` and `ogcMapTiles` are generated from their declarations and give a
-  `TileMatrixSet` (`TileGrid` its widened alias until the reprojection is ported). The same sets as before on WMTS
-  capabilities, OGC's official sets and tilesets (`tests/fixtures/tile-matrix-sets.json`, recorded on the former
-  readers), a degree now the exact one of the Web Mercator sphere. API changes: `wmtsGrid(url, layer, { matrixSet })`
-  and `parseWmtsGrid(xml, layer, { matrixSet })` take the set in their options; `parseTileMatrixSet(json)` takes the
-  JSON text, a tileset's limits applied by `ogcTiles`; `ogcMapTiles(url, { tileMatrixSet, attribution })` gives the
-  layer's URL, levels, credits and grid, its other options added to them (`{ ...(await ogcMapTiles(url)), opacity }`);
-  `wmtsGridOf` removed (`parseWmtsGrid` on the document, or `wmtsGrid`); a level of a `TileGrid` is a
-  `TileGridMatrix` (was `TileMatrix`), `TileMatrix` the level the services module reads. The services module grows by
-  39 KB gzipped.
-
-- PMTiles archives and MBTiles files are read in Rust (`isard-layers`' `xyz::archive`, MBTiles on a SQLite reader in
-  `isard-graphic-engine`), by a module of their own, `isard_archives_bg.wasm` (`bindings/archives`, about 93 KB
-  gzip), loaded beside the vector tiles module with the first `pmtiles://` or `mbtiles://` file, in the basemap
-  workers and in the page; a vector map without one never loads it, and the vector tiles module downloads by HTTP
-  alone (`xyz::download`; natively `download_or_read` does both). `isard/vite` copies the new file. Checked against Protomaps' reader and SQLite
-  (`tests/fixtures/{pmtiles,mbtiles,sqlite}.json`). The SDK no longer exports `PMTiles`, `zxyToTileId`,
-  `tileIdToZxy`, `PmtilesHeader`, `PmtilesEntry`, `PmtilesTileType`, `mbtiles`, `mbtilesOf` and `Mbtiles`:
-  `addPmtiles`, `addMbtiles` and `pmtiles://`/`mbtiles://` sources read the archives.
-
-- A raster tile that failed is asked again after 1 s (doubled up to 30 s), the streaming's backoff, instead of 2 s.
-
-- A raster tile's image is decoded through the `ImageDecode` port of `isard-system` (in a browser the response's
-  `Blob` handed to `createImageBitmap`, an orthophoto's edges read by the decoding workers; natively JPEG and PNG on
-  `isard_system::native::images`' threads, the 3D Tiles' and models' textures too) and copied into its slot by
-  `isard-rhi`'s `Gpu::copy_image` (WebGPU's `copyExternalImageToTexture`, the pixels written natively and on Metal).
-  Natively the application no longer brings an image decoder: `set_decoder` and the `Decoder` trait are replaced by
-  `set_images(Images::new(threads, wake))`; without it no image is decoded (the raster tiles missing, as without a
-  decoder before).
-- The 3D Tiles' drawing in `isard-graphic-engine`'s renderer: the tiles in order with their stand-ins by level, their
-  uniforms and draws (`renderer::tiles3d`, the tile's place and drape given as numbers by the layer), their fades
-  (`renderer::fades`) and their Gaussian splats' sort and projection (`renderer::splats`). `isard-rhi` gains a compute
-  pass (`Commands::compute`, `ComputePass`, `Pipelines::kernel`) on wgpu and Metal, walked by the renderer like the
-  render passes (`renderer::encode::encode_dispatches`, `KernelPipelines`): the wgpu layer's own kernels and Metal's
-  compute module are gone. The same pictures on both backends.
-- The 3D Tiles contents read in `isard-layers` (`city::tiles3d::content` and `metadata`, features `tiles3d`,
-  `instanced`, `draco`, `sog`), SOG files in `isard-graphic-engine` (`formats::sog`) and the points' and splats'
-  vertices in its `renderer`, in place of `legacy/crates/tiles3d`, which keeps the fades and the
-  module. `PropertyValue`, the value of a feature's property, moves to `isard-data::features`. `enu_at`: east on the
-  polar axis now follows Cesium (+Y). The engine wasm stays at 961.1 KB gzipped, about the same as main.
-- The 3D Tiles tileset read in `isard-layers` (`city::tiles3d::tileset`, `volume`, `implicit`): a tileset, an external
-  one or an implicit subtree gives its tiles as plain values (bounding sphere and box, error, refinement, contents,
-  transform), each handed to the tree as it is read (`tileset::Tiles`). The same tiles as
-  before on the Bâtiments 3D root, the Lille photomesh and `CesiumGS`'s sparse implicit samples
-  (`tests/fixtures/tileset-read.json`, recorded on the former reader).
-- The 3D Tiles selected and loaded by the graphic engine's streaming (`isard-graphic-engine::streaming`, over
-  `isard-layers`' `city::tiles3d::source`, measured by `isard-map`'s `camera::volumes`), in place of the 3D Tiles'
-  own traversal and loading states: the root tileset, an external tileset and an implicit subtree are the content of a
-  node whose load gives its children (`children_loaded`); the tiles refined on the way asked too (`ask_refined`), the
-  siblings out of view asked ahead (`siblings`); a layer of Gaussian splats kept to its 3 M splats by priority (a
-  budget of weight, `max_weight`) instead of a growing error. The same tiles drawn, standing in and asked on the
-  recorded views (`tests/fixtures/tiles3d-selection.json`); `tiles3dFocusPending` now counts the finest tiles of the
-  box still to load, not the coarse ones asked on the way. A tile is asked once wanted 200 ms while the camera moves,
-  a request out of view cancelled after 250 ms (was 1 s), a failure asked again after 1 s doubled up to 30 s (was
-  5 s), and the root tileset is asked again for good, not given up after four attempts.
-- The relief's altitudes in `isard-layers` (`relief`: the levels per body and the geoid asked; `relief::altitudes`: an
-  elevation tile's no-data marked and filled, its image service's mask, raised to the ellipsoid; `relief::kept`: the
-  copy kept on the CPU, the altitude under a point, the ranges and tops), the former `isard-core` `relief`,
-  `raster::cache` and `raster::data` removed; the camera reads the relief through one implementation
-  (`relief::Exaggerated`) for the page and the native app. The same altitudes as before
-  (`tests/fixtures/relief-altitudes.json`), the geoid checked against PROJ's points; `to_ellipsoid` no slower (its
-  bench moved to `cargo bench -p isard-layers --bench relief`).
-- What the layers over the ground read moved to the target crates (slice 14.4): their anchor and page tables over the
-  relief and a draped raster in `isard-graphic-engine::renderer::overlay`, what a layer receives to prepare a frame in
-  `renderer::frame::LayerFrame` (its view, its camera's numbers, the relief's pages, exaggeration and altitudes on the
-  CPU, the draped raster's pages, the frame's images), the squares in view of a layer in `isard-map::camera::visible`,
-  the pieces laid out by their parts over the relief in `scene::pieces` and the fills' prisms and triangle tables in
-  `scene::prisms`. The core's `TilePool` is gone: a shader reads a source's pages (`renderer::pages::SourcePages`), the
-  CPU the relief's kept altitudes (`isard-layers::relief::kept`). The same uniforms and squares in view as before
-  (`tests/fixtures/overlay-anchors.json`, recorded on the old code).
-- The relief's tiles are read in Rust, in the browser and natively (`isard-layers` `relief::{source, grid, encodings,
-  dted, composed, presets}`): raw float grids, Terrarium and Terrain-RGB PNGs (decoded into pixels by the platform's
-  `ImageDecode::decode_pixels`, the page's decoding workers in a browser), DTED cells, composed reliefs and the named
-  models (IGN, Terrain Tiles, NASA's Moon and Mars). The engine's `setTerrain(options, exaggeration, loaders)` takes the
-  relief's options as JSON and returns its credits; only a COG stays read by the page until the reprojection is ported.
-  The TypeScript loaders (`relief/{terrain,dted,dted-relief,composed}.ts`), the basemap workers' `heights` job and the
-  hosts' `fetch_heights` are removed; the native application sets its relief through the same options.
-- The ground is a pass of the graphic engine's renderer (slice 14.3): `isard-graphic-engine::renderer::ground` records
-  the draws of a stack of raster sources and of the relief alone, their instances and uniforms, their lists and the
-  relief round a viewshed's observers, over Web Mercator tiles given (`pages::Tile`) and a `GroundView`; the grid its
-  tiles are drawn as is `scene::tile_grid`. The tiles of the ground drawn alone are streamed by the view as a raster's
-  (`isard-layers::xyz::ground::GroundTiles`, `graphic-engine::streaming` over a quadtree with no content) instead of
-  the former selection: the same tiles, in the same order, for fresh views, pans, zooms across a level's threshold, the
-  relief's tops arriving and the pitch changing (`tests/fixtures/ground-tiles-in-view.json`), and the same draws
-  (`ground-draws.json`), both recorded on the old code; the tree is walked again only when the view (its matrix,
-  center and scale) or the relief's tops change, where the former selection walked it every frame. The relief's tiles
-  are chosen at its own step in `isard-layers::relief::source::tiles`, and the camera follows the relief through one
-  function for the page and the native app (`isard_engine::map::follow_camera`). `isard_scene::ground` and `isard_core::mesh::tile_grid` are removed.
-- The feature layers' tables on the GPU (each feature's style, value and visibility, the ramp, the layer's uniforms)
-  moved to the graphic engine (`isard-graphic-engine::renderer::feature_tables`, `FeatureTables`, with the floats per
-  feature and the texels each layer keeps), their layer-wide style and zoom stops to `isard-data::style::layer`, and
-  the circles' points sorted by grid square to `scene::sorted_points`; the lines, circles, fills, volumes, extrusions
-  and vector tiles of the former base read them there. The circle, line and fill layers themselves (their geometry
-  on the GPU, their squares in view, their draw list each frame, a fill's prisms over the relief and its picking)
-  moved from the former scene to `isard-layers::feature_layers::{circles, lines, fills}`. A line layer sorts its
-  pieces by their parts over the relief itself, on every backend: the pass is a draw of `Material::LineParts` off the
-  frame (`isard-graphic-engine::renderer::parts`, formerly WebGPU calls of the page's engine), its target and the
-  pieces read back through the GPU's memory (`isard-rhi`'s `Gpu::read`, and `Gpu::read_buffer`, new; on wgpu an
-  `Ids` target can be copied out). The vector tiles' layer sorts its tiles' line pieces the same way
-  (`Material::LineParts { tiles: true }`, a list of its own off the frame), on Metal too; the former WebGPU pass and
-  its pipeline are gone. The same draw lists as before
-  (`tests/fixtures/feature-draws.json`, recorded on the former layers).
-- The style of the lines, circles, fills, volumes and buildings is evaluated in Rust (`isard_layers::feature_layers::style`): each value a constant, zoom stops, a MapLibre expression (the evaluator tested against MapLibre) or what the application's function gave for each feature; the filter, the features' dates against the map's time and the ramp too. The engine takes the style as JSON (`styleFeatures`), the properties when it reads them (`setFeatureProperties`) and the map's time (`setFeatureTime`); `setFeatureStyle`, `setFeatureMask`, `setFeatureRamp` and `setFeatureLayer` are gone from the engine's JavaScript API, and `style/floats.ts` with them. An interpolated color in an expression is now MapLibre's, no longer rounded to bytes.
-- `RasterLayer` and `map.addRaster` are declared in Rust (`isard_layers::xyz::api`) and generated
-  (`cartography/raster.api.ts`) over a hand-written base (`cartography/raster.ts`: where the tiles come from, the map's
-  time followed, a mask's tiles). `RasterOptions`, `RasterStyle`, `RasterTime` and the new `BlankTile` come from the
-  generated files. `setStyle` and `setMask` gain their getters `getStyle()` and `getMask()`. A layer whose options give a
-  `pmtiles://` or `mbtiles://` URL is read by the same loader as before, now in `raster.ts`; `raster-source.ts` and
-  `pmtilesRasterLoader` are gone. wasm-facade's isard plugin gains, for a map layer, a hand-written `base` class, its
-  creation's `values` made by that base each time, a `credits` option, the `types` its options name, a `merge` setting
-  (the setter takes some fields, the others kept) and a `companion` of a setting called on the layer itself.
-- `map.addPmtiles` and `map.addMbtiles` are declared in Rust and generated (`map.api.ts`); what a file is added as
-  (vector tiles or images, its levels, its credits as text, the plain style of its layers) is read in Rust
-  (`isard_layers::xyz::archive::layer`, the archives module's `archiveLayer`). Both take `ArchiveOptions`, which
-  replaces `PmtilesOptions` and `MbtilesOptions`. `basicStyle` is made in Rust (`vector_tiles::basic_style`) and is now
-  asynchronous (`await basicStyle(source, layers)`): it loads the archives module first. `pmtileslayer.ts` and
-  `plainText` are gone. A map layer's setting that may be undefined (a raster's `mask`) is no longer sent to the engine
-  on creation when it is unset. The wasm-facade extractor 0.4.1 reads the engine's exports under
-  `cfg_attr(target_arch = "wasm32", wasm_bindgen(…))`, so the raster calls' export shims are gone.
-- The Géoplateforme's raster templates and basemaps are Rust's (`isard_layers::xyz::geoplateforme`): `geoplateformeWmts`
-  and `geoplateformeWms` take their URL and the levels of a known tile matrix set from the map module
-  (`geoplateformeWmtsTemplate`, `geoplateformeWmsTemplate`, `geoplateformeMatrixSet`), the basemaps `ign-plan`,
-  `ign-plan-grey`, `ign-ortho` and the hillshade theirs (`rasterBasemapTemplate`, `rasterBasemapLook`); the same URLs as
-  before. The native app's basemap (wgpu and Metal) is the same preset, its own WMTS template gone. `BASEMAPS` and
-  `HILLSHADE` are gone from `basemaps.ts`; the map module grows by the templates (`bindings/map` on `isard-layers`).
-- `map.followWfs` follows its WFS in Rust: the engine chooses the view's tiles at the level followed, the nearest
-  first, keeps, cancels and lets go of them (`isard-layers::feature_layers::follow`, on the graphic engine's
-  streaming), the page downloads them with its request rules and the features module reads each tile's GeoJSON and
-  gathers the tiles shown into the layer's columns, one feature once by its id (`FollowedTiles`). A request left
-  behind is cancelled after 250 ms, as the rasters' and vector tiles'. API changes: the follow's `data` getter is
-  removed, the features drawn are the layer's (`layer.features`, an extrusion layer's `properties()`);
-  `FollowedWfs` is no longer generic; `followWfs` takes a fill, line, circle or extrusion layer (`FollowedLayer`,
-  in place of `FeatureDataLayer`); the engine's `vectorTilesInView` is removed.
-- `geoplateformeWfs` and `ogcFeatures` are built in Rust (`isard-layers::feature_layers::sources::{wfs,
-  ogc_features}`, by the services module): their requests and paging written there, the pages gathered by the page;
-  the same GeoJSON result. `OgcFeaturesOptions` is removed (the options written inline).
-- Natively, a 3D Tiles layer's contents (its tiles, its external tilesets and implicit subtrees) are downloaded and
-  decoded as tasks on the application's threads (`isard-layers::city::tiles3d::task`, through the `Fetch` and `Tasks`
-  ports) instead of on the frame's thread; the task tells a tileset from a tile by its bytes, and inflates a tile's SPZ
-  streams with `flate2`. The application gives the threads (`Engine::set_tiles3d_tasks`, the Metal map's
-  `tiles3d_tasks`): without them a 3D Tiles layer stays empty, said once. A SOG file of splats now loads natively too.
-  A tile asked again after a failure is no longer fetched past the cache natively (the application's cache keeps no
-  failure). `content::decode_here` is now `tiles3d::task::decode`; a model's and a tile's words
-  (`gltf::Mesh::to_words`) carry their points and splats.
-- In a browser, a 3D Tiles layer's contents are loaded by the same tasks on the decoding workers (or in the page with
-  `workers: false`): the 3D Tiles module is now `bindings/tiles3d` (and the SOG module `bindings/sog`), which
-  downloads a content through the `Fetch` port with the page's request rules (`downloadTiles3dContent`), runs its task
-  (`runTiles3dTask`, the SPZ streams inflated by `flate2` instead of the browser's `DecompressionStream`) and hands
-  the engine its words and the tile's images prepared apart (decoded, compressed in BC1 or ETC1, or KTX2 transcoded,
-  in the worker as before) through `Engine.setTiles3dTasks`, `tiles3dArrived` and `tiles3dFailed`. The tile's vertices
-  are quantized, its points and splats laid out, as it is uploaded on the page (`tile_content`, as natively) rather than
-  in the worker; its features' properties become JavaScript objects only when asked (`tiles3dFeature`, `tiles3dFind`,
-  `setTiles3dFeatureColors`). The workers' `load` job of 3D Tiles, `TileLoader.load`, `decodeTile`, `spzRequests`, the
-  page's own decoding of a tile without workers and the JS reading of a decoded tile (`gpu/web.rs`) are gone. The
-  `Fetch` port's `Request` gains `reload` (the browser's `cache: 'reload'`, ignored natively): a tile asked again after
-  a failure still bypasses the HTTP cache in a browser. A model layer's glTF binary is read by `decodeModel` into a
-  mesh in words with its images prepared (`modelArrived(id, words, images)`); a COLLADA document's images are decoded
-  through the `ImageDecode` port. COPC's, EPT's and VPC's files are downloaded in a browser through the `Fetch` port.
-- `setTerrain`, `elevationAt` and the relief's options (`TerrainOptions`, `TerrainSource`, `TerrainModel`,
-  `TerrainEncoding`, `TerrainFormat`, `TerrainMode`) are declared in Rust (`isard-layers::relief::api`,
-  `relief::presets`) and generated into the TypeScript facade, Python (`set_terrain`, `elevation_at`) and React Native.
-  The engine reads the whole value `setTerrain` takes, its exaggeration included (`isard_engine::map::Map::set_terrain`,
-  one function for the page and the native application). `TerrainOptions` now extends `TerrainSource`;
-  `setTerrain(undefined)` turns the relief off, as `false` does.
-- The 3D Tiles layer is declared in Rust (`isard-layers::city::tiles3d::api`) and generated (`city/tiles3d.api.ts`):
-  `addTiles3d` and `Tiles3dOptions`, `setStyle`, `setFacades`, `setDrape`, `find`, `stats`, and its waits on the engine
-  `refine` and `bounds` (a new wasm-facade pattern of isard's: a method asking the engine again until a state is
-  reached, past its timeout rejected with the method's name). `Tiles3dStyle` is in `types.api.ts`. Its compressed
-  textures are an argument of the engine's `addTiles3d` (`setTiles3dCompressTextures` removed).
-- `addSplats` and `SplatsOptions` are declared in Rust (`isard-layers::city::splats::api`) and generated with the 3D
-  Tiles layer they make (a new wasm-facade pattern of isard's: another map method adding a map layer's class from other
-  options, `adds`). The engine places the file: the engine's `addTiles3d` takes the placement as JSON (`splats`), makes
-  the tileset of one tile (`city::splats`) and reads it from memory, no `data:` URL. `lidar/splats.ts` is gone.
-- The IGN's Bâtiments 3D ready-made, `batiments3d()` and `BATIMENTS_3D_URL`, are declared in Rust
-  (`isard-layers::city::tiles3d::api`, `Batiments3d`) and generated into `city/tiles3d.api.ts` (a new wasm-facade
-  pattern of isard's: a map layer's options ready-made, `preset`); `isard` and `isard/geoplateforme` export them as
-  before.
-- The feature layers' API is declared in Rust (`isard_layers::feature_layers::api`, moved from the engine's
-  `public/features.rs`, now deleted) and generated: what every feature layer does (`setData`, `setStyle`, `setValues`,
-  `setFilter`, `setVisible`, `whenLoaded`, `featureAt`, `features`, `toGeoJson`) is the generated abstract
-  `FeatureLayer`, over the hand-written `FeatureLayerBase` (the data as the page keeps it, the style sent to the
-  engine). New getters `getStyle()` and `getValues()`. `layer.features` is now a method, `layer.features()`, and its array is no longer read-only.
-- The data a feature layer takes (`FeatureLayerData`: GeoJSON, a GeoArrow table or a file) and a file's options
-  (`FeatureFile`, `FeatureFileFormat`, in `data/files.api.ts`, which the decoding workers read) are declared in Rust
-  and generated; `map.followWfs` and its `FollowWfsOptions` too. isard's generator writes a union of types (its
-  variants' `ts`, `generics`), a declared type in a module of its own (`file`), a map method's type parameters, and an
-  optional field of a generated object as possibly undefined, as the hand-written ones.
-- A point cloud's points and their Eye-Dome Lighting drawn by the graphic engine's renderer (`renderer::points`, `renderer::edl`: one EDL per layer that asks for it); a point picked is numbered by `renderer::picking` as the frame drew it, its hit naming its node and its index there (`pointCloudPoint(id, index, node)`), so that a node loaded or dropped before the answer no longer names another point.
-- `npx isard-assets` is now `isard assets`, a command of isard's command line (`cargo install --path apps/tools`):
-  the same folder (web-ifc, the fonts, the known styles and their sprites) and the same options (`--base`, `--only`,
-  `--last-code`), the styles' list read from the one data file of the known styles. The npm package no longer has a
-  `bin`. The command line itself moved from `legacy/crates/tools` to `apps/tools`, an application beside
-  `isard-native`; `isard tiles` shows the tiles the ground streams (`GroundTiles`), as the map draws them, the most
-  wanted first, in place of the former selection and its priorities.
-- The labels' placement is in `isard-layers::labels::placement` (slice 16.2: where each label lands on screen, along
-  its line or curved, which of its parts fit, its fading), their boxes tested in one grid by
-  `isard-graphic-engine::renderer::collisions::BoxGrid`, `FADE_MS` beside `PLACE_STEP_MS` in `renderer::frame`;
-  characterized first on recorded views (`tests/fixtures/label-placement.json`). The benchmarks `collision 5k labels`
-  and `label placement 5k` are `isard-layers`' (`--bench labels`). `isard-core`'s `cartography::symbols` is gone.
-- The labels' glyph ranges are read in `isard-layers::labels::glyphs` (slice 16.1), tested against MapLibre's reading
-  (`tests/glyphs.rs`), and a text is shaped by `isard-graphic-engine::scene::text`; the native application's labels
-  call them. `isard-core`'s `cartography::glyphs` is gone.
-- **The point cloud layer's API is declared in Rust and generated** (slice 21.5b): `addPointCloud`'s options, its style
-  (`isard-layers::lidar::style::PointCloudStyle`, read by the engine: a malformed style, a color that is not a CSS
-  color, throws at `addPointCloud` or `setStyle`), `lidarHd` and `vpcFiles` (`lidar/pointclouds.api.ts`). Direct API
-  changes: `vpcFiles(vpc, options)` returns the layer's options, `addPointCloud(vpcFiles(x))` (it gave `files`); the
-  `format` option is removed (the engine tells the format by the URL) and so are the layer's `url`, `format` and
-  `options` properties; `featureAt(index, node)` returns a GeoJSON Feature (a Point, the point's attributes as
-  properties), `node` the hit's (`FeatureHit.node`, given for vector tiles and point clouds); `CLASSIFICATIONS` and
-  `ELEVATION_RAMP` are no longer exported (the default classes and ramp are the engine's). The engine reads the files
-  itself (`addPointCloud(url, files, minZoom, crs, …)`; `setPointCloudFiles` and `pointCloudFiles` are gone), the
-  page's CRS through `pageCrs`.
-- The wind through a city's streets is a layer of the map, generated from Rust (`isard_layers::fields::street_wind`,
-  `weather/street-wind.api.ts`): `map.addStreetWind({ styleUrl, layers, wind, size, cell, iterations, minZoom, ... })`
-  in place of `vectorTiles().streetWind(...)`. It takes the URL of the basemap's style (`styleUrl`: its first vector source holds
-  the buildings) and the tiles' layers by name (default `building` and `bati_surf`) instead of a filter of style
-  layers; `computed` gives way to the layer's `ready`; `<StreetWind>` in React is `<Layer type="streetWind">` and no
-  longer sits under a `<VectorTiles>`. Its square follows the view in the engine and is solved on a decoding worker
-  through the `Tasks` port (the style and tiles downloaded and read there by `vector_tiles::mvt`); the basemap
-  workers' `street` job and `weather/worker/street.ts`, `cartography/vectortiles/street-wind.ts` are gone.
-- The flow layer is generated from Rust (`isard_layers::fields::api`, `weather/flow.api.ts`) and its fields are read at
-  its time in the engine (`fields::layer`): the two hours around the time, their mix, a field sent to the GPU only once.
-  The map steps a layer that plays in each frame it draws, in place of the page's own animation loop. API changes:
-  `play()`, `pause()` and the `playing` property give way to `setPlaying(playing)` and `getPlaying()`; `field` and
-  `setField` to `fields` and `setFields`, which take a field alone too; `windFields` and `windAt` are the map's
-  (`map.windFields(grids, which)`, `map.windAt(fields, time, lonLat)`, computed by `fields::wind`);
-  `flowFieldFromImage` and `flowFieldsFromImage` are `map.flowFieldsFromImage(url, { bounds, u, v, count })` (its
-  pixels read by `fields::image`). `Grid`, `FlowField`, `TimedField`, `FlowStyle`, `WindComponents` and `ImageFields`
-  are generated from their Rust declarations. `clock`, `setClock` follow the map's time as before.
-- The weather's readers moved to the target: GRIB2, CCSDS and classic NetCDF in `isard-layers`' `fields` (feature
-  `fields`), the grid in `isard-data`'s `grids`, the wind through a city's streets in the new crate `isard-analysis`
-  (`street_wind`); the grid module `isard_grid_bg.wasm` is built by `bindings/fields`, its file and functions
-  unchanged. `isard inspect` and the `grid` fuzz target read with them. The flows' particles are
-  `isard-graphic-engine`'s `scene::flow`, their trails `renderer::flow`, their layer `isard-layers`' `fields::flow`
-  (what the camera sees given to the particles as values): `legacy/crates/weather` is gone.
-- `map.readGrids` is generated from Rust and its file read as a task (`isard-layers::fields::task`), on the decoding
-  workers through the `Tasks` and `Fetch` ports (the grid module's `runGridsTask`, the page's request rules), its grids
-  given back as words; the basemap workers' `grids` job is gone. Its API is unchanged. The native application shows
-  the wind on Metal too (`isard-native --backend metal --wind <file>`).
-- The extrusion and volume layers declared in Rust (`isard_layers::city::{extrusion,volumes}::api`) and generated:
-  `ExtrusionLayer`, `VolumeLayer`, their styles and options, `map.addExtrusions`/`addVolumes`, React's `<Extrusions>`
-  and `<Volumes>`, Python's `add_extrusions`/`add_volumes`; their hand-written bases keep the tiles and the volumes'
-  shapes. `addExtrusions` takes its options object (`addExtrusions({})`), `ExtrusionLayer.tileKeys` is a method
-  (`tileKeys()`), the `AltitudeReference` type is gone (`'ground' | 'sea'`).
-- The volumes' shapes are made and tested in Rust (`isard-layers::city::volumes::shapes`): a point's circle, a
-  line's corridor, which volumes hold a point (`VolumeLayer.at`) and the stretches of a track in them (`along`); the
-  page hands the engine its features in longitudes and latitudes with each one's radius and width. `circleRing` reads
-  the engine's circle. `volumeShapes` is no longer exported.
-- An extrusion layer's roofs (`roof`, `roofHeight`) are read by the engine from the style's names
-  (`isard-layers::city::roof_of_style`), and the metres per Mercator unit of a batch computed there: `city/roofs.ts`
-  is gone. `RoofMode` is declared in Rust (`isard-layers::city::RoofMode`) and generated.
-- The defaults of the trees, street lamps and furniture of a vector basemap (near radius, most per tile and drawn,
-  smallest zoom, the lamps' spacing and light) are written once in Rust (`isard-layers::city::placed::layer::
-  PlacedDefaults`, `LAMP_SPACING`, `models::LAMP_LIGHT`), read by the page and the native application.
-- The trees, street lamps and furniture of a vector basemap (`VectorTiles.trees`, `lamps`, `furniture`) are a layer of
-  the engine (`isard-layers::city::placed::layer`): the engine follows the tiles around the view and starts a task per
-  tile (the `Tasks` port: in a browser the basemap worker of the tile, through one `place` job in place of the
-  `trees`, `lamps` and `furniture` jobs), then chooses the instances drawn (all of them near the ground under the
-  camera, fewer and fewer by rank past it) in Rust instead of the page. The tiles asked are the nearest to the view's
-  center within the view's bounds. `addTrees` scales and turns its trees in Rust (`placed::trees::standing`); the
-  trees' default layers and spacing (`isWoodland`, `treeSpacing`) and a lamp's head are read from the engine. The
-  options and the layers returned are unchanged. The native application places them too (`isard-native --trees
-  --lamps --furniture`, on wgpu and on Metal), its threads running the same task (`placed::layer::run`).
-- A vector basemap's labels (`VectorTiles.labels()`) are made by the workers' vector tiles module
-  (`isard-layers::labels::tile`): their texts shaped and their icons laid out from the sprite's
-  index in Rust, the glyph ranges they lack fetched by the module, each tile's glyph bitmaps sent with its labels and
-  placed in the map's glyph atlas by the page. A tile's labels come from the same task as its drawn layers
-  (`runVectorTileTask`, one decode, as MapLibre's worker tile); labels over a ground the source does not draw ask the
-  tiles of the view's zoom under a labels-only style (past the source's deepest level, each cut from its tile there).
-  The page no longer shapes them: the TypeScript `labels` job (`cartography/worker/labels.ts`) is gone. `VectorTiles.labels()` returns a `SymbolLayer` without features; the types
-  `LabelCandidate`, `CandidateIcon` and `CandidateOverlap` are no longer exported.
-- `addSymbols`, its options, its style and `SymbolLayer` are declared in Rust (`isard-layers::labels::api`) and
-  generated by wasm-facade (`cartography/symbols.api.ts`), as the other feature layers: `SymbolLayer.getStyle()` is new,
-  `features` is a method (`layer.features()`, as the lines', circles' and fills'), and the symbols are part of the
-  declared feature layers' tables (`map.add({ type: 'symbols' })`, React's `<Layer type="symbols">`, Python's
-  `add_symbols`). A change of the layer's opacity, zooms, visibility or occlusion alone no longer shapes its labels
-  again. `Overlap` is exported from the generated types. The internal `setGroups` is gone (nothing used it since the
-  vector basemaps' labels are made by their tiles' task). The generator writes a layer's own settings and the methods
-  setting one of their fields over a hand-written base that is not a `FeatureLayer`.
-- The labels' glyph and icon atlases are packed by the renderer (`isard_graphic_engine::renderer::glyph_atlas`), the
-  same on the web and natively: the page gives a range's glyph bitmaps or an icon's pixels to the engine
-  (`addGlyphs`, `addIcon`), which packs them, writes the rows changed to the GPU and says where; after a GPU loss the
-  new engine takes the atlases of the one lost (`takeAtlases`, `adoptAtlases`), the places given so far staying valid.
-  The page's atlases (`symbol-atlases.ts`, the packing of `Glyphs` and `Icons`) and the engine calls `setGlyphPages`,
-  `updateGlyphPage`, `setGlyphAtlas`, `updateGlyphAtlas`, `setIconAtlas`, `updateIconAtlas` are gone; the native
-  app's labels give their glyphs to the same atlas.
-- A vector tile's labels are moved to their places in the map's atlases by the engine (`placeTileLabels`,
-  `isard_layers::labels::tile::in_atlases`): one call packs the tile's glyphs and moves its quads, where the page
-  matched each quad to the places `addGlyphs` gave back.
-- The symbol layer without a GPU (its labels' quads, the tables its shader reads, its style) is the target's
-  (`isard-layers::labels::layer`), the same on the web and natively; `isard-scene`'s `cartography::symbols` and the
-  map's `set_symbols`, `set_symbol_layer` are gone (the engines call the layer). The placement of the symbol layers in
-  each frame stays the engine's (`isard_engine::symbols::Placement`) until the map's layers move.
-- The images in the scene drawn on Metal too: `isard-metal` draws the lists of
-  `isard-graphic-engine::renderer::projections` (a photo on a quad, an image thrown from a camera with its depth of the
-  scene, a panorama), compared image by image with wgpu by the picture `projections` (`renderers/wgpu/data/native`).
-  Metal's memory makes a still picture's mipmaps (`Gpu::picture`) and copies an image of any width (`copy_image`). A
-  panorama's and a projector's numbers of a frame are made once, in `isard-layers::imagery` (`Settings::frame`,
-  `Projector::frame`); the wgpu engine takes an image in the scene natively (`set_scene_image_frame` with decoded
-  pixels).
-- `map.addPanoramas` returns the panoramas at once, declared in Rust and generated like the other layers: a vehicle's
-  panoramas are in `list` once `ready` resolves (`show`, `enter` and `go` wait for their files themselves), 360°
-  photos at once; `PanoramaOptions` is one type (`CalibratedPanoramaOptions` and `PhotoPanoramaOptions` are gone). The
-  panoramas are one layer of the engine, shown again in a new one like the others.
-- Panoramax is read in Rust (`isard-layers::imagery::panoramax`, through a Panoramax module of its own, embedded and
-  compiled at the first Panoramax call, and the page's request rules): `panoramaxSequence(sequence, { api, max,
-  around })` only (the `(sequence, apiUrl, max)` form is gone), and `PANORAMAX_API` is no longer exported
-  (`panoramaxStyle()` and the functions default to the IGN's instance). `panoramaxStyle()` compiles no module.
-- What the labels' move to Rust left without a caller is gone: the page's style helpers `text`, `zoomStops`,
-  `zoomOnly`, `labelFont`, `styleFonts`, `isBuildings` and `isPolygonLayer` (the engine reads a label's text, font and
-  zoom stops in `isard-layers`; `isard assets` now names fonts with `labels::candidates::label_font`), and the
-  engine's `addGlyphs` export (the page's labels take their glyphs from the engine's glyph ranges; the native picture
-  test still fills the atlas through `Engine::add_glyphs`). The native app sets its labels' style as a `SymbolStyle`
-  rather than eight positional values.
-- The raster layers draped on the ground are composed into a page a tile (`isard-graphic-engine`'s
-  `renderer::draping`), off the frame and only when what a tile shows changes, then the ground reads one page a tile:
-  the cost of a fragment of the ground no longer grows with the number of layers. Consecutive layers shown in the same
-  columns of the canvas make one draw of the ground whatever their number; past four layers the ground was drawn twice,
-  the second over other tiles, which fought the first in depth over the relief (streaks): gone.
-  The composed pages have their mipmaps, computed after the frame's compositions all at once (one dispatch a level on
-  wgpu, the blit encoder on Metal): a group's layers seen from afar fade to their mean color instead of shimmering, as
-  a single layer still reads its own pool at its only level. The ground reads a page one level sharper than the screen's
-  derivatives give: its first level down to two texels a pixel, as sharp as before, the smaller ones past that, towards
-  the horizon. At most 64 pages are composed again a frame (a burst of
-  tiles arriving, an opacity dragged), the others a frame or a few later; a new page is composed at once. The models'
-  and pictures' mipmaps on wgpu are computed the same way (compute instead of a render pass a level).
-- A model layer's instances are culled by blocks of neighbours, and a view that moves writes nothing to the GPU. The
-  instances are written once, block after block of 256 neighbours along the Z curve of their feet
-  (`isard_layers::city::models::blocks::InstanceBlocks`, in place of `InstanceSpheres`), each with its index among
-  the layer's instances (which the picking gives back: the buffer's order is no longer theirs); a view tests the
-  blocks' boxes and the draws read the runs of the buffer its blocks hold, one draw per primitive, part and run, the
-  picking drawn at the camera's runs only. Until now every view change tested each instance and wrote those kept
-  again after the others, once for the camera and once for the camera or the sun (the buffer three times the
-  instances). On 100,000 trees seen tilted (`cargo bench -p isard-layers --bench models`, under load): a view change
-  from 1.05 ms and 6.5 MB written (13 MB with a sun) to 20 µs and nothing written, 10 runs drawn, 15 % more
-  instances than those in view (whole blocks); the buffer a third of what it was. Instances spread over more than a
-  sixteenth of the world in one block (a few planes around the globe) are always drawn. On wgpu and Metal alike: the
-  draw list carries the runs.
-- A drone video's KLV metadata is read once, by the engine: `addVideo`'s `klv` bytes (or a URL's, once downloaded) go
-  to it as they are (`setKlvBytes`), and `video.getPackets()` asks it for the packets it read. The packets no longer
-  cross from the imagery module to the page and from the page to the engine as JSON, and a drone video no longer
-  compiles the imagery module. `klv` no longer takes packets already read (`parseKlv`'s); `setPackets` is gone.
-- A projector's depth (a photo or a video thrown from a camera) is drawn from the same lists on wgpu and on Metal: the
-  relief round the projectors, loaded for them wherever the view is, is a list of the frame's walk
-  (`SceneImages::observed_relief`) drawn in place of the camera's relief. The native app on Metal now loads that relief
-  too, so a projector off screen hides behind the hills it does not see, as on the web.
-- Rasters in another grid (the Géoplateforme's Lambert-93 WMTS, tiles in longitudes and latitudes, a WMS in its own
-  CRS, a COG, a GeoPackage's or a NITF's tiles) are planned in Rust, `isard_layers::xyz::reprojection`: which source
-  tiles each Web Mercator tile and polar cap draws from, and where 17 × 17 of its points fall in their mosaic, the
-  points projected by the geodesy module (the CRSs an application registers or computes itself included). The same
-  plans as before (`tests/fixtures/reprojection-plans.json`, recorded from the former planner in TypeScript); the
-  page's loader asks a module of their own for them (`isard_reprojection`, embedded in the package and compiled with
-  the first raster of another grid, so that the map module every map compiles stays as small), until the engine plans
-  its tiles itself. The former drawing of a raster
-  in a projected view's own grid (`isard-core`'s `cartography::grid` and `window`), unused, is gone.
-- The scale bar's length, width and text are computed in Rust by the new crate `isard-widgets` (`scale`), through the
-  map module (`scaleBar`, `lengthLabel`, `roundLength`); its round length is the coordinate grids' too
-  (`isard_map::camera::scale`), written once. `roundLength` and `lengthLabel` keep their names and results. The time
-  control's notch is the map's `stepAtOrBefore`, no longer a copy of it.
-- The coordinates control's text is written in Rust (`isard_widgets::coordinates`, through the geodesy texts module,
-  which a CRS has compiled at the page's idle): its numbers by `isard_geodesy::coordinate_text`, the same writing as
-  the CRS grids' labels, UTM by `isard_geodesy::mgrs::utm_text`. Same texts as before, except a position the CRS
-  cannot convert (Web Mercator's infinities), now a dash with nothing to copy instead of `∞`.
-- The minimap's view (the map's centre a few levels out, flat and north up) and the outline of what the map shows are
-  computed in Rust (`isard_widgets::minimap`, through the map module); the control keeps the second map and its click.
-- The web's rasters of another grid (a WMTS in Lambert-93, a WMS in another CRS, `grid: 'equirectangular'`, a
-  GeoPackage's tiles) and their polar caps are planned by the engine, as natively: `addRaster`'s `grid` is the
-  generated `TileMatrixSet` (`RasterGrid`), sent to the engine with the page's CRS conversions; its source tiles are
-  fetched together and decoded at the size their plan gives them (a WMS answering at another size is resized). The
-  page's cap loaders are gone (`gridCaps`, `host::CapLoader`). `TileGrid`, `TileGridMatrix` and `lambert93Grid` are no
-  longer exported: the Géoplateforme's Lambert-93 sets are read in Rust (`geoplateformeGrid`);
-  `GeoPackage.grid(table)` gives `{ grid, crs }`. COGs and NITF images are still planned by the page (slices 13.4,
-  13.6). The engine keeps the last 96 decoded source tiles of such a raster for its neighbouring tiles
-  (`SOURCE_IMAGES`), a download shared by the tiles waiting for it: a 1920 × 1080 view of `lambert93` decodes 70
-  source tiles, as the page's worker did, not 216. A raster the engine plans from another grid can neither be masked
-  by data on the map nor mask another raster yet (until the engine draws the masks): `addRaster` and `setMask` throw.
-- A raster tile of another grid, and a polar cap, are drawn by the GPU from the mosaic of their source images
-  (`Material::RasterReprojection`, `isard_scene::raster::mask::Job::Reproject`): the 16 × 16 cells of the plan's mesh
-  drawn into the tile's slot of the pool, each pixel blending the four mosaic pixels around its place by their alpha,
-  as the CPU did. The workers only fetch the sources and lay them side by side (no more reading back the mosaic and
-  sampling 65,536 pixels a tile in JavaScript); the CPU sampling stays only for a tile the page itself reads (a data
-  mask, a raster masking another). The polar caps are a target of the engine's memory, drawn the same way.
-- `GeoMap.setViewshed` is generated from its Rust declaration, as `setClipVolume` is, and the engine reads the
-  observers itself (`isard-analysis`'s `ViewshedOptions`, `Settings::from_json`): `analysis/viewshed.ts` is gone, and
-  the engine's `clearViewshed` with it (`setViewshed(undefined)`). A color that is not a CSS color now throws; the
-  messages of an observer without its position are the engine's (an `Error`, it was a `TypeError`). The analysis
-  declares a frame's passes as plain data (`Settings::frame`) and draws nothing; the wgpu engine's own viewshed
-  (pipelines, groups, 814 lines) is deleted.
-- The basemap workers no longer load the geodesy module nor register the page's CRSs (the messages `geodesy` and
-  `crs`, the module's `registerCrsDefinitions` and `isComputedCrs`): nothing in a worker has used them since the
-  reprojected rasters and the vector tiles of another grid are made in Rust. A basemap worker is 1.8 KB smaller
-  gzipped, the geodesy module 3.1 KB.
-- The package's entry (`index.ts`) is written by `bun run api` from the generated files' public names: a class or a
-  type declared in Rust is exported without a line of TypeScript; the hand-written web host's names are in
-  `index.hand-written.ts`. `Collisions`, `Gestures`, `FollowOptions`, `BodyOptions`, `AtmosphereOptions`,
-  `LoadingMode` and `Quality` are declared in Rust (`isard_map`'s `navigation::api` and `map::api`): their optional
-  fields take `undefined` too, as the other generated options do (an option given `undefined` keeps its default), and
-  `GeoMap.getGestures()` answers `Filled<Gestures>` (new: every option given) in place of `Required<Gestures>`.
-- The public surface of the packages is frozen: `tests/fixtures/public-surface.json` (each entry of `isard`: names,
-  types, members; its subpaths; `<isard-map>`'s attributes; `bun scripts/test/public-surface.ts` records it) and
-  `public-surface-python.json` (`isard-map`); a test fails on any difference not recorded.
-- A layer has one contract, `isard_map::map::layer::Layer` (Rust only): its update before a frame (`update`, given
-  the frame and the map's budgets), its lists (`list`, `stages`, `dispatches`), what the map's memory budget asks it
-  (`held`, `unloadable`, `unload`) and what it tells of itself. The legacy engine's `LayerState` and `SceneLayer` are
-  gone (`isard_engine::layer` keeps `DynLayer` and `delegate_state!`), each layer of `isard-layers` implements the
-  trait in its own module, and the trait moved from `isard_map::map::layers` (which keeps `Layers` and `Rank`); an
-  implementation names the relief's altitudes it reads (`type Altitudes`). `SceneLayer::prepare` and
-  `prepare_loading` are one `update(frame, loading)` (`FrameLoading::alone` for a layer drawn without a map);
-  `list` gives `None` for a layer its host draws itself. `Map::add_point_cloud` of the legacy engine takes how its
-  host holds the layer (`hold`) instead of a `From` implementation.
-- The budgets the layers share are the graphic engine's (`isard_graphic_engine::streaming::budgets`: `Memory`,
-  `Unloadable`, `over_budget`, `Resident`, `LoadingProfile`, `MEMORY_BUDGET`, `MIN_TILES_BUDGET`, `tiles_budget`),
-  no longer `isard_core::loading`, `isard_engine::loading` and `isard_engine::map`'s constants; what the map tells
-  its layers before a frame (`FrameLoading`) and the tiles it unloads past its budget (`keep_to_budget`) are
-  `isard_map::map::update`. Nothing changes for a page or an application: same numbers, same order of unloading.
-- `GeoMapOptions`, the projections (`Projection`, `ConicProjection`, `TransverseProjection`, `PolarProjection`),
-  `CelestialBody`, `Basemap`, `BasemapName`, `Point`, `MapEvents`, `MapPointerEvent`, `MapHoverFeatureEvent`,
-  `PhotoOptions`, `FeatureTime`, `FeatureColor`, `RasterGrid` and `PngEncoding` are declared in Rust (`isard_map`'s
-  `map::api` and `navigation::api`, `isard_layers`' `imagery::api`, `xyz::api`, `relief::api`, `city::tiles3d::api`,
-  `feature_layers::style`). The optional fields of `GeoMapOptions` (and so `<IsardMap>`'s props), `PhotoOptions` and
-  `FeatureTime` take `undefined` too. Four types the public ones are made of are exported by name: `GeoMapSettings`
-  (what `GeoMapOptions` extends), `ClipVolumeBase` (what `ClipBox`, `ClipCylinder` and `ClipPolygon` extend),
-  `FeatureLayerType` and `FeatureLayerHandles` (the declared feature layers' types and handles). The names the
-  generated files keep for the SDK are marked `internal` in their Rust declarations in place of a list in the
-  entry's generator.
-- The entries `isard/projections`, `isard/formats`, `isard/geoplateforme` and `isard/military` are written by
-  `bun run api` too: a Rust declaration says the entry it belongs to (`entry = "projections"`), `defense/` is
-  `isard/military` whole; what they export of the hand-written host is in `<entry>.hand-written.ts`. Their exports are
-  unchanged.
-- The map's scene settings `orthographic`, `sky`, `atmosphere`, `loading` and `collisions` are declared in Rust as the
-  zoom range and the background were: their setters, their live options (`<IsardMap>`'s props) and their sending to a
-  new engine (`GeoMapApi.sendSettings`, after a GPU loss) are generated. Their options move from `GeoMapOptions` to
-  `GeoMapSettings` (which it extends: same fields); the settings' optional fields accept `undefined` (`minZoom`,
-  `maxZoom`, `maxPitch`, `background` too), the setters' parameter is named after the setting (`setSky(sky)`). The
-  declared settings now reach a new engine once the map adopts it (after its task host, before its camera and layers)
-  rather than within its creation: the same calls, in another order (`tests/fixtures/map-engine-state.json`).
-  `project`, `unproject` and `surfaceAt` are generated too. `map/engine-settings.ts` is folded into `settings.ts`.
-- A Rust host's WGSL layer (`Engine::wgsl_layer_mut`) sets its attributes, indices, textures and uniforms on
-  `layer.draws`, and its place by `layer.anchor`; the layer is `isard_layers::custom::CustomLayer`.
-- A raster layer masked by a vector tiles' layer (`mask: { vectorTiles, layer, filter }`) is cut by the engine: the
-  polygons are drawn into pages of their own over the ground's (`Ground::draw_mask`, `isard-engine`'s `vector_masks`),
-  the raster drawn through them. What changes: the edge is as sharp as the ground at any zoom; the raster's own tiles
-  are all fetched (none is left out for being wholly out of the mask) and it is not drawn where the vector tiles still
-  load; a raster in another grid can be masked so (it threw);
-  the other side of the same polygons loads nothing again; the vector tiles' credits are shown. The Canvas 2D drawing of
-  tiles in the basemap workers (`render`), `VectorTiles.tileLoader` and the wasm `setRasterSource`'s loader are gone.
-- A raster layer masked by another raster layer (`mask: { raster }`, with `range` and `encoding` for its altitudes) is
-  cut by the engine, on the web and natively alike: drawn into the ground's composed pages through the other layer's
-  tile there (wasm `setRasterDataMask`; `renderer::draping`'s `PageMask` and `MaskPages`, `compose_page.wgsl`). The page
-  no longer fetches both layers' tiles a second time, decodes the altitudes and cuts each tile on a canvas (the
-  TypeScript `decodeHeights` is gone: an encoding's weights are `relief::encodings::Encoding::weights`, read by the
-  CPU and the GPU). What changes: the masked layer's own tiles are all fetched (none is left out for being wholly out
-  of the mask); the other layer is read as the map loads it (its `minZoom`, its own mask, its tiles of the time shown),
-  and where it has no tile loaded the masked layer is not drawn; a raster in another grid, a COG included, can be
-  masked by a raster and mask one (it threw);
-  `setMask` with another raster loads no tile again.
-- A vector basemap's fills and lines no longer wait for the style's sprites: its tiles are asked at once, its labels
-  given to the layer once their icons are loaded and brought by a labels task of each tile, without cutting it again
-  (as MapLibre asks its tiles before the sprite is in). Only the tiles that show a pattern wait for the sprites. The
-  map is not idle until the labels are there. The same natively.
-- A style's `raster` layer out of its zoom range (OpenFreeMap Liberty's hillshade, zoom 0 to 7, over a city) loads no
-  tile: `vectors()` adds it to the map the first time the zoom shows it.
-- The vector tiles cut from one source tile are each shown as soon as they are ready: the worker runs their tasks one a
-  turn of its event loop, not all of them before the first answer; and they are
-  not labelled before a labels task has read the labels' glyphs, their labels then thrown away.
-- `setQuality`, `getQuality` and `setTargetFrameRate` declared in Rust and generated (`map.api.ts`, Python's
-  `get_quality`, `set_quality`, `set_target_frame_rate` added); the quality's levels and 'auto' stepping down are
-  `isard_graphic_engine::streaming::quality`, kept by the map module's `MapModel` (`map/quality.ts` removed). The
-  frame loop asks the map module once a frame whatever the quality (before: only under 'auto').
-- `setProjection` declared as a setting (`projection` moved from `GeoMapOptions` to `GeoMapSettings`, same flattened
-  field): one engine call `setProjection(globe, plane)` in place of `setGlobe` and `setPlane`, sent with the other
-  declared settings once the map adopts a new engine.
-- `pickSurface` declared in Rust and generated: a map method's result can be made by a converter (`convert`, from
-  `map/readings.ts`).
-- A followed WFS (`followWfs`): its defaults (the Géoplateforme, level 15, 5000 features, 64 tiles kept) and whether
-  the layer's features are to be set again are the engine's follow's (`isard_layers::feature_layers::follow`); the
-  engine's `addFollow` takes undefined for a default, `followShown` gives undefined while the layer has its tiles.
-- Lint: a public method of `GeoMap` (`map.ts`) outside the list of `scripts/lint/map-surface.ts` fails (decision D2).
-- A COLLADA model runs in one call of the COLLADA module in the decoding workers (slice 27.2d), as natively
-  (`city::models::file::decode_collada`, one implementation): the module downloads its textures through the `Fetch`
-  port, side by side (each at the URL the page gave for its path, else next to the document; one that fails is left
-  out, its material taking its color), decodes the document and decodes its images by `createImageBitmap` in the
-  worker (before: by the page, one after the other, on the main thread); a texture that does not decode is null,
-  said in the console. The document itself is still downloaded by the worker while the module loads. The module's
-  exports `colladaImages` and `decodeCollada` become `runColladaTask` (internal). A model layer's task is now named
-  by its file's format (`glb`, `collada`, `ifc`, `ModelFormat::name`) and its input is the file's URL: the worker
-  picks the module from the name, and `readModelInput` is gone.
-- `openGeoPackage` reads a file with the archives module, the Rust reader of `map.addGeoPackage` and of MBTiles files:
-  the second SQLite and WKB readers, in TypeScript, are gone. A table the file does not have is an error (it was an
-  empty collection), and past 64 MB a file on a server that ignores range requests is an error, as for its tiles. A
-  table's pages are asked for together, up to 1 MB a request, rather than one by one: 61 requests instead of 7,521 for
-  a file of 30 MB. The readers' own exports are removed: `SqliteFile`,
-  `geoPackageOf`, `parseWkb`, `parseGeoPackageGeometry` and the types `ReadBytes`, `SchemaEntry`, `SqlRow`, `SqlValue`
-  (isard draws data, it is not a SQLite library: `openGeoPackage(url).contents()` and `.features(table)` stay).
-- The vector tiles that are not among the view's first are fetched at the `'low'` fetch priority (`'auto'` before): a
-  browser that treats `'high'` and `'auto'` alike for `fetch` (Chrome) handed its connections to the tiles in any
-  order, and where connections are few (HTTP/1.1, other downloads under way) the tile at the screen's center could come
-  after those around it.
-- `map.setSpec` and `isard/react`'s `<Layer type="ground">` move a ground layer's changed `bounds` with `setBounds`
-  instead of making the layer again. `GroundLayer.setBounds` no longer writes into the options object it was made with.
-- `isard/react`: `EffectProps` is `EffectOptions` (its fields the same), `ViewshedProps` names `<Viewshed>`'s props.
-  `HandWrittenLayerSpec` holds the trees alone; the ground and shader layers' descriptions are in `LayerSpec` itself.
-- The vector layers' tiles, the trees, lamps and street furniture, the tiles of COGs and of NITF images are tasks of
-  the one task worker (`decoder.worker.js`), on a second pool of that script beside the decoding tasks' (same count of
-  workers as the basemap workers had, at least one), so a vector tile does not wait behind a 3D Tiles decoding. The
-  source tiles a worker keeps for its tasks are kept by the vector tiles module itself (least recently used, weighed
-  in bytes, the worker's share of the quality's `cachedMegabytes`): a task's source tile is no longer copied into the
-  module at each task. `basemap.worker.js` is gone, and with it the options `basemapWorkerUrl` (Python's
-  `basemap_worker_url`) and `VectorTilesOptions.workerUrl`, and the package's `./basemap.worker.js` export: `workerUrl`
-  names the one worker. `VectorTilesOptions.workers` gives a `VectorTiles` task workers of its own. The first vector
-  tile that fails is reported by the page (once), whatever the failure; a download in flight when the vector tiles
-  module traps is left to end, its answer dropped, instead of being aborted. `decoder.worker.js` 19 → 25 KB gzip (the
-  modules' glue moved from `basemap.worker.js`), `isard_vector_tiles_bg.wasm` 247 → 263 KB gzip.
-- Past 255 layers with features' ids, the page says once in the console that the effects are drawn without these ids
-  (they were already, unsaid).
-- The map's loop of a frame lives in the map's crate (`isard_map::map::Map::update`, with its picking and its masks
-  of data): the relief, the raster layers composed on the ground and the other layers in their order. The map finds
-  its raster layers by `Layer::ground_source`, and the ground asks each raster layer once a draw for all its tiles.
-  When a tile of the ground is shown as its four children for a frame (a zoom out past a level, over a vector
-  style), its raster layers are still asked for it in that frame. No API change.
-- The map keeps a copy of what `setClipVolume` and `setViewshed` were given, as it does for `setSwipe`: an object or
-  a list the caller changes afterwards no longer changes what a new engine is given after a GPU loss.
-  `getClipVolume()` returns that copy, not the caller's object.
-- A uniform whose type cannot be told from its numbers is refused with the layer it was given to: "a ground layer's
-  uniform of 5 numbers needs its type", "a shader layer's uniform…" (a shader layer's said "a ground uniform").
-- The other layers `isard-engine` held are their domain's: `isard_engine::models` is `isard_layers::city::models::layer`,
-  `imagery` is `isard_layers::imagery::layer`, `symbols` is `isard_layers::labels::placing` (the map's symbol layers given
-  as a list), `flows` is `isard_layers::fields::step`, `viewshed` is `isard_analysis::visibility::viewshed::drawn`,
-  `sights` is `isard_analysis::visibility::sight::drawn` and `probe` is `isard_analysis::visibility::probe`.
-- The vector tiles module is downloaded and compiled once, by the page, then given to its workers, instead of once by
-  each of them: the first tiles of a map come sooner on a slow network.
-- MapLibre expressions in the styles the page evaluates itself (labels, volumes, roofs, military symbols) are evaluated
-  in Rust (`isard_layers::feature_layers::values`), by the evaluator of the feature layers and of the vector tiles: they
-  gain its operators (`slice`, `index-of`, `let`, the trigonometry…). An operator of MapLibre isard does not know, at
-  the top of an expression too (`["distance", …]`), is warned about once and gives no value; a list headed by any other
-  text is still a list. A label whose expression gives a number shows it, one whose expression gives nothing shows no
-  text (both threw). A property that is an object, a BigInt or a number that is not finite has no value; a label's runs
-  (`[{ text, scale }]`) come from a property alone (`["get", "runs"]`) or a `literal`, no longer from inside another
-  expression. The properties read cross to Rust a column each: as fast as the TypeScript evaluator or up to twice
-  faster from a hundred features on, 0.1 to 1.6 µs more a call for a single feature.
-  What these styles give changes where the TypeScript evaluator was not MapLibre's:
-  - `<`, `<=`, `>` and `>=` between two types give no value, so a filter leaves the feature out:
-    `[">", ["get", "pop"], 1000]` no longer keeps `pop: "5000"`. Write `[">", ["to-number", ["get", "pop"]], 1000]`.
-  - `to-number` reads an empty text, null and a missing property as 0; it went on to its next argument. For a fallback
-    there, write `["match", ["to-string", ["get", "pop"]], "", 7, ["to-number", ["get", "pop"]]]`. A text that is no
-    number, without a fallback, gives no value; it gave 0.
-  - A missing property equals null: `["==", ["get", "pop"], null]` keeps the features without `pop`, as those where it
-    is null. Add `["has", "pop"]` to keep the latter only.
-  - `number`, `string` and `boolean` give no value when none of their arguments is of their type; they gave the last
-    one.
-  - `interpolate-hcl` and `interpolate-lab` interpolate in their color space, no longer in RGB, and `cubic-bezier`
-    follows its curve, no longer a straight line. Write `interpolate` and `["linear"]` for the values of before.
-  - Arithmetic counts a missing property as 0; it gave not a number. For no volume where its floor or ceiling is
-    missing, as before, write `["case", ["has", "top"], ["*", ["get", "top"], 0.3048], null]`.
-  - A volume whose floor or ceiling an expression reads from a property that is null is not made, as from one that is
-    missing; the null was 0. Write `["coalesce", ["get", "floor"], 0]` for one on the ground.
-- An immersive session's eyes are laid into the session's layer by the renderer (a pass off the frame with a
-  viewport), no longer by a pass of the page's engine: the layer's texels outside the eyes' viewports are cleared
-  transparent, where they were opaque black.
-- A ground layer's errors are worded as a shader layer's: an unknown texture format lists the formats there are, a
-  region out of a texture's bounds and too few bytes are told apart, each starts with "ground layer:". A ground
-  shader that does not compile is reported by WebGPU itself, as a shader layer's.
-- A ground layer's and a shader layer's uniforms are 0 until they are set, where a shader layer was not drawn before one
-  was; an empty region given to update a shader layer's texture is refused, as a ground layer's was. A ground layer's
-  WGSL is kept as long as the page, as a shader layer's: write what changes in its uniforms, not in new code.
-- `isard-native` is one application on wgpu and on Metal: `--model`, `--nitf` and `--pixel-ratio` in the window work on
-  Metal too, `--fly` and touch gestures through wgpu. A layer that cannot be opened stops the application on both.
-  Escape quits on Metal too, and its window is named "isard". On both a frame is drawn only when something asks for it
-  (a tile arrived, a gesture, a delay over), where Metal drew at every refresh while the map loaded.
-- What a vector basemap draws of its style is worked out by the engine, the same for the page and the native
-  application (`isard_layers::vector_tiles::layer`: `drawn_layers`, `labels_of_style`; `maplibre_style::load`,
-  `maplibre_style::sprites`): the style layers of `vectors()`, the style of `labels()`, the flat buildings of the map's
-  basemap, the sprites loaded. The page only runs the application's functions (`layers`, `streets`) and decodes the
-  sprites' sheets. `loadVectorStyle` gives the engine's style (`LoadedVectorStyle`), which `Engine.addSprites` takes in
-  place of `addSprite`; `new VectorTiles` no longer takes the function that loaded its style, meant for the SDK's tests.
-- 3D Tiles' features shown by their dates (`Tiles3dOptions.time`) are chosen by the engine, from the properties its tiles
-  hold: without a `featureColor`, no JavaScript runs for a tile any more, and only the tiles whose features come or go at
-  the map's time are colored again. Their dates are read as those of the other layers (`isard_map::time::dates`), no
-  longer by `Date.parse`: a text that is not a date with its year first in four digits (`March 7, 2020`, `07/03/2020`,
-  `07/03/20`, `c. 1900`), a date with dots (`2020.03.07`) or a time on twelve hours (`2020-03-07 10:20 PM`) is no date, a
-  time without a zone is in UTC, a year before 100 is that year.
+- A vector style's fills and lines are drawn into the ground's pages, on flat ground as over the relief, and cost nothing
+  in a frame where nothing changed. A line's width stays within 41 % of the style's between two levels, and is narrower far
+  away in a tilted view; the circles face the screen and are smaller far away, as MapLibre's `circle-pitch-scale: map`.
+  A dash has its line's caps, and `line-dasharray` is read up to four lengths. The fills over the relief are no longer in
+  the features' ids the effects read (`ids: true`).
+- The raster layers on the ground are composed once a tile, whatever their number, and shimmer less toward the horizon.
+- A vector basemap draws its fills and lines before its sprites and glyphs are there, its labels following; labels are
+  placed in MapLibre's order. Tiles are asked again after 1 s, doubled up to 30 s, and a request no longer needed is
+  cancelled after 250 ms.
+- The vector tiles that are not among the view's first are fetched at the `'low'` priority, so that the screen's center
+  comes first where connections are few.
+- Decoding, file reading and styling run in the workers' Rust: styling a tile of Paris under Liberty takes 45 % less time,
+  a CSV of 200,000 rows 74 ms instead of 115. A view that moves writes nothing to the GPU for the model layers.
+- One upload budget for the whole frame, 4 ms shared by every layer.
+- A 3D Tiles tile is asked once wanted 200 ms while the camera moves; the root tileset is asked again for good.
+- `setClipVolume`, `setViewshed`, `body` and `atmosphere` keep a copy of what they were given: changing the object
+  afterwards changes nothing until it is set again.
+- A layer whose creation failed keeps its place in the order; `moveLayer` with a `before` that failed puts it on top.
+- `gpulost` is told once the new engine draws, with `restored`: false when the browser gives no new device.
+- A model's animation carries on from where it was when the same animation object is given again.
+- `map.setSpec` sets a flow layer's `clock`, a model layer's `storeys`, `glow` and `highlight` and a ground layer's
+  `bounds` in place, and makes a layer anew where its `field` or `altitudeReference` changed (the change was dropped).
+- An MBTiles file whose metadata gives no `maxzoom` is read down to the deepest level of its tiles.
+- NITF images are placed by the centers of their corner pixels, as the standard and GDAL have them (half a pixel's move);
+  files laid band after band are read, and the last blocks' padding is no longer drawn.
+- The MGRS grid far out draws the zones and bands of the whole Earth; `MgrsGrid.ready` and `CrsGrid.ready` say when a grid
+  is drawn. `sunPosition` takes milliseconds too.
+- A ground or shader layer's uniforms are 0 until they are set, and its errors name the layer. Past 255 layers with
+  features' ids, the console says that the effects are drawn without them.
+- An immersive session's texels outside the eyes' viewports are transparent, where they were opaque black.
+- The documentation says why the architecture is what it is ([Architecture decisions](docs/contribute/decisions.md)), and
+  the workshop's exercises are gone from it.
+- Inside: the engine's crates are organized by level (`crates/domain`, `crates/technique`, `crates/systems`, with the
+  WebAssembly modules in `bindings/`), the public API is declared once in Rust and generated for TypeScript, React, the
+  web component and Python, and the page and the native application share one frame and one renderer.
 
 ### Added
 
-- `isard-layers::city::splats` places a scene of Gaussian splats on the globe as a tileset of one tile (`Placement`,
-  `tileset`), the same matrices as the SDK's `addSplats` (`tests/fixtures/splats-placement.json`, recorded on
-  `lidar/splats.ts`); a 3D Tiles source reads a root tileset made in memory without a download
-  (`Tiles3dSource::in_memory`). `addSplats` moves onto them in a next step.
-
-- `registerCrs(name, '+proj=…')`: a proj4 definition on WGS 84's datum, in metres, read by isard itself and named for
-  every place that takes a CRS; the basemap workers are sent its parameters (read on the page, by the texts module
-  compiled at the first definition), so vector tiles in such a grid (`ogcVectorTiles`) work too.
-
-- proj4 definitions read in Rust (`isard_geodesy::proj4::parse`, or `parameters` into a `CrsParameters`, no PROJ):
-  Lambert conformal conic, transverse Mercator and UTM, polar stereographic, longitudes and latitudes, Web Mercator
-  and `+init=epsg:N`, on WGS 84's datum
-  (GRS 80, WGS 84 or a null `+towgs84`) and in metres; any other method, datum, unit or key refused by name. Checked
-  against PROJ 9.8 on `tests/fixtures/proj4.json` (56 definitions, `scripts/test/proj4-fixture.ts`). A point cloud's
-  proj4 CRS (Potree) is now read by it: any definition of a built-in CRS is recognised, not three patterns, and a
-  UTM zone on another datum (ED50) is no longer taken for WGS 84's.
-
-- `ModelLayer.setStoreys(i)` / `getStoreys()` and the `storeys` option: an IFC model's storeys shown from the lowest
-  up to the `i`-th, those above neither drawn nor picked, with no new meshing. `ModelLayer.getIfc()`: the model's place,
-  storeys and elements once its first storey has arrived; a picked element's feature (`hit.feature`, 'hoverfeature')
-  carries its IFC class, name and storey, and with `pickFeature` its property sets, read then from the file the worker
-  keeps open until the layer is removed. An IFC model arrives storey by storey from the lowest up, the first drawn
-  while the others are meshed. `addModels`' `instances` is optional for IFC.
-
-- The *3D Tiles in Draco* example, in its five versions: 232 small b3dm tiles of the Lille photomesh around the Grand
-  Place, their geometry compressed with Draco (26.6 MB, served from isard-data `v12`), so that the visual tests and
-  `bun run perf` go through the Draco module on many small tiles. `scripts/dev/draco-tileset.ts` makes the tiles from
-  the Métropole Européenne de Lille's 3D Tiles (Licence Ouverte 2.0).
-
-- `bun run bench` and the benchmark's page against CesiumJS 1.147.0 (the Lille mesh, Bâtiments 3D, the relief: the
-  ortho by WMTS, the RGE ALTI by a `CustomHeightmapTerrainProvider` reading the grids iTowns reads) and Siradel's
-  Horizon 26.1.1 (the relief only: its 3D Tiles are 1.0 only and it requests none of the Lille mesh's tiles);
-  `--engines=cesium,horizon` runs some of a scene's engines.
-
-- The public API declared once in Rust and generated (prototype, on the feature layers and the camera's limits): inert
-  `cfg_attr(isard_api, api(...))` attributes on the engine's declarations, read into `scripts/build/api.json`, the
-  contract kept in git, from which wasm-facade (0.3.0, from crates.io and npm, its extractor in the npm package)
-  writes the TypeScript facade, the React components, `<isard-map>`'s attributes and the Python methods, isard's
-  targets its plugins. The generated code is in whole files, not in git, written first by `bun run build` (`bun run
-  api` alone): `GeoMap` extends the generated `GeoMapApi`, `GeoMapOptions` the generated `GeoMapSettings`, Python's
-  `Map` the generated `MapApi`. A feature layer's class is declared in Rust with what its constructor takes first
-  (`deps = "map: GeoMap"`, the type's module in `wasm-facade.toml`'s `[imports]`): `new LineLayer(map, options)`, made
-  and placed by `map.addLines(options)`; a property is a pair of methods (`accessors = "methods"`, `getMaxPitch()` /
-  `setMaxPitch(value)`).
-
-- `addCrsGrid`'s `extent`: the grid kept to an area, by default Lambert-93's area of use for Lambert-93, its lines no
-  longer drawn across the world on a wide view (`CrsGrid.area`, that area's box in the CRS); its `footprint`: that
-  rectangle shaded and edged under the lines, bent as the map draws it. The Lambert-93 example, in its five versions,
-  with Web Mercator's grid beside Lambert-93's and Lambert-93's rectangle shaded: the two grids part away from Paris,
-  the rectangle bends; in the TypeScript version, on the globe too.
-
-- The style expressions `sin`, `cos`, `tan`, `asin`, `acos` and `atan` (#461), `to-rgba` (#462), `slice` and
-  `index-of` on texts (by their characters) and lists, negative positions included (#463), `let` and `var` (#464), and
-  the interpolations `interpolate-hcl`, `interpolate-lab` and `cubic-bezier`,
-  as MapLibre evaluates them, in the styles of `vectorTiles().vectors()` (the Rust evaluation below). The labels, the
-  images of tiles and the page's own reading of a style (its TypeScript evaluation) do not have them yet.
-
-- Blurred circles (#465): `addCircles`' `blur`, MapLibre's `circle-blur` (the share of the circle, its stroke
-  included, its edge fades over: 0 sharp, the default; 1 opaque at its center only, a glow), the fill fading into the
-  stroke over the same width, as MapLibre draws it; changed with `setStyle`. The circle layers of
-  `vectorTiles().vectors()` take each feature's `circle-blur`, through the same shader. The MGRS example's position
-  glows.
-
-- The Géoplateforme's services beyond geocoding, open and without a key: `geoplateformeReverseGeocode(lonLat)` (the
-  addresses and points of interest at a position), `geoplateformeRoute(start, end, { profile, optimization })` (a
-  route on the BD TOPO by car or on foot: its line, length, time and box; undefined where no road joins the places),
-  `geoplateformeIsochrone(point, value, { profile, cost, direction })` (the area reached within a time or a distance)
-  and `geoplateformeElevations(lonLat)` (the ground's altitudes at points, without loading any tile, NaN where there is
-  none). Catalogs: `wmtsCapabilities(url)` and `parseWmtsCapabilities(xml)` (a WMTS's layers and tile matrix sets, as
-  the document says them), `ogcCollections(url)` (an OGC API's collections: their ids, titles, extents, CRSs and
-  tilesets). All in Rust, in a new crate `isard-services` (`crates/domain/services`: the traits `Geocoder`,
-  `ReverseGeocoder`, `Router` and `Elevation` over the `Fetch` port, an application plugging its own; the
-  Géoplateforme's their default implementations). In the page, the services module (`bindings/services`,
-  `isard_services_bg.wasm` beside the other assets, `assetsUrl`) writes the requests and reads their answers, the page
-  downloading them with its own `fetch` and request rules; it is fetched the first time a service is asked, or before
-  by a search box (at idle once its map has drawn, or as it is focused). What it reads crosses as one `Float64Array`
-  and one string, rebuilt into records by the SDK's functions, generated from the binding's declarations
-  (`services/services.api.ts`, wasm-facade): a geocoding no slower than main's TypeScript. Their contract: the
-  Géoplateforme's and an OGC API's real answers recorded (`tests/fixtures/services.json`, `bun
-  scripts/test/services-fixture.ts`), read by the TypeScript and the Rust tests alike, no network in CI.
-
-- Picking in the native app, on wgpu and on Metal through the same picking pass
-  (`isard_graphic_engine::renderer::picking`): the feature under the pointer printed when it changes, the one clicked
-  on each click, with its layer and, for the buildings' vector tiles, its style layer, source layer and properties read
-  from the source tile; `--pick X,Y` with `--screenshot` prints the feature at a point once the map has loaded. Which
-  layers a picking pass draws, their numbering and the fills picked on the CPU are `isard_engine::map::Map`'s, shared
-  by both backends.
-
-- `isard-map` (`crates/domain/map`), the target's map crate, created with its time (slice 8a of the migration):
-  `time::dates` (civil dates, CF units), `time::steps` (the step shown at a
-  time, the steps around it: one version for the rasters' `{time}`, the winds' fields and the clock's steps),
-  `time::clock` (the map's clock, pure: the frames' time given by whoever draws, no `requestAnimationFrame`),
-  `time::sun` (the sun's position, the night under it). Reached by the SDK through the map module
-  (`bindings/map`, `isard_map_bg.wasm`, embedded and compiled with the first map, 26.5 KB gzipped), its functions
-  generated (`map/time.api.ts`). Checked against external references: the CF dates against ecCodes and cftime
-  (`tests/fixtures/cf-dates.json`), the sun against NREL's SPA within 0.05° (`sun.json`), the clock against what the
-  TypeScript one did (`clock.json`); the feature dates' contract against `Date.parse` (`dates.json`) tests the
-  TypeScript reading that stays; `scripts/test/time-fixture.ts` writes the first three.
-
 ### Changed
-
-- The SDK's CRSs are generated from `bindings/geodesy` (`geodesy/geodesy.api.ts`): `Crs` is now a class (`forward`,
-  `inverse`, `forwardMany`, `inverseMany`, `gridNorth`, `isGeographic`), the names' registry is the geodesy module's
-  (`isard_geodesy::crs::Registry`) and an application's own object (proj4js's converter) is an `ApplicationCrs`
-  (`CrsLike = string | Crs | ApplicationCrs`). `lambertConformalConic`, `transverseMercator` and
-  `polarStereographic` take the ellipsoid as `a` and `f` (GRS80's, WGS 84's for the polar one, by default) instead of
-  `ellipsoid: [a, f]`. A name already looked up is found again without a call to the module (`getCrs` by name some
-  13 times faster, `gridNorth` by name 4 times); an application's CRS's grid north is computed in Rust
-  (`isard_geodesy::crs::grid_north_of`). The hand-written `geodesy/crs.ts` is gone (GeoJSON's reprojection in
-  `data/reproject.ts`, `crsOfWkt` in `geodesy/wkt.ts`). The geodesy module grows from 30 to 45 KB gzipped (the
-  registry of names, the class `Crs`), its compilation at the first CRS 0.13 → 0.16 ms; the texts module, which now
-  reads the proj4 definitions, from 48 to 56 KB.
-
-- Points of three numbers or more (`stride`, a height after the longitude and latitude) reprojected by a built-in CRS
-  in one call to the geodesy module, as pairs were, instead of a JavaScript call per point: 1.7 to 1.8 times faster
-  (Lambert-93 61 → 35 ns a point, UTM 131 → 82, `forwardMany` on 1 M points, Bun). `isard_geodesy::crs::Registry`,
-  the registry of CRS names in Rust, checked against what the SDK's registry does (`tests/fixtures/crs-names.json`).
-
-- IFC models are read by the models layer: `map.addModels({ url, format: 'ifc' })` (and `webIfc` for web-ifc's
-  folder). web-ifc meshes the geometry in the decoding workers (or the page without them), and the IFC module,
-  `isard_ifc_bg.wasm` (`bindings/ifc`, loaded with the first IFC model), reads the rest in Rust
-  (`isard_layers::city::ifc`: the ISO 10303-21 file's storeys, elements, properties and property sets, placement from
-  its `IfcMapConversion` or its site, the parts meshed by storey and color), tested against the files the previous
-  reader read. One layer a file, no longer one a storey: `loadIfc`, `IfcModel`, `IfcOptions`, `IfcProperties` (`isard`,
-  `isard/formats`), `storeyModel`, `placeIfc` and the React `<Ifc>` (`IfcProps`) are removed; `IfcElement`, `IfcPlace` and
-  `IfcStorey` stay, now what `getIfc()` returns (an element's `type` is `class`). Without `instances` the model stands where its file places it;
-  the properties are read with the file and given by the pick, not asked of a worker keeping the file open. An IFC
-  file is read on the web only: the native `addModels` and the native app refuse it (web-ifc is a JavaScript library).
-
-- COLLADA models are read by the models layer: `map.addModels({ url, format: 'collada' })` (the textures fetched next
-  to the document), decoded in Rust (`isard_graphic_engine::formats::collada`, quick-xml) by a module of its own,
-  `isard_collada_bg.wasm` (`bindings/collada`), which the decoding workers (or the page without them) load with the
-  first COLLADA model, as the Draco and KTX2 modules are, and natively on a thread, into the same mesh as a glTF file, with no glTF binary made in
-  between. `loadCollada`, `parseCollada`, `colladaImages` (`isard/formats`) and the React source `collada(url)` are
-  removed: give the URL and the format to the layer. A COLLADA document given as `data` takes its textures in
-  `images` (their bytes by their paths in the document), as `parseCollada(text, images)` did. The native app's
-  `--model` reads a `.dae` as COLLADA.
-
-- A model layer's file is loaded through the map's model tasks (the `Tasks` port of `isard-system`,
-  `isard_layers::city::models::file`), one task per layer, cancelled when the layer is removed: natively on threads the
-  application gives (`Engine::set_model_tasks`), which download it through the `Fetch` port and decode it there
-  (Draco and the animations included, its images then by the application's decoder), no longer on the window's
-  thread; in a browser on the page's decoding workers as before (`setModelTasks`, `modelArrived`, `modelFailed`), or, with
-  `workers: false`, in the page by the same decoding job (`decoding/decoder.ts`, which the worker now only wraps).
-
-- The native application draws model layers (`--model URL|PATH`, again for more; through wgpu): a glTF binary standing
-  at the view's center on the relief, its file loaded by the same model tasks as the SDK's, on threads; isard's native
-  network reads a `file://` URL from the disk.
-
-- The drawing order of a map's layers is `isard-map`'s (`isard_map::map::layers::Layers`), one implementation for the
-  page and the native application: the application's labels over all, a basemap's labels kept on top of the layers
-  added after them, the others under them, moved under another layer or to the bottom. The page keeps it across its
-  engines in the map module (`MapModel`): a layer added before the engine, or made again after a GPU loss, keeps its
-  place and its rank, nothing replayed; the engine gets the order with `setLayerOrder` (the engine's `moveLayer(id,
-  index)` is gone). The native application keeps its basemap's labels on top too. The legacy engine's map holds
-  `isard_map::map::layers::Layers` (`isard_engine::map::Layers` an alias of it, `LayerSlots` what it reads besides
-  the order). Checked against `crates/domain/map/data/layer-order.json`, recorded on `LayerStack` before it went;
-  `packages/typescript/src/map/layer-stack.ts` deleted. Two behaviours change, as MapLibre keeps a style layer's
-  place whatever its source does: a layer whose creation failed keeps its place in the order, and a `moveLayer` whose
-  `before` failed puts the layer on top. What the map asks of a layer (`forget`, `drape`, `pickable`) is
-  `isard_map::map::layers::Layer`, the engine's `LayerState` built over it.
-
-- The map's time and sun are `isard-map`'s, held by the page's map object of the map module (`MapModel`: layers,
-  clock, sun, kept across the engines, nothing replayed after a GPU loss); `setTime`, `getTime`, `play`, `pause`,
-  `isPlaying`, `getClock`, `setClock` and `setSun`, the `'time'` event, `ClockOptions` and `SunOptions` are declared
-  in Rust (`crates/domain/map/src/map/api.rs`) and generated, with their options taken again by the bindings
-  (`time`, `sun`); the sun's light (its position, the shadows fading with the night, none at a low quality) is
-  computed there (`isard_map::time::sun::Sun::light`). wasm-facade's map methods may call the map module's object
-  (`map = "<jsName>"`, `option = "<name>"`) instead of the engine. The camera's limits and the background are declared
-  in `isard-map` (`legacy/crates/engine/src/public/settings.rs` deleted). Python's generated methods convert dates.
-
-- A map description's keys are declared in Rust (`isard_map::map::api::DescriptionKey`, `api(description)`), its
-  `MapDescription` type generated and its JSON Schema made from it (`scripts/build/api/schema.ts`, the schema
-  unchanged); `packages/typescript/src/map/description.ts` and `scripts/docs/schema.ts` deleted. What changes from one
-  description to the next (`map.setSpec`) stays in the SDK's TypeScript until the layers' and the scene's options are
-  held in Rust: ported to `isard-map` and read from the page's objects through js-sys (~30 crossings a layer), it made
-  `setSpec` three times slower (reordering 100 described layers 0.2 ms → 0.6 ms).
-
-- A model layer's instances, their paths and which of them a view shows are `isard-layers`' (`city::models`), its
-  model on the GPU and its draws the graphic engine's (`renderer::models`), held together by the legacy engine
-  (`isard_engine::models`) with the drape until its slice; `legacy/crates/core/src/city/` and the scene's
-  `city/models.rs` are gone. The instances in view are culled with the camera's `View::frustum`. Checked against
-  `tests/fixtures/model-instances.json`, recorded on the former code, read by the TypeScript and Rust tests.
-
-- A model layer's animation is stepped by the engine (`isard_layers::city::models::ModelLayer::advance`, from the
-  frame's time, or the map's for `clock: true`) rather than by a loop of the page's animation frames; the layer asks
-  for another frame while its clip plays. A clip carries on from where it was when the same animation object is given
-  again (a new object starts it over), and after a GPU loss.
-
-- `ModelLayer` and `map.addModels` are declared in Rust (`isard_layers::city::models::api`) and generated
-  (`city/models.api.ts`; the numbers the engine takes in `city/model-numbers.ts`); `city/models.ts` is gone. The
-  setters take one value each and have their getters: `setGlow({ from, color })`, `setHighlight({ feature, color })`
-  (was `setGlow(from, color)`, `setHighlight(feature, color)`), `getInstances`, `getGlow`, `getHighlight`, `getDrape`,
-  `getAnimation`; `position(index)` is `getInstancePosition(index)`; `setInstances` no longer takes the altitudes'
-  reference (the layer's, given at its creation) and takes packed numbers too (seven an instance); `glow` and
-  `highlight` are options of `addModels`. The public types are looser: `instances` may be numbers packed in a
-  `Float64Array`, and `ModelPath.points` arrays of numbers. A model's bytes become a `blob:` URL once, on the page,
-  revoked once the layer is removed; the engine takes a URL (`addModels(url, altitudeReference)`). The map's time goes
-  to the engine in one call for every model layer (`setMapTime`, which replaces each layer's `setModelTime`), so a map
-  of model layers without paths makes one call a change of the time. A clip on the frames' time plays on where it was
-  in a new engine (after a GPU loss).
-
-- A decoded mesh's uploads are the graphic engine's (`isard_graphic_engine::renderer::meshes` and `images`), one
-  implementation for the models and the 3D Tiles, natively and on the web: `UploadedMesh` (a model's primitives in
-  f32 with their skins and morph targets, a 3D tile's quantized in its box, 16-bit indices where they fit, its points)
-  and its images (decoded ones compressed in BC1 or ETC1 or RGBA8 mipmapped, KTX2 transcoded); the levels a worker
-  transcoded go through the GPU memory port's `compressed` like the native ones, no longer through wgpu's own copy.
-  The vertices' layouts (`meshes::vertices`: `Quantization`, interleaved, skin, morph offsets) moved from the 3D
-  Tiles crate, which calls them. Checked against `tests/fixtures/mesh-uploads.json` (buffers, checksums, image
-  formats and mip levels, recorded on the uploads before they moved). `isard_scene::city::{meshes, images}` deleted.
-
-- The Draco and KTX2 decoders are modules of their own on `isard-graphic-engine`, no longer versions of the 3D Tiles
-  module: `isard_draco_bg.wasm` (`bindings/draco`, 104 KB gzipped instead of 190) decodes a tile's Draco geometry
-  alone, the 3D Tiles module listing its requests and reading the tile with it, as CesiumJS and three.js do;
-  `isard_ktx2_bg.wasm` (`bindings/ktx2`, 315 KB instead of 412) replaces `isard_basis_bg.wasm`: a page that serves the
-  package's files itself serves `isard_ktx2_bg.wasm` in its place. `isard-tiles3d`'s features `draco` and `basis` are
-  gone (its `native` feature turns on the graphic engine's `draco`).
-
-- The glTF, meshopt, Draco, KTX2 and texture compression readers and the bytes reading moved from `isard-tiles3d` to
-  `isard-graphic-engine::formats` (the glTF's accessors, splats and animation under `formats::gltf`), a model's pose to
-  `isard_graphic_engine::scene::rig`; the features `animation`, `draco` and `ktx2` are the graphic engine's, those of
-  `isard-tiles3d` forward to them. A transcoded KTX2 image's format is an `isard_rhi::BlockFormat`. The glTF decoder is
-  checked against glTF Transform (`bun scripts/test/gltf-fixture.ts`, `crates/technique/graphic-engine/data/gltf.json`).
-
-- A vector tile's picked feature is read by the engine from its source tile's MVT bytes, as MapLibre reads it: the
-  workers hand the source tile over once per source tile (`setVectorTileFeatures(id, key, [z, x, y], bytes, …)`, its
-  bytes only while the engine does not keep them, `hasVectorTileSource(id, z, x, y)`; shared by the tiles cut from it
-  past the source's deepest level), the picked feature alone read from them, and no longer copy a properties object
-  per styled feature to the page. `pollPick`'s hit
-  names the tile (`node`) and the feature's index there; `vectorTilesDrawn` no longer numbers the features. The
-  request queue, the block of pixels and the numbering kept per request are written once, in
-  `isard-graphic-engine::renderer::picking` (moved from `isard-core::pick`).
-
-- A frame's work in one order on the page and in the native app, run by the renderer's frame function
-  (`isard-graphic-engine::renderer::frame`): the results of the tasks that finished, the changes, the draw, then the
-  GPU's objects given back let go after the draw rather than before it.
-
-- The vector tiles' selection a step of the renderer's frame function on the page and in the native app, between the
-  changes and the draw; the time a request is due returned by the frame to its host, which asks for a frame then.
-
-- The labels placed the same way on the page and in the native app (`isard_engine::symbols::Placement`): while the
-  camera moves, natively too, a placement worked out over several frames, 2 ms of each
-  (`isard_graphic_engine::renderer::frame::PLACE_STEP_MS`), the labels shown following the camera meanwhile, rather
-  than placed in full every frame.
-
-- One upload budget for the whole frame, 4 ms shared by the rasters, the relief, 3D Tiles and point clouds
-  (`isard_graphic_engine::renderer::frame::UPLOAD_MS`), where each of these layers took 8 ms (3 with the smooth
-  loading profile, which stays the frame's total).
-
-- The passes into targets of the GPU's memory (a layer's targets off the frame, the sun's map, the camera's depth)
-  begun the same way on wgpu and Metal, through `isard-rhi`'s `Commands`; on Metal the sun's map no longer keeps its
-  color, which nothing reads, as on wgpu.
-
-- One renderer walk for every backend: the draw lists are encoded on wgpu through `isard-rhi`'s `encode`, as on
-  Metal; a pipeline's groups and their layouts are made from what its WGSL declares instead of being written by hand
-  for each layer. What a module declares is read when the code is written, into
-  `crates/technique/graphic-engine/src/shaders/reflected.rs` (`ISARD_UPDATE=1 cargo test -p isard-graphic-engine
-  --test shaders` writes it, the same test checks it), a custom material's from its description: no shader parser in
-  the web's engine, `isard_webgpu_bg.wasm` 851 KB gzipped (873 before). The relief's depth and its picking are drawn
-  from the ground's draw list. Frames as fast as before (`bun run perf:main`).
-
-- The GPU interface in its own crate, `isard-rhi` (`crates/systems/rhi`): the GPU's memory port (`memory::Gpu`, its
-  handles, `Slots`, `Group`) and a pipeline's description (`pipeline`: vertices, steps, depth, stencil, blending),
-  with the backends as features, `wgpu` (its device and frame target, the memory port, a description as wgpu's states)
-  and `metal` (the WGSL translated by naga, the device, the memory port, a description as Metal's states). The
-  renderer's draw lists, materials, frame graph, compute kernels, custom materials and view uniforms are
-  `isard-graphic-engine::renderer`'s, every WGSL module `isard-graphic-engine::shaders`', validated as WebGPU takes it
-  and translated to Metal by one test. `isard-core`'s `draw` keeps what comes from its camera and tiles; `isard-metal`
-  keeps the walk of a frame's graph on Metal. Nothing drawn changes: wgpu's and Metal's pictures of the native scenes
-  are the same, and `isard draws` prints the same lists (two module names in its headers).
-
-- The former base's crates moved to `legacy/crates/` (`core`, `engine`, `scene`, `renderers/*`, `tiles3d`, `lidar`,
-  `weather`, `tools`), frozen (fixes only), while the target architecture is built in `crates/`, where `geodesy`
-  stays. `bun run lint` fails when a crate of `crates/` depends on one of `legacy/` (`scripts/lint/dependency-rule.ts`);
-  the package, the native app and the crates' names are unchanged.
-
-- Since the WebGL2 fallback is gone (below), isard runs only in a browser or a WebView that gives WebGPU.
-  `isard-react-native` needs iOS and iPadOS 26 or later (iOS 15 before), and on Android 12 or later an Android System
-  WebView 121 or later on a Qualcomm (Adreno) or ARM (Mali) GPU; elsewhere the map is not made and `onError` gets
-  `isard: WebGPU is not available…`. The QGIS plugin's panel asks Qt WebEngine for WebGPU (`--enable-unsafe-webgpu` in
-  `QTWEBENGINE_CHROMIUM_FLAGS`); where the panel's page still has none (Qt 5's WebEngine, QGIS 3 on most platforms, has
-  none), it gives up its web view and opens the viewer in the web browser, as without Qt WebEngine; the viewer tells its
-  host when its map is not made (an `error` message before any `ready`). QGIS 3.28 is still the minimum.
-
-- `gpulost` is emitted once the new engine is adopted, its warning in the console with it, and carries `restored`: false
-  when the browser gives no new device, the map then blank for good, the error reported with the browser's as its
-  `cause` (`isard: no new WebGPU device after the GPU was lost, the map left blank`). `GeoMap.create`'s `WebGPU is not
-  available` error keeps the browser's rejection of `requestAdapter` as its `cause`. `GeoMap.xrSupported(mode)` is false
-  where the browser does not bind WebXR to WebGPU (`XRGPUBinding`), as `enterXR` would refuse the session.
-
-- The target's crates gathered by level, one folder each: `crates/domain/` (what to show: `geodesy`, moved there from
-  `crates/geodesy`), `crates/technique/` (how to draw or compute, without knowing what a map is) and `crates/systems/`
-  (what touches the outside). `bun run lint` fails on a crate of `crates/` outside these folders or depending on a
-  level above its own (`scripts/lint/dependency-rule.ts`).
-
-- `isard_geodesy::wkt` renamed `isard_geodesy::file_crs`, after what it reads: the CRS a file says it is in (its WKT,
-  a proj4 definition or an EPSG name) and whether its altitudes are above the geoid. Its functions and `FileCrs` are
-  unchanged.
-
-- `isard-geodesy` is a pure library: no `module` feature, no `wasm-bindgen`, an `rlib` only. The geodesy module
-  (`isard_geodesy_bg.wasm`, the SDK's built-in CRSs) is built by a crate of its own, `isard-bindings-geodesy` in
-  `bindings/geodesy`, the first of the target's WebAssembly entry points (`bindings/README.md`: one crate per module,
-  the JavaScript boundary only). The file, its exports and the SDK are unchanged; `isard-geodesy`'s feature
-  `libm-sincos`, which the module turns on, keeps its sine and cosine computed together on WebAssembly. `bun run lint`
-  checks `bindings/` as it checks `apps/`, and its crates never depend on `legacy/`.
-
-- Vector tiles are read by one MVT reader, in Rust, the first step of the target's vector tiles slice:
-  `isard-layers::vector_tiles::mvt` (a new crate, `crates/domain/layers`), into columns, on the protobuf reader of
-  `isard-graphic-engine::formats` (a new crate, `crates/technique/graphic-engine`). The basemap workers read their
-  tiles with it through the vector tiles module, and so do the native application and the LiDAR HD index; the
-  TypeScript reader and the former base's (`data/mvt.rs`, `data/pbf.rs`) are gone. The module, renamed from the
-  tessellation module, is `isard_vector_tiles_bg.wasm` (`isard_tess_bg.wasm` before), its option `vectorTilesWasmUrl`
-  (`tessWasmUrl` before), and it is loaded when a `vectorTiles()` layer starts, not only with `vectors()`. A polygon's
-  ring is closed (its first point again at its end) and a feature without a geometry type stays one, natively as in
-  the browser, as `@mapbox/vector-tile` reads them, checked on recorded tiles by `tests/fixtures/mvt.json` (made by
-  `bun scripts/test/mvt-fixture.ts`). A malformed tile (a field cut short, a property past its layer's keys) is an
-  error, asked for again later, the first one reported in the console; the TypeScript reader drew what it could read
-  of it. A trap of the module makes its instance again with a fresh memory, where the worker used to stop
-  tessellating. The module is 5.4 KB larger gzipped.
-
-- The styles of `vectorTiles().vectors()` are evaluated in Rust, the second step of the target's vector tiles slice:
-  `isard-layers::maplibre_style` (a style's layers, their expressions, legacy functions and filters compiled once per
-  style) and `isard-layers::vector_tiles::styles` (a tile's features styled style layer after style layer, their
-  landmarks in `isard-layers::city`), into the style of each feature's primitive (fill, line, circle, extrusion) of
-  `isard-data::style` (a new crate, `crates/technique/data`), packed into the texels the vector tiles' shaders read by
-  `isard-graphic-engine::renderer`. The basemap workers style a tile in one call of the vector tiles module, from the
-  tile's bytes (kept in their cache and counted in it), and the native application styles its buildings by Liberty's
-  own `fill-extrusion` layers, read from the style, where it had a style of its own. The engine takes a vector tile's
-  styles by `setVectorTileStyles` (`setFeatureStyle` no longer for them), their patterns' places in the icon atlas
-  apart; the TypeScript evaluation of the `vectors` job and the 32 floats it wrote are gone (`style/floats.ts` keeps
-  the feature layers' floats). The evaluation is checked against MapLibre's by `tests/fixtures/maplibre-style.json`
-  (`@maplibre/maplibre-gl-style-spec` 26.8.0: expressions and filters at their edges, and the values and filters of
-  Liberty, Positron and PLAN IGN on recorded tiles; made by `bun scripts/test/maplibre-style-fixture.ts`), with no
-  difference, and against the former one by `tests/fixtures/vector-tile-styles.json`. What differs from before: a
-  color interpolated between two stops is no longer rounded to 1/255; `to-number` of an empty text is 0, as in
-  MapLibre, and of `null` 0; a missing property equals `null` in an expression (`["==", ["get", "name"], null]`);
-  `<`, `<=`, `>`, `>=` of values of two types (a missing property, a number's text) are false, not compared as
-  numbers; `interpolate-hcl` and `interpolate-lab` mix in their color space and `cubic-bezier` follows its curve (both
-  were linear in RGB); a legacy function without its `type` steps between its stops where its property does not
-  interpolate (a pattern's image) and never matches texts as categories, as MapLibre converts it; a legacy `identity`
-  function gives its property. A tile of a source in another grid (`ogcSource` in another tile matrix set) is written
-  as a tile of its own for the module (`data/mvt-writer.ts`). The vector tiles module is 90 KB larger gzipped (146.5
-  KB), the engine 2.5 KB.
-
-- A tile of `vectorTiles().vectors()` is prepared in one call of the vector tiles module, the third step of the
-  target's vector tiles slice: read, styled, cut to the tile and made ready for the GPU
-  (`isard-layers::vector_tiles::prepare`), its arrays copied out of the module into one buffer handed over to the page.
-  The cut is in Rust (`isard-layers::vector_tiles::cut`: polygons ring by ring with their roofs, lines simplified,
-  circles, backgrounds, past the source's deepest level from its tile there), on the clip of rings and lines and the
-  simplification of lines of `isard-graphic-engine::scene`, with the triangulation and the lines' pieces that moved
-  there from the former base; the buildings' extrusion and roofs moved to `isard-layers::city`, the tile's mesh to
-  `isard-layers::vector_tiles::mesh`. The native application prepares its buildings by the same call, as the browser does: their roofs from their data (`roof:shape`, `roof:height`; it drew them all flat) and every styled feature of a tile kept, those with no polygon in it too (it dropped them). The module is
-  built from `bindings/vector-tiles` (`isard-bindings-vector-tiles`), no longer from the former base's `isard-core`
-  (its `module` feature is gone). The geometry given to the engine is the former cut's, bit for bit, checked on
-  recorded tiles by `tests/fixtures/vector-tile-geometry.json`, but for the generated roofs, built with the metres of
-  `isard-geodesy`'s equator (a relative 1e-11 from before, a few roofs on the other side of a threshold). A network's
-  levels are simplified by the same function, by their distance to the line as before. The vector tiles module is 14.9 KB larger gzipped (161.4 KB), the basemap worker 1.8 KB
-  lighter.
-
-- UTM and MGRS, the CRS of a `.prj` and the coordinate grids computed once, in Rust: `toMgrs`, `fromMgrs`, `toUtm`,
-  `fromUtm`, `utmZone`, `latitudeBand` and `squareId` are `isard-geodesy::mgrs` through the geodesy module, their
-  TypeScript functions generated by `bun run api` from the binding's declarations (`geodesy/geodesy.api.ts`);
-  `crsOfWkt` reads its WKT with `isard-geodesy::file_crs::read_prj`, the one WKT reader the engine's point clouds
-  already used (`file_crs::read`, now on the same tree); `addMgrsGrid` and `addCrsGrid` draw the lines and labels of
-  `isard-layers::coordinate_grids`, a view's in one call, in a module of their own fetched with the first grid
-  (`isard_coordinate_grids_bg.wasm`): their lines drawn once it is there (`MgrsGrid.ready`, `CrsGrid.ready`). Far out,
-  the MGRS grid draws the zones and bands of the whole Earth, made once, instead of those in view at every move.
-  MGRS and the `.prj` reading are a second embedded module (`isard_geodesy_texts`), compiled at their first call, so
-  that a CRS's first conversion compiles the projections alone, as before; it is compiled at idle once a CRS is
-  used, and both while a Shapefile or a GeoPackage downloads, so that its `.prj` is read without waiting. A direct
-  `crsOfWkt` call on a page that has loaded no file and used no CRS yet compiles both, once: about 0.5 ms more than
-  before with `Uint8Array.fromBase64`, 1.2 ms more where base64 is decoded by `atob` (accepted). `crsOfWkt` reads a
-  `.prj` longitude first unless `{ axisOrder: true }`: a GeoPackage's coordinates are x then y, but shapefiles keep the
-  order their `.prj`'s axes give (the IGN's ADMIN EXPRESS communes in EPSG:4326 are written latitude first).
-  Checked against PROJ, proj4js's `mgrs` and what the SDK drew before (`tests/fixtures/mgrs.json`, `wkt.json`,
-  `coordinate-grids.json`, made by `scripts/test/*-fixture.ts`, read by the Rust and the TypeScript tests). The
-  TypeScript `geodesy/mgrs.ts`, `geodesy/prj.ts`, `cartography/mgrs-grid.ts` and `cartography/crs-grid.ts` removed.
-
-- The vector tiles are downloaded in Rust, through the `Fetch` port of the new `isard-system` crate
-  (`crates/systems/system`, the target's systems level: the ports `Fetch` and `Clock`, the browser's implementation
-  behind its `web` feature, the native one behind `native`). `isard-layers::vector_tiles::download` gives a tile's
-  bytes with today's rules (given up after 10 s without an answer or 120 s for the body, an error status asked again
-  after 400 then 800 ms), and runs in the basemap workers' vector tiles module (`downloadVectorTile`, with the page's
-  request headers and allowed origins) as in the native application's buildings and labels. A 410 is now no tile there, as for the engine's tiles (it was an error, asked again twice). A
-  download is aborted with the job that asked for it when no other job waits on the same tile, and with every download
-  of the module when it traps (the module started again, the tile asked again later). The worker's TypeScript download
-  of the vector tiles (its timeouts and retries) is gone; the images of a style's raster sources keep theirs, until
-  the `ImageDecode` port hands the browser's response to `createImageBitmap`; the worker's cache of decoded tiles stays, shared by the labels, trees and images of tiles. Natively, the buildings' and
-  labels' tiles wait 10 s for an answer (each step: name, connection, request, answer) and 120 s for the whole body, as
-  in the browser, where every request waited 30 s for everything; the application's requests say `isard-native/`
-  and its version. The native application's HTTP client and disk cache moved to `isard_system::native::Network`, and
-  the page's request rules of the engine's module to `isard_system::web::rules`. A tile's body is handed to
-  the worker as the browser gives it, never copied into the module's memory on the way. The vector tiles module is
-  10.4 KB larger gzipped (171.8 KB).
-
-- `geoplateformeGeocode` runs in the services module (`isard-services`), its places the same as before (checked on the
-  recorded answers). `parseWmtsGrid(xml, layer, matrixSet)` returns a promise:
-  the WMTS capabilities are read once, by the services module, for `wmtsGrid` and `parseWmtsGrid` alike;
-  `wmtsGridOf(capabilities, layer, matrixSet)` makes the grid of capabilities already read (`wmtsCapabilities`).
-
-- The tiles of `vectorTiles().vectors()` are chosen by the engine at each frame where the view or the tree changed,
-  no longer every 250 ms by the page: a `SpatialTree` of the source's tiles (`isard-graphic-engine::spatial`, columns
-  ready for the GPU) traversed by error on screen (`isard-graphic-engine::streaming`, generic over its source and its
-  view, the 3D Tiles and point clouds to come), the same tiles in the same order as the former selection on the
-  recorded views (`tests/fixtures/vector-tiles-in-view.json`). The engine asks the page's workers (natively the
-  application's threads) for each tile once the moving view has wanted it 200 ms (at once at a still view), cancels a
-  request unwanted for 250 ms, asks a tile that failed again after 1 s doubled up to 30 s, per tile, draws a loaded
-  ancestor or the finer tiles drawn before while a tile loads, and keeps 256 MB of tiles out of view on the GPU, the
-  least recently drawn let go first, in place of the 256 tiles of the page. A tile shown again from the GPU is no
-  longer cut again at the next update. The engine's `removeVectorTile`, `restoreVectorTile` are replaced by
-  `setVectorTileLoading`, `setVectorTileLoader`, `vectorTileFailed`, `forgetVectorTiles` and `vectorTilesDrawn`;
-  `setVectorTileMesh` says whether it took the tile.
-
-- `bun run perf:main` holds one core busy (`yes`) during every run of both sides, to keep the CPU clock of Apple Silicon
-  constant: an idle machine clocked down and read more main-thread ms/frame for a branch that removed background work.
-
-- A vector basemap's style is loaded in Rust, in one engine call, as the native application loads it
-  (`isard_layers::maplibre_style::load`): the style and its source's TileJSON fetched through the `Fetch` port, its
-  first vector source resolved, its raster sources and its layers kept as before; only the archived sources (PMTiles,
-  MBTiles) are still read by the page. The native application reads its source's tiles and deepest level from the
-  style instead of a TileJSON URL of its own. Checked against the former loader on the recorded styles
-  (`crates/domain/layers/data/vector-style-sources.json`).
-
-- `vectors()`'s style layers are read by the engine, from the style itself, into rules whose values of the zoom
-  (opacity, `line-cap`, `line-join`, `line-miter-limit`, `*-translate`, `line-dasharray`) are curves evaluated at each
-  frame's zoom (`isard_data::style::layer::LayerRule`, read by `isard_layers::maplibre_style::rule`): they follow the
-  camera smoothly, no longer sent again by the page every tenth of a zoom level, and a zoom-dependent opacity is
-  linear between all of its stops instead of four. One engine call, `setVectorStyleLayers(id, layersJson, lit)`, and
-  `setVectorLayerShown(id, shown, draped)` replace `setVectorSublayers`' eleven arrays. Which lines glow at night is
-  said by the engine (`isard_layers::vector_tiles::rules::is_street`) unless `streets` is given; `isStreet` asks it
-  (a map must have loaded the engine). `VectorSublayer` and `dashes` are gone; `VectorGeometry`'s `paint` function takes a `StyleLayer`. Checked against the
-  former TypeScript reading on Positron, Liberty, PLAN IGN grey and a closed network
-  (`crates/domain/layers/data/vector-layer-rules.json`).
-
-- A vector tile comes to the engine in one call (`vectorTileArrived`): the basemap worker packs what it prepared into
-  one buffer (`isard_layers::vector_tiles::packed`), the page hands it over as it is, and the engine uploads the
-  tiles waiting within the frame's upload budget (`renderer::frame::UPLOAD_MS`), a tile whose source bytes were let go
-  asked for again there; the native application's threads hand theirs over the same way. Deleted: the page's upload
-  queue and its `UPLOAD_MS`, `setVectorTileMesh` and its nineteen arguments, `setVectorTileFeatures`,
-  `setVectorTilePoints`, the worker's per-array views (`preparedVectorTileArrays`).
-
-- The engine starts the tasks of a vector tile layer itself, through a `Tasks` port (`isard_system::ports::tasks`:
-  `broadcast`, `start`, `cancel`, `forget`, `finished`), after each frame's draw: on the page the basemap workers run
-  them (`setVectorTileTasks(id, host)`, the page's side only running each task on the worker of its source tile and
-  handing its result back), natively threads (`isard_system::native::threads::Threads`). The layer's style is
-  broadcast once to every worker (`setVectorTileStyle(id, layersJson, tiles, maxzoom, roofs)`, a version bumped by each
-  change, as MapLibre sends its workers the style's layers), each task naming its tile and that version in 14 bytes
-  (`isard_layers::vector_tiles::task::VectorTileTask`); the workers and the native threads run the same function
-  (`task::run`, `task::restyle`), the source tile's bytes travelling in the packed tile when the engine keeps none of
-  them. Deleted: `setVectorTileLoader` and the page's loader, `hasVectorTileSource`, the worker's `init` for
-  `vectors()`, the vector tiles module's `VectorStyle`, `prepareVectorTile`, `styleVectorTile` and `RoofMode` (now
-  `VectorTileTaskStyle`, `runVectorTileTask`, `styleVectorTileTask`), the native application's own threads.
-
-- A vector layer's restyle is held by the engine (`isard_layers::vector_tiles::layer`): `setPaintProperty` and
-  `setLayoutProperty` go to the engine, which says what each change asks (the rules alone, its tiles' styles alone, a
-  new cut), broadcasts the style's next version and restyles its tiles by tasks of their styles alone, a tile in
-  flight under the former style restyled once there; the page no longer keeps its tiles nor their tasks' input. Their
-  value is typed `Json` (was `unknown`; `null` takes a property back to its default). Engine exports
-  `setVectorStyleLayers`, `setVectorTileStyle`, `setVectorTileStyles`, `forgetVectorTiles` and the vector tiles
-  module's `styleVectorTileTask` removed for `setVectorTileLayer`, `setVectorPaintProperty`,
-  `setVectorLayoutProperty`, `vectorTileKeys`.
-
-- `VectorLayer` (`vectorTiles().vectors()`) is declared in Rust (`isard_layers::vector_tiles::api`) and generated
-  (`cartography/vectors.api.ts`) over a hand-written base, as the feature layers: its options (`VectorsOptions`), its
-  settings with their getters (`setFacades`/`getFacades`, `setDrape`/`getDrape`), the style properties by style layer
-  with their getters, as MapLibre's (`getPaintProperty`, `getLayoutProperty`: as set, else as the style has it); its
-  draped raster, 3D buildings and the page's side of its tasks behind a companions class written by hand
-  (`VectorLayerCompanionsApi`, declared in Rust). Migration: `layer.layers` → `layer.getStyle().layers`,
-  `layer.tileKeys` → `layer.getTileKeys()`; `VectorSublayer` and `map.addVectorLayer` are gone.
-
-- The known vector styles and their credits (`OPENFREEMAP_STYLES`, `PLAN_STYLES`, `VECTOR_BASEMAPS`,
-  `OPENFREEMAP_ATTRIBUTION`, `IGN_ATTRIBUTION`, `styleAttribution`) are written once, in a data file
-  (`crates/domain/layers/data/vector-styles.json`) read by Rust (`isard_layers::vector_tiles::known_styles`, the native
-  application's basemap) and generated as the SDK's constants (`cartography/vectortiles/styles.api.ts`); their names
-  and values are unchanged.
-
-- The native application draws its buildings through the page's vector layer: a basemap known by name and the style
-  layers its options keep (`VectorsOptions`, as `vectors({ layers, roofs })`), read into the layer by
-  `isard_layers::vector_tiles::layer::VectorTileLayer::of_style` (its first level from the style layers' `minzoom`,
-  its deepest level `vector_tiles::source::OVERZOOM_LEVEL`), its threads running the steps the page's workers run
-  (`vector_tiles::task::download_and_run`). The engine export `setVectorTileLoading(id, firstLevel, maxzoom, reach)`
-  takes the source's deepest level and cuts past it down to the overzoom level itself (was the deepest level drawn).
-  Deleted: `apps/native/src/app/buildings.rs`, the page's and the application's copies of the overzoom level, the
-  application's source first level and style layers' filter.
-
-- The map's time in Rust: `GeoMap`'s clock (`setTime`, `play`, `setClock`) is `isard-map`'s, the page keeping only
-  the frames' glue (`map/clock.ts`); `sunPosition(time: Date | number, lonLat)` (now also taking milliseconds, returning the newly
-  exported `SunPosition` type) and the twilight of `setSun` are computed by `isard_map::time::sun` in the `isard_map`
-  module, compiled at first use; a raster's `{time}` and a flow layer's fields pick their step
-  with `time::steps`; the weather crate and `isard inspect` read the CF times through `isard_map::time::dates`
-  (`legacy/crates/weather/src/time.rs`, `util/sun.ts` and the clock's logic deleted). A `play` from outside its
-  range tells its watchers once, not twice. The native app's sun is the SDK's at a summer evening's date over its
-  first view (21 June 2026, 17:30 UTC) instead of fixed angles. Stated exception: `util/feature-time.ts` (a
-  feature's dates, its masks) stays in TypeScript until the features' columns (slice 20): reading each feature's
-  property across the wasm boundary at every `setTime` would be slower, and one live implementation is kept: its Rust
-  version is written with that slice.
-
-- The graphic engine's `SpatialTree<C>` holds each node's content (`content[node]`, `C` chosen by whoever holds the
-  tree) and `Streaming<C>` takes it on `loaded` (given back when no request waits for it), lets it go itself on
-  `unload` (the engine's memory budget) and hands every content let go back in its work (`Work::released`) to be freed
-  after the frame. The vector tiles are the contents of their nodes, the streaming held by the scene's vector layer
-  during the transition (its parked tiles gone); a tile uploaded after the frame's traversal is drawn by that frame
-  (`Streaming::show_loaded`).
-
-- The frame function runs an upload step after the tiles' selection (`renderer::frame::upload`,
-  `FrameSource::upload_next`: one tile at least, then up to `UPLOAD_MS`), where the vector tiles' buffers are made by
-  the graphic engine (`renderer::tiles::{ReadyTile, UploadedTile}`) from the packed tile (`Packed::ready`); the circle
-  `Point` and `split` moved to the graphic engine. The hosts no longer upload the vector tiles in their draw.
-
-- The vector tiles' draw list made by the graphic engine (`renderer::tiles::list_draws`, over each tile's
-  `DrawnTile`), with its sublayers' rules at the frame's zoom (`sublayer_at`), their uniform slots (`SublayerSlots`,
-  `own_slots`, the street glow) from the camera's values given each frame (`TileFrame`); its characterization
-  `tests/fixtures/vector-draws.json`, recorded on the scene's list before the move. The flat fills' ids the effects
-  read are picking draws of the list (`TileFills` in `Pass::Pick`), on wgpu and now on Metal, in the style's order:
-  wgpu's own pipeline and pass for them are gone, with its vector layer's `Deref` to the scene's.
-
-- A vector tile layer's tasks held by the layer (`isard_layers::vector_tiles::layer::VectorTileTasks`: its `Tasks`
-  host, the style's versions, the tiles to restyle, a frame's work dispatched from each node's key and whether its
-  source tile is held); the legacy engine's `VectorTileTasks` is gone. What a host asks of the vector layers is one
-  trait implemented for the map (`isard_engine::vector_tiles::VectorTileMap`): the native application's `MapTarget`
-  lost its five vector methods and their two implementations, wgpu's native-only vector methods are gone
-  (`Engine::vector_tiles` instead), each host making only its layer. The source tile a tile is cut from is computed in
-  one place (`vector_tiles::source::source_tile`).
-
-- The camera is `isard-map`'s (`isard_map::camera`, slice 7.1): its state and its `Pose`, the view of a frame, the
-  globe, the flat views of a projected CRS, the first person, rays and the ground under a point, framing a box, the
-  eye kept above the ground and the uniforms the renderer reads (`view_uniforms`), moved from the legacy base with
-  their unit tests and their PROJ contract (`crates/domain/map/tests/proj.rs`); Web Mercator's `mercator`, `lon_lat`
-  and `unit` are `isard_geodesy::crs`'s. The legacy crates import them directly; nothing changes for the page or the
-  native app.
-
-- How a view sees the Web Mercator tiles is `isard_map::camera::tiles`'s (slice 7.2): `TileId`, the relief's tops,
-  `TileMeasure` and `StreamedTiles`, what the vector tiles' streaming traverses with (the engine's `TileView` is
-  gone). One frustum test, `isard_graphic_engine::streaming::Frustum` (`View::frustum`, `reaches_points`, `cover`),
-  written once for the 3D Tiles, the point clouds, the models, the tiles in view and the relief's blocks in place of
-  `frustum_planes` and the copies of the test.
-
-- The navigation is `isard-map`'s (`isard_map::navigation`, slice 7.3): the user's gestures (drag, zoom at a point,
-  turns round a pivot), who placed the camera last, the relief it follows and its eye kept clear, characterized first
-  on the legacy code (`crates/domain/map/data/camera-trajectories.json`, `crates/domain/map/tests/navigation.rs`). It
-  asks the relief's altitude of the map (`isard_map::ground::Ground`) and the depth copy and the probes of the
-  renderer (`navigation::Probes`); one `Navigation::follow` before each frame replaces the copies of the page's and
-  the native app's hosts (the native app now gives the application's pitch and zoom back after the collisions, as the
-  page did). The camera's view is computed once per frame (`Navigation::update_views`) instead of three times.
-
-- The camera's flights are `isard-map`'s (`isard_map::navigation::flight`, slice 7.4): `easeTo`, `flyTo` (van Wijk and
-  Nuij's path, as MapLibre's) and `fitBounds`' move are advanced by the navigation at each frame, on the page and in
-  the native app alike, checked against the trajectories of the TypeScript animations they replace
-  (`crates/domain/map/data/camera-trajectories.json`'s `flights`, `crates/domain/map/tests/flights.rs`). The engine's
-  `easeTo`, `flyTo`, `stopFlight` and `flying` replace `preload` and `clearPreload`: a flight loads its destination's
-  tiles itself; a gesture, `setCamera` or another animation stops it, and a flight started while the page's animation
-  (`map.animate`) runs replaces it, as before. An application's `easing` is sampled (129 values) and followed in
-  straight pieces. `util/animation.ts` and the native profile's own ease are gone; the native app gains the flights
-  (`MapTarget::move_to`).
-
-- The camera's requests are read in `isard_map::navigation::requests`, natively compiled and tested: a partial camera,
-  an ease's or a flight's options and their defaults, `fitBounds`' box, padding and the choice of a jump, an ease or a
-  flight; the page's exports only convert its values.
-
-- The user's controls are `isard-map`'s (`isard_map::navigation::controls`, slice 7.5): the camera a key asks for, the
-  wheel's eased zoom, a fling's inertia, the touch's two fingers (pinch, turn, pitch), the street-level drag and
-  wheel, and the street-level flight (W, A, S, D, E, Q), stepped in the engine's frame for the page and the native
-  app. Their rates are constants there (`ROTATE_RATE`, `TOUCH_PITCH_RATE`, `GESTURE_THRESHOLD`, `SHIFT_FLY`,
-  `LINE_PIXELS`, `NOTCH_LINES`, `EYE_ZOOM_RATE`) and the page, the native app and the Metal window hand over raw
-  values (pixels, lines or notches, Shift, the fingers' moves), tested against the page's recording
-  (`crates/domain/map/data/camera-trajectories.json`'s `controls`, including `touch` and `street`). The engine's calls
-  are `grab`, `drag`, `release`, `wheel(deltaY, deltaMode, …)`, `turn`, `twoFingers`, `zoomBy`, `key` and `flyKey(…,
-  shift, speed)`; `ui/interaction.ts` and the native app only read their events. Natively, the keys now ease over 300
-  ms as on the page, + - and 0 zoom and face north, a trackpad's scroll follows the fingers below 40 px as in a
-  browser, and W, A, S, D, E, Q fly the street-level eye while held (Shift four times as fast), the flight stopping
-  when the window loses the focus.
-
-- The native `--backend metal` window moves the camera, by mouse and by touch, through the same controls as wgpu and
-  the page (its own rates, without easing nor inertia, removed): inertia, the wheel's eased zoom, the eased keys, a
-  right drag turning round what it grabbed, the trackpad's pinch and rotation, the two fingers' gestures; a test
-  drives both backends with the same events. The gestures' calls with their surfaces are `Navigation::{drag, wheel,
-  key, fly_key, step_controls, stand, turn, two_fingers, pinch}`, shared by the engine and the Metal window; the
-  navigation's bookkeeping is private and read through small methods (`flying`, `held`, `grab`, `release`, `zoom_by`,
-  `stop_flying`…).
-
-- The map's camera methods (`getCamera`, `setCamera`, `easeTo`, `flyTo`, `fitBounds`, `getBounds`, `getFirstPerson`,
-  `setFirstPerson`) are declared in Rust (`isard_map::navigation::api`) and generated into `GeoMap`'s base by
-  wasm-facade: the engine takes the page's values as they are (a partial camera merged, the options' defaults, an
-  application's easing sampled, the box framed and the move chosen, all in Rust). Their option types (`Camera`,
-  `AnimationOptions`, `FlyToOptions`, `FitBox`, `FitBoundsOptions`, `FirstPersonView`) are generated from the same
-  Rust structs into `types.api.ts` and re-exported by the engine's declarations, not written twice. `map.firstPerson`
-  gives way to `map.getFirstPerson()` and `map.setFirstPerson()`, the street-level eye kept by the navigation;
-  `fitCamera` is gone (`fitBounds` frames through `Navigation::framing`). Natively the profile's camera is a `Pose`.
-
-- Python: the camera's methods are generated from the Rust declarations, their options as keywords: `m.fly_to(center,
-  zoom=…, duration=…, curve=…, speed=…)`, `m.ease_to(…)`, `m.set_camera(…)`, `m.fit_bounds(box, padding=…, pitch=…,
-  max_zoom=…, fly=…)`, `m.set_first_person(lon_lat, height=…, bearing=…)`, `m.get_camera()`, `m.get_bounds()`,
-  `m.get_first_person()`; `duration` now goes to the page in the options object. The generator refuses a Python method
-  that returns a value and takes parameters.
-
-- During a custom layer's draw `map.getCamera()` no longer works (the engine is borrowed): read `frame.camera`, which
-  is the camera of the frame.
 
 ### Fixed
 
@@ -1941,25 +258,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   The layer now asks for its frames while it waits, and takes a sorting in before listing its draw. The visual tests'
   `airspace` and `overseas` failed now and then on that; `overseas`'s baseline is drawn again, its grid's lines
   following the relief.
-- A street labelled many times over in the vector basemaps (rue de Rivoli in the Paris examples): a tile cuts a street
-  at each crossing, each piece long enough got its own label, and its sidewalks of the same name theirs. As MapLibre
-  does, the lines of a symbol layer with the same text are joined end to start within the tile before the texts are
-  placed along them every `symbol-spacing` (`mergeLines` in `decoding/basemap/lines.ts`), at MapLibre's places
-  (`getAnchors`): each line cut to the tile, one from the neighbouring tile labelled from half a spacing past the tile's
-  edge (a whole number of spacings when the tile is drawn deeper than its data's zoom), one that starts in the tile as
-  soon as its text fits, a short one at its middle; road shields along their lines every spacing too, no longer once at
-  the middle. The texts are measured by their font's glyphs, as MapLibre shapes them (the worker reads the advances of
-  the style's glyph ranges): guessed from their number of characters, a street's name was placed a few units short of
-  fitting. Checked against MapLibre GL JS drawing the same views from the same tiles: « Rheinufertunnel »,
-  « Rathausbrunnen » and L 111 back in `ogc-grid`, « Louvre - Rivoli » in `ortho-city`. The engine's placement then
-  leaves out a text within half a `symbol-spacing` of the same text already shown on the screen in the layer (MapLibre's
-  `anchorIsTooClose`, here on the labels shown, across tiles): a place that loses to another label, or does not fit its
-  line, or lies just off the screen, hides nothing, so a name is not lost for it (« La Loire » in the `vector` example).
-  Each label sends the engine its text's number and that distance (`LABEL_FLOATS` 37 → 39); the symbol layers of the
-  public API have no such limit, as MapLibre's. The application's symbol layers (`addSymbols`, the labels of the grids
-  and of the tactical symbols) are drawn and placed over a basemap's labels, whichever came first
-  (`map/layer-stack.ts`): the basemap's shields and street names never take their place (the shops of the `mall`
-  example).
 - A `.prj` on a datum other than WGS 84's (ED50, OSGB36, Tokyo, Belge 1972, a shift to WGS 84 not of zeros) is no
   longer read as WGS 84, a hundred metres or more off, nor one in US feet (a State Plane) as metres: `crsOfWkt` returns
   undefined for them (`registerCrs` names them). A GeoPackage's CRS written latitude first is no longer read swapped.
@@ -1979,10 +277,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   blank tiles are known to the engine, one list for the web and native, whatever builds the WMTS URL
   (`geoplateformeWmts` no longer sets `blankTiles`).
 
-- Shift pressed or released mid-flight at street level changes the flight's speed at once again, as before the
-  controls moved to `isard-map` (every key event gives the speed, Shift's own included); recorded from the former
-  TypeScript in `crates/domain/map/data/camera-trajectories.json` (`controls.flight.shift`).
-
 - The `move` events and a custom layer's `frame.camera` give the camera drawn in the frame, a flight's step included,
   instead of the one of the frame before: the moves are told once the frame is drawn, from the navigation's key of the
   camera (`cameraMoved`), and the engine hands the custom layers their camera with their targets.
@@ -1995,26 +289,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   lost the first glyph of each range: the page's reader skipped a named field one byte short, so the space took a
   quarter of an em instead of its own advance. Tested against MapLibre's reading of two recorded ranges
   (`tests/fixtures/glyphs.json`, `bun scripts/test/glyphs-fixture.ts`).
-- The trees, street lamps and furniture of a vector basemap held the main thread while the map moved (`trees`: 44 ms
-  of main thread a frame, 66 long tasks over a drag): every frame each model layer worked out again, for a hundred
-  thousand instances, their Mercator positions and their latitudes' cosines to pick those in view, twice with a sun.
-  Their spheres are now kept while the instances and the relief under them stay the same
-  (`isard_layers::city::models::InstanceSpheres`), the camera's picked once a frame, the sun's merged with it, and the
-  instances' matrices built in three by three: 18 ms a frame and half the long tasks' time, measured under load.
 - A label's glyph packed at the top or left edge of the glyph atlas had its border smeared outwards (the sampler
   clamped at the edge read the glyph's own texels instead of the blank around it), thickening its halo by up to half
   a texel: the atlas keeps a blank row and column along those edges, as between its glyphs
 - A page of the ground with nothing under the vector layers drawn into it is cleared before they draw: it kept what its
   place in the GPU's memory held before, a former tile's or a former style's drawing.
-- A vector basemap's labels (`VectorTiles.labels`) come with the tiles of the vector layer of the same tiles that draws
-  its fills and lines (`vectors()`), as MapLibre's layers share their source's tiles: each tile is asked of the workers
-  and cut once, where a second engine layer asked for every tile again for its labels alone (`models` 68 tasks for its
-  first image, now 36; `buildings` 24, now 13; `vector-3d` 25, now 13). The tiles' tasks wait for the labels'
-  sprites; they no longer wait for their labels' glyphs: a tile whose fonts are still downloading is drawn at once and
-  a labels task of its tile brings its labels (first basemap image on Fast 4G: `basic` 4.82 s, now 4.08 s as on main;
-  `buildings`' basemap whole at 7.67 s, now 5.48 s, main 5.74 s), and a task's glyph ranges download side by side, not
-  one after the other. Without such a vector layer (labels alone, or added
-  before it, or that layer removed), the labels keep a layer of tiles of their own.
 - Two 3D Tiles layers on the same map draw again (the `swipe-mesh` example): the second one's tiles in the scene's depth
   needed the stencil the first had marked cleared, in a pass that could not clear it, and the engine stopped at the
   first frame showing both (`RuntimeError: unreachable`, then a black page).
@@ -2091,64 +370,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   datums are, rather than its latitudes taken as WGS 84's (91 m away on International 1924, 21 km on a sphere).
 - `wmtsGrid` reads the corners of EPSG:4258 and EPSG:4171 latitude first, as EPSG:4326's, and those of the UPS zones
   (EPSG:32661, 32761) northing first: such a WMTS (the Spanish IGN's in ETRS89) asked for the wrong tiles.
+- A street labelled many times over in the vector basemaps (rue de Rivoli in the Paris examples): the lines of a symbol
+  layer with the same text are joined within the tile before their texts are placed every `symbol-spacing`, at MapLibre's
+  places, and a text too near the same one already shown is left out. Texts are measured by their font's glyphs, so names
+  that were left out for want of room are back. The application's symbol layers are drawn and placed over a basemap's.
+- The trees, street lamps and furniture of a vector basemap held the main thread while the map moved (44 ms a frame in
+  the `trees` example): their instances are no longer worked out again in each frame.
+- A vector basemap's labels come with the tiles that draw its fills and lines, each tile asked of the workers and cut
+  once, where every tile was asked again for its labels alone.
 
 ### Removed
-
-- The vector tiles layer's `raster()` (a raster layer made of a vector style, drawn with Canvas 2D in the workers), its
-  `VectorRasterOptions` and the React `<Raster>`, and the option `basemapTileSize`: a vector layer is already draped
-  over the relief, its fills and lines drawn into the ground's pages by the engine at every quality. Add the layer
-  itself instead (`tiles.vectors({ layers, extraLayers })`, `<Geometry>`); its opacity is the layer's (`opacity`, `setOpacity`), its zoom
-  range goes in its style layers (`minzoom`). The draped raster tiles of the `'medium'` and `'low'` qualities are gone with it: those qualities keep
-  their other effects (resolution, shadows, tiles' reach, caches) and draw the style as `'high'` does. The Canvas 2D drawing stays for the masks of a raster layer made of vector tiles
-  (`RasterMask`).
-
-- `isard-react-native` (`packages/react-native`), its examples (`examples/react-native/`, the `.react-native` cases of
-  the visual tests) and its pages of the site (`docs/mobile/react-native/`). The package was a WebView wrapping the
-  web build (a page's script, a bridge of JSON messages, the names of isard's methods made again at each build), not a
-  binding of the engine: every change of the API had to be carried across it, for a map no faster than the browser's.
-  A React Native binding over the native engine may come later, in a repository of its own. The versions on npm stay
-  there; an app shows a map today as `apps/mobile` does, isard's page in a `react-native-webview` WebView. The
-  messages' page it shared with the notebook widget now lives in the Python package (`packages/python/js/`), and an
-  example has four versions (TypeScript, React, Python, web component).
-
-- `parseCsv`, `parseWktGeometry`, `parseGpx`, `parseKml`, `parseTopoJson`, `parseShapefile`, `loadShapefile` and
-  their types (`CsvOptions`, `ShapefileOptions`, `TopoGeometry`, `Topology`), from `isard` and `isard/formats`: the
-  feature layers read these files (`data: { url, format }`). `isard/formats` keeps `crsOfWkt` and `parseKlv`.
-
-- The workshop's katas: the Exercises page of the contributor guide and the `katas` skill. Their gaps are closed in
-  the code instead: the geodesy one as a test of `enu` (east, north and up a right-handed orthonormal frame at the poles
-  and on both sides of the antimeridian), the style expressions with the MapLibre style's port.
-- The WebGL2 fallback: on the web, isard draws through WebGPU only. Where a browser gives no WebGPU adapter,
-  `GeoMap.create` rejects once with `isard: WebGPU is not available…`, before the engine is downloaded. Gone with it:
-  the `isard_webgl2_bg.wasm` module and its bindings (1704 KB gzipped, which a browser without WebGPU loaded), its
-  package export and its copy by `isard/vite`; the `renderer` and `webgl2WasmUrl` options of `GeoMap.create`,
-  `GeoMap.renderer`, `MapReport.renderer` and its `webgl2` cause; the `recovery` field of the `gpulost` event (each
-  device lost makes the next engine lighter, the low quality and half the GPU memory budget; see `restored` below); the
-  immersive sessions on `XRWebGLLayer` (`Engine.renderXr`: a session needs `XRGPUBinding`); the splats sorted on the CPU
-  in the decoding workers (`sortSplats`, `forgetSplats`, `SplatCenters`: the GPU sorts and projects them), and with them
-  the engine's `TileExtra` and the backend's sorts in `isard_engine::tiles3d`; the canvas's `webglcontextlost` handling.
-  `isard-wgpu` has no `webgl` or `webgpu` feature (WebGPU always on in WebAssembly), its shaders' tests no GLSL
-  translation, and the vendored `wgpu-hal` patch of the GL backend is gone (`wgpu-hal` 30.0.2 from crates.io). `bun run
-  port`, `perf`, `perf:main`, `profile`, `bench` and `feature-colors` lose `--renderer=webgl2` and the WebGL2 runs. The
-  engine's module 1.5 KB lighter (825.0 KB gzipped), the 3D Tiles module 1.4 KB, the decoding worker 0.6 KB.
-- The engine's `setVectorTile` (a vector tile's geometry made ready for the GPU on the main thread, when the vector
-  tiles module could not): a tile always comes ready from the workers (`setVectorTileMesh`), a trap of the module an
-  error of the tile, asked for again. Gone with it: the worker's TypeScript cut (`decoding/basemap/geometry.ts`'s
-  `overzoomed`, `simplifyLine`, `roofOf`), the module's `tessellateVectorTile` and `VectorStyle.raised`, and the
-  former base's cut of the native application (`isard_core::cartography::vector_tiles::cut`).
-- `TERRAIN_TILES_ATTRIBUTION`: the relief's credits come from the engine with the relief (`isard_layers::relief::presets`).
-- The 3D Tiles' cache of decoded tiles on the CPU (#448): the map option `tilesCache`, the engine's
-  `setTilesCacheBudget` and the `cachedMb` of a 3D Tiles layer's `stats()`. A tile unloaded from the GPU past
-  `memory` and seen again is downloaded (from the browser's HTTP cache when its server allows it) and decoded again,
-  as CesiumJS, 3DTilesRendererJS and loaders.gl do (decision D2 of slice 20).
-- `VectorTiles.extrusions()`, its options `VectorExtrusionOptions` and React's `<Extrusions>`: the buildings of
-  vector tiles are a `fill-extrusion` layer of `vectors()`, as in MapLibre (the style's, or one given in
-  `extraLayers`); the basemap workers' `polygons` job with them.
-- `treeModel` and `coniferModel` (the trees' glTF binaries the page made): `addModels({ builtIn: 'broadleaved' })`
-  and `'conifer'` draw the same trees; `TreeColors` is still exported, for `addTrees` and `VectorTiles.trees`.
-- The former tile selection of the legacy core (`isard_core::view::tiles`, no caller left but its own tests and
-  benches; its answers for the sources starting past level zero kept in `tests/fixtures/raster-tiles-from-a-level.json`),
-  `isard_core::data`, and three TypeScript files nothing imported (`data/xml.ts`, `util/read.ts`, `util/gltf.ts`).
 
 ### Fixed
 
@@ -2164,6 +395,126 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   is made) keeps the eye at the cameras: once the map has loaded what it shows, the eye's height is set again from the
   finer ground. The eye stood higher or lower by the difference of the coarse and the fine relief, depending on when
   the tiles arrived.
+
+### Breaking changes
+
+- **WebGPU only.** The WebGL2 fallback is gone: where a browser or a WebView gives no WebGPU, `GeoMap.create` rejects with
+  `isard: WebGPU is not available…` (the browser's error as its `cause`), before the engine is downloaded. Gone with it:
+  `isard_webgl2_bg.wasm`, the options `renderer` and `webgl2WasmUrl`, `GeoMap.renderer`, `MapReport.renderer` and its
+  `webgl2` cause, the `recovery` field of `gpulost`, the immersive sessions on `XRWebGLLayer` (`GeoMap.xrSupported(mode)`
+  is false where the browser does not bind WebXR to WebGPU). The QGIS plugin opens the viewer in the web browser where
+  its panel has no WebGPU.
+
+- **`isard-react-native` is no longer made.** Its versions on npm stay there; an app shows a map as `apps/mobile` does,
+  isard's page in a `react-native-webview` WebView.
+
+- **The files served with the package.** `basemap.worker.js` is gone, with the options `basemapWorkerUrl` (Python's
+  `basemap_worker_url`) and `VectorTilesOptions.workerUrl`: `workerUrl` names the one worker, `decoder.worker.js`.
+  `isard_tess_bg.wasm` is `isard_vector_tiles_bg.wasm` (`tessWasmUrl` is `vectorTilesWasmUrl`), `isard_basis_bg.wasm` is
+  `isard_ktx2_bg.wasm`. New modules, each downloaded when first needed: `isard_archives_bg.wasm` (PMTiles, MBTiles,
+  GeoPackage), `isard_collada_bg.wasm`, `isard_ifc_bg.wasm`, `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm` (vector tiles
+  of another grid), `isard_coordinate_grids_bg.wasm` and `isard_services_bg.wasm`. A page serving the files itself serves
+  the whole folder; `isard/vite` copies them.
+
+- **Vector tiles.**
+  - `VectorTiles.raster()`, `VectorRasterOptions`, React's `<Raster>` and the option `basemapTileSize` are gone:
+    `tiles.vectors()` is drawn into the ground at every quality. Use `tiles.vectors({ layers, extraLayers })`
+    (`<Geometry>`), its `opacity`, and its style layers' `minzoom` and `maxzoom`.
+  - `VectorTiles.extrusions()`, `VectorExtrusionOptions` and React's `<Extrusions>` of vector tiles are gone: the buildings
+    are a `fill-extrusion` layer of `vectors()`, the style's or one of `extraLayers`.
+  - The vector basemaps, and the vector archives of `addPmtiles` and `addMbtiles`, are a `VectorLayer`, no longer a
+    `RasterLayer`: no `setSaturation` nor mask, and they cannot be the raster of a `Drape` or of a `RasterMask`. An
+    archive's `fill-extrusion` layers are raised.
+  - `layer.layers` is `layer.getStyle().layers`, `layer.tileKeys` is `layer.getTileKeys()`; `map.addVectorLayer` and
+    `VectorSublayer` are gone. A value given to `setPaintProperty` or `setLayoutProperty` is typed `Json` (`null` takes a
+    property back to its default). `isStreet` needs a map to have loaded the engine.
+  - `labels()` has no `maxTiles` any more and returns a layer without features. `new VectorTiles` no longer takes the
+    function that loads its style.
+  - `await basicStyle(source, layers)`: it is asynchronous. `PmtilesOptions` and `MbtilesOptions` are `ArchiveOptions`.
+
+- **Feature layers.** `layer.features` is a method, `layer.features()`, for the symbols too; `ExtrusionLayer.tileKeys` is
+  `tileKeys()`; `addExtrusions` takes its options object (`addExtrusions({})`). A follow of `map.followWfs` has no `data`
+  any more (the features are the layer's), and `FollowedWfs` is no longer generic. `volumeShapes`, `OgcFeaturesOptions`,
+  `AltitudeReference` (`'ground' | 'sea'`), `LabelCandidate`, `CandidateIcon` and `CandidateOverlap` are no longer exported.
+
+- **Files read by the layers.** `parseCsv`, `parseWktGeometry`, `parseGpx`, `parseKml`, `parseTopoJson`, `parseShapefile`,
+  `loadShapefile` and their types are gone: give the file to the layer, `data: { url, format }`. The exports `PMTiles`,
+  `zxyToTileId`, `tileIdToZxy`, `mbtiles`, `mbtilesOf`, `SqliteFile`, `geoPackageOf`, `parseWkb`,
+  `parseGeoPackageGeometry`, `parseNitf`, `blockPixels`, `jpegBlock`, `nitfGrid` and their types are gone
+  (`addPmtiles`, `addMbtiles`, `addGeoPackage`, `addNitf` read the files). `openGeoPackage(url)` keeps `contents()` and
+  `features(table)`: a table the file does not have is an error, and so is a file past 64 MB on a server that ignores
+  range requests.
+
+- **Models.** IFC and COLLADA files are given to `map.addModels({ url, format: 'ifc' | 'collada' })`: `loadIfc`,
+  `IfcModel`, `IfcOptions`, `IfcProperties`, `storeyModel`, `placeIfc`, React's `<Ifc>`, `loadCollada`, `parseCollada`,
+  `colladaImages` and React's `collada(url)` are gone. An `IfcElement`'s `type` is `class`. `setGlow({ from, color })` and
+  `setHighlight({ feature, color })` take one value, `position(index)` is `getInstancePosition(index)`, and `setInstances`
+  no longer takes the altitudes' reference. `treeModel` and `coniferModel` are `addModels({ builtIn: 'broadleaved' })`
+  and `'conifer'`.
+
+- **3D Tiles and point clouds.** The option `tilesCache` and the `cachedMb` of `stats()` are gone: a tile unloaded past
+  `memory` is asked again, from the browser's HTTP cache when its server allows it. `addPointCloud` no longer reads 3D
+  Tiles (`addTiles3d` does); it has no `format` nor `maxFiles`, its layer no `url`, `format` nor `options`; `minZoom` is
+  the zoom of the cells its `files(bbox, { signal })` is called for; `addPointCloud(vpcFiles(url))` takes the whole
+  options; `featureAt(index, node)` gives a GeoJSON Feature; `CLASSIFICATIONS` and `ELEVATION_RAMP` are no longer
+  exported. A malformed style throws.
+
+- **Projections and tile grids.** `Crs` is a class; an application's own object is an `ApplicationCrs`.
+  `lambertConformalConic`, `transverseMercator` and `polarStereographic` take the ellipsoid as `a` and `f` instead of
+  `ellipsoid: [a, f]`. `wmtsGrid(url, layer, { matrixSet })` and `parseWmtsGrid(xml, layer, { matrixSet })` take the set
+  in their options, `parseTileMatrixSet(json)` the JSON text; they are asynchronous and give a `TileMatrixSet`
+  (`TileGrid`, `TileGridMatrix` and `lambert93Grid` are no longer exported).
+  `ogcMapTiles(url, { tileMatrixSet, attribution })` gives the layer's options, to spread with your own.
+  `crsOfWkt` gives nothing for a datum or a unit it does not know, instead of a CRS metres off (`registerCrs` names it).
+
+- **Photos, videos and panoramas.** `addProjectedImage` and `addPanoramas` return their layer at once, not a `Promise`
+  (`ready` once read). `Video.klv` is `getPackets()`; `klv` takes a URL or bytes, not packets already read; `VideoPlace`
+  is gone. `CalibratedPanoramaOptions` and `PhotoPanoramaOptions` are `PanoramaOptions`. The second parameter of
+  `photoModel` is required (`{}` for the defaults). `panoramaxSequence(sequence, { api, max, around })` is its only form,
+  and `PANORAMAX_API` is no longer exported.
+
+- **Wind.** `vectorTiles().streetWind(...)` is `map.addStreetWind({ styleUrl, layers, … })`, its `computed` the layer's
+  `ready`, and React's `<StreetWind>` no longer sits under `<VectorTiles>`. On a flow layer `play()`, `pause()` and
+  `playing` are `setPlaying(playing)` and `getPlaying()`, `field` and `setField` are `fields` and `setFields`.
+  `windFields`, `windAt` and `flowFieldsFromImage` are methods of the map.
+
+- **Military symbols.** `addMilitarySymbols(map, { provider: milsymbolProvider(ms), … })` replaces the option `milsymbol`
+  (Python: `ref("milsymbol:provider")`); a symbol's `size` is the layer's only; `MilitaryHost`, `TacticalHost` and
+  `MilsymbolOptions` are gone.
+
+- **The map.** `map.firstPerson` is `map.getFirstPerson()` and `map.setFirstPerson()`; `fitCamera` is gone (`fitBounds`).
+  During a custom layer's draw, read `frame.camera`: `map.getCamera()` no longer works there. `TERRAIN_TILES_ATTRIBUTION`
+  is gone (the relief gives its credits). The page's own basemap `'hillshade'` throws, as any unknown name.
+
+- **Picking at a point answers what is drawn there**: lines, circles and a network's edges are no longer 8 pixels wider
+  for the picking. A tolerance is the pick's `radius` (`GeoMap.hoverPicking.radius` for the hover).
+
+- **Style expressions are MapLibre's everywhere**, the styles the page evaluated itself included (labels, volumes, roofs,
+  military symbols). A map may change:
+  - `<`, `<=`, `>` and `>=` between two types leave the feature out of a filter: `[">", ["get", "pop"], 1000]` no longer
+    keeps `pop: "5000"`. Write `[">", ["to-number", ["get", "pop"]], 1000]`.
+  - `to-number` reads an empty text, null and a missing property as 0; a text that is no number, without a fallback, gives
+    no value (it gave 0).
+  - A missing property equals null: `["==", ["get", "pop"], null]` keeps the features without `pop`. Add `["has", "pop"]`
+    to leave them out.
+  - `number`, `string` and `boolean` give no value when none of their arguments is of their type.
+  - `interpolate-hcl` and `interpolate-lab` interpolate in their color space and `cubic-bezier` follows its curve.
+  - A volume whose floor or ceiling is a property that is null is not made. Write `["coalesce", ["get", "floor"], 0]`.
+  - A property missing where a number, a text or a truth is needed: see "Style expressions" under Fixed.
+
+- **A date in text has its year first, in four digits** (`Tiles3dOptions.time`, the features' `time`): `March 7, 2020`,
+  `07/03/2020`, `2020.03.07` and a time on twelve hours are no dates; a time without a zone is in UTC.
+
+- **What is refused is said**: an option that is not one (a `body`, an `atmosphere`, a clipping volume without its shape,
+  a color that is not a CSS color) throws an `Error` whose message begins with `isard:`, and is not kept.
+
+- **Command line.** `npx isard-assets` is `npx isard assets`, with the same options.
+
+- **Python.** `Map`'s options are keywords only (`center` no longer by position). `duration` is a keyword of `fly_to` and
+  `ease_to`.
+
+- **Types.** With `exactOptionalPropertyTypes`, code passing on an optional field (`MapReport.gpu`, `FeatureHit.node`) says
+  `| undefined`; `GeoMap.getGestures()` answers `Filled<Gestures>`; `EffectProps` is `EffectOptions`.
 
 ## [2.38.1] - 2026-11-23
 
