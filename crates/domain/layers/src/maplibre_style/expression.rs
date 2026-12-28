@@ -885,6 +885,15 @@ impl Expression {
         }
     }
 
+    /// Every value it can take, as the style writes them, null where an operator isard does not know stands; None if one
+    /// of them is computed (from a property, by joining texts…)
+    #[must_use]
+    pub fn outcomes(&self) -> Option<Vec<Value<'_>>> {
+        let mut found = Vec::new();
+
+        self.node.outcomes(&mut found).then_some(found)
+    }
+
     /// Whether it holds for a feature at a zoom, as a condition: false for an operator isard does not know, None where
     /// it has no value otherwise, an evaluation error included
     pub(super) fn holds<'a>(&'a self, ctx: &Context<'a>) -> Option<bool> {
@@ -1346,6 +1355,34 @@ impl Node {
     /// Whether it or one of its parts is one `test` takes
     fn any(&self, test: &dyn Fn(&Node) -> bool) -> bool {
         test(self) || self.parts().into_iter().any(|p| p.any(test))
+    }
+
+    /// The values it can take added to `found`; false if one is computed (`Expression::outcomes`)
+    fn outcomes<'a>(&'a self, found: &mut Vec<Value<'a>>) -> bool {
+        let mut chosen: Vec<&Node> = match self {
+            Node::Literal(value) => {
+                found.push(value.value());
+
+                return true;
+            }
+            Node::Unsupported => {
+                found.push(Value::Null);
+
+                return true;
+            }
+            Node::Coalesce(values) => values.iter().collect(),
+            Node::Case(branches, _) => branches.iter().map(|(_, value)| value).collect(),
+            Node::Match(_, branches, _) => branches.iter().map(|(_, value)| value).collect(),
+            Node::Step(_, _, stops) => stops.iter().map(|(_, value)| value).collect(),
+            Node::Let(..) => Vec::new(),
+            _ => return false,
+        };
+
+        if let Node::Case(_, last) | Node::Match(_, _, last) | Node::Step(_, last, _) | Node::Let(_, last) = self {
+            chosen.push(last);
+        }
+
+        chosen.into_iter().all(|value| value.outcomes(found))
     }
 
     /// The zooms of its `interpolate` and `step` stops on the zoom, anywhere in it (a step's also just before it)

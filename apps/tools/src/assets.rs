@@ -7,7 +7,9 @@
 //!   isard assets <folder> --base <the URL it is served at> [--only ifc,fonts,styles] [--last-code 0x24f]
 
 use crate::Args;
+use isard_layers::labels::candidates::layer_fonts;
 use isard_layers::labels::glyphs::GLYPHS_URL;
+use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::sprites::sprite_file;
 use isard_layers::vector_tiles::known_styles::style_urls;
 use isard_layers::xyz::template::encode_component;
@@ -15,7 +17,7 @@ use serde_json::{Map, Value, json};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// web-ifc's folder on its CDN, as the SDK's workers load it (TS `WEB_IFC`, `decoding/protocol.ts`)
+/// web-ifc's folder on its CDN, as the SDK's workers load it (TS `WEB_IFC`, `decoding/tasks.ts`)
 const WEB_IFC: &str = "https://cdn.jsdelivr.net/npm/web-ifc@0.0.78/";
 /// web-ifc's files, as its worker loads them
 const IFC_FILES: [&str; 2] = ["web-ifc-api.js", "web-ifc.wasm"];
@@ -77,22 +79,32 @@ fn ranges(last_code: u32) -> Vec<String> {
         .collect()
 }
 
-/// The fonts of a style's labels: the first of each symbol layer's `text-font`, named as the labels' tasks fetch them
-fn style_fonts(style: &Value) -> Vec<String> {
+/// The fonts of a style's labels: all those each symbol layer's `text-font` can give, named as the labels' tasks fetch
+/// them; an error for a layer whose fonts are only known from its features
+fn style_fonts(style: &Value) -> Result<Vec<String>, String> {
     let mut fonts: Vec<String> = Vec::new();
     let layers = style["layers"].as_array().map_or(&[][..], Vec::as_slice);
 
     for layer in layers.iter().filter(|l| l["type"] == "symbol") {
-        if let Some(font) = layer["layout"]["text-font"][0].as_str() {
-            let font = isard_layers::labels::candidates::label_font(font);
+        let text_font = layer["layout"]
+            .get("text-font")
+            .map(|json| Json::parse(&json.to_string()).map_err(|_| "text-font: not JSON".to_owned()))
+            .transpose()?;
+        let of_layer = layer_fonts(text_font.as_ref()).ok_or_else(|| {
+            format!(
+                "the layer {} computes the names of its fonts from its features ({}): which to gather is not known",
+                layer["id"], layer["layout"]["text-font"]
+            )
+        })?;
 
+        for font in of_layer {
             if !fonts.contains(&font) {
                 fonts.push(font);
             }
         }
     }
 
-    fonts
+    Ok(fonts)
 }
 
 /// `task` done on each of `items`, `PARALLEL` at a time; the first error
@@ -209,12 +221,12 @@ pub(crate) fn gather(what: &Gather, get: Get, write: Write, log: &mut dyn FnMut(
         fonts.extend(LABEL_FONTS.map(|font| (font.to_owned(), GLYPHS_URL.to_owned())));
         hosted.insert("glyphs".into(), json!(glyphs));
     }
-    for (_, style) in &styles {
+    for (name, style) in &styles {
         let Some(from) = style["glyphs"].as_str() else {
             continue;
         };
 
-        for font in style_fonts(style) {
+        for font in style_fonts(style).map_err(|e| format!("the style {name}: {e}"))? {
             if !fonts.iter().any(|(f, _)| *f == font) {
                 fonts.push((font, from.to_owned()));
             }
@@ -459,6 +471,63 @@ mod tests {
             standard["sources"]["tiles"]["tiles"][0],
             "https://tiles.example.org/{z}/{x}/{y}.pbf"
         );
+    }
+
+    #[test]
+    fn every_font_an_expression_can_give_is_gathered() {
+        let fonts = |text_font: Value| {
+            style_fonts(&json!({ "layers": [
+                { "id": "names", "type": "symbol", "layout": { "text-font": text_font } },
+                { "id": "roads", "type": "line" }
+            ] }))
+        };
+        let by_zoom = json!([
+            "step",
+            ["zoom"],
+            ["literal", ["Noto Sans Bold"]],
+            12,
+            ["literal", ["Noto Sans Italic"]]
+        ]);
+        let by_class = json!([
+            "match",
+            ["get", "class"],
+            "city",
+            ["literal", ["Noto Sans Bold"]],
+            ["literal", ["Open Sans"]]
+        ]);
+
+        assert_eq!(fonts(json!(["Open Sans", "Arial"])).unwrap(), ["Open Sans Regular"]);
+        assert_eq!(
+            fonts(json!(["literal", ["Noto Sans Bold"]])).unwrap(),
+            ["Noto Sans Bold"]
+        );
+        assert_eq!(fonts(by_zoom).unwrap(), ["Noto Sans Bold", "Noto Sans Italic"]);
+        assert_eq!(
+            fonts(json!({ "stops": [[0, ["Noto Sans Bold"]], [12, ["Noto Sans Italic"]]] })).unwrap(),
+            ["Noto Sans Bold", "Noto Sans Italic"]
+        );
+        // The default font too, that of a feature without a class
+        assert_eq!(
+            fonts(by_class).unwrap(),
+            ["Noto Sans Bold", "Noto Sans Regular", "Open Sans Regular"]
+        );
+        // A layer that names none
+        assert_eq!(
+            style_fonts(&json!({ "layers": [{ "id": "names", "type": "symbol" }] })).unwrap(),
+            ["Noto Sans Regular"]
+        );
+        assert!(
+            fonts(json!(["array", ["get", "font"]])).is_ok(),
+            "an operator isard does not know: its labels take the default font"
+        );
+        assert!(fonts(json!(["get", "font"])).is_err_and(|e| e.contains("names")));
+    }
+
+    #[test]
+    fn web_ifc_is_the_version_the_workers_load() {
+        let tasks = include_str!("../../../packages/typescript/src/decoding/tasks.ts");
+
+        assert!(tasks.contains(&format!("WEB_IFC = '{WEB_IFC}'")), "{WEB_IFC}");
     }
 
     #[test]

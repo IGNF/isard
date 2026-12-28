@@ -257,6 +257,7 @@ impl CompiledLayer {
                     && !key.ends_with("-placement")
                     && !key.ends_with("-alignment")
                     && !key.ends_with("-fit")
+                    && key != "text-font"
                     && !key.ends_with("-transform");
 
                 values.push((key.clone(), compiler.property(value, interpolated), value.clone()));
@@ -465,6 +466,41 @@ pub fn label_font(font: &str) -> String {
     } else {
         format!("{font} Regular")
     }
+}
+
+/// The font of a label from the value of its `text-font`, none for a value that names no font
+fn font_of(value: &Value<'_>) -> Option<String> {
+    match value {
+        Value::Array(fonts) => match fonts.first() {
+            Some(Value::String(font)) => Some(label_font(font)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Every font the labels of a symbol layer can take, from its `text-font` as the style writes it: what a closed network
+/// has to serve. None where the style computes a font's name from the features
+#[must_use]
+pub fn layer_fonts(text_font: Option<&Json>) -> Option<Vec<String>> {
+    let expression = text_font.map(|json| Compiler::default().property(json, false));
+    // A feature without the property an expression reads takes the default font
+    let mut fonts = if expression.as_ref().is_none_or(Expression::reads_feature) {
+        vec![DEFAULT_FONT.to_owned()]
+    } else {
+        Vec::new()
+    };
+
+    if let Some(expression) = &expression {
+        for value in expression.outcomes()? {
+            fonts.push(font_of(&value).unwrap_or_else(|| DEFAULT_FONT.to_owned()));
+        }
+    }
+
+    fonts.sort_unstable();
+    fonts.dedup();
+
+    Some(fonts)
 }
 
 /// The tile labels are listed for: its address, its units across, the zoom its style is evaluated at
@@ -786,13 +822,10 @@ fn texts_of(layer: &CompiledLayer, ctx: &Context<'_>) -> Option<(String, String)
 /// A feature's label in its layer's style terms, without its text, its icon's image or its place
 fn style_of(layer: &CompiledLayer, ctx: &Context<'_>, on_line: bool, text_along: bool) -> Candidate {
     let values = &layer.values;
-    let font = match values.value("text-font", ctx) {
-        Some(Value::Array(fonts)) => match fonts.first() {
-            Some(Value::String(f)) => label_font(f),
-            _ => DEFAULT_FONT.to_owned(),
-        },
-        _ => DEFAULT_FONT.to_owned(),
-    };
+    let font = values
+        .value("text-font", ctx)
+        .and_then(|value| font_of(&value))
+        .unwrap_or_else(|| DEFAULT_FONT.to_owned());
     let alignment = values.text("icon-rotation-alignment", ctx, "auto");
     let icon = CandidateIcon {
         image: String::new(),
