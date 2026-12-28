@@ -1,9 +1,9 @@
 //! `isard splat-tiles`: a file of Gaussian splats (SOG) cut into 3D Tiles 1.1 with levels of detail, so that a scene
 //! of millions draws on a modest GPU what the view needs only (`bun run splats:tiles`, `docs/layers/tiles3d.md`).
 //!
-//! The scene's own box is cut as an octree: a node of more than `--leaf` splats holds a level of detail, the most
-//! visible of its splats (opacity × area) grown to cover as much, and its eight children replace it (`REPLACE`); a leaf
-//! holds all of its own. Its background (the splats far outside the box: a capture's sky, kilometres away) is a tile of
+//! The scene's own box is cut as an octree: a node of more than `--leaf` splats holds a level of detail, its splats
+//! merged cell by cell of a grid, each cell's into one of the same moments (center, covariance, color, weighed by their
+//! opacity × area), and its eight children replace it (`REPLACE`); a leaf holds all of its own. Its background (the splats far outside the box: a capture's sky, kilometres away) is a tile of
 //! its own over it (`ADD`), thinned the same way. Each tile a glb of `KHR_gaussian_splatting`, its splats an SPZ stream
 //! (version 3, gzip), as `decode::splats` reads them; the scene placed by the root's transform, at a position, turned
 //! and scaled.
@@ -12,8 +12,11 @@
 
 use crate::Args;
 use flate2::{Compression, write::GzEncoder};
+use glam::{DMat3, DMat4, DQuat, DVec3, Quat, Vec3};
+use isard_geodesy::body::{enu, to_ecef};
 use isard_graphic_engine::formats::gltf::splats;
 use isard_graphic_engine::formats::sog;
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -26,6 +29,17 @@ const SPZ_MAGIC: u32 = 0x5053_474e;
 const MAX_DEPTH: u32 = 12;
 /// A level of detail's geometric error in cells of its merged splats (`node`)
 const ERROR_PER_CELL: f32 = 8.0;
+/// How far a splat reaches in its tile's box, in standard deviations along each axis: past it, 1 % of its opacity is
+/// left (`exp(-3² / 2)`)
+const REACH: f64 = 3.0;
+
+/// The scene's own up axis (`--up`)
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Up {
+    Y,
+    MinusY,
+    Z,
+}
 
 struct Options {
     input: PathBuf,
@@ -33,7 +47,7 @@ struct Options {
     position: [f64; 3],
     heading: f64,
     scale: f32,
-    up: String,
+    up: Up,
     leaf: usize,
 }
 
@@ -44,7 +58,12 @@ fn options(args: &Args) -> Result<Options, String> {
         .option("--position")
         .ok_or("--position lon,lat,height")?
         .split(',')
-        .map(|v| v.parse().map_err(|_| "--position: numbers".to_string()))
+        .map(|v| {
+            v.parse()
+                .ok()
+                .filter(|v: &f64| v.is_finite())
+                .ok_or_else(|| "--position: numbers".to_string())
+        })
         .collect::<Result<_, _>>()?;
     let [lon, lat, ..] = position[..] else {
         return Err("--position lon,lat,height".into());
@@ -57,16 +76,27 @@ fn options(args: &Args) -> Result<Options, String> {
         heading: args
             .option("--heading")
             .map_or(Ok(0.0), str::parse)
-            .map_err(|_| "--heading: a number")?,
+            .ok()
+            .filter(|heading: &f64| heading.is_finite())
+            .ok_or("--heading: a number")?,
         scale: args
             .option("--scale")
             .map_or(Ok(1.0), str::parse)
-            .map_err(|_| "--scale: a number")?,
-        up: args.option("--up").unwrap_or("y").into(),
+            .ok()
+            .filter(|scale: &f32| scale.is_finite() && *scale > 0.0)
+            .ok_or("--scale: a positive number")?,
+        up: match args.option("--up") {
+            None | Some("y") => Up::Y,
+            Some("-y") => Up::MinusY,
+            Some("z") => Up::Z,
+            Some(other) => return Err(format!("--up {other}: y, -y or z")),
+        },
         leaf: args
             .option("--leaf")
             .map_or(Ok(65_536), str::parse)
-            .map_err(|_| "--leaf: a count")?,
+            .ok()
+            .filter(|&leaf: &usize| leaf > 0)
+            .ok_or("--leaf: a count of 1 or more")?,
     })
 }
 
@@ -79,38 +109,26 @@ struct Frame {
     opacities: Vec<f32>,
 }
 
-/// A quaternion's product (x, y, z, w)
-fn multiply(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
-    let [ax, ay, az, aw] = a;
-    let [bx, by, bz, bw] = b;
-
-    [
-        aw * bx + ax * bw + ay * bz - az * by,
-        aw * by - ax * bz + ay * bw + az * bx,
-        aw * bz + ax * by - ay * bx + az * bw,
-        aw * bw - ax * bx - ay * by - az * bz,
-    ]
-}
-
 /// The scene's splats turned z up (`up`: its own up axis) and scaled to metres
-fn to_frame(stored: splats::Stored, up: &str, scale: f32) -> Frame {
+fn to_frame(stored: splats::Stored, up: Up, scale: f32) -> Frame {
     // A quarter turn about x: y up to z up (+), y down to z up (−)
-    let angle = match up {
-        "y" => std::f32::consts::FRAC_PI_2,
-        "-y" => -std::f32::consts::FRAC_PI_2,
-        _ => 0.0,
-    };
-    let (half_sin, half_cos) = (angle / 2.0).sin_cos();
-    let turn = [half_sin, 0.0, 0.0, half_cos];
-    let (sin, cos) = angle.sin_cos();
+    let turn = Quat::from_rotation_x(match up {
+        Up::Y => std::f32::consts::FRAC_PI_2,
+        Up::MinusY => -std::f32::consts::FRAC_PI_2,
+        Up::Z => 0.0,
+    });
 
     Frame {
         centers: stored
             .centers
             .iter()
-            .map(|&[x, y, z]| [x * scale, (y * cos - z * sin) * scale, (y * sin + z * cos) * scale])
+            .map(|&center| (turn * Vec3::from(center) * scale).to_array())
             .collect(),
-        rotations: stored.rotations.iter().map(|&q| multiply(turn, q)).collect(),
+        rotations: stored
+            .rotations
+            .iter()
+            .map(|&q| (turn * Quat::from_array(q)).to_array())
+            .collect(),
         scales: stored.scales.iter().map(|s| s.map(|v| v * scale)).collect(),
         colors: stored.colors,
         opacities: stored.opacities,
@@ -136,6 +154,57 @@ fn bounds(frame: &Frame, splats: &[usize]) -> ([f32; 3], [f32; 3]) {
     )
 }
 
+/// The rotation of a splat's axes
+fn axes_of(rotation: [f32; 4]) -> DMat3 {
+    DMat3::from_quat(DQuat::from_array(rotation.map(f64::from)))
+}
+
+/// The box that holds a tile's splats, not only their centers: its lowest and highest corners
+#[derive(Clone, Copy, Debug)]
+struct Extent {
+    low: DVec3,
+    high: DVec3,
+}
+
+impl Extent {
+    /// Of a tile's content, each splat reaching `REACH` standard deviations
+    fn of(content: &Frame) -> Self {
+        let empty = Self {
+            low: DVec3::INFINITY,
+            high: DVec3::NEG_INFINITY,
+        };
+
+        (0..content.centers.len()).fold(empty, |extent, i| {
+            let center = Vec3::from(content.centers[i]).as_dvec3();
+            let axes = axes_of(content.rotations[i]) * DMat3::from_diagonal(Vec3::from(content.scales[i]).as_dvec3());
+            // The deviation along x, y and z: the square root of the covariance's diagonal
+            let reach = REACH
+                * (axes.x_axis * axes.x_axis + axes.y_axis * axes.y_axis + axes.z_axis * axes.z_axis).map(f64::sqrt);
+
+            extent.with(Self {
+                low: center - reach,
+                high: center + reach,
+            })
+        })
+    }
+
+    /// The box that holds both
+    fn with(self, other: Self) -> Self {
+        Self {
+            low: self.low.min(other.low),
+            high: self.high.max(other.high),
+        }
+    }
+
+    /// As a tile's `boundingVolume`: its middle and half sizes along the axes
+    fn volume(self) -> serde_json::Value {
+        let [cx, cy, cz] = self.low.midpoint(self.high).to_array();
+        let [hx, hy, hz] = ((self.high - self.low) / 2.0).to_array();
+
+        serde_json::json!({ "box": [cx, cy, cz, hx, 0, 0, 0, hy, 0, 0, 0, hz] })
+    }
+}
+
 /// The splats themselves, as a tile's content
 fn subset(frame: &Frame, splats: &[usize]) -> Frame {
     Frame {
@@ -145,29 +214,6 @@ fn subset(frame: &Frame, splats: &[usize]) -> Frame {
         colors: splats.iter().map(|&i| frame.colors[i]).collect(),
         opacities: splats.iter().map(|&i| frame.opacities[i]).collect(),
     }
-}
-
-/// A 3 × 3 rotation (rows) from a unit quaternion (x, y, z, w)
-fn rotation([x, y, z, w]: [f32; 4]) -> [[f64; 3]; 3] {
-    let [x, y, z, w] = [x, y, z, w].map(f64::from);
-
-    [
-        [
-            1.0 - 2.0 * (y * y + z * z),
-            2.0 * (x * y - z * w),
-            2.0 * (x * z + y * w),
-        ],
-        [
-            2.0 * (x * y + z * w),
-            1.0 - 2.0 * (x * x + z * z),
-            2.0 * (y * z - x * w),
-        ],
-        [
-            2.0 * (x * z - y * w),
-            2.0 * (y * z + x * w),
-            1.0 - 2.0 * (x * x + y * y),
-        ],
-    ]
 }
 
 /// The eigenvalues and eigenvectors (the columns) of a symmetric 3 × 3 matrix, by Jacobi's rotations
@@ -213,50 +259,6 @@ fn eigen(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
     ([a[0][0], a[1][1], a[2][2]], v)
 }
 
-/// A unit quaternion (x, y, z, w) from a rotation (rows; its determinant 1)
-fn quaternion(m: [[f64; 3]; 3]) -> [f32; 4] {
-    let trace = m[0][0] + m[1][1] + m[2][2];
-    let q = if trace > 0.0 {
-        let s = (trace + 1.0).sqrt() * 2.0;
-
-        [
-            (m[2][1] - m[1][2]) / s,
-            (m[0][2] - m[2][0]) / s,
-            (m[1][0] - m[0][1]) / s,
-            s / 4.0,
-        ]
-    } else if m[0][0] > m[1][1] && m[0][0] > m[2][2] {
-        let s = (1.0 + m[0][0] - m[1][1] - m[2][2]).sqrt() * 2.0;
-
-        [
-            s / 4.0,
-            (m[0][1] + m[1][0]) / s,
-            (m[0][2] + m[2][0]) / s,
-            (m[2][1] - m[1][2]) / s,
-        ]
-    } else if m[1][1] > m[2][2] {
-        let s = (1.0 + m[1][1] - m[0][0] - m[2][2]).sqrt() * 2.0;
-
-        [
-            (m[0][1] + m[1][0]) / s,
-            s / 4.0,
-            (m[1][2] + m[2][1]) / s,
-            (m[0][2] - m[2][0]) / s,
-        ]
-    } else {
-        let s = (1.0 + m[2][2] - m[0][0] - m[1][1]).sqrt() * 2.0;
-
-        [
-            (m[0][2] + m[2][0]) / s,
-            (m[1][2] + m[2][1]) / s,
-            s / 4.0,
-            (m[1][0] - m[0][1]) / s,
-        ]
-    };
-
-    q.map(|v| v as f32)
-}
-
 /// What a cell gathers of its splats, each weighed by its opacity times its area: their weights, centers, second
 /// moments (their covariances and the spread of their centers), colors, and the area their opacity covers
 #[derive(Default)]
@@ -286,7 +288,8 @@ fn merged(frame: &Frame, splats: &[usize], count: usize) -> Frame {
     let mut size = f64::from((4.0 * sizes[1] * sizes[2] / count as f32).sqrt());
 
     loop {
-        let mut cells = std::collections::HashMap::<[i32; 3], Cell>::new();
+        // In order: the same file gives the same tiles, byte for byte
+        let mut cells = BTreeMap::<[i32; 3], Cell>::new();
 
         for &i in splats {
             let center = frame.centers[i];
@@ -299,8 +302,9 @@ fn merged(frame: &Frame, splats: &[usize], count: usize) -> Frame {
             let area = axes[1] * axes[2];
             let opacity = f64::from(frame.opacities[i]);
             let weight = opacity * area + 1e-30;
-            let turn = rotation(frame.rotations[i]);
-            let variances = [sa * sa, sb * sb, sc * sc];
+            let turn = axes_of(frame.rotations[i]);
+            // The splat's covariance, R diag(s²) Rᵀ
+            let sigma = turn * DMat3::from_diagonal(DVec3::new(sa * sa, sb * sb, sc * sc)) * turn.transpose();
             let cell = cells.entry(key).or_default();
 
             cell.weight += weight;
@@ -311,10 +315,7 @@ fn merged(frame: &Frame, splats: &[usize], count: usize) -> Frame {
                 cell.color[a] += weight * f64::from(frame.colors[i][a]);
 
                 for b in 0..3 {
-                    // The splat's covariance, R diag(s²) Rᵀ
-                    let sigma: f64 = (0..3).map(|k| turn[a][k] * variances[k] * turn[b][k]).sum();
-
-                    cell.moment[a][b] += weight * (sigma + f64::from(center[a]) * f64::from(center[b]));
+                    cell.moment[a][b] += weight * (sigma.col(b)[a] + f64::from(center[a]) * f64::from(center[b]));
                 }
             }
         }
@@ -337,16 +338,12 @@ fn merged(frame: &Frame, splats: &[usize], count: usize) -> Frame {
             let mean = cell.center.map(|v| v / cell.weight);
             let covariance: [[f64; 3]; 3] =
                 std::array::from_fn(|a| std::array::from_fn(|b| cell.moment[a][b] / cell.weight - mean[a] * mean[b]));
-            let (values, mut vectors) = eigen(covariance);
-            // Right-handed axes: a rotation
-            let det = vectors[0][0] * (vectors[1][1] * vectors[2][2] - vectors[1][2] * vectors[2][1])
-                - vectors[0][1] * (vectors[1][0] * vectors[2][2] - vectors[1][2] * vectors[2][0])
-                + vectors[0][2] * (vectors[1][0] * vectors[2][1] - vectors[1][1] * vectors[2][0]);
+            let (values, vectors) = eigen(covariance);
+            let mut turn = DMat3::from_cols_array_2d(&vectors).transpose();
 
-            if det < 0.0 {
-                for row in &mut vectors {
-                    row[2] = -row[2];
-                }
+            // Right-handed axes: a rotation
+            if turn.determinant() < 0.0 {
+                turn.z_axis = -turn.z_axis;
             }
 
             let scales = values.map(|v| v.max(1e-12).sqrt());
@@ -355,7 +352,7 @@ fn merged(frame: &Frame, splats: &[usize], count: usize) -> Frame {
             axes.sort_by(f64::total_cmp);
 
             out.centers.push(mean.map(|v| v as f32));
-            out.rotations.push(quaternion(vectors));
+            out.rotations.push(DQuat::from_mat3(&turn).as_quat().to_array());
             out.scales.push(scales.map(|v| v as f32));
             out.colors.push(cell.color.map(|v| (v / cell.weight) as f32));
             out.opacities
@@ -366,9 +363,12 @@ fn merged(frame: &Frame, splats: &[usize], count: usize) -> Frame {
     }
 }
 
-/// 24 bits of fixed point, little endian
+/// A signed fixed point of 24 bits, little endian; what reaches past them (64 with 17 fractional bits is 2²³) held at
+/// their end
 fn fixed(v: f32, fractional: u8) -> [u8; 3] {
-    let fixed = (v * (1u32 << fractional) as f32).round() as i32;
+    const END: i32 = 1 << 23;
+
+    let fixed = ((v * (1u32 << fractional) as f32).round() as i32).clamp(-END, END - 1);
     let bytes = fixed.to_le_bytes();
 
     [bytes[0], bytes[1], bytes[2]]
@@ -499,16 +499,14 @@ fn glb(stream: &[u8], origin: [f32; 3]) -> Vec<u8> {
     out
 }
 
-/// A tile's box: its middle and half sizes along the axes
-fn box_volume((middle, half): ([f32; 3], [f32; 3])) -> serde_json::Value {
-    let [cx, cy, cz] = middle;
-    let [hx, hy, hz] = half;
-
-    serde_json::json!({ "box": [cx, cy, cz, hx, 0, 0, 0, hy, 0, 0, 0, hz] })
-}
-
-/// Writes a tile's content (`splats` thinned to the leaf size), the file's URI
-fn write_content(frame: &Frame, splats: &[usize], leaf: usize, out: &Path, name: &str) -> Result<String, String> {
+/// Writes a tile's content (`splats` thinned to the leaf size): the file's URI, the box it fills
+fn write_content(
+    frame: &Frame,
+    splats: &[usize],
+    leaf: usize,
+    out: &Path,
+    name: &str,
+) -> Result<(String, Extent), String> {
     let content = merged(frame, splats, leaf);
     let all: Vec<usize> = (0..content.centers.len()).collect();
     let (middle, _) = bounds(&content, &all);
@@ -516,10 +514,11 @@ fn write_content(frame: &Frame, splats: &[usize], leaf: usize, out: &Path, name:
 
     std::fs::write(out.join(&file), glb(&spz(&content, middle), middle)).map_err(|e| e.to_string())?;
 
-    Ok(file)
+    Ok((file, Extent::of(&content)))
 }
 
-/// The octree under a node: its content, its children cut at its box's middle; the tile's JSON
+/// The octree under a node: its content, its children cut at the middle of its splats' centers; the tile's JSON, and
+/// its box, which holds its content and its children's
 fn node(
     frame: &Frame,
     splats: &[usize],
@@ -527,19 +526,20 @@ fn node(
     name: &str,
     leaf: usize,
     out: &Path,
-) -> Result<serde_json::Value, String> {
-    let volume = bounds(frame, splats);
-    let uri = write_content(frame, splats, leaf, out, name)?;
+) -> Result<(serde_json::Value, Extent), String> {
+    let (uri, own) = write_content(frame, splats, leaf, out, name)?;
 
     if splats.len() <= leaf || depth >= MAX_DEPTH {
-        return Ok(serde_json::json!({
-            "boundingVolume": box_volume(volume),
+        let tile = serde_json::json!({
+            "boundingVolume": own.volume(),
             "geometricError": 0,
             "content": { "uri": uri },
-        }));
+        });
+
+        return Ok((tile, own));
     }
 
-    let (middle, half) = volume;
+    let (middle, half) = bounds(frame, splats);
     let mut octants: [Vec<usize>; 8] = Default::default();
 
     for &i in splats {
@@ -551,12 +551,15 @@ fn node(
         octants[octant].push(i);
     }
 
-    let children = octants
+    let (children, extents): (Vec<_>, Vec<_>) = octants
         .iter()
         .enumerate()
         .filter(|(_, octant)| !octant.is_empty())
         .map(|(k, octant)| node(frame, octant, depth + 1, &format!("{name}-{k}"), leaf, out))
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .unzip();
+    let extent = extents.into_iter().fold(own, Extent::with);
     // Its error: its level of detail's merged splats, as wide as their cells (the splats' spacing over the box's largest
     // face, `merged`), eight times: replaced by its children once a cell is past two pixels at the layer's usual
     // screen-space error (16), a blur no coarser than the splats' own
@@ -566,40 +569,31 @@ fn node(
 
     let error = ERROR_PER_CELL * (4.0 * sizes[1] * sizes[2] / leaf as f32).sqrt();
 
-    Ok(serde_json::json!({
-        "boundingVolume": box_volume(volume),
+    let tile = serde_json::json!({
+        "boundingVolume": extent.volume(),
         "geometricError": error,
         "refine": "REPLACE",
         "content": { "uri": uri },
         "children": children,
-    }))
+    });
+
+    Ok((tile, extent))
 }
 
 /// The root's transform: east, north, up at the position (WGS 84), the x axis turned clockwise from the east by
 /// `heading`
 fn placement([lon, lat, height]: [f64; 3], heading: f64) -> [f64; 16] {
-    /// WGS 84: the semi-major axis (m) and the flattening
-    const SEMI_MAJOR: f64 = 6_378_137.0;
-    const FLATTENING: f64 = 1.0 / 298.257_223_563;
+    let [east, north, up] = enu(lon, lat);
+    let (sin, cos) = heading.to_radians().sin_cos();
+    let axes = [east * cos - north * sin, north * cos + east * sin, up];
 
-    let e2 = FLATTENING * (2.0 - FLATTENING);
-    let (lon, lat, heading) = (lon.to_radians(), lat.to_radians(), heading.to_radians());
-    // The prime vertical radius of curvature
-    let n = SEMI_MAJOR / (1.0 - e2 * lat.sin().powi(2)).sqrt();
-    let origin = [
-        (n + height) * lat.cos() * lon.cos(),
-        (n + height) * lat.cos() * lon.sin(),
-        (n * (1.0 - e2) + height) * lat.sin(),
-    ];
-    let east = [-lon.sin(), lon.cos(), 0.0];
-    let north = [-lat.sin() * lon.cos(), -lat.sin() * lon.sin(), lat.cos()];
-    let up = [lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin()];
-    let x: [f64; 3] = std::array::from_fn(|i| east[i] * heading.cos() - north[i] * heading.sin());
-    let y: [f64; 3] = std::array::from_fn(|i| north[i] * heading.cos() + east[i] * heading.sin());
-
-    [
-        x[0], x[1], x[2], 0.0, y[0], y[1], y[2], 0.0, up[0], up[1], up[2], 0.0, origin[0], origin[1], origin[2], 1.0,
-    ]
+    DMat4::from_cols(
+        axes[0].extend(0.0),
+        axes[1].extend(0.0),
+        axes[2].extend(0.0),
+        to_ecef(lon, lat, height).extend(1.0),
+    )
+    .to_cols_array()
 }
 
 /// Cuts the scene into 3D Tiles: what it wrote
@@ -608,18 +602,16 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
     let bytes = std::fs::read(&options.input).map_err(|e| format!("{}: {e}", options.input.display()))?;
     let stored = sog::decode(&bytes)?;
     let core = sog::core(&stored.centers);
-    let frame = to_frame(stored, &options.up, options.scale);
+    let frame = to_frame(stored, options.up, options.scale);
     let (scene, background): (Vec<usize>, Vec<usize>) = (0..frame.centers.len()).partition(|&i| core[i]);
 
     std::fs::create_dir_all(options.output.join("tiles")).map_err(|e| e.to_string())?;
 
-    let tree = node(&frame, &scene, 0, "0", options.leaf, &options.output)?;
-    let all: Vec<usize> = (0..frame.centers.len()).collect();
+    let (tree, mut extent) = node(&frame, &scene, 0, "0", options.leaf, &options.output)?;
     // The root's error past any view's: always refined into the scene under it (its own content, the background, added)
     let (_, whole) = bounds(&frame, &scene);
     let error = 4.0 * f64::from(whole.iter().map(|h| h * h).sum::<f32>().sqrt());
     let mut root = serde_json::json!({
-        "boundingVolume": box_volume(bounds(&frame, &all)),
         "geometricError": error,
         "refine": "ADD",
         "children": [tree],
@@ -627,11 +619,13 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
 
     // The background over the scene, thinned to a leaf's size: kilometres away, never refined
     if !background.is_empty() {
-        let uri = write_content(&frame, &background, options.leaf, &options.output, "background")?;
+        let (uri, far) = write_content(&frame, &background, options.leaf, &options.output, "background")?;
 
+        extent = extent.with(far);
         root["content"] = serde_json::json!({ "uri": uri });
     }
 
+    root["boundingVolume"] = extent.volume();
     root["transform"] = serde_json::json!(placement(options.position, options.heading));
 
     let tileset = serde_json::json!({
@@ -664,7 +658,6 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
 mod tests {
     use super::*;
     use flate2::read::GzDecoder;
-    use glam::DMat4;
     use isard_graphic_engine::formats::gltf::Inflated;
     use isard_layers::city::tiles3d::content::{decode, spz_requests};
     use std::io::Read;
@@ -732,9 +725,9 @@ mod tests {
         let streams = inflated(&tile);
         let mesh = decode(&tile, &DMat4::IDENTITY, true, &[], &streams).unwrap();
         // The second splat's covariance as written: R diag(s²) Rᵀ
-        let r = rotation(frame.rotations[1]);
+        let r = axes_of(frame.rotations[1]);
         let s2 = frame.scales[1].map(|v| f64::from(v * v));
-        let sigma = |a: usize, b: usize| (0..3).map(|k| r[a][k] * s2[k] * r[b][k]).sum::<f64>();
+        let sigma = |a: usize, b: usize| (0..3).map(|k| r.col(k)[a] * s2[k] * r.col(k)[b]).sum::<f64>();
         let expected = [
             sigma(0, 0),
             sigma(0, 1),
@@ -749,6 +742,88 @@ mod tests {
             expected.iter().zip(got).all(|(e, g)| (e - g).abs() < 0.02),
             "{expected:?} {got:?}"
         );
+    }
+
+    fn args(words: &[&str]) -> Args {
+        Args::parse(words.iter().map(|w| (*w).to_owned())).unwrap()
+    }
+
+    #[test]
+    fn options_that_would_give_no_tiles_are_refused() {
+        let given = |name: &str, value: &str| {
+            options(&args(&["scene.sog", "out", "--position", "2.35,48.85", name, value])).map(|o| (o.up, o.leaf))
+        };
+
+        assert_eq!(given("--up", "-y"), Ok((Up::MinusY, 65_536)));
+        assert_eq!(given("--leaf", "1"), Ok((Up::Y, 1)));
+        // A leaf of 0 splats never ends; an unknown axis was taken for z
+        for (name, value) in [
+            ("--leaf", "0"),
+            ("--up", "x"),
+            ("--up", "z-"),
+            ("--scale", "0"),
+            ("--scale", "-2"),
+            ("--scale", "NaN"),
+            ("--heading", "inf"),
+        ] {
+            assert!(given(name, value).is_err_and(|e| e.starts_with(name)), "{name} {value}");
+        }
+    }
+
+    #[test]
+    fn the_root_stands_where_proj_puts_its_position() {
+        // PROJ: `echo 2.3488 48.8534 35 | cct -d 6 +proj=cart +ellps=WGS84`
+        let expected = [4_201_215.794_129, 172_322.415_132, 4_779_873.552_440];
+        let transform = placement([2.3488, 48.8534, 35.0], 90.0);
+
+        assert!(
+            (0..3).all(|k| (transform[12 + k] - expected[k]).abs() < 1e-5),
+            "{transform:?}"
+        );
+        // Turned 90° clockwise from the east, its x axis points to the south: down along the Earth's axis
+        assert!(
+            (transform[2] + 48.8534f64.to_radians().cos()).abs() < 1e-12,
+            "{transform:?}"
+        );
+    }
+
+    #[test]
+    fn an_offset_of_a_power_of_two_keeps_its_side() {
+        // The format's 24-bit integers are signed: 2²³ would be -2²³
+        assert_eq!(fixed(64.0, 17), [0xff, 0xff, 0x7f]);
+        assert_eq!(fixed(-64.0, 17), [0x00, 0x00, 0x80]);
+        assert_eq!(fixed(1.0, 17), [0x00, 0x00, 0x02]);
+    }
+
+    #[test]
+    fn a_tile_s_box_holds_its_splats_whole() {
+        let mut frame = frame();
+
+        // Long along x, turned a quarter about z: long along y
+        frame.scales[1] = [2.0, 0.1, 0.1];
+        frame.rotations[1] = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2).to_array();
+
+        let extent = Extent::of(&subset(&frame, &[1]));
+
+        assert!((extent.high - DVec3::new(-3.7, 6.5, 2.3)).length() < 1e-5, "{extent:?}");
+        assert!((extent.low - DVec3::new(-4.3, -5.5, 1.7)).length() < 1e-5, "{extent:?}");
+    }
+
+    #[test]
+    fn the_same_splats_merge_into_the_same_tile() {
+        let count = 400;
+        let at = |i: usize| [(i % 20) as f32, (i / 20) as f32, (i % 7) as f32 * 0.01];
+        let grid = Frame {
+            centers: (0..count).map(at).collect(),
+            rotations: vec![[0.0, 0.0, 0.0, 1.0]; count],
+            scales: vec![[0.5; 3]; count],
+            colors: vec![[0.5; 3]; count],
+            opacities: vec![0.5; count],
+        };
+        let all: Vec<usize> = (0..count).collect();
+        let tile = || spz(&merged(&grid, &all, 40), [0.0; 3]);
+
+        assert_eq!(tile(), tile());
     }
 
     #[test]
