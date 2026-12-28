@@ -266,7 +266,7 @@ Text labels and icons from GeoJSON: at points, at the middle of lines, at the ce
         overlap: Shown even where it overlaps other labels, and hiding none (MapLibre's allow-overlap and
             ignore-placement); `'allow'`: shown even where it overlaps, still hiding the labels after it; `'ignore'`:
             shown only where it fits, hiding none (default false)
-        text_optional: Shown without its icon where the icon does not fit (default false)
+        text_optional: Its icon shown without it where the text does not fit (default false)
         icon: An image of the map (`map.addImage`); empty: none (default)
         icon_size: Scale of the image, or zoom stops (default 1)
         icon_anchor: Side of the icon at the anchor (default `'center'`)
@@ -275,7 +275,7 @@ Text labels and icons from GeoJSON: at points, at the middle of lines, at the ce
         icon_rotation_alignment: `'viewport'`: facing the screen; `'map'`: turning with the map, along its line when
             placed on one; `'auto'` (default): `'map'` with the `'line'` placement
         icon_overlap: As `overlap`, for the icon (default false)
-        icon_optional: Shown without its text where the text does not fit (default false)
+        icon_optional: The text shown without it where the icon does not fit (default false)
         icon_text_fit: Stretched around its text: its width, its height, both (a road shield; `'none'` by default)
         icon_text_fit_padding: Room around the text of a fitted icon: top, right, bottom, left (CSS pixels, default 0)
         icon_color: Color of a signed distance field image (default black)

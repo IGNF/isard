@@ -1881,7 +1881,7 @@ fn network() {
 
     network.set_style(gpu, &network_style(6.0, (0.0, 0.0), 600.0));
 
-    network.set_values(gpu, Some(&values));
+    network.set_values(gpu, Some(&values)).expect("a value a node");
 
     let camera = camera();
     let view = camera.view();
@@ -1939,7 +1939,7 @@ fn network_over_relief() {
 
     network.set_style(gpu, &network_style(4.0, (18.0, 0.4), 720.0));
 
-    network.set_values(gpu, Some(&values));
+    network.set_values(gpu, Some(&values)).expect("a value a node");
 
     let frame = Frame {
         relief: relief_of(&relief),

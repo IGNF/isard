@@ -50,7 +50,7 @@
       "color": [0.501960813999176, 0.501960813999176, 0.501960813999176]
     },
     {
-      "given": { "radius": 1000, "atmosphere": "rgba(255, 102, 0, 0.5)", "color": "nocolor" },
+      "given": { "radius": 1000, "atmosphere": "rgba(255, 102, 0, 0.5)", "color": "black" },
       "radius": 1000,
       "flattening": 0,
       "relief": [-10, 10],
@@ -58,7 +58,7 @@
       "color": [0, 0, 0]
     },
     {
-      "given": { "radius": 1000, "atmosphere": "nocolor", "color": "hsl(120, 50%, 40%)" },
+      "given": { "radius": 1000, "atmosphere": false, "color": "hsl(120, 50%, 40%)" },
       "radius": 1000,
       "flattening": 0,
       "relief": [-10, 10],
@@ -76,7 +76,7 @@
       ]
     },
     {
-      "given": { "skyColor": "#123", "fogColor": "nocolor", "horizonFogBlend": 0.2 },
+      "given": { "skyColor": "#123", "fogColor": "black", "horizonFogBlend": 0.2 },
       "numbers": [
         0.06666667014360428, 0.13333334028720856, 0.20000000298023224, 0.9098039269447327, 0.9450980424880981,
         0.9725490212440491, 0, 0, 0, 0.6000000238418579, 0.20000000298023224, 0.4000000059604645

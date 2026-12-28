@@ -199,7 +199,15 @@ pub fn parse_css_color(text: &str) -> Option<Color> {
         .filter(|p| !p.is_empty())
         .collect();
 
-    if parts.len() < 3 || parts[..3].iter().any(|p| leading_number(p).is_nan()) {
+    // MapLibre reads a hue in degrees only: in turns, radians or gradians, the text is not a color
+    let is_hsl = function.starts_with("hsl");
+    let is_number = |(i, part): (usize, &&str)| {
+        let number = part.strip_suffix(if is_hsl && i == 0 { "deg" } else { "%" });
+
+        !leading_number(part).is_nan() && number_and_rest(number.unwrap_or(part)).1.is_empty()
+    };
+
+    if !(3..=4).contains(&parts.len()) || !parts.iter().enumerate().all(is_number) {
         return None;
     }
 
@@ -269,30 +277,39 @@ fn fraction(p: &str, whole: f64) -> f64 {
     }
 }
 
-/// The number a text starts with, as JavaScript's `parseFloat` reads it (`12%` is 12), exact to 15 digits; NaN without
-/// one. Not the standard library's `parse`: its tables add 14 KB to the map module, which every page downloads before
-/// its first image
+/// The number a text starts with (`12%` is 12); NaN without one
 fn leading_number(text: &str) -> f64 {
+    number_and_rest(text).0
+}
+
+/// The number a text starts with, as JavaScript's `parseFloat` reads it, exact to 15 digits (NaN without one), and what
+/// follows it. Not the standard library's `parse`: its tables add 14 KB to the map module, which every page downloads
+/// before its first image
+fn number_and_rest(text: &str) -> (f64, &str) {
     let (sign, text) = signed(text);
     let (whole, whole_digits, text) = digits(text);
     let (decimals, decimal_digits, text) = text.strip_prefix('.').map_or((0.0, 0, text), digits);
 
     if whole_digits + decimal_digits == 0 {
-        return f64::NAN;
+        return (f64::NAN, text);
     }
 
     let (exponent_sign, exponent) = text.strip_prefix('e').map_or((1.0, ""), signed);
+    let (exponent, exponent_digits, after) = digits(exponent);
+    let rest = if exponent_digits > 0 { after } else { text };
     // Past 400, more than any f64 has
-    let exponent = (exponent_sign * digits(exponent).0).clamp(-400.0, 400.0) as i32;
+    let exponent = (exponent_sign * exponent).clamp(-400.0, 400.0) as i32;
     let power = exponent - decimal_digits;
     let number = whole * 10f64.powi(decimal_digits) + decimals;
 
     // Divided by a whole power of ten, which is exact, rather than multiplied by a tenth, which is not
-    sign * if power < 0 {
+    let number = if power < 0 {
         number / 10f64.powi(-power)
     } else {
         number * 10f64.powi(power)
-    }
+    };
+
+    (sign * number, rest)
 }
 
 /// The sign a text starts with, 1 or -1, and what follows it
@@ -365,6 +382,33 @@ mod tests {
         assert_eq!(parse_css_color("not a color"), None);
         assert_eq!(parse_css_color("#12345"), None);
         assert_eq!(parse_css_color("rgb(1, 2)"), None);
+    }
+
+    #[test]
+    fn a_color_with_a_part_that_is_not_one_is_none() {
+        // As MapLibre's `parseCssColor`: a hue in degrees only, an alpha that is a number or a percentage
+        for text in [
+            "hsl(0.5turn 100% 50%)",
+            "hsl(3.14rad, 100%, 50%)",
+            "hsl(200grad 100% 50%)",
+            "rgb(255 0 0 / half)",
+            "rgba(255, 0, 0, 0.5x)",
+            "rgb(1, 2, 3, 4, 5)",
+            "rgb(1.2.3, 2, 3)",
+        ] {
+            assert_eq!(parse_css_color(text), None, "{text}");
+        }
+        for text in ["hsla(120deg, 100%, 50%, .5)", "hsl(12e1 100% 50% / 50%)"] {
+            let Color(green) = parse_css_color(text).expect(text);
+
+            assert!(
+                green
+                    .iter()
+                    .zip([0.0, 1.0, 0.0, 0.5])
+                    .all(|(a, b)| (a - b).abs() < 1e-12),
+                "{text}: {green:?}"
+            );
+        }
     }
 
     #[test]

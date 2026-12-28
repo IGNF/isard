@@ -68,7 +68,7 @@ pub struct SymbolStyle {
     /// hiding none (default false)
     #[api(ts = "Styled<Overlap, P>", default = "false")]
     pub overlap: Page,
-    /// Shown without its icon where the icon does not fit (default false)
+    /// Its icon shown without it where the text does not fit (default false)
     #[api(default = "false")]
     pub text_optional: Styled<bool>,
     /// An image of the map (`map.addImage`); empty: none (default)
@@ -93,7 +93,7 @@ pub struct SymbolStyle {
     /// As `overlap`, for the icon (default false)
     #[api(ts = "Styled<Overlap, P>", default = "false")]
     pub icon_overlap: Page,
-    /// Shown without its text where the text does not fit (default false)
+    /// The text shown without it where the icon does not fit (default false)
     #[api(default = "false")]
     pub icon_optional: Styled<bool>,
     /// Stretched around its text: its width, its height, both (a road shield; `'none'` by default)

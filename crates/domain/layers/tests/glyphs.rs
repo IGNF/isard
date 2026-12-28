@@ -7,6 +7,20 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::Read as _;
 
+#[test]
+fn the_page_s_fonts_are_the_same() {
+    // The page fetches the glyph files itself: its URL and its default font are written there too
+    let page =
+        std::fs::read_to_string(format!("{ROOT}/packages/typescript/src/cartography/glyphs.ts")).expect("a file");
+
+    for (name, value) in [
+        ("GLYPHS_URL", glyphs::GLYPHS_URL),
+        ("DEFAULT_FONT", isard_layers::labels::candidates::DEFAULT_FONT),
+    ] {
+        assert!(page.contains(&format!("export const {name} = '{value}';")), "{name}");
+    }
+}
+
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
 
 fn fnv(bytes: &[u8]) -> u32 {

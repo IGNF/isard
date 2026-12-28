@@ -1,7 +1,7 @@
 //! A MapLibre style, as isard reads it: its layers, their filters and their paint and layout values, expressions and
 //! legacy functions compiled once and evaluated as MapLibre evaluates them (`tests/fixtures/maplibre-style.json`, from
 //! `@maplibre/maplibre-gl-style-spec`), translated into the style of each feature the engine draws
-//! (`isard-data::style`). `vector_tiles` reads it; `labels` will.
+//! (`isard-data::style`). `vector_tiles` and `labels` read it.
 //!
 //! - `expression`: the expressions and legacy functions, compiled, evaluated for a feature at a zoom
 //! - `filter`: a layer's filter, legacy parts and expressions

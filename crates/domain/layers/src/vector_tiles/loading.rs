@@ -30,8 +30,8 @@ use crate::maplibre_style::json::Json;
 use glam::{DMat4, DVec2};
 use isard_data::style::layer::LayerRule;
 use isard_graphic_engine::renderer::feature_tables::FeatureTables;
-use isard_graphic_engine::renderer::feature_texels_of_floats;
 use isard_graphic_engine::renderer::tiles::UploadedTile;
+use isard_graphic_engine::renderer::{FEATURE_TEXELS, feature_texels_of_floats};
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_graphic_engine::streaming::{RETRY_FIRST_MS, Work};
 use isard_map::camera::View;
@@ -409,7 +409,8 @@ impl VectorTileLoading {
         wake
     }
 
-    /// The tile `node` of vector tile layer `id` failed to come at `now` (ms): asked again after a pause
+    /// The task of tile `node` of vector tile layer `id` failed at `now` (ms): the tile asked again after a pause, cut
+    /// anew if it was one drawn that could not be restyled
     pub fn failed<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32, node: u32, now: f64) {
         if node >= LABELS_TASKS {
             if let Some(labels) = self.labels.get_mut(&id) {
@@ -419,7 +420,11 @@ impl VectorTileLoading {
             return;
         }
         if let Some(layer) = layers.layer_of_mut::<VectorLayer>(id) {
-            layer.streaming.failed(node, now);
+            if layer.streaming.awaits(node) {
+                layer.streaming.failed(node, now);
+            } else {
+                layer.streaming.update_failed(node, now);
+            }
         }
     }
 
@@ -648,6 +653,15 @@ fn set_rules<T: Layer>(layers: &mut Layers<T>, id: u32, rules: Vec<LayerRule>) {
 fn set_texels(gpu: &dyn Gpu, layer: &mut VectorLayer, key: u32, texels: &[[f32; 4]]) {
     for features in layer.features(Some(key)) {
         FeatureTables::set_texels(features, gpu, texels);
+    }
+    if let Some(tile) = layer.streaming.content_mut(key) {
+        // A feature's sixth texel starts with its zooms (`FEATURE_TEXELS`)
+        tile.zoom_ranges = texels
+            .as_chunks::<FEATURE_TEXELS>()
+            .0
+            .iter()
+            .map(|feature| [feature[5][0], feature[5][1]])
+            .collect();
     }
 }
 

@@ -17,7 +17,7 @@ import {
   type Styled,
 } from '../data/features.ts';
 import { Layer } from '../layers/layers.ts';
-import { stops, styleValues } from '../style/values.ts';
+import { listOf, stops, styleValues } from '../style/values.ts';
 import type { Overlap } from '../types.api.ts';
 import type { LayerHost } from '../types.ts';
 import { isRecord } from '../util/guards.ts';
@@ -26,64 +26,78 @@ import type { Glyphs } from './glyphs.ts';
 import type { Icon, Icons } from './icons.ts';
 import type { SymbolStyle } from './symbols.api.ts';
 
-/** Where a geometry is labelled, as the engine reads it (`isard_layers::labels::features`): its points and the center
- * of its largest polygon, a label each; its lines, a label at the middle of the longest. A collection's members are
- * labelled each on its own */
-const placesOf = (geometry: Geometry | null): { points: Position[]; lines: Position[][] }[] => {
+/** Where a label may stand (degrees), as the engine reads it: the lists left out are empty */
+interface Places {
+  points?: Position[];
+  lines?: Position[][];
+  /** The outer ring of each polygon: from which to which (excluded) of the rings of the labels (`Rings`) */
+  rings?: [from: number, to: number];
+}
+
+/** The outer rings of the polygons labelled, flat: they are the features' whole outlines, long to write as text */
+class Rings {
+  /** Longitudes and latitudes, interleaved */
+  readonly #positions: number[] = [];
+  /** Where each ring starts (in positions), and the end */
+  readonly #start = [0];
+
+  /** Adds the outer ring of each polygon: which rings they are */
+  add(polygons: readonly Position[][][]): [from: number, to: number] {
+    const from = this.#start.length - 1;
+
+    for (const [outline = []] of polygons) {
+      for (const [x, y] of outline) this.#positions.push(x, y);
+      this.#start.push(this.#positions.length / 2);
+    }
+
+    return [from, this.#start.length - 1];
+  }
+
+  /** As the engine takes them (`labelFeatures`) */
+  arrays(): RingArrays {
+    return { positions: Float64Array.from(this.#positions), start: Uint32Array.from(this.#start) };
+  }
+}
+
+interface RingArrays {
+  positions: Float64Array;
+  start: Uint32Array;
+}
+
+/** Features' labels as the engine reads them (`labelFeatures`) */
+interface StyledLabels {
+  labels: FeatureLabel[];
+  rings: RingArrays;
+  /** The map's images their icons name, by name */
+  images: Record<string, Icon>;
+}
+
+/** Where a geometry is labelled, as the engine reads it (`isard_layers::labels::features`): its points, a label
+ * each; its lines, a label at the middle of the longest; its polygons' outer rings, added to `rings`, a label at the
+ * center of the largest. A collection's members are labelled each on its own */
+const placesOf = (geometry: Geometry | null, rings: Rings): Places[] => {
   if (!geometry) return [];
   switch (geometry.type) {
     case 'Point':
-      return [{ points: [geometry.coordinates], lines: [] }];
+      return [{ points: [geometry.coordinates] }];
     case 'MultiPoint':
-      return [{ points: geometry.coordinates, lines: [] }];
+      return [{ points: geometry.coordinates }];
     case 'LineString':
-      return [{ points: [], lines: [geometry.coordinates] }];
+      return [{ lines: [geometry.coordinates] }];
     case 'MultiLineString':
-      return [{ points: [], lines: geometry.coordinates }];
+      return [{ lines: geometry.coordinates }];
     case 'Polygon':
-    case 'MultiPolygon': {
-      const center = largestCenter(geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates);
-
-      return [{ points: center ? [center] : [], lines: [] }];
-    }
+      return [{ rings: rings.add([geometry.coordinates]) }];
+    case 'MultiPolygon':
+      return [{ rings: rings.add(geometry.coordinates) }];
     case 'GeometryCollection':
-      return geometry.geometries.flatMap(placesOf);
+      return geometry.geometries.flatMap((member) => placesOf(member, rings));
   }
-};
-
-/** The centroid of the largest of polygons (their outer rings, in degrees). Computed on the page: the features are the
- * application's objects, and copying their rings out for the engine would already read every position, as this does */
-const largestCenter = (polygons: Position[][][]): Position | undefined => {
-  let best: Position | undefined;
-  let bestArea = 0;
-
-  for (const p of polygons) {
-    const ring = p[0] ?? [];
-    let [a, cx, cy] = [0, 0, 0];
-
-    for (let i = 0; i + 1 < ring.length; i += 1) {
-      const [x0, y0] = ring[i] ?? [0, 0];
-      const [x1, y1] = ring[i + 1] ?? [0, 0];
-      const cross = x0 * y1 - x1 * y0;
-
-      a += cross;
-      cx += (x0 + x1) * cross;
-      cy += (y0 + y1) * cross;
-    }
-    if (Math.abs(a) > bestArea) {
-      bestArea = Math.abs(a);
-      best = [cx / (3 * a), cy / (3 * a)];
-    }
-  }
-
-  return best;
 };
 
 /** A feature's label as the engine reads it (`isard_layers::labels::features`): its style evaluated, null where an
  * expression gives no value (the engine then takes its default), its places */
-interface FeatureLabel {
-  points: Position[];
-  lines: Position[][];
+interface FeatureLabel extends Places {
   parts: { text: string; scale?: number | undefined; font: string | null }[];
   font: string | null;
   size: Size | null;
@@ -209,6 +223,8 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
   private list: Feature<P>[];
   /** Bumped by each change: a labelling that finished after a newer one began is dropped */
   private generation = 0;
+  /** The next labelling, for the glyph ranges a passing failure kept away */
+  private again: ReturnType<typeof setTimeout> | undefined;
   /** The style the labels were last made with */
   private shapedStyle: SymbolStyle<P> | undefined;
   private labels: Labels | undefined;
@@ -292,17 +308,19 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
    * The labels of features as the engine shapes them (`styled`), their glyph ranges fetched first when it lacks some;
    * undefined once the layer changed meanwhile or while the map has no engine (after a GPU loss)
    */
-  private async labelled(
-    { labels, images }: { labels: FeatureLabel[]; images: Record<string, Icon> },
-    generation: number,
-  ): Promise<Piece | undefined> {
+  private async labelled({ labels, rings, images }: StyledLabels, generation: number): Promise<Piece | undefined> {
     const features = JSON.stringify(labels);
     const index = JSON.stringify(images);
 
-    // At most twice: the ranges fetched are read, and those that failed are not asked for again
+    // At most twice: the ranges fetched are read, and those that failed are blank meanwhile
     for (let attempt = 0; attempt < 2; attempt += 1) {
       // Undefined from the stand-in engine between a GPU loss and the next
-      const made: FeatureLabels | undefined = this.map.engine.labelFeatures(features, index);
+      const made: FeatureLabels | undefined = this.map.engine.labelFeatures(
+        features,
+        rings.start,
+        rings.positions,
+        index,
+      );
 
       if (!made) return undefined;
 
@@ -327,32 +345,35 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
       const starts = made.missingStarts();
 
       made.free();
-      await this.host.glyphs.load(fonts, starts);
+
+      const pause = await this.host.glyphs.load(fonts, starts);
+
       if (generation !== this.generation) return undefined;
+      if (pause !== undefined) this.labelAgain(pause);
     }
 
     return undefined;
   }
 
+  /** Labels again in `pause` ms, once at a time: the glyph ranges that failed may answer then */
+  private labelAgain(pause: number): void {
+    clearTimeout(this.again);
+    this.again = setTimeout(() => {
+      if (!this.removed) void this.update();
+    }, pause);
+  }
+
   /** The labels of the features `from` to `to` (excluded) as the engine reads them, and the map's images their icons
    * name (their places in the icon atlas and how they stretch, a sprite's index); a feature filtered out, or with
    * neither text nor icon, has none */
-  private styled(
-    features: readonly Feature<P>[],
-    from: number,
-    to: number,
-  ): { labels: FeatureLabel[]; images: Record<string, Icon> } {
+  private styled(features: readonly Feature<P>[], from: number, to: number): StyledLabels {
     const { filter, ...st } = this.style;
     const labels: FeatureLabel[] = [];
+    const rings = new Rings();
     const images: Record<string, Icon> = {};
 
     const slice = features.slice(from, to);
-    const values = styleValues(
-      st,
-      slice.map((f) => f.properties),
-      filter,
-      from,
-    );
+    const values = styleValues(st, listOf(slice), filter, from);
 
     slice.forEach((f, i) => {
       if (!values.keeps(i)) return;
@@ -373,7 +394,7 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
 
       const alongLine = read(st.placement) === 'line';
       const alignment = read(st.iconRotationAlignment) ?? 'auto';
-      const label: Omit<FeatureLabel, 'points' | 'lines'> = {
+      const label: Omit<FeatureLabel, keyof Places> = {
         parts,
         font,
         size: read(st.size),
@@ -405,10 +426,10 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
         },
       };
 
-      for (const places of placesOf(f.geometry)) labels.push({ ...label, ...places });
+      for (const places of placesOf(f.geometry, rings)) labels.push({ ...label, ...places });
     });
 
-    return { labels, images };
+    return { labels, rings: rings.arrays(), images };
   }
 
   private send(engine: Engine, id: number): void {

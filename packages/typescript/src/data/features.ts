@@ -242,6 +242,8 @@ export abstract class FeatureLayerBase<
 
   /** The rows whose properties the engine has, for the style that reads them */
   #propertiesSent: R | undefined;
+  /** The rows whose geometry types and ids the engine has, for the style that reads them */
+  #identitiesSent: R | undefined;
 
   /** The map's time changed: the features standing then, if others */
   private timeChanged(): void {
@@ -324,6 +326,7 @@ export abstract class FeatureLayerBase<
     const id = this.add(engine);
 
     this.#propertiesSent = undefined;
+    this.#identitiesSent = undefined;
     this.sendStyle(engine, id, this.style);
     if (this.values) this.sendValues(engine, id, this.values);
 
@@ -349,6 +352,13 @@ export abstract class FeatureLayerBase<
       engine.setFeatureProperties(id, propertiesJson(properties, rows.length));
       this.#propertiesSent = rows;
     }
+    // A table's features have no id, and their geometry is the layer's kind, which the engine knows
+    if (isGeoJsonRows(rows) && this.#identitiesSent !== rows && readsIdentities(Object.values(style))) {
+      const { types, ids } = identitiesOf((i) => rows.features[i], rows.length);
+
+      engine.setFeatureIdentities(id, types, ids);
+      this.#identitiesSent = rows;
+    }
     engine.styleFeatures(id, this.kind, styleJson(style, properties, rows.length), this.map.clock.time);
     this.applyExtra(engine, id);
   }
@@ -361,6 +371,42 @@ export const isExpression = (value: unknown): value is Expression =>
 /** @internal Whether a feature layer's style reads its features' properties in the engine: an expression, the dates */
 export const readsProperties = (style: object): boolean =>
   ('time' in style && style.time !== undefined) || Object.values(style).some(isExpression);
+
+/** @internal Whether some value of a style reads its features' geometry type or id (`["geometry-type"]`, `["id"]`, a
+ * filter's `$type`): they are given to the engine for such a style alone */
+export const readsIdentities = (value: unknown): boolean =>
+  Array.isArray(value) &&
+  (value[0] === 'id' || value[0] === 'geometry-type' || value[1] === '$type' || value.some(readsIdentities));
+
+/** What a style may read of a feature beside its properties */
+export type Identified = Pick<Feature<unknown>, 'geometry' | 'id'>;
+
+/** The number of each geometry type (`isard_layers::feature_layers::identities`); 0 for the others */
+const TYPE_NUMBERS: Readonly<Partial<Record<Geometry['type'], number>>> = {
+  Point: 1,
+  MultiPoint: 1,
+  LineString: 2,
+  MultiLineString: 2,
+  Polygon: 3,
+  MultiPolygon: 3,
+};
+
+/** @internal The geometry types and ids of `count` features as the engine reads them (`setFeatureIdentities`). An id as
+ * MapLibre keeps a GeoJSON feature's: a whole number, or the one a text writes; not a number for any other */
+export const identitiesOf = (
+  feature: (index: number) => Identified | undefined,
+  count: number,
+): { types: Uint8Array; ids: Float64Array } => ({
+  types: Uint8Array.from(
+    { length: count },
+    (_, i) => TYPE_NUMBERS[feature(i)?.geometry?.type ?? 'GeometryCollection'] ?? 0,
+  ),
+  ids: Float64Array.from({ length: count }, (_, i) => {
+    const id = feature(i)?.id;
+
+    return Number.isNaN(Number(id ?? Number.NaN)) ? Number.NaN : Number.parseInt(String(id), 10);
+  }),
+});
 
 /** @internal The features' properties as the engine reads them (`setFeatureProperties`): a JSON list in their order */
 export const propertiesJson = <P>(properties: (index: number) => P, count: number): string =>

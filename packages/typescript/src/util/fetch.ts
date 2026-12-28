@@ -18,3 +18,7 @@ export const fetchOk = async (url: string | URL, init?: RequestInit): Promise<Re
 
   return response;
 };
+
+/** Whether a status may be another one a moment later: a request the server gave up waiting for, too many requests, the
+ * server's own failure (`isard_system::retry::may_pass`) */
+export const mayPass = (status: number): boolean => status === 408 || status === 429 || status >= 500;

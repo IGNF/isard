@@ -11,7 +11,7 @@ import type { NetworkOptions } from './network.api.ts';
  * `Math.tan` and `Math.log` run natively, several times faster than in WebAssembly. Arrays that are not a network's
  * throw here, whether the map has its engine or not */
 export const networkGeometry = ({ nodes, edges, lines }: NetworkOptions) => {
-  loadedEngine().checkNetwork(nodes.length, edges);
+  loadedEngine().checkNetwork(nodes.length, edges, lines?.start, lines?.points.length);
 
   const origin = Float64Array.of(mercatorX(nodes[0] ?? 0), mercatorY(nodes[1] ?? 0));
 

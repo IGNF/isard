@@ -6,27 +6,14 @@
 //! last digit is enough for a roof to fall the other side of a threshold (a slope built or not). They are recorded on
 //! this crate's own roofs: after an intended change of these, the failure gives the numbers to write in the fixture.
 
+mod common;
+
+use common::{gunzipped, root};
 use isard_layers::city::RoofMode;
 use isard_layers::maplibre_style::Style;
 use isard_layers::vector_tiles::prepare::prepare;
 use isard_layers::vector_tiles::styles::TileAt;
 use serde_json::{Value as Json, json};
-use std::io::Read as _;
-
-fn root() -> String {
-    format!("{}/../../..", env!("CARGO_MANIFEST_DIR"))
-}
-
-fn gunzipped(file: &str) -> Vec<u8> {
-    let raw = std::fs::read(format!("{}/{file}", root())).expect("a recording");
-    let mut out = Vec::new();
-
-    flate2::read::GzDecoder::new(raw.as_slice())
-        .read_to_end(&mut out)
-        .expect("gzipped");
-
-    out
-}
 
 /// Numbers whose bytes and sum are fingerprinted
 trait Number: Copy {

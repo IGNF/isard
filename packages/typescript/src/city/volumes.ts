@@ -18,7 +18,7 @@ import {
 } from '../data/features.ts';
 import { loadedEngine } from '../engine-loader.ts';
 import type { GeoMap } from '../map.ts';
-import { type StyleValues, styleValues } from '../style/values.ts';
+import { listOf, type StyleValues, styleValues } from '../style/values.ts';
 import type { LonLat } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import type { VolumeStyle } from './volumes.api.ts';
@@ -43,8 +43,6 @@ const positions = (numbers: Float64Array): Position[] =>
 export const circleRing = ([lon, lat]: LonLat, radius: number, points?: number): Position[] =>
   positions(loadedEngine().circleRing(lon, lat, radius, points));
 
-const propertiesOf = <P>(features: readonly Feature<P>[]): P[] => features.map((f) => f.properties);
-
 /** Metres of feature `i`; not a number where an expression gives none (a property the feature does not have): the
  * engine makes no volume of it, where 0 would be one on the ground */
 const metres = <P>(values: StyleValues<P>, value: Styled<number, P>, i: number): number => {
@@ -59,7 +57,7 @@ const metres = <P>(values: StyleValues<P>, value: Styled<number, P>, i: number):
 /** The features' geometry as the engine takes it (`addVolumes`), in longitudes and latitudes: their polygons, their
  * points and lines (made circles and corridors there), and per feature its circles' radius and its corridors' width */
 const volumeArrays = <P>(features: readonly Feature<P>[], { radius, width }: VolumeStyle<P>) => {
-  const values = styleValues({ radius, width }, propertiesOf(features));
+  const values = styleValues({ radius, width }, listOf(features));
   const polygons: number[] = [];
   const ringStart = [0];
   const polygonStart = [0];
@@ -204,7 +202,7 @@ export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
   private heights(): Float32Array {
     const { floor, ceiling, floorReference, ceilingReference } = this.style;
     const { features } = this.rows;
-    const values = styleValues({ floor, ceiling, floorReference, ceilingReference }, propertiesOf(features));
+    const values = styleValues({ floor, ceiling, floorReference, ceilingReference }, listOf(features));
 
     return Float32Array.from(
       features.flatMap((_, i) => [
@@ -231,7 +229,7 @@ export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
     if (typeof filter === 'function')
       return Uint8Array.from(rows.features, (feature, i) => (filter(feature.properties, i) ? 1 : 0));
     if (this.#kept?.style !== style || this.#kept.rows !== rows) {
-      const values = styleValues({}, propertiesOf(rows.features), filter);
+      const values = styleValues({}, listOf(rows.features), filter);
 
       this.#kept = { style, rows, mask: Uint8Array.from(rows.features, (_, i) => (values.keeps(i) ? 1 : 0)) };
     }

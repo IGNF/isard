@@ -85,6 +85,8 @@ pub struct Engine {
     /// The feature layers' styles evaluated feature by feature, by layer and batch (`styleFeatures`)
     pub(crate) feature_styles:
         std::collections::HashMap<(u32, Option<u32>), isard_layers::feature_layers::style::StyledFeatures>,
+    /// The operators of their expressions said unsupported, once each
+    pub(crate) unsupported: std::collections::BTreeSet<String>,
     pub(crate) background: [f32; 3],
     /// The mesh every tile of the ground is drawn as, shared by the ground, the globe's base and the polar caps
     pub(crate) grid: Rc<Grid>,
@@ -194,6 +196,7 @@ impl Engine {
             scene_depth: None,
             ground_depth: None,
             feature_styles: std::collections::HashMap::new(),
+            unsupported: std::collections::BTreeSet::new(),
             imagery: crate::imagery::Imagery::default(),
             copied_images: Vec::new(),
             background: [0.95, 0.95, 0.94],

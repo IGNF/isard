@@ -418,6 +418,7 @@ const STYLE_CALLS = new Set([
   'setFeatureLayer',
   'styleFeatures',
   'setFeatureProperties',
+  'setFeatureIdentities',
 ]);
 
 const KIND: Record<Kind, GeometryKind> = { circles: 'points', lines: 'lines', fills: 'polygons' };

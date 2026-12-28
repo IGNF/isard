@@ -215,7 +215,8 @@ impl VectorTileLoading {
     ///
     /// # Errors
     ///
-    /// The labels need a table past the GPU's largest texture (the symbol layer keeps its labels)
+    /// The labels of a layer need a table past the GPU's largest texture (its symbol layer keeps those it had, the
+    /// other layers take theirs); the first of them is told
     pub fn show_labels<T: Layer>(&mut self, gpu: &dyn Gpu, layers: &mut Layers<T>, at: LabelsAt) -> Result<(), String> {
         let mut joined = Vec::new();
 
@@ -245,18 +246,21 @@ impl VectorTileLoading {
                 joined.push((symbols, list));
             }
         }
+
+        let mut shown = Ok(());
+
         for (symbols, list) in joined {
             if let Some(layer) = layers.layer_of_mut::<SymbolLayer>(symbols) {
-                layer.set_labels(
+                shown = shown.and(layer.set_labels(
                     gpu,
                     (&list.anchors, &list.boxes, &list.styles),
                     &list.quads,
                     &list.paths,
-                )?;
+                ));
             }
         }
 
-        Ok(())
+        shown
     }
 
     /// The tiles' labels of every vector tile layer, by the labels' style, taken for the engine made in this one's

@@ -1,8 +1,9 @@
 //! Vector tiles in another tile grid (an OGC API tileset in Lambert-93, in a polar stereographic grid…) recomposed
 //! into the Web Mercator tiles the map cuts and draws. Each Mercator tile is made from the source tiles it spans, at
 //! the source level of about its size: their features cut to their tile (a source tile's buffer is its neighbour's
-//! inside), every point taken through the source's CRS to longitudes and latitudes and into the Mercator tile, then cut
-//! to it and its buffer, and the whole written as one tile's bytes (`crate::mvt::writer`), read like any other.
+//! inside; the edges this adds to a polygon left out of its outline), every point taken through the source's CRS to
+//! longitudes and latitudes and into the Mercator tile, then cut to it and its buffer, and the whole written as one
+//! tile's bytes (`crate::mvt::writer`), read like any other.
 //!
 //! Such a source is named by a tile URL template `regrid:<source>/{z}/{x}/{y}` (`Regrid::template`) that carries its
 //! own template and its grid, so that whoever downloads a tile (the SDK's workers, the native threads) knows it from
@@ -64,6 +65,20 @@ pub struct SourceTile {
 }
 
 impl Regrid {
+    /// Whether longitude depends on x alone in `source`'s CRS (longitudes and latitudes, a Mercator): a tile there never
+    /// goes across ±180°, and an edge half the world long or more is one, not the shorter way round
+    fn meridians_are_vertical(&self, source: &SourceTile) -> bool {
+        let longitude = |across: f64, down: f64| {
+            let offset = DVec2::new(across, -down) * source.size;
+
+            self.crs.inverse(source.corner + offset).x
+        };
+
+        [0.0, 1.0]
+            .iter()
+            .all(|&side| (longitude(side, 0.0) - longitude(side, 1.0)).abs() < 1e-9)
+    }
+
     /// The source of tiles at `tiles` in the grid `set`
     ///
     /// # Errors
@@ -221,6 +236,10 @@ impl Regrid {
     /// # Errors
     ///
     /// A source tile is malformed
+    #[expect(
+        clippy::too_many_lines,
+        reason = "a feature's way from its source tile to this one, in order"
+    )]
     pub fn tile(
         &self,
         (z, x, y): MercatorTile,
@@ -230,8 +249,60 @@ impl Regrid {
         let tiles = f64::from(1_u32 << z.min(31));
         let tile_corner = DVec2::new(f64::from(x), f64::from(y));
         let mut made: Vec<(String, LayerWriter)> = Vec::new();
+        // The world across, and its north and south edges, in the units of the tile made
+        let world = tiles * EXTENT;
+        let (north, south) = (-tile_corner.y * EXTENT, (tiles - tile_corner.y) * EXTENT);
+        // Each point of the lists brought within half a world of the one before it, a list's first of the first
+        // list's: a line or a ring across ±180° goes on past the world's edge instead of back across it
+        let follow_across_180 = |lists: &mut [Vec<DVec2>]| {
+            let mut first = lists.first().and_then(|list| list.first()).map_or(0.0, |p| p.x);
+
+            for list in lists {
+                let mut last = first;
+
+                for p in list.iter_mut() {
+                    p.x -= ((p.x - last) / world).round() * world;
+                    last = p.x;
+                }
+                first = list.first().map_or(first, |p| p.x);
+            }
+        };
+        // A ring round a pole does not come back to its first point but a world away: closed along the edge of the
+        // Mercator world on that pole's side, past the tile's buffer. Whether one does
+        let close_round_the_pole = |rings: &mut [Vec<DVec2>]| {
+            let mut closed = false;
+
+            for ring in rings {
+                let (Some(&first), Some(&last)) = (ring.first(), ring.last()) else {
+                    continue;
+                };
+                let round = ((last.x - first.x) / world).round() * world;
+
+                if round == 0.0 {
+                    continue;
+                }
+
+                let middle = ring.iter().map(|p| p.y).sum::<f64>() / ring.len() as f64;
+                let edge = if middle < f64::midpoint(north, south) {
+                    north - 2.0 * BUFFER
+                } else {
+                    south + 2.0 * BUFFER
+                };
+                let end = first.x + round;
+
+                ring.extend([
+                    DVec2::new(end, first.y),
+                    DVec2::new(end, edge),
+                    DVec2::new(first.x, edge),
+                ]);
+                closed = true;
+            }
+
+            closed
+        };
 
         for (source, body) in sources.iter().zip(bodies) {
+            let straight = self.meridians_are_vertical(source);
             for layer in mvt::decode(body.as_ref(), |_| true)? {
                 let extent = f64::from(layer.extent);
                 // A point of the source tile (its units) in the units of the tile made
@@ -251,22 +322,60 @@ impl Regrid {
 
                 for feature in layer.features() {
                     let kind = feature.geometry_type();
-                    let lists: Vec<Vec<[i32; 2]>> = feature
+                    let source_lists: Vec<Vec<DVec2>> = feature
                         .geometry()
                         .map(|list| {
                             list.iter()
                                 .map(|&[px, py]| DVec2::new(f64::from(px), f64::from(py)))
                                 .collect()
                         })
-                        .flat_map(|list| cut(kind, list, DVec2::ZERO, DVec2::splat(extent)))
-                        .map(|list| list.into_iter().map(placed).collect::<Vec<DVec2>>())
-                        .filter(|list| list.iter().all(|p| p.is_finite()))
-                        .flat_map(|list| cut(kind, list, DVec2::splat(-BUFFER), DVec2::splat(EXTENT + BUFFER)))
-                        .map(|list| list.iter().map(|p| p.round().as_ivec2().to_array()).collect())
                         .collect();
+                    // Lists cut to the source tile, at their place in the tile made
+                    let place = |lists: Vec<Vec<DVec2>>| {
+                        let mut lists: Vec<Vec<DVec2>> = lists
+                            .into_iter()
+                            .map(|list| list.into_iter().map(placed).collect::<Vec<DVec2>>())
+                            .filter(|list| list.iter().all(|p| p.is_finite()))
+                            .collect();
 
-                    if !lists.is_empty() {
-                        made[at].1.feature(feature.id(), kind, feature.properties(), &lists);
+                        if !straight && kind != GeometryType::Point {
+                            follow_across_180(&mut lists);
+                        }
+
+                        lists
+                    };
+                    let in_tile_made = |kind: GeometryType, lists: &[Vec<DVec2>]| -> Vec<Vec<[i32; 2]>> {
+                        (if straight { &[0.0][..] } else { &[-1.0, 0.0, 1.0] })
+                            .iter()
+                            .flat_map(|worlds| cut_copy(kind, lists, worlds * world))
+                            .map(|list| list.iter().map(|p| p.round().as_ivec2().to_array()).collect())
+                            .collect()
+                    };
+                    let cut_to_source = source_lists
+                        .iter()
+                        .flat_map(|list| cut(kind, list.clone(), DVec2::ZERO, DVec2::splat(extent)))
+                        .collect();
+                    let mut placed_lists = place(cut_to_source);
+                    let polygon = kind == GeometryType::Polygon;
+                    // Whether its rings have edges that are not its own: along the source tile's, or round a pole
+                    let edges_added = polygon
+                        && ((!straight && close_round_the_pole(&mut placed_lists))
+                            || source_lists.iter().flatten().any(|&p| !within(p, extent)));
+                    let lists = in_tile_made(kind, &placed_lists);
+
+                    if lists.is_empty() {
+                        continue;
+                    }
+
+                    let writer = &mut made[at].1;
+
+                    if edges_added {
+                        let outline = source_lists.iter().flat_map(|ring| own_edges(ring, extent)).collect();
+                        let outline = in_tile_made(GeometryType::Line, &place(outline));
+
+                        writer.polygon(feature.id(), feature.properties(), &lists, &outline);
+                    } else {
+                        writer.feature(feature.id(), kind, feature.properties(), &lists);
                     }
                 }
             }
@@ -309,6 +418,64 @@ fn tiles_in(matrix: &Matrix, [x0, y0, x1, y1]: [f64; 4]) -> [f64; 4] {
     ]
 }
 
+/// Whether a point is inside a source tile `extent` units across, on none of its sides
+fn within(p: DVec2, extent: f64) -> bool {
+    p.cmpgt(DVec2::ZERO).all() && p.cmplt(DVec2::splat(extent)).all()
+}
+
+/// The edges of a ring inside its source tile (`extent` units across), as lines: those along the tile's sides left out,
+/// where a server cut the ring or its polygon goes on in the next tile
+#[expect(clippy::float_cmp, reason = "`clip_line` cuts at the side's very coordinate")]
+fn own_edges(ring: &[DVec2], extent: f64) -> Vec<Vec<DVec2>> {
+    // Begun where the ring is cut, if it is: the edges before and after its first point stay one line
+    let first = ring.iter().position(|&p| !within(p, extent)).unwrap_or(0);
+    let open = if ring.first() == ring.last() {
+        &ring[..ring.len().saturating_sub(1)]
+    } else {
+        ring
+    };
+    let closed: Vec<DVec2> = open.iter().cycle().skip(first).take(open.len() + 1).copied().collect();
+    let along_a_side = |a: DVec2, b: DVec2| {
+        [0.0, extent]
+            .into_iter()
+            .any(|side| (a.x == side && b.x == side) || (a.y == side && b.y == side))
+    };
+    let mut lines = Vec::new();
+
+    clip_line(&closed, DVec2::ZERO, DVec2::splat(extent), |run| {
+        lines.extend(
+            run.chunk_by(|&a, &b| !along_a_side(a, b))
+                .filter(|line| line.len() >= 2)
+                .map(<[DVec2]>::to_vec),
+        );
+    });
+
+    lines
+}
+
+/// A feature's point `lists` moved `east` (whole worlds) and cut to a tile made and its buffer; those moved that only
+/// reach the buffer left out (the whole world's tile would hold its own edges again)
+fn cut_copy(kind: GeometryType, lists: &[Vec<DVec2>], east: f64) -> Vec<Vec<DVec2>> {
+    let (min, max) = (DVec2::splat(-BUFFER), DVec2::splat(EXTENT + BUFFER));
+    let reaches = |list: &&Vec<DVec2>| {
+        let (west, last) = list
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.x), b.max(p.x)));
+
+        east == 0.0 || (west + east < EXTENT && last + east > 0.0)
+    };
+
+    lists
+        .iter()
+        .filter(reaches)
+        .flat_map(|list| {
+            let moved = list.iter().map(|&p| p + DVec2::new(east, 0.0)).collect();
+
+            cut(kind, moved, min, max)
+        })
+        .collect()
+}
+
 /// A point list of a feature cut to the box from `min` to `max`, by its geometry type: the points inside (the far
 /// sides left to the next tile), a line's runs inside, a ring's part inside; nothing for a type not said
 fn cut(kind: GeometryType, list: Vec<DVec2>, min: DVec2, max: DVec2) -> Vec<Vec<DVec2>> {
@@ -339,7 +506,12 @@ fn cut(kind: GeometryType, list: Vec<DVec2>, min: DVec2, max: DVec2) -> Vec<Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mvt::Value;
+    use crate::city::RoofMode;
+    use crate::maplibre_style::Drawn;
+    use crate::maplibre_style::paint::Part;
+    use crate::mvt::{TileLayer, Value};
+    use crate::vector_tiles::cut::cut_tile;
+    use crate::vector_tiles::styles::{Source, StyledFeature, TileAt};
     use crate::xyz::tile_matrix_set::TileMatrix;
 
     const TILES: &str = "t/{z}/{y}/{x}";
@@ -409,6 +581,167 @@ mod tests {
         tile
     }
 
+    /// One tile over the Arctic in EPSG:3413, 2^23 m across, its points in metres from its corner
+    const ARCTIC: f64 = 8_388_608.0;
+
+    /// The rings of Mercator tile `tile` made from one ring in EPSG:3413 (metres)
+    fn arctic_rings(ring: &[[f64; 2]], tile: MercatorTile) -> Vec<Vec<[i32; 2]>> {
+        let half = ARCTIC / 2.0;
+        let set = TileMatrixSet {
+            crs: "EPSG:3413".to_owned(),
+            matrices: vec![TileMatrix {
+                id: "0".to_owned(),
+                resolution: ARCTIC / 256.0,
+                resolution_y: None,
+                origin: [-half, half],
+                tile_width: 256.0,
+                tile_height: 256.0,
+                matrix_width: Some(1.0),
+                matrix_height: Some(1.0),
+                limits: None,
+            }],
+            bounds: None,
+            name: None,
+        };
+        let regrid = Regrid::new(TILES, &set).expect("a grid");
+        let ring = ring
+            .iter()
+            .map(|&[x, y]| [(x + half).round() as i32, (half - y).round() as i32])
+            .collect();
+        let none = std::iter::empty::<(&str, Value)>();
+        let mut layer = LayerWriter::default();
+        let mut body = Vec::new();
+
+        layer.feature(None, GeometryType::Polygon, none, &[ring]);
+        layer.finish("l", ARCTIC as u32, &mut body);
+
+        let sources = regrid.sources(tile);
+
+        assert_eq!(sources.len(), 1);
+
+        let made = regrid.tile(tile, &sources, &[body]).expect("a tile");
+        let layers = mvt::decode(&made, |_| true).expect("a tile written");
+
+        layers
+            .iter()
+            .flat_map(TileLayer::features)
+            .flat_map(|feature| feature.geometry().map(<[[i32; 2]]>::to_vec).collect::<Vec<_>>())
+            .collect()
+    }
+
+    #[test]
+    fn a_ring_s_own_edges_are_those_inside_its_tile_not_those_it_was_cut_along() {
+        let ring = |points: &[[f64; 2]]| points.iter().copied().map(DVec2::from).collect::<Vec<_>>();
+
+        // Over the whole tile: none of its edges are its own
+        assert_eq!(
+            own_edges(
+                &ring(&[[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0], [0.0, 0.0]]),
+                100.0
+            ),
+            Vec::<Vec<DVec2>>::new()
+        );
+        // Cut along the west side by its server: one line, from that side back to it
+        assert_eq!(
+            own_edges(
+                &ring(&[[50.0, 20.0], [50.0, 60.0], [0.0, 60.0], [0.0, 20.0], [50.0, 20.0]]),
+                100.0
+            ),
+            [ring(&[[0.0, 20.0], [50.0, 20.0], [50.0, 60.0], [0.0, 60.0]])]
+        );
+        // Going past the west side, in the source's buffer: the same line
+        assert_eq!(
+            own_edges(
+                &ring(&[[50.0, 20.0], [50.0, 60.0], [-50.0, 60.0], [-50.0, 20.0], [50.0, 20.0]]),
+                100.0
+            ),
+            [ring(&[[0.0, 20.0], [50.0, 20.0], [50.0, 60.0], [0.0, 60.0]])]
+        );
+    }
+
+    /// The x of the ends of the lines outlining the land of Mercator tile `tile`, cut as they are drawn
+    fn outlines_drawn(bytes: &[u8], (z, x, y): MercatorTile) -> Vec<f64> {
+        let layers = mvt::decode(bytes, |_| true).unwrap();
+        let features: Vec<StyledFeature> = (0..layers[0].len())
+            .filter(|&k| layers[0].feature(k).unwrap().property("kind") == Some(Value::String("land")))
+            .flat_map(|k| {
+                [(Drawn::Fill, Part::Outline), (Drawn::Line, Part::Body)].map(|(drawn, part)| StyledFeature {
+                    sublayer: 0,
+                    source: Source::Feature {
+                        layer: 0,
+                        feature: k as u32,
+                    },
+                    drawn,
+                    part,
+                })
+            })
+            .collect();
+        let at = TileAt {
+            z,
+            x,
+            y,
+            source_max_zoom: 14,
+            deepest: 18,
+            covered: &[],
+        };
+
+        assert_ne!(features.len(), 0);
+
+        cut_tile(&features, &layers, &at, RoofMode::Data, 1).lines.points
+    }
+
+    #[test]
+    fn the_edges_of_the_source_tiles_are_not_outlined() {
+        // Land over the whole of every source tile, none of its edges a coast
+        let grid = lon_lat_grid(None);
+        let tile = (4, 12, 6);
+
+        assert_eq!(outlines_drawn(&made_bytes(&grid, tile).0, tile), Vec::<f64>::new());
+    }
+
+    /// The lowest and highest x and y of `rings`
+    fn bounds_of(rings: &[Vec<[i32; 2]>]) -> [i32; 4] {
+        rings
+            .iter()
+            .flatten()
+            .fold([i32::MAX, i32::MAX, i32::MIN, i32::MIN], |[a, b, c, d], &[x, y]| {
+                [a.min(x), b.min(y), c.max(x), d.max(y)]
+            })
+    }
+
+    #[test]
+    fn a_polygon_across_180_degrees_is_not_stretched_round_the_world() {
+        // 179° E to 179° W, 74° to 76° N, projected by PROJ (cct +proj=stere +lat_0=90 +lat_ts=70 +lon_0=-45)
+        let ring = [
+            [-1_211_577.159, 1_254_624.876],
+            [-1_254_624.876, 1_211_577.159],
+            [-1_096_179.200, 1_058_567.949],
+            [-1_058_567.949, 1_096_179.200],
+        ];
+        // A degree is 4096/45 = 91 units of a level 3 tile
+        let [west, _, east, _] = bounds_of(&arctic_rings(&ring, (3, 7, 1)));
+
+        assert_eq!([west, east], [4005, 4187]);
+
+        let [west, _, east, _] = bounds_of(&arctic_rings(&ring, (3, 0, 1)));
+
+        assert_eq!([west, east], [-91, 91]);
+        // Nor drawn on the other side of the world
+        assert_eq!(arctic_rings(&ring, (3, 3, 1)), Vec::<Vec<[i32; 2]>>::new());
+    }
+
+    #[test]
+    fn a_polygon_round_the_pole_covers_it() {
+        // 80° N at longitudes 0°, 90°, 180° and -90°, projected by PROJ
+        let side = 767_861.606;
+        let ring = [[side, -side], [side, side], [-side, side], [-side, -side]];
+        let [west, north, east, south] = bounds_of(&arctic_rings(&ring, (0, 0, 0)));
+
+        // The whole width with the buffer, from the top of the world down to 80° N: (0.5 - ln(tan 85°) / 2π) · 4096
+        assert_eq!([west, north, east], [-128, -128, 4224]);
+        assert!((459..=461).contains(&south), "{south}");
+    }
+
     /// The URL of Mercator tile `tile` of the source in `grid`
     fn url_of(grid: &TileMatrixSet, (z, x, y): MercatorTile) -> String {
         Regrid::template(TILES, grid)
@@ -420,6 +753,13 @@ mod tests {
 
     /// Mercator tile `tile` of the source in `grid`, read back: its layers and the source tiles it was made from
     fn made(grid: &TileMatrixSet, tile: MercatorTile) -> (Vec<mvt::TileLayer>, Vec<String>) {
+        let (bytes, asked) = made_bytes(grid, tile);
+
+        (mvt::decode(&bytes, |_| true).unwrap(), asked)
+    }
+
+    /// The bytes of Mercator tile `tile` of the source in `grid`, and the source tiles it was made from
+    fn made_bytes(grid: &TileMatrixSet, tile: MercatorTile) -> (Vec<u8>, Vec<String>) {
         let url = url_of(grid, tile);
         let (source, asked) = Regrid::asked(&url).unwrap().unwrap();
         let regrid = Regrid::of_source(source).unwrap();
@@ -429,10 +769,7 @@ mod tests {
 
         assert_eq!(asked, tile);
 
-        (
-            mvt::decode(&bytes, |_| true).unwrap(),
-            sources.into_iter().map(|source| source.url).collect(),
-        )
+        (bytes, sources.into_iter().map(|source| source.url).collect())
     }
 
     /// The x of every point of the features of `layer` whose `kind` is `kind`

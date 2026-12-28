@@ -243,7 +243,8 @@ fn digit_parts(tables: &Tables, code: &str) -> Option<Drawn> {
     let (sector1, sector2) = (key(16), key(18));
     // An entity ending in 95 to 98 is its kind (the same ending in 00) with a headquarters or support mark
     let (frames, icon, modifiers) = set.entities.get(&entity).or_else(|| {
-        ([entity[4], entity[5]] >= *b"95")
+        (*b"95"..=*b"98")
+            .contains(&[entity[4], entity[5]])
             .then(|| {
                 set.entities
                     .get(&[entity[0], entity[1], entity[2], entity[3], b'0', b'0'])

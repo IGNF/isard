@@ -12,9 +12,9 @@ use isard_geodesy::projection::{Ellipsoid, Transverse};
 
 /// Lines of a zone at most along each axis (four times this over the zone's box): past them, the zone is left out
 const MAX_LINES: f64 = 30.0;
-/// A line some 120 CSS pixels apart at least
+/// The lines some 120 CSS pixels apart at least, except the 100 km squares, drawn as long as `ZONES_ALONE` allows
 const MIN_PIXELS_APART: f64 = 120.0;
-/// Past this many metres a pixel, the zones alone
+/// Past this many metres a pixel, the zones alone: the 100 km squares are 33 pixels wide there
 const ZONES_ALONE: f64 = 3000.0;
 /// The side of an MGRS square
 const SQUARE: f64 = 100_000.0;
@@ -109,7 +109,7 @@ pub fn lines(view: &GridView) -> GridDrawing {
 }
 
 /// The UTM zones and latitude bands of the whole Earth, far out: each zone's meridians and each band's parallel, each
-/// zone and band named at its middle (`31U`). They do not depend on the view: the SDK makes them once
+/// zone and band named at its middle (`31U`). They do not depend on the view: the page makes them once
 #[must_use]
 pub fn zones() -> GridDrawing {
     let mut grid = GridDrawing::default();
@@ -170,22 +170,31 @@ fn zone_lines(grid: &mut GridDrawing, zone: u32, (west, s, east, n): (f64, f64, 
 
     let in_zone = |lon_lat: DVec2| lon_lat.x >= edge_west - 1e-9 && lon_lat.x <= edge_east + 1e-9;
     let lon_lat = |x: f64, y: f64| projection.inverse(DVec2::new(x, y));
-    // A line of the zone's projection, its pieces within the zone
+    // Where a line leaves the zone between a point in it and the next out of it: on the edge's meridian
+    let crossing = |inside: DVec2, outside: DVec2| {
+        let edge = if outside.x < edge_west { edge_west } else { edge_east };
+
+        inside.lerp(outside, (edge - inside.x) / (outside.x - inside.x))
+    };
+    // A line of the zone's projection, its pieces within the zone, each to the zone's very edge: the next zone's lines
+    // start there
     let cut = |grid: &mut GridDrawing, point: &dyn Fn(f64) -> DVec2| {
         let mut piece = Vec::new();
+        let mut last = None;
 
         for i in 0..=STEPS {
             let p = point(f64::from(i) / f64::from(STEPS));
 
             if in_zone(p) {
-                piece.push(p);
-            } else if !piece.is_empty() {
-                let done = std::mem::take(&mut piece);
-
-                if done.len() > 1 {
-                    grid.push_line(done);
+                if let Some(outside) = last.filter(|_| piece.is_empty()) {
+                    piece.push(crossing(p, outside));
                 }
+                piece.push(p);
+            } else if let Some(&inside) = piece.last() {
+                piece.push(crossing(inside, p));
+                grid.push_line(std::mem::take(&mut piece));
             }
+            last = Some(p);
         }
         if piece.len() > 1 {
             grid.push_line(piece);
@@ -195,7 +204,12 @@ fn zone_lines(grid: &mut GridDrawing, zone: u32, (west, s, east, n): (f64, f64, 
     for x in ticks(min.x, max.x, spacing) {
         cut(grid, &|t| lon_lat(x, min.y + size.y * t));
         if spacing < SQUARE {
-            grid.push_label(lon_lat(x, min.y + size.y * 0.02), kilometres(x), LabelKind::Kilometres);
+            let at = lon_lat(x, min.y + size.y * 0.02);
+
+            // Where the zone is narrower at the bottom of the view (south of the equator), the line starts higher
+            if in_zone(at) {
+                grid.push_label(at, kilometres(x), LabelKind::Kilometres);
+            }
         }
     }
     for y in ticks(min.y, max.y, spacing) {
@@ -247,6 +261,54 @@ mod tests {
         assert!(grid.points.iter().any(|p| p.x > 180.5));
         assert!(grid.points.iter().any(|p| p.x < 179.5));
         assert!(grid.points.iter().all(|p| p.x > 174.0 && p.x < 186.0));
+    }
+
+    /// How near the meridian `edge` each line running west to east (the northings) comes, degrees
+    fn reaches(grid: &GridDrawing, edge: f64) -> Vec<f64> {
+        let ends = grid.starts.iter().skip(1).copied().chain([grid.points.len() as u32]);
+
+        grid.starts
+            .iter()
+            .zip(ends)
+            .map(|(&start, end)| &grid.points[start as usize..end as usize])
+            .filter(|line| (line[0].y - line[line.len() - 1].y).abs() < (line[0].x - line[line.len() - 1].x).abs())
+            .map(|line| line.iter().map(|p| (p.x - edge).abs()).fold(f64::INFINITY, f64::min))
+            .collect()
+    }
+
+    #[test]
+    fn a_zone_s_northings_go_to_its_edges() {
+        // Zone 31 whole and the zones beside it: every 100 km northing reaches 0° and 6° E
+        let grid = lines(&GridView {
+            west: -1.0,
+            south: 46.5,
+            east: 7.0,
+            north: 50.5,
+            metres_per_pixel: 700.0,
+        });
+
+        for edge in [0.0, 6.0] {
+            let gaps = reaches(&grid, edge);
+
+            assert!(gaps.iter().filter(|&&gap| gap < 1e-9).count() >= 4, "{edge}: {gaps:?}");
+            assert!(gaps.iter().all(|gap| !(1e-9..0.4).contains(gap)), "{edge}: {gaps:?}");
+        }
+    }
+
+    #[test]
+    fn a_line_out_of_its_zone_at_the_bottom_of_the_view_is_not_named_there() {
+        // Near Sydney, zone 56's western edge is 224.5 km east at 34.5° S (`cct +proj=utm +zone=56 +south`: 150 -34.5)
+        // and 221.3 km at 33.5° S: the line at 222 km starts above the bottom of the view
+        let grid = lines(&GridView {
+            west: 150.0,
+            south: -34.5,
+            east: 150.3,
+            north: -33.5,
+            metres_per_pixel: 8.0,
+        });
+
+        assert!(grid.labels.iter().all(|label| label.at.x >= 150.0 - 1e-9));
+        assert!(!grid.labels.iter().any(|label| label.text == "22" && label.at.y < -34.4));
     }
 
     #[test]

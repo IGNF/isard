@@ -21,7 +21,8 @@ use std::any::Any;
 pub struct CustomLayer {
     /// What it draws: its attributes, indices, textures and uniforms set there
     pub draws: CustomDraws,
-    /// Longitude, latitude (degrees), altitude (metres above the ellipsoid)
+    /// Longitude, latitude (degrees), altitude (metres above the ellipsoid, as the relief is drawn: times its
+    /// exaggeration)
     pub anchor: DVec3,
 }
 

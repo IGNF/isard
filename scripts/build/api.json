@@ -809,41 +809,41 @@
       "api": {
         "interface": true
       },
-      "doc": "Sky, horizon and fog over the plane, with the names and meanings of `MapLibre`'s `setSky`",
+      "doc": "Sky, horizon and fog over the plane, with the names and meanings of `MapLibre`'s `setSky`. The defaults are isard's\nown, paler and with less fog than `MapLibre`'s, given beside them",
       "fields": [
         {
           "api": {},
-          "doc": "A CSS color (default `#9cc7ec`)",
+          "doc": "A CSS color (default `#9cc7ec`; `MapLibre`'s: `#88C6FC`)",
           "name": "sky_color",
           "type": "Option<String>"
         },
         {
           "api": {},
-          "doc": "(default `#e8f1f8`)",
+          "doc": "(default `#e8f1f8`; `MapLibre`'s: `#ffffff`)",
           "name": "horizon_color",
           "type": "Option<String>"
         },
         {
           "api": {},
-          "doc": "(default `#f2f5f8`)",
+          "doc": "(default `#f2f5f8`; `MapLibre`'s: `#ffffff`)",
           "name": "fog_color",
           "type": "Option<String>"
         },
         {
           "api": {},
-          "doc": "Blend from the horizon to the sky color, share of the field of view above the horizon, 0-1 (default 0.6)",
+          "doc": "Blend from the horizon to the sky color, share of the field of view above the horizon, 0-1 (default 0.6;\n`MapLibre`'s: 0.8)",
           "name": "sky_horizon_blend",
           "type": "Option<f64>"
         },
         {
           "api": {},
-          "doc": "Blend from the horizon to the fog color below the horizon, 0-1 (default 0.7)",
+          "doc": "Blend from the horizon to the fog color below the horizon, 0-1 (default 0.7; `MapLibre`'s: 0.8)",
           "name": "horizon_fog_blend",
           "type": "Option<f64>"
         },
         {
           "api": {},
-          "doc": "Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4)",
+          "doc": "Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4;\n`MapLibre`'s: 0.5)",
           "name": "fog_ground_blend",
           "type": "Option<f64>"
         }
@@ -11697,7 +11697,7 @@
           "api": {
             "default": "false"
           },
-          "doc": "Shown without its icon where the icon does not fit (default false)",
+          "doc": "Its icon shown without it where the text does not fit (default false)",
           "name": "text_optional",
           "type": "Styled<bool>"
         },
@@ -11764,7 +11764,7 @@
           "api": {
             "default": "false"
           },
-          "doc": "Shown without its text where the text does not fit (default false)",
+          "doc": "The text shown without it where the icon does not fit (default false)",
           "name": "icon_optional",
           "type": "Styled<bool>"
         },
@@ -12144,7 +12144,7 @@
         },
         {
           "api": {},
-          "doc": "A boundary's echelon, as written on it (`XX` for divisions, `III` for regiments; default the numeric SIDC's)",
+          "doc": "A boundary's echelon, as written on it (`XX` for divisions, `III` for regiments; default the SIDC's)",
           "name": "echelon",
           "type": "Option<String>"
         },

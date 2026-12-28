@@ -61,11 +61,8 @@ fn is_legacy(f: &[Json]) -> bool {
     if COMPARISONS.contains(&op.as_str()) {
         return f.len() == 3;
     }
-    if op == "in" {
-        return f.len() != 3 || !f[2].is_array();
-    }
 
-    matches!(op.as_str(), "!in" | "has" | "!has")
+    matches!(op.as_str(), "in" | "!in" | "has" | "!has")
 }
 
 impl Filter {

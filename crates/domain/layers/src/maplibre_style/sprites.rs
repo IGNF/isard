@@ -384,10 +384,12 @@ impl Sprites {
 /// An image's rows out of its sheet (RGBA); None when its rectangle is empty or leaves the sheet
 fn cut(image: &SheetImage) -> Option<Vec<u8>> {
     let sheet = &image.sheet;
+    // The index is a file from outside: a sum past `u32` is outside the sheet
+    let within = |from: u32, size: u32, whole: u32| from.checked_add(size).is_some_and(|end| end <= whole);
     let inside = image.width > 0
         && image.height > 0
-        && image.x + image.width <= sheet.width
-        && image.y + image.height <= sheet.height
+        && within(image.x, image.width, sheet.width)
+        && within(image.y, image.height, sheet.height)
         && sheet.rgba.len() >= (sheet.width as usize) * (sheet.height as usize) * 4;
 
     if !inside {
@@ -546,6 +548,23 @@ mod tests {
 
         sprites.remove("map/");
         assert_eq!(sprites.place("map/right", &mut atlas), None);
+    }
+
+    #[test]
+    fn an_image_whose_rectangle_leaves_the_sheet_is_not_cut() {
+        for (x, y, width, height) in [(3, 0, 2, 1), (0, 2, 1, 1), (u32::MAX, 0, 2, 1), (0, u32::MAX, 1, 2)] {
+            let image = SheetImage {
+                x,
+                y,
+                width,
+                height,
+                pixel_ratio: 1.0,
+                sheet: sprite("{}").sheet,
+                packing: Packing::NotAsked,
+            };
+
+            assert_eq!(cut(&image), None, "{x}, {y}, {width} × {height}");
+        }
     }
 
     #[test]

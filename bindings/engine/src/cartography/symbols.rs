@@ -4,8 +4,7 @@
 //! drawn from its list by the renderer.
 
 use crate::engine::Engine;
-use isard_layers::labels::features::{Labelling, label_features};
-use isard_layers::labels::glyphs;
+use isard_layers::labels::features::{Labelling, Rings, label_features};
 use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::maplibre_style::json::Json;
 use wasm_bindgen::prelude::*;
@@ -54,7 +53,8 @@ impl Engine {
     }
 
     /// The labels of a GeoJSON symbol layer's features (`isard_layers::labels::features::label_features`): `features`
-    /// the JSON list of each feature's label as the page evaluated its style, `images` the JSON index of the map's
+    /// the JSON list of each feature's label as the page evaluated its style, the rings it names of their polygons flat
+    /// (`Rings`), `images` the JSON index of the map's
     /// images their icons name (`x`, `y` their places in the icon atlas). Either the labels, as `setSymbols` takes them
     /// (their glyphs packed into the map's glyph atlas), or the glyph ranges their texts need first (`addGlyphRange`)
     ///
@@ -62,28 +62,59 @@ impl Engine {
     ///
     /// Throws (to JavaScript) when `features` or `images` is not JSON
     #[wasm_bindgen(js_name = labelFeatures)]
-    pub fn label_features(&mut self, features: &str, images: &str) -> Result<FeatureLabels, JsError> {
+    pub fn label_features(
+        &mut self,
+        features: &str,
+        ring_start: &[u32],
+        positions: &[f64],
+        images: &str,
+    ) -> Result<FeatureLabels, JsError> {
         let read =
             |json: &str| Json::parse(json).map_err(|e| JsError::new(&format!("labels: JSON malformed at {}", e.at)));
         let (features, images) = (read(features)?, read(images)?);
         let map = &mut self.map_view.layered;
 
+        let rings = Rings {
+            start: ring_start,
+            positions,
+        };
+
         Ok(FeatureLabels(label_features(
-            &features,
+            (&features, &rings),
             &images,
             &map.fonts,
             &mut map.map.atlases.glyphs,
+            isard_system::platform::now(),
         )))
     }
 
     /// A glyph range of a font (its first code point `start`) for the GeoJSON symbol layers' texts, the bytes of its
-    /// file (`MapLibre`'s glyph protobuf), none for a range the page could not fetch (its characters stay blank)
+    /// file (`MapLibre`'s glyph protobuf), none for a range that is not there (its characters stay blank)
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when the file is malformed; its characters stay blank, it is not asked for again
     #[wasm_bindgen(js_name = addGlyphRange)]
-    pub fn add_glyph_range(&mut self, font: String, start: u32, bytes: Option<Vec<u8>>) {
-        // A malformed file counts as an empty one: its characters stay blank, it is not asked for again
-        let read = bytes.map_or_else(Vec::new, |bytes| glyphs::read(&bytes).unwrap_or_default());
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "a wasm-bindgen export: JavaScript hands its values over"
+    )]
+    pub fn add_glyph_range(&mut self, font: String, start: u32, bytes: Option<Vec<u8>>) -> Result<(), JsError> {
+        self.map_view
+            .layered
+            .fonts
+            .read((font, start), bytes.as_deref())
+            .map_err(|error| JsError::new(&error))
+    }
 
-        self.map_view.layered.fonts.add((font, start), read);
+    /// A glyph range the page could not fetch for a reason that may pass (no answer, a server's failure): its
+    /// characters stay blank, and labelling asks for it again once the pause given back (ms) is over
+    #[wasm_bindgen(js_name = glyphRangeFailed)]
+    pub fn glyph_range_failed(&mut self, font: String, start: u32) -> f64 {
+        self.map_view
+            .layered
+            .fonts
+            .failed((font, start), isard_system::platform::now())
     }
 
     /// Layer-wide style of a symbol layer: size scale and opacity as zoom stops (four zooms then four values each),

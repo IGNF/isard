@@ -334,6 +334,10 @@ map.setAtmosphere({ skyColor: '#9cc7ec', horizonColor: '#e8f1f8', fogColor: '#f2
 map.setMaxPitch(78);
 ```
 
+What is left out takes isard's own defaults, those written above with `skyHorizonBlend: 0.6` and `horizonFogBlend: 0.7`.
+MapLibre's are `#88C6FC`, `#ffffff`, `#ffffff`, a `fogGroundBlend` of 0.5 and blends of 0.8: write them
+out to keep a sky made for MapLibre.
+
 On the globe, stars and an atmosphere halo surround the Earth (`sky: false` to turn them off).
 
 ## Sun and shadows

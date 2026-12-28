@@ -115,17 +115,23 @@ pub fn reads_geometry(style: &Style, at: &TileAt) -> bool {
     at.z > at.source_max_zoom || style.layers.iter().any(|l| l.drawn == Some(Drawn::Extrusion))
 }
 
-/// The zooms a tile of level `z` is styled at, whole levels: from the level before its own to two past it. A tile of
-/// the deepest level, which the map stretches, is styled so too when nothing in the style changes further, a color past
-/// the next level (its second one, `Paint::feature_style`) nor another value past the last zoom (`Style::last_stops`):
-/// they are then held, exact at each whole zoom. Else at its own level, two past it and
-/// four past it: of level 18, at zooms 20 and 22, where the camera stops by default. The map draws a tile from half a
-/// level under its own to half a level past it, and the ground's pages draw its fills and lines at their own tiles'
-/// zooms, whole levels (`isard_graphic_engine::renderer::draping::tile_zoom`), a level off the tile's while either
-/// changes level before the other (each held by its own hysteresis; finer near the eye in a tilted view): a feature's
-/// size is constant past its stops (a road 8 to 9 pixels wide for 5 to 6.5 while zooming out past a level), and a
-/// style's own stops are whole levels, a size read between two of them off by up to 10 % (a road 8.8 pixels wide for
-/// 8.3 at zoom 16)
+/// The zooms a tile of level `z` is styled at, whole levels as a style's own stops are:
+///
+/// | tile                                                | zooms                      |
+/// |-----------------------------------------------------|----------------------------|
+/// | above the deepest level                             | z - 1, z, z + 1, z + 2     |
+/// | of the deepest level, its style changing no further | z - 1, z, z + 1, z + 2     |
+/// | of the deepest level, its style still changing      | z - 1, z, z + 2, z + 4     |
+///
+/// The map draws a tile from half a level under its own to half a level past it, and the ground's pages draw it at
+/// their own tiles' zooms (`isard_graphic_engine::renderer::draping::tile_zoom`), up to a level off its own: hence one
+/// level on each side. Past its last zoom a value is held, a color past the third (`Paint::feature_style` takes two
+/// colors, at the second and the third).
+///
+/// The deepest level's tiles are the ones stretched, as far as the camera goes: when a color changes past the next
+/// level (`last_color`) or another value past two (`last_other`; `Style::last_stops` gives both), they are styled up to
+/// four levels past theirs (zoom 22 for level 18, where the camera stops by default). A size read between two of these
+/// zooms, where the style has a stop, is then off by up to 10 % (a road 8.8 pixels wide for 8.3 at zoom 16)
 fn style_zooms(z: f64, deepest: f64, [last_color, last_other]: [f64; 2]) -> [f64; 4] {
     if z >= deepest && (last_color > z + 1.0 || last_other > z + 2.0) {
         [z - 1.0, z, z + 2.0, z + 4.0]
@@ -145,7 +151,7 @@ struct FeatureProperties<'a> {
 impl Properties for FeatureProperties<'_> {
     fn get(&self, name: &Name) -> Option<Value<'_>> {
         let key = (*self.keys.get(name.id as usize)?)?;
-        let &[_, value] = self.tags.iter().find(|[k, _]| *k == key)?;
+        let &[_, value] = self.tags.iter().rfind(|[k, _]| *k == key)?;
 
         self.layer.value(value as usize).map(Value::from)
     }
@@ -154,7 +160,7 @@ impl Properties for FeatureProperties<'_> {
         let &[_, value] = self
             .tags
             .iter()
-            .find(|&&[k, _]| self.layer.key(k as usize) == Some(name))?;
+            .rfind(|&&[k, _]| self.layer.key(k as usize) == Some(name))?;
 
         self.layer.value(value as usize).map(Value::from)
     }
@@ -331,7 +337,7 @@ impl Walk<'_> {
             let ctx = Context {
                 zoom: self.zoom,
                 geometry_type,
-                id: feature.id(),
+                id: feature.id().map(|id| id as f64),
                 properties: &properties,
             };
             let Some(zoom_range) = filter_zooms(layer, &ctx, self.zoom, self.last) else {
@@ -786,7 +792,7 @@ mod tests {
                 stroke_color: [0.0, 0.0, 1.0, 1.0],
                 radius: [4.0, 4.0, 8.0, 8.0],
                 stroke_width: [2.0; 4],
-                // In the middle of the zooms its colors are taken over (13 to 14)
+                // Halfway between the two zooms its colors are taken at (14 and 15)
                 blur: 0.0,
             })]
         );

@@ -23,6 +23,7 @@ use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::overlay::Overlay;
 use isard_graphic_engine::scene::pieces::{Grid, Piece, RELIEF_SEGMENTS, ranges_into};
 use isard_graphic_engine::scene::polylines::{Polylines, line_layer};
+use isard_graphic_engine::scene::world_shift;
 use isard_map::camera::visible;
 use isard_map::camera::visible::Visible;
 use isard_map::ground::AltitudeReference;
@@ -347,7 +348,8 @@ impl LineLayer {
         pages.begin(
             frame.gpu,
             PageScale {
-                center: frame.camera.center,
+                // As the lines' own offsets (`camera_offset`): the page is on the first copy of the world
+                center: frame.camera.center - DVec2::new(world_shift(self.origin, frame.camera.center), 0.0),
                 zoom: Some(page_zoom(frame.camera.zoom)),
                 pixel_ratio: frame.pixel_ratio,
             },
@@ -429,7 +431,6 @@ impl isard_map::map::layer::Layer for LineLayer {
         });
     }
 
-    // Over the relief, its lists into the ground's pages a stage each
     fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }

@@ -1,11 +1,12 @@
-//! The URL of a tile from its source's template: `{z}`, `{x}`, `{y}` (WMTS, XYZ) or `{bbox}` (a WMS `GetMap` in
+//! The URL of a tile from its source's template: `{z}`, `{x}`, `{y}` (WMTS, XYZ), `{-y}` (TMS) or `{bbox}` (a WMS `GetMap` in
 //! EPSG:3857, an `ArcGIS` `exportImage`), a file of tiles' URL (`pmtiles://`, `mbtiles://`), the template of a series
 //! at one of its times (`{time}`), and a value put in it as JavaScript's `encodeURIComponent` puts it
 
 use super::archive::Kind;
 use isard_geodesy::body::Body;
 
-/// The URL of tile `z/x/y` from `template`: `{z}`, `{x}`, `{y}`, or `{bbox}` in the Mercator metres of `body`; a
+/// The URL of tile `z/x/y` from `template`: `{z}`, `{x}`, `{y}` (its row from the north) or `{-y}` (from the south, as a
+/// TMS server counts them), or `{bbox}` in the Mercator metres of `body`; a
 /// file's URL (`pmtiles://<file>`, `mbtiles://<file>`) names its tiles `<file>/{z}/{x}/{y}`, as MapLibre's protocol
 #[must_use]
 pub fn tile_url(template: &str, (z, x, y): (u8, u32, u32), body: &Body) -> String {
@@ -16,7 +17,11 @@ pub fn tile_url(template: &str, (z, x, y): (u8, u32, u32), body: &Body) -> Strin
     let url = template
         .replace("{z}", &z.to_string())
         .replace("{x}", &x.to_string())
-        .replace("{y}", &y.to_string());
+        .replace("{y}", &y.to_string())
+        .replace(
+            "{-y}",
+            &((1u64 << z.min(32)) - 1).saturating_sub(u64::from(y)).to_string(),
+        );
 
     if url.contains("{bbox}") {
         url.replace("{bbox}", &bbox((z, x, y), body))
@@ -130,6 +135,17 @@ pub fn decode_component(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_row_from_the_south_is_the_mirror_of_the_one_from_the_north() {
+        // TMS 1.0 (OSGeo): row 0 at the south, 2^3 rows at level 3
+        for (y, row) in [(0, 7), (2, 5), (7, 0)] {
+            assert_eq!(
+                tile_url("https://t/{z}/{x}/{-y}.pbf", (3, 4, y), &Body::EARTH),
+                format!("https://t/3/4/{row}.pbf")
+            );
+        }
+    }
 
     #[test]
     fn a_file_s_tiles_are_named_after_it() {

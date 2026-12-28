@@ -8,7 +8,7 @@
 //! it gives isard's own symbols (`symbols::DrawnSymbols`, feature `military-symbols`) or a provider of its own. Here
 //! is what the layer chooses: the image's name, the size asked, the icon's offset.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -109,11 +109,12 @@ impl SymbolImages {
     pub fn missing(&self, symbols: &[Symbol], size: Option<f64>) -> Vec<Request> {
         let size = asked_size(size);
         let mut requests: Vec<Request> = Vec::new();
+        let mut asked = HashSet::new();
 
         for symbol in symbols.iter().filter(|symbol| !symbol.sidc.is_empty()) {
             let key = image_key(symbol, size);
 
-            if self.kept.contains_key(&key) || requests.iter().any(|r| r.key == key) {
+            if self.kept.contains_key(&key) || !asked.insert(key.clone()) {
                 continue;
             }
             requests.push(Request {

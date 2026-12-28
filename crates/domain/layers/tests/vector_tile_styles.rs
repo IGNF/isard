@@ -5,28 +5,15 @@
 //! over its features: per float, the sum, and the sum weighted by each feature's rank in the sublayer plus one (an
 //! order changed shows). The tolerances are the fixture's.
 
+mod common;
+
+use common::{gunzipped, root};
 use isard_graphic_engine::renderer::{FEATURE_TEXELS, PatternPlace, feature_texels_of_floats};
 use isard_layers::maplibre_style::Style;
 use isard_layers::maplibre_style::paint::Part;
 use isard_layers::mvt;
 use isard_layers::vector_tiles::styles::{TileAt, reads_geometry, source_layers, style_tile};
 use serde_json::Value as Json;
-use std::io::Read as _;
-
-fn root() -> String {
-    format!("{}/../../..", env!("CARGO_MANIFEST_DIR"))
-}
-
-fn gunzipped(file: &str) -> Vec<u8> {
-    let raw = std::fs::read(format!("{}/{file}", root())).expect("a recording");
-    let mut out = Vec::new();
-
-    flate2::read::GzDecoder::new(raw.as_slice())
-        .read_to_end(&mut out)
-        .expect("gzipped");
-
-    out
-}
 
 /// The made-up place in the atlas of a tile's pattern `k`, as the fixture's script placed it
 fn pattern_place(k: usize) -> PatternPlace {

@@ -1,13 +1,13 @@
 /** A style's expressions evaluated for the features the page lists: what each type of property gives, read as it is by
  * the page or sent to Rust in a column */
 import { describe, expect, spyOn, test } from 'bun:test';
-import type { Filter } from '../../src/data/features.ts';
-import { styleValues } from '../../src/style/values.ts';
+import type { Feature, Filter } from '../../src/data/features.ts';
+import { listOf, styleValues } from '../../src/style/values.ts';
 import '../shared/loaded-engine.ts';
 
 /** The values of an expression for features of these properties */
 const valuesOf = (expression: unknown, properties: readonly unknown[]): unknown[] => {
-  const values = styleValues({ value: expression }, properties);
+  const values = styleValues({ value: expression }, { properties });
 
   return properties.map((_, i) => values.of(expression, i));
 };
@@ -130,7 +130,7 @@ test('a filter and constants beside expressions, the same expressions for other 
   const style = { floor: ['get', 'floor'], ceiling: ['+', ['get', 'floor'], 100], reference: 'sea' };
   const filter: Filter<{ floor?: number }> = ['>', ['get', 'floor'], 10];
   const read = (properties: { floor?: number }[]): unknown[] => {
-    const values = styleValues(style, properties, filter);
+    const values = styleValues(style, { properties }, filter);
 
     return properties.map((_, i) =>
       values.keeps(i)
@@ -153,11 +153,40 @@ test('a filter and constants beside expressions, the same expressions for other 
 test('a filter function is given each feature and its index in the layer, the expressions those it keeps', () => {
   const doubled = ['*', ['get', 'a'], 2];
   const properties = [{ a: 1 }, { a: 2 }, { a: 3 }];
-  const values = styleValues({ doubled }, properties, (p, i) => p.a !== 2 && i >= 10, 10);
+  const values = styleValues({ doubled }, { properties }, (p, i) => p.a !== 2 && i >= 10, 10);
 
   const read: unknown[] = properties.map((_, i) => values.keeps(i) && values.of(doubled, i));
 
   expect(read).toEqual([2, false, 6]);
+});
+
+test("a feature's id and its geometry's type are read as MapLibre does, for the features a filter keeps", () => {
+  const of = (type: string, id?: number | string): Feature =>
+    ({ type: 'Feature', id, geometry: { type, coordinates: [] }, properties: {} }) as unknown as Feature;
+  // The map's own GeoJSON source keeps a whole number, or the one a text writes
+  const features = [
+    of('Point', 7),
+    of('MultiPolygon', '12'),
+    of('MultiLineString', 'way/3'),
+    of('Polygon'),
+    { ...of('Point', 0), geometry: null },
+  ];
+  const style = { id: ['id'], type: ['geometry-type'] };
+  const values = styleValues(style, listOf(features));
+  const read: unknown[] = features.map((_, i) => [values.of(style.id, i), values.of(style.type, i)]);
+
+  expect(read).toEqual([
+    [7, 'Point'],
+    [12, 'Polygon'],
+    [null, 'LineString'],
+    [null, 'Polygon'],
+    [0, 'Unknown'],
+  ]);
+
+  const polygons = styleValues(style, listOf(features), ['==', '$type', 'Polygon']);
+
+  expect(features.map((_, i) => polygons.keeps(i))).toEqual([false, true, false, true, false]);
+  expect([1, 3].map((i): unknown => polygons.of(style.id, i))).toEqual([12, null]);
 });
 
 test('more expressions than are kept compiled still give their values', () => {

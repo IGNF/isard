@@ -6,7 +6,9 @@
 use super::{Fx, Label, Labels, Scene, SymbolStyle, flag};
 use glam::{DVec2, DVec4};
 use isard_data::style::layer::stops;
+use isard_geodesy::body::Body;
 use isard_graphic_engine::renderer::collisions;
+use isard_map::camera::FirstPerson;
 pub use shown::{ICON, TEXT};
 
 /// What a placed label shows, and how its parts turn (the first number of its state, `Labels::visible`)
@@ -91,11 +93,22 @@ impl Room<'_> {
     }
 }
 
+/// How a camera projects the ground, wherever it stands: the globe or not, parallel rays or not, a street-level eye, a
+/// flat view in a projected CRS, the body
+type Projection = (
+    bool,
+    bool,
+    Option<FirstPerson>,
+    Option<isard_geodesy::projection::Projection>,
+    Body,
+);
+
 /// What a placement depends on: the camera (and the screen), the labels, the relief under them, the style, and the
 /// collision grid as the layers above left it
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq)]
 pub(super) struct PlaceKey {
-    camera: [u64; 9],
+    camera: [u64; 8],
+    projection: Projection,
     relief: (u64, u32),
     style: [u32; 8],
     grid: u64,
@@ -116,9 +129,9 @@ impl PlaceKey {
                 c.width,
                 c.height,
                 c.elevation,
-                f64::from(u8::from(c.globe)),
             ]
             .map(f64::to_bits),
+            projection: (c.globe, c.orthographic, c.first_person, c.plane, c.body),
             relief: scene
                 .relief
                 .as_ref()
@@ -146,7 +159,7 @@ impl PlaceKey {
 
     /// Whether two placements had the same camera (and screen)
     pub(super) fn same_camera(&self, other: &Self) -> bool {
-        self.camera == other.camera
+        self.camera == other.camera && self.projection == other.projection
     }
 }
 

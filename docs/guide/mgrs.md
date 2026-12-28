@@ -27,7 +27,8 @@ toUtm([2.2945, 48.8584]); // { zone: 31, hemisphere: 'N', easting: 448252.0, nor
   a dash.
 - **The grid** draws each zone's lines straight in that zone's projection, cut at its edges, so they bend slightly on the
   map and meet the next zone's at an angle, as on a paper map. Its step follows the zoom (some 120 pixels between lines
-  at least) and it is made again as the camera stops. Norway's and Svalbard's exceptions are drawn as the standard
-  zones. `color`, `width`, `opacity`, `labels: false`; `grid.remove()`.
+  at least, down to 33 for the 100 km squares before the zones alone) and it is made again as the camera stops.
+  Norway's and Svalbard's exceptions are drawn as the standard zones. `color`, `width`, `opacity`, `labels: false`;
+  `grid.remove()`.
 
 See the [example](../examples/mgrs).

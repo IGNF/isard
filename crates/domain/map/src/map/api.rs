@@ -281,20 +281,23 @@ pub struct BodyOptions {
     pub relief: Option<[f64; 2]>,
 }
 
-/// Sky, horizon and fog over the plane, with the names and meanings of `MapLibre`'s `setSky`
+/// Sky, horizon and fog over the plane, with the names and meanings of `MapLibre`'s `setSky`. The defaults are isard's
+/// own, paler and with less fog than `MapLibre`'s, given beside them
 #[api(interface)]
 pub struct AtmosphereOptions {
-    /// A CSS color (default `#9cc7ec`)
+    /// A CSS color (default `#9cc7ec`; `MapLibre`'s: `#88C6FC`)
     pub sky_color: Option<String>,
-    /// (default `#e8f1f8`)
+    /// (default `#e8f1f8`; `MapLibre`'s: `#ffffff`)
     pub horizon_color: Option<String>,
-    /// (default `#f2f5f8`)
+    /// (default `#f2f5f8`; `MapLibre`'s: `#ffffff`)
     pub fog_color: Option<String>,
-    /// Blend from the horizon to the sky color, share of the field of view above the horizon, 0-1 (default 0.6)
+    /// Blend from the horizon to the sky color, share of the field of view above the horizon, 0-1 (default 0.6;
+    /// `MapLibre`'s: 0.8)
     pub sky_horizon_blend: Option<f64>,
-    /// Blend from the horizon to the fog color below the horizon, 0-1 (default 0.7)
+    /// Blend from the horizon to the fog color below the horizon, 0-1 (default 0.7; `MapLibre`'s: 0.8)
     pub horizon_fog_blend: Option<f64>,
-    /// Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4)
+    /// Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4;
+    /// `MapLibre`'s: 0.5)
     pub fog_ground_blend: Option<f64>,
 }
 

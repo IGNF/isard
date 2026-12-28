@@ -7,10 +7,14 @@
  * there):
  *
  *   bun scripts/test/coordinate-grids-fixture.ts <that checkout>
+ *
+ * What was corrected since, the ends of the MGRS lines at their zones' edges, is calculated with PROJ
+ * (`fixture-corrections.ts`).
  */
 
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { toZoneEdges } from './fixture-corrections.ts';
 
 const root = join(import.meta.dir, '../..');
 const before = process.argv[2];
@@ -55,7 +59,8 @@ const rounded = (value: unknown): unknown => {
 
   return value;
 };
-const lines = (features: Drawn[] | undefined) => (features ?? []).map((f) => rounded(f.geometry.coordinates));
+const lines = (features: Drawn[] | undefined) =>
+  (features ?? []).map((f) => rounded(f.geometry.coordinates) as [lon: number, lat: number][]);
 const labels = (features: Drawn[] | undefined) =>
   (features ?? []).map((f) => ({ at: rounded(f.geometry.coordinates), ...f.properties }));
 
@@ -91,7 +96,8 @@ const mgrs = MGRS_VIEWS.map(([what, bounds, perPixel]) => {
     bounds,
     perPixel,
     spacing: grid.spacing,
-    lines: lines(drawn.lines[0]),
+    // Far out, the zones and bands themselves: nothing to cut
+    lines: grid.spacing > 0 ? toZoneEdges(lines(drawn.lines[0])) : lines(drawn.lines[0]),
     labels: labels(drawn.labels[0]),
   };
 });
@@ -112,7 +118,7 @@ const crs = CRS_VIEWS.map(([what, bounds, perPixel, options]) => {
   };
 });
 const GENERATOR =
-  "scripts/test/coordinate-grids-fixture.ts: what the SDK's TypeScript grids (cartography/mgrs-grid.ts, crs-grid.ts at d6f364bb3) drew on these views before their port to isard-layers::coordinate_grids: each line's longitudes and latitudes, each label's place and text, the step, the area of the CRS grid. Far out (a step of 0), the MGRS grid now draws the zones of the whole Earth, the same for every view: there the recorded labels must all be among its names";
+  "scripts/test/coordinate-grids-fixture.ts: what the SDK's TypeScript grids (cartography/mgrs-grid.ts, crs-grid.ts at d6f364bb3) drew on these views before their port to isard-layers::coordinate_grids: each line's longitudes and latitudes, each label's place and text, the step, the area of the CRS grid. Far out (a step of 0), the MGRS grid now draws the zones of the whole Earth, the same for every view: there the recorded labels must all be among its names; since then, the lines of the MGRS grid go to their zone's edges (calculated with PROJ's cct: scripts/test/fixture-corrections.ts)";
 
 writeFileSync(
   join(root, 'tests/fixtures/coordinate-grids.json'),

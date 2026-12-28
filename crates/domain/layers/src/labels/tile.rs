@@ -16,6 +16,7 @@
 use super::candidates::{Candidate, LabelStyle, LabelTile, Overlap, Size, candidates};
 use super::glyphs::{self, Glyph};
 use super::placement::{LABEL_FLOATS, QUAD_FLOATS, flag};
+use crate::feature_layers::style::Stops;
 use crate::mvt::TileLayer;
 use crate::xyz::download::download;
 use glam::DVec2;
@@ -24,7 +25,8 @@ use isard_graphic_engine::renderer::glyph_atlas::GlyphAtlas;
 use isard_graphic_engine::scene::text::{
     Anchor, IconFit, IconImage, IconLayout, Placed, Shaped, TextLayout, TextPart, layout_icon, shape,
 };
-use isard_system::{Clock, Fetch, IntoBytes, Priority};
+use isard_system::retry::may_pass;
+use isard_system::{Clock, Fetch, FetchError, IntoBytes, Priority};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::hash::BuildHasher;
@@ -36,35 +38,91 @@ const RANGE: u32 = 256;
 /// A font's glyph range: the font's name and its first code point
 pub type GlyphRange = (String, u32);
 
-/// The glyphs a worker has read, by font and code point, and the ranges it has asked for (read or not there)
+/// How long a glyph range that failed for a passing reason is left alone, ms, twice as long after each failure, up to
+/// `LONGEST_PAUSE`: short enough for a map opened on a poor link to get its texts, long enough for a server that is
+/// down not to be asked by every tile (a choice, not a measurement)
+const PAUSE: f64 = 5_000.0;
+/// The longest pause between two requests of a glyph range, ms: a map left open finds its texts back within a minute
+const LONGEST_PAUSE: f64 = 60_000.0;
+
+/// What a glyph range asked for became
+#[derive(Clone, Copy, Debug)]
+struct Asked {
+    /// When it may be asked for again, ms (`Clock::now`): never for one read or not there
+    again: f64,
+    /// How many times in a row it failed
+    failures: i32,
+}
+
+/// The glyphs a worker has read, by font and code point, and the ranges it has asked for (read, not there, or failed)
 #[derive(Debug, Default)]
 pub struct Fonts {
     glyphs: HashMap<String, HashMap<u32, Glyph>>,
-    asked: HashSet<GlyphRange>,
+    asked: HashMap<GlyphRange, Asked>,
 }
 
 impl Fonts {
-    /// The glyphs read from a range's file (none for a range missing or malformed: its characters stay blank), the
-    /// range not asked for again
+    /// The glyphs of a range, which is not asked for again
     pub fn add(&mut self, range: GlyphRange, read: Vec<Glyph>) {
         let font = self.glyphs.entry(range.0.clone()).or_default();
 
         for g in read {
             font.insert(g.id, g);
         }
-        self.asked.insert(range);
+        self.asked.insert(
+            range,
+            Asked {
+                again: f64::INFINITY,
+                failures: 0,
+            },
+        );
+    }
+
+    /// A range's file read, None for one that is not there: its characters stay blank then, the range not asked for
+    /// again
+    ///
+    /// # Errors
+    ///
+    /// The file is malformed: its characters stay blank too
+    pub fn read(&mut self, range: GlyphRange, file: Option<&[u8]>) -> Result<(), String> {
+        let (glyphs, read) = match file.map(glyphs::read) {
+            None => (Vec::new(), Ok(())),
+            Some(Ok(glyphs)) => (glyphs, Ok(())),
+            Some(Err(error)) => (Vec::new(), Err(error)),
+        };
+
+        self.add(range, glyphs);
+
+        read
+    }
+
+    /// A range that failed at `now` (ms) for a reason that may pass (no answer, the server's own failure): its
+    /// characters stay blank until it is asked for again, once the pause given back (ms) is over
+    pub fn failed(&mut self, range: GlyphRange, now: f64) -> f64 {
+        let asked = self.asked.entry(range).or_insert(Asked {
+            again: now,
+            failures: 0,
+        });
+        let pause = (PAUSE * f64::from(asked.failures).exp2()).min(LONGEST_PAUSE);
+
+        asked.failures += 1;
+        asked.again = now + pause;
+
+        pause
     }
 }
 
-/// The glyphs read, as a labelling looks them up: the ranges it needs and that were not asked for yet noted
+/// The glyphs read, as a labelling looks them up: the ranges it needs and that are to be asked for noted
 struct Lookup<'a> {
     fonts: &'a Fonts,
+    /// The time, ms: a range that failed is asked for again once its pause is over
+    now: f64,
     missing: RefCell<HashSet<GlyphRange>>,
 }
 
 impl Lookup<'_> {
-    /// A character's glyph in a font (its place in no atlas), None if the font lacks it; a range not asked for yet is
-    /// noted as missing
+    /// A character's glyph in a font (its place in no atlas), None if the font lacks it; a range not asked for yet, or
+    /// whose pause after a failure is over, is noted as missing
     fn glyph(&self, font: &str, c: char) -> Option<Placed> {
         let found = self
             .fonts
@@ -76,7 +134,7 @@ impl Lookup<'_> {
         if found.is_none() {
             let range = (font.to_owned(), u32::from(c) / RANGE * RANGE);
 
-            if !self.fonts.asked.contains(&range) {
+            if self.fonts.asked.get(&range).is_none_or(|asked| asked.again <= self.now) {
                 self.missing.borrow_mut().insert(range);
             }
         }
@@ -125,29 +183,53 @@ impl GlyphRanges {
             .replace("{range}", &format!("{start}-{}", start + RANGE - 1))
     }
 
-    /// Fetches `ranges` and keeps their glyphs; a range missing or malformed stays without glyphs (its characters
-    /// blank), not asked for again
-    pub async fn load<F: Fetch<Body: IntoBytes>>(&self, fetch: &F, clock: &impl Clock, ranges: &[GlyphRange]) {
+    /// Fetches `ranges` and keeps their glyphs. A range that is not there, refused or malformed stays without glyphs
+    /// (its characters blank), not asked for again; one that failed for a passing reason is after a pause
+    /// (`Fonts::failed`). What to say in the console of those refused or malformed
+    pub async fn load<F: Fetch<Body: IntoBytes>>(
+        &self,
+        fetch: &F,
+        clock: &impl Clock,
+        ranges: &[GlyphRange],
+    ) -> Vec<String> {
         // All at once, not one after the other: a round trip each on a slow link
         let read = futures_util::future::join_all(ranges.iter().map(|range| async move {
-            match download(fetch, clock, &self.range_url(range), Priority::Auto).await {
-                Ok(Some(body)) => glyphs::read(&body.into_bytes()).unwrap_or_default(),
-                _ => Vec::new(),
-            }
+            download(fetch, clock, &self.range_url(range), Priority::Auto)
+                .await
+                .map(|body| body.map(IntoBytes::into_bytes))
         }))
         .await;
         let Ok(mut fonts) = self.fonts.write() else {
-            return;
+            return Vec::new();
         };
+        let mut warnings = Vec::new();
 
-        for (range, read) in ranges.iter().zip(read) {
-            fonts.add(range.clone(), read);
+        for (range, answer) in ranges.iter().zip(read) {
+            let said = match answer {
+                Ok(file) => fonts.read(range.clone(), file.as_deref()),
+                Err(error) => {
+                    if passes(&error) {
+                        fonts.failed(range.clone(), clock.now());
+                    } else {
+                        fonts.add(range.clone(), Vec::new());
+                    }
+
+                    Err(error.to_string())
+                }
+            };
+
+            if let Err(error) = said {
+                warnings.push(format!("isard: glyphs {}: {error}", self.range_url(range)));
+            }
         }
+
+        warnings
     }
 
     /// The labels of a tile's decoded `layers` with the glyphs read so far, and the ranges they lacked (empty: the
     /// labels are complete). `within`: the Mercator box (min, max) of a tile past the source's deepest level, cut from
-    /// `tile`, which keeps the labels placed in it alone (its neighbours have the others)
+    /// `tile`, which keeps the labels placed in it alone (its neighbours have the others). `now`: the
+    /// time (ms) the ranges that failed are asked for again by
     #[must_use]
     pub fn label(
         &self,
@@ -155,12 +237,14 @@ impl GlyphRanges {
         layers: &[TileLayer],
         tile: &LabelTile,
         within: Option<[DVec2; 2]>,
+        now: f64,
     ) -> (TileLabels, Vec<GlyphRange>) {
         let Ok(read) = self.fonts.read() else {
             return (TileLabels::default(), Vec::new());
         };
         let fonts = Lookup {
             fonts: &read,
+            now,
             missing: RefCell::default(),
         };
         let mut found = candidates(style, layers, tile, |font, c| fonts.advance(font, c));
@@ -183,7 +267,7 @@ impl GlyphRanges {
             });
         }
 
-        let (labels, shaping_missing) = label_candidates(&read, &found, &style.sprite);
+        let (labels, shaping_missing) = label_candidates((&read, now), &found, &style.sprite);
         let mut missing = measured_missing;
 
         missing.extend(shaping_missing);
@@ -192,22 +276,28 @@ impl GlyphRanges {
     }
 }
 
-/// Candidates shaped with the glyphs of `fonts` and their icons laid out with `sprite`'s images, as the symbol layers
-/// take them (`found`: each with its number in its tile's list), and the glyph ranges their texts lacked (empty: the
-/// labels are complete)
+/// Candidates shaped with the glyphs of `fonts` (at `now`, ms: `Fonts::failed`) and their icons laid out with
+/// `sprite`'s images, as the symbol layers take them (`found`: each with its number in its tile's list), and the glyph
+/// ranges their texts lacked (empty: the labels are complete)
 #[must_use]
 pub fn label_candidates<S: BuildHasher>(
-    fonts: &Fonts,
+    (fonts, now): (&Fonts, f64),
     found: &[(u32, Candidate)],
     sprite: &HashMap<String, IconImage, S>,
 ) -> (TileLabels, Vec<GlyphRange>) {
     let lookup = Lookup {
         fonts,
+        now,
         missing: RefCell::default(),
     };
     let labels = shaped(found, &lookup, sprite);
 
     (labels, lookup.missing.take().into_iter().collect())
+}
+
+/// Whether a glyph range that failed may answer later: a passing reason, or a request that did not go to its end
+fn passes(error: &FetchError) -> bool {
+    may_pass(error) || matches!(error, FetchError::TimedOut | FetchError::Aborted)
 }
 
 /// A font's name in a URL (`encodeURIComponent`'s escapes)
@@ -255,21 +345,21 @@ pub struct TileLabels {
     pub icons: Vec<String>,
 }
 
-/// Where a candidate is labelled: its point, or the middle of its line (`line_middle`)
+/// Where a candidate is labelled, in Mercator: its point, or the middle of its line (`line_middle`)
 struct Place {
     at: DVec2,
-    /// The direction of its line there (longitude, latitude)
+    /// The direction of its line there
     along: Option<DVec2>,
     /// Its line with its anchor put in, and the anchor's index there
     path: Vec<DVec2>,
     path_anchor: usize,
 }
 
-/// The middle of a line, measured in Mercator as the map draws it: the point, the direction of its segment, and the
-/// line with the point put in. A line of no length: its first point, no direction
+/// The middle of a line (longitudes and latitudes), measured in Mercator as the map draws it: the point, the direction of
+/// its segment, and the line with the point put in. A line of no length: its first point, no direction
 fn line_middle(line: &[DVec2]) -> Option<Place> {
-    let merc: Vec<DVec2> = line.iter().map(|p| mercator(p.x, p.y)).collect();
-    let segments: Vec<f64> = merc.windows(2).map(|w| w[0].distance(w[1])).collect();
+    let mut line: Vec<DVec2> = line.iter().map(|p| mercator(p.x, p.y)).collect();
+    let segments: Vec<f64> = line.windows(2).map(|w| w[0].distance(w[1])).collect();
     let mut rest = segments.iter().sum::<f64>() / 2.0;
 
     for (i, &d) in segments.iter().enumerate() {
@@ -277,14 +367,13 @@ fn line_middle(line: &[DVec2]) -> Option<Place> {
 
         if d >= rest && d > 0.0 {
             let at = a + (b - a) * (rest / d);
-            let mut path = line.to_vec();
 
-            path.insert(i + 1, at);
+            line.insert(i + 1, at);
 
             return Some(Place {
                 at,
                 along: Some(b - a),
-                path,
+                path: line,
                 path_anchor: i + 1,
             });
         }
@@ -306,7 +395,7 @@ fn place_of(c: &Candidate) -> Option<Place> {
         (Some(path), _) => line_middle(path),
         (None, Some(along)) => line_middle(&[c.at - along / 2.0, c.at + along / 2.0]),
         (None, None) => Some(Place {
-            at: c.at,
+            at: mercator(c.at.x, c.at.y),
             along: None,
             path: Vec::new(),
             path_anchor: 0,
@@ -324,69 +413,14 @@ fn overlap_flags(overlap: Overlap, allow: u32, ignore: u32) -> u32 {
     }
 }
 
-/// A size's value between its stops at `zoom`, held past them
-fn size_at(stops: &[[f64; 2]], zoom: f64) -> f64 {
-    let (Some(first), Some(last)) = (stops.first(), stops.last()) else {
-        return 0.0;
-    };
-
-    if zoom <= first[0] {
-        return first[1];
-    }
-
-    stops.windows(2).find(|w| zoom <= w[1][0]).map_or(last[1], |w| {
-        let [[z0, v0], [z1, v1]] = [w[0], w[1]];
-
-        v0 + (v1 - v0) * (zoom - z0) / (z1 - z0)
-    })
-}
-
 /// A size as the labels' styles hold it: four zooms then four values, more stops resampled at four zooms over their
 /// range, a number the same at every zoom
 fn four_stops(size: &Size, over: f64) -> [f32; 8] {
-    let stops: Vec<[f64; 2]> = match size {
-        Size::Fixed(v) => {
-            return [
-                0.0,
-                0.0,
-                0.0,
-                0.0,
-                (v / over) as f32,
-                (v / over) as f32,
-                (v / over) as f32,
-                (v / over) as f32,
-            ];
-        }
-        Size::Stops(s) if s.len() > 4 => {
-            let (z0, z1) = (s[0][0], s[s.len() - 1][0]);
-
-            (0..4)
-                .map(|k| {
-                    let z = z0 + (z1 - z0) * f64::from(k) / 3.0;
-
-                    [z, size_at(s, z)]
-                })
-                .collect()
-        }
-        Size::Stops(s) => s.clone(),
-    };
-    let at = |k: usize| {
-        stops
-            .get(k.min(stops.len().saturating_sub(1)))
-            .copied()
-            .unwrap_or_default()
-    };
-
-    [
-        at(0)[0] as f32,
-        at(1)[0] as f32,
-        at(2)[0] as f32,
-        at(3)[0] as f32,
-        (at(0)[1] / over) as f32,
-        (at(1)[1] / over) as f32,
-        (at(2)[1] / over) as f32,
-        (at(3)[1] / over) as f32,
-    ]
+    match size {
+        Size::Fixed(v) => Stops::constant(v / over),
+        Size::Stops(stops) => Stops::of(&stops.iter().map(|&[zoom, v]| [zoom, v / over]).collect::<Vec<_>>()),
+    }
+    .floats()
 }
 
 /// The size a text is shaped at: its largest; the engine scales it by its zoom stops
@@ -482,7 +516,7 @@ fn laid_icon<S: BuildHasher>(
 fn push_path(paths: &mut Vec<f64>, place: &Place, curved: bool) {
     if curved {
         paths.extend([place.path.len() as f64, place.path_anchor as f64]);
-        paths.extend(place.path.iter().flat_map(|p| mercator(p.x, p.y).to_array()));
+        paths.extend(place.path.iter().flat_map(DVec2::to_array));
     } else {
         paths.extend([0.0, 0.0]);
     }
@@ -620,7 +654,7 @@ fn shaped<S: BuildHasher>(
             continue;
         }
 
-        let (label, at) = (out.layers.len() as f32, mercator(place.at.x, place.at.y));
+        let (label, at) = (out.layers.len() as f32, place.at);
         // The text along its line, kept upright; the icon turning with the map (along its line, or with the east at
         // a point), or with its text when stretched round it
         let text_along = c.text_along && place.along.is_some() && text.is_some();
@@ -628,7 +662,7 @@ fn shaped<S: BuildHasher>(
             .as_ref()
             .is_some_and(|i| if i.fitted { text_along } else { i.turns });
         let direction = match place.along {
-            Some(along) if text_along || icon_along => mercator(place.at.x + along.x, place.at.y + along.y) - at,
+            Some(along) if text_along || icon_along => along,
             _ => DVec2::new(if icon_along { 1.0 } else { 0.0 }, 0.0),
         };
         // A text alone along its line follows its bends (with an icon, both stay straight)
@@ -704,14 +738,14 @@ pub async fn label_with_glyphs<F: Fetch<Body: IntoBytes>>(
     layers: &[TileLayer],
     tile: &LabelTile,
 ) -> TileLabels {
-    let (labels, missing) = glyphs.label(style, layers, tile, None);
+    let (labels, missing) = glyphs.label(style, layers, tile, None, clock.now());
 
     if missing.is_empty() {
         return labels;
     }
     glyphs.load(fetch, clock, &missing).await;
 
-    glyphs.label(style, layers, tile, None).0
+    glyphs.label(style, layers, tile, None, clock.now()).0
 }
 
 /// A tile's quads (`TileLabels::quads`) moved to their places in the map's atlases, as the symbol layers draw them:
@@ -770,6 +804,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_range_that_failed_is_asked_for_again_after_a_pause_twice_as_long_each_time() {
+        let mut fonts = Fonts::default();
+        let range = ("f".to_owned(), 0);
+        let asks = |fonts: &Fonts, now: f64| {
+            let lookup = Lookup {
+                fonts,
+                now,
+                missing: RefCell::default(),
+            };
+
+            assert!(lookup.glyph("f", 'a').is_none());
+
+            !lookup.missing.take().is_empty()
+        };
+
+        assert!(asks(&fonts, 0.0));
+        assert_eq!(fonts.failed(range.clone(), 0.0), 5_000.0);
+        assert_eq!([4_999.0, 5_000.0].map(|now| asks(&fonts, now)), [false, true]);
+        assert_eq!(fonts.failed(range.clone(), 5_000.0), 10_000.0);
+        assert_eq!([14_999.0, 15_000.0].map(|now| asks(&fonts, now)), [false, true]);
+
+        // Not there, or malformed: never again
+        for file in [None, Some(&[0xff_u8][..])] {
+            assert_eq!(fonts.read(range.clone(), file).is_err(), file.is_some());
+            assert!(!asks(&fonts, 1e12));
+        }
+    }
+
+    #[test]
     fn the_quads_move_to_their_glyphs_and_images_places_and_those_without_keep_no_area() {
         let mut atlas = GlyphAtlas::default();
         let fonts = ["Noto Sans Regular".to_owned()];
@@ -809,10 +872,21 @@ mod tests {
         let line = [DVec2::new(0.0, 0.0), DVec2::new(1.0, 0.0), DVec2::new(3.0, 0.0)];
         let place = line_middle(&line).expect("a middle");
 
-        assert!((place.at.x - 1.5).abs() < 1e-9);
+        assert!((place.at.x - mercator(1.5, 0.0).x).abs() < 1e-12);
         assert_eq!(place.path_anchor, 2);
         assert_eq!(place.path.len(), 4);
-        assert_eq!(place.along, Some(DVec2::new(2.0, 0.0)));
+        assert!((place.along.expect("a direction").x - 2.0 / 360.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_long_oblique_line_is_labelled_on_the_line_drawn() {
+        let line = [DVec2::ZERO, DVec2::new(60.0, 60.0)];
+        let place = line_middle(&line).expect("a middle");
+
+        // The middle of the straight line between the two on a Mercator map: ln(tan(75°)) / 2 up,
+        // 35.2644° N = atan(sinh(0.658479)), not 30° N
+        assert!((place.at - (mercator(0.0, 0.0) + mercator(60.0, 60.0)) / 2.0).length() < 1e-12);
+        assert!((isard_geodesy::crs::lon_lat(place.at).y - 35.2644).abs() < 1e-4);
     }
 
     #[test]

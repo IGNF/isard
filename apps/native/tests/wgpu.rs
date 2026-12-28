@@ -4369,7 +4369,10 @@ fn a_vector_tile_layer_s_labels_come_after_its_tiles() {
     let roofs = isard_layers::city::RoofMode::Data;
     let labels = |roofs: bool| format!(r#"{{"glyphs":"","roofs":{roofs},"layers":[]}}"#);
     let style = TaskStyle::read(TaskStyle::to_json(layers, source.0, source.1, roofs).as_bytes()).expect("a style");
-    let labelled = TaskStyle::with_labels(&TaskStyle::to_json(layers, source.0, source.1, roofs), "[]", "", false);
+    let labelled = TaskStyle::with_labels(
+        &TaskStyle::to_json(layers, source.0, source.1, roofs),
+        r#"{"glyphs":"","roofs":false,"layers":[]}"#,
+    );
     let labelled = TaskStyle::read(labelled.as_bytes()).expect("a style with labels");
     let result = |t: &isard_system::Task| {
         let task = VectorTileTask::from_bytes(&t.input).expect("a vector tile task");

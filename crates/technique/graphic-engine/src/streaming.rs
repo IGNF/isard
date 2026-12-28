@@ -430,6 +430,14 @@ impl NodeState {
     fn wanted_by(&self, traversal: u64) -> bool {
         self.selected == traversal || self.asked_besides == traversal || self.kept || self.explored
     }
+
+    /// Not asked for before a pause from `now` (ms), doubled at each failure in a row
+    fn pause(&mut self, now: f64) {
+        let pause = RETRY_FIRST_MS * 2f64.powi(self.failures.min(16) as i32);
+
+        self.failures += 1;
+        self.retry_at = now + pause.min(RETRY_MAX_MS);
+    }
 }
 
 /// The tree of a layer's source, its nodes' contents (`C`) and their state
@@ -1010,9 +1018,24 @@ impl<C> Streaming<C> {
             return;
         }
 
-        state.retry_at = now + retry_pause(state.failures);
-        state.failures += 1;
+        state.pause(now);
         self.in_flight -= 1;
+        self.changed = true;
+        self.unanswered = true;
+    }
+
+    /// The content `node` holds could not be brought up to date at `now` (ms): out of date, it stays drawn until the
+    /// one asked for after a pause (`failed`'s) is there. Nothing without a content or while a request is in flight,
+    /// whose content replaces it anyway
+    pub fn update_failed(&mut self, node: u32, now: f64) {
+        if self.tree.content(node).is_none() || self.awaits(node) {
+            return;
+        }
+
+        let state = &mut self.nodes[node as usize];
+
+        state.stale = true;
+        state.pause(now);
         self.changed = true;
         self.unanswered = true;
     }
@@ -2378,6 +2401,27 @@ mod tests {
 
         // A content no request waits for: refused
         assert!(s.loaded(node, (), 1).is_err());
+    }
+
+    #[test]
+    fn a_content_not_brought_up_to_date_stays_drawn_until_the_one_asked_after_a_pause() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 2 };
+        let view = Wants(vec![(1, 1, 1)]);
+
+        s.update(&source, &view, (true, false), 0.0);
+
+        let node = s.take_work().load[0].node;
+
+        s.loaded(node, (), 1).expect("awaited");
+        s.update(&source, &view, (false, false), 50.0);
+        s.update_failed(node, 100.0);
+        s.update(&source, &view, (false, false), 101.0);
+        assert_eq!(s.take_work().load, []);
+        assert_eq!(s.drawn(), [node]);
+        s.update(&source, &view, (false, false), 100.0 + RETRY_FIRST_MS);
+        assert_eq!(s.take_work().load.len(), 1);
+        assert_eq!(s.drawn(), [node]);
     }
 
     #[test]

@@ -9,8 +9,13 @@ import { fakeAtlases } from './fake-atlases.ts';
 
 type P = { text: string; icon?: string; runs?: unknown };
 
-/** What the engine was asked to label: the features' labels and the images' index, parsed */
-type Asked = { features: Record<string, unknown>[]; images: Record<string, Record<string, unknown>> };
+/** What the engine was asked to label: the features' labels and the images' index, parsed, and the polygons' rings */
+type Asked = {
+  features: Record<string, unknown>[];
+  ringStart: number[];
+  positions: number[];
+  images: Record<string, Record<string, unknown>>;
+};
 
 /**
  * A layer on an engine that records what it is asked to label and gives a label per feature (an anchor, no quad);
@@ -28,10 +33,15 @@ const layer = async (
   const gpu = { lost: false };
   let lacking = missing;
   let resolve: (anchors: Float64Array) => void = () => {};
-  const labels = (features: string, images: string) => {
+  const labels = (features: string, ringStart: Uint32Array, positions: Float64Array, images: string) => {
     if (gpu.lost) return undefined;
 
-    const parsed = { features: JSON.parse(features), images: JSON.parse(images) } as Asked;
+    const parsed: Asked = {
+      features: JSON.parse(features),
+      ringStart: [...ringStart],
+      positions: [...positions],
+      images: JSON.parse(images),
+    };
 
     asked.push(parsed);
 
@@ -167,7 +177,6 @@ describe('labels asked of the engine', () => {
     expect(asked[0]?.features.length).toBe(3);
     expect(first).toMatchObject({
       points: [[1, 0]],
-      lines: [],
       parts: [
         { text: 'a', font: 'Noto Sans Regular' },
         { text: 'b', scale: 0.5, font: 'Noto Sans Bold' },
@@ -176,9 +185,13 @@ describe('labels asked of the engine', () => {
       alongLine: false,
     });
     expect(first?.icon).toBeUndefined();
-    expect(square).toMatchObject({ points: [[1, 1]], lines: [] });
+    // Its outer ring, flat beside the labels
+    const outline = polygon.geometry?.type === 'Polygon' ? (polygon.geometry.coordinates[0] ?? []) : [];
+
+    expect(square).toMatchObject({ rings: [0, 1] });
+    expect(asked[0]?.ringStart).toEqual([0, outline.length]);
+    expect(asked[0]?.positions).toEqual(outline.flat());
     expect(road).toMatchObject({
-      points: [],
       lines: [
         [
           [0, 0],

@@ -9,9 +9,9 @@ const { styleValues } = await import('../../src/style/values.ts');
 
 /** A value of a style for one feature, and whether a filter keeps it */
 const evaluate = <T, P>(value: Styled<T, P>, properties: P, i: number): T | null =>
-  styleValues({ value }, [properties], undefined, i).of(value, 0);
+  styleValues({ value }, { properties: [properties] }, undefined, i).of(value, 0);
 const passes = <P>(filter: Filter<P>, properties: P, i: number): boolean =>
-  styleValues({}, [properties], filter, i).keeps(0);
+  styleValues({}, { properties: [properties] }, filter, i).keeps(0);
 const { Layer } = await import('../../src/layers/layers.ts');
 const { setAllowedOrigins, setRequestHeaders } = await import('../../src/util/requests.ts');
 

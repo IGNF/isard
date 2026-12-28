@@ -34,13 +34,14 @@ pub fn points_from(origin: DVec2, offsets: &[f32]) -> Vec<f64> {
     points
 }
 
-/// A network's arrays as the page gives them: `numbers` of its nodes, a longitude and a latitude each, and its edges as
-/// node index pairs, every node among them
+/// A network's arrays as the page gives them: `numbers` of its nodes, a longitude and a latitude each, its edges as
+/// node index pairs, every node among them, and the line of each edge, if any: where its points start (one more than
+/// the edges) and how many `numbers` the points are given by
 ///
 /// # Errors
 ///
-/// When a count is odd or an edge names a node past the last
-pub fn check(numbers: usize, edges: &[u32]) -> Result<(), String> {
+/// When a count is odd, an edge names a node past the last, or the lines are not one an edge within their points
+pub fn check(numbers: usize, edges: &[u32], lines: Option<(&[u32], usize)>) -> Result<(), String> {
     if !numbers.is_multiple_of(2) {
         return Err(format!("network nodes must be lon, lat pairs (length {numbers})"));
     }
@@ -60,7 +61,51 @@ pub fn check(numbers: usize, edges: &[u32]) -> Result<(), String> {
         ));
     }
 
+    lines.map_or(Ok(()), |(start, numbers)| check_lines(edges.len() / 2, start, numbers))
+}
+
+/// The lines of a network's `edges`: where the points of each start, and after the last, among the points given by
+/// `numbers`
+fn check_lines(edges: usize, start: &[u32], numbers: usize) -> Result<(), String> {
+    if !numbers.is_multiple_of(2) {
+        return Err(format!("network line points must be lon, lat pairs (length {numbers})"));
+    }
+    if start.len() != edges + 1 {
+        return Err(format!(
+            "network line starts must be one per edge and the end (length {}, of {edges} edges)",
+            start.len()
+        ));
+    }
+
+    let points = numbers / 2;
+
+    if let Some(edge) = start
+        .windows(2)
+        .position(|ends| ends[0] > ends[1] || ends[1] as usize > points)
+    {
+        return Err(format!(
+            "network line {edge} goes from point {} to point {}, of {points} points",
+            start[edge],
+            start[edge + 1]
+        ));
+    }
+
     Ok(())
+}
+
+/// The `given` numbers of a network's `what`, as many as `expected`
+///
+/// # Errors
+///
+/// When there are more or fewer
+pub fn check_count(what: &str, given: Option<&[f32]>, expected: usize) -> Result<(), String> {
+    match given {
+        Some(given) if given.len() != expected => Err(format!(
+            "network {what} must be {expected} numbers (length {})",
+            given.len()
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// The costs as uploaded (two per edge, for `edges` edges at most): not a number or past `CLOSED`, closed
@@ -121,10 +166,43 @@ mod tests {
     use super::*;
 
     #[test]
-    fn edges_are_checked_before_any_upload() {
-        assert_eq!(check(6, &[0, 1, 1, 2]), Ok(()));
+    fn lines_not_one_an_edge_or_past_their_points_are_refused_with_the_reason() {
+        let refused = |start: &[u32], numbers| check(6, &[0, 1, 1, 2], Some((start, numbers))).unwrap_err();
 
-        let refused = |numbers, edges: &[u32]| check(numbers, edges).unwrap_err();
+        assert_eq!(
+            refused(&[0, 2, 4], 7),
+            "network line points must be lon, lat pairs (length 7)"
+        );
+        assert_eq!(
+            refused(&[0, 2], 8),
+            "network line starts must be one per edge and the end (length 2, of 2 edges)"
+        );
+        assert_eq!(
+            refused(&[0, 2, 5], 8),
+            "network line 1 goes from point 2 to point 5, of 4 points"
+        );
+        assert_eq!(
+            refused(&[3, 2, 4], 8),
+            "network line 0 goes from point 3 to point 2, of 4 points"
+        );
+    }
+
+    #[test]
+    fn a_number_a_node_or_an_edge_too_few_or_too_many_is_refused() {
+        assert_eq!(check_count("costs", None, 4), Ok(()));
+        assert_eq!(check_count("costs", Some(&[1.0; 4]), 4), Ok(()));
+        assert_eq!(
+            check_count("costs", Some(&[1.0; 2]), 4).unwrap_err(),
+            "network costs must be 4 numbers (length 2)"
+        );
+    }
+
+    #[test]
+    fn edges_are_checked_before_any_upload() {
+        assert_eq!(check(6, &[0, 1, 1, 2], None), Ok(()));
+        assert_eq!(check(6, &[0, 1, 1, 2], Some((&[0, 0, 3], 6))), Ok(()));
+
+        let refused = |numbers, edges: &[u32]| check(numbers, edges, None).unwrap_err();
 
         assert_eq!(refused(3, &[0, 1]), "network nodes must be lon, lat pairs (length 3)");
         assert_eq!(
@@ -133,7 +211,7 @@ mod tests {
         );
         assert_eq!(refused(6, &[0, 1, 1, 3]), "network edge 1 refers to node 3, of 3 nodes");
         // Whatever the length
-        assert!(check(2, &vec![0; 2 * 4096 + 1]).is_err());
+        assert!(check(2, &vec![0; 2 * 4096 + 1], None).is_err());
     }
 
     #[test]

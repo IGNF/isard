@@ -40,8 +40,8 @@ pub struct Context<'a> {
     pub zoom: f64,
     /// The feature's geometry type (`["geometry-type"]`, a legacy filter's `$type`)
     pub geometry_type: GeometryType,
-    /// The feature's id (`["id"]`)
-    pub id: Option<u64>,
+    /// The feature's id (`["id"]`): a tile's whole number, or a GeoJSON feature's (`Identities`)
+    pub id: Option<f64>,
     /// The feature's properties (`["get", …]`)
     pub properties: &'a dyn Properties,
 }
@@ -982,7 +982,6 @@ impl Node {
             E::Zoom => Value::Number(ctx.zoom),
             E::Get(name) => ctx.properties.get(name).unwrap_or(Value::Null),
             E::GetComputed(key) => match key.present(ctx, bound)? {
-                Value::String(k) if k == "$type" => Value::str(geometry_name(ctx.geometry_type)),
                 Value::String(k) => ctx.properties.get_text(&k).unwrap_or(Value::Null),
                 Value::Unsupported => Value::Unsupported,
                 _ => Value::Null,
@@ -998,7 +997,7 @@ impl Node {
                 Lookup::Unsupported => Value::Unsupported,
             },
             E::NotHas(name) => Value::Bool(ctx.properties.get(name).is_none()),
-            E::Id => ctx.id.map_or(Value::Null, |id| Value::Number(id as f64)),
+            E::Id => ctx.id.map_or(Value::Null, Value::Number),
             E::GeometryType => Value::str(geometry_name(ctx.geometry_type)),
             E::Concat(parts) | E::Format(parts) => {
                 let mut joined = String::new();
@@ -1158,6 +1157,11 @@ impl Node {
             }
             E::In(needle, haystack) => {
                 let needle = needle.evaluate(ctx, bound)?;
+
+                // A list written in the style is compared in place: no list made for each feature
+                if let E::Literal(Constant::Array(list)) = &**haystack {
+                    return Some(Value::Bool(list.iter().any(|c| constant_is(c, &needle))));
+                }
 
                 Value::Bool(match haystack.evaluate(ctx, bound)? {
                     Value::String(s) => s.contains(sought(&needle).as_ref()),

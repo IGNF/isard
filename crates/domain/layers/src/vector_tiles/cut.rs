@@ -135,13 +135,21 @@ pub fn cut_tile(
             offset: (at.x - ((at.x >> d) << d), at.y - ((at.y >> d) << d)),
             extent,
         };
-        parts.read(feature, &deeper);
+        // A polygon in a line layer is drawn as its outline
+        let outlined = styled.part == Part::Outline
+            || (styled.drawn == Drawn::Line && feature.geometry_type() == GeometryType::Polygon);
+        // Its outline's own lines, else its rings, closed
+        let outline = feature.outline().filter(|_| outlined);
+        let closed = outlined && outline.is_none();
+
+        match outline {
+            Some(lines) => parts.read(lines, &deeper),
+            None => parts.read(feature.geometry(), &deeper),
+        }
 
         match (styled.drawn, styled.part) {
-            (_, Part::Outline) => sink.lines(&parts, true, f, extent),
+            (_, Part::Outline) | (Drawn::Line, _) => sink.lines(&parts, closed, f, extent),
             (Drawn::Circle, _) => sink.circles(&parts, f, extent),
-            // A polygon's rings in a line layer, closed: its outline
-            (Drawn::Line, _) => sink.lines(&parts, feature.geometry_type() == GeometryType::Polygon, f, extent),
             (Drawn::Extrusion, _) => sink.polygons(&parts, f, roof_of(feature, roofs), extent),
             (Drawn::Fill | Drawn::Background, _) => sink.polygons(&parts, f, (0, f32::NAN), extent),
         }
@@ -179,11 +187,11 @@ struct Parts {
 }
 
 impl Parts {
-    /// A feature's point lists, in the units of the tile `deeper` says (the source tile's own at its level)
-    fn read(&mut self, feature: TileFeature, deeper: &Deeper) {
+    /// A feature's point `lists`, in the units of the tile `deeper` says (the source tile's own at its level)
+    fn read<'a>(&mut self, lists: impl Iterator<Item = &'a [[i32; 2]]>, deeper: &Deeper) {
         self.points.clear();
         self.ends.clear();
-        for part in feature.geometry() {
+        for part in lists {
             self.points.extend(part.iter().map(|&p| deeper.point(p)));
             self.ends.push(self.points.len());
         }

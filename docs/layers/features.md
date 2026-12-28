@@ -273,11 +273,13 @@ fills.setData(next);   // another table (or GeoJSON)
 A feature layer's style takes, for each feature, a value, a function of its properties (`(p) => p.color`), or a
 MapLibre expression of them, as a JSON description holds it: `["get", "color"]`, `["match", ["get", "kind"], "river",
 "#36c", "#999"]`, `["*", ["get", "lanes"], 2]`. `filter` takes a predicate or a MapLibre filter expression
-(`["==", ["get", "kind"], "river"]`). The expressions are evaluated once per feature, on its properties, by the
-evaluator of the vector basemaps' styles: a size that follows the zoom is given as stops (`[[10, 1], [16, 6]]`), not
-with `["zoom"]`. As in MapLibre, a feature without a property the expression needs (`["get", "size"]`, `["*", ["get",
-"lanes"], 2]`, `["<", ["get", "lanes"], 2]`) takes the style's default value (a circle's radius of 5), and a filter
-leaves it out. `["*", ["coalesce", ["get", "lanes"], 1], 2]` gives it a value of its own.
+(`["==", ["get", "kind"], "river"]`). The expressions are evaluated once per feature, on its properties, its
+`["geometry-type"]` (`Point`, `LineString`, `Polygon`, a multi geometry's as its parts') and its `["id"]` (a whole
+number, or a text that writes one, as MapLibre keeps them; else none), by the evaluator of the vector basemaps'
+styles: a size that follows the zoom is given as stops (`[[10, 1], [16, 6]]`), not with `["zoom"]`. As in MapLibre, a
+feature without a property the expression needs (`["get", "size"]`, `["*", ["get", "lanes"], 2]`, `["<", ["get",
+"lanes"], 2]`) takes the style's default value (a circle's radius of 5), and a filter leaves it out. `["*",
+["coalesce", ["get", "lanes"], 1], 2]` gives it a value of its own.
 
 A function that gives `null` or `undefined` takes the default too. Two are left out instead of
 drawn with a made-up size: a building whose `height` has no value, a volume whose `floor` or `ceiling` expression has

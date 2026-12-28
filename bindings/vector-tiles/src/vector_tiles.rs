@@ -170,8 +170,14 @@ pub fn run_vector_tile_task(
         }
 
         let run = || {
-            task::run_labelled((&*style, version), &task, &tile.bytes, covered.as_chunks::<4>().0)
-                .map_err(|e| JsError::new(&format!("isard: the vector tile {url}: {e}")))
+            task::run_labelled(
+                (&*style, version),
+                &task,
+                &tile.bytes,
+                covered.as_chunks::<4>().0,
+                isard_system::platform::now(),
+            )
+            .map_err(|e| JsError::new(&format!("isard: the vector tile {url}: {e}")))
         };
         let (mut packed, patterns, _, missing) = run()?;
         let Some(labels) = style.labels.as_ref().filter(|_| !missing.is_empty()) else {
@@ -187,7 +193,9 @@ pub fn run_vector_tile_task(
 
         let browser = Browser::new(None);
 
-        labels.glyphs.load(&browser, &browser, &missing).await;
+        for warning in labels.glyphs.load(&browser, &browser, &missing).await {
+            isard_system::platform::warn(&warning);
+        }
 
         let (packed, patterns, ..) = run()?;
 

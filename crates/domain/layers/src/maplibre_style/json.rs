@@ -3,6 +3,11 @@
 
 use std::fmt;
 
+/// How deep a text's lists and objects may be, one in another: past it the text is refused, since each level is a call
+/// deeper of the reading (and of the expressions' compilation), and a file from outside must not overflow the stack.
+/// The limit of `serde_json`; styles stay under 20
+const MAX_DEPTH: usize = 128;
+
 /// A JSON value
 #[derive(Clone, Debug, PartialEq)]
 pub enum Json {
@@ -20,7 +25,7 @@ pub enum Json {
     Object(Vec<(String, Json)>),
 }
 
-/// The text is not JSON: the byte where reading it stopped
+/// The text is not JSON, or its values are too deep (`MAX_DEPTH`): the byte where reading it stopped
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Malformed {
     /// Its place in the text, in bytes
@@ -32,11 +37,13 @@ impl Json {
     ///
     /// # Errors
     ///
-    /// The text is not JSON, or has something past its value (`Malformed`)
+    /// The text is not JSON, has something past its value, or is more than `MAX_DEPTH` lists and objects deep
+    /// (`Malformed`)
     pub fn parse(text: &str) -> Result<Self, Malformed> {
         let mut reader = Reader {
             bytes: text.as_bytes(),
             at: 0,
+            depth: 0,
         };
         let value = reader.value()?;
 
@@ -48,11 +55,11 @@ impl Json {
         Ok(value)
     }
 
-    /// Its value at `key`, if it is an object that has one
+    /// Its value at `key`, if it is an object that has one: the last of a key written twice, as `JSON.parse` keeps it
     #[must_use]
     pub fn get(&self, key: &str) -> Option<&Json> {
         match self {
-            Json::Object(entries) => entries.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+            Json::Object(entries) => entries.iter().rev().find(|(k, _)| k == key).map(|(_, v)| v),
             _ => None,
         }
     }
@@ -63,7 +70,7 @@ impl Json {
             return;
         };
 
-        match entries.iter_mut().find(|(k, _)| k == key) {
+        match entries.iter_mut().rev().find(|(k, _)| k == key) {
             Some((_, v)) => *v = value,
             None => entries.push((key.to_owned(), value)),
         }
@@ -178,6 +185,8 @@ pub(crate) fn push_string(out: &mut String, text: &str) {
 struct Reader<'a> {
     bytes: &'a [u8],
     at: usize,
+    /// How many lists and objects it is in
+    depth: usize,
 }
 
 impl Reader<'_> {
@@ -206,8 +215,8 @@ impl Reader<'_> {
         self.blanks();
 
         match self.bytes.get(self.at) {
-            Some(b'{') => self.object(),
-            Some(b'[') => self.array(),
+            Some(b'{') => self.nested(Self::object),
+            Some(b'[') => self.nested(Self::array),
             Some(b'"') => self.string().map(Json::String),
             Some(b't') if self.word(b"true") => Ok(Json::Bool(true)),
             Some(b'f') if self.word(b"false") => Ok(Json::Bool(false)),
@@ -215,6 +224,21 @@ impl Reader<'_> {
             Some(b'-' | b'0'..=b'9') => self.number(),
             _ => Err(self.malformed()),
         }
+    }
+
+    /// Reads a list or an object, a level deeper
+    fn nested(&mut self, read: fn(&mut Self) -> Result<Json, Malformed>) -> Result<Json, Malformed> {
+        if self.depth == MAX_DEPTH {
+            return Err(self.malformed());
+        }
+
+        self.depth += 1;
+
+        let value = read(self);
+
+        self.depth -= 1;
+
+        value
     }
 
     /// Takes `byte` after blanks, or fails
@@ -307,6 +331,23 @@ impl Reader<'_> {
         text.parse().map(Json::Number).map_err(|_| Malformed { at: start })
     }
 
+    /// The second half of a character past the first plane, if the text goes on with one (`\udc00` to `\udfff`): nothing
+    /// is taken otherwise
+    fn low_half(&mut self) -> Option<u32> {
+        let start = self.at;
+        let low = self
+            .word(b"\\u")
+            .then(|| self.hex4().ok())
+            .flatten()
+            .filter(|low| (0xdc00..0xe000).contains(low));
+
+        if low.is_none() {
+            self.at = start;
+        }
+
+        low
+    }
+
     /// Four hexadecimal digits of a `\u` escape
     fn hex4(&mut self) -> Result<u32, Malformed> {
         let digits = self.bytes.get(self.at..self.at + 4).ok_or_else(|| self.malformed())?;
@@ -356,13 +397,12 @@ impl Reader<'_> {
                 b'u' => {
                     let high = self.hex4()?;
                     // A character past the first plane: its two halves (a lone half replaced)
-                    let code = if (0xd800..0xdc00).contains(&high) && self.word(b"\\u") {
-                        let low = self.hex4()?;
-
-                        0x10000 + ((high - 0xd800) << 10) + (low.wrapping_sub(0xdc00) & 0x3ff)
+                    let low = if (0xd800..0xdc00).contains(&high) {
+                        self.low_half()
                     } else {
-                        high
+                        None
                     };
+                    let code = low.map_or(high, |low| 0x10000 + ((high - 0xd800) << 10) + (low - 0xdc00));
 
                     char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER)
                 }
@@ -402,6 +442,42 @@ mod tests {
         assert_eq!(json.get("b").and_then(Json::as_str), Some("x\"é🌊"));
         assert!(json.get("c").is_some_and(Json::is_object));
         assert_eq!(json.get("d"), None);
+    }
+
+    #[test]
+    fn a_key_written_twice_has_its_last_value() {
+        let mut json = Json::parse(r#"{"a": 1, "a": 2}"#).expect("JSON");
+
+        assert_eq!(json.get("a"), Some(&Json::Number(2.0)));
+        json.set("a", Json::Number(3.0));
+        assert_eq!(json.get("a"), Some(&Json::Number(3.0)));
+    }
+
+    #[test]
+    fn half_a_character_is_replaced_and_what_follows_it_kept() {
+        for (text, read) in [
+            (r#""\ud83c\udf0a""#, "🌊"),
+            (r#""\ud800""#, "\u{fffd}"),
+            (r#""\ud800\u0041""#, "\u{fffd}A"),
+            (r#""\ud800\ud83c\udf0a""#, "\u{fffd}🌊"),
+            (r#""\udf0a""#, "\u{fffd}"),
+        ] {
+            assert_eq!(Json::parse(text), Ok(Json::String(read.to_owned())), "{text}");
+        }
+        assert!(Json::parse(r#""\ud800\u00""#).is_err());
+    }
+
+    #[test]
+    fn values_too_deep_are_refused() {
+        let nested = |depth: usize| format!("{}{}", "[".repeat(depth), "]".repeat(depth));
+
+        assert!(Json::parse(&nested(MAX_DEPTH)).is_ok());
+        assert_eq!(Json::parse(&nested(MAX_DEPTH + 1)), Err(Malformed { at: MAX_DEPTH }));
+        // Far deeper than the stack would take, never closed
+        assert!(Json::parse(&"[".repeat(1_000_000)).is_err());
+        assert!(Json::parse(&r#"{"a":"#.repeat(1_000_000)).is_err());
+        // Side by side, not one in another
+        assert!(Json::parse(&format!("[{}0]", "[1],".repeat(1_000))).is_ok());
     }
 
     #[test]

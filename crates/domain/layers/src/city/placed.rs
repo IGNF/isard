@@ -184,7 +184,7 @@ fn kept(style: &Style, layer: usize, feature: TileFeature<'_>, z: u8) -> bool {
     let ctx = Context {
         zoom: f64::from(z),
         geometry_type: feature.geometry_type(),
-        id: feature.id(),
+        id: feature.id().map(|id| id as f64),
         properties: &properties,
     };
 

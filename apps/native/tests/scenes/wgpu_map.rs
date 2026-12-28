@@ -405,7 +405,7 @@ impl WgpuMap {
 
     pub fn set_network_values(&mut self, id: u32, values: Option<&[f32]>) {
         self.with_layer(id, |layer: &mut NetworkLayer, gpu| {
-            layer.set_values(gpu, values);
+            layer.set_values(gpu, values).expect("a value a node");
         });
     }
 

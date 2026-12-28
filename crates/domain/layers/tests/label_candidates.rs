@@ -364,7 +364,7 @@ fn a_tile_task_labels_its_tile_with_the_glyph_ranges_it_fetches() {
     };
 
     // Before any range is read, the texts along lines are not measured: the labels lack them
-    let (first, missing) = ranges.label(&labels, &layers, &tile, None);
+    let (first, missing) = ranges.label(&labels, &layers, &tile, None, 0.0);
 
     assert!(!missing.is_empty() && first.quads.is_empty());
 
@@ -408,7 +408,7 @@ fn a_tile_task_labels_its_tile_with_the_glyph_ranges_it_fetches() {
         assert!(char::from_u32(quad[5] as u32).is_some_and(|c| !c.is_whitespace()));
     }
     // The ranges read are kept: the same tile labels at once the second time
-    assert_eq!(ranges.label(&labels, &layers, &tile, None).1, Vec::new());
+    assert_eq!(ranges.label(&labels, &layers, &tile, None, 0.0).1, Vec::new());
 }
 
 #[test]
@@ -451,7 +451,7 @@ fn the_tiles_cut_from_a_source_tile_put_back_by_rank_give_its_labels_in_its_orde
         .into_iter()
         .flat_map(|(dx, dy)| {
             let at = DVec2::new(f64::from(2 * x + dx), f64::from(2 * y + dy)) / n;
-            let part = ranges.label(&labels, &layers, &tile, Some([at, at + 1.0 / n])).0;
+            let part = ranges.label(&labels, &layers, &tile, Some([at, at + 1.0 / n]), 0.0).0;
 
             (0..part.layers.len())
                 .map(|i| {
@@ -571,7 +571,14 @@ fn a_tile_task_packs_its_labels_with_the_tile() {
     let layers = style.get("layers").unwrap().to_string();
     let glyphs = style.get("glyphs").and_then(Json::as_str).unwrap();
     let plain = TaskStyle::to_json(&layers, fixture["tiles"].as_str().unwrap(), 14, RoofMode::Data);
-    let style = TaskStyle::read(TaskStyle::with_labels(&plain, &layers, glyphs, false).as_bytes()).unwrap();
+    let style = TaskStyle::read(
+        TaskStyle::with_labels(
+            &plain,
+            &format!(r#"{{"glyphs":"{glyphs}","roofs":false,"layers":{layers}}}"#),
+        )
+        .as_bytes(),
+    )
+    .unwrap();
     // A tile of the source's deepest level, and one of its quarters two levels deeper: the labels placed in it alone
     let packed = |z: u8, x: u32, y: u32, labels_alone: bool| {
         let task = VectorTileTask {

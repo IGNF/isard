@@ -177,7 +177,10 @@ fn tile_task(c: &mut Criterion) {
     let glyphs = style.get("glyphs").and_then(Json::as_str).expect("glyphs");
     let tiles = "https://tiles.openfreemap.org/planet/20261011_080001_pt/{z}/{x}/{y}.pbf";
     let plain = TaskStyle::to_json(&layers, tiles, 14, isard_layers::city::RoofMode::Data);
-    let labelled = TaskStyle::with_labels(&plain, &layers, glyphs, true);
+    let labelled = TaskStyle::with_labels(
+        &plain,
+        &format!(r#"{{"glyphs":"{glyphs}","roofs":true,"layers":{layers}}}"#),
+    );
     let task = VectorTileTask {
         version: 0,
         key: tile_key(14, 8297, 5634),

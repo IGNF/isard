@@ -2,17 +2,15 @@
 //! `scripts/test/maplibre-style-fixture.ts` from `@maplibre/maplibre-gl-style-spec`): the fixture's expressions and
 //! filters, then the values and filters of recorded styles on features of recorded tiles.
 
+mod common;
+
+use common::{gunzipped, root};
 use isard_layers::maplibre_style::expression::{Compiler, Context, Name, Properties};
 use isard_layers::maplibre_style::filter::Filter;
 use isard_layers::maplibre_style::json::Json as StyleJson;
 use isard_layers::maplibre_style::value::Value;
 use isard_layers::mvt::{self, GeometryType};
 use serde_json::{Map, Value as Json};
-use std::io::Read as _;
-
-fn root() -> String {
-    format!("{}/../../..", env!("CARGO_MANIFEST_DIR"))
-}
 
 fn fixture() -> Json {
     let text = std::fs::read_to_string(format!("{}/tests/fixtures/maplibre-style.json", root())).expect("the fixture");
@@ -23,17 +21,6 @@ fn fixture() -> Json {
 /// A value of the fixture as the style's reader holds it
 fn ours(v: &Json) -> StyleJson {
     StyleJson::parse(&v.to_string()).expect("JSON")
-}
-
-fn gunzipped(file: &str) -> Vec<u8> {
-    let raw = std::fs::read(format!("{}/{file}", root())).expect("a recording");
-    let mut out = Vec::new();
-
-    flate2::read::GzDecoder::new(raw.as_slice())
-        .read_to_end(&mut out)
-        .expect("gzipped");
-
-    out
 }
 
 /// A feature's properties from the fixture's JSON
@@ -228,7 +215,7 @@ fn the_values_and_filters_of_recorded_styles_evaluate_as_maplibre_s() {
             let ctx = Context {
                 zoom,
                 geometry_type: f.map_or(GeometryType::Line, mvt::TileFeature::geometry_type),
-                id: f.and_then(mvt::TileFeature::id),
+                id: f.and_then(mvt::TileFeature::id).map(|id| id as f64),
                 properties: p.as_ref().map_or(&none as &dyn Properties, |p| p as &dyn Properties),
             };
             let mut compiler = Compiler::default();
@@ -264,7 +251,7 @@ fn the_values_and_filters_of_recorded_styles_evaluate_as_maplibre_s() {
             let ctx = Context {
                 zoom,
                 geometry_type: f.geometry_type(),
-                id: f.id(),
+                id: f.id().map(|id| id as f64),
                 properties: &p,
             };
 
