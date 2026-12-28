@@ -48,7 +48,8 @@ many_single_char_names = "allow"
 opt-level = 3
 lto = true
 codegen-units = 1
-panic = "abort"
+# A panic unwinds natively, where a thread's is answered as an error (`isard_system::native`); the wasm target aborts
+# whatever is said here
 
 # basisu with ruzstd 0.9.1 and its optional targets behind features: see vendor/README.md
 [patch.crates-io]

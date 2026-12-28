@@ -160,8 +160,8 @@ pub fn has_body(status: u16) -> Result<bool, FetchError> {
     }
 }
 
-/// A whole HTTP answer, its status not sorted: for a client that sorts it itself (the former engine's `Network` port,
-/// natively, which reads a range's 206 and a 429's `Retry-After`)
+/// A whole HTTP answer, its status not sorted: for a client that sorts it itself (`native::local::LocalNetwork`, which
+/// reads a range's 206 and a 429's `Retry-After`)
 #[derive(Clone, Debug, PartialEq)]
 pub struct Answer {
     /// Its HTTP status

@@ -2,41 +2,129 @@
 //! Cloud's files, an OGC API's links), every format's and service's alike; a value written into a URL's query as the
 //! browser writes it (`component`, `form_value`), so that the requests are the SDK's byte for byte
 
-/// `uri` resolved against `base`, the URL of the document holding it: as it is when absolute (a scheme, or `data:`),
-/// against `base`'s origin when it starts with `/`, else against its directory; `base`'s query left out
+/// A URL or a reference cut into its parts (RFC 3986, appendix B); None: the part is not there
+struct Parts<'a> {
+    scheme: Option<&'a str>,
+    authority: Option<&'a str>,
+    path: &'a str,
+    query: Option<&'a str>,
+    fragment: Option<&'a str>,
+}
+
+impl<'a> Parts<'a> {
+    fn of(url: &'a str) -> Self {
+        let cut = |text: &'a str, at: char| text.split_once(at).map_or((text, None), |(a, b)| (a, Some(b)));
+        let (rest, fragment) = cut(url, '#');
+        let (rest, query) = cut(rest, '?');
+        // A scheme starts with a letter; a `:` after another character is the path's
+        let (scheme, rest) = rest
+            .split_once(':')
+            .filter(|(scheme, _)| {
+                scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+                    && scheme
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
+            })
+            .map_or((None, rest), |(scheme, rest)| (Some(scheme), rest));
+        let (authority, path) = match rest.strip_prefix("//") {
+            Some(rest) => {
+                let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+
+                (Some(authority), path)
+            }
+            None => (None, rest),
+        };
+
+        Self {
+            scheme,
+            authority,
+            path,
+            query,
+            fragment,
+        }
+    }
+}
+
+/// `path` without its `.` and `..` segments (RFC 3986, 5.2.4); the `..` above the start of a path without a root (a
+/// file beside the working directory) kept
+fn without_dots(path: &str) -> String {
+    let is_dots = |segment: &str| segment == "." || segment == "..";
+
+    if !path.split('/').any(is_dots) {
+        return path.to_owned();
+    }
+
+    let (root, rest) = path.strip_prefix('/').map_or(("", path), |rest| ("/", rest));
+    let mut kept: Vec<&str> = Vec::new();
+
+    for segment in rest.split('/') {
+        match segment {
+            "." => {}
+            ".." if kept.last().is_some_and(|last| *last != "..") => _ = kept.pop(),
+            ".." if !root.is_empty() => {}
+            _ => kept.push(segment),
+        }
+    }
+    // A path ending with one is a directory
+    if rest.rsplit('/').next().is_some_and(is_dots) && !kept.is_empty() {
+        kept.push("");
+    }
+
+    format!("{root}{}", kept.join("/"))
+}
+
+/// `uri` resolved against `base`, the URL of the document holding it, as a browser does (RFC 3986, 5.2.2): as it is
+/// with a scheme, else what it leaves out taken from `base`. A `\\` in its path is read as `/` (tilesets written on
+/// Windows)
 #[must_use]
 pub fn resolve(base: &str, uri: &str) -> String {
-    if uri.contains("://") || uri.starts_with("data:") {
+    resolved(base, uri, false)
+}
+
+/// `resolve`, `base`'s query kept on a reference to the same server without its own: a signed document's (a tileset's
+/// key) signs what it holds
+#[must_use]
+pub fn resolve_signed(base: &str, uri: &str) -> String {
+    resolved(base, uri, true)
+}
+
+fn resolved(base: &str, uri: &str, signed: bool) -> String {
+    let reference = Parts::of(uri);
+
+    if reference.scheme.is_some() {
         return uri.to_owned();
     }
 
-    let path = base.split_once(['?', '#']).map_or(base, |(path, _)| path);
+    let base = Parts::of(base);
+    let given = reference.path.replace('\\', "/");
+    let same_server = reference.authority.is_none();
+    let same_document = same_server && given.is_empty();
+    let path = if same_document {
+        base.path.to_owned()
+    } else if !same_server || given.starts_with('/') {
+        without_dots(&given)
+    } else if base.path.is_empty() && base.authority.is_some() {
+        without_dots(&format!("/{given}"))
+    } else {
+        let directory = &base.path[..base.path.rfind('/').map_or(0, |i| i + 1)];
 
-    if let Some(rest) = uri.strip_prefix('/') {
-        let origin_end = path
-            .find("://")
-            .map_or(0, |i| path[i + 3..].find('/').map_or(path.len(), |j| i + 3 + j));
+        without_dots(&format!("{directory}{given}"))
+    };
+    let query = reference
+        .query
+        .or(base.query.filter(|_| same_document || (signed && same_server)));
+    let part = |before: &str, part: Option<&str>, after: &str| {
+        part.map_or_else(String::new, |part| format!("{before}{part}{after}"))
+    };
 
-        return format!("{}/{rest}", &path[..origin_end]);
-    }
-
-    let dir = &path[..path.rfind('/').map_or(0, |i| i + 1)];
-
-    format!("{dir}{}", uri.replace('\\', "/"))
-}
-
-/// `resolve`, `base`'s query kept on a reference without its own: a signed document's (a tileset's key) signs what it
-/// holds
-#[must_use]
-pub fn resolve_signed(base: &str, uri: &str) -> String {
-    let resolved = resolve(base, uri);
-
-    match base.split_once('?') {
-        Some((_, query)) if !uri.contains("://") && !uri.starts_with("data:") && !uri.contains('?') => {
-            format!("{resolved}?{query}")
-        }
-        _ => resolved,
-    }
+    [
+        part("", base.scheme, ":"),
+        part("//", reference.authority.or(base.authority), ""),
+        path,
+        part("?", query, ""),
+        part("#", reference.fragment, ""),
+    ]
+    .concat()
 }
 
 /// `text` as a value of a URL's query, encoded as JavaScript's `encodeURIComponent` encodes it: everything but letters,
@@ -93,6 +181,71 @@ mod tests {
     }
 
     #[test]
+    fn a_reference_is_resolved_as_the_rfcs_examples() {
+        // RFC 3986, 5.4.1 and 5.4.2, against its base
+        for (reference, target) in [
+            ("g:h", "g:h"),
+            ("g", "http://a/b/c/g"),
+            ("./g", "http://a/b/c/g"),
+            ("g/", "http://a/b/c/g/"),
+            ("/g", "http://a/g"),
+            ("//g", "http://g"),
+            ("?y", "http://a/b/c/d;p?y"),
+            ("g?y", "http://a/b/c/g?y"),
+            ("#s", "http://a/b/c/d;p?q#s"),
+            ("g#s", "http://a/b/c/g#s"),
+            ("g?y#s", "http://a/b/c/g?y#s"),
+            (";x", "http://a/b/c/;x"),
+            ("g;x", "http://a/b/c/g;x"),
+            ("g;x?y#s", "http://a/b/c/g;x?y#s"),
+            ("", "http://a/b/c/d;p?q"),
+            (".", "http://a/b/c/"),
+            ("./", "http://a/b/c/"),
+            ("..", "http://a/b/"),
+            ("../", "http://a/b/"),
+            ("../g", "http://a/b/g"),
+            ("../..", "http://a/"),
+            ("../../", "http://a/"),
+            ("../../g", "http://a/g"),
+            ("../../../g", "http://a/g"),
+            ("../../../../g", "http://a/g"),
+            ("/./g", "http://a/g"),
+            ("/../g", "http://a/g"),
+            ("g.", "http://a/b/c/g."),
+            (".g", "http://a/b/c/.g"),
+            ("g..", "http://a/b/c/g.."),
+            ("..g", "http://a/b/c/..g"),
+            ("./../g", "http://a/b/g"),
+            ("./g/.", "http://a/b/c/g/"),
+            ("g/./h", "http://a/b/c/g/h"),
+            ("g/../h", "http://a/b/c/h"),
+            ("g;x=1/./y", "http://a/b/c/g;x=1/y"),
+            ("g;x=1/../y", "http://a/b/c/y"),
+            ("g?y/./x", "http://a/b/c/g?y/./x"),
+            ("g?y/../x", "http://a/b/c/g?y/../x"),
+            ("g#s/./x", "http://a/b/c/g#s/./x"),
+            ("g#s/../x", "http://a/b/c/g#s/../x"),
+            ("http:g", "http:g"),
+        ] {
+            assert_eq!(resolve("http://a/b/c/d;p?q", reference), target, "{reference}");
+        }
+    }
+
+    #[test]
+    fn a_query_holding_a_url_leaves_its_reference_relative() {
+        assert_eq!(
+            resolve("https://h.org/a/t.json", "tile?src=https://o.org/x"),
+            "https://h.org/a/tile?src=https://o.org/x"
+        );
+    }
+
+    #[test]
+    fn a_file_beside_the_working_directory_keeps_its_way_up() {
+        assert_eq!(resolve("clouds/index.vpc", "../../x.laz"), "../x.laz");
+        assert_eq!(resolve("index.vpc", "a/x.laz"), "a/x.laz");
+    }
+
+    #[test]
     fn against_the_origin_the_directory_or_as_it_is() {
         assert_eq!(resolve("https://h.org/a/b/t.json", "/x.b3dm"), "https://h.org/x.b3dm");
         assert_eq!(
@@ -121,6 +274,15 @@ mod tests {
         );
         assert_eq!(
             resolve_signed("https://h.org/a/t.json?key=1", "https://o.org/x.glb"),
+            "https://o.org/x.glb"
+        );
+        // Before the fragment, and never to another server
+        assert_eq!(
+            resolve_signed("https://h.org/a/t.json?key=1", "x.glb#n"),
+            "https://h.org/a/x.glb?key=1#n"
+        );
+        assert_eq!(
+            resolve_signed("https://h.org/a/t.json?key=1", "//o.org/x.glb"),
             "https://o.org/x.glb"
         );
     }

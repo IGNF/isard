@@ -1,10 +1,12 @@
-//! `ImageDecode` on native threads, as a browser's `createImageBitmap` decodes off the page's main thread: a few threads
-//! decoding JPEG and PNG (the `image` crate) to straight RGBA8, resized to the size asked for, their edges read there
-//! when asked. Each image decoded calls the application's wake, so that its event loop runs the task waiting for it.
+//! `ImageDecode` on native threads, as a browser's `createImageBitmap` decodes off the page's main thread: a few
+//! threads decoding JPEG, PNG and WebP (the `image` crate) to straight RGBA8, resized to the size asked for, their
+//! edges read there when asked. Each image decoded calls the application's wake, so that its event loop runs the task
+//! waiting for it.
 //!
 //! An image is aborted by dropping its future, as natively nothing else cancels a decoding: a thread skips the job
 //! of a future gone. A decoder that panics on an image answers an error for it, its thread going on.
 
+use super::caught;
 use super::threads::Wake;
 use crate::ports::image_decode::{DecodeError, DecodeSize, Decoded, ImageDecode, edges};
 use image::imageops::FilterType;
@@ -114,12 +116,6 @@ fn decode_loop(wake: &Wake, queue: &Mutex<Receiver<Job>>) {
         }
         wake();
     }
-}
-
-/// What `decode` answered, or an error when it panicked (an image the `image` crate trips on): the thread goes on, and
-/// the future waiting for the image is answered rather than left pending
-fn caught(decode: impl FnOnce() -> Pixels + std::panic::UnwindSafe) -> Pixels {
-    std::panic::catch_unwind(decode).unwrap_or_else(|_| Err("the decoder panicked".into()))
 }
 
 /// An image's bytes as RGBA8 pixels, straight alpha, at `size` (a square resized, or its own size); its edges read
@@ -311,9 +307,25 @@ mod tests {
     }
 
     #[test]
-    fn a_decoder_that_panics_answers_an_error() {
-        let pixels = caught(|| panic!("an image the decoder trips on"));
+    fn every_format_of_the_port_is_decoded() {
+        for format in [
+            image::ImageFormat::Png,
+            image::ImageFormat::Jpeg,
+            image::ImageFormat::WebP,
+        ] {
+            let grey = image::RgbImage::from_pixel(16, 16, image::Rgb([128, 128, 128]));
+            let mut bytes = std::io::Cursor::new(Vec::new());
 
-        assert_eq!(pixels, Err("the decoder panicked".to_owned()));
+            grey.write_to(&mut bytes, format).expect("an image");
+
+            let decoded = block_on(images().decode(bytes.into_inner(), DecodeSize::Own)).expect("decoded");
+
+            assert_eq!(decoded.image.dimensions(), (16, 16), "{format:?}");
+            // JPEG rounds a colour by a level or two
+            assert!(
+                decoded.image.pixels()[..3].iter().all(|v| v.abs_diff(128) <= 2),
+                "{format:?}"
+            );
+        }
     }
 }

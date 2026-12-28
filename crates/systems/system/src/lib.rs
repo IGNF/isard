@@ -1,19 +1,21 @@
 //! What isard asks of the outside world, and how the browser and a native application give it.
 //!
 //! - `ports`: the traits the other crates call, without knowing where they run: `Fetch` (the bytes at a URL), `Clock`
-//!   (the time and a wait), `Tasks` (work away from the frame's thread), `ImageDecode` (an encoded image decoded off the frame's
-//!   thread) and `VideoDecode` (a video's frame at a time). The last decided in `docs/contribute/target.md` (`Cache`) comes with its first user.
+//!   (the time and a wait), `Tasks` (work away from the frame's thread), `ImageDecode` (an encoded image decoded off
+//!   the frame's thread) and `VideoDecode` (a video's frame at a time).
 //! - `web` (feature `web`): the browser's, from a page or a worker: `fetch` with the page's request rules, `setTimeout`,
 //!   `performance.now()`, `createImageBitmap` (`web::images`), the console (`web::console`).
 //! - `native` (feature `native`): HTTPS on the calling thread with a cache on disk, the thread's own sleep, `Tasks` on
-//!   threads, images decoded on threads (`native::images`), the tasks, the clock and the network of a thread that never waits
-//!   (`native::local`: the application's, which draws), the standard error (`native::console`), a video file's frames from the operating system's
-//!   decoder (`native::video`: `AVFoundation` on Apple's systems, none elsewhere yet).
+//!   threads, images decoded on threads (`native::images`), the tasks, the clock and the network of a thread that never
+//!   waits (`native::local`: the application's, which draws), the standard error (`native::console`), a video file's
+//!   frames from the operating system's decoder (`native::video`: `AVFoundation` on Apple's systems, none elsewhere
+//!   yet).
 //! - `retry`: requests asked again when they fail for a reason that may pass (`Retried`).
 //! - `url`: a URL resolved against the document holding it (a tileset's content, an OGC API's links).
 //!
 //! A crate that downloads takes an `impl Fetch`; the entry point (a WebAssembly module of `bindings/`, the native
-//! application) chooses the implementation. Only here do `web_sys`, `js_sys` and the network appear.
+//! application) chooses the implementation. Only here does the network appear, and `web_sys` and `js_sys` too but for
+//! `isard-rhi`'s images made from the browser's own and the bindings.
 
 pub mod ports;
 pub mod retry;
