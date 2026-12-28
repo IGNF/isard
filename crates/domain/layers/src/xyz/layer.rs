@@ -45,8 +45,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
-/// Finest level a raster source accepts (tile coordinates stay within `u32`, `1 << z` too)
-pub const MAX_Z: u8 = 30;
+/// Finest level a raster source accepts: the ground's, whose tiles these are drawn on
+pub const MAX_Z: u8 = isard_map::ground::pyramid::MAX_LEVEL;
 /// Texture slots per layer (256 KB each): 256 slots = 64 MB of GPU memory
 const SLOTS: usize = 256;
 /// GPU memory of the pool of a layer with larger tiles (bytes): its slot count follows, from 96 to `SLOTS`

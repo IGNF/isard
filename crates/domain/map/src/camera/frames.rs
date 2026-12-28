@@ -7,9 +7,10 @@ use isard_geodesy::body::{self as geodesy, Body};
 use isard_geodesy::crs::{mercator, unit};
 use std::f64::consts::PI;
 
-/// Metres of a degree of latitude, and of longitude at the equator (the sphere's mean, 111.32 km): the one conversion
-/// from degrees on the ground to metres, for a few metres or a few kilometres where the Earth's flattening is no matter
-pub const METRES_PER_DEGREE: f64 = 111_320.0;
+/// The share of the sphere's radius squared past which a point counts as in front of the horizon (`View::faces_camera`,
+/// the shaders' `visible::horizon`). At 1 the horizon would cut exactly; a little less keeps what stands just behind it,
+/// whose top may show, and shows a little of what is hidden. The value was chosen by eye, not measured
+pub(super) const HORIZON_SHARE: f64 = 0.98;
 
 /// Matrices of one frame, derived from the camera
 #[derive(Clone, Debug)]
@@ -220,8 +221,20 @@ impl View {
         mercator(n.y.atan2(n.x).to_degrees(), n.z.clamp(-1.0, 1.0).asin().to_degrees())
     }
 
+    /// How much larger than at the center (`center_distance` from the eye) a thing shows at `distance` from the eye
+    /// (pixels): through parallel rays, as large far as near
+    #[must_use]
+    pub fn scale_at(&self, distance: f64) -> f64 {
+        if self.orthographic {
+            1.0
+        } else {
+            self.center_distance / distance
+        }
+    }
+
     /// Pixels per metre at a latitude (degrees): on the plane, as Web Mercator scales it; on the sphere, its radius
-    /// over the body's
+    /// over the body's; on a projected plane, the projection's own, without its scale factor there (`enu_matrix` has
+    /// it): under 1 % off in the national grids and the UTM zones, 4 % on a polar grid at 60° of latitude
     #[must_use]
     pub fn pixels_per_metre(&self, lat: f64) -> f64 {
         self.pixels_per_metre_secant(1.0 / lat.to_radians().cos().max(1e-6))
@@ -266,11 +279,13 @@ impl View {
         let mut origin = self.position(m, shift);
         let (mut e, mut n, mut u) = (DVec3::X, DVec3::NEG_Y, DVec3::Z);
 
-        // On a projected plane, the meridians converge: the east and the north turned
+        // On a projected plane, the meridians converge: the east and the north turned, and stretched as the ground is
+        // by the projection's scale factor
         if let Some(plane) = &self.plane {
-            let (east, north, _) = plane.axes(m);
+            let (east, north, ground_scale) = plane.axes(m);
+            let stretch = ground_scale / k;
 
-            (e, n) = (east.extend(0.0), north.extend(0.0));
+            (e, n) = ((east * stretch).extend(0.0), (north * stretch).extend(0.0));
         }
         if self.globe.factor > 0.0 {
             let [east, north, up] = geodesy::enu(g.x, g.y);
@@ -348,6 +363,6 @@ impl View {
     pub fn faces_camera(&self, p: DVec3) -> bool {
         let c = self.sphere_center();
 
-        (p - c).dot(self.eye - c) > 0.98 * self.globe.radius * self.globe.radius
+        (p - c).dot(self.eye - c) > HORIZON_SHARE * self.globe.radius * self.globe.radius
     }
 }

@@ -56,7 +56,7 @@ impl Body {
 
     /// Length of the equator (m): the width of the Web Mercator world
     #[must_use]
-    pub fn circumference(&self) -> f64 {
+    pub const fn circumference(&self) -> f64 {
         2.0 * PI * self.radius
     }
 
@@ -65,6 +65,14 @@ impl Body {
     #[must_use]
     pub fn mean_radius(&self) -> f64 {
         self.radius * (1.0 - self.flattening / 3.0)
+    }
+
+    /// Metres of a degree of latitude, and of longitude at the equator: a 360th of the equator (111.32 km on the
+    /// Earth, where the mean sphere gives 111.19), as Web Mercator scales its world. Turns degrees into metres over a
+    /// few metres or a few kilometres, where the flattening does not matter
+    #[must_use]
+    pub const fn metres_per_degree(&self) -> f64 {
+        self.circumference() / 360.0
     }
 
     /// Half the width of the Web Mercator world (m): its bounds in the body's Mercator metres (EPSG:3857 on the Earth)

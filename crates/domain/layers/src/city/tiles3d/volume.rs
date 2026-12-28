@@ -4,9 +4,8 @@
 use super::implicit::Coord;
 use super::tileset::VolumeJson;
 use glam::{DMat4, DVec3};
-use isard_geodesy::body as geodesy;
+use isard_geodesy::body::{self as geodesy, Body};
 use isard_geodesy::crs::longitude_near;
-use isard_map::camera::METRES_PER_DEGREE;
 use isard_map::camera::volumes::{OrientedBox, Volume as Measured};
 use std::f64::consts::TAU;
 
@@ -175,7 +174,7 @@ impl Volume {
             }
             Self::Sphere(_) => {
                 let at = geodesy::from_ecef(center);
-                let dlat = radius / METRES_PER_DEGREE;
+                let dlat = radius / Body::EARTH.metres_per_degree();
                 let dlon = dlat / at.y.to_radians().cos().max(1e-6);
 
                 [at.x - dlon, at.y - dlat, at.x + dlon, at.y + dlat]

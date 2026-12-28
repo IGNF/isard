@@ -23,11 +23,10 @@ use super::files::PointCloudFile;
 use super::files::lidar_hd::{INDEX_ZOOM, LIDAR_HD_FILE_SIDE};
 use super::frame::{self, Units};
 use glam::DVec3;
-use isard_geodesy::body as geodesy;
+use isard_geodesy::body::{self as geodesy, Body};
 use isard_geodesy::crs::lon_lat;
 use isard_graphic_engine::spatial::{CHILDREN_IN_CONTENT, HAS_CONTENT, Node, REFINE_ADD};
 use isard_graphic_engine::streaming::Source;
-use isard_map::camera::METRES_PER_DEGREE;
 use isard_map::camera::tiles::{self, TileId};
 use isard_map::camera::volumes::{OrientedBox, Volume};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -510,7 +509,8 @@ impl PointCloudSource {
         match self.files_from {
             Files::Asked { zoom } => {
                 let lat = f64::midpoint(bbox[1], bbox[3]);
-                let cell = 360.0 / f64::from(1u32 << zoom.min(31)) * METRES_PER_DEGREE * lat.to_radians().cos();
+                let cell =
+                    360.0 / f64::from(1u32 << zoom.min(31)) * Body::EARTH.metres_per_degree() * lat.to_radians().cos();
 
                 cell / ROOT_CELLS
             }
@@ -736,8 +736,8 @@ fn sphere(info: &Info, units: &Units, key: Key) -> (f64, f64) {
 /// the view's, on the ground)
 fn ground_volume([west, south, east, north]: [f64; 4], error: f64) -> Volume {
     let (lon, lat) = (f64::midpoint(west, east), f64::midpoint(south, north));
-    let half_east = (east - west) / 2.0 * METRES_PER_DEGREE * lat.to_radians().cos();
-    let half_north = (north - south) / 2.0 * METRES_PER_DEGREE;
+    let half_east = (east - west) / 2.0 * Body::EARTH.metres_per_degree() * lat.to_radians().cos();
+    let half_north = (north - south) / 2.0 * Body::EARTH.metres_per_degree();
     let center = DVec3::new(lon, lat, 0.0);
 
     Volume {
@@ -755,7 +755,7 @@ fn ground_volume([west, south, east, north]: [f64; 4], error: f64) -> Volume {
 fn side_metres([west, south, east, north]: [f64; 4]) -> f64 {
     let lat = f64::midpoint(south, north);
 
-    ((east - west) * lat.to_radians().cos()).max(north - south) * METRES_PER_DEGREE
+    ((east - west) * lat.to_radians().cos()).max(north - south) * Body::EARTH.metres_per_degree()
 }
 
 /// The box holding two boxes (west, south, east, north)

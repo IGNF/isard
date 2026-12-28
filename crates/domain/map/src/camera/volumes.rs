@@ -8,8 +8,10 @@
 //! Web Mercator tiles). Its nodes load the largest error first; `foveal` puts those near the middle of the screen
 //! before the others, as Potree orders a point cloud's nodes.
 
-use super::{METRES_PER_DEGREE, View};
+use super::View;
 use glam::{DVec3, DVec4};
+use isard_geodesy::body::Body;
+use isard_geodesy::crs::longitude_near;
 use isard_graphic_engine::spatial::SpatialTree;
 use isard_graphic_engine::streaming::{self, Frustum, Measure};
 use std::borrow::Borrow;
@@ -39,12 +41,12 @@ impl Volume {
     };
 
     /// The box about its bounding sphere: west, south, east, north (degrees, the latitudes within the poles), bottom
-    /// and top (metres); a tileset of any URL framed by `fitBounds`
+    /// and top (metres) on `body`; a tileset of any URL framed by `fitBounds`
     #[must_use]
-    pub fn degrees_box(&self) -> [f64; 6] {
+    pub fn degrees_box(&self, body: &Body) -> [f64; 6] {
         let [lon, lat, height] = self.center.to_array();
-        let dlon = self.radius / (METRES_PER_DEGREE * lat.to_radians().cos().max(0.01));
-        let dlat = self.radius / METRES_PER_DEGREE;
+        let dlat = self.radius / body.metres_per_degree();
+        let dlon = dlat / lat.to_radians().cos().max(0.01);
 
         [
             lon - dlon,
@@ -75,7 +77,7 @@ pub struct Focus {
     pub west: f64,
     /// Its southern latitude
     pub south: f64,
-    /// Its eastern longitude
+    /// Its eastern longitude, past 180° for a box across the antimeridian
     pub east: f64,
     /// Its northern latitude
     pub north: f64,
@@ -86,14 +88,14 @@ pub struct Focus {
 }
 
 impl Focus {
-    /// Whether a volume's bounding sphere meets the box (the sphere's radius taken in degrees at its latitude)
+    /// Whether a volume's bounding sphere meets the box on `body` (the sphere's radius taken in degrees at its
+    /// latitude), whichever side of the antimeridian each is written on
     #[must_use]
-    pub fn meets(&self, volume: &Volume) -> bool {
+    pub fn meets(&self, volume: &Volume, body: &Body) -> bool {
         let [lon, lat, height] = volume.center.to_array();
-        // The way round the Earth that is nearest the box: one across the antimeridian is met from either side
-        let middle = f64::midpoint(self.west, self.east);
-        let lon = isard_geodesy::crs::longitude_near(lon, middle);
-        let dlat = volume.radius / METRES_PER_DEGREE;
+        // The way round the body that is nearest the box: one across the antimeridian is met from either side
+        let lon = longitude_near(lon, f64::midpoint(self.west, self.east));
+        let dlat = volume.radius / body.metres_per_degree();
         let dlon = dlat / lat.to_radians().cos().max(1e-6);
 
         lon + dlon >= self.west
@@ -139,7 +141,7 @@ impl View {
         let distance = placed.map_or(sphere, |b| sphere.max(b.distance(self.eye))).max(1e-6);
 
         Some(Seen {
-            error: volume.error * scale * self.center_distance / distance,
+            error: volume.error * scale * self.scale_at(distance),
             distance,
             center,
         })
@@ -264,7 +266,7 @@ impl<F: Fn(u64) -> V, V: Borrow<Volume>> streaming::View for StreamedVolumes<'_,
         let volume = volume.borrow();
         let seen = self.view.measure_volume(&self.frustum, volume);
 
-        if self.focus.is_some_and(|focus| focus.meets(volume)) {
+        if self.focus.is_some_and(|focus| focus.meets(volume, &self.view.body)) {
             let distance = seen.map_or(FOCUS_FIRST / 2.0, |s| s.distance.min(FOCUS_FIRST / 2.0));
 
             return Some(Measure {
@@ -305,14 +307,55 @@ mod tests {
     fn a_spheres_box_spans_its_radius_in_degrees_and_metres() {
         let volume = Volume {
             center: DVec3::new(2.35, 60.0, 100.0),
-            ..sphere(0.0, 0.0, 1113.2)
+            ..sphere(0.0, 0.0, 1_113.194_907_9)
         };
-        let [west, south, east, north, bottom, top] = volume.degrees_box();
+        let [west, south, east, north, bottom, top] = volume.degrees_box(&Body::EARTH);
 
         // A hundredth of a degree of latitude; twice that of longitude at 60°, where a degree is half as long
         assert!((north - south - 0.02).abs() < 1e-9);
         assert!((east - west - 0.04).abs() < 1e-9);
-        assert!((bottom + 1013.2).abs() < 1e-9 && (top - 1213.2).abs() < 1e-9);
+        assert!((bottom + 1_013.194_907_9).abs() < 1e-9 && (top - 1_213.194_907_9).abs() < 1e-9);
+
+        // The Moon's degree is 30.323 km (2π × 1737.4 km / 360): the same sphere spans 3.67 times more of them
+        let [_, south, _, north, ..] = volume.degrees_box(&Body::MOON);
+
+        assert!((north - south - 2.0 * 1_113.194_907_9 / 30_323.35).abs() < 1e-7);
+    }
+
+    #[test]
+    fn a_focus_meets_a_volume_written_across_the_antimeridian() {
+        let focus = Focus {
+            west: 179.99,
+            south: -0.01,
+            east: 180.01,
+            north: 0.01,
+            bottom: 0.0,
+            top: 100.0,
+        };
+
+        assert!(focus.meets(&sphere(-179.995, 0.0, 10.0), &Body::EARTH));
+        assert!(!focus.meets(&sphere(-179.9, 0.0, 10.0), &Body::EARTH));
+    }
+
+    #[test]
+    fn through_parallel_rays_a_far_volume_has_the_error_of_a_near_one() {
+        let mut camera = Camera::new(3.06, 50.63, 15.0);
+
+        (camera.width, camera.height, camera.pitch, camera.orthographic) = (1200.0, 800.0, 60.0, true);
+
+        let view = camera.view();
+
+        // 8 m of error at the center's scale, 700 m north of the center as well as 700 m south
+        for lat in [50.623, 50.63, 50.637] {
+            let seen = view
+                .measure_volume(&view.frustum(), &sphere(3.06, lat, 10.0))
+                .expect("in view");
+
+            assert!(
+                (seen.error - 8.0 * view.pixels_per_metre(lat)).abs() < 1e-9,
+                "{lat}: {seen:?}"
+            );
+        }
     }
 
     fn sphere(lon: f64, lat: f64, radius: f64) -> Volume {
@@ -406,9 +449,9 @@ mod tests {
             top: 100.0,
         };
 
-        assert!(focus.meets(&sphere(179.95, -16.5, 100.0)));
-        assert!(focus.meets(&sphere(-179.95, -16.5, 100.0)));
-        assert!(!focus.meets(&sphere(-179.5, -16.5, 100.0)));
+        assert!(focus.meets(&sphere(179.95, -16.5, 100.0), &Body::EARTH));
+        assert!(focus.meets(&sphere(-179.95, -16.5, 100.0), &Body::EARTH));
+        assert!(!focus.meets(&sphere(-179.5, -16.5, 100.0), &Body::EARTH));
     }
 
     #[test]

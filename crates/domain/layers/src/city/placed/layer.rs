@@ -757,8 +757,8 @@ mod tests {
                 found: Some(vec![
                     placed(0.0, 0.9, 1),
                     // 200 metres away: twice the radius, kept below a rank of a quarter
-                    placed(200.0 / METRES_PER_DEGREE, 0.2, 0),
-                    placed(200.0 / METRES_PER_DEGREE, 0.3, 0),
+                    placed(200.0 / Body::EARTH.metres_per_degree(), 0.2, 0),
+                    placed(200.0 / Body::EARTH.metres_per_degree(), 0.3, 0),
                 ]),
                 failures: 0,
                 retry_at: None,

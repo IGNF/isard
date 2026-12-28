@@ -37,6 +37,7 @@ use super::source::{COVERAGE_LEVELS, Tiles3dSource};
 use crate::city::splats::{self, Placement};
 use draws::Draws;
 use glam::{DMat4, DVec2};
+use isard_geodesy::body::Body;
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
 use isard_graphic_engine::renderer::fades::Fades;
 use isard_graphic_engine::renderer::images::{DecodeImages, MeshImages};
@@ -333,7 +334,7 @@ impl Tiles3dLayer {
             .filter(|&&node| tree.has(node, HAS_CONTENT) && !self.streaming.holds(node))
             .filter(|&&node| {
                 self.focus
-                    .is_some_and(|focus| focus.meets(self.source.volume(tree.key(node))))
+                    .is_some_and(|focus| focus.meets(self.source.volume(tree.key(node)), &Body::EARTH))
             })
             .count();
 
@@ -363,7 +364,8 @@ impl Tiles3dLayer {
     /// above the ellipsoid); None before its root tileset
     #[must_use]
     pub fn bounds(&self) -> Option<[f64; 6]> {
-        self.root_volume().map(Volume::degrees_box)
+        self.root_volume()
+            .map(|root| root.degrees_box(&Body::EARTH))
     }
 
     /// How its tiles are refined and drawn: the screen-space error (CSS pixels) above which a tile is refined, its

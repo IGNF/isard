@@ -242,7 +242,9 @@ fn streamed(files: &HashMap<String, Vec<u8>>, url: &str, scenario: &Json, (max_e
         .wanted()
         .iter()
         .filter(|&&node| tree.has(node, HAS_CONTENT) && !streaming.holds(node))
-        .filter(|&&node| focus.is_some_and(|focus| focus.meets(source.volume(tree.key(node)))))
+        .filter(|&&node| {
+            focus.is_some_and(|focus| focus.meets(source.volume(tree.key(node)), &isard_geodesy::body::Body::EARTH))
+        })
         .count();
 
     json!({
