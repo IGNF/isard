@@ -23,7 +23,7 @@ as its feature; cmpt, its tiles drawn together; and pnts point clouds: positions
 or one color, normals plain or oct-encoded, Draco-compressed with `3DTILES_draco_point_compression`, drawn in their
 colors, lit by their normals, `pointSize` wide) and 1.1 (glb, triangles, points and [Gaussian
 splats](#gaussian-splats)), external tilesets, tiles drawn only from inside their `viewerRequestVolume`, implicit tiling
-(quadtree and octree, binary or JSON subtrees, box or region volumes), of several contents in a tile the first one isard
+(quadtree and octree, box or region volumes, binary subtrees, and JSON ones whose availability is constant), of several contents in a tile the first one isard
 reads, compressed or not: meshopt and mesh quantization decoded in Rust, Draco geometry and KTX2 (Basis Universal)
 textures decoded in workers by isard's own modules (the same Rust decoders natively: `draco-core`, `basisu`), loaded on
 first use; KTX2 textures stay compressed on the GPU (ASTC, BC7, ETC2 or S3TC). An opaque JPEG or PNG texture (a
@@ -75,7 +75,8 @@ properties. See [3D Tiles features](../examples/tiles3d-features).
 
 `color` (in `addTiles3d` and `setStyle`) tints the textures of the meshes and colors the untextured ones (light grey
 without it); untextured meshes are lit as the vector tiles' buildings are (their walls by the side they face, from
-the north-west, their roofs by their slope), textured ones keep the light of their photos.
+the north-west, their roofs by their slope), textured ones keep the light of their photos. The base color of a glTF material without a texture is not read: such a
+mesh takes `color`.
 
 `facades: true` (in `addTiles3d`, or `setFacades`) gives the walls of the untextured meshes windows, as the vector
 tiles' buildings have: glass by day, about one in three lit at night (`setSun`). A mesh tells no building's foot nor

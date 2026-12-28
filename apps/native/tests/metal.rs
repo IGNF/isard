@@ -2335,7 +2335,13 @@ fn models() {
     );
     let rig = mesh.rig.take();
     let scene_mesh = UploadedMesh::of_primitives(gpu, (mesh.anchor, &mesh.primitives), images, mesh.listed_features);
-    let mut models = HeldModels::new(gpu, ModelLayer::new(Instance::parse(&model_instances()), false));
+    let mut models = HeldModels::new(
+        gpu,
+        ModelLayer::new(
+            Instance::parse(&model_instances()),
+            isard_map::ground::AltitudeReference::Ellipsoid,
+        ),
+    );
 
     models.set_mesh(gpu, scene_mesh, rig, reach);
 

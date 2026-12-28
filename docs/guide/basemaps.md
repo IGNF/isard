@@ -391,8 +391,9 @@ map.addRaster({
 `{ radius, flattening, atmosphere, color }` (equatorial radius in metres, flattening 0 for a sphere, its atmosphere,
 the color of the globe past the tiles). Zoom levels keep their meaning on screen, the Web Mercator tile pyramid, and
 longitudes and latitudes are the body's own (on the Moon, the mean Earth frame: longitude 0 faces the Earth; on Mars,
-planetocentric latitudes and longitudes east from -180° to 180°, those of NASA's and the USGS's mosaics). What is measured in metres follows the body: the scale between zoom levels and
-the ground, the relief, buildings, 3D Tiles.
+planetocentric latitudes and longitudes east from -180° to 180°, those of NASA's and the USGS's mosaics). What is measured in
+metres follows the body: the scale between zoom levels and the ground, the relief, the buildings, the volumes' circles
+and corridors. 3D Tiles are placed on the Earth's ellipsoid (WGS 84), whatever the body.
 
 Off the Earth, the map has none of the Earth's defaults: no basemap, no credits (add the imagery's with
 `attributionControl: { customAttribution }`), a black background, and no halo around a body without an

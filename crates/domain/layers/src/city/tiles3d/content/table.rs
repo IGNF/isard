@@ -1,6 +1,7 @@
 //! The feature table of a 3D Tiles 1.0 tile (`.pnts`, `.i3dm`): its JSON and binary body after the tile's header, its
 //! per-element semantics (a point's, an instance's) and its global values.
 
+use glam::DVec3;
 use isard_graphic_engine::formats::bytes::index;
 use isard_graphic_engine::formats::bytes::{slice, trim_padding, u32_at};
 use serde_json::Value;
@@ -98,4 +99,17 @@ impl<'a> FeatureTable<'a> {
 /// The little-endian f32 at byte `i` (in bounds: checked by the caller)
 pub fn f32_at(b: &[u8], i: usize) -> f32 {
     f32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]])
+}
+
+/// A unit vector from its two oct-encoded coordinates, each a share (0 to 1) of what its bits hold: the octahedron's
+/// lower half folded over its upper one
+pub(super) fn oct_decode(x: f64, y: f64) -> DVec3 {
+    let (mut u, mut v) = (x * 2.0 - 1.0, y * 2.0 - 1.0);
+    let w = 1.0 - u.abs() - v.abs();
+
+    if w < 0.0 {
+        (u, v) = ((1.0 - v.abs()) * u.signum(), (1.0 - u.abs()) * v.signum());
+    }
+
+    DVec3::new(u, v, w).normalize_or_zero()
 }

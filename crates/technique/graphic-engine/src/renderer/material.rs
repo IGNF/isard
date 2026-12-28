@@ -142,6 +142,27 @@ const FILL_ATTRIBUTES: [Attribute; 4] = [
     },
 ];
 
+/// A volume's vertex's bytes (`city::volumes::mesh::VolumeVertex`, its size checked where both are known: the volume
+/// layer's)
+pub const VOLUME_BYTES: u32 = 28;
+
+/// A volume's vertex: a fill's, then the sea level there
+const VOLUME_ATTRIBUTES: [Attribute; 5] = {
+    let [hi, lo, feature, level] = FILL_ATTRIBUTES;
+
+    [
+        hi,
+        lo,
+        feature,
+        level,
+        Attribute {
+            location: 4,
+            format: Format::Float32,
+            offset: 24,
+        },
+    ]
+};
+
 /// A vector tile's line piece's bytes (`cartography::vector_tiles::TilePiece`, its size checked where both are known:
 /// the vector layer's)
 pub const PIECE_BYTES: u32 = 36;
@@ -1253,6 +1274,11 @@ const FILL_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
     attributes: &FILL_ATTRIBUTES,
     rate: Rate::Vertex,
 }];
+const VOLUME_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
+    stride: VOLUME_BYTES,
+    attributes: &VOLUME_ATTRIBUTES,
+    rate: Rate::Vertex,
+}];
 const PIECE_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
     stride: PIECE_BYTES,
     attributes: &PIECE_ATTRIBUTES,
@@ -1431,8 +1457,9 @@ impl Material {
         match self {
             Self::Custom(id) => super::custom::get(id).vertices,
             Self::Blocks { .. } => one(&BLOCK_BUFFER, Topology::Triangles),
-            // A volume's vertex as a fill's (the city volumes' `VolumeVertex`): seen from inside as from outside
-            Self::TileFills { .. } | Self::Fills | Self::Volumes => one(&FILL_BUFFER, Topology::Triangles),
+            Self::TileFills { .. } | Self::Fills => one(&FILL_BUFFER, Topology::Triangles),
+            // Seen from inside as from outside
+            Self::Volumes => one(&VOLUME_BUFFER, Topology::Triangles),
             Self::TileLines { .. } | Self::TilePickedLines | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
             Self::TileCircles | Self::Circles => one(&POINT_BUFFER, Topology::Strip),
             Self::Symbols { .. } => one(&QUAD_BUFFER, Topology::Strip),

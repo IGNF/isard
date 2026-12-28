@@ -308,7 +308,10 @@ fn add_models(
         map.add_model_file(
             url,
             format,
-            (Instance::parse(&[lon, lat, 0.0, 0.0, 0.0, 0.0, 1.0]), true),
+            (
+                Instance::parse(&[lon, lat, 0.0, 0.0, 0.0, 0.0, 1.0]),
+                isard_map::ground::AltitudeReference::Ground,
+            ),
         );
     }
 

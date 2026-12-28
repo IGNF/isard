@@ -42,7 +42,7 @@ pub(super) fn take_ifc(
         Some(isard_layers::city::models::Instance {
             lon: number(&lon_lat, "0")?,
             lat: number(&lon_lat, "1")?,
-            altitude: if held.models.ground() {
+            altitude: if held.models.reference() == isard_map::ground::AltitudeReference::Ground {
                 0.0
             } else {
                 number(&place, "elevation").unwrap_or(0.0)

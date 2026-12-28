@@ -13,7 +13,8 @@ const EDGES_PER_SQUARE: f64 = 4.0;
 /// follow it at)
 const CAP_SQUARES: f64 = 4.0;
 
-/// A vertex as uploaded (24 bytes): its offset from the mesh's origin in two parts, its feature, its level
+/// A vertex as uploaded (28 bytes): its offset from the mesh's origin in two parts, its feature, its level, the sea
+/// level there
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct VolumeVertex {
@@ -25,6 +26,9 @@ pub struct VolumeVertex {
     pub feature: u32,
     /// 0: on the floor, 1: on the ceiling
     pub level: f32,
+    /// Metres of the sea level above the ellipsoid there, 0 until the relief is raised by the geoid
+    /// (`VolumeMesh::raise`)
+    pub sea: f32,
 }
 
 /// The triangles of every volume, their origin and their Mercator bounds
@@ -40,6 +44,25 @@ pub struct VolumeMesh {
     pub min: DVec2,
     /// Upper Mercator bound
     pub max: DVec2,
+}
+
+impl VolumeMesh {
+    /// Writes in each vertex the sea level there: the geoid's height above the ellipsoid if `raised`, else 0
+    pub fn raise(&mut self, raised: bool) {
+        for vertex in &mut self.vertices {
+            let offset = DVec2::new(
+                f64::from(vertex.hi[0]) + f64::from(vertex.lo[0]),
+                f64::from(vertex.hi[1]) + f64::from(vertex.lo[1]),
+            );
+            let at = isard_geodesy::crs::lon_lat(self.origin + offset);
+
+            vertex.sea = if raised {
+                isard_geodesy::geoid::height(at.x, at.y) as f32
+            } else {
+                0.0
+            };
+        }
+    }
 }
 
 /// The rings of `polygons` cut into edges of `step` (Mercator) at most, their closing point dropped
@@ -105,6 +128,7 @@ pub fn volume_mesh(polygons: &Polygons, feature: &[u32]) -> VolumeMesh {
                 lo: [lx, ly],
                 feature: feature.get(v.feature as usize).copied().unwrap_or(0),
                 level: v.level,
+                sea: 0.0,
             }
         })
         .collect();
@@ -139,6 +163,35 @@ mod tests {
             },
             &[7],
         )
+    }
+
+    #[test]
+    fn the_sea_level_is_the_geoid_s_at_each_vertex_or_0() {
+        let [paris, grenoble] =
+            [[2.3522, 48.8566], [5.7245, 45.1885]].map(|[lon, lat]| isard_geodesy::crs::mercator(lon, lat));
+        let mut mesh = volume_mesh(
+            &Polygons {
+                points: &[paris, grenoble, DVec2::new(paris.x, grenoble.y)],
+                ring_start: &[0, 3],
+                polygon_start: &[0, 1],
+            },
+            &[0],
+        );
+
+        mesh.raise(true);
+
+        let at = |m: DVec2| {
+            let offset = m - mesh.origin;
+            let near = |v: &&VolumeVertex| (f64::from(v.hi[0]) - offset.x).hypot(f64::from(v.hi[1]) - offset.y) < 1e-7;
+
+            mesh.vertices.iter().find(near).expect("a corner").sea
+        };
+
+        // RAF20 through PROJ's `cct +proj=vgridshift +grids=fr_ign_RAF20.tif`, one node in four kept here: within 0.33 m
+        assert!((at(paris) - 43.79).abs() < 0.33, "{}", at(paris));
+        assert!((at(grenoble) - 50.54).abs() < 0.33, "{}", at(grenoble));
+        mesh.raise(false);
+        assert!(mesh.vertices.iter().all(|v| v.sea == 0.0));
     }
 
     #[test]

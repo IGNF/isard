@@ -40,7 +40,7 @@ Each instance:
 |                 |                                                                                                                            |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `lonLat`        | where its origin stands                                                                                                    |
-| `altitude`      | metres above the ground (the relief under it, as drawn), 0 by default; above the ellipsoid with `altitudeReference: 'sea'` |
+| `altitude`      | metres above the ground (the relief under it, as drawn), 0 by default; above the sea (the geoid) with `altitudeReference: 'sea'`, the ellipsoid with `'ellipsoid'` |
 | `heading`       | degrees clockwise from the north of the model's front (glTF's +Z; its up is +Y)                                            |
 | `pitch`, `roll` | degrees, nose up, right side down                                                                                          |
 | `scale`         | 1 by default: the file's metres                                                                                            |
@@ -258,6 +258,10 @@ north (`from: 'site'`: as precise as the file's site, often approximate). It sta
 `altitudeReference: 'sea'`, at the place's elevation: several files of one project placed this way fit together (see
 the [georeferenced BIM scene](../examples/ifc-scene)). With `instances` given, they put it where they say, as for any
 model. A file that does not say where it stands is drawn nowhere without them.
+
+**Properties.** An element's `properties` hold its attributes, the property and quantity sets of its type
+(`IfcRelDefinesByType`) and its own, which replace the type's of the same names. Single values and quantities are read; a
+bounded, enumerated, list or table value is there as null.
 
 **web-ifc** (some 6 MB of script and 1.6 MB of WebAssembly) is fetched on the first IFC model from jsDelivr;
 `webIfc: '/libs/web-ifc/'` in `addModels` takes it from a folder of yours (its `web-ifc-api.js` and `web-ifc.wasm`), the

@@ -60,6 +60,13 @@ impl Body {
         2.0 * PI * self.radius
     }
 
+    /// Its mean radius (m): the sphere distances are laid out on where its flattening does not count (the Earth's: 6 371
+    /// 008.8 m)
+    #[must_use]
+    pub fn mean_radius(&self) -> f64 {
+        self.radius * (1.0 - self.flattening / 3.0)
+    }
+
     /// Half the width of the Web Mercator world (m): its bounds in the body's Mercator metres (EPSG:3857 on the Earth)
     #[must_use]
     pub fn half_world(&self) -> f64 {

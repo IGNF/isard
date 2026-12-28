@@ -119,12 +119,12 @@ pub fn generated(ring: &[DVec2], metres: f64) -> RoofShape {
 }
 
 /// The roof of `shape` over an outer ring (Mercator, closing point optional; `metres`: metres per Mercator unit there),
-/// `height` metres high if given (else as its slopes make it): over a convex (or nearly convex) outline, one roof; over
+/// `height` metres high if given (else, or not a height, as its slopes make it; flat at 0): over a convex (or nearly convex) outline, one roof; over
 /// a concave one, a roof over each of its convex parts, their eaves level (`decompose`: an L's narrower wing meets its
 /// body's slope under a gable); none for a flat roof or an outline it cannot be built over (degenerate, too ragged)
 #[must_use]
 pub fn roof(ring: &[DVec2], shape: RoofShape, metres: f64, height: Option<f64>) -> Option<Roof> {
-    if shape == RoofShape::Flat || metres.is_nan() || metres <= 0.0 {
+    if shape == RoofShape::Flat || metres.is_nan() || metres <= 0.0 || height == Some(0.0) {
         return None;
     }
 
@@ -632,6 +632,15 @@ mod tests {
 
         assert!(kept.len() < 100, "{} points", kept.len());
         assert!((area(&kept).abs() / area(&ring).abs() - 1.0).abs() < 0.02);
+    }
+
+    #[test]
+    fn a_roof_0_metres_high_is_flat() {
+        let ring = rectangle(20.0, 10.0);
+
+        assert!(roof(&ring, RoofShape::Hipped, 1.0, None).is_some());
+        assert!(roof(&ring, RoofShape::Hipped, 1.0, Some(f64::NAN)).is_some());
+        assert!(roof(&ring, RoofShape::Hipped, 1.0, Some(0.0)).is_none());
     }
 
     /// A rectangle of `w` × `h` metres at the origin, one metre a Mercator unit

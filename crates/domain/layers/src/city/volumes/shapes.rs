@@ -2,11 +2,10 @@
 //! radius, its lines as corridors of a width (their sides offset and mitered, their ends round); and which of them hold
 //! a point, which stretches of a track they hold.
 
+use crate::city::in_ring;
 use glam::DVec2;
+use isard_geodesy::body::Body;
 use isard_geodesy::crs::mercator;
-
-/// Earth radius (metres) the circles and corridors are laid out with
-const EARTH_RADIUS: f64 = 6_371_008.8;
 
 /// Points of a circle
 pub const CIRCLE_POINTS: usize = 72;
@@ -17,10 +16,11 @@ const CAP_POINTS: usize = 12;
 /// A polygon: its outline, then its holes, each a closed ring of longitudes and latitudes
 pub type Polygon = Vec<Vec<DVec2>>;
 
-/// The point `distance` metres from `from` (longitude, latitude) towards `bearing` (radians from north), on the sphere
+/// The point `distance` metres from `from` (longitude, latitude) towards `bearing` (radians from north), on `body`'s
+/// sphere (its mean radius)
 #[must_use]
-pub fn destination(from: DVec2, distance: f64, bearing: f64) -> DVec2 {
-    let d = distance / EARTH_RADIUS;
+pub fn destination(body: &Body, from: DVec2, distance: f64, bearing: f64) -> DVec2 {
+    let d = distance / body.mean_radius();
     let (lat, lon) = (from.y.to_radians(), from.x.to_radians());
     let lat2 = (lat.sin() * d.cos() + lat.cos() * d.sin() * bearing.cos()).asin();
     let lon2 = lon + (bearing.sin() * d.sin() * lat.cos()).atan2(d.cos() - lat.sin() * lat2.sin());
@@ -28,22 +28,22 @@ pub fn destination(from: DVec2, distance: f64, bearing: f64) -> DVec2 {
     DVec2::new(lon2.to_degrees(), lat2.to_degrees())
 }
 
-/// A closed ring of `points` points round `center` at `radius` metres, the first one north of it
+/// A closed ring of `points` points round `center` at `radius` metres on `body`, the first one north of it
 #[must_use]
-pub fn circle(center: DVec2, radius: f64, points: usize) -> Vec<DVec2> {
+pub fn circle(body: &Body, center: DVec2, radius: f64, points: usize) -> Vec<DVec2> {
     let mut ring: Vec<DVec2> = (0..points)
-        .map(|i| destination(center, radius, std::f64::consts::TAU * i as f64 / points as f64))
+        .map(|i| destination(body, center, radius, std::f64::consts::TAU * i as f64 / points as f64))
         .collect();
 
     ring.push(ring.first().copied().unwrap_or(center));
     ring
 }
 
-/// A line's corridor `width` metres across, a closed ring: its sides offset and joined (mitered, a miter at most twice
+/// A line's corridor `width` metres across on `body`, a closed ring: its sides offset and joined (mitered, a miter at most twice
 /// the half width), its ends round; each point's offset laid out in metres east and north of it, at its own latitude. A
 /// point repeated in a row counts once. A single point: its circle
 #[must_use]
-pub fn corridor(line: &[DVec2], width: f64) -> Vec<DVec2> {
+pub fn corridor(body: &Body, line: &[DVec2], width: f64) -> Vec<DVec2> {
     let half = width / 2.0;
     let mut line = line.to_vec();
 
@@ -51,10 +51,10 @@ pub fn corridor(line: &[DVec2], width: f64) -> Vec<DVec2> {
 
     let (first, last) = match line.as_slice() {
         [] => return Vec::new(),
-        &[only] => return circle(only, half, CIRCLE_POINTS),
+        &[only] => return circle(body, only, half, CIRCLE_POINTS),
         &[first, .., last] => (first, last),
     };
-    let metres_per_degree = EARTH_RADIUS * 1f64.to_radians();
+    let metres_per_degree = body.mean_radius() * 1f64.to_radians();
     // Metres east and north in a degree at `p`
     let scale = |p: DVec2| DVec2::new(p.y.to_radians().cos().max(1e-6), 1.0) * metres_per_degree;
     // The way from `a` to `b` as it runs at `p`, one of them
@@ -105,19 +105,9 @@ pub fn corridor(line: &[DVec2], width: f64) -> Vec<DVec2> {
     ring
 }
 
-/// Whether a ring holds a point (its crossings, in degrees)
+/// Whether a ring holds a point (degrees)
 fn ring_holds(ring: &[DVec2], p: DVec2) -> bool {
-    let mut inside = false;
-
-    for (i, &a) in ring.iter().enumerate() {
-        let b = ring[(i + 1) % ring.len()];
-
-        if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
-            inside = !inside;
-        }
-    }
-
-    inside
+    in_ring(ring.len(), |i| ring[i].to_array(), p.to_array())
 }
 
 /// Whether a polygon holds a point: inside its outline, out of its holes; the point looked for a turn away too, as a
@@ -172,9 +162,9 @@ pub struct Shapes {
 }
 
 impl Shapes {
-    /// The polygons of `features`: theirs, their points' circles, their lines' corridors
+    /// The polygons of `features`: theirs, their points' circles, their lines' corridors, in metres of `body`
     #[must_use]
-    pub fn of(features: &VolumeFeatures) -> Self {
+    pub fn of(body: &Body, features: &VolumeFeatures) -> Self {
         let mut shapes = Self::default();
         let span = |start: &[u32], i: usize| start[i] as usize..start[i + 1] as usize;
         let of_feature = |values: &[f64], feature: u32| values.get(feature as usize).copied().unwrap_or(0.0).max(0.0);
@@ -188,9 +178,12 @@ impl Shapes {
             shapes.feature.push(feature);
         }
         for (&point, &feature) in features.points.iter().zip(features.point_feature) {
-            shapes
-                .polygons
-                .push(vec![circle(point, of_feature(features.radius, feature), CIRCLE_POINTS)]);
+            shapes.polygons.push(vec![circle(
+                body,
+                point,
+                of_feature(features.radius, feature),
+                CIRCLE_POINTS,
+            )]);
             shapes.feature.push(feature);
         }
         for (line, &feature) in features.line_feature.iter().enumerate() {
@@ -198,7 +191,7 @@ impl Shapes {
 
             shapes
                 .polygons
-                .push(vec![corridor(points, of_feature(features.width, feature))]);
+                .push(vec![corridor(body, points, of_feature(features.width, feature))]);
             shapes.feature.push(feature);
         }
 
@@ -289,26 +282,35 @@ mod tests {
         let (la, lb) = (a.y.to_radians(), b.y.to_radians());
         let h = ((lb - la) / 2.0).sin().powi(2) + la.cos() * lb.cos() * ((b.x - a.x).to_radians() / 2.0).sin().powi(2);
 
-        2.0 * EARTH_RADIUS * h.sqrt().asin()
+        2.0 * Body::EARTH.mean_radius() * h.sqrt().asin()
+    }
+
+    #[test]
+    fn a_circle_is_laid_out_on_the_map_s_body() {
+        // A degree of the Moon's meridian (a sphere of 1 737 400 m): 30 323.35 m
+        let north = destination(&Body::MOON, DVec2::ZERO, 30_323.35, 0.0);
+
+        assert!((north.y - 1.0).abs() < 1e-6, "{north}");
+        assert!((Body::EARTH.mean_radius() - 6_371_008.8).abs() < 0.1);
     }
 
     #[test]
     fn a_circle_is_at_its_radius_closed() {
         let center = DVec2::new(7.0, 45.0);
-        let ring = circle(center, 5000.0, CIRCLE_POINTS);
+        let ring = circle(&Body::EARTH, center, 5000.0, CIRCLE_POINTS);
 
         assert_eq!(ring.len(), CIRCLE_POINTS + 1);
         assert_eq!(ring.first(), ring.last());
         for p in &ring {
             assert!((metres(*p, center) - 5000.0).abs() < 1e-3);
         }
-        assert_eq!(circle(DVec2::ZERO, 1000.0, 4).len(), 5);
+        assert_eq!(circle(&Body::EARTH, DVec2::ZERO, 1000.0, 4).len(), 5);
     }
 
     #[test]
     fn a_corridor_is_its_width_across_round_at_its_ends() {
         let line = [DVec2::new(5.0, 45.0), DVec2::new(5.1, 45.0), DVec2::new(5.1, 45.1)];
-        let ring = corridor(&line, 2000.0);
+        let ring = corridor(&Body::EARTH, &line, 2000.0);
 
         assert!(
             (metres(ring[0], line[0]) - 1000.0).abs() < 1.0,
@@ -317,22 +319,28 @@ mod tests {
         assert!((ring[0].y - 45.0).abs() > 0.008);
         assert!(ring.iter().map(|p| metres(*p, line[0])).fold(0.0, f64::max) > 990.0);
         assert_eq!(ring.first(), ring.last());
-        assert_eq!(corridor(&line[..1], 2000.0).len(), CIRCLE_POINTS + 1);
+        assert_eq!(corridor(&Body::EARTH, &line[..1], 2000.0).len(), CIRCLE_POINTS + 1);
     }
 
     #[test]
     fn a_point_repeated_in_a_line_changes_nothing() {
         let (a, b, c) = (DVec2::new(5.0, 45.0), DVec2::new(5.1, 45.0), DVec2::new(5.1, 45.1));
 
-        assert_eq!(corridor(&[a, a, b, b, b, c, c], 2000.0), corridor(&[a, b, c], 2000.0));
-        assert_eq!(corridor(&[a, a], 2000.0), circle(a, 1000.0, CIRCLE_POINTS));
+        assert_eq!(
+            corridor(&Body::EARTH, &[a, a, b, b, b, c, c], 2000.0),
+            corridor(&Body::EARTH, &[a, b, c], 2000.0)
+        );
+        assert_eq!(
+            corridor(&Body::EARTH, &[a, a], 2000.0),
+            circle(&Body::EARTH, a, 1000.0, CIRCLE_POINTS)
+        );
     }
 
     #[test]
     fn a_corridor_keeps_its_width_far_from_its_first_point() {
         // Due north from the equator to 60°, where a degree of longitude is half as long
         let line = [DVec2::new(5.0, 0.0), DVec2::new(5.0, 60.0)];
-        let ring = corridor(&line, 2000.0);
+        let ring = corridor(&Body::EARTH, &line, 2000.0);
 
         for at in line {
             let across = ring
@@ -346,7 +354,7 @@ mod tests {
 
     #[test]
     fn a_circle_across_the_antimeridian_holds_the_points_on_both_sides() {
-        let circle = vec![circle(DVec2::new(179.9, 0.0), 100_000.0, CIRCLE_POINTS)];
+        let circle = vec![circle(&Body::EARTH, DVec2::new(179.9, 0.0), 100_000.0, CIRCLE_POINTS)];
 
         assert!(holds(&circle, DVec2::new(179.5, 0.0)));
         assert!(holds(&circle, DVec2::new(-179.9, 0.0)));

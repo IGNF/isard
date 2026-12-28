@@ -285,9 +285,9 @@ Text labels and icons from GeoJSON: at points, at the middle of lines, at the ce
 
 Volumes between a floor and a ceiling (airspace and safety areas, corridors, range rings): polygons as they
 are, points as circles of a `radius`, lines as corridors of a `width`, each between its feature's
-floor and ceiling (metres above the ground or the sea; flight levels through `flight_level`), drawn
-translucent, hidden by the relief where it stands before them, picked; a point or a track tested
-against them (`at`, `along`)
+floor and ceiling (metres above the ground, the sea or the ellipsoid; flight levels through
+`flight_level`), drawn translucent, hidden by the relief where it stands before them, picked; a point
+or a track tested against them (`at`, `along`)
 
 opacity: Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 0.35: translucent)
 color: CSS color of its walls and caps (default `#1c7ed6`), translucent through `opacity`
@@ -371,8 +371,8 @@ format: The file's format: `'glb'` (the default), `'collada'` (SketchUp's, Blend
 web_ifc: With `format: 'ifc'`, the folder of web-ifc's `web-ifc-api.js` and `web-ifc.wasm` (ending with `/`;
     default jsDelivr's web-ifc 0.0.78): self-hosted for offline or locked-down networks (`set_allowed_origins`
     checks it)
-altitude_reference: What the altitudes are above: `'ground'` (the relief, the default) or `'sea'` (the
-    ellipsoid)
+altitude_reference: What the altitudes are above: `'ground'` (the relief, the default), `'sea'` (the geoid,
+    where the relief draws the sea level) or `'ellipsoid'`
 instances: Where and how each instance stands (`set_instances`): or their numbers packed, seven each
     (longitude, latitude, altitude, heading, pitch, roll, scale), as the layers placing thousands of trees
     send them. None: one where the file places it (an IFC file's place: its heading, its elevation above the

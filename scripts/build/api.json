@@ -148,7 +148,7 @@
       ]
     },
     "addModels": {
-      "doc": "A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF\nbinary, or a COLLADA document (`format` `\"collada\"`, its textures next to it), loaded by the map's model tasks\n(`setTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);\n`altitude_reference` `\"sea\"`: their altitudes above the ellipsoid, else above the relief. `built_in`: a model\nisard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a\ntree's `colors` its trunk's then its crown's (sRGB-encoded RGBA; not numbers: its own). A model that fails to\nload or decode, or a format or a built-in model not known, leaves the layer empty. The `format` is a string, as\nin `TaskHost.start`",
+      "doc": "A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF\nbinary, or a COLLADA document (`format` `\"collada\"`, its textures next to it), loaded by the map's model tasks\n(`setTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);\n`altitude_reference`: what their altitudes are above (an `AltitudeReference`'s name; the relief without). `built_in`: a model\nisard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a\ntree's `colors` its trunk's then its crown's (sRGB-encoded RGBA; not numbers: its own). A model that fails to\nload or decode, or a format or a built-in model not known, leaves the layer empty. The `format` is a string, as\nin `TaskHost.start`",
       "params": [
         {
           "name": "url",
@@ -7274,7 +7274,7 @@
         },
         {
           "api": {},
-          "doc": "Metres above the ground (or above the ellipsoid, `altitudeReference: 'sea'`); 0 by default",
+          "doc": "Metres above the ground (or the sea, or the ellipsoid: the layer's `altitudeReference`); 0 by default",
           "name": "altitude",
           "type": "Option<f64>"
         },
@@ -7580,12 +7580,11 @@
         },
         {
           "api": {
-            "option": true,
-            "ts": "'ground' | 'sea'"
+            "option": true
           },
-          "doc": "What the altitudes are above: `'ground'` (the relief, the default) or `'sea'` (the ellipsoid)",
+          "doc": "What the altitudes are above: `'ground'` (the relief, the default), `'sea'` (the geoid, where the relief draws the\nsea level) or `'ellipsoid'`",
           "name": "altitude_reference",
-          "type": "Option<String>"
+          "type": "Option<AltitudeReference>"
         },
         {
           "api": {
@@ -7679,7 +7678,7 @@
         },
         {
           "api": {},
-          "doc": "Metres above the ellipsoid, or above the relief (the layer's `altitudeReference`)",
+          "doc": "Metres above the relief, the sea or the ellipsoid (the layer's `altitudeReference`)",
           "name": "altitude",
           "type": "f64"
         },
@@ -14314,7 +14313,7 @@
           "type": "GeoMap"
         }
       ],
-      "doc": "Volumes between a floor and a ceiling (airspace and safety areas, corridors, range rings): polygons as they are,\npoints as circles of a `radius`, lines as corridors of a `width`, each between its feature's floor and ceiling\n(metres above the ground or the sea; flight levels through `flightLevel`), drawn translucent, hidden by the relief\nwhere it stands before them, picked; a point or a track tested against them (`at`, `along`)",
+      "doc": "Volumes between a floor and a ceiling (airspace and safety areas, corridors, range rings): polygons as they are,\npoints as circles of a `radius`, lines as corridors of a `width`, each between its feature's floor and ceiling\n(metres above the ground, the sea or the ellipsoid; flight levels through `flightLevel`), drawn translucent, hidden by the relief\nwhere it stands before them, picked; a point or a track tested against them (`at`, `along`)",
       "kind": "class",
       "methods": [
         {

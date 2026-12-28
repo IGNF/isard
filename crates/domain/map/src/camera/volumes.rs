@@ -92,7 +92,7 @@ impl Focus {
         let [lon, lat, height] = volume.center.to_array();
         // The way round the Earth that is nearest the box: one across the antimeridian is met from either side
         let middle = f64::midpoint(self.west, self.east);
-        let lon = middle + isard_geodesy::crs::wrap_degrees(lon - middle);
+        let lon = isard_geodesy::crs::longitude_near(lon, middle);
         let dlat = volume.radius / METRES_PER_DEGREE;
         let dlon = dlat / lat.to_radians().cos().max(1e-6);
 
@@ -393,6 +393,22 @@ mod tests {
                 .measure_volume(&globe.frustum(), &Volume::EVERYWHERE)
                 .is_some_and(|seen| seen.error.is_infinite())
         );
+    }
+
+    #[test]
+    fn a_focus_box_across_the_antimeridian_meets_what_is_on_either_side() {
+        let focus = Focus {
+            west: 179.9,
+            south: -17.0,
+            east: 180.1,
+            north: -16.0,
+            bottom: -100.0,
+            top: 100.0,
+        };
+
+        assert!(focus.meets(&sphere(179.95, -16.5, 100.0)));
+        assert!(focus.meets(&sphere(-179.95, -16.5, 100.0)));
+        assert!(!focus.meets(&sphere(-179.5, -16.5, 100.0)));
     }
 
     #[test]

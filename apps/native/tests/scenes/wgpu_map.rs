@@ -356,19 +356,22 @@ impl WgpuMap {
     ) -> Result<u32, String> {
         let pairs =
             |numbers: &[f64]| -> Vec<DVec2> { numbers.as_chunks::<2>().0.iter().map(|&p| DVec2::from(p)).collect() };
-        let shapes = Shapes::of(&VolumeFeatures {
-            polygon_points: &pairs(polygon_points),
-            ring_start,
-            polygon_start,
-            polygon_feature,
-            points: &pairs(points),
-            point_feature,
-            line_points: &pairs(line_points),
-            line_start,
-            line_feature,
-            radius,
-            width,
-        });
+        let shapes = Shapes::of(
+            &isard_geodesy::body::Body::EARTH,
+            &VolumeFeatures {
+                polygon_points: &pairs(polygon_points),
+                ring_start,
+                polygon_start,
+                polygon_feature,
+                points: &pairs(points),
+                point_feature,
+                line_points: &pairs(line_points),
+                line_start,
+                line_feature,
+                radius,
+                width,
+            },
+        );
         let none = Polygons {
             points: &[],
             ring_start: &[0],
@@ -594,7 +597,7 @@ impl WgpuMap {
         splats: Option<String>,
     ) -> Result<u32, String> {
         let splats = splats
-            .map(|json| isard_layers::city::splats::Placement::from_json(&json).map_err(|e| e.to_string()))
+            .map(|json| isard_layers::city::splats::Placement::from_json(&json))
             .transpose()?;
         let options = Tiles3dOptions {
             url,

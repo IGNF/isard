@@ -1412,7 +1412,7 @@ fn models() {
     engine.map_view.layered.model_files.set_host(Box::new(model_threads()));
     let instances = Instance::parse(&model_instances());
 
-    engine.add_model_file(MODEL_URL, ModelFormat::Glb, (instances, false));
+    engine.add_model_file(MODEL_URL, ModelFormat::Glb, (instances, AltitudeReference::Ellipsoid));
     set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded_within(&mut engine, 10.0);
 
@@ -1446,7 +1446,7 @@ fn models_follow_a_pan() {
     engine.map_view.layered.model_files.set_host(Box::new(model_threads()));
     let instances = Instance::parse(&model_instances());
 
-    engine.add_model_file(MODEL_URL, ModelFormat::Glb, (instances, false));
+    engine.add_model_file(MODEL_URL, ModelFormat::Glb, (instances, AltitudeReference::Ellipsoid));
     // Several screens east of the instances, none in view
     set_camera(&mut engine, CENTER.0 + 0.05, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded_within(&mut engine, 10.0);

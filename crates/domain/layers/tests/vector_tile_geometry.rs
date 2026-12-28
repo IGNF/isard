@@ -1,9 +1,6 @@
-//! A vector tile's geometry against its characterization (`tests/fixtures/vector-tile-geometry.json`, recorded once
-//! from the former cut, the worker's TypeScript, and the former tessellation, which this task replaced, at main
-//! 228724bc; the recorder's text is in the description of the pull request that ported the cut): every array the
-//! engine is given, its length, a hash of its bytes (FNV-1a, as
-//! `packages/typescript/test/decoding/vector-tile-geometry-fingerprint.ts` computes it) and its sum. Bit for bit: the
-//! cut, the clip, the simplification and the Mercator arithmetic are the former ones, in the same order.
+//! A vector tile's geometry against what was recorded (`tests/fixtures/vector-tile-geometry.json`): every array the
+//! engine is given, its length, a hash of its bytes (FNV-1a) and its sum. Bit for bit: the cut, the clip, the
+//! simplification and the Mercator arithmetic, in their order.
 //!
 //! The blocks of the case with generated roofs (`STATED`) are compared by their numbers and sums within a thousandth: a
 //! last digit is enough for a roof to fall the other side of a threshold (a slope built or not). They are recorded on

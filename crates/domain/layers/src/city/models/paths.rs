@@ -3,7 +3,7 @@
 //! last part of a segment into the first part of the next).
 
 use glam::DVec3;
-use isard_geodesy::crs::wrap_degrees;
+use isard_geodesy::crs::{longitude_near, wrap_degrees};
 
 /// The share of a segment, at each of its ends, over which an instance turns between its bearing and the next or the
 /// last segment's
@@ -73,7 +73,7 @@ impl Path {
             1.0
         };
         // The short way round, across the antimeridian where it is shorter
-        let p = a.lerp(b.with_x(a.x + wrap_degrees(b.x - a.x)), along);
+        let p = a.lerp(b.with_x(longitude_near(b.x, a.x)), along);
         let here = self.bearing(k).unwrap_or(0.0);
         // Half the turn at the end of a segment, the other half at the start of the next: halfway at the point
         let heading = match (self.bearing(k + 1), self.bearing(k - 1)) {

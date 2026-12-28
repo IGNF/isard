@@ -5,7 +5,7 @@ use super::implicit::Coord;
 use super::tileset::VolumeJson;
 use glam::{DMat4, DVec3};
 use isard_geodesy::body as geodesy;
-use isard_geodesy::crs::wrap_degrees;
+use isard_geodesy::crs::longitude_near;
 use isard_map::camera::METRES_PER_DEGREE;
 use isard_map::camera::volumes::{OrientedBox, Volume as Measured};
 use std::f64::consts::TAU;
@@ -159,7 +159,7 @@ impl Volume {
                         for k in [-1.0, 1.0] {
                             let corner = axis(0) + axis(3) * i + axis(6) * j + axis(9) * k;
                             let at = geodesy::from_ecef(transform.transform_point3(corner));
-                            let lon = middle + wrap_degrees(at.x - middle);
+                            let lon = longitude_near(at.x, middle);
 
                             ground = [
                                 ground[0].min(lon),
